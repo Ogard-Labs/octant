@@ -1,4 +1,16 @@
+import { homedir } from "node:os";
 import { HostRuntimePathError } from "@octant/host-runtime/paths";
+
+/**
+ * A path in the running text, written from `~` where it is in the home folder:
+ * the whole absolute path filled the window's first lines. The manual fix keeps
+ * the whole path, since that is what is typed.
+ */
+function readablePath(path: string, platform: NodeJS.Platform, home: string): string {
+  if (platform === "win32" || home === "" || home === "/") return path;
+  const base = home.endsWith("/") ? home.slice(0, -1) : home;
+  return path === base || path.startsWith(`${base}/`) ? `~${path.slice(base.length)}` : path;
+}
 
 /**
  * Why Octant did not start, in words a person can act on. Every path refusal
@@ -9,9 +21,11 @@ import { HostRuntimePathError } from "@octant/host-runtime/paths";
 export function formatDesktopStartupFailure(
   error: unknown,
   platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
 ): string {
   if (error instanceof HostRuntimePathError) {
-    const folder = error.path ?? "Octant's data folder";
+    const folder =
+      error.path === undefined ? "Octant's data folder" : readablePath(error.path, platform, home);
     const computer = platform === "darwin" ? "this Mac" : "this computer";
     switch (error.code) {
       case "unsafe-mode":

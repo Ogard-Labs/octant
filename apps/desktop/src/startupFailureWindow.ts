@@ -29,6 +29,14 @@ const escapeHtml = (text: string): string =>
     .replaceAll('"', "&quot;");
 
 /**
+ * The app's fold chevron, drawn here because the page loads nothing: it points
+ * at the fold's words and turns down when the fold is open, where the native
+ * disclosure triangle was another control's mark.
+ */
+const CHEVRON =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/**
  * The page: a heading, the reason in its own scrolling block, and its button,
  * with an optional second way forward before it. The window cannot be
  * resized, so the reason is bounded: however long it is, the heading and the
@@ -68,7 +76,7 @@ export function startupFailureDocument(input: {
   const byHand =
     input.byHand === undefined
       ? ""
-      : `<details>\n<summary>Fix it by hand</summary>\n<p>${escapeHtml(input.byHand.text)}</p>\n<code>${escapeHtml(input.byHand.command)}</code>\n</details>\n`;
+      : `<details>\n<summary>${CHEVRON}Fix it by hand</summary>\n<p>${escapeHtml(input.byHand.text)}</p>\n<code>${escapeHtml(input.byHand.command)}</code>\n</details>\n`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -87,7 +95,12 @@ export function startupFailureDocument(input: {
     color: inherit; font-weight: 500; text-decoration: none; }
   a.action.primary { border-color: CanvasText; background: CanvasText; color: Canvas; }
   details { margin-top: 12px; color: color-mix(in srgb, CanvasText 64%, transparent); }
-  summary { width: max-content; font-size: 12px; }
+  summary { display: flex; align-items: center; gap: 4px; width: max-content; font-size: 12px;
+    list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary svg { flex: none; transition: transform 150ms; }
+  details[open] summary svg { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { summary svg { transition: none; } }
   details p { margin: 6px 0; }
   code { display: block; padding: 4px 8px; border-radius: 6px; color: CanvasText;
     background: color-mix(in srgb, CanvasText 6%, transparent);

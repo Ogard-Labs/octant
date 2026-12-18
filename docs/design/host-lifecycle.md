@@ -198,7 +198,11 @@ trailing edge, as a dialog puts its way out before its primary. The reason says
 only what is wrong; the command a person can run themselves (`chmod 700` on the
 quoted path) sits under a folded **Fix it by hand** line below the buttons, in
 the mono face, because a shell command in running text read as the main
-instruction. Every other button in these windows (Quit alone, a notice's
+instruction. The fold is marked with the app's chevron, drawn in the window's
+own document, which turns down when open; the native disclosure triangle read
+as another program's control. The running text writes a folder in the home
+folder from `~`, because the whole absolute path filled its first lines; the
+command under the fold keeps the whole path, as it is typed. Every other button in these windows (Quit alone, a notice's
 Close, the data move's Cancel) is outlined, and the data move's Open Octant is
 solid after Quit. It re-checks the folder on the opened
 directory itself (a real directory, no symbolic link on its path, owned by the

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { quitAfterStartupFailure } from "./quitShutdown";
+import { HostRuntimePathError } from "@octant/host-runtime/paths";
+import { desktopStartupFailureByHand, formatDesktopStartupFailure } from "./startupFailureCopy";
 import { showStartupFailure } from "./startupFailureElectron";
 import {
   NOTICE_CLOSE_URL,
@@ -249,10 +251,25 @@ describe("the window that shows a failed start", () => {
     );
     expect(quit).toBeGreaterThan(-1);
     expect(forward).toBeGreaterThan(quit);
-    const fold = html.indexOf("<summary>Fix it by hand</summary>");
+    const fold = html.search(
+      /<summary><svg aria-hidden="true"[^>]*>.*?<\/svg>Fix it by hand<\/summary>/,
+    );
     expect(fold).toBeGreaterThan(forward);
+    // The app's chevron stands for the native triangle, which the page hides.
+    expect(html).toContain("summary::-webkit-details-marker { display: none; }");
     expect(html).toContain("<code>chmod 700 '/Users/o'\\''neil/Octant'</code>");
     expect(html.indexOf("chmod")).toBeGreaterThan(fold);
+  });
+
+  it("writes a data folder in the home folder from ~ in its words and keeps the whole path in the manual fix", () => {
+    const folder = "/Users/someone/Library/Application Support/Octant";
+    const refusal = new HostRuntimePathError("unsafe-mode", "too open", folder);
+    const message = formatDesktopStartupFailure(refusal, "darwin", "/Users/someone");
+    expect(message).toContain("Octant keeps your data in ~/Library/Application Support/Octant and");
+    expect(message).not.toContain("/Users/someone");
+    expect(desktopStartupFailureByHand(refusal)?.command).toBe(`chmod 700 '${folder}'`);
+    // A folder outside the home folder is written whole.
+    expect(formatDesktopStartupFailure(refusal, "darwin", "/Users/another")).toContain(folder);
   });
 
   it("says why a refused second way forward did nothing, and lets it be pressed again", async () => {
