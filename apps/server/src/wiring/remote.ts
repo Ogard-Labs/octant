@@ -9,6 +9,7 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWorkflowHost";
 import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { createHeadlessBuilds, headlessBuildFeedFor } from "../shield/headlessBuilds";
@@ -113,6 +114,7 @@ import { createHostControlRouteHandler } from "../hostControlRoutes";
 import { createDesktopHostUpdateRouteHandler } from "../desktopHostUpdateRoutes";
 import { resolveHostUpdateEnvironment } from "../hostUpdateRunner";
 import { HostUpdateService } from "../hostUpdateService";
+import { HostAutoUpdateScheduler } from "../hostAutoUpdateScheduler";
 import { createPersonQuitRouteHandler } from "../personQuit";
 import {
   createLoopbackSupportBundleRouteHandler,
@@ -262,7 +264,13 @@ import type { LiveStatusDeliveryService } from "../remote/liveStatusDeliveryServ
 import {
   boundHostRuntimeDiagnostics,
   createReleaseFeedVerifier,
+  decodeHeadlessArtifactManifest,
   decodeKeychainServiceFamily,
+  HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  hostUpdatePolicyPath,
+  HostUpdatePolicyStore,
+  hostUpdateStatePath,
+  HostUpdateStateStore,
   KEYCHAIN_SERVICE_FAMILY_ENVIRONMENT,
   readHostCrashRecords,
   type HostRuntimeDiagnostics,
@@ -3328,12 +3336,40 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const hostUpdateStateDirectory =
     options.hostControl?.stateDirectory ?? join(persistence.dataDirectory, "state");
+  const hostUpdateConfigDirectory =
+    options.hostControl?.configDirectory ?? join(persistence.dataDirectory, "config");
   const hostUpdateInstallRoot =
     options.hostControl?.installRoot ??
     process.env.OCTANT_INSTALL_ROOT ??
     join(hostUpdateStateDirectory, "install");
+  const hostUpdatePolicyStore = new HostUpdatePolicyStore({
+    path: hostUpdatePolicyPath({ configDirectory: hostUpdateConfigDirectory }),
+  });
+  const hostUpdateStateStore = new HostUpdateStateStore({
+    path: hostUpdateStatePath({ stateDirectory: hostUpdateStateDirectory }),
+  });
+  const hostWorkCounts = () => {
+    const drainStatus = deps.hostDrain.status();
+    const drainRunning =
+      drainStatus.state === "draining" || drainStatus.state === "timed-out"
+        ? drainStatus.running
+        : 0;
+    return {
+      active: Math.max(providerRuntimeRegistry.activeSessionTotal(), drainRunning),
+      pendingApprovals:
+        (deps.codeOperationRuntime?.ownerApprovals?.().length ?? 0) +
+        persistence
+          .readProjects()
+          .filter((project) => project.type === "work")
+          .reduce(
+            (sum, project) => sum + deps.workRequestService.listPending(project.id).length,
+            0,
+          ),
+    };
+  };
   const hostUpdateService = new HostUpdateService({
     hostKind: options.serviceMode === "desktop" ? "desktop" : "headless",
+    ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
     currentVersion: () => version,
     currentRing: () =>
       headlessFeed?.ring() ?? persistence.readShellSettings()?.settings.releaseRing ?? "stable",
@@ -3352,6 +3388,10 @@ export function wireRemote(deps: RemoteDependencies) {
       env: process.env,
     }),
     builds: headlessBuilds,
+    feedBaseUrl: () => headlessFeed?.baseUrl,
+    policyStore: hostUpdatePolicyStore,
+    stateStore: hostUpdateStateStore,
+    workCounts: hostWorkCounts,
     drain: deps.hostDrain,
     connection: persistence.connection,
     journal: persistence.journal,
@@ -3359,6 +3399,34 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
   });
   void hostUpdateService.reconcileStartupResult().catch(() => undefined);
+  const hostAutoUpdateScheduler =
+    options.serviceMode === "desktop"
+      ? undefined
+      : new HostAutoUpdateScheduler({
+          host: {
+            hostId: options.hostId ?? String(LOCAL_HOST_ID),
+            installRoot: hostUpdateInstallRoot,
+            currentVersion: () => version,
+            readInstalledStoreVersion: async () => {
+              try {
+                const text = await readFile(
+                  join(hostUpdateInstallRoot, "current", HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+                  "utf8",
+                );
+                return decodeHeadlessArtifactManifest(text).storeVersion;
+              } catch {
+                return 0;
+              }
+            },
+            workCounts: hostWorkCounts,
+            isUpdateInFlight: () => hostUpdateService.isUpdateInFlight(),
+            checkAndDownload: (input) => hostUpdateService.checkForScheduler(input),
+            startUnattendedInstall: (input) => hostUpdateService.startUnattended(input),
+          },
+          policyStore: hostUpdatePolicyStore,
+          stateStore: hostUpdateStateStore,
+        });
+  hostAutoUpdateScheduler?.start();
   const desktopHostUpdateRoutes = createDesktopHostUpdateRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     readPending: () => hostUpdateService.readDesktopPending(),
@@ -3404,6 +3472,7 @@ export function wireRemote(deps: RemoteDependencies) {
                 ? {}
                 : { helperPath: options.speechHelperPath },
             ),
+            autoUpdateMode: () => hostUpdateService.cachedPolicyMode(),
             listProjects: () =>
               persistence.readProjects().map((project) => ({
                 id: String(project.id),
@@ -3493,6 +3562,7 @@ export function wireRemote(deps: RemoteDependencies) {
     externalContentRoutes,
     hostControlRoutes,
     hostUpdateService,
+    hostAutoUpdateScheduler,
     desktopHostUpdateRoutes,
     personQuitRoutes,
     supportBundleRoutes,

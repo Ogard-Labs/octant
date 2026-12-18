@@ -422,6 +422,12 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       uuid: randomUUID,
       sleep: async () => undefined,
       readInstalledStoreVersion: async () => 1,
+      resolveInstall: async () => ({
+        installRoot,
+        owner: "self-managed",
+        origin: "installer-script",
+        desktopConflict: false,
+      }),
       launchUpgrade: async (input) => {
         launchedSpecs.push({
           installRoot: input.installRoot,
@@ -590,6 +596,12 @@ describe("HostUpdateService standalone headless lifecycle", () => {
         journal,
         clock: () => "2026-11-28T14:00:00.000Z",
         uuid: randomUUID,
+        resolveInstall: async () => ({
+          installRoot: join(stateDirectory, "install"),
+          owner: "self-managed",
+          origin: "installer-script",
+          desktopConflict: false,
+        }),
       });
       const requestId = decodeAggregateId(randomUUID());
       let status = await service.handle({
@@ -669,6 +681,12 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       clock: () => "2026-11-28T14:00:00.000Z",
       uuid: randomUUID,
       readInstalledStoreVersion: async () => 1,
+      resolveInstall: async () => ({
+        installRoot: join(stateDirectory, "install"),
+        owner: "self-managed",
+        origin: "installer-script",
+        desktopConflict: false,
+      }),
       launchUpgrade: async () => ({ status: "failed" }),
     });
 
@@ -860,6 +878,12 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       uuid: randomUUID,
       sleep: async () => undefined,
       readInstalledStoreVersion: async () => 1,
+      resolveInstall: async () => ({
+        installRoot: join(stateDirectory, "install"),
+        owner: "self-managed",
+        origin: "installer-script",
+        desktopConflict: false,
+      }),
       launchUpgrade: async (input) => {
         launched.push(input.requestId);
         return { status: "launched" };

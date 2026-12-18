@@ -628,7 +628,11 @@ export async function callServer(
  */
 export function startBuildDownload(
   builds: Pick<HeadlessBuilds, "download">,
-  input: { readonly target: MemberInstallTarget; readonly newerThan?: string },
+  input: {
+    readonly target: MemberInstallTarget;
+    readonly newerThan?: string;
+    readonly ring?: "stable" | "candidate" | "preview";
+  },
   signal: AbortSignal | undefined,
   fallback: MemberInstallResult,
 ): MemberInstallResult {

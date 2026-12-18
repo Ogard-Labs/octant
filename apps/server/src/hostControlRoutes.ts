@@ -19,6 +19,10 @@ import {
 } from "@octant/contracts/host-control";
 import {
   decodeHostUpdateRequest,
+  type HostUpdateCapabilities,
+  type HostUpdateManagementSnapshot,
+  type HostUpdatePolicyMode,
+  type HostUpdatePolicyPatch,
   type HostUpdateRequest,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
@@ -158,6 +162,19 @@ export interface HostControlRouteDependencies {
   /** Host-owned signed update coordinator (`/api/host-control/update`). */
   readonly hostUpdate?: {
     readonly handle: (request: HostUpdateRequest, actor?: EventActor) => Promise<HostUpdateStatus>;
+    readonly capabilities?: () => Promise<HostUpdateCapabilities>;
+    readonly inspect?: () => Promise<HostUpdateManagementSnapshot>;
+    readonly setPolicy?: (
+      patch: HostUpdatePolicyPatch,
+    ) => Promise<
+      | { readonly ok: true; readonly snapshot: HostUpdateManagementSnapshot }
+      | { readonly ok: false; readonly statusCode: 400 | 409 | 503; readonly message: string }
+    >;
+    readonly clearQuarantine?: (version?: string) => Promise<HostUpdateManagementSnapshot>;
+    readonly rollback?: (
+      request: Extract<HostUpdateRequest, { readonly action: "rollback" }>,
+      actor?: EventActor,
+    ) => Promise<HostUpdateStatus>;
   };
   readonly backup?: (label: string) => HostControlBackupReceipt | Promise<HostControlBackupReceipt>;
   /** The memory guard's report; omitting it leaves `memory` off the status. */
@@ -206,6 +223,8 @@ export interface HostDataMapRouteDependencies {
   readonly browserProfilesDirectory?: string;
   /** Whether this host carries the on-device speech helper. */
   readonly speechModelDownloads?: boolean;
+  /** Current headless automatic update mode for accurate outbound disclosure. */
+  readonly autoUpdateMode?: () => HostUpdatePolicyMode;
   readonly listProjects?: () => ReadonlyArray<HostDataMapProjectInput>;
 }
 
@@ -441,6 +460,40 @@ async function handleUpdate(
   if (hostUpdate === undefined) {
     return failure("Host updates are unavailable on this host.", 503, origin);
   }
+  if (body.action === "capabilities") {
+    if (hostUpdate.capabilities === undefined) {
+      return failure("Host update capabilities are unavailable on this host.", 501, origin);
+    }
+    return json(await hostUpdate.capabilities(), 200, origin);
+  }
+  if (body.action === "inspect") {
+    if (hostUpdate.inspect === undefined) {
+      return failure("Host update inspection is unavailable on this host.", 501, origin);
+    }
+    return json(await hostUpdate.inspect(), 200, origin);
+  }
+  if (body.action === "set-policy") {
+    if (hostUpdate.setPolicy === undefined) {
+      return failure("Host update policy changes are unavailable on this host.", 501, origin);
+    }
+    const result = await hostUpdate.setPolicy(body.policy);
+    if (!result.ok) {
+      return failure(result.message, result.statusCode, origin);
+    }
+    return json(result.snapshot, 200, origin);
+  }
+  if (body.action === "clear-quarantine") {
+    if (hostUpdate.clearQuarantine === undefined) {
+      return failure("Host update quarantine clearing is unavailable on this host.", 501, origin);
+    }
+    return json(await hostUpdate.clearQuarantine(body.version), 200, origin);
+  }
+  if (body.action === "rollback") {
+    if (hostUpdate.rollback === undefined) {
+      return failure("Host update rollback is unavailable on this host.", 501, origin);
+    }
+    return json(await hostUpdate.rollback(body, caller.actor), 200, origin);
+  }
   const status = await hostUpdate.handle(body, caller.actor);
   return json(status, 200, origin);
 }
@@ -544,6 +597,9 @@ function handleDataMap(
           ...(dataMap.speechModelDownloads === undefined
             ? {}
             : { speechModelDownloads: dataMap.speechModelDownloads }),
+          ...(dataMap.autoUpdateMode === undefined
+            ? {}
+            : { autoUpdateMode: dataMap.autoUpdateMode() }),
           ...(dataMap.listProjects === undefined ? {} : { projects: dataMap.listProjects() }),
         }),
   });

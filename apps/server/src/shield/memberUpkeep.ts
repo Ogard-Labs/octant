@@ -19,7 +19,13 @@ import {
   type MemberUpdateStepState,
   type ShieldServer,
 } from "@octant/contracts/shield-servers";
-import { decodeHeadlessArtifactManifest } from "@octant/host-runtime";
+import {
+  decodeHeadlessArtifactManifest,
+  decodeInstallationRecord,
+  evaluateInstallationAction,
+  type InstallationOwner,
+  type ReleaseRing,
+} from "@octant/host-runtime";
 import { Schema } from "effect";
 import type { ServerAddress, ServerConnection } from "../serverProjects/serverConnection";
 import { isNewerVersion, type HeadlessBuildCheck, type HeadlessBuilds } from "./headlessBuilds";
@@ -159,6 +165,13 @@ c=$(cd -- "$d" && pwd -P) && d="$c"
 printf 'state=%s\\ndata=%s\\n' "$s" "$d"
 c=$(readlink -- "$s/install/current") && printf 'current=%s\\n' "$c"
 "$s/install/current/bin/octant" --help | grep -q -- '--remove-service' && printf 'removes_service=yes\\n'
+if [ -f "$s/install/installation.json" ]; then
+  printf 'ownership_json=%s\\n' "$(tr -d '\\n\\r' < "$s/install/installation.json")"
+fi
+if [ -f "$s/install/current/octant-artifact.sig" ]; then
+  r=$(sed -n 's/.*"ring"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$s/install/current/octant-artifact.sig" | head -n 1)
+  [ -n "$r" ] && printf 'sig_ring=%s\\n' "$r"
+fi
 printf 'manifest\\n'
 cat -- "$s/install/current/octant-artifact.json"
 exit 0`;
@@ -251,6 +264,8 @@ interface InstalledFacts {
    * member that has already left the hub.
    */
   readonly removesService: boolean;
+  readonly owner?: InstallationOwner;
+  readonly ring?: ReleaseRing;
 }
 
 interface PreparedUpdate {
@@ -346,11 +361,32 @@ export class MemberUpkeepService {
     const read = await this.#readInstall(server, member);
     if (read.kind === "refused") return read.result;
     const { facts } = read;
+    if (facts.owner !== undefined) {
+      const decision = evaluateInstallationAction(
+        {
+          installRoot: facts.installRoot,
+          owner: facts.owner,
+          origin: "unknown",
+          desktopConflict: false,
+          selectedVersion: facts.version,
+          selectedStoreVersion: facts.storeVersion,
+          ...(facts.ring === undefined ? {} : { signedRing: facts.ring }),
+        },
+        "ssh-update",
+      );
+      if (!decision.allowed) {
+        return refused("unavailable", decision.message);
+      }
+    }
     const buildPath = await this.#options.builds.find(facts.target);
     if (buildPath === undefined) {
       return startBuildDownload(
         this.#options.builds,
-        { target: facts.target, newerThan: facts.version },
+        {
+          target: facts.target,
+          newerThan: facts.version,
+          ...(facts.ring === undefined ? {} : { ring: facts.ring }),
+        },
         signal,
         refused(
           "no-build",
@@ -360,6 +396,17 @@ export class MemberUpkeepService {
     }
     const build = await this.#options.builds.check(buildPath, facts.target);
     if (build.status === "refused") return refused("build-unverified", buildRefusal(build));
+    if (facts.ring !== undefined && build.ring !== facts.ring) {
+      return startBuildDownload(
+        this.#options.builds,
+        { target: facts.target, newerThan: facts.version, ring: facts.ring },
+        signal,
+        refused(
+          "unavailable",
+          `${server.alias} follows the ${facts.ring} ring, while the cached build on this computer is for ${build.ring}. Switch the server's channel explicitly before updating across rings.`,
+        ),
+      );
+    }
     if (!isNewerVersion(build.version, facts.version)) {
       return startBuildDownload(
         this.#options.builds,
@@ -1187,6 +1234,15 @@ function readInstalledFacts(text: string): InstalledFacts | undefined {
   ) {
     return undefined;
   }
+  const ownershipRaw = values.get("ownership_json");
+  const parsedOwnership =
+    ownershipRaw === undefined ? undefined : decodeInstallationRecord(ownershipRaw);
+  const sigRingRaw = values.get("sig_ring");
+  const parsedSigRing: ReleaseRing | undefined =
+    sigRingRaw === "stable" || sigRingRaw === "candidate" || sigRingRaw === "preview"
+      ? sigRingRaw
+      : undefined;
+  const resolvedRing = parsedOwnership?.ring ?? parsedSigRing;
   return {
     target,
     stateRoot,
@@ -1196,6 +1252,8 @@ function readInstalledFacts(text: string): InstalledFacts | undefined {
     version: manifest.artifactVersion,
     storeVersion: manifest.storeVersion,
     removesService: values.get("removes_service") === "yes",
+    ...(parsedOwnership === undefined ? {} : { owner: parsedOwnership.owner }),
+    ...(resolvedRing === undefined ? {} : { ring: resolvedRing }),
   };
 }
 

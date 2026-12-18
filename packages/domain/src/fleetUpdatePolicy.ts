@@ -20,6 +20,8 @@ export const FLEET_UPDATE_SKIP_REASONS = [
   "manual-update-required",
   "incompatible",
   "already-updating",
+  "pinned",
+  "externally-managed",
 ] as const;
 
 export type FleetUpdateSkipReason = (typeof FLEET_UPDATE_SKIP_REASONS)[number];
@@ -34,6 +36,8 @@ const SKIP_MESSAGES: Readonly<Record<FleetUpdateSkipReason, string>> = {
   "manual-update-required": "Update this computer once by hand, then it can update from here.",
   incompatible: "This computer's protocol range does not cover this app.",
   "already-updating": "An update is already running on this computer.",
+  pinned: "This computer is pinned to a specific version.",
+  "externally-managed": "This computer is managed by a package manager, container, or desktop app.",
 };
 
 export function fleetUpdateSkipMessage(reason: FleetUpdateSkipReason): string {
@@ -91,6 +95,8 @@ export type FleetUpdateOctantInventory =
         | "up-to-date"
         | "ring-no-headless-build"
         | "already-updating"
+        | "pinned"
+        | "externally-managed"
         | "offline"
         | "no-permission"
         | "unavailable";
@@ -106,6 +112,8 @@ export type FleetUpdateOctantInventory =
         | "update-available"
         | "up-to-date"
         | "already-updating"
+        | "pinned"
+        | "externally-managed"
         | "manual-update-required"
         | "offline"
         | "no-permission"
@@ -124,6 +132,8 @@ export type FleetUpdateOctantInventory =
         | "up-to-date"
         | "ring-no-headless-build"
         | "already-updating"
+        | "pinned"
+        | "externally-managed"
         | "manual-update-required"
         | "offline"
         | "no-permission"
@@ -276,6 +286,16 @@ function octantSkipForHost(
           reason: "already-updating",
           message: host.octant.message ?? fleetUpdateSkipMessage("already-updating"),
         };
+      case "pinned":
+        return {
+          reason: "pinned",
+          message: host.octant.message ?? fleetUpdateSkipMessage("pinned"),
+        };
+      case "externally-managed":
+        return {
+          reason: "externally-managed",
+          message: host.octant.message ?? fleetUpdateSkipMessage("externally-managed"),
+        };
       case "offline":
         return {
           reason: "offline",
@@ -305,6 +325,16 @@ function octantSkipForHost(
         return {
           reason: "already-updating",
           message: host.octant.message ?? fleetUpdateSkipMessage("already-updating"),
+        };
+      case "pinned":
+        return {
+          reason: "pinned",
+          message: host.octant.message ?? fleetUpdateSkipMessage("pinned"),
+        };
+      case "externally-managed":
+        return {
+          reason: "externally-managed",
+          message: host.octant.message ?? fleetUpdateSkipMessage("externally-managed"),
         };
       case "manual-update-required":
         return {
@@ -345,6 +375,16 @@ function octantSkipForHost(
           reason: "already-updating",
           message: host.octant.message ?? fleetUpdateSkipMessage("already-updating"),
         };
+      case "pinned":
+        return {
+          reason: "pinned",
+          message: host.octant.message ?? fleetUpdateSkipMessage("pinned"),
+        };
+      case "externally-managed":
+        return {
+          reason: "externally-managed",
+          message: host.octant.message ?? fleetUpdateSkipMessage("externally-managed"),
+        };
       case "no-permission":
         return {
           reason: "no-permission",
@@ -358,8 +398,7 @@ function octantSkipForHost(
         };
       case "manual-update-required":
       case undefined: {
-        const reason: FleetUpdateSkipReason =
-          host.octant.ring === "preview" ? "ring-no-headless-build" : "manual-update-required";
+        const reason: FleetUpdateSkipReason = "manual-update-required";
         return { reason, message: host.octant.message ?? fleetUpdateSkipMessage(reason) };
       }
     }
@@ -430,9 +469,13 @@ export function planFleetUpdate(
     const connSkip =
       host.kind === "remote" ? connectionSkipReason(host.connectionState) : undefined;
 
+    const recoverableIncompatible =
+      host.connectionState === "incompatible" &&
+      host.octant.kind === "standalone-headless" &&
+      host.octant.state === "update-available";
     if (host.kind === "remote" && !isSshMember) {
       const wholeSkip: FleetUpdateSkipReason | undefined =
-        connSkip ??
+        (recoverableIncompatible ? undefined : connSkip) ??
         (host.through === "hub"
           ? "pair-to-update"
           : !host.actsAsHostPerson

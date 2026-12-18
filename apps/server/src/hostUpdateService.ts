@@ -1,5 +1,5 @@
-import { readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readdir, readFile, rm } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import {
   ActorId,
   AggregateId,
@@ -10,29 +10,50 @@ import {
   HOST_UPDATE_STEP_EVENT_NAME,
   LOCAL_HOST_ID,
   UtcTimestamp,
+  decodeHostUpdateStepRecorded,
   type DesktopHostUpdatePending,
   type DesktopHostUpdateReport,
   type EventActor,
+  type HostUpdateCapabilities,
   type HostUpdateDrain,
   type HostUpdateFailureReason,
+  type HostUpdateHistoryEntry,
   type HostUpdateHostKind,
+  type HostUpdateManagementSnapshot,
+  type HostUpdatePolicyMode,
+  type HostUpdatePolicyPatch,
   type HostUpdateRequest,
   type HostUpdateRing,
+  type HostUpdateRollbackCandidate,
   type HostUpdateStatus,
   type HostUpdateStep,
   type HostUpdateStepOutcome,
 } from "@octant/contracts";
 import type { MemberBuildDownload, MemberInstallTarget } from "@octant/contracts/shield-servers";
 import {
+  defaultHostUpdatePolicy,
+  evaluateAutoUpdateCycle,
+  evaluateChannelTransition,
+  shouldQuarantineVersion,
+} from "@octant/domain";
+import {
+  checkHeadlessFeed,
   clearHostUpdatePendingFile,
   clearHostUpdateResultFile,
   decodeHeadlessArtifactManifest,
+  evaluateInstallationAction,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   readHostUpdatePendingFile,
   readHostUpdateResultFile,
+  recordHealthyInstallationVersion,
+  resolveInstallation,
   writeHostUpdateContextFile,
   writeHostUpdatePendingFile,
+  type HostUpdatePolicyStore,
   type HostUpdateResultFile,
+  type HostUpdateStateStore,
+  type InstallationActionDecision,
+  type ResolvedInstallation,
 } from "@octant/host-runtime";
 import { Schema } from "effect";
 import type { HostDrain } from "./hostDrain";
@@ -63,11 +84,18 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const DRAIN_POLL_MS = 500;
 const STARTUP_RESULT_POLL_MS = 250;
 const STARTUP_RESULT_WATCH_MAX_POLLS = 240;
+const MANAGEMENT_API_VERSION = 1;
+const MIN_MANAGEMENT_API_VERSION = 1;
+const HISTORY_LIMIT = 20;
+const SAFE_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
+const SCHEDULER_DOWNLOAD_POLL_MS = 500;
+const SCHEDULER_DOWNLOAD_MAX_POLLS = 240;
 
 type VerifiedHeadlessBuild = Extract<HeadlessBuildCheck, { readonly status: "verified" }>;
 
 export interface HostUpdateServiceOptions {
   readonly hostKind: HostUpdateHostKind;
+  readonly hostId?: string;
   readonly currentVersion: () => string;
   readonly currentRing: () => HostUpdateRing;
   readonly platform: NodeJS.Platform;
@@ -79,6 +107,17 @@ export interface HostUpdateServiceOptions {
   readonly pendingPath: string;
   readonly environment?: Readonly<Record<string, string>>;
   readonly builds?: HeadlessBuilds;
+  readonly feedBaseUrl?: () => string | undefined;
+  readonly policyStore?: HostUpdatePolicyStore;
+  readonly stateStore?: HostUpdateStateStore;
+  readonly workCounts?: () => { readonly active: number; readonly pendingApprovals: number };
+  readonly serviceStatus?: () => Promise<{
+    readonly serviceState?: string;
+    readonly bootReady?: boolean;
+  }>;
+  readonly wireVersion?: string;
+  readonly minWireVersion?: string;
+  readonly maxWireVersion?: string;
   readonly drain: Pick<HostDrain, "enter" | "lift" | "status">;
   readonly connection: SqliteConnection;
   readonly journal: Journal;
@@ -87,6 +126,8 @@ export interface HostUpdateServiceOptions {
   readonly sleep?: (milliseconds: number) => Promise<void>;
   /** Test seam for reading the installed artifact's store version. */
   readonly readInstalledStoreVersion?: (installRoot: string) => Promise<number | undefined>;
+  /** Test seam for inspecting installation ownership. */
+  readonly resolveInstall?: () => Promise<ResolvedInstallation>;
   /** Test seam for unpacking the verified build before handing off to the runner. */
   readonly unpackBuild?: (input: UnpackVerifiedBuildInput) => Promise<UnpackVerifiedBuildResult>;
   /** Test seam for launching `octant server upgrade` outside the host's own service. */
@@ -100,10 +141,16 @@ interface PreparedHeadlessState {
   readonly target: MemberInstallTarget;
   readonly fromVersion: string;
   readonly currentStoreVersion: number;
+  readonly requestedRing: HostUpdateRing;
+  readonly requestedVersion?: string;
   readonly downloadId?: string;
   readonly buildPath?: string;
   readonly build?: VerifiedHeadlessBuild;
 }
+
+export type HostUpdatePolicyUpdateResult =
+  | { readonly ok: true; readonly snapshot: HostUpdateManagementSnapshot }
+  | { readonly ok: false; readonly statusCode: 400 | 409 | 503; readonly message: string };
 
 interface ActiveDesktopRequest {
   readonly requestId: AggregateId;
@@ -235,6 +282,7 @@ export class HostUpdateService {
   #latestRequestId: string | undefined;
   #desktopPending: ActiveDesktopRequest | undefined;
   #startupWatcher: ReturnType<typeof setInterval> | undefined;
+  #cachedPolicyMode: HostUpdatePolicyMode = "manual";
   #disposed = false;
 
   constructor(options: HostUpdateServiceOptions) {
@@ -251,6 +299,14 @@ export class HostUpdateService {
    * the result lands.
    */
   async reconcileStartupResult(): Promise<HostUpdateResultFile | undefined> {
+    if (this.#options.policyStore !== undefined) {
+      await this.#options.policyStore
+        .read(this.#options.currentRing())
+        .then((policy) => {
+          this.#cachedPolicyMode = policy.mode;
+        })
+        .catch(() => undefined);
+    }
     const immediate = await this.#consumeResultFileIfPresent();
     if (immediate !== undefined) return immediate;
     const pending = await readHostUpdatePendingFile(this.#options.pendingPath);
@@ -287,6 +343,14 @@ export class HostUpdateService {
     this.#stopStartupWatcher();
   }
 
+  cachedPolicyMode(): HostUpdatePolicyMode {
+    return this.#cachedPolicyMode;
+  }
+
+  isUpdateInFlight(): boolean {
+    return this.#activeRequestId !== undefined || this.#startingHeadless !== undefined;
+  }
+
   async handle(request: HostUpdateRequest, actor?: EventActor): Promise<HostUpdateStatus> {
     await this.#consumeResultFileIfPresent();
     const resolvedActor = defaultActor(actor);
@@ -294,13 +358,525 @@ export class HostUpdateService {
       return this.#status(request.requestId);
     }
     if (request.action === "prepare") {
-      return this.#prepare(request.requestId, request.expectedCurrentVersion, resolvedActor);
+      return this.#prepare(request.requestId, request.expectedCurrentVersion, resolvedActor, {
+        ...(request.ring === undefined ? {} : { ring: request.ring }),
+        ...(request.targetVersion === undefined ? {} : { targetVersion: request.targetVersion }),
+      });
     }
+    if (request.action === "start") {
+      return this.#start(
+        request.requestId,
+        request.expectedCurrentVersion,
+        request.drain,
+        resolvedActor,
+        {
+          ...(request.ring === undefined ? {} : { ring: request.ring }),
+          ...(request.targetVersion === undefined ? {} : { targetVersion: request.targetVersion }),
+          ...(request.deferOnTimeout === undefined
+            ? {}
+            : { deferOnTimeout: request.deferOnTimeout }),
+        },
+      );
+    }
+    if (request.action === "rollback") {
+      return this.rollback(request, resolvedActor);
+    }
+    return this.#status();
+  }
+
+  async capabilities(): Promise<HostUpdateCapabilities> {
+    const wireVersion = this.#options.wireVersion ?? "1";
+    const minWireVersion = this.#options.minWireVersion ?? wireVersion;
+    const maxWireVersion = this.#options.maxWireVersion ?? wireVersion;
+    const supportedChannels: HostUpdateRing[] = ["stable", "candidate", "preview"];
+    if (this.#options.hostKind === "desktop") {
+      return {
+        managementApiVersion: MANAGEMENT_API_VERSION,
+        minManagementApiVersion: MIN_MANAGEMENT_API_VERSION,
+        wireVersion,
+        minWireVersion,
+        maxWireVersion,
+        hostKind: "desktop",
+        owner: "desktop",
+        origin: "desktop",
+        canCheck: true,
+        canSelfUpdate: true,
+        canChangePolicy: false,
+        canRollback: false,
+        canRestart: true,
+        canSchedule: false,
+        supportedChannels,
+      };
+    }
+    const installation = await this.#resolveInstallation();
+    const target = headlessTargetFor(this.#options.platform, this.#options.arch);
+    const hasFeed = target !== undefined && this.#options.builds !== undefined;
+    const updateDecision = evaluateInstallationAction(installation, "remote-update");
+    const policyDecision = evaluateInstallationAction(installation, "change-policy");
+    const rollbackDecision = evaluateInstallationAction(installation, "rollback");
+    const autoDecision = evaluateInstallationAction(installation, "auto-update");
+    const skipReason = !hasFeed
+      ? "This headless host has no signed update feed configured."
+      : updateDecision.allowed
+        ? undefined
+        : updateDecision.message;
+    return {
+      managementApiVersion: MANAGEMENT_API_VERSION,
+      minManagementApiVersion: MIN_MANAGEMENT_API_VERSION,
+      wireVersion,
+      minWireVersion,
+      maxWireVersion,
+      hostKind: "headless",
+      owner: installation.owner,
+      origin: installation.origin,
+      canCheck: hasFeed,
+      canSelfUpdate: hasFeed && updateDecision.allowed,
+      canChangePolicy: this.#options.policyStore !== undefined && policyDecision.allowed,
+      canRollback:
+        rollbackDecision.allowed &&
+        (this.#options.platform === "linux" || this.#options.platform === "darwin"),
+      canRestart: installation.owner !== "container",
+      canSchedule: hasFeed && this.#options.policyStore !== undefined && autoDecision.allowed,
+      supportedChannels,
+      ...(skipReason === undefined ? {} : { skipReason: skipReason.slice(0, 512) }),
+    };
+  }
+
+  async inspect(): Promise<HostUpdateManagementSnapshot> {
+    await this.#consumeResultFileIfPresent();
+    const capabilities = await this.capabilities();
+    const status = await this.#status();
+    const currentVersion = this.#options.currentVersion();
+    const currentRing = this.#options.currentRing();
+    const nowIso = decodeTimestamp(this.#options.clock());
+    const policy =
+      this.#options.policyStore === undefined
+        ? defaultHostUpdatePolicy(nowIso, currentRing)
+        : await this.#options.policyStore
+            .read(currentRing)
+            .then((loaded) => {
+              this.#cachedPolicyMode = loaded.mode;
+              return loaded;
+            })
+            .catch(() => defaultHostUpdatePolicy(nowIso, currentRing));
+    const state =
+      this.#options.stateStore === undefined ? undefined : await this.#options.stateStore.read();
+    const installation =
+      this.#options.hostKind === "headless" ? await this.#resolveInstallation() : undefined;
+    const currentStoreVersion =
+      (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
+        this.#options.installRoot,
+      )) ?? 0;
+    const preferredVersion = installation?.record?.lastHealthyVersion;
+    const rollbackCandidate =
+      this.#options.hostKind === "headless"
+        ? await findRollbackCandidate({
+            installRoot: this.#options.installRoot,
+            currentVersion,
+            currentStoreVersion,
+            ...(preferredVersion === undefined ? {} : { preferredVersion }),
+          })
+        : undefined;
+    const drainStatus = this.#options.drain.status();
+    const drainRunning =
+      drainStatus.state === "draining" || drainStatus.state === "timed-out"
+        ? drainStatus.running
+        : 0;
+    const counts = this.#options.workCounts?.() ?? {
+      active: drainRunning,
+      pendingApprovals: 0,
+    };
+    const svc = await this.#options.serviceStatus?.().catch(() => undefined);
+    const decision = evaluateAutoUpdateCycle({
+      hostId: this.#options.hostId ?? String(LOCAL_HOST_ID),
+      policy,
+      installOwner: capabilities.owner,
+      nowMs: Date.parse(nowIso),
+      installedVersion: currentVersion,
+      installedStoreVersion: currentStoreVersion,
+      ...(state?.lastCheckAt === undefined ? {} : { lastCheckAtMs: Date.parse(state.lastCheckAt) }),
+      ...(state?.lastFailureAt === undefined
+        ? {}
+        : { lastFailureAtMs: Date.parse(state.lastFailureAt) }),
+      consecutiveFailures: state?.consecutiveFailures ?? 0,
+      quarantinedVersions: state?.quarantinedVersions ?? [],
+      workInFlightCount: counts.active,
+      pendingApprovalCount: counts.pendingApprovals,
+      updateInFlight: this.isUpdateInFlight(),
+    });
+    const nextCheckAt =
+      decision.kind === "idle" && decision.nextCheckAtMs !== undefined
+        ? decodeTimestamp(new Date(decision.nextCheckAtMs).toISOString())
+        : undefined;
+    const history = this.#readHistory();
+    return {
+      capabilities,
+      status,
+      policy,
+      history,
+      runningVersion: currentVersion,
+      ...(installation?.selectedVersion === undefined
+        ? {}
+        : { selectedVersion: installation.selectedVersion }),
+      ...(svc?.serviceState === undefined ? {} : { serviceState: svc.serviceState }),
+      ...(svc?.bootReady === undefined ? {} : { bootReady: svc.bootReady }),
+      ...(state?.lastCheckAt === undefined
+        ? {}
+        : { lastCheckAt: decodeTimestamp(state.lastCheckAt) }),
+      ...(nextCheckAt === undefined ? {} : { nextCheckAt }),
+      ...(state?.availableVersion === undefined
+        ? {}
+        : { availableVersion: state.availableVersion }),
+      quarantinedVersions: [...(state?.quarantinedVersions ?? [])],
+      ...(rollbackCandidate === undefined ? {} : { rollbackCandidate }),
+      workInFlightCount: counts.active,
+      pendingApprovalCount: counts.pendingApprovals,
+    };
+  }
+
+  async setPolicy(patch: HostUpdatePolicyPatch): Promise<HostUpdatePolicyUpdateResult> {
+    if (this.#options.hostKind === "desktop" || this.#options.policyStore === undefined) {
+      return {
+        ok: false,
+        statusCode: 503,
+        message: "Automatic update policy is not editable on this host.",
+      };
+    }
+    const installation = await this.#resolveInstallation();
+    const decision = evaluateInstallationAction(installation, "change-policy");
+    if (!decision.allowed) {
+      return { ok: false, statusCode: 409, message: decision.message };
+    }
+    if (patch.maintenanceWindow !== undefined && patch.maintenanceWindow !== null) {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: patch.maintenanceWindow.timeZone });
+      } catch {
+        return {
+          ok: false,
+          statusCode: 400,
+          message: `Invalid IANA time zone: ${patch.maintenanceWindow.timeZone}.`,
+        };
+      }
+    }
+    const updated = await this.#options.policyStore.update(patch, this.#options.currentRing());
+    this.#cachedPolicyMode = updated.mode;
+    if (patch.ring !== undefined && this.#options.stateStore !== undefined) {
+      const state = await this.#options.stateStore.read();
+      if (state.availableRing !== undefined && state.availableRing !== patch.ring) {
+        const {
+          availableVersion: _av,
+          availableRing: _ar,
+          availableStoreVersion: _as,
+          lastCheckAt: _lc,
+          ...rest
+        } = state;
+        await this.#options.stateStore.write(rest);
+      }
+    }
+    return { ok: true, snapshot: await this.inspect() };
+  }
+
+  async clearQuarantine(version?: string): Promise<HostUpdateManagementSnapshot> {
+    if (this.#options.stateStore !== undefined) {
+      const state = await this.#options.stateStore.read();
+      const quarantinedVersions =
+        version === undefined ? [] : state.quarantinedVersions.filter((entry) => entry !== version);
+      const { lastFailureAt: _lf, ...rest } = state;
+      await this.#options.stateStore.write({
+        ...rest,
+        quarantinedVersions,
+        ...(version === undefined ? { consecutiveFailures: 0 } : {}),
+        ...(version !== undefined && state.lastFailureAt !== undefined
+          ? { lastFailureAt: state.lastFailureAt }
+          : {}),
+      });
+    }
+    return this.inspect();
+  }
+
+  async rollback(
+    input: {
+      readonly requestId: AggregateId;
+      readonly expectedCurrentVersion: string;
+      readonly targetVersion: string;
+      readonly drain: HostUpdateDrain;
+    },
+    actor?: EventActor,
+  ): Promise<HostUpdateStatus> {
+    await this.#consumeResultFileIfPresent();
+    const resolvedActor = defaultActor(actor);
+    const key = String(input.requestId);
+    const currentVersion = this.#options.currentVersion();
+    const ring = this.#options.currentRing();
+    const existing = this.#statuses.get(key);
+    if (existing !== undefined) return existing;
+    if (this.#activeRequestId !== undefined && this.#activeRequestId !== key) {
+      return {
+        requestId: input.requestId,
+        hostKind: this.#options.hostKind,
+        state: "refused",
+        fromVersion: currentVersion,
+        ring,
+        failureReason: "already-updating",
+        message: "An update is already running on this computer.",
+      };
+    }
+    if (input.expectedCurrentVersion !== currentVersion) {
+      return {
+        requestId: input.requestId,
+        hostKind: this.#options.hostKind,
+        state: "refused",
+        fromVersion: currentVersion,
+        ring,
+        failureReason: "version-mismatch",
+        message: `This computer runs Octant ${currentVersion}, not ${input.expectedCurrentVersion}.`,
+      };
+    }
+    if (
+      this.#options.hostKind !== "headless" ||
+      (this.#options.platform !== "linux" && this.#options.platform !== "darwin")
+    ) {
+      return {
+        requestId: input.requestId,
+        hostKind: this.#options.hostKind,
+        state: "refused",
+        fromVersion: currentVersion,
+        ring,
+        failureReason: "unsupported-install",
+        message: "Remote rollback is supported only on standalone headless Linux and macOS hosts.",
+      };
+    }
+    if (!SAFE_VERSION.test(input.targetVersion)) {
+      return {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "refused",
+        fromVersion: currentVersion,
+        ring,
+        failureReason: "version-not-found",
+        message: "The requested rollback version is invalid.",
+      };
+    }
+    const installation = await this.#resolveInstallation();
+    const decision = evaluateInstallationAction(installation, "rollback");
+    if (!decision.allowed) {
+      return {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "refused",
+        fromVersion: currentVersion,
+        ring,
+        failureReason: mapOwnershipFailureReason(decision),
+        message: decision.message.slice(0, 512),
+      };
+    }
+    const currentStoreVersion =
+      (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
+        this.#options.installRoot,
+      )) ?? 0;
+    const versionsRoot = resolve(this.#options.installRoot, "versions");
+    const targetRoot = resolve(versionsRoot, input.targetVersion);
+    if (!targetRoot.startsWith(versionsRoot + sep)) {
+      return {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "refused",
+        fromVersion: currentVersion,
+        ring,
+        failureReason: "version-not-found",
+        message: "The requested rollback version is outside the install root.",
+      };
+    }
+    const manifestText = await readFile(
+      join(targetRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+      "utf8",
+    ).catch(() => undefined);
+    if (manifestText === undefined) {
+      return {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "refused",
+        fromVersion: currentVersion,
+        toVersion: input.targetVersion,
+        ring,
+        failureReason: "version-not-found",
+        message: `Octant ${input.targetVersion} is not retained on this computer.`,
+      };
+    }
+    let targetStoreVersion: number;
+    try {
+      targetStoreVersion = decodeHeadlessArtifactManifest(manifestText).storeVersion;
+    } catch {
+      return {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "refused",
+        fromVersion: currentVersion,
+        toVersion: input.targetVersion,
+        ring,
+        failureReason: "build-unverified",
+        message: `The retained manifest for ${input.targetVersion} is unreadable.`,
+      };
+    }
+    if (targetStoreVersion !== currentStoreVersion) {
+      return {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "refused",
+        fromVersion: currentVersion,
+        toVersion: input.targetVersion,
+        ring,
+        failureReason: "downgrade-refused",
+        message: `Octant ${input.targetVersion} uses store schema ${targetStoreVersion}, while ${currentVersion} uses ${currentStoreVersion}. Restore a pre-upgrade backup offline instead.`,
+      };
+    }
+    this.#activeRequestId = key;
+    this.#latestRequestId = key;
+    this.#journalRequested({
+      requestId: input.requestId,
+      actor: resolvedActor,
+      hostKind: "headless",
+      fromVersion: currentVersion,
+      toVersion: input.targetVersion,
+      ring,
+      drain: input.drain,
+    });
+    const status: HostUpdateStatus = {
+      requestId: input.requestId,
+      hostKind: "headless",
+      state: "running",
+      fromVersion: currentVersion,
+      toVersion: input.targetVersion,
+      ring,
+      storeMigration: false,
+      drain: input.drain,
+      step: "drain",
+    };
+    this.#statuses.set(key, status);
+    void this.#runHeadlessRollback({
+      requestId: input.requestId,
+      actor: resolvedActor,
+      fromVersion: currentVersion,
+      toVersion: input.targetVersion,
+      ring,
+      drain: input.drain,
+      platform: this.#options.platform,
+    }).catch(() => undefined);
+    return status;
+  }
+
+  /** Used by `HostAutoUpdateScheduler` to check (and optionally download) unattended. */
+  async checkForScheduler(input: {
+    readonly ring: HostUpdateRing;
+    readonly download: boolean;
+  }): Promise<
+    | {
+        readonly status: "available";
+        readonly version: string;
+        readonly ring: HostUpdateRing;
+        readonly storeVersion: number;
+        readonly downloaded: boolean;
+      }
+    | { readonly status: "up-to-date" }
+    | { readonly status: "failed" }
+  > {
+    const target = headlessTargetFor(this.#options.platform, this.#options.arch);
+    const builds = this.#options.builds;
+    if (target === undefined || builds === undefined) return { status: "failed" };
+    const currentVersion = this.#options.currentVersion();
+    const currentRing = this.#options.currentRing();
+    const currentStoreVersion =
+      (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
+        this.#options.installRoot,
+      )) ?? 0;
+
+    if (!input.download) {
+      const baseUrl = this.#options.feedBaseUrl?.();
+      if (baseUrl === undefined) return { status: "failed" };
+      const checked = await checkHeadlessFeed({ baseUrl, ring: input.ring, target });
+      if (checked.status !== "offer") return { status: "failed" };
+      const version = String(checked.release.version);
+      if (
+        version === currentVersion ||
+        (input.ring === currentRing && !isNewerVersion(version, currentVersion))
+      ) {
+        return { status: "up-to-date" };
+      }
+      return {
+        status: "available",
+        version,
+        ring: checked.release.ring,
+        storeVersion: currentStoreVersion,
+        downloaded: false,
+      };
+    }
+
+    const cached = await this.#findMatchingCachedBuild(builds, target, input.ring);
+    if (cached !== undefined) {
+      const transition = evaluateChannelTransition({
+        currentRing,
+        currentVersion,
+        currentStoreVersion,
+        targetRing: cached.checked.ring,
+        targetVersion: cached.checked.version,
+        targetStoreVersion: cached.checked.storeVersion,
+      });
+      if (transition.kind === "install") {
+        return {
+          status: "available",
+          version: cached.checked.version,
+          ring: cached.checked.ring,
+          storeVersion: cached.checked.storeVersion,
+          downloaded: true,
+        };
+      }
+    }
+
+    const started = builds.download({
+      target,
+      ring: input.ring,
+      ...(input.ring === currentRing ? { newerThan: currentVersion } : {}),
+      unattended: true,
+    });
+    if (started === undefined) return { status: "failed" };
+    const downloadId = String(started.downloadId);
+    let progress = started;
+    for (let i = 0; i < SCHEDULER_DOWNLOAD_MAX_POLLS && !this.#disposed; i += 1) {
+      if (progress.state !== "downloading" && progress.state !== "verifying") break;
+      await this.#sleep(SCHEDULER_DOWNLOAD_POLL_MS);
+      const next = builds.downloadProgress(downloadId);
+      if (next === undefined) break;
+      progress = next;
+    }
+    if (progress.state === "refused") {
+      return progress.refusal === "no-newer-release"
+        ? { status: "up-to-date" }
+        : { status: "failed" };
+    }
+    if (progress.state !== "ready") return { status: "failed" };
+    const ready = await this.#findMatchingCachedBuild(builds, target, input.ring, progress.version);
+    if (ready === undefined) return { status: "failed" };
+    return {
+      status: "available",
+      version: ready.checked.version,
+      ring: ready.checked.ring,
+      storeVersion: ready.checked.storeVersion,
+      downloaded: true,
+    };
+  }
+
+  async startUnattended(input: {
+    readonly requestId: AggregateId;
+    readonly expectedCurrentVersion: string;
+    readonly ring: HostUpdateRing;
+    readonly version: string;
+  }): Promise<HostUpdateStatus> {
     return this.#start(
-      request.requestId,
-      request.expectedCurrentVersion,
-      request.drain,
-      resolvedActor,
+      input.requestId,
+      input.expectedCurrentVersion,
+      { kind: "wait", minutes: 1 },
+      defaultActor(),
+      { ring: input.ring, targetVersion: input.version, deferOnTimeout: true },
     );
   }
 
@@ -443,10 +1019,13 @@ export class HostUpdateService {
     requestId: AggregateId,
     expectedCurrentVersion: string,
     actor: EventActor,
+    selector?: { readonly ring?: HostUpdateRing; readonly targetVersion?: string },
   ): Promise<HostUpdateStatus> {
     const key = String(requestId);
     const currentVersion = this.#options.currentVersion();
     const ring = this.#options.currentRing();
+    const requestedRing = selector?.ring ?? ring;
+    const requestedVersion = selector?.targetVersion;
     const existing = this.#statuses.get(key);
     if (existing !== undefined) {
       return this.#status(requestId);
@@ -497,16 +1076,18 @@ export class HostUpdateService {
     }
 
     // Standalone headless host prepare
-    if (ring === "preview") {
+    const installation = await this.#resolveInstallation();
+    const ownerDecision = evaluateInstallationAction(installation, "remote-update");
+    if (!ownerDecision.allowed) {
       const status: HostUpdateStatus = {
         requestId,
         hostKind: "headless",
         state: "refused",
         fromVersion: currentVersion,
-        ring,
+        ring: requestedRing,
         step: "prepare",
-        failureReason: "ring-no-headless-build",
-        message: "Its release ring publishes no headless build.",
+        failureReason: mapOwnershipFailureReason(ownerDecision),
+        message: ownerDecision.message.slice(0, 512),
       };
       this.#statuses.set(key, status);
       this.#latestRequestId = key;
@@ -520,7 +1101,7 @@ export class HostUpdateService {
         hostKind: "headless",
         state: "refused",
         fromVersion: currentVersion,
-        ring,
+        ring: requestedRing,
         step: "prepare",
         failureReason: "unsupported-install",
         message: "This headless host has no signed update feed configured.",
@@ -535,32 +1116,32 @@ export class HostUpdateService {
         this.#options.installRoot,
       )) ?? 0;
 
-    // Check locally cached verified build first, then fetch from signed feed if needed.
-    const cachedPath = await this.#options.builds.find(target);
-    if (cachedPath !== undefined) {
-      const checked = await this.#options.builds.check(cachedPath, target);
-      if (checked.status === "verified" && isNewerVersion(checked.version, currentVersion)) {
-        if (checked.storeVersion < currentStoreVersion) {
-          const status: HostUpdateStatus = {
-            requestId,
-            hostKind: "headless",
-            state: "refused",
-            fromVersion: currentVersion,
-            toVersion: checked.version,
-            ring: checked.ring,
-            step: "verify",
-            failureReason: "downgrade-refused",
-            message: "Refused an older store version that would downgrade this computer's store.",
-          };
-          this.#statuses.set(key, status);
-          this.#latestRequestId = key;
-          return status;
-        }
+    // Check locally cached verified build matching ring/version first, then fetch from signed feed.
+    const cached = await this.#findMatchingCachedBuild(
+      this.#options.builds,
+      target,
+      requestedRing,
+      requestedVersion,
+    );
+    if (cached !== undefined) {
+      const { path: cachedPath, checked } = cached;
+      const transition = evaluateChannelTransition({
+        currentRing: ring,
+        currentVersion,
+        currentStoreVersion,
+        targetRing: checked.ring,
+        targetVersion: checked.version,
+        targetStoreVersion: checked.storeVersion,
+        allowSameStoreExact: requestedVersion !== undefined,
+      });
+      if (transition.kind === "install") {
         this.#preparedHeadless.set(key, {
           requestId,
           target,
           fromVersion: currentVersion,
           currentStoreVersion,
+          requestedRing,
+          ...(requestedVersion === undefined ? {} : { requestedVersion }),
           buildPath: cachedPath,
           build: checked,
         });
@@ -571,26 +1152,84 @@ export class HostUpdateService {
           fromVersion: currentVersion,
           toVersion: checked.version,
           ring: checked.ring,
-          storeMigration: checked.storeVersion > currentStoreVersion,
+          storeMigration: transition.storeMigration,
           step: "prepare",
         };
         this.#statuses.set(key, status);
         this.#latestRequestId = key;
         return status;
       }
-      if (checked.status === "refused") {
-        // An unverified local file is never trusted; fall through to the signed feed.
+      if (transition.kind === "up-to-date" && requestedVersion !== undefined) {
+        const status: HostUpdateStatus = {
+          requestId,
+          hostKind: "headless",
+          state: "up-to-date",
+          fromVersion: currentVersion,
+          ring: checked.ring,
+          step: "prepare",
+          message: "This computer is already running that version.",
+        };
+        this.#statuses.set(key, status);
+        this.#latestRequestId = key;
+        return status;
+      }
+      if (
+        transition.kind === "hold-until-newer" &&
+        (requestedVersion !== undefined || requestedRing !== ring)
+      ) {
+        const status: HostUpdateStatus = {
+          requestId,
+          hostKind: "headless",
+          state: "refused",
+          fromVersion: currentVersion,
+          toVersion: checked.version,
+          ring: checked.ring,
+          step: "verify",
+          failureReason:
+            transition.reason === "older-store-version"
+              ? "downgrade-refused"
+              : "channel-downgrade-blocked",
+          message: transition.message.slice(0, 512),
+        };
+        this.#statuses.set(key, status);
+        this.#latestRequestId = key;
+        return status;
+      }
+      if (transition.kind === "hold-until-newer" && transition.reason === "older-store-version") {
+        const status: HostUpdateStatus = {
+          requestId,
+          hostKind: "headless",
+          state: "refused",
+          fromVersion: currentVersion,
+          toVersion: checked.version,
+          ring: checked.ring,
+          step: "verify",
+          failureReason: "downgrade-refused",
+          message: "Refused an older store version that would downgrade this computer's store.",
+        };
+        this.#statuses.set(key, status);
+        this.#latestRequestId = key;
+        return status;
       }
     }
 
-    const download = this.#options.builds.download({ target, newerThan: currentVersion });
+    const download = this.#options.builds.download({
+      target,
+      ring: requestedRing,
+      ...(requestedVersion === undefined
+        ? requestedRing === ring
+          ? { newerThan: currentVersion }
+          : {}
+        : { version: requestedVersion }),
+      unattended: true,
+    });
     if (download === undefined) {
       const status: HostUpdateStatus = {
         requestId,
         hostKind: "headless",
         state: "refused",
         fromVersion: currentVersion,
-        ring,
+        ring: requestedRing,
         step: "download",
         failureReason: "unreachable",
         message: "No signed release feed is configured on this computer.",
@@ -605,6 +1244,8 @@ export class HostUpdateService {
       target,
       fromVersion: currentVersion,
       currentStoreVersion,
+      requestedRing,
+      ...(requestedVersion === undefined ? {} : { requestedVersion }),
       downloadId: String(download.downloadId),
     };
     this.#preparedHeadless.set(key, prepared);
@@ -648,7 +1289,14 @@ export class HostUpdateService {
       this.#applyDownloadRefusal(prepared, progress);
       return;
     }
-    const buildPath = await this.#options.builds.find(prepared.target);
+    const expectedVersion = prepared.requestedVersion ?? progress.version;
+    const found = await this.#findMatchingCachedBuild(
+      this.#options.builds,
+      prepared.target,
+      prepared.requestedRing,
+      expectedVersion,
+    );
+    const buildPath = found?.path ?? (await this.#options.builds.find(prepared.target));
     if (buildPath === undefined) {
       this.#statuses.set(key, {
         requestId: prepared.requestId,
@@ -662,7 +1310,8 @@ export class HostUpdateService {
       });
       return;
     }
-    const checked = await this.#options.builds.check(buildPath, prepared.target);
+    const checked =
+      found?.checked ?? (await this.#options.builds.check(buildPath, prepared.target));
     if (checked.status === "refused") {
       const mapped = mapBuildCheckRefusal(checked.reason);
       this.#statuses.set(key, {
@@ -677,7 +1326,16 @@ export class HostUpdateService {
       });
       return;
     }
-    if (!isNewerVersion(checked.version, prepared.fromVersion)) {
+    const transition = evaluateChannelTransition({
+      currentRing: this.#options.currentRing(),
+      currentVersion: prepared.fromVersion,
+      currentStoreVersion: prepared.currentStoreVersion,
+      targetRing: checked.ring,
+      targetVersion: checked.version,
+      targetStoreVersion: checked.storeVersion,
+      allowSameStoreExact: prepared.requestedVersion !== undefined,
+    });
+    if (transition.kind === "up-to-date") {
       this.#statuses.set(key, {
         requestId: prepared.requestId,
         hostKind: "headless",
@@ -689,17 +1347,31 @@ export class HostUpdateService {
       });
       return;
     }
-    if (checked.storeVersion < prepared.currentStoreVersion) {
+    if (transition.kind === "hold-until-newer") {
       this.#statuses.set(key, {
         requestId: prepared.requestId,
         hostKind: "headless",
-        state: "refused",
+        state:
+          transition.reason === "older-version" &&
+          prepared.requestedRing === this.#options.currentRing() &&
+          prepared.requestedVersion === undefined
+            ? "up-to-date"
+            : "refused",
         fromVersion: prepared.fromVersion,
         toVersion: checked.version,
         ring: checked.ring,
         step: "verify",
-        failureReason: "downgrade-refused",
-        message: "Refused an older store version that would downgrade this computer's store.",
+        ...(transition.reason === "older-version" &&
+        prepared.requestedRing === this.#options.currentRing() &&
+        prepared.requestedVersion === undefined
+          ? {}
+          : {
+              failureReason:
+                transition.reason === "older-store-version"
+                  ? "downgrade-refused"
+                  : "channel-downgrade-blocked",
+            }),
+        message: transition.message.slice(0, 512),
       });
       return;
     }
@@ -708,6 +1380,10 @@ export class HostUpdateService {
       target: prepared.target,
       fromVersion: prepared.fromVersion,
       currentStoreVersion: prepared.currentStoreVersion,
+      requestedRing: prepared.requestedRing,
+      ...(prepared.requestedVersion === undefined
+        ? {}
+        : { requestedVersion: prepared.requestedVersion }),
       buildPath,
       build: checked,
     });
@@ -718,7 +1394,7 @@ export class HostUpdateService {
       fromVersion: prepared.fromVersion,
       toVersion: checked.version,
       ring: checked.ring,
-      storeMigration: checked.storeVersion > prepared.currentStoreVersion,
+      storeMigration: transition.storeMigration,
       step: "prepare",
     });
   }
@@ -747,6 +1423,11 @@ export class HostUpdateService {
     expectedCurrentVersion: string,
     drain: HostUpdateDrain,
     actor: EventActor,
+    options?: {
+      readonly ring?: HostUpdateRing;
+      readonly targetVersion?: string;
+      readonly deferOnTimeout?: boolean;
+    },
   ): Promise<HostUpdateStatus> {
     const key = String(requestId);
     const currentVersion = this.#options.currentVersion();
@@ -869,6 +1550,9 @@ export class HostUpdateService {
       drain,
       target,
       builds,
+      ...(options?.ring === undefined ? {} : { requestedRing: options.ring }),
+      ...(options?.targetVersion === undefined ? {} : { requestedVersion: options.targetVersion }),
+      deferOnTimeout: options?.deferOnTimeout === true,
     }).finally(() => {
       if (this.#startingHeadless?.key === key) {
         this.#startingHeadless = undefined;
@@ -887,8 +1571,23 @@ export class HostUpdateService {
     readonly drain: HostUpdateDrain;
     readonly target: MemberInstallTarget;
     readonly builds: HeadlessBuilds;
+    readonly requestedRing?: HostUpdateRing;
+    readonly requestedVersion?: string;
+    readonly deferOnTimeout: boolean;
   }): Promise<HostUpdateStatus> {
-    const { key, requestId, actor, currentVersion, ring, drain, target, builds } = input;
+    const {
+      key,
+      requestId,
+      actor,
+      currentVersion,
+      ring,
+      drain,
+      target,
+      builds,
+      requestedRing,
+      requestedVersion,
+      deferOnTimeout,
+    } = input;
     const releaseReservation = () => {
       if (this.#activeRequestId === key) {
         this.#activeRequestId = undefined;
@@ -896,8 +1595,31 @@ export class HostUpdateService {
     };
     let launched = false;
     try {
+      const installation = await this.#resolveInstallation();
+      const ownerDecision = evaluateInstallationAction(installation, "remote-update");
+      if (!ownerDecision.allowed) {
+        releaseReservation();
+        const status: HostUpdateStatus = {
+          requestId,
+          hostKind: "headless",
+          state: "refused",
+          fromVersion: currentVersion,
+          ring: requestedRing ?? ring,
+          step: "verify",
+          failureReason: mapOwnershipFailureReason(ownerDecision),
+          message: ownerDecision.message.slice(0, 512),
+        };
+        this.#statuses.set(key, status);
+        return status;
+      }
       const prepared = this.#preparedHeadless.get(key);
-      const buildPath = prepared?.buildPath ?? (await builds.find(target));
+      const effectiveRing = requestedRing ?? prepared?.requestedRing ?? ring;
+      const effectiveVersion = requestedVersion ?? prepared?.requestedVersion;
+      const buildPath =
+        prepared?.buildPath ??
+        (effectiveVersion !== undefined && SAFE_VERSION.test(effectiveVersion)
+          ? join(builds.folder, `octant-${effectiveVersion}-${target}.tar.gz`)
+          : await builds.find(target));
       if (buildPath === undefined) {
         releaseReservation();
         const status: HostUpdateStatus = {
@@ -905,13 +1627,10 @@ export class HostUpdateService {
           hostKind: "headless",
           state: "refused",
           fromVersion: currentVersion,
-          ring,
+          ring: effectiveRing,
           step: "verify",
-          failureReason: ring === "preview" ? "ring-no-headless-build" : "build-unverified",
-          message:
-            ring === "preview"
-              ? "Its release ring publishes no headless build."
-              : "No verified newer release build is prepared on this computer.",
+          failureReason: "build-unverified",
+          message: "No verified newer release build is prepared on this computer.",
         };
         this.#statuses.set(key, status);
         return status;
@@ -927,7 +1646,7 @@ export class HostUpdateService {
           hostKind: "headless",
           state: "refused",
           fromVersion: currentVersion,
-          ring,
+          ring: effectiveRing,
           step: "verify",
           failureReason: mapped.failureReason,
           message: mapped.message,
@@ -935,7 +1654,67 @@ export class HostUpdateService {
         this.#statuses.set(key, status);
         return status;
       }
-      if (!isNewerVersion(verified.version, currentVersion)) {
+      if (
+        (requestedRing !== undefined && verified.ring !== requestedRing) ||
+        (requestedVersion !== undefined && verified.version !== requestedVersion)
+      ) {
+        releaseReservation();
+        const status: HostUpdateStatus = {
+          requestId,
+          hostKind: "headless",
+          state: "refused",
+          fromVersion: currentVersion,
+          toVersion: verified.version,
+          ring: verified.ring,
+          step: "verify",
+          failureReason: "version-not-found",
+          message: "The prepared build does not match the requested channel or version.",
+        };
+        this.#statuses.set(key, status);
+        return status;
+      }
+      const policy =
+        this.#options.policyStore === undefined
+          ? undefined
+          : await this.#options.policyStore.read(ring).catch(() => undefined);
+      if (
+        policy !== undefined &&
+        (policy.mode === "pinned" || policy.pinnedVersion !== undefined) &&
+        effectiveVersion === undefined &&
+        policy.pinnedVersion !== undefined &&
+        verified.version !== policy.pinnedVersion
+      ) {
+        releaseReservation();
+        const status: HostUpdateStatus = {
+          requestId,
+          hostKind: "headless",
+          state: "refused",
+          fromVersion: currentVersion,
+          toVersion: verified.version,
+          ring: verified.ring,
+          step: "verify",
+          failureReason: "pinned",
+          message: `This host is pinned to Octant ${policy.pinnedVersion}. Unpin it or request that exact version.`,
+        };
+        this.#statuses.set(key, status);
+        return status;
+      }
+      const currentStoreVersion =
+        prepared?.currentStoreVersion ??
+        (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
+          this.#options.installRoot,
+        )) ??
+        0;
+      const transition = evaluateChannelTransition({
+        currentRing: ring,
+        currentVersion,
+        currentStoreVersion,
+        targetRing: verified.ring,
+        targetVersion: verified.version,
+        targetStoreVersion: verified.storeVersion,
+        allowSameStoreExact: effectiveVersion !== undefined,
+      });
+      if (transition.kind === "up-to-date") {
         releaseReservation();
         const status: HostUpdateStatus = {
           requestId,
@@ -951,13 +1730,7 @@ export class HostUpdateService {
         this.#statuses.set(key, status);
         return status;
       }
-      const currentStoreVersion =
-        prepared?.currentStoreVersion ??
-        (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
-          this.#options.installRoot,
-        )) ??
-        0;
-      if (verified.storeVersion < currentStoreVersion) {
+      if (transition.kind === "hold-until-newer") {
         releaseReservation();
         const status: HostUpdateStatus = {
           requestId,
@@ -967,14 +1740,19 @@ export class HostUpdateService {
           toVersion: verified.version,
           ring: verified.ring,
           step: "verify",
-          failureReason: "downgrade-refused",
-          message: "Refused an older store version that would downgrade this computer's store.",
+          failureReason:
+            transition.reason === "older-store-version"
+              ? "downgrade-refused"
+              : verified.ring === ring
+                ? "downgrade-refused"
+                : "channel-downgrade-blocked",
+          message: transition.message.slice(0, 512),
         };
         this.#statuses.set(key, status);
         return status;
       }
 
-      const storeMigration = verified.storeVersion > currentStoreVersion;
+      const storeMigration = transition.storeMigration;
 
       this.#journalRequested({
         requestId,
@@ -1008,6 +1786,7 @@ export class HostUpdateService {
         build: verified,
         storeMigration,
         drain,
+        deferOnTimeout,
       }).catch(() => undefined);
 
       return initialStatus;
@@ -1025,6 +1804,7 @@ export class HostUpdateService {
     readonly build: VerifiedHeadlessBuild;
     readonly storeMigration: boolean;
     readonly drain: HostUpdateDrain;
+    readonly deferOnTimeout: boolean;
   }): Promise<void> {
     const key = String(input.requestId);
     const workDirectory = join(this.#options.stateDirectory, "host-update", key);
@@ -1083,20 +1863,67 @@ export class HostUpdateService {
       }
 
       // 2. Drain running turns according to the person's drain choice.
+      let drainTimedOut = false;
       if (input.drain.kind === "wait") {
         this.#options.drain.enter(input.drain.minutes);
         while (!this.#disposed) {
           const drainStatus = this.#options.drain.status();
-          if (drainStatus.state === "drained" || drainStatus.state === "timed-out") break;
+          if (drainStatus.state === "drained") break;
+          if (drainStatus.state === "timed-out") {
+            drainTimedOut = true;
+            break;
+          }
           if (drainStatus.state === "not-draining") {
             await failBeforeSwap("drain", "drain-failed", "The host drain lifted before swapping.");
             return;
           }
           await this.#sleep(DRAIN_POLL_MS);
         }
+        if (this.#disposed) {
+          this.#options.drain.lift();
+          await rm(workDirectory, { force: true, recursive: true }).catch(() => undefined);
+          if (this.#activeRequestId === key) this.#activeRequestId = undefined;
+          return;
+        }
       } else {
         // Briefly refuse new turns during handoff to the detached upgrader.
         this.#options.drain.enter(1);
+      }
+      const pendingApprovals = this.#options.workCounts?.().pendingApprovals ?? 0;
+      if (input.deferOnTimeout && (drainTimedOut || pendingApprovals > 0)) {
+        this.#options.drain.lift();
+        await rm(workDirectory, { force: true, recursive: true }).catch(() => undefined);
+        const message =
+          pendingApprovals > 0
+            ? "Deferred the unattended update because an approval is still waiting."
+            : "Deferred the unattended update because active work is still running.";
+        this.#journalStep({
+          requestId: input.requestId,
+          actor: input.actor,
+          hostKind: "headless",
+          fromVersion: input.fromVersion,
+          toVersion: input.build.version,
+          ring: input.build.ring,
+          drain: input.drain,
+          step: "drain",
+          outcome: "waiting-for-work",
+          failureReason: "deferred-busy",
+        });
+        this.#statuses.set(key, {
+          requestId: input.requestId,
+          hostKind: "headless",
+          state: "deferred",
+          fromVersion: input.fromVersion,
+          toVersion: input.build.version,
+          ring: input.build.ring,
+          storeMigration: input.storeMigration,
+          drain: input.drain,
+          step: "drain",
+          failureReason: "deferred-busy",
+          message,
+        });
+        if (this.#activeRequestId === key) this.#activeRequestId = undefined;
+        return;
       }
 
       // 3. Write private context + pending marker and launch outside this service.
@@ -1189,6 +2016,225 @@ export class HostUpdateService {
     }
   }
 
+  async #runHeadlessRollback(input: {
+    readonly requestId: AggregateId;
+    readonly actor: EventActor;
+    readonly fromVersion: string;
+    readonly toVersion: string;
+    readonly ring: HostUpdateRing;
+    readonly drain: HostUpdateDrain;
+    readonly platform: "linux" | "darwin";
+  }): Promise<void> {
+    const key = String(input.requestId);
+    const workDirectory = join(this.#options.stateDirectory, "host-update", key);
+    const fail = async (
+      step: HostUpdateStep,
+      failureReason: HostUpdateFailureReason,
+      message: string,
+    ): Promise<void> => {
+      this.#options.drain.lift();
+      await clearHostUpdatePendingFile(this.#options.pendingPath).catch(() => undefined);
+      await rm(workDirectory, { force: true, recursive: true }).catch(() => undefined);
+      this.#journalStep({
+        requestId: input.requestId,
+        actor: input.actor,
+        hostKind: "headless",
+        fromVersion: input.fromVersion,
+        toVersion: input.toVersion,
+        ring: input.ring,
+        drain: input.drain,
+        step,
+        outcome: "failed",
+        failureReason,
+      });
+      this.#statuses.set(key, {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "failed",
+        fromVersion: input.fromVersion,
+        toVersion: input.toVersion,
+        ring: input.ring,
+        storeMigration: false,
+        drain: input.drain,
+        step,
+        failureReason,
+        message,
+      });
+      if (this.#activeRequestId === key) this.#activeRequestId = undefined;
+    };
+    try {
+      if (input.drain.kind === "wait") {
+        this.#options.drain.enter(input.drain.minutes);
+        while (!this.#disposed) {
+          const drainStatus = this.#options.drain.status();
+          if (drainStatus.state === "drained" || drainStatus.state === "timed-out") break;
+          if (drainStatus.state === "not-draining") {
+            await fail("drain", "drain-failed", "The host drain lifted before rollback.");
+            return;
+          }
+          await this.#sleep(DRAIN_POLL_MS);
+        }
+        if (this.#disposed) {
+          this.#options.drain.lift();
+          if (this.#activeRequestId === key) this.#activeRequestId = undefined;
+          return;
+        }
+      } else {
+        this.#options.drain.enter(1);
+      }
+      const contextPath = join(workDirectory, "context.json");
+      const launchdPlistPath =
+        input.platform === "darwin"
+          ? join(
+              this.#options.stateDirectory,
+              "host-update",
+              `app.octant.upgrade.${key.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}.plist`,
+            )
+          : undefined;
+      await clearHostUpdateResultFile(this.#options.resultPath).catch(() => undefined);
+      await writeHostUpdateContextFile(contextPath, {
+        schemaVersion: 1,
+        requestId: input.requestId,
+        actor: input.actor,
+        hostKind: "headless",
+        fromVersion: input.fromVersion,
+        toVersion: input.toVersion,
+        ring: input.ring,
+        drain: input.drain,
+        storeMigration: false,
+        resultPath: this.#options.resultPath,
+        cleanupWorkDir: workDirectory,
+        ...(launchdPlistPath === undefined ? {} : { cleanupLaunchdPlist: launchdPlistPath }),
+      });
+      await writeHostUpdatePendingFile(this.#options.pendingPath, {
+        schemaVersion: 1,
+        requestId: input.requestId,
+        actor: input.actor,
+        hostKind: "headless",
+        fromVersion: input.fromVersion,
+        toVersion: input.toVersion,
+        ring: input.ring,
+        drain: input.drain,
+        storeMigration: false,
+        startedAt: decodeTimestamp(this.#options.clock()),
+      });
+      this.#statuses.set(key, {
+        requestId: input.requestId,
+        hostKind: "headless",
+        state: "running",
+        fromVersion: input.fromVersion,
+        toVersion: input.toVersion,
+        ring: input.ring,
+        storeMigration: false,
+        drain: input.drain,
+        step: "roll-back",
+      });
+      const launched = await (this.#options.launchUpgrade ?? launchOutOfServiceUpgrade)({
+        platform: input.platform,
+        uid: this.#options.uid,
+        requestId: key,
+        installRoot: this.#options.installRoot,
+        stateDirectory: this.#options.stateDirectory,
+        mode: "rollback",
+        targetVersion: input.toVersion,
+        updateContextPath: contextPath,
+        environment: this.#options.environment ?? {},
+      });
+      if (launched.status !== "launched") {
+        await fail(
+          "roll-back",
+          "runner-launch-failed",
+          "Octant could not start the out-of-service rollback runner, so the current version stayed running.",
+        );
+        return;
+      }
+      this.#watchResultWhileRunning();
+    } catch {
+      await fail(
+        "roll-back",
+        "install-failed",
+        "The rollback failed before swapping, so the current version stayed running.",
+      );
+    }
+  }
+
+  async #resolveInstallation(): Promise<ResolvedInstallation> {
+    if (this.#options.resolveInstall !== undefined) {
+      return this.#options.resolveInstall();
+    }
+    return resolveInstallation({
+      installRoot: this.#options.installRoot,
+      uid: this.#options.uid,
+    });
+  }
+
+  async #findMatchingCachedBuild(
+    builds: HeadlessBuilds,
+    target: MemberInstallTarget,
+    ring: HostUpdateRing,
+    version?: string,
+  ): Promise<{ readonly path: string; readonly checked: VerifiedHeadlessBuild } | undefined> {
+    if (version !== undefined && SAFE_VERSION.test(version)) {
+      const exactPath = join(builds.folder, `octant-${version}-${target}.tar.gz`);
+      const checked = await builds.check(exactPath, target);
+      if (checked.status === "verified" && checked.version === version && checked.ring === ring) {
+        return { path: exactPath, checked };
+      }
+      return undefined;
+    }
+    const newestPath = await builds.find(target);
+    if (newestPath !== undefined) {
+      const checked = await builds.check(newestPath, target);
+      if (checked.status === "verified" && checked.ring === ring) {
+        return { path: newestPath, checked };
+      }
+    }
+    return undefined;
+  }
+
+  #readHistory(): HostUpdateHistoryEntry[] {
+    try {
+      const rows = this.#options.connection
+        .prepare(
+          `SELECT payload_json FROM event_journal
+           WHERE aggregate_type = ? AND event_name = ?
+           ORDER BY global_sequence DESC
+           LIMIT ?`,
+        )
+        .all(HOST_UPDATE_AGGREGATE_TYPE, HOST_UPDATE_STEP_EVENT_NAME, HISTORY_LIMIT);
+      const entries: HostUpdateHistoryEntry[] = [];
+      for (const row of rows) {
+        if (typeof row !== "object" || row === null || !("payload_json" in row)) continue;
+        const raw = (row as { readonly payload_json?: unknown }).payload_json;
+        if (typeof raw !== "string") continue;
+        try {
+          const decoded = decodeHostUpdateStepRecorded(JSON.parse(raw));
+          entries.push({
+            requestId: decoded.requestId,
+            actorKind: decoded.actor.kind,
+            fromVersion: decoded.fromVersion,
+            toVersion: decoded.toVersion,
+            ring: decoded.ring,
+            outcome: decoded.outcome,
+            step: decoded.step,
+            ...(decoded.failureReason === undefined
+              ? {}
+              : { failureReason: decoded.failureReason }),
+            ...(decoded.storeRestored === undefined
+              ? {}
+              : { storeRestored: decoded.storeRestored }),
+            recordedAt: decoded.recordedAt,
+          });
+        } catch {
+          // Skip malformed legacy rows without failing inspection.
+        }
+      }
+      return entries;
+    } catch {
+      return [];
+    }
+  }
+
   #watchResultWhileRunning(): void {
     this.#stopStartupWatcher();
     let polls = 0;
@@ -1275,7 +2321,67 @@ export class HostUpdateService {
     await clearHostUpdateResultFile(this.#options.resultPath).catch(() => undefined);
     await clearHostUpdatePendingFile(this.#options.pendingPath).catch(() => undefined);
     this.#stopStartupWatcher();
+    await this.#recordTerminalOutcome(result).catch(() => undefined);
     return result;
+  }
+
+  async #recordTerminalOutcome(result: HostUpdateResultFile): Promise<void> {
+    if (result.outcome === "updated" && this.#options.hostKind === "headless") {
+      const storeVersion =
+        (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
+          this.#options.installRoot,
+        )) ?? 0;
+      await recordHealthyInstallationVersion({
+        installRoot: this.#options.installRoot,
+        version: result.toVersion,
+        storeVersion,
+        ring: result.ring,
+        now: this.#options.clock,
+        uid: this.#options.uid,
+      }).catch(() => undefined);
+    }
+    if (this.#options.stateStore === undefined) return;
+    const state = await this.#options.stateStore.read();
+    if (result.outcome === "updated") {
+      const clearAvailable = state.availableVersion === result.toVersion;
+      const {
+        availableVersion: _av,
+        availableRing: _ar,
+        availableStoreVersion: _as,
+        lastDeferredReason: _dr,
+        lastDeferredAt: _da,
+        ...rest
+      } = state;
+      await this.#options.stateStore.write({
+        ...rest,
+        consecutiveFailures: 0,
+        ...(clearAvailable || state.availableVersion === undefined
+          ? {}
+          : {
+              availableVersion: state.availableVersion,
+              ...(state.availableRing === undefined ? {} : { availableRing: state.availableRing }),
+              ...(state.availableStoreVersion === undefined
+                ? {}
+                : { availableStoreVersion: state.availableStoreVersion }),
+            }),
+      });
+      return;
+    }
+    const consecutiveFailures = state.consecutiveFailures + 1;
+    const quarantine = shouldQuarantineVersion({
+      outcome: result.outcome,
+      consecutiveFailures,
+    });
+    const quarantinedVersions =
+      quarantine && !state.quarantinedVersions.includes(result.toVersion)
+        ? [...state.quarantinedVersions, result.toVersion].slice(-16)
+        : state.quarantinedVersions;
+    await this.#options.stateStore.write({
+      ...state,
+      consecutiveFailures,
+      lastFailureAt: this.#options.clock(),
+      quarantinedVersions,
+    });
   }
 
   #journalRequested(input: {
@@ -1375,6 +2481,82 @@ export class HostUpdateService {
       ],
     });
   }
+}
+
+function mapOwnershipFailureReason(
+  decision: Extract<InstallationActionDecision, { readonly allowed: false }>,
+): HostUpdateFailureReason {
+  switch (decision.code) {
+    case "desktop-managed":
+    case "package-manager-managed":
+    case "container-managed":
+    case "temporary-ssh":
+      return "externally-managed";
+    default:
+      return "unsupported-install";
+  }
+}
+
+async function findRollbackCandidate(input: {
+  readonly installRoot: string;
+  readonly currentVersion: string;
+  readonly currentStoreVersion: number;
+  readonly preferredVersion?: string;
+}): Promise<HostUpdateRollbackCandidate | undefined> {
+  const versionsDir = join(input.installRoot, "versions");
+  let entries;
+  try {
+    entries = await readdir(versionsDir, { withFileTypes: true });
+  } catch {
+    return undefined;
+  }
+  const candidates: Array<{
+    readonly version: string;
+    readonly storeVersion: number;
+    readonly mtimeMs: number;
+  }> = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    if (entry.name === input.currentVersion || !SAFE_VERSION.test(entry.name)) continue;
+    const dir = join(versionsDir, entry.name);
+    const stats = await lstat(dir).catch(() => undefined);
+    if (stats === undefined || stats.isSymbolicLink() || !stats.isDirectory()) continue;
+    const manifestText = await readFile(
+      join(dir, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+      "utf8",
+    ).catch(() => undefined);
+    if (manifestText === undefined) continue;
+    try {
+      const manifest = decodeHeadlessArtifactManifest(manifestText);
+      candidates.push({
+        version: manifest.artifactVersion,
+        storeVersion: manifest.storeVersion,
+        mtimeMs: stats.mtimeMs,
+      });
+    } catch {
+      continue;
+    }
+  }
+  if (candidates.length === 0) return undefined;
+  candidates.sort((left, right) => {
+    const leftPref = left.version === input.preferredVersion ? 1 : 0;
+    const rightPref = right.version === input.preferredVersion ? 1 : 0;
+    if (leftPref !== rightPref) return rightPref - leftPref;
+    return right.mtimeMs - left.mtimeMs;
+  });
+  const chosen = candidates[0];
+  if (chosen === undefined) return undefined;
+  const compatible = chosen.storeVersion === input.currentStoreVersion;
+  return {
+    version: chosen.version,
+    storeVersion: chosen.storeVersion,
+    compatible,
+    ...(compatible
+      ? {}
+      : {
+          reason: `Requires store schema ${chosen.storeVersion}; current host uses ${input.currentStoreVersion}. Restore a pre-upgrade backup offline.`,
+        }),
+  };
 }
 
 function terminalResultMessage(result: HostUpdateResultFile): string {
