@@ -123,12 +123,32 @@ const OWNER_MODE_LABELS: Readonly<Record<HostControlStatus["identity"]["serviceM
 const BACKUP_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const isDriverKind = Schema.is(ProviderDriverKind);
 
-function capabilityLabel(capability: string): string {
+const PLATFORM_CAPABILITY_LABELS: Readonly<Record<string, string>> = {
+  "process-inspection": "Process inspection",
+  "service-manager": "Service manager",
+  "login-session": "Login session",
+  "secret-store": "Secret store",
+};
+
+/** An id the renderer has no name for, in words: "systemd-user-units" reads "Systemd user units". */
+function idWords(id: string): string {
+  const words = id.replace(/[-_.]+/gu, " ").trim();
+  return words === "" ? id : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+/** A capability in words; its id stays in the row's tooltip for support. */
+export function capabilityLabel(capability: string): string {
   if (capability === "local-loopback") return "Local loopback";
   if (capability === "private-listener") return "Private remote listener";
-  if (!capability.startsWith("provider:")) return capability;
-  const kind = capability.slice("provider:".length);
-  return `Provider: ${isDriverKind(kind) ? driverLabel(kind) : kind}`;
+  if (capability.startsWith("provider:")) {
+    const kind = capability.slice("provider:".length);
+    return `Provider: ${isDriverKind(kind) ? driverLabel(kind) : idWords(kind)}`;
+  }
+  if (capability.startsWith("platform:")) {
+    const name = capability.slice("platform:".length);
+    return PLATFORM_CAPABILITY_LABELS[name] ?? idWords(name);
+  }
+  return idWords(capability.slice(capability.indexOf(":") + 1));
 }
 
 const policyUpdatedFormatter = new Intl.DateTimeFormat(undefined, {
@@ -337,7 +357,9 @@ export function HostSettingsSection({
             <ul className="setgroup host-settings__capabilities">
               {status.capabilities.map((capability) => (
                 <li className="setrow" key={capability}>
-                  <span className="setrow-label">{capabilityLabel(capability)}</span>
+                  <span className="setrow-label" title={capability}>
+                    {capabilityLabel(capability)}
+                  </span>
                 </li>
               ))}
             </ul>

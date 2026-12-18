@@ -12,7 +12,11 @@ import type { PurgeThreadsOutcome } from "@octant/contracts/thread-retention";
 import { localHostDisplayName } from "@octant/client-runtime";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import { HostDataSettingsSection, HostSettingsSection } from "./HostSettingsSection";
+import {
+  capabilityLabel,
+  HostDataSettingsSection,
+  HostSettingsSection,
+} from "./HostSettingsSection";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { CodeDebugWindowState, codeDebugThreadKey } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
@@ -361,10 +365,20 @@ describe("HostSettingsSection", () => {
     expect(screen.queryByText(/journal \/ projections/)).toBeNull();
     expect(screen.getByText("Local loopback")).toBeInTheDocument();
     expect(screen.getByText("Provider: Mistral Vibe")).toBeInTheDocument();
+    expect(screen.getByText("Local loopback")).toHaveAttribute("title", "local-loopback");
     expect(screen.queryByRole("button", { name: "Stop service" })).toBeNull();
     expect(screen.getByRole("region", { name: "Readiness" })).toHaveClass(
       "settings-card-section--open",
     );
+  });
+
+  it("names platform capabilities in words, and an unknown one by words made from its id", () => {
+    expect(capabilityLabel("platform:process-inspection")).toBe("Process inspection");
+    expect(capabilityLabel("platform:secret-store")).toBe("Secret store");
+    expect(capabilityLabel("platform:service-manager")).toBe("Service manager");
+    expect(capabilityLabel("platform:systemd-user-units")).toBe("Systemd user units");
+    expect(capabilityLabel("provider:mistral-vibe")).toBe("Provider: Mistral Vibe");
+    expect(capabilityLabel("relay:remote-relay")).toBe("Remote relay");
   });
 
   it("keeps the section navigable by headings for assistive technology", async () => {
