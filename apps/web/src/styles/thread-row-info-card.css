@@ -7,6 +7,14 @@
   max-width: 312px;
 }
 
+/* Under its row at the narrow width, the card is as wide as the row and
+   stays in the sidebar's column, clear of the thread's text. */
+@media (max-width: 960px) {
+  .octant-preview-card:has(> .thread-row-info-card) {
+    width: var(--anchor-width);
+  }
+}
+
 /* For a snoozed thread the two times share their own column under the title. */
 .thread-row-info-card__header {
   display: flex;

@@ -252,10 +252,14 @@ export function ThreadRowInfoPopup(props: {
   // one shows would sit under it, so it waits until the row is approached
   // again with no notice showing.
   const [underNotice, setUnderNotice] = useState(false);
+  // Where the side panel is a sheet (960px and below) the thread's text
+  // starts a few pixels past the sidebar, and a card beside the sidebar lay
+  // over it: there the card opens under its row, in the sidebar's column.
+  const [underRow, setUnderRow] = useState(false);
   return (
     <OctantPreviewCard
       align="start"
-      besideSidebar
+      besideSidebar={!underRow}
       delay={400}
       held={props.menuOpen === true || underNotice}
       content={
@@ -274,9 +278,10 @@ export function ThreadRowInfoPopup(props: {
       label="Thread details"
       onApproach={() => {
         setUnderNotice(document.querySelector(".toast-stack .toast") !== null);
+        setUnderRow(globalThis.matchMedia?.("(max-width: 960px)").matches === true);
         void loadThreadRowInfoCard();
       }}
-      side="right"
+      side={underRow ? "bottom" : "right"}
     >
       {props.children}
     </OctantPreviewCard>
