@@ -1107,7 +1107,6 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   </span>
                   <OctantButton
                     onClick={() => setUseHostManagedFolder((value) => !value)}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >
@@ -1364,6 +1363,12 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               </ul>
             )}
 
+            {queue.length > 0 && needsFolderChoice ? (
+              <p className="github-onboarding__note" id="github-bulk-review-hint">
+                Choose a destination folder to continue.
+              </p>
+            ) : null}
+
             <label className="project-dialog__git-init" htmlFor="github-bulk-add-projects">
               <OctantCheckbox
                 checked={addAsCodeProjects}
@@ -1377,13 +1382,15 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         {/* The dialog's way out stands in its footer, before the step, across
             both columns: under the queue alone it read as the queue's own. */}
         <div className="github-onboarding__actions github-onboarding__actions--footer">
-          <OctantButton onClick={props.onDone} size="sm" type="button" variant="outline">
+          <OctantButton onClick={props.onDone} type="button" variant="outline">
             Cancel
           </OctantButton>
           <OctantButton
+            {...(queue.length > 0 && needsFolderChoice
+              ? { "aria-describedby": "github-bulk-review-hint" }
+              : {})}
             disabled={!canReview}
             onClick={() => void requestBatch()}
-            size="sm"
             type="button"
           >
             Review clone plan ({String(queue.length)})

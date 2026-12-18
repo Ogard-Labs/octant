@@ -741,7 +741,9 @@ another window or app has the keyboard, as a Mac window does: the toolbar's ink
 `--oct-window-inactive-opacity` (0.55). The sidebar header and pane title rows
 use 0.86 so their secondary labels stay legible beside the thread list. They
 keep full opacity with increased contrast. The accent gives way to the neutral
-control (a checked box, accent text and glyphs). A switch that is on fills
+control (a checked box, accent text and glyphs); a checked box keeps the
+empty box's edge, since in dark the neutral control is a dialog's own ground
+and the tick stood alone beside outlined empty boxes. A switch that is on fills
 with the secondary ink under a page-coloured knob, as a switch that is on and
 cannot be changed does: on the neutral control it was paler than an off
 switch, so off read as the stronger state in both themes. Rows, the thread and the

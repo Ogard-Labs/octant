@@ -2670,6 +2670,10 @@ and the phone app), may override the parent folder per repository or per owner a
 subfolder name, sees intra-batch destination collisions before confirming, and decides whether to
 add cloned repositories as Code Projects (enabled by default; turning it off sends
 `issueBinding: false` so repositories clone to disk without creating Projects).
+The bulk dialog keeps a fixed top and grows downward as the queue fills, since a
+centred dialog jumped up with each ticked repository. While a ticked repository
+still needs a destination folder, a sentence under the queue says so beside the
+held-back "Review clone plan", which otherwise gave no reason.
 
 Bulk submission validates up to 50 repositories in one `request-clone-batch` command, consumes each
 distinct parent-folder receipt once for that batch, detects intra-batch duplicates and destination
@@ -2692,7 +2696,8 @@ repositories" lists the clones still queued or running, and cancelling one remov
 A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
-**Several local folders.** Code's Create Project dialog offers "Add several folders at once…", and
+**Several local folders.** Code's Create Project dialog offers "Add several folders…" (the
+quiet action at the start of its footer, as Import HTML… is in New Canvas), and
 the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in

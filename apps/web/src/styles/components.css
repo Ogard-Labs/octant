@@ -214,8 +214,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
    edge and deeper grounding drop shadow. */
 .octant-dialog__popup {
   box-shadow: var(--octant-shadow-dialog);
-  outline: 1px solid var(--oct-hairline-strong);
-  outline-offset: -1px;
+  outline-color: var(--oct-hairline-strong);
 }
 .octant-dialog__popup p {
   text-wrap: wrap;
@@ -1858,6 +1857,12 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 .octant-checkbox:checked::after {
   opacity: 1;
+}
+/* Behind another window the accent steps down to the control hover, which in
+   dark is a dialog's own ground: a ticked box drew its tick alone beside
+   outlined empty ones. It keeps the empty box's edge. */
+html[data-octant-window-inactive="true"] .octant-checkbox:checked {
+  border-color: var(--octant-divider-strong);
 }
 
 /* The thumb for the owned slider recipe. `appearance: none` removes the one the

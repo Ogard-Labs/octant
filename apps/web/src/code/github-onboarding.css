@@ -1,12 +1,18 @@
 /* GitHub repository onboarding: single-repository and multi-profile bulk
    managed-clone confirmation, progress, and recovery dialogs. */
 
-.project-dialog--wide {
+/* A fixed top, so the dialog grows downward as repositories are ticked and
+   the queue fills; centred, its top jumped from y252 to y239 to y226. Its
+   height stops at the window's foot and the body scrolls inside it. */
+.project-dialog.project-dialog--wide {
   --octant-dialog-width: 820px;
+  --github-bulk-top: max(0px, calc(50vh - 224px));
 
+  align-self: flex-start;
   width: min(calc(100vw - 32px), 820px);
   max-width: 820px;
-  max-height: min(88vh, 720px);
+  max-height: min(720px, calc(100vh - 48px - var(--github-bulk-top)));
+  margin-top: var(--github-bulk-top);
 }
 
 .github-onboarding {

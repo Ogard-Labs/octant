@@ -759,8 +759,14 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
     fireEvent.click(screen.getByText("personal/tools"));
     fireEvent.click(screen.getByText("acme/service"));
 
+    // Held back for want of a folder, the step says what it is waiting for.
+    const review = screen.getByRole("button", { name: "Review clone plan (2)" });
+    expect(review).toBeDisabled();
+    expect(review).toHaveAccessibleDescription("Choose a destination folder to continue.");
+
     fireEvent.click(screen.getByRole("button", { name: "Choose a destination folder" }));
     expect(await screen.findByText("Repos")).toBeInTheDocument();
+    expect(screen.queryByText("Choose a destination folder to continue.")).toBeNull();
 
     // Uncheck "Add cloned repositories as Code Projects" to clone to disk only.
     fireEvent.click(screen.getByLabelText("Add cloned repositories as Code Projects"));
