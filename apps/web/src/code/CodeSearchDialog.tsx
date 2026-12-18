@@ -253,7 +253,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               ? // Saying only "no match" here would be a claim about the whole
                 // repository that the host never made.
                 "No match yet. Octant stopped before searching the whole repository."
-              : "No match in this checkout."
+              : "No match in this checkout"
             : `${matches.length} match${matches.length === 1 ? "" : "es"}${
                 truncated ? ", and Octant stopped before searching the whole repository." : ""
               }`;
