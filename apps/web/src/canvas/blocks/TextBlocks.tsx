@@ -164,8 +164,11 @@ export function TextBlocks({
           className="canvas-block__rich-text"
           onDoubleClick={editRuntime === undefined ? undefined : startEditing}
         >
+          {/* The transcript's prose recipe, so a Canvas made from a
+              conversation keeps its lists, tables and heading scale. */}
           <Markdown
             body={block.text}
+            className="chat-rich-text"
             {...(editRuntime === undefined
               ? {}
               : {
@@ -228,7 +231,7 @@ export function TextBlocks({
           {block.title !== undefined ? (
             <strong className="canvas-block__callout-title">{block.title}</strong>
           ) : null}
-          <Markdown body={block.text} skipHtml />
+          <Markdown body={block.text} className="chat-rich-text" skipHtml />
         </aside>
       );
     }

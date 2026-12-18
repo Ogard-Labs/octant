@@ -616,6 +616,9 @@ export function TableBlock({
                 return (
                   <th
                     key={String(column.id)}
+                    className={
+                      column.type === "number" ? "canvas-block__table-head--number" : undefined
+                    }
                     ref={(cell) => {
                       if (cell === null) headerCells.current.delete(String(column.id));
                       else headerCells.current.set(String(column.id), cell);

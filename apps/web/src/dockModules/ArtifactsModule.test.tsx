@@ -221,6 +221,10 @@ it("opens a Project-less Chat thread's own artifact without requiring a Project"
   );
 
   expect(await screen.findByRole("heading", { name: "Chat sketch" })).toBeVisible();
+  // The heading also stands over the unavailable state, so the proof is that
+  // the dock asked for the Canvas itself and did not give up.
+  await vi.waitFor(() => expect(canvasClient.get).toHaveBeenCalled());
+  expect(screen.queryByText("Artifact is unavailable")).toBeNull();
 });
 
 it("forwards live agentEditing and live revision updates when the dock thread runs and revises an opened artifact", async () => {

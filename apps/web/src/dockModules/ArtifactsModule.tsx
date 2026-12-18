@@ -280,7 +280,9 @@ export default function ArtifactsModule(props: Props) {
         mode: resolvedOpen.mode,
         title: resolvedOpen.title,
         canvasId: resolvedOpen.canvasId,
-        ...(resolvedOpen.projectId === undefined ? {} : { projectId: resolvedOpen.projectId }),
+        // A Chat Canvas without a Project is named by `null`: the tab schema
+        // requires the field, and leaving it out failed every such Canvas here.
+        projectId: resolvedOpen.projectId ?? null,
       });
     } catch {
       tab = undefined;

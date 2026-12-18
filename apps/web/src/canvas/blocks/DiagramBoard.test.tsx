@@ -66,7 +66,8 @@ describe("DiagramBoard", () => {
   it("zooms in, out, and fits from the controls and the keyboard", async () => {
     const user = userEvent.setup();
     render(<DiagramBoard block={diagram()} />);
-    const svg = document.querySelector("svg");
+    // The board's own drawing; the zoom buttons carry icons of their own.
+    const svg = document.querySelector("svg.canvas-board__svg");
     const initial = svg?.getAttribute("viewBox");
 
     await user.click(screen.getByRole("button", { name: "Zoom in" }));

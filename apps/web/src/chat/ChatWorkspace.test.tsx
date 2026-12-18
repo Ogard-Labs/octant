@@ -4096,12 +4096,12 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("menuitemradio", { name: "Export…" })).toBeVisible();
 
     await user.click(screen.getByRole("menuitemradio", { name: "Show canvas" }));
-    expect(await screen.findByRole("region", { name: "Canvas tools" })).toBeVisible();
+    const dialog = await screen.findByRole("dialog", { name: "Canvas" });
+    expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
 
-    // The item reflects the open panel, and choosing it again closes the panel.
-    await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Hide canvas" }));
-    expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull();
+    // The canvas tools open as a dialog over the thread, and Escape closes it.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull());
   });
 
   function recipeCanvasClient() {

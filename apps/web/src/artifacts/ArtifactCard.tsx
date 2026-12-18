@@ -1,7 +1,9 @@
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import { artifactEditedAgo } from "@octant/domain";
-import { Link, Lock } from "../ui/icons";
+import { useEffect, useRef, useState } from "react";
+import { Ellipsis, Link, Lock } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { ArtifactTags } from "./ArtifactTags";
 
@@ -48,8 +50,28 @@ export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
  */
 export function ArtifactCard(props: ArtifactCardProps) {
   const { entry } = props;
+  const [addingTag, setAddingTag] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const wasAddingTag = useRef(false);
+  // Focus goes back to the menu that opened the tag field once it closes. It
+  // moves after the key that closed the field is done: moved inside Enter's
+  // own keydown, the menu took that Enter too and opened again.
+  useEffect(() => {
+    const closed = wasAddingTag.current && !addingTag;
+    wasAddingTag.current = addingTag;
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => menuTrigger.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [addingTag]);
+  const menuItems: ReadonlyArray<OctantMenuItem> = [
+    ...(props.onTagAdd === undefined ? [] : [{ label: "Add tag…", value: "tag" }]),
+    ...(props.onExport === undefined ? [] : [{ label: "Export…", value: "export" }]),
+    ...(props.onSync === undefined || entry.writtenOn === undefined
+      ? []
+      : [{ label: "Versions…", value: "versions" }]),
+  ];
   return (
-    <li className="artifact-card">
+    <li className="artifact-card artifact-card--canvas">
       <OctantButton
         className="artifact-card__button"
         onClick={() => props.onOpen(entry)}
@@ -97,10 +119,14 @@ export function ArtifactCard(props: ArtifactCardProps) {
         </span>
       </OctantButton>
       {/*
-        The person's tags sit beside the open control, not inside it: a tag
-        chip carries its own remove button, and a button cannot hold a button.
+        The person's tags sit under the open control as quiet chips, not
+        inside it: a chip carries its own remove button, and a button cannot
+        hold a button. Adding one, exporting and versions wait in the card's
+        menu; as loose buttons under every card they read as part of the grid.
       */}
       <ArtifactTags
+        adding={addingTag}
+        onAddingChange={setAddingTag}
         tags={entry.tags ?? []}
         variant="card"
         {...(props.onTagAdd === undefined
@@ -119,33 +145,22 @@ export function ArtifactCard(props: ArtifactCardProps) {
         }
         title={entry.title}
       />
-      {props.onExport === undefined &&
-      (props.onSync === undefined || entry.writtenOn === undefined) ? null : (
-        <span className="artifact-card__actions">
-          {props.onExport === undefined ? null : (
-            <OctantButton
-              className="artifact-card__export"
-              onClick={() => props.onExport?.(entry)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Export…
-            </OctantButton>
-          )}
-          {props.onSync === undefined || entry.writtenOn === undefined ? null : (
-            <OctantButton
-              aria-label={`Versions of ${entry.title}`}
-              className="artifact-card__export"
-              onClick={() => props.onSync?.(entry.canvasId)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Versions…
-            </OctantButton>
-          )}
-        </span>
+      {menuItems.length === 0 ? null : (
+        <OctantMenu
+          align="end"
+          items={menuItems}
+          onValueChange={(value) => {
+            if (value === "tag") setAddingTag(true);
+            else if (value === "export") props.onExport?.(entry);
+            else if (value === "versions") props.onSync?.(entry.canvasId);
+          }}
+          selectionMode="action"
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
+          triggerClassName="artifact-card__menu"
+          triggerLabel={`More actions for ${entry.title}`}
+          triggerRef={menuTrigger}
+          value=""
+        />
       )}
     </li>
   );
