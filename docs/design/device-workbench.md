@@ -14,7 +14,11 @@ is a device pane: the Simulator's screen streamed through the
 host as it changes, authorized like a screenshot and never stored,
 or the latest host-held screenshot evidence when there is no live view — with
 honest setup, unavailable, booting, live, interrupted, and stale-after-restart
-states; closing the tab does not shut down the destination. When Apple
+states; closing the tab does not shut down the destination. The setup,
+choose-a-device and desktop setup states of the iOS Simulator, Android
+emulator and Desktop panes are one shared card (title and marks in its head,
+the checklist or choices in its body, its buttons in its foot) centred in the
+pane, with **Check again** a secondary button. When Apple
 discovery fails, the failure may carry an optional, additive `step` (`xcode`,
 `licence`, `runtime`, or `project`) naming the probe that failed — Xcode
 selection, `xcodebuild -license check`, Simulator listing, or project listing —

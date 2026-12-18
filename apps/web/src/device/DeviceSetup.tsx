@@ -1,8 +1,8 @@
 import { Check, CircleDashed, CircleX } from "../ui/icons";
-import { InfoTip, PaneBar } from "../shell/PaneBar";
-import { useId } from "react";
+import { InfoTip } from "../shell/PaneBar";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
+import { DeviceCard } from "./DeviceCard";
 import type { DeviceSetupCheck } from "./deviceModel";
 
 /**
@@ -16,15 +16,28 @@ export function DeviceSetup(props: {
   readonly checking: boolean;
   readonly onCheckAgain?: () => void;
 }) {
-  const headingId = useId();
   const computer = thisComputerName(useHostPlatform());
   return (
-    <section aria-labelledby={headingId} className="device-card">
-      <PaneBar title={<span id={headingId}>{props.title}</span>}>
+    <DeviceCard
+      actions={
+        props.onCheckAgain === undefined ? undefined : (
+          <OctantButton
+            disabled={props.checking}
+            onClick={props.onCheckAgain}
+            type="button"
+            variant="secondary"
+          >
+            {props.checking ? "Checking…" : "Check again"}
+          </OctantButton>
+        )
+      }
+      marks={
         <InfoTip
           text={props.note ?? `Octant checks these on ${computer}. Nothing is installed for you.`}
         />
-      </PaneBar>
+      }
+      title={props.title}
+    >
       <ul className="device-checks">
         {props.checks.map((check) => (
           <li data-state={check.state} key={check.id}>
@@ -58,13 +71,6 @@ export function DeviceSetup(props: {
           </li>
         ))}
       </ul>
-      {props.onCheckAgain === undefined ? null : (
-        <div className="device-card__actions">
-          <OctantButton disabled={props.checking} onClick={props.onCheckAgain} type="button">
-            {props.checking ? "Checking…" : "Check again"}
-          </OctantButton>
-        </div>
-      )}
-    </section>
+    </DeviceCard>
   );
 }
