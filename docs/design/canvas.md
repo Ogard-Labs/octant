@@ -1623,7 +1623,10 @@ checkpoint in the meta ink under it, washed on the version shown.
 
 In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
-it, with six tools of which exactly one is chosen. **Select** is the Canvas as
+it, with six tools of which exactly one is chosen. A Design Studio document
+shows no rail and no gutter: the Studio's floating bar is its one tool bar
+(a second column of the same tools beside it read as a duplicate and pushed
+the artboard past a narrow pane), and its Comments button opens the drawer. **Select** is the Canvas as
 it is without the rail. **Hand** drags the document to scroll it. **Comment**
 opens the comments drawer on the part a person clicks: the nearest node, edge,
 or table row around the pointer that the drawer's anchor picker offers (so a
@@ -2970,7 +2973,10 @@ agent co-editing cues without widening frame isolation.
   or store. When an Artifact's sole block is a static visual `design` block
   (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
-  (fitted to the pane's width, never below 50%, the frame's top in view, with
+  (the whole frame fitted into the pane on first open and again when the pane
+  is resized while the person has not panned or zoomed, so it never runs past
+  the pane at any width; a frame much taller than the pane is fitted to the
+  width and starts at its top; zoom reaches down to 15%, with
   Layers and Inspector starting collapsed as floating
   drawers in narrow side docks and expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer

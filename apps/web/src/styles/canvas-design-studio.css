@@ -29,6 +29,17 @@
   overflow: hidden;
 }
 
+/* The Studio's floating bar is its one tool bar. The Canvas tool rail drew a
+   second column of the same tools beside it and pushed the artboard past a
+   narrow pane by its gutter, so a Studio document leaves both out. */
+.canvas-workspace-tab--studio .canvas-tool-rail {
+  display: none;
+}
+
+.canvas-workspace-tab--studio .canvas-workspace-tab__body[data-tools="true"] .canvas-view--studio {
+  padding-left: 0;
+}
+
 .design-studio--inline {
   flex: 1;
   min-height: 0;
