@@ -375,6 +375,9 @@ Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image
 sources (a row per source that says what it runs, then **Add image source**),
+with **Add image provider** and **Add video provider** at their groups' end
+like every other add action on the page, since at the start they were the
+page's one add action on the other side,
 and, once two image profiles are ready, **Used without asking** with one
 select, **Image profile used without asking** (First ready profile, then each ready
 profile by name), the profile a thread at Full access, or outside Strict,

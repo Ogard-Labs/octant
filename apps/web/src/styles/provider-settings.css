@@ -1454,3 +1454,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Voice & images: Add image provider and Add video provider end on the
+   group's control edge, where Add… and every row's action sit; at the start
+   they were the page's one add action on the other side. */
+.settings-view
+  .image-generation-settings
+  .provider-settings__foot
+  .provider-settings__manual
+  > [data-slot="button"] {
+  justify-self: end;
+}
