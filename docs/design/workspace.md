@@ -1775,10 +1775,12 @@ tool is a file viewer: the open files (name and ×) are the tabs of its pane bar
 where Refresh and the tree toggle are the bar's actions; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
-narrowing with the pane to 180px (28% of it), at the right with its filter field on top in a 32px row on the pane's 12px inset.
+narrowing with the pane to 192px (28% of it; the floor holds a 15-character
+name beside its change mark), at the right with its filter field on top in a 32px row on the pane's 12px inset.
 Filtering keeps the ancestors of each match open. Folders folded in the
 results stay folded for that query only. Each changed row retains its Git
-letter and names the change on hover and keyboard focus. When open files
+letter, in one column at the row's end with the name running up to it (4px
+apart), and names the change on hover and keyboard focus. When open files
 share a name, their tabs and close controls use paths and the editor keeps
 the path visible even for a file at the root. A unique top-level filename
 already in a tab needs no repeated line.

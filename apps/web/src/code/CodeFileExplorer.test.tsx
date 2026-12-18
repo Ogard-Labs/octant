@@ -266,7 +266,7 @@ describe("CodeFileExplorer", () => {
     expect(screen.getByRole("treeitem", { name: "src" })).not.toHaveAttribute("data-muted");
   });
 
-  it("keeps the list's row and column dimensions: 28px rows, 13px text, 12px indent, a column of 260px narrowing to 180px", () => {
+  it("keeps the list's row and column dimensions: 28px rows, 13px text, 12px indent, a column of 260px narrowing to 192px", () => {
     const code = readFileSync(resolve(import.meta.dirname, "../styles/files-viewer.css"), "utf8");
     expect(code).toMatch(/\.code-file-explorer \{[^}]*--oct-file-row-h:\s*28px/);
     expect(code).toMatch(/\.code-file-explorer \{[^}]*--oct-tree-indent:\s*var\(--oct-space-3\)/);
@@ -274,7 +274,7 @@ describe("CodeFileExplorer", () => {
       /\.code-file-explorer__entry \{[^}]*font-size:\s*var\(--oct-text-detail\)/,
     );
     // At 760px a fixed 260px tree took the room the file needed.
-    expect(code).toMatch(/\.code-files-viewer__tree \{[^}]*width:\s*clamp\(180px, 28%, 260px\)/);
+    expect(code).toMatch(/\.code-files-viewer__tree \{[^}]*width:\s*clamp\(192px, 28%, 260px\)/);
   });
 
   it("names the folder for each file when two visible basenames match", () => {
