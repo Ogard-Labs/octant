@@ -103,7 +103,10 @@ export function BulkBabysitDialog(props: {
   readonly onClose: () => void;
 }) {
   const titleId = useId();
-  const title = `Babysit multiple ${requestNoun(props.rows)}s`;
+  const noun = requestNoun(props.rows);
+  const title = `Babysit multiple ${noun}s`;
+  const linked = props.rows.filter((row) => row.linkedThreads.length > 0);
+  const unlinked = props.rows.length - linked.length;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [owners, setOwners] = useState<Readonly<Record<string, string>>>({});
   const [results, setResults] = useState<Readonly<Record<string, StartResult>>>({});
@@ -182,8 +185,17 @@ export function BulkBabysitDialog(props: {
       <h2 className="octant-confirmation__title" id={titleId}>
         {title}
       </h2>
+      {/* One list of what can start: a request with no linked thread has no
+          checkbox to tick, so it is counted in one sentence instead. */}
+      {unlinked > 0 && (
+        <p className="octant-confirmation__description">
+          {unlinked === 1
+            ? `1 ${noun} has no linked Code thread and is not listed.`
+            : `${unlinked} ${noun}s have no linked Code thread and are not listed.`}
+        </p>
+      )}
       <div className="pr-page__watch-choices">
-        {props.rows.map((row) => {
+        {linked.map((row) => {
           const key = projectPullRequestKey(row);
           const display = pullRequestRef(row);
           const locked = busy || results[key]?.done === true;
@@ -192,7 +204,7 @@ export function BulkBabysitDialog(props: {
               <OctantFieldLabel>
                 <OctantCheckbox
                   checked={selected.has(key)}
-                  disabled={locked || row.linkedThreads.length === 0}
+                  disabled={locked}
                   onChange={(event) => {
                     const next = new Set(selected);
                     if (event.target.checked) next.add(key);
@@ -202,7 +214,6 @@ export function BulkBabysitDialog(props: {
                 />
                 {display} · {row.title}
               </OctantFieldLabel>
-              {row.linkedThreads.length === 0 && <small>Link a Code thread first.</small>}
               {selected.has(key) && !props.threadId && row.linkedThreads.length > 1 && (
                 <OctantSelectField
                   aria-label={`Repairing thread for ${display}`}
@@ -235,7 +246,11 @@ export function BulkBabysitDialog(props: {
           }
           onClick={() => void start()}
         >
-          {busy ? "Starting watches…" : `Start selected (${pending.length})`}
+          {busy
+            ? "Starting watches…"
+            : pending.length === 0
+              ? "Start babysitting"
+              : `Start babysitting ${pending.length} ${requestNoun(pending)}${pending.length === 1 ? "" : "s"}`}
         </OctantButton>
       </div>
     </OctantDialog>

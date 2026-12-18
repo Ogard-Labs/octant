@@ -283,7 +283,7 @@ describe("CodeProjectPullRequests", () => {
     });
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#13" }));
-    expect(await screen.findByText(/Link a Code thread to this pull request/)).toBeVisible();
+    expect(await screen.findByText(/No Code thread is linked to this pull request/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
   });
 
@@ -466,12 +466,12 @@ describe("CodeProjectPullRequests", () => {
     const dialog = within(screen.getByRole("dialog"));
     for (const number of [12, 13, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
-    expect(dialog.getByRole("button", { name: /Start selected/ })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: /Start babysitting/ })).toBeDisabled();
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
     await user.click(dialog.getByRole("checkbox", { name: /all checks/ }));
     await user.type(dialog.getByLabelText("Required label (optional)"), "qa");
-    await user.click(dialog.getByRole("button", { name: "Start selected (3)" }));
+    await user.click(dialog.getByRole("button", { name: "Start babysitting 3 pull requests" }));
     expect(await dialog.findByText("Started")).toBeVisible();
     expect(dialog.getByText("Already active")).toBeVisible();
     expect(dialog.getByText(/Could not confirm/)).toBeVisible();
@@ -484,7 +484,7 @@ describe("CodeProjectPullRequests", () => {
         [14, threadId, { checks: "all", requiredLabel: "qa" }],
       ]),
     );
-    await user.click(dialog.getByRole("button", { name: "Start selected (1)" }));
+    await user.click(dialog.getByRole("button", { name: "Start babysitting 1 pull request" }));
     expect(write).toHaveBeenCalledTimes(4);
     expect(write.mock.calls[3]).toEqual(write.mock.calls[1]);
   });

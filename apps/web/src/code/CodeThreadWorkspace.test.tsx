@@ -83,7 +83,7 @@ describe("Babysitting a pull request", () => {
     await user.click(screen.getByRole("button", { name: /Babysit multiple/ }));
     await user.click(await screen.findByRole("checkbox", { name: /octant\/app!42/ }));
     expect(screen.getByRole("checkbox", { name: /octant\/app#42/ })).not.toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Start selected (1)" }));
+    await user.click(screen.getByRole("button", { name: "Start babysitting 1 merge request" }));
     expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
       target: gitlab,
@@ -127,7 +127,7 @@ describe("Babysitting a pull request", () => {
       await screen.findByRole("dialog", { name: "Babysit multiple pull requests" }),
     );
     await user.click(bulk.getByRole("checkbox", { name: /octant\/cli#42/ }));
-    await user.click(bulk.getByRole("button", { name: "Start selected (1)" }));
+    await user.click(bulk.getByRole("button", { name: "Start babysitting 1 pull request" }));
     expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
       target: second,
