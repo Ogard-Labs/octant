@@ -955,44 +955,30 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* The thread's network rules, one row in the Agents panel that opens them in
-   a dialog: a mark, the name, what the rules hold now in the meta ink, and a
-   chevron, on the panel's 12px inset. A host waiting for an answer is said in
-   the primary ink so it is not missed. */
+/* The thread's network rules: one fact in the Agents card, a label in the
+   meta ink beside Model, Turns and Session usage, its value a quiet button
+   with a chevron that opens the rules in a dialog. */
 .agents-network-access {
-  display: flex;
-  width: 100%;
-  min-height: var(--oct-space-8);
+  display: inline-flex;
+  height: auto;
+  min-height: 0;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
-  font-weight: var(--oct-weight-regular);
-  text-align: start;
-}
-
-.agents-network-access__label {
-  flex: none;
-}
-
-.agents-network-access__detail {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agents-network-access[data-waiting="true"] .agents-network-access__detail {
+  gap: var(--oct-space-1);
+  margin-inline: calc(var(--oct-space-1) * -1);
+  padding: 0 var(--oct-space-1);
   color: var(--oct-fg);
+  font-size: inherit;
+  font-weight: var(--oct-weight-regular);
+  line-height: inherit;
 }
 
 .agents-network-access > svg {
-  flex: none;
   color: var(--oct-meta);
+}
+
+/* With no coordination session the row stands alone, on the card's inset. */
+.agents-network-access__alone {
+  padding: var(--oct-space-2) var(--oct-space-3);
 }
 
 .agents-network-access__dialog {

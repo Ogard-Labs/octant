@@ -1331,8 +1331,14 @@ account face and the account menu's Plan usage group, on a start screen as the [
 centred under the composer, as a ring round each account's logo in the
 [model picker's rail](#model-picker), and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
-context window and **Total this thread**, the cumulative tokens recorded for this
-thread. The plan meter uses the start
+context window and **This thread, all requests**, the cumulative tokens recorded for this
+thread. Three figures read usage, and each label says what it counts, because
+they count different things and read as contradictions under one name: the
+context popover's **Input, all turns** and **Output, all turns** sum the
+provider's turn reports; Environment's total sums every request the usage
+ledger recorded for the thread, across sessions; the Agents card's **Session
+usage** is the coordination session's own requests. All three use one compact
+form (`55.2K`). The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as

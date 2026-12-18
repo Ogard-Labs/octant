@@ -1488,7 +1488,7 @@ the eye; the summary sentence says the same to assistive technology.
      saying so, with no meter, no zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16).
-   - **Total this thread** uses a bar chart glyph for cumulative input and output
+   - **This thread, all requests** uses a bar chart glyph for cumulative input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
      total if a request has no usage. Show **No usage yet** for an empty

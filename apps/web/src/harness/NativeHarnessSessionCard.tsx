@@ -4,7 +4,7 @@ import {
   LazyQuestionnaireCard as QuestionnaireCard,
 } from "../transcript/LazyProviderQuestionCard";
 import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   HarnessQuestionFile,
   NativeHarnessRouteDecision,
@@ -32,6 +32,7 @@ import "./native-harness.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { readableModelId } from "../providers/providerModelLabel";
+import { compactTokenCount } from "../context/contextInspectorModel";
 import type { StatusTone } from "@octant/theme/status-presentation";
 
 export interface NativeHarnessSessionCardProps {
@@ -41,6 +42,10 @@ export interface NativeHarnessSessionCardProps {
   >;
   readonly threadId: string;
   readonly refreshIntervalMs?: number;
+  /** Rows a host adds after the session's own facts, in the same form. */
+  readonly facts?: ReactNode;
+  /** What stands in the card's place when the thread has no session. */
+  readonly withoutSession?: ReactNode;
 }
 
 function describeRoute(decision: NativeHarnessRouteDecision): string {
@@ -237,8 +242,22 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
     // the tab's one loading line; a second spinner here stacked two.
     return error === undefined ? null : <OctantAlert tone="warning">{error}</OctantAlert>;
   }
-  if (view === null) return null;
-  const stats = threadStats(sessionStatsInputOf(view));
+  if (view === null) return props.withoutSession ?? null;
+  const statsInput = sessionStatsInputOf(view);
+  // Token figures take the one compact form the composer's popover and the
+  // Environment panel use ("48.2K"), so three readings of usage never look
+  // like three different units.
+  const stats = threadStats(statsInput).map((stat) =>
+    statsInput.usage === undefined || (stat.key !== "input" && stat.key !== "output")
+      ? stat
+      : {
+          ...stat,
+          text:
+            stat.key === "input"
+              ? `↑ ${compactTokenCount(statsInput.usage.inputTokens)} in`
+              : `↓ ${compactTokenCount(statsInput.usage.outputTokens)} out`,
+        },
+  );
   const paused = nativeHarnessSessionHeld(view.session.status);
 
   return (
@@ -409,7 +428,9 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         )}
         {stats.length === 0 ? null : (
           <>
-            <dt>Usage</dt>
+            {/* The coordination session's own requests, lead and helpers: not
+                the thread's turns the composer counts, so it says whose. */}
+            <dt>Session usage</dt>
             <dd className="native-harness-card__stats" data-testid="native-harness-stats">
               {stats.map((stat) =>
                 stat.hint === undefined ? (
@@ -423,6 +444,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
             </dd>
           </>
         )}
+        {props.facts}
       </dl>
       {view.tasks === undefined || view.tasks.length === 0 ? null : (
         <>

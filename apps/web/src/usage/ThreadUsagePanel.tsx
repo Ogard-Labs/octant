@@ -80,7 +80,7 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
             : `${compactTokenCount(summary.totals.totalInputTokens + summary.totals.totalOutputTokens)} tokens`;
 
   return (
-    <EnvironmentGroup icon={ChartNoAxesColumn} title="Total this thread" summary={reading}>
+    <EnvironmentGroup icon={ChartNoAxesColumn} title="This thread, all requests" summary={reading}>
       <section aria-label="Thread usage" className="thread-usage">
         {controller.status === "loading" ? (
           <p className="thread-usage__status" role="status">

@@ -22,16 +22,23 @@ export default function AgentsModule(props: Props) {
   if (props.agentRunClient === undefined) {
     return unavailable("Agents", "Agents are not available in this thread.");
   }
+  const networkAccess = (form: "row" | "alone") =>
+    props.nativeHarnessClient === undefined || props.subject.mode !== "code" ? undefined : (
+      <AgentsNetworkAccess
+        client={props.nativeHarnessClient}
+        form={form}
+        threadId={props.subject.threadId}
+      />
+    );
   return (
     <>
       {props.nativeHarnessClient === undefined ? null : (
         <NativeHarnessSessionCard
           client={props.nativeHarnessClient}
+          facts={networkAccess("row")}
           threadId={props.subject.threadId}
+          withoutSession={networkAccess("alone")}
         />
-      )}
-      {props.nativeHarnessClient === undefined || props.subject.mode !== "code" ? null : (
-        <AgentsNetworkAccess client={props.nativeHarnessClient} threadId={props.subject.threadId} />
       )}
       <AgentRunHierarchy
         client={props.agentRunClient}

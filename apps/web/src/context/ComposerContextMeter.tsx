@@ -581,15 +581,15 @@ function AutoCompactRoom(props: { readonly room: ReturnType<typeof autoCompactRo
 function ThreadTotals(props: { readonly fallback: ComposerContextUsageFallback }) {
   const { fallback } = props;
   return (
-    <dl aria-label="This thread" className="context-window-popover__facts">
+    <dl aria-label="This thread, all turns" className="context-window-popover__facts">
       <Fact
-        label="Input"
+        label="Input, all turns"
         value={
           fallback.inputTokens === undefined ? "Not reported" : formatTokens(fallback.inputTokens)
         }
       />
       <Fact
-        label="Output"
+        label="Output, all turns"
         value={
           fallback.outputTokens === undefined ? "Not reported" : formatTokens(fallback.outputTokens)
         }
