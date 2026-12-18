@@ -886,17 +886,17 @@ title line, and recorded timestamps full-width underneath. Directly below
 the sources, a note explains that clearing confirms review without undoing
 what the model read and that new outside content marks the thread again.
 
-The full-width warning follows and remains the dialog's accessible description.
-"Content Octant didn't write can try to steer the agent, for example
-into running a command, pushing code or sending data somewhere. Below Full
-access, Octant's own tools ask before an action that can't be undone. Turn on
-Strict to have the provider's own requests come to you instead of its
-reviewer." The taint gate asks for Octant's
-irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)), and
-only under Strict is the provider's own reviewer withdrawn on a marked thread
-([Approvals](approvals.md#guardrail-levels-and-strict)). A provider's tool
-that runs without asking is never gated, so the warning does not say the
-provider's tools all ask.
+The full-width warning follows, at the note's size and ink, and remains the
+dialog's accessible description: "Content Octant didn't write can try to steer
+the agent. Unless this thread has Full access, Octant's own tools ask before
+anything that can't be undone." The taint gate asks for Octant's
+irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)). A
+provider's tool that runs without asking is never gated, so the warning does
+not say the provider's tools all ask. What Strict adds (the provider's own
+reviewer withdrawn on a marked thread,
+[Approvals](approvals.md#guardrail-levels-and-strict)) is said where Strict is
+switched on: two paragraphs in two sizes, with a third rule named in terms the
+dialog never explained, read as fine print.
 
 The standard 28px dialog action row sits directly on the dialog surface
 with an outlined way out and solid **Clear mark**.

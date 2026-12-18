@@ -69,6 +69,12 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+/* A failure is one sentence: no row is kept for the page count, so the footer
+   follows the sentence at the dialog's own spacing. */
+.attachment-file-dialog--pdf:not(:has(.pdf-attachment)) > .attachment-file-dialog__body {
+  grid-template-rows: auto;
+}
+
 /* Only the pages give way. The title clips its own overflow, so as a flex
    item it could shrink to nothing, and it did: the first capture at this size
    drew the dialog with no title. */
