@@ -394,7 +394,9 @@ middle with an ellipsis so similar titles retain their different endings: the
 last word, or the last two while they hold at most 12 characters, or a
 bracketed ending whole up to 24 ("(document size)"; cut to its last word,
 "Cart prototype (document size)" read "Cart… size)" and lost the word that
-told it from "Cart prototype (phone size)"). A title that
+told it from "Cart prototype (phone size)"). A title shorter than 20
+characters is cut at its end instead, because it has no middle to give up and
+its start says more than its last word. A title that
 was stored cut short (it ends in an ellipsis) is cut at its end instead, so the
 row never shows two ellipses. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
