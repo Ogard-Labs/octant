@@ -9,12 +9,6 @@ import { Brain, ChevronDown, Globe, Users } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 import { useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import {
-  OctantCard,
-  OctantCardContent,
-  OctantCardHeader,
-  OctantCardTitle,
-} from "../ui/base/OctantCard";
 
 export interface FirstTaskCapabilitiesProps {
   readonly browser: "supported" | "unsupported" | "unknown";
@@ -204,18 +198,19 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
     },
   ] as const;
   return (
-    <OctantCard aria-label="Explore capabilities" className="first-run__capabilities">
-      <OctantCardHeader>
-        <OctantCardTitle>Explore capabilities</OctantCardTitle>
+    // The fold's own text, not a card: it opens inside a Settings group.
+    <section aria-label="Explore capabilities" className="first-run__capabilities">
+      <header className="grid gap-1">
+        <h3 className="first-run__capability-title">Explore capabilities</h3>
         <p className="text-sm text-muted-foreground">
           Optional. These are current settings, not new permissions. You can start a thread without
           changing them.
         </p>
-      </OctantCardHeader>
-      <OctantCardContent className="grid min-w-0 gap-3">
+      </header>
+      <div className="grid min-w-0 gap-3">
         {capabilities.map(({ title, Icon, state, description, preview, settings, action }) => (
           <section key={title} className="flex min-w-0 flex-col gap-2">
-            <h3 className="first-run__capability-title">
+            <h4 className="first-run__capability-title">
               <OctantButton
                 type="button"
                 variant="ghost"
@@ -227,7 +222,7 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
                 {title}
                 <ChevronDown aria-hidden="true" size={12} />
               </OctantButton>
-            </h3>
+            </h4>
             <p aria-label={`${title} status`} className="text-xs text-muted-foreground">
               {state}
             </p>
@@ -263,7 +258,7 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
         <OctantButton type="button" size="sm" variant="ghost" onClick={props.onDismiss}>
           Dismiss capability card
         </OctantButton>
-      </OctantCardContent>
-    </OctantCard>
+      </div>
+    </section>
   );
 }

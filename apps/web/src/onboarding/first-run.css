@@ -722,9 +722,8 @@ button.first-run__fact-action {
 }
 
 /* Computer use's guide is Settings' own section: inside the fold its rows
-   start on the fold's text edge rather than a second inset, and the
-   capability list under Memory is the fold's text, not a white card with a
-   shadow. */
+   start on the fold's text edge rather than a second inset. The capability
+   list under Memory is likewise the fold's text, not a card. */
 .first-run__computer-guide {
   --oct-settings-row-inset: 0px;
 }
@@ -737,15 +736,10 @@ button.first-run__fact-action {
   padding-inline: 0;
 }
 
-.first-run .first-run__capabilities {
-  padding-block: 0;
-  background: none;
-  box-shadow: none;
-  outline: 0;
-}
-
-.first-run__capabilities > :is([data-slot="card-header"], [data-slot="card-content"]) {
-  padding-inline: 0;
+.first-run__capabilities {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
 }
 
 /* Set up is the dialog's ordinary in-step button: 28px with 12px sides. */
@@ -914,7 +908,6 @@ button.first-run__fact-action {
   color: var(--oct-muted);
 }
 
-.first-run__capabilities [data-slot="card-title"],
 .first-run__capability-title {
   margin: 0;
   font-size: var(--oct-text-sm);
