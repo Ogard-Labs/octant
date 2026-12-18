@@ -393,12 +393,13 @@ and Code open the same board.
 
 - **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
   and New thread's foot line open Home. It is a reader page over the workspace,
-  like the Inbox: it stays open across a mode switch, and **Back** returns to
-  the workspace it covers, where a draft's unsent words still are.
+  like the Inbox: it stays open across a mode switch. It draws no **Back**:
+  Home is the top of the app, and the rail, the sidebar or a row leave it for
+  the workspace it covers, where a draft's unsent words still are (an arrow on
+  the first page pointed nowhere a person had come from).
 - **Focus.** Opened from New thread's foot line, or by the chord typed in its
   composer, Home's title takes focus, as a page heading does when a page
-  opens; opened from the rail, focus stays on the rail. Back returns focus to
-  what held it in the workspace, else to the active pane.
+  opens; opened from the rail, focus stays on the rail.
 - **Leaving for a row.** A row that opens a thread, and a server's Open that
   places a Browser tab, close Home first, so the thread or the tab does not
   open out of sight under it. An Open that fails leaves Home up, so its row can
@@ -822,8 +823,14 @@ is empty.
 against the matching previous stretch. The timeframe selector heads the
 overview's activity list and stays in the page header for a saved grid.
 The overview puts successful runs first, with values aligned at the end of
-each row. Routine comparisons are available on hover and to screen readers.
-Missing, stale or partial readings keep visible explanations. The grid shows
+each row. Its timeframe menu is the list's title, its chevron after the words
+as Usage's and Today's follow theirs. Routine comparisons are available on
+hover and to screen readers. Missing, stale or partial readings keep visible
+explanations, except that once any count in the overview has a value, a
+missing one is its dash alone with the reason on hover: "no records for this
+period" above a count of 3 read as a contradiction. While the page shows pull
+requests read from GitHub, the counts drop the "GitHub is not connected" lead
+and keep what Octant recorded. The grid shows
 the context under each figure. Each caption is known before the read
 answers, so a count's place is named from the first frame and only its value
 arrives. The count opens a drill-down dialog listing the records (at most 25 a
@@ -1078,11 +1085,12 @@ thread. The heading returns to the workspace and its sidebar.
 ### Customize Home
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag widgets to reorder them or choose a size.", **Add a widget**
-and **Done**. **Reset** comes first while the board is the person's own. The instructions wrap
-below the title when space is tight. Focus goes to Done on the
+and **Done**. **Reset** comes first while the board is the person's own. The instructions
+stand under the title at every width, as every page's detail does. Focus goes to Done on the
 way in and back to Customize Home on the way out. Each tile's head then holds:
 
-- a **grip** before the glyph ("Arrange {name}"). A tile is dragged by it onto
+- a **grip** before the glyph ("Arrange {name}"). Every tile keeps one head,
+  grip, glyph, name, size and Remove, whatever its width. A tile is dragged by it onto
   the place of another; the tile picked up stays in its place at half strength
   and the tile it would take the place of carries the accent edge. The grip's
   menu makes the same moves from the keyboard (**Move earlier**, **Move
@@ -1100,7 +1108,9 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
 While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
 controls. **Add a widget** opens or closes the gallery beside its header
-control without requiring a trip to the bottom of the board. Every change is stored as the board at once, starting from
+control without requiring a trip to the bottom of the board. While it is
+open the board's column ends a gap before the gallery, so its tiles reflow
+beside it and none is under the panel. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
 yet. Reset writes `null` and brings back Octant's whole default board; it
 keeps This week's timeframe and source, which are not the board's. A board the

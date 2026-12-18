@@ -36,7 +36,8 @@ export interface HomePageProps {
   readonly pullRequestsPart: boolean;
   /**
    * Back to the workspace Home covers, where New thread's unsent text still
-   * is; focus goes back there too.
+   * is. Home draws no Back of its own: it is the top of the app, left by the
+   * rail or the sidebar, and an arrow there pointed nowhere a person had come from.
    */
   readonly onClose: () => void;
 }
@@ -221,7 +222,6 @@ export function HomePage(props: HomePageProps) {
                 </>
               }
               detail="Drag widgets to reorder them or choose a size."
-              onBack={props.onClose}
               title="Customize Home"
               titleRef={titleRef}
             />
@@ -283,7 +283,6 @@ export function HomePage(props: HomePageProps) {
               </>
             }
             detail={detail}
-            onBack={props.onClose}
             title="Home"
             titleRef={titleRef}
           />
