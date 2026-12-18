@@ -33,7 +33,6 @@ import {
   detectedBinaryPath,
   suggestedProviderName,
   WIZARD_STEPS,
-  WIZARD_STEP_LABELS,
   wizardAuthentication,
   wizardProviderCards,
   wizardProviderName,
@@ -426,32 +425,22 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const onCard = step === "provider" && endpointFlow === undefined;
   const afterCreate = step === "connect" || step === "done";
   // A provider card's Add account adds an account to a provider the person
-  // already has, so it says so; everywhere else the dialog adds a provider.
-  const title = props.preset === undefined ? "Add provider" : "Add account";
-  // What the shown side of the first step has chosen; until then there are no
-  // steps to name, so the list waits instead of changing with the switch.
+  // already has, so it names that provider; everywhere else the dialog adds a
+  // provider.
+  const title = props.preset === undefined ? "Add provider" : `Add ${providerName} account`;
+  // What the shown side of the first step has chosen; Next waits for it.
   const chosen = !onCard || (firstView === "accounts" ? picked : endpointChoice !== undefined);
-  // One header for every kind: the first step, then the chosen kind's own.
-  const endpointSteps =
-    endpointChoice?.kind === "start" &&
-    "kind" in endpointChoice.start &&
-    endpointChoice.start.kind === "amazon-bedrock"
-      ? ENDPOINT_STEP_NAMES.slice(0, 2)
-      : ENDPOINT_STEP_NAMES;
-  // The endpoint side names its own steps even before a card is chosen.
+  // One strip for both sides, shown from the start: its five names are true
+  // of an account's steps and of an endpoint's, so it never changes with the
+  // side or the card chosen; each step's own heading names the side's work.
   const headerSteps: ReadonlyArray<{ readonly id: string; readonly label: string }> =
-    endpointChoice === undefined && firstView === "accounts"
-      ? WIZARD_STEPS.map((candidate) => ({ id: candidate, label: WIZARD_STEP_LABELS[candidate] }))
-      : [
-          { id: "provider", label: WIZARD_STEP_LABELS.provider },
-          ...endpointSteps.slice(1).map((entry) => ({ id: entry.step, label: entry.name })),
-        ];
-  const currentStepId =
-    endpointFlow === undefined ? step : endpointStep === "done" ? "" : endpointStep;
+    ENDPOINT_STEP_NAMES.map((entry) => ({ id: entry.step, label: entry.name }));
   const currentIndex =
-    endpointFlow !== undefined && endpointStep === "done"
-      ? headerSteps.length
-      : headerSteps.findIndex((candidate) => candidate.id === currentStepId);
+    endpointFlow === undefined
+      ? WIZARD_STEPS.indexOf(step)
+      : endpointStep === "done"
+        ? headerSteps.length
+        : headerSteps.findIndex((candidate) => candidate.id === endpointStep);
   const endpointAdded = endpointFlow !== undefined && props.endpoints?.added === true;
   const selectedSignIn =
     endpointChoice?.kind === "sign-in"
@@ -492,26 +481,17 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           {/* The numbered strip shows where the person is; the count is
               said only to a screen reader, as the step changes. */}
           <span className="sr-only" aria-live="polite">
-            {!chosen
-              ? ""
-              : currentIndex >= headerSteps.length
-                ? "Done"
-                : `Step ${currentIndex + 1} of ${headerSteps.length}`}
+            {currentIndex >= headerSteps.length
+              ? "Done"
+              : `Step ${currentIndex + 1} of ${headerSteps.length}`}
           </span>
         </div>
-        {/* Kept in the layout while it waits, so choosing a card does not
-            move the cards under the pointer. */}
-        <ol
-          aria-hidden={chosen ? undefined : true}
-          aria-label="Steps"
-          className="add-provider-wizard__steps"
-          data-waiting={chosen ? undefined : "true"}
-        >
+        <ol aria-label="Steps" className="add-provider-wizard__steps">
           {headerSteps.map((candidate, index) => (
             <li
-              aria-current={candidate.id === currentStepId ? "step" : undefined}
+              aria-current={index === currentIndex ? "step" : undefined}
               data-state={
-                index < currentIndex ? "done" : candidate.id === currentStepId ? "current" : "todo"
+                index < currentIndex ? "done" : index === currentIndex ? "current" : "todo"
               }
               key={candidate.id}
             >
@@ -580,9 +560,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           )}
         </section>
         <section hidden={step !== "sign-in" || endpointFlow !== undefined}>
-          {type === "opencode" ? null : (
-            <p className="add-provider-wizard__lead">How should {providerName} sign in?</p>
-          )}
+          <p className="add-provider-wizard__lead">How should {providerName} sign in?</p>
           <OctantRadioGroup
             aria-label="Sign-in"
             className="add-provider-wizard__cards"
@@ -737,6 +715,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           ) : null}
         </section>
         <section hidden={step !== "details"}>
+          <p className="add-provider-wizard__lead">Name the {providerName} account.</p>
           <label className="add-provider-wizard__field">
             <span>Provider name</span>
             <OctantInput

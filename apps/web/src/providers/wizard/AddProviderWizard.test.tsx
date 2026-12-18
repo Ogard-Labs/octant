@@ -66,7 +66,7 @@ describe("AddProviderWizard", () => {
     const ui = render(<AddProviderWizard {...props} />);
     // From a provider's own Add account the dialog adds an account and starts
     // on the step after the provider.
-    expect(screen.getByRole("dialog", { name: "Add account" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Add Codex account" })).toBeVisible();
     expect(screen.getByRole("radio", { name: /login/ })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: /^Add Codex/ }));
@@ -126,8 +126,15 @@ describe("AddProviderWizard", () => {
       "aria-checked",
       "false",
     );
-    // No steps to name yet, so the strip waits and says nothing.
-    expect(screen.queryByRole("list", { name: "Steps" })).toBeNull();
+    // The strip is there from the start, on Provider, with the same five
+    // names whichever side is chosen.
+    const steps = screen.getByRole("list", { name: "Steps" });
+    expect(
+      within(steps)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
+    expect(within(steps).getAllByRole("listitem")[0]).toHaveAttribute("aria-current", "step");
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     await user.click(within(found).getByRole("radio", { name: /^Claude/ }));
     expect(within(found).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(

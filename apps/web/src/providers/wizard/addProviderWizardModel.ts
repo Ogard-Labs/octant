@@ -10,17 +10,12 @@ import { offeredAcpAuthentication } from "../configuration/AcpConfigurationForms
 import type { ProviderCreateProviderType } from "../configuration/ProviderCreateForm";
 import { driverLabel } from "../providerSettingsPresentation";
 
-/** The steps of the wizard, in order. The account exists from "connect" on. */
+/**
+ * The account steps, in order; the strip names them as Add endpoint names its
+ * own. The account exists from "connect" on.
+ */
 export const WIZARD_STEPS = ["provider", "sign-in", "details", "connect", "done"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
-
-export const WIZARD_STEP_LABELS: Readonly<Record<WizardStep, string>> = {
-  provider: "Provider",
-  "sign-in": "Sign-in",
-  details: "Details",
-  connect: "Connect",
-  done: "Done",
-};
 
 export interface WizardProviderCard {
   readonly type: ProviderCreateProviderType;

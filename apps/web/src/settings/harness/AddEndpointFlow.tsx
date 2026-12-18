@@ -88,15 +88,20 @@ export interface AddedEndpoint {
 
 export type AddEndpointStep = "kind" | "connect" | "models" | "verify" | "agents" | "done";
 
+/**
+ * The numbered strip's names, which Add provider's account steps share: each
+ * is true of an endpoint and of an account, so the strip does not change
+ * with the side chosen, and each step's own heading names the side's work.
+ */
 export const ENDPOINT_STEP_NAMES: ReadonlyArray<{
   readonly step: AddEndpointStep;
   readonly name: string;
 }> = [
-  { step: "kind", name: "Kind" },
+  { step: "kind", name: "Provider" },
   { step: "connect", name: "Connect" },
-  { step: "models", name: "Models" },
-  { step: "verify", name: "Verify tools" },
-  { step: "agents", name: "Agents" },
+  { step: "models", name: "Set up" },
+  { step: "verify", name: "Verify" },
+  { step: "agents", name: "Finish" },
 ];
 
 export type AddEndpointFlowProps = Pick<
@@ -283,12 +288,7 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
     <FlowActionsSlot.Provider value={props.embedded?.actions ?? null}>
       <div className="endpoint-flow">
         {step === "done" || props.embedded !== undefined ? null : (
-          <FlowSteps
-            current={step}
-            steps={
-              kind === "amazon-bedrock" ? ENDPOINT_STEP_NAMES.slice(0, 2) : ENDPOINT_STEP_NAMES
-            }
-          />
+          <FlowSteps current={step} steps={ENDPOINT_STEP_NAMES} />
         )}
         {body}
       </div>
@@ -307,7 +307,6 @@ function FlowActions(props: { readonly children: ReactNode }) {
 
 function FlowSteps(props: {
   readonly current: AddEndpointStep;
-  /** Amazon Bedrock ends at Connect, where its models are named. */
   readonly steps: typeof ENDPOINT_STEP_NAMES;
 }) {
   const index = props.steps.findIndex((entry) => entry.step === props.current);
@@ -1461,7 +1460,7 @@ function CatalogueStep(props: ModelsStepProps) {
         }
         headingRef={props.headingRef}
       >
-        {local ? "Installed models" : "Models"}
+        Choose models
       </StepHeading>
       {list}
       {local ? (
@@ -1892,7 +1891,7 @@ function AgentsStep(props: AgentsStepProps) {
         detail="Optional. Octant's agent can hand work to these models. Only models verified for tools can take it."
         headingRef={props.headingRef}
       >
-        Agents
+        Choose what agents use
       </StepHeading>
       {verified.length === 0 ? (
         <p className="endpoint-flow__note">

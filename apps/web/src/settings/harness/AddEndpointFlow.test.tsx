@@ -526,7 +526,7 @@ describe("Add endpoint, step by step", () => {
       within(screen.getByRole("list", { name: "Steps" }))
         .getAllByRole("listitem")
         .map((step) => step.textContent),
-    ).toEqual(["1Kind", "2Connect"]);
+    ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
     expect(within(form).queryByLabelText("API key")).not.toBeInTheDocument();
     expect(within(form).queryByRole("textbox", { name: /address/i })).not.toBeInTheDocument();
     await user.clear(within(form).getByLabelText("Name"));
@@ -929,7 +929,7 @@ describe("Add endpoint, step by step", () => {
       await screen.findByText("Model roles changed elsewhere. Octant reloaded them; choose again."),
     ).toBeVisible();
     expect(routing).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Choose what agents use" })).toBeVisible();
   });
 
   it("says a model stayed Chat only because its endpoint needs a key", async () => {

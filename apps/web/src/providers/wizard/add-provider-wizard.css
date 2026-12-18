@@ -61,12 +61,6 @@
   border-radius: 50%;
 }
 
-/* Until the first step has a choice there are no steps to name; the strip
-   keeps its room so the cards below it do not move when one is chosen. */
-.add-provider-wizard__steps[data-waiting="true"] {
-  visibility: hidden;
-}
-
 /* The digit's box is trimmed to its figure height, so it sits on the
    circle's middle rather than on the line box's lower half. */
 .add-provider-wizard__step-number {

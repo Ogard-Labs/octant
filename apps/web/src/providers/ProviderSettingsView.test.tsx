@@ -881,7 +881,7 @@ describe("ProviderSettingsView", () => {
     await chooseCardAction(user, "Claude local", "Add account");
 
     // The page stays where it is: the wizard opens over it.
-    const dialog = await screen.findByRole("dialog", { name: "Add account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add Claude account" });
     // Claude is chosen already, so the steps start on how it signs in.
     expect(within(dialog).getByRole("radio", { name: /^Claude subscription/ })).toHaveAttribute(
       "aria-checked",
@@ -1011,7 +1011,7 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
     await chooseCardAction(user, "Codex local", "Add account");
 
-    const dialog = await screen.findByRole("dialog", { name: "Add account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add Codex account" });
     // Back still reaches the provider step, with Codex chosen there.
     await user.click(within(dialog).getByRole("button", { name: "Back" }));
     expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toHaveAttribute(
@@ -1033,7 +1033,7 @@ describe("ProviderSettingsView", () => {
     expect((command as HTMLTextAreaElement).value).toContain("'/opt/homebrew/bin/codex' login");
     expect(
       within(within(dialog).getByRole("list", { name: "Steps" }))
-        .getByText("Connect")
+        .getByText("Verify")
         .closest("li"),
     ).toHaveAttribute("aria-current", "step");
     expect(within(dialog).queryByText("Not checked yet.")).toBeNull();
