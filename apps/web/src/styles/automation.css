@@ -394,11 +394,12 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Five presets do not fit one row at the dialog's width: three over two in
-   even columns, so the last one never stands alone on a second row. */
+/* The presets hug their labels and wrap in a row. Laid in even columns, a
+   short one stretched to the width of the long one above it, so the pills
+   came in two sizes. */
 .routine-composer__suggestions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, max-content));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
   margin: 0;
   padding: 0;
@@ -406,7 +407,6 @@
 }
 
 .routine-composer__chip {
-  width: 100%;
   font-size: var(--oct-text-xs);
 }
 

@@ -2103,7 +2103,9 @@ one short sentence as the item's description, and the two-card creation section 
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
 grid ends on a full row. Describe with Octant opens a dialog, "Describe an automation": one field
-for what to automate in the person's own words, the suggestion chips under it,
+for what to automate in the person's own words, the suggestion chips under it
+(each as wide as its label, wrapping in a row: in even columns a short chip
+stretched under a long one),
 the draft's schedule and work once Octant has read them (the schedule alone
 when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
