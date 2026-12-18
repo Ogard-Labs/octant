@@ -311,6 +311,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             // toolbar when it would leave the window, never flipped beside it.
             align="start"
             className="code-board__filters-panel"
+            initialFocus="popup"
             collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
             side="bottom"
             onOpenChange={setFiltersOpen}

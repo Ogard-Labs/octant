@@ -2003,10 +2003,14 @@ is costly to render mounts only while open.
   `triggerVariant` (`ghost`, `ghost-icon`, `outline`), `triggerTooltip`,
   `triggerAriaPressed`, `triggerDescribedBy`, `triggerDataAttributes`,
   `triggerDisabled`, `triggerClassName`, `title`, `titledBy`, `description`,
-  `side`, `align`, `sideOffset` (4), `collisionAvoidance`.
+  `side`, `align`, `sideOffset` (4), `collisionAvoidance`, `initialFocus`
+  (`first-control`, the default, or `popup`).
 - **Tokens.** `--oct-radius-lg`, 8px padding, 14px type, the float and
   `--octant-shadow-pop`, at `--oct-z-popup`.
-- **Accessibility.** `aria-expanded` (and `aria-pressed`) on the trigger;
+- **Accessibility.** Focus starts on the first control, or on the popup itself
+  for a panel whose first control is a choice not yet made (Board filters), so
+  opening it draws no ring on a chip; Tab then enters the panel from its start.
+  `aria-expanded` (and `aria-pressed`) on the trigger;
   labelled by `titledBy` or a hidden `title`; Escape closes and returns focus.
   Searchable pickers and popovers with controls stay renderer surfaces in the
   desktop app.

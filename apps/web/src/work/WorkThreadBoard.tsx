@@ -212,6 +212,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
         <div className="code-board__filters">
           <OctantPopover
             className="code-board__filters-panel"
+            initialFocus="popup"
             onOpenChange={setFiltersOpen}
             open={filtersOpen}
             title="Filters"
