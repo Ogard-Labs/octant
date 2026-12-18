@@ -33,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, Info, ListChecks, RefreshCw, Smartphone } from "../ui/icons";
+import { Ellipsis, Info, RefreshCw } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import {
@@ -485,10 +485,9 @@ function AvailableDiff(
     workingTree: props.diff.state === "available" && props.staleNotice === undefined,
   });
   const offer = useContext(PhoneContinuationContext);
-  function fileControls(file: ParsedDiffFile) {
+  function phoneLine(file: ParsedDiffFile) {
     const selected = props.selectedReviewLine;
-    const line =
-      stateToken &&
+    return stateToken &&
       selected &&
       selected.path === file.path &&
       selected.reviewOperationId === operationId &&
@@ -499,24 +498,45 @@ function AvailableDiff(
             : row.kind === "added" && row.newNumber === selected.line,
         ),
       )
-        ? { side: selected.side, number: selected.line, stateToken }
+      ? { side: selected.side, number: selected.line, stateToken }
+      : undefined;
+  }
+  // Attribute lines is a word button while the header has room; in a narrow
+  // pane it waits in the file's own menu so the header keeps one row.
+  function fileAttribution(file: ParsedDiffFile) {
+    const control = attribution.control(file);
+    return control === undefined ? undefined : (
+      <span className="unified-diff__wide-only" data-file-attribution="">
+        {control}
+      </span>
+    );
+  }
+  // Continuing on a phone is rare, so it waits in the file's menu rather than
+  // standing as a lone phone glyph among the word buttons.
+  function fileMenu(file: ParsedDiffFile) {
+    const toPhone =
+      props.offerOnPhone &&
+      props.diff.state === "available" &&
+      !props.staleNotice &&
+      !file.binary &&
+      !file.nonUtf8Path &&
+      offer
+        ? offer
         : undefined;
+    const attribute = attribution.toggle(file);
+    if (toPhone === undefined && attribute === undefined) return null;
+    const line = phoneLine(file);
     return (
-      <>
-        {props.offerOnPhone &&
-          props.diff.state === "available" &&
-          !props.staleNotice &&
-          !file.binary &&
-          !file.nonUtf8Path &&
-          offer && (
-            <OctantIconButton
-              label={
-                "Continue on phone — " +
-                file.path +
-                (line ? " · " + line.side + " line " + line.number : "")
-              }
-              onClick={() =>
-                offer({
+      <FileActionsMenu
+        attributing={attribution.fileId === file.id}
+        path={file.path}
+        phoneLabel={line ? `Continue on phone · ${line.side} line ${line.number}` : undefined}
+        {...(attribute === undefined ? {} : { onAttribute: attribute })}
+        {...(toPhone === undefined
+          ? {}
+          : {
+              onPhone: () =>
+                toPhone({
                   mode: "code",
                   threadId: String(props.diff.threadId),
                   diff: {
@@ -524,14 +544,9 @@ function AvailableDiff(
                     path: file.path,
                     ...(line ? { line } : {}),
                   },
-                })
-              }
-            >
-              <Smartphone aria-hidden="true" size={16} />
-            </OctantIconButton>
-          )}
-        {attribution.control(file)}
-      </>
+                }),
+            })}
+      />
     );
   }
   const selectedAttribution = useMemo(
@@ -639,6 +654,20 @@ function AvailableDiff(
         ]),
     ...(viewActive === "" ? [] : [{ id: "reset", label: "Reset" }]),
   ];
+  // Choosing hunks is occasional, so it is a worded row of the one menu, not a
+  // third bare icon on the bar beside the menu and Refresh.
+  const moreItems =
+    hunkInputs === undefined
+      ? viewChoices
+      : [
+          ...viewChoices,
+          {
+            id: "hunks",
+            label: "Select Git hunks",
+            choice: "check" as const,
+            checked: hunksOpen,
+          },
+        ];
   const chooseLayout = (next: CodeDiffLayout) => {
     choseLayout.current = true;
     setLayout(next);
@@ -669,7 +698,7 @@ function AvailableDiff(
             id: "diff-more",
             label: "More review actions",
             icon: Ellipsis,
-            items: viewChoices,
+            items: moreItems,
             ...(viewActive === "" ? {} : { active: viewActive }),
             onSelect: chooseView,
           },
@@ -682,18 +711,6 @@ function AvailableDiff(
                   label: "Refresh review",
                   icon: RefreshCw,
                   onSelect: props.onRefresh,
-                },
-              ]),
-          ...(hunkInputs === undefined
-            ? []
-            : [
-                {
-                  kind: "button" as const,
-                  id: "diff-hunks",
-                  label: "Select Git hunks",
-                  icon: ListChecks,
-                  pressed: hunksOpen,
-                  onSelect: () => setHunksOpen((open) => !open),
                 },
               ]),
         ];
@@ -722,12 +739,7 @@ function AvailableDiff(
                   id: "diff-more",
                   label: "More review actions",
                   icon: Ellipsis,
-                  items: [
-                    ...viewChoices,
-                    ...(hunkInputs === undefined
-                      ? []
-                      : [{ id: "hunks", label: "Select Git hunks" }]),
-                  ],
+                  items: moreItems,
                   onSelect: chooseView,
                 }}
               />
@@ -920,7 +932,8 @@ function AvailableDiff(
           >
             <UnifiedDiffList
               files={displayFiles}
-              renderFileAttribution={fileControls}
+              renderFileAttribution={fileAttribution}
+              renderFileMenu={fileMenu}
               renderAttributionLegend={attribution.legend}
               {...(attribution.marks === undefined || attribution.fileId === undefined
                 ? {}
@@ -981,7 +994,7 @@ function AvailableDiff(
               <h2 title={selected.path} aria-label={selected.path}>
                 <DiffPath path={selected.path} />
               </h2>
-              {fileControls(selected)}
+              {fileAttribution(selected)}
               {props.diff.state === "available" &&
               providerReadsAvailable &&
               selected.nonUtf8Path !== true ? (
@@ -1020,6 +1033,7 @@ function AvailableDiff(
                   Discard changes
                 </OctantButton>
               ) : null}
+              {fileMenu(selected)}
             </div>
             {attribution.legend(selected)}
             {selected.binary ? (
@@ -1071,6 +1085,79 @@ function AvailableDiff(
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * One file's rarer actions. Continue on phone always waits here; Attribute
+ * lines joins it when the header is too narrow to show its word button.
+ */
+function FileActionsMenu(props: {
+  readonly path: string;
+  readonly attributing: boolean;
+  readonly phoneLabel: string | undefined;
+  readonly onAttribute?: () => void;
+  readonly onPhone?: () => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [attributeHere, setAttributeHere] = useState(false);
+  const label = `More actions for ${props.path}`;
+  const onAttribute = props.onAttribute;
+  const onPhone = props.onPhone;
+  const items = [
+    ...(onPhone === undefined
+      ? []
+      : [{ id: "phone", label: props.phoneLabel ?? "Continue on phone" }]),
+    ...(onAttribute === undefined || !attributeHere
+      ? []
+      : [
+          {
+            id: "attribute",
+            label: "Attribute lines",
+            choice: "check" as const,
+            checked: props.attributing,
+          },
+        ]),
+  ];
+  return (
+    <OctantMenuRoot
+      onOpenChange={(open) => {
+        if (!open) return;
+        const inline = trigger.current
+          ?.closest(".unified-diff__file-header, .code-diff-pane__detail-header")
+          ?.querySelector("[data-file-attribution]");
+        setAttributeHere(inline == null || getComputedStyle(inline).display === "none");
+      }}
+    >
+      <OctantMenuTrigger
+        aria-label={label}
+        {...(onPhone === undefined ? { className: "unified-diff__narrow-only" } : {})}
+        ref={trigger}
+        render={<OctantButton size="icon-sm" variant="ghost" />}
+        title={label}
+      >
+        <Ellipsis aria-hidden="true" size={16} />
+      </OctantMenuTrigger>
+      <OctantMenuPortal>
+        <OctantMenuPositioner align="end">
+          <OctantMenuPopup aria-label={label}>
+            <MenuEntries
+              item={{
+                kind: "menu",
+                id: "file-more",
+                label,
+                icon: Ellipsis,
+                items,
+                onSelect: (id) => {
+                  if (id === "phone") onPhone?.();
+                  else if (id === "attribute") onAttribute?.();
+                },
+              }}
+            />
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
   );
 }
 

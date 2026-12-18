@@ -160,10 +160,29 @@
   }
 }
 
+/* A narrow header keeps its change, Open and Discard on one row under the
+   path: Attribute lines moves into the file's "…" menu, which shows only
+   then unless it also holds Continue on phone. */
+.unified-diff__wide-only {
+  display: contents;
+}
+
+.unified-diff__file-header .unified-diff__narrow-only {
+  display: none;
+}
+
 @container unified-diff (max-width: 399px) {
   .unified-diff__path {
     flex-basis: 100%;
     padding-top: var(--oct-space-1);
+  }
+
+  .unified-diff__wide-only {
+    display: none;
+  }
+
+  .unified-diff__file-header .unified-diff__narrow-only {
+    display: inline-flex;
   }
 }
 

@@ -2363,21 +2363,18 @@ stores a layout for that thread.
 
 Review is its pane bar, one status line and the diffs. The bar holds the view
 switch (Working tree, Local commits, History) after the name and, for the
-working tree, the diff's actions as icon buttons with tooltips: Show side by
-side or Show unified (one button that names the other layout), an Ignore
-whitespace toggle, a refresh that
-re-reads the comparison, findings and checks, and Select Git
-hunks; they fold into the bar's More menu when it is narrow. A row of their own
+working tree, two icon buttons with tooltips: the More review actions menu
+(Unified or Side by side, Ignore whitespace, Select Git hunks, Reset) and a
+refresh that re-reads the comparison, findings and checks. Refresh is the one
+bare icon everyone knows; hunk selection is occasional, so it is a worded row of
+the menu rather than a third unnamed glyph (2026-12-18). A row of their own
 under the bar held four icons at its right end and nothing else. Where no pane bar hosts them (the bottom panel) they end the status line;
 a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29).
-One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left, then
+A status line at least the bar's height follows: "N files changed · +a −d" at the left, then
 "· N new files not shown" when Git counts new files the diff leaves out (Git
-and Environment count them, so the line says so rather than disagreeing; in the
-side panel it gives up its end before the marks), and, at
+and Environment count them, so the line says so rather than disagreeing), and, at
 the right, the recorded checks ("No tests run") and the finding count ("No
-findings") as quiet meta text with icons (in a tile narrower than 520px the
-words leave and the icons stay, the words kept as each mark's name and tooltip,
-before any text is cut), then an info icon whose tooltip carries
+findings") as quiet meta text with icons, then an info icon whose tooltip carries
 the scope sentences (checkout changes only; extra Project folders are not
 included; local only, GitHub review mutation unavailable). No paragraph states
 an empty result: a "Findings" header with its count appears only when findings
@@ -2397,7 +2394,14 @@ file, Deleted, Modified, Renamed) and its mode only when it matters
 (Executable, Symlink, Submodule, Made executable, No longer executable), never
 git's text: a new file read "new mode 100644 added". Diffs run edge to
 edge of the pane, each file under a sticky header at least 28px high. Below
-400px the unified header puts the path above the change and actions. Hunks use the existing diff
+400px the unified header puts the path above the change and actions.
+Where the marks do not fit beside the counts they take a second status line
+with their words; nothing is cut and no mark folds to a bare glyph (in the
+360px sheet the counts were cut and the marks read as unnamed icons,
+2026-12-18). A file's header ends with its own "…" menu: Continue on phone
+waits there at every width, and below 400px Attribute lines joins it, so the
+change, Open and Discard keep one row under the path (Discard was left alone
+on a second row in the sheet). Hunks use the existing diff
 colours and line numbers in meta ink. An added and a removed line are tinted
 with one strength (13%) of their own diff inks, so the pair weighs the same in
 both themes; on the general success and danger washes an added line read about

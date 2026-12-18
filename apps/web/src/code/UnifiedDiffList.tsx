@@ -23,6 +23,8 @@ export interface UnifiedDiffListProps {
   readonly onOpenFile?: (path: string) => void;
   readonly onReadProviderFile?: (path: string) => void;
   readonly renderFileAttribution?: (file: ParsedDiffFile) => ReactNode;
+  /** The file's own "…" menu, last in its header. */
+  readonly renderFileMenu?: (file: ParsedDiffFile) => ReactNode;
   readonly renderAttributionLegend?: (file: ParsedDiffFile) => ReactNode;
   readonly lineAttribution?: {
     readonly fileId: string;
@@ -300,6 +302,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             onOpenFile: props.onOpenFile,
             onReadProviderFile: props.onReadProviderFile,
             attributionControl: props.renderFileAttribution?.(file),
+            fileMenu: props.renderFileMenu?.(file),
             attributionLegend: props.renderAttributionLegend?.(file),
             marks:
               props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
@@ -368,6 +371,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                 onOpenFile: props.onOpenFile,
                 onReadProviderFile: props.onReadProviderFile,
                 attributionControl: props.renderFileAttribution?.(file),
+                fileMenu: props.renderFileMenu?.(file),
                 attributionLegend: props.renderAttributionLegend?.(file),
                 marks:
                   props.lineAttribution?.fileId === file.id
@@ -424,6 +428,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               onOpenFile: props.onOpenFile,
               onReadProviderFile: props.onReadProviderFile,
               attributionControl: props.renderFileAttribution?.(file),
+              fileMenu: props.renderFileMenu?.(file),
               attributionLegend: props.renderAttributionLegend?.(file),
               marks:
                 props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
@@ -657,6 +662,7 @@ function renderFileSection(input: {
   readonly onOpenFile: UnifiedDiffListProps["onOpenFile"];
   readonly onReadProviderFile: UnifiedDiffListProps["onReadProviderFile"];
   readonly attributionControl: ReactNode;
+  readonly fileMenu: ReactNode;
   readonly attributionLegend: ReactNode;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
@@ -738,6 +744,7 @@ function renderFileSection(input: {
             Discard
           </OctantButton>
         )}
+        {input.fileMenu}
         {input.attributionLegend}
       </header>
       {file.binary ? (

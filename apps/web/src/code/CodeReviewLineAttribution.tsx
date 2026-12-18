@@ -129,7 +129,8 @@ export function useCodeReviewLineAttribution(input: {
     };
   }, [presentation, request, result]);
 
-  function control(file: ParsedDiffFile) {
+  /** Starts or stops reading the file's line origins; absent where none can be read. */
+  function toggle(file: ParsedDiffFile): (() => void) | undefined {
     if (read === undefined || file.binary || file.change === "deleted" || file.nonUtf8Path === true)
       return undefined;
     const expectedBlob =
@@ -145,41 +146,43 @@ export function useCodeReviewLineAttribution(input: {
     } catch {
       return undefined;
     }
-    const active = request?.file.id === file.id;
+    return () => {
+      if (request?.file.id === file.id) {
+        setRequested(undefined);
+        return;
+      }
+      const ranges: Array<{ startLine: number; endLine: number }> = [];
+      for (const source of diffModelRowSources(file, "modified")) {
+        if (source === undefined) continue;
+        const last = ranges.at(-1);
+        if (last !== undefined && source.line - last.startLine < MAX_CODE_LINE_ATTRIBUTION_LINES)
+          last.endLine = source.line;
+        else ranges.push({ startLine: source.line, endLine: source.line });
+      }
+      setRequested({
+        view: input.view,
+        file,
+        ranges: ranges.map((range) => ({
+          threadId: input.threadId,
+          checkoutId: input.checkoutId,
+          path,
+          ...range,
+          ...(input.capture === undefined ? { expectedBlob } : { capture: input.capture }),
+        })),
+      });
+    };
+  }
+
+  function control(file: ParsedDiffFile) {
+    const onToggle = toggle(file);
+    if (onToggle === undefined) return undefined;
     return (
       <OctantButton
-        aria-pressed={active}
+        aria-pressed={request?.file.id === file.id}
         type="button"
         size="sm"
         variant="ghost"
-        onClick={() => {
-          if (active) {
-            setRequested(undefined);
-            return;
-          }
-          const ranges: Array<{ startLine: number; endLine: number }> = [];
-          for (const source of diffModelRowSources(file, "modified")) {
-            if (source === undefined) continue;
-            const last = ranges.at(-1);
-            if (
-              last !== undefined &&
-              source.line - last.startLine < MAX_CODE_LINE_ATTRIBUTION_LINES
-            )
-              last.endLine = source.line;
-            else ranges.push({ startLine: source.line, endLine: source.line });
-          }
-          setRequested({
-            view: input.view,
-            file,
-            ranges: ranges.map((range) => ({
-              threadId: input.threadId,
-              checkoutId: input.checkoutId,
-              path,
-              ...range,
-              ...(input.capture === undefined ? { expectedBlob } : { capture: input.capture }),
-            })),
-          });
-        }}
+        onClick={onToggle}
       >
         Attribute lines
       </OctantButton>
@@ -202,5 +205,5 @@ export function useCodeReviewLineAttribution(input: {
     );
   }
 
-  return { control, legend, marks: display?.marks, fileId: request?.file.id };
+  return { control, toggle, legend, marks: display?.marks, fileId: request?.file.id };
 }

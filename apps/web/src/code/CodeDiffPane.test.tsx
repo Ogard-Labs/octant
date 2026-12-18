@@ -517,6 +517,47 @@ describe("CodeDiffPane", () => {
     expect(bar).toHaveAttribute("data-has-controls", "true");
   });
 
+  it("leaves Refresh as the bar's one bare icon beside its More menu, which holds hunk selection", async () => {
+    const user = userEvent.setup();
+    render(
+      <SidePanelPanes
+        focusedTabId="review"
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) => ({
+          key: tabId,
+          label: "Review",
+          surface: "review",
+          bodyClassName: "right-utility-dock__tool",
+          inset: false,
+          children: (
+            <CodeDiffPane
+              client={client()}
+              createGitOperationId={() => ids.git as never}
+              createOperationId={() => ids.operation as never}
+              diff={available()}
+              executionPolicy="approval-gated"
+              loadRuntime={runtime().loadRuntime}
+              onRefresh={vi.fn()}
+              requestApproval={vi.fn()}
+            />
+          ),
+        })}
+        share={1}
+        shownTabIds={["review"]}
+      />,
+    );
+    await screen.findByRole("region", { name: "src/index.ts" });
+    const bar = document.querySelector(".dock-tile__bar");
+    if (!(bar instanceof HTMLElement)) throw new Error("The tile has no bar");
+    expect(within(bar).queryByRole("button", { name: "Select Git hunks" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Refresh review" })).toBeInTheDocument();
+    await user.click(within(bar).getByRole("button", { name: "More review actions" }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Select Git hunks" }),
+    ).toBeInTheDocument();
+  });
+
   it("says how many new files Git counts that the diff leaves out", async () => {
     const diff = available();
     const withNewFile = {
@@ -573,23 +614,21 @@ describe("CodeDiffPane", () => {
     };
     expect(block(".code-diff-pane__trail > .code-diff-pane__controls")).toMatch(/flex:\s*none/);
     expect(block(".git-history__toolbar")).toMatch(/flex:\s*none/);
-    // The status line is one row that never wraps: the marks shorten instead.
+    // The status line keeps at least the bar's height; its words never wrap
+    // inside themselves, so a narrow pane moves the marks to a second line.
     expect(block(".code-diff-pane__status")).toMatch(/flex:\s*none/);
+    expect(block(".code-diff-pane__status")).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
     expect(block(".code-diff-pane__status")).toMatch(/white-space:\s*nowrap/);
-    expect(block(".code-diff-pane__status")).not.toMatch(/flex-wrap/);
+    expect(block(".code-diff-pane__status")).toMatch(/flex-wrap:\s*wrap/);
     expect(block(".code-diff-pane__body")).toMatch(/overflow:\s*auto/);
     expect(block(".code-diff-pane__body")).toMatch(/flex:\s*1 1 0/);
   });
 
-  it("lets the checks and findings words leave a narrow tile before anything is cut", () => {
+  it("keeps the checks and findings words in a narrow tile instead of folding them to glyphs", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
-    const from = css.indexOf("@container git-history (max-width: 519px) {");
-    expect(from).toBeGreaterThanOrEqual(0);
-    const query = css.slice(from, css.indexOf("\n}\n", from));
-    expect(query).toContain(".review-status-chip__words {");
-    expect(query).toMatch(/clip-path:\s*inset\(50%\)/);
-    // The words are hidden by clipping, never by display, so they stay the name.
-    expect(query).not.toMatch(/display:\s*none/);
+    // In a 360px sheet the bare glyphs read as unnamed icons; the words take a
+    // second status line instead.
+    expect(css).not.toContain(".review-status-chip__words {");
   });
 
   it("draws every diff line at the one diff line height", () => {
