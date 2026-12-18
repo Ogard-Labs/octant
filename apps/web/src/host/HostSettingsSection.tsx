@@ -597,21 +597,28 @@ export function HostDataSettingsSection({
         ) : null}
       </SettingsSection>
 
-      <SettingsPanel
-        title="Recovery"
-        description="Restore replaces the live data and runs only while Octant is stopped."
-      >
-        <div className="settings-panel__stack">
-          <div className="host-settings__controls">
-            <OctantButton onClick={() => void runRestore()} type="button" variant="secondary">
+      <SettingsSection title="Recovery">
+        <div className="setgroup">
+          <SettingRow
+            description="Restore replaces the live data and runs only while Octant is stopped."
+            label="Restore"
+            scope="host"
+            settingId="host-restore"
+          >
+            <OctantButton
+              onClick={() => void runRestore()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
               Restore from backup
             </OctantButton>
-          </div>
-          {restoreOutcome === undefined ? null : (
-            <SettingsState kind="loading">{restoreOutcome.guidance}</SettingsState>
-          )}
+          </SettingRow>
         </div>
-      </SettingsPanel>
+        {restoreOutcome === undefined ? null : (
+          <SettingsState kind="loading">{restoreOutcome.guidance}</SettingsState>
+        )}
+      </SettingsSection>
 
       <HostPrivacyExport exportHost={() => client.exportHost()} />
 
@@ -918,14 +925,16 @@ function ThreadRetentionPanel({
           </>
         ) : null}
         <SettingRow
-          description={`Default for this computer: ${formatRetentionWindow(state)}. Only a purge you confirm removes threads.`}
+          description={`Default for this computer: ${formatRetentionWindow(state)}; only a purge you confirm removes threads.`}
           htmlFor="thread-retention-window"
           label="Retention window"
           more="A confirmed purge removes the named thread, or expired threads in a Project or on this computer, from ordinary reads, including derived projections and that thread's own journal events. Unsent composer drafts for those threads are removed from this client. Other threads, Projects, usage, and credentials stay. The database may keep the bytes until its next rebuild."
           scope="host"
           settingId="thread-retention-window"
         >
-          <div className="host-settings__controls">
+          {/* The button stands under the select, not beside it, so the
+              sentence keeps the row's width instead of a narrow column. */}
+          <div className="host-settings__controls host-settings__controls--stacked">
             <OctantSelectField
               className="settings-view__select"
               id="thread-retention-window"

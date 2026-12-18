@@ -176,6 +176,13 @@
   gap: 8px;
 }
 
+/* A choice with the button that applies it: the button under the choice, so
+   the row's sentence keeps its width. */
+.settings-view .host-settings__controls--stacked {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
 .settings-view .settings-view__actions {
   display: flex;
   flex-wrap: wrap;
