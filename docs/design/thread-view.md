@@ -39,6 +39,13 @@ word carries colour. `TurnHeader` in `apps/web/src/transcript/` is the one
 recipe; a mode maps its own lifecycle onto its vocabulary and adds nothing of
 its own.
 
+A turn the person stopped reads "You stopped this turn" in the meta ink, with
+no icon and no colour: a stop is the person's own choice, and a red cross with
+"Cancelled" read as a fault. Code drops the host's stop sentence ("Code turn
+was cancelled.") from the reply under it, so the stop is said once. A tool call
+the stop ended reads "stopped" with a quiet circle, stays closed, and never
+counts as a failed call.
+
 ## Strict notice
 
 When a provider launch was Strict, the host journals what Strict kept for it,
@@ -2020,14 +2027,19 @@ with a dashed edge and no fill while it waits, and always shown. Under each
 bubble, at its trailing edge, one quiet row says what the message waits on
 and holds its controls. Chat, Work and Code offer **Send now** with the send arrow
 when the queue is free. Edit, Move up, Move down and Remove are icon buttons
-with labels and tooltips. Edit and Remove sit together at the bubble's
-trailing edge and their accessible names include its position. For multiple
+with labels and tooltips. Edit and Remove sit together inside the bubble, at
+its trailing edge under the text, and their accessible names include its
+position (outside it, they read as controls of the message above). For multiple
 messages the move controls appear on
 hover and keyboard focus, and stay visible on touch. Edit turns the bubble
 into a field in place with **Save message** and **Cancel edit**.
 
 The count precedes the bubbles. A held queue leads with the held count,
 then the host's reason and recovery instructions beside **Resume queue**.
+A queue held because the person stopped the turn is not a fault: one quiet
+line in the meta ink reads "1 message waiting", then "Nothing is sent until
+you resume.", beside one outline **Resume**, with no danger colour, and the
+transcript's "You stopped this turn" says why.
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the

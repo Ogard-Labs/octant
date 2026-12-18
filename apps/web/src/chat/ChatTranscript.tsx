@@ -206,7 +206,7 @@ const attemptLabels: Record<ChatAttemptOutcome, string> = {
   waiting: "Waiting for approval",
   interrupted: "Interrupted",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "You stopped this turn",
   completed: "Completed",
 };
 

@@ -209,8 +209,20 @@ function unfinishedTool(row: DisclosureRow, settled: boolean): boolean {
   return settled && row.kind === "tool" && (row.state === "started" || row.state === "running");
 }
 
+/**
+ * The host's sentence for a call that Stop ended. The person asked for it, so
+ * the row is not drawn as a failure: it read "failed" with a red mark and the
+ * sentence twice, under a turn already marked as stopped.
+ */
+const STOPPED_CALL = "App-managed action was cancelled.";
+
+function stoppedTool(row: DisclosureRow): boolean {
+  return row.kind === "tool" && row.state === "failed" && row.summary?.trim() === STOPPED_CALL;
+}
+
 function outcomeLabel(row: DisclosureRow, settled = false): string {
   if (unfinishedTool(row, settled)) return "unfinished";
+  if (stoppedTool(row)) return "stopped";
   switch (row.state) {
     // A started tool is running: the host journals "started" when the call
     // begins and "completed" or "failed" when the provider reports its end.
@@ -235,7 +247,7 @@ function outcomeLabel(row: DisclosureRow, settled = false): string {
  * carries the same check.
  */
 function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "running" {
-  if (unfinishedTool(row, settled)) return Circle;
+  if (unfinishedTool(row, settled) || stoppedTool(row)) return Circle;
   switch (row.state) {
     case "started":
     case "running":
@@ -510,7 +522,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const connectorApps = props.connectorApps;
     const open = disclosures.isOpen(
       id,
-      opening.toolDetail || row.state === "failed" || row.state === "waiting",
+      opening.toolDetail ||
+        (row.state === "failed" && !stoppedTool(row)) ||
+        row.state === "waiting",
     );
     // A fragment for every row, app or not, so a call that gains its app as
     // it finishes keeps its disclosure mounted.
@@ -951,7 +965,7 @@ function ActivityDisclosure(props: {
   const stateIcon = outcomeIcon(row, props.settled);
   const KindIcon = rowKindIcon(row);
   const preview =
-    row.kind === "tool"
+    row.kind === "tool" && !(stoppedTool(row) && row.argument === undefined)
       ? toolPreview(toolKind(row.toolName), row.argument ?? row.summary)
       : undefined;
   const { onLoadRecords, open } = props;
@@ -963,7 +977,9 @@ function ActivityDisclosure(props: {
     <details
       className="turn-activity__disclosure"
       data-kind={row.kind}
-      data-state={unfinishedTool(row, props.settled) ? "unfinished" : row.state}
+      data-state={
+        unfinishedTool(row, props.settled) ? "unfinished" : stoppedTool(row) ? "stopped" : row.state
+      }
       onToggle={props.onToggle}
       open={props.open}
     >
@@ -982,6 +998,7 @@ function ActivityDisclosure(props: {
           <span
             aria-hidden="true"
             className="turn-activity__preview turn-activity__preview--call"
+            data-tool-kind={toolKind(row.toolName)}
             {...(preview === undefined ? {} : { "data-preview": preview, title: preview })}
           />
         )}
