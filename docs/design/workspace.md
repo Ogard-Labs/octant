@@ -2058,12 +2058,17 @@ detail (maintainer request, 2026-11-16). The Artifacts toolbar is search, one
 Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
 header; it opens a menu of Describe with Octant and Create manually, each with
-its sentence as the item's description, and the two-card creation section is
-gone. The toolbar is search, the List and Calendar switch, and one Filter menu
+one short sentence as the item's description, and the two-card creation section is
+gone. Describe with Octant opens a dialog, "Describe an automation": one field
+for what to automate in the person's own words, the suggestion chips under it,
+the draft's schedule and work once Octant has read them, and Cancel and the
+acting button (**Review this automation**, or **Review and add a schedule**
+when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
 (Status, Group, Sort, Mode and Show completed). Every Filter button reads
 "Filter" with the number of non-default choices, says it in its accessible name
 ("Filter, 2 active"), and its menu ends with Reset filters while anything is on.
-The Automations notice about notification delivery sits under the list, and the
+Whether push notifications can be delivered is said once, in Settings ›
+Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
 empty state beside the same single button. The Automations list query carries
 each Automation's last seven runs (oldest first) and the 30-day totals over the
