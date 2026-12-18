@@ -3959,12 +3959,35 @@
   }
 }
 
+/* Pin to Home stands in the right gutter under the comment marker, the margin
+   the block's text never uses: drawn over the block's corner it covered the
+   first line of the text. */
 .canvas-block__pin-home {
   position: absolute;
-  top: var(--oct-space-1);
-  right: var(--oct-space-1);
+  top: var(--oct-space-5);
+  right: calc(-1 * var(--oct-space-5));
   z-index: 2;
+  display: inline-flex;
+  padding: 2px 4px;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-muted);
   opacity: 0;
+}
+
+.canvas-block__pin-home:hover,
+.canvas-block__pin-home:focus-visible {
+  background: var(--oct-fill-2);
+}
+
+.canvas-block__pin-home[data-pinned="true"] {
+  color: var(--oct-accent-fg);
+}
+
+/* Inside a dashboard cell the comment marker moves into the corner; the pin
+   stays under it. */
+.canvas-dashboard__cell > .canvas-block > .canvas-block__pin-home {
+  top: calc(var(--oct-space-1) + var(--oct-space-5));
+  right: var(--oct-space-1);
 }
 
 .canvas-block:hover > .canvas-block__pin-home,

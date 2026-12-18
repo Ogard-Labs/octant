@@ -445,13 +445,12 @@ function PinToHomeButton(props: {
       className="canvas-block__pin-home"
       data-pinned={props.pinned ? "true" : "false"}
       onClick={props.onPin}
-      size="sm"
       title={props.pinned ? "Pinned to Home" : "Pin to Home"}
       type="button"
-      variant="outline"
+      variant="bare"
     >
       <Pin aria-hidden="true" size={12} />
-      <span>{props.pinned ? "Pinned to Home" : "Pin to Home"}</span>
+      <span className="sr-only">{props.pinned ? "Pinned to Home" : "Pin to Home"}</span>
     </OctantButton>
   );
 }
