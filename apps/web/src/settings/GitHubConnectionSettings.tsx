@@ -196,7 +196,7 @@ export function GitHubConnectionSettings({
     <IntegrationServiceCard
       account={
         connected && account !== undefined ? (
-          <MaskedIdentity className="oct-meta--mono" kind="username" value={account.login} />
+          <MaskedIdentity kind="username" value={account.login} />
         ) : (
           STATE_LABELS[snapshot.state]
         )

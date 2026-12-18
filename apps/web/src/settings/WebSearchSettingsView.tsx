@@ -467,26 +467,26 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               </OctantButton>
             </span>
           </SettingRow>
-        </div>
-        <div className="web-search-settings__save">
-          <OctantButton
-            disabled={busy || !dirty}
-            onClick={() => void save()}
-            type="button"
-            variant="default"
-          >
-            Save
-          </OctantButton>
-          {dirty ? (
+          <div className="web-search-settings__save">
             <OctantButton
-              disabled={busy}
-              onClick={() => replace(view.settings)}
+              disabled={busy || !dirty}
+              onClick={() => void save()}
               type="button"
-              variant="ghost"
+              variant="default"
             >
-              Discard changes
+              Save
             </OctantButton>
-          ) : null}
+            {dirty ? (
+              <OctantButton
+                disabled={busy}
+                onClick={() => replace(view.settings)}
+                type="button"
+                variant="ghost"
+              >
+                Discard changes
+              </OctantButton>
+            ) : null}
+          </div>
         </div>
         {message === undefined ? null : (
           <SettingsState kind={message.tone === "error" ? "error" : "success"}>
