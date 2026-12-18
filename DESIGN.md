@@ -2769,8 +2769,9 @@ The kit is `settings/primitives.tsx`; contents are in
   edge, never a card that holds the button alone. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
-  keeps its width, hidden, so the sentence never rewraps. In narrow Appearance
-  rows the note reserves a line below the choices instead. A switch needs no
+  takes no room (kept at its width, an unseen note narrowed every sentence on
+  Limits and pushed More onto a line of its own). In narrow Appearance rows the
+  note reserves a line below the choices instead. A switch needs no
   default note. Its sentence says what on does.
 - **Per-account choices**: a rule that can differ per provider account
   (Compaction) keeps its default as the page's row and lists the accounts as

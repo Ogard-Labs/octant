@@ -1746,9 +1746,9 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 /* The default a setting had, named beside its control once the value differs.
-   While the control shows the default the note is hidden but keeps its width:
-   appearing, it would narrow the sentence's column and rewrap it under the
-   pointer. */
+   While the control shows the default the note takes no room: kept at its
+   width, an unseen "Default 10 minutes" narrowed every sentence on Limits and
+   Worktrees and pushed More onto its own line. */
 .setrow-control:has(> .setrow-default) {
   display: flex;
   align-items: center;
@@ -4904,6 +4904,12 @@ html[data-octant-increased-contrast="true"]
   .setrow-default {
     order: 1;
     white-space: normal;
+  }
+
+  /* Under the choices the note keeps its line, so a choice that moves off the
+     default never pushes the rows below down under the pointer. */
+  .setrow-default[data-at-default="true"] {
+    display: block;
   }
 
   .setrow-control [data-slot="toggle-group"] {

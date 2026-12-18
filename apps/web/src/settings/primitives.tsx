@@ -155,7 +155,7 @@ export interface SettingRowProps {
   readonly defaultValue?: string;
   /**
    * Whether the control shows the default now. The note is then hidden and
-   * keeps its width, so changing the value rewraps nothing under the pointer.
+   * takes no room, so an unseen note never narrows the row's sentence.
    */
   readonly atDefault?: boolean;
   readonly children: ReactNode;
