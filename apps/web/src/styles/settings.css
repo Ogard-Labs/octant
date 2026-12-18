@@ -3458,6 +3458,13 @@ html[data-octant-increased-contrast="true"]
   visibility: hidden;
 }
 
+/* "Installed" sits under the app's name, past the handle's room, so the two
+   lines share one left edge. */
+.setrow:has(.open-in-settings__name) > .setrow-hint {
+  padding-inline-start: calc(16px + var(--oct-space-2));
+  font-size: var(--oct-type-meta);
+}
+
 .open-in-settings__name[data-dragging="true"] {
   opacity: 0.5;
 }
