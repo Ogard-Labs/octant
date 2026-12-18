@@ -1909,6 +1909,14 @@ html[data-octant-native-host="true"]
   white-space: nowrap;
 }
 
+/* A title under the floor is its own width: the floor left 85px empty after
+   "Git", before the device chip. */
+.workspace-pane__title[data-short] {
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* The breadcrumb's first step: the Project the pane runs in, at the text
    size in the secondary ink before a slash and the title, so the three read
    as one line told apart by ink and weight. The title gives up room first (it
@@ -2000,7 +2008,7 @@ html[data-octant-native-host="true"]
 
   .workspace-pane__header[data-name-folded="true"]
     .workspace-pane__context
-    ~ .workspace-pane__title {
+    ~ .workspace-pane__title:not([data-short]) {
     min-width: min(10ch, 100%);
   }
 }
@@ -2027,7 +2035,9 @@ html[data-octant-native-host="true"]
   flex-shrink: 0;
 }
 
-.workspace-pane__header[data-name-folded="true"] .workspace-pane__context ~ .workspace-pane__title {
+.workspace-pane__header[data-name-folded="true"]
+  .workspace-pane__context
+  ~ .workspace-pane__title:not([data-short]) {
   min-width: min(10ch, 100% - 16px - var(--oct-space-2));
 }
 
@@ -4576,27 +4586,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .environment-filter__toggle:hover {
   color: var(--octant-text-primary);
-}
-
-.environment-filter__menu {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 4px 0 0;
-  padding: var(--oct-space-2);
-  border: 1px solid var(--octant-border-subtle);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-surface-raised);
-}
-
-.environment-filter__row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 2px 4px;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-  cursor: default;
 }
 
 .environment-filter__label {

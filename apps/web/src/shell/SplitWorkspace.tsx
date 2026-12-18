@@ -982,7 +982,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               }
                               side="bottom"
                             >
-                              <span className="oct-nav-name workspace-pane__title">{title}</span>
+                              <span
+                                className="oct-nav-name workspace-pane__title"
+                                data-short={title.length <= 10 || undefined}
+                              >
+                                {title}
+                              </span>
                             </OctantTooltip>
                           </>
                         )}

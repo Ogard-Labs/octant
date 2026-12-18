@@ -656,8 +656,9 @@ button when the rail stands beside the sidebar) — an ellipsis opening a popup
 beside the rail with those destinations and Customize sidebar; the
 setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (its key, ⌘, in the Mac app, stands at the
-row's end; a browser has no such key and names none), Usage, Providers and
-Customize sidebar, then the destinations that wait in it, then Navigator,
+row's end; a browser has no such key and names none), Usage, Providers and,
+while no More menu stands to offer it, Customize sidebar (one place for one
+action), then the destinations that wait in it, then Navigator,
 Archive, Zen desk and a Help group with **Take the tour**. It opens beside the
 rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
@@ -747,13 +748,14 @@ turn, and Work and Code read earlier pages, one at a time, until it arrives.
 The jump happens once; a turn the thread no longer holds (an edit or rewind
 removed it) leaves the thread at its newest turns
 ([Host reads and commands](host-reads-and-commands.md)). The list's three
-arrangements, Status (the default), the Project tree, and the Activity feed,
-are the first group of the list's filter menu on the row the Project view
+arrangements, **By status** (the default), the Project tree, and the Activity
+feed, are the first group of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
-only), not a three-button switch and not an icon in the header. In that menu
-"Status" names only the arrangement: the filter by thread state is **Thread
-status** (its choices under **Show only**) and the sort by state is **Status
-order**. A list with no
+only), not a three-button switch and not an icon in the header. The list's
+heading names the arrangement ("Status"); in the menu the filter by thread
+state is **Show threads that are…** and the sort by state is **Status order**,
+because an arrangement, a heading and a filter all called "Status" read as one
+thing. A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone's Work and Code tabs offer the
 same three as a segmented control above their thread list
@@ -1029,7 +1031,10 @@ decision, including a request arriving during inspection.
 4. Without a second column, the inspector takes the pane as a dedicated
    view. **Back to thread** and a live count of pending requests lead back
    to the complete decisions. The thread stays mounted with its unsent
-   text. Only the thread presents the decision controls.
+   text. Only the thread presents the decision controls. A row of the
+   inspector that opens a tool in that pane (Commit or push, Create pull
+   request) closes the inspector, because the tool opens under it and could
+   not be seen.
 
 The Environment region keeps **Pin Environment to thread** and **Close
 Environment** above one scrolling body. Pin and Unpin preserve the current
