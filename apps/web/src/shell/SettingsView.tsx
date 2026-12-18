@@ -300,6 +300,7 @@ import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";
 import "../styles/extension-library.css";
 import "../settings/system-settings.css";
+import "../settings/computers-settings.css";
 
 // The paired browser's sections are loaded from here too: they are made of this
 // view's own parts, and a second lazy entry over the same parts splits them

@@ -1086,7 +1086,7 @@ describe("SettingsView", () => {
         memberInstall: async () => ({ kind: "member-computers", members: [] }),
       } as never,
     });
-    await user.click(screen.getByRole("button", { name: "Work in a server folder" }));
+    await user.click(screen.getByRole("radio", { name: "Work in a server folder" }));
     await user.click(screen.getByRole("button", { name: "Continue to server Projects" }));
 
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });

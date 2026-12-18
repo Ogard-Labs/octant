@@ -1,0 +1,20 @@
+/* This computer, Remote access and Data & storage: the rules only these
+   pages use, loaded with Settings. */
+
+/* A pairing code is one line with Pair beside it. */
+.paired-computers__entry {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.paired-computers__entry > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The agent grant is long enough to scroll under its answers: a hairline over
+   them says the rows go on beneath, where a row cut by the bar looked broken. */
+.settings-form-dialog:has(.agent-grant-form) .octant-dialog__actions {
+  border-top: 1px solid var(--oct-hairline);
+}

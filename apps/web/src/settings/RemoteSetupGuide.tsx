@@ -6,6 +6,7 @@ import type { PrivateListenerPublicStatus } from "../shell/hostBridge";
 import { RemoteSetupChecks } from "./RemoteSetupChecks";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { SettingsDisclosure, SettingsPanel } from "./primitives";
 
 export type RemoteSetupIntent = "control-host" | "server-command" | "server-folder";
@@ -52,24 +53,24 @@ export function RemoteSetupGuide(props: {
         description="Choose where work runs before you connect a device or server."
         title="What do you want to do remotely?"
       >
-        <div
+        {/* One choice of three, so a segmented control: as buttons the
+            choices looked exactly like the page's section chips above them. */}
+        <OctantRadioGroup<RemoteSetupIntent>
+          appearance="segmented"
           aria-label="Remote workflow"
-          className="shield-servers__actions remote-setup__choices"
-          role="group"
+          className="remote-setup__choices"
+          onValueChange={(value) => setIntent(value)}
         >
           {CHOICES.map((choice) => (
-            <OctantButton
-              aria-pressed={intent === choice.intent}
+            <OctantRadioGroupItem<RemoteSetupIntent>
+              appearance="segmented"
               key={choice.intent}
-              onClick={() => setIntent(choice.intent)}
-              size="sm"
-              type="button"
-              variant={intent === choice.intent ? "secondary" : "outline"}
+              value={choice.intent}
             >
               {choice.label}
-            </OctantButton>
+            </OctantRadioGroupItem>
           ))}
-        </div>
+        </OctantRadioGroup>
         {chosen === undefined ? null : (
           <div aria-live="polite" className="remote-setup__details">
             {intent === "control-host" ? (

@@ -19,7 +19,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
-import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { OctantInput } from "../ui/base/OctantInput";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { DisconnectComputer, hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
@@ -440,40 +440,60 @@ export function PairedComputersSettingsSection({
       : " · Connect directly once to get the relay address.";
   };
 
-  const entry = (
-    <div className={onCancel ? "grid gap-3" : "settings-panel__stack"}>
+  const pairDisabled =
+    busy || claiming !== undefined || federation === undefined || code.trim().length === 0;
+  // In a Settings row the code is one line with Pair beside it, the row's
+  // title naming it; a three-line mono block was the heaviest field on the page.
+  const entry = onCancel ? (
+    <div className="grid gap-3">
       <OctantField>
         <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
-        <OctantTextarea
+        <OctantInput
           autoComplete="off"
-          className="font-mono"
           id={codeId}
           onChange={(event) => setCode(event.target.value)}
-          placeholder="octant-pair-1.…"
-          rows={3}
+          placeholder="Paste the pairing code"
           spellCheck={false}
           value={code}
         />
       </OctantField>
-      <div className={onCancel ? "flex justify-end gap-2" : "host-settings__controls"}>
-        {onCancel ? (
-          <OctantButton type="button" size="sm" variant="outline" onClick={onCancel}>
-            Cancel
-          </OctantButton>
-        ) : null}
+      <div className="flex justify-end gap-2">
+        <OctantButton type="button" size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </OctantButton>
         <OctantButton
-          disabled={
-            busy || claiming !== undefined || federation === undefined || code.trim().length === 0
-          }
+          disabled={pairDisabled}
           onClick={() => void pair()}
           size="sm"
           type="button"
-          variant={onCancel ? "default" : "secondary"}
+          variant="default"
         >
           Pair
         </OctantButton>
       </div>
     </div>
+  ) : (
+    <form
+      className="paired-computers__entry"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!pairDisabled) void pair();
+      }}
+    >
+      <OctantInput
+        aria-label="Pairing code"
+        autoComplete="off"
+        id={codeId}
+        onChange={(event) => setCode(event.target.value)}
+        placeholder="Paste the pairing code"
+        spellCheck={false}
+        value={code}
+      />
+      <OctantButton disabled={pairDisabled} size="sm" type="submit" variant="secondary">
+        Pair
+      </OctantButton>
+    </form>
   );
   const claim =
     claiming === undefined || federation === undefined ? null : (
@@ -491,8 +511,8 @@ export function PairedComputersSettingsSection({
         {claim ?? (
           <>
             <p className={onCancel ? "octant-confirmation__description" : undefined}>
-              Paste the pairing code from Settings → Remote access or <code>octant pair</code> on
-              your other computer.{onCancel ? null : " You’ll review move access separately."}
+              Paste the pairing code from Settings › Remote access on your other computer.
+              {onCancel ? null : " You’ll review move access separately."}
             </p>
             {entry}
           </>
@@ -509,10 +529,16 @@ export function PairedComputersSettingsSection({
         <SettingRow
           description={
             pairingTargetName === undefined
-              ? "Paste the whole pairing code made on the other computer, in Settings → Remote access or with octant pair."
-              : `Paste the whole pairing code made on ${pairingTargetName}, in Settings → Remote access or with octant pair.`
+              ? "Paste the pairing code made on the other computer in Settings › Remote access."
+              : `Paste the pairing code made on ${pairingTargetName} in Settings › Remote access.`
           }
-          more="Octant checks that computer's own certificate key against the code before it sends anything."
+          more={
+            <>
+              From a terminal on that computer, <code>octant pair</code> makes one too. Octant
+              checks that computer&apos;s own certificate key against the code before it sends
+              anything.
+            </>
+          }
           label={
             pairingTargetName === undefined
               ? "Pair with another computer"
@@ -598,7 +624,7 @@ export function PairedComputersSettingsSection({
                   <OctantButton
                     type="button"
                     size="sm"
-                    variant="default"
+                    variant="secondary"
                     aria-label={"Open " + computer.displayName}
                     onClick={() => onOpenComputer(snapshot.hostId)}
                   >

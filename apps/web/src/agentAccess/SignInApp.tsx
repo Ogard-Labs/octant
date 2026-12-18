@@ -73,7 +73,7 @@ export function SignInCodePanel(props: {
         >
           {copied === "code" ? "Copied" : "Copy"}
         </OctantButton>
-        <OctantButton onClick={props.onDone} size="sm" type="button" variant="outline">
+        <OctantButton onClick={props.onDone} size="sm" type="button" variant="secondary">
           Done
         </OctantButton>
       </div>

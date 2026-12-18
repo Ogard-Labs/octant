@@ -794,7 +794,7 @@ export function RemoteAccessSettingsSection({
                   ref={listenerOpener}
                   size="sm"
                   type="button"
-                  variant="default"
+                  variant={status?.enabled === true ? "secondary" : "default"}
                 >
                   {status?.enabled === true ? "Move listener…" : "Enable listener…"}
                 </OctantButton>
@@ -1144,7 +1144,7 @@ export function RemoteAccessSettingsSection({
                     onClick={() => setRenameDraft(undefined)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                   >
                     Cancel
                   </OctantButton>
@@ -1175,7 +1175,7 @@ export function RemoteAccessSettingsSection({
                     }
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                   >
                     Rename
                   </OctantButton>
@@ -1265,7 +1265,7 @@ export function RemoteAccessSettingsSection({
               : (node) => {
                   setPairingPromptName(node?.displayName);
                   const target = document.querySelector<HTMLElement>(
-                    '[data-setting-id="paired-computers-code"] textarea',
+                    '[data-setting-id="paired-computers-code"] input',
                   );
                   target?.focus();
                 }

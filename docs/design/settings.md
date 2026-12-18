@@ -474,7 +474,16 @@ Remote access says plainly what is not set up: while the remote listener is
 off and has no address, its facts are one line, "The remote listener is off",
 not a table of dashes. The two server setup guides, **Connect with Tailscale**
 and **Set up Cloudflare private routing**, stay folded, each closed line saying
-what it holds.
+what it holds. **What do you want to do remotely?** is a segmented control of
+its three journeys: as buttons they looked exactly like the page's section
+chips above them. **Pair with another computer** is one line, the code field
+with **Pair** beside it; making a code from a terminal (`octant pair`) waits
+behind the row's More, since a command in the row's sentence read as running
+text. A row's action is the Settings secondary button and a destructive one the
+destructive button; the solid one is kept for **Approve** where a request waits
+and for **Enable listener…** while the listener is off, so the page never shows
+two. **New agent grant** scrolls under its answers, and a hairline over Cancel
+and Make grant says the rows go on beneath.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and

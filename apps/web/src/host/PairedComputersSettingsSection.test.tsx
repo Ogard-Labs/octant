@@ -245,7 +245,7 @@ describe("pairing this desktop app with another computer", () => {
 
     expect(await screen.findByText(message)).toBeTruthy();
     await waitFor(() =>
-      expect((screen.getByLabelText("Pairing code") as HTMLTextAreaElement).value).toBe(
+      expect((screen.getByLabelText("Pairing code") as HTMLInputElement).value).toBe(
         "octant-pair-1.abc",
       ),
     );
