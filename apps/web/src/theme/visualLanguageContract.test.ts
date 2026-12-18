@@ -901,6 +901,12 @@ describe("the public-block visual language", () => {
     expect(cards).not.toMatch(/--oct-warn|--octant-warning/);
     expect(block(cards, ".ask-card__badge")).not.toMatch(/background|color:/);
     expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
+    // Who asks is one line in the head, in its quiet ink, never above the card
+    // (maintainer decision, 2026-12-18).
+    expect(block(cards, ".ask-card__meta")).not.toMatch(/color:|background/);
+    expect(readFileSync(join(webRoot, "agents/ChildRunRequests.tsx"), "utf8")).not.toContain(
+      '<p className="oct-meta">{connection}</p>',
+    );
     // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
     expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");

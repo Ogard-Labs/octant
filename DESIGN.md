@@ -3035,7 +3035,11 @@ pass or redesign leaves these rules intact. If the lock in
   (shield), Question (question mark), Input (speech bubble), Sign-in (key)
   and Proposal (sparkles). When several requests wait, put **Previous request**
   and **Next request** around a tabular count such as “1 of 3” at the trailing
-  edge. Disable each control at its end. A screen reader hears “1 of 3 waiting
+  edge. Disable each control at its end. Who asks (a child's task, connection,
+  model and folder) is one meta line on the head's line after the kind, in
+  the same quiet ink at the regular weight, cut at its end with the whole in
+  its tooltip (maintainer decision, 2026-12-18: two grey lines floating over
+  the card read as the thread's, not the question's). A screen reader hears “1 of 3 waiting
   on you”, distinct from progress within a questionnaire. The stack is a
   group named **Waiting on you** in each pane.
 - **Question.** The strong title sits 8px below the head, 16px from the

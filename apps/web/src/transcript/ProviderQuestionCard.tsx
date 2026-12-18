@@ -1,7 +1,7 @@
 import type { QuestionnaireDraftIdentity } from "./questionnaireDrafts";
 import type { Questionnaire } from "@octant/contracts";
 import { QuestionnaireCard, type QuestionnaireCardProps } from "./QuestionnaireCard";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Eye, EyeOff } from "../ui/icons";
 import {
@@ -35,6 +35,8 @@ export interface ProviderQuestionCardProps {
   readonly onAnswer: QuestionnaireCardProps["onAnswer"];
   /** Ends the turn without answering; offered only when the host exposes one. */
   readonly onDismiss?: (() => void) | undefined;
+  /** Who asks (a child's task, connection, model and folder), in the card's head. */
+  readonly meta?: ReactNode;
   /** Extra class for the surface's own layout, e.g. a thread-column wrapper. */
   readonly className?: string | undefined;
   /**
@@ -141,7 +143,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       onKeyDown={chooseByNumber}
       ref={root}
     >
-      <AskCardHead kind={kind} place={place} />
+      <AskCardHead kind={kind} meta={props.meta} place={place} />
       <AskCardQuestion
         question={props.prompt}
         questionId={questionId}

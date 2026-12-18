@@ -253,6 +253,29 @@ describe("answering a child beside its parent", () => {
     ).toEqual(["Copy the call it asks about", "Deny", "Allow once"]);
   });
 
+  it("names who asks a child's question in the question card's own head, as one line", async () => {
+    const session = vi.fn(
+      async () =>
+        ({ session: { status: "running" }, approvals: [], questions: [question] }) as never,
+    );
+    render(
+      <ChildRunRequests
+        client={{ ...client(), session }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("region", { name: "Provider question" });
+    expect(card).toHaveTextContent(/^Question/);
+    expect(
+      within(card).getByText("Inspect parser · Worker · large · /checkout/child"),
+    ).toBeVisible();
+    // Nothing about who asks stands outside the card.
+    const requests = screen.getByRole("region", { name: "Child requests" });
+    expect(requests.textContent?.replace(card.textContent ?? "", "")).toBe("");
+  });
+
   it("disables a retained request on disconnect and clears it immediately on thread change", async () => {
     const api = client();
     const ui = render(

@@ -167,6 +167,15 @@ function ChildRequest(
   // A connection's id is a UUID on a real host, so the line names it as the
   // host reports it (its name in Settings) and falls back to the id only when
   // the host has none, as the line above does.
+  // A cut line keeps the whole of it in its tooltip.
+  const who = [
+    entry?.task,
+    source.providerName ?? String(source.providerInstanceId),
+    source.modelId,
+    source.targetFolder ?? "No folder reported",
+  ]
+    .filter((part) => part !== undefined && part !== "")
+    .join(" · ");
   const connection = (
     <span>
       Connection: {source.providerName ?? String(source.providerInstanceId)} ·{" "}
@@ -195,12 +204,30 @@ function ChildRequest(
           {asker}
         </HarnessApprovalPanel>
       ) : (
-        // The question card has no room for who asks yet, so the child's line
-        // and its connection stand over it.
+        // Who asks is one meta line in the question card's own head
+        // (maintainer decision, 2026-12-18): two grey lines floating over the
+        // card read as part of the thread, not of the question.
         <>
-          {asker}
-          <p className="oct-meta">{connection}</p>
+          {props.disconnected ? (
+            <OctantAlert tone="warning">Reconnect to answer this request.</OctantAlert>
+          ) : null}
           <ProviderQuestionCard
+            meta={
+              <>
+                <span className="ask-card__meta-text" title={who}>
+                  {who}
+                </span>
+                {props.onOpenSubagent === undefined ? null : (
+                  <OctantButton
+                    size="xs"
+                    variant="link"
+                    onClick={() => props.onOpenSubagent?.(String(source.runId))}
+                  >
+                    Open child
+                  </OctantButton>
+                )}
+              </>
+            }
             disabled={disabled}
             prompt={request.prompt}
             questionnaire={request.questionnaire}
