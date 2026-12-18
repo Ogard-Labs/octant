@@ -66,7 +66,9 @@ export function FontFamilyPicker(props: FontFamilyPickerProps) {
   const known = baseOptions.some((option) => option.family === value);
   const options = known
     ? baseOptions
-    : [{ label: "Current custom stack", family: value }, ...baseOptions];
+    : // Short enough for the 150px field; the field cuts anything longer
+      // with an ellipsis, never mid-letter.
+      [{ label: "Custom stack", family: value }, ...baseOptions];
   const families = options.map((option) => option.family);
   const labelFor = (family: string) =>
     options.find((option) => option.family === family)?.label ?? "Custom font stack";
@@ -82,7 +84,12 @@ export function FontFamilyPicker(props: FontFamilyPickerProps) {
       value={value}
     >
       <OctantComboboxInputGroup className="settings-font-picker">
-        <OctantComboboxInput aria-label={props.label} placeholder="Search fonts…" />
+        <OctantComboboxInput
+          aria-label={props.label}
+          className="truncate"
+          placeholder="Search fonts…"
+          title={labelFor(value)}
+        />
         <OctantComboboxTrigger aria-label={`Open ${props.label} options`}>
           {/* The one down chevron every select shows, so the font field reads as a select. */}
           <ChevronDown aria-hidden="true" size={12} />
