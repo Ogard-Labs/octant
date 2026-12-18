@@ -277,15 +277,6 @@
   padding-block-start: var(--oct-space-8);
 }
 
-.chat-workspace__export {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-inline-start: auto;
-}
-
 .chat-workspace__export-status {
   flex-basis: 100%;
   margin: 0;
@@ -730,17 +721,6 @@
   font-size: var(--oct-text-xs);
 }
 
-.thread-work-shelf input {
-  min-width: 120px;
-  min-height: 24px;
-  padding: var(--oct-space-1) var(--oct-space-1);
-  color: var(--oct-fg);
-  background: var(--octant-control);
-  border: 1px solid var(--input);
-  border-radius: 4px;
-  font: inherit;
-}
-
 .thread-work-shelf__history {
   padding: var(--oct-space-2) 0 0;
   border-top: 1px solid var(--oct-border);
@@ -758,12 +738,6 @@
    notice cards, and send control are the system's (`.composer`,
    `.thread-composer`, `.composer-notices`); this block only pads the pieces
    the system does not know about. */
-.chat-composer {
-  /* The frame owns the composer's ring and lift. Adding a shadow here drew a
-     second, solid outline a step brighter than the hairline, so the box read
-     as two stacked borders. */
-}
-
 .chat-composer__bar {
   min-width: 0;
 }
@@ -985,21 +959,6 @@
     justify-content: flex-start;
   }
 
-  .chat-composer__selectors label,
-  .chat-composer__research label {
-    flex: 0 1 auto;
-  }
-
-  .chat-composer__selectors {
-    min-width: 0;
-  }
-  .chat-composer__research:has(label) {
-    min-width: 96px;
-  }
-  .chat-composer__research label {
-    min-width: 64px;
-  }
-
   .chat-composer__selectors [role="combobox"],
   .chat-composer__research [role="combobox"] {
     width: auto;
@@ -1007,9 +966,7 @@
   }
 }
 
-html[data-octant-increased-contrast="true"] .chat-workspace__header,
-html[data-octant-increased-contrast="true"] .thread-work-shelf,
-html[data-octant-increased-contrast="true"] .thread-work-shelf input {
+html[data-octant-increased-contrast="true"] .thread-work-shelf {
   border-color: var(--octant-border-strong);
 }
 
