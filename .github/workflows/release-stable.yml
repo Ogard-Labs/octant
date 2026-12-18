@@ -135,7 +135,6 @@ jobs:
       # ring without the assertion: a bundling error in the packaged server is
       # platform-independent and would ship here exactly as it did there.
       - name: Refuse to publish if the packaged server cannot start
-        if: matrix.apple_signing
         run: bun scripts/assert-packaged-server-starts.ts
 
       - name: Publish the release archive

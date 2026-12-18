@@ -1082,7 +1082,18 @@ The Linux job runs the client trust tests of the "Desktop Linux client trust"
 CI job (kernel peer checks with Bubblewrap and another user, the desktop
 suite, the Secret Service separation) on the same source. The AppImage's
 payload check is part of packaging itself, which refuses before an archive is
-uploaded.
+uploaded. Before uploading the Linux AppImage, the release build job also runs
+`scripts/assert-packaged-server-starts.ts` (using the workflow's own checkout
+on rollbacks): because Linux packages unpacked with `RunAsNode` enabled (no
+sealed `app.asar` or separate worker runtime) and headless runners cannot
+launch Chromium's sandboxed browser process without a display or per-binary
+AppArmor profile, it stages the unpacked `linux-x64` bundle outside the
+checkout, checks the `RunAsNode` fuse, flavor manifest and
+`octant-desktop-peer-linux.node`, runs the staged Nightly scoped terminal
+launcher (`octant mcp --help`) under `ELECTRON_RUN_AS_NODE=1` without writing
+host data, and starts the packaged server to storage-ready `/health` in a
+disposable `OCTANT_DATA_DIR` (for both Stable and Nightly, matching Nightly's
+own-host default on Linux).
 
 After signing and notarizing, the build job runs
 `scripts/assert-packaged-nightly-client.ts` beside the packaged-server check:

@@ -160,13 +160,12 @@ jobs:
       # The candidate that could not start imported @modelcontextprotocol/sdk
       # from a checkout the installed app does not have. Stage outside the
       # repository and require the packaged server to become storage-ready
-      # before a tag is published.
+      # before a tag is published. Run this workflow's own script so a rollback
+      # to an older tag still exercises the current Linux x64 check.
       - name: Refuse to publish if the packaged server cannot start
-        if: matrix.apple_signing
         env:
           OCTANT_PACKAGE_FLAVOR: ${{ inputs.flavor }}
-        working-directory: ${{ env.SOURCE_DIR }}
-        run: bun scripts/assert-packaged-server-starts.ts
+        run: bun scripts/assert-packaged-server-starts.ts --repository-root "${SOURCE_DIR}"
 
       # The signed and notarized bundle, read again: a Developer ID from the
       # release's team, its fuses, the peer-status addon, its link scheme, its
