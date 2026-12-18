@@ -80,6 +80,7 @@ import {
   type resolveThreadExportClient,
 } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import {
   handOffThread,
@@ -265,6 +266,12 @@ export interface SidebarContainerProps {
  */
 export const SidebarContainer = memo(function SidebarContainer(props: SidebarContainerProps) {
   const [archive, setArchive] = useState<ThreadVideoArchiveDownload>();
+  // A row's Share as link asks before it makes anything, as the thread's own
+  // menu does: it made the private Canvas at once.
+  const [sharing, setSharing] = useState<{
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }>();
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
     actions,
@@ -417,22 +424,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const shareThreadFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onShareThread"> => {
       const prepare = threadExportClient?.shareSnapshot;
       if (!prepare) return {};
-      return {
-        onShareThread: (threadId) => {
-          actions.setWindowNotice({
-            title: "Share as link",
-            detail: "Preparing a private snapshot…",
-          });
-          void prepareThreadLink(prepare, mode, threadId, (card) => {
-            void actions.openCanvas({
-              mode,
-              canvasId: card.canvasId,
-              title: card.title,
-              projectId: card.scope.workspace.projectId,
-            });
-          }).then((detail) => actions.setWindowNotice({ title: "Share as link", detail }));
-        },
-      };
+      return { onShareThread: (threadId) => setSharing({ mode, threadId }) };
     };
     const handOffThreadFromRow = (
       mode: OctantMode,
@@ -856,8 +848,39 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     [railPinnedProjects, setRailPin],
   );
 
+  const shareConfirmed = (): void => {
+    const prepare = threadExportClient?.shareSnapshot;
+    if (sharing === undefined || prepare === undefined) return;
+    const { mode, threadId } = sharing;
+    setSharing(undefined);
+    actions.setWindowNotice({
+      title: "Share as link",
+      detail: "Preparing a private snapshot…",
+    });
+    void prepareThreadLink(prepare, mode, threadId, (card) => {
+      void actions.openCanvas({
+        mode,
+        canvasId: card.canvasId,
+        title: card.title,
+        projectId: card.scope.workspace.projectId,
+      });
+    }).then((detail) => actions.setWindowNotice({ title: "Share as link", detail }));
+  };
+
   return (
     <>
+      {sharing === undefined ? null : (
+        <OctantConfirmDialog
+          title="Share as link"
+          confirmLabel="Make a private copy"
+          onCancel={() => setSharing(undefined)}
+          onConfirm={shareConfirmed}
+        >
+          Octant copies the newest messages of this thread, without files or tool records, into a
+          private Canvas and opens it. Nothing leaves this computer: review the copy, then choose
+          Export, then Public link, in the Canvas to share it.
+        </OctantConfirmDialog>
+      )}
       <ThreadVideoArchiveConfirmation
         archive={archive}
         onClose={() => setArchive(undefined)}

@@ -2794,6 +2794,55 @@ describe("App", () => {
     expect(result).not.toBeInTheDocument();
   });
 
+  it("asks before a sidebar thread's Share as link makes its private copy", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const canvasResponse = canvasFetchPassthrough(url);
+      if (canvasResponse !== undefined) return canvasResponse;
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const snapshotRequests = () =>
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes("/api/threads/share-snapshot"),
+      );
+
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    const projectsNavigation = await screen.findByRole("navigation", { name: "Projects" });
+    const openShare = async () => {
+      await user.pointer({
+        target: within(projectsNavigation).getByRole("button", { name: /Controller foundation/ }),
+        keys: "[MouseRight]",
+      });
+      await user.hover(await screen.findByRole("menuitem", { name: "More" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Share as link…" }));
+      return await screen.findByRole("dialog", { name: "Share as link" });
+    };
+
+    const asked = await openShare();
+    expect(within(asked).getByText(/Nothing leaves this computer/)).toBeVisible();
+    expect(snapshotRequests()).toHaveLength(0);
+    await user.click(within(asked).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Share as link" })).toBeNull());
+    expect(snapshotRequests()).toHaveLength(0);
+
+    const again = await openShare();
+    await user.click(within(again).getByRole("button", { name: "Make a private copy" }));
+    await waitFor(() => expect(snapshotRequests()).toHaveLength(1));
+  });
+
   it("opens one App-level command palette that runs a host-derived navigation command", async () => {
     const user = userEvent.setup();
     const shellApi = client(chatShellBootstrap());
