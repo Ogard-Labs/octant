@@ -576,3 +576,13 @@
   min-width: var(--oct-settings-control);
   max-width: calc(2 * var(--oct-settings-control));
 }
+
+/* A long notice row keeps its icon beside the sentence: with the body's own
+   width as its basis it wrapped under the icon on Permissions. */
+.settings-view
+  :is(#settings-permissions, #settings-computer-use)
+  .setgroup
+  > .callout--row
+  > .callout__body {
+  flex-basis: 0;
+}

@@ -425,8 +425,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
     endpointChoice.start.kind === "amazon-bedrock"
       ? ENDPOINT_STEP_NAMES.slice(0, 2)
       : ENDPOINT_STEP_NAMES;
+  // The endpoint side names its own steps even before a card is chosen.
   const headerSteps: ReadonlyArray<{ readonly id: string; readonly label: string }> =
-    endpointChoice === undefined
+    endpointChoice === undefined && firstView === "accounts"
       ? WIZARD_STEPS.map((candidate) => ({ id: candidate, label: WIZARD_STEP_LABELS[candidate] }))
       : [
           { id: "provider", label: WIZARD_STEP_LABELS.provider },
