@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldX,
+  Square,
   Wrench,
   X,
 } from "../ui/icons";
@@ -247,7 +248,10 @@ function outcomeLabel(row: DisclosureRow, settled = false): string {
  * carries the same check.
  */
 function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "running" {
-  if (unfinishedTool(row, settled) || stoppedTool(row)) return Circle;
+  // A call Stop ended wears the stop mark: an empty circle beside it read as
+  // waiting, not as stopped.
+  if (stoppedTool(row)) return Square;
+  if (unfinishedTool(row, settled)) return Circle;
   switch (row.state) {
     case "started":
     case "running":
@@ -1075,6 +1079,11 @@ function activityDetail(
   const summary = row.summary;
   if (summary === undefined) {
     return <p className="turn-activity__empty-detail">No summary was recorded.</p>;
+  }
+  // The host's sentence for a call Stop ended names its machinery; the
+  // person reads what happened.
+  if (stoppedTool(row)) {
+    return <p className="turn-activity__empty-detail">You stopped this before it finished.</p>;
   }
   const clipped = clipSummary(summary, props.revealed);
   return (

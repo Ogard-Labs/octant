@@ -179,6 +179,9 @@ describe("TurnActivityRows", () => {
     const row = disclosure("bash, stopped");
     expect(row.open).toBe(false);
     expect(row).toHaveAttribute("data-state", "stopped");
+    fireEvent.click(screen.getByRole("button", { name: "bash, stopped" }));
+    expect(within(row).getByText("You stopped this before it finished.")).toBeInTheDocument();
+    expect(row).not.toHaveTextContent("App-managed");
   });
   it("names each tool and opens failures beside collapsed successes", () => {
     render(<TurnActivityRows activity={mixed} running={false} />);
