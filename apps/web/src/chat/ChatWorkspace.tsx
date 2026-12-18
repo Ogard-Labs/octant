@@ -178,6 +178,7 @@ import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
@@ -1878,89 +1879,109 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                     })}
               />
             </header>
-            {props.canvasClient === undefined || !canvasPanelOpen ? null : (
-              <section
-                aria-label="Canvas tools"
-                className="chat-workspace__canvas thread-column"
-                id={canvasPanelId}
-              >
-                {readOnly ? null : (
-                  <CanvasCreatePanel
-                    client={props.canvasClient}
-                    context={buildCanvasCreationContext({
-                      hostId: props.hostId ?? ("local" as HostId),
-                      mode: "chat",
-                      originThreadId: thread.id,
-                      projectId: thread.projectId ?? null,
-                    })}
-                    onAskAgentToFill={async (request) => {
-                      const turn = canvasRecipeFillTurn(request);
-                      let asked: boolean;
-                      if (queueFollowUp) {
-                        // A response is running or messages are already waiting:
-                        // the ask joins the durable queue behind them, as a typed
-                        // follow-up would, rather than being refused or jumping it.
-                        // It passes no draft, so the person's composer is untouched.
-                        asked =
-                          messageQueue.available &&
-                          !messageQueue.busy &&
-                          !messageQueue.uncertain &&
-                          (await messageQueue.enqueue({
-                            mode: "chat",
-                            prompt: turn.message,
-                            attachmentIds: [],
-                            previewSelections: [],
-                            canvasSelections: [turn.selection],
-                            extensionSelections: [],
-                            threadMentionIds: [],
-                          })) === "accepted";
-                      } else {
-                        // The ordinary send, behind the same command queue as the
-                        // composer's, so it runs on the thread's current model and
-                        // authority. It keeps the composer's draft: this turn is
-                        // not the text the person was writing.
-                        asked = await enqueueThreadCommand(async (previous) => ({
-                          value: await props.controller.sendTurn(
-                            turn.message,
-                            [],
-                            [],
-                            [turn.selection],
-                            [],
-                            [],
-                            previous !== undefined && previous.threadId === String(thread.id)
-                              ? previous.version
-                              : undefined,
-                            { composerDraft: "keep" },
-                          ),
-                        }));
-                      }
-                      // The panel closes on creation, so a refused ask is said
-                      // beside the composer, where the person can ask by hand.
-                      if (!asked) {
-                        setSendNotice(
-                          `“${request.receipt.title}” is ready, but its agent could not be asked to fill it. Ask in this thread.`,
-                        );
-                      }
-                      return asked;
-                    }}
-                    onCreated={() => {
-                      setCanvasRefreshKey((current) => current + 1);
-                      setCanvasPanelOpen(false);
-                    }}
-                    // The panel stays open after an import, on what was taken out
-                    // of the page; the thread shows the new Canvas meanwhile.
-                    onImported={() => setCanvasRefreshKey((current) => current + 1)}
-                  />
-                )}
-                <CanvasThreadReferenceCardList
-                  cards={threadCanvases.cards.filter(
-                    (card) => !canvasPlacement.placed.has(String(card.canvasId)),
-                  )}
-                  error={threadCanvases.error}
-                  {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
-                />
-              </section>
-            )}
+            {/* Show canvas opens a dialog over the thread; the create form
+                was pushed into the conversation's column. */}
+            <OctantDialogPresence>
+              {props.canvasClient === undefined || !canvasPanelOpen ? null : (
+                <OctantDialog
+                  className="chat-workspace__canvas-dialog"
+                  label="Canvas"
+                  onClose={() => setCanvasPanelOpen(false)}
+                  open
+                >
+                  <section
+                    aria-label="Canvas tools"
+                    className="chat-workspace__canvas"
+                    id={canvasPanelId}
+                  >
+                    <h2 className="octant-dialog__title">New Canvas</h2>
+                    {readOnly ? null : (
+                      <CanvasCreatePanel
+                        client={props.canvasClient}
+                        onCancel={() => setCanvasPanelOpen(false)}
+                        context={buildCanvasCreationContext({
+                          hostId: props.hostId ?? ("local" as HostId),
+                          mode: "chat",
+                          originThreadId: thread.id,
+                          projectId: thread.projectId ?? null,
+                        })}
+                        onAskAgentToFill={async (request) => {
+                          const turn = canvasRecipeFillTurn(request);
+                          let asked: boolean;
+                          if (queueFollowUp) {
+                            // A response is running or messages are already waiting:
+                            // the ask joins the durable queue behind them, as a typed
+                            // follow-up would, rather than being refused or jumping it.
+                            // It passes no draft, so the person's composer is untouched.
+                            asked =
+                              messageQueue.available &&
+                              !messageQueue.busy &&
+                              !messageQueue.uncertain &&
+                              (await messageQueue.enqueue({
+                                mode: "chat",
+                                prompt: turn.message,
+                                attachmentIds: [],
+                                previewSelections: [],
+                                canvasSelections: [turn.selection],
+                                extensionSelections: [],
+                                threadMentionIds: [],
+                              })) === "accepted";
+                          } else {
+                            // The ordinary send, behind the same command queue as the
+                            // composer's, so it runs on the thread's current model and
+                            // authority. It keeps the composer's draft: this turn is
+                            // not the text the person was writing.
+                            asked = await enqueueThreadCommand(async (previous) => ({
+                              value: await props.controller.sendTurn(
+                                turn.message,
+                                [],
+                                [],
+                                [turn.selection],
+                                [],
+                                [],
+                                previous !== undefined && previous.threadId === String(thread.id)
+                                  ? previous.version
+                                  : undefined,
+                                { composerDraft: "keep" },
+                              ),
+                            }));
+                          }
+                          // The panel closes on creation, so a refused ask is said
+                          // beside the composer, where the person can ask by hand.
+                          if (!asked) {
+                            setSendNotice(
+                              `“${request.receipt.title}” is ready, but its agent could not be asked to fill it. Ask in this thread.`,
+                            );
+                          }
+                          return asked;
+                        }}
+                        onCreated={() => {
+                          setCanvasRefreshKey((current) => current + 1);
+                          setCanvasPanelOpen(false);
+                        }}
+                        // The panel stays open after an import, on what was taken out
+                        // of the page; the thread shows the new Canvas meanwhile.
+                        onImported={() => setCanvasRefreshKey((current) => current + 1)}
+                      />
+                    )}
+                    <CanvasThreadReferenceCardList
+                      cards={threadCanvases.cards.filter(
+                        (card) => !canvasPlacement.placed.has(String(card.canvasId)),
+                      )}
+                      error={threadCanvases.error}
+                      {...(props.onOpenCanvas === undefined
+                        ? {}
+                        : {
+                            onOpen: (card: CanvasThreadReferenceCard) => {
+                              setCanvasPanelOpen(false);
+                              props.onOpenCanvas?.(card);
+                            },
+                          })}
+                    />
+                  </section>
+                </OctantDialog>
+              )}
+            </OctantDialogPresence>
             {imageClient === undefined ? null : (
               <GeneratedImageJobs
                 client={imageClient}
