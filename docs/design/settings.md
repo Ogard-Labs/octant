@@ -133,7 +133,7 @@ endpoint account (Octant prepares those summaries) and where the runtime takes
 it. The rules are in
 [Automatic compaction](automatic-compaction.md#settings-and-provider-accounts); links to the
 rows' places on General and Providers & Models open them here.
-**Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships, each named for what it is (**iOS Simulator stream**, **Android emulator stream**) with its package in the row's sentence. An update row's answer ("Up to date", each tool's state) reads under the row's name and only **Check for updates** stands at its end, so the name keeps the row's width; how updates are verified is the automatic-updates row's More. Under **Desktops that bill you**, **Monthly cap** is the shared number field in whole dollars with `USD` in its unit slot, 88px and right-aligned like every number in Settings; it offers 50 while billed desktops are off. Until the host answers, and in a window it does not answer, the row has no field or buttons and the line under it says why, so nothing stands disabled without a reason. When no Cua daemon is detected, the **Cua Spaces** row ends in **Get Cua Spaces**, the ordinary row button, as **Check for updates** is, with the glyph for a page that opens outside Octant; bare link text there read as a stray word.
+**Computer use** holds the plugin switch, guided setup, driver updates, **Remembered approvals**, one group of two fold rows, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget** and **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget** (each opens when it holds one, and as two folded cards of their own they were a second fold look), and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships, each named for what it is (**iOS Simulator stream**, **Android emulator stream**) with its package in the row's sentence. An update row's answer ("Up to date", each tool's state) reads under the row's name and only **Check for updates** stands at its end, so the name keeps the row's width; how updates are verified is the automatic-updates row's More. Under **Desktops that bill you**, **Monthly cap** is the shared number field in whole dollars with `USD` in its unit slot, 88px and right-aligned like every number in Settings; it offers 50 while billed desktops are off. Until the host answers, and in a window it does not answer, the row has no field or buttons and the line under it says why, so nothing stands disabled without a reason. When no Cua daemon is detected, the **Cua Spaces** row ends in **Get Cua Spaces**, the ordinary row button, as **Check for updates** is, with the glyph for a page that opens outside Octant; bare link text there read as a stray word.
 **Integrations** opens on web search (the data policy, then the backends) and
 then draws one card per service an enabled plugin contributes, GitHub, then
 GitLab, then Linear. A card is headed by the service's name beside its mark and
@@ -309,11 +309,13 @@ items" ("Credential store" off a Mac) with the service names behind a
 disclosure; service names are in the code face, and a path is read, not
 copied, so it is in the ordinary face on one line, from the data folder down
 ("data/chat/scratch"), with the whole path in its tooltip (a full path wrapped
-mid-word); and every Project sits in one **Projects** section, so the On this
-page row names only the page's own sections. The Data map and Projects are
-reference material and start folded, each closed line saying what it holds
-("25 places on This Mac", "3 Projects"); Journal growth is one line of totals
-that opens to its table, each kind named in words ("Code thread", not
+mid-word); and every Project sits in one **Projects** fold, so the On this
+page row names only the page's own sections. The Data map is reference
+material: one section whose group holds two fold rows, **Octant's own files**
+and **Projects**, each closed line saying what it holds ("25 places on This
+Mac", "3 Projects"), because as two folded cards of their own they were a
+second fold look; Journal growth is the Reports group's fold row, its closed
+line the totals, that opens to its table, each kind named in words ("Code thread", not
 "code-thread"), and the 14-day lines are left out when most kinds draw the
 same shape, which says nothing the totals do not. Together this took
 Diagnostics from over 6,000 pixels to about 2,000.
@@ -352,8 +354,9 @@ model roles, agent settings, and Navigator models stay out of view. Providers & 
 person's providers and their Defaults, then Find providers and Octant's own
 OpenCode copy, with the Provider catalog under them. Stalled turns shows its
 **Stalled-turn limit** and folds its three other limits under **More limits**,
-and the Provider catalog is one drill-in row in a grey group with one entry in
-the page outline, because the page ran to about 3,900px at 1440 wide. **Add provider**, at the
+and the Provider catalog is one fold row in a grey group with one entry in
+the page outline (with its chevron at the end it read as a second fold look
+beside the page's other folds), because the page ran to about 3,900px at 1440 wide. **Add provider**, at the
 head of the providers list, is the page's one main action and opens one
 wizard for every kind (maintainer decision, 2026-12-17): its first step lists
 the accounts, every API provider (the sign-ins and the named services) and

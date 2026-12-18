@@ -871,7 +871,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="user-profile"],
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review),
 .setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt),
-.setrow[data-setting-id="journal-growth"],
 .setrow[data-setting-id="chat-personality"],
 .setrow[data-setting-id="code-editor-arguments"],
 .setrow[data-setting-id="execution-context"],
@@ -892,7 +891,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="user-profile"] > .setrow-control,
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review) > .setrow-control,
 .setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt) > .setrow-control,
-.setrow[data-setting-id="journal-growth"] > .setrow-control,
 .setrow[data-setting-id="chat-personality"] > .setrow-control,
 .setrow[data-setting-id="code-editor-arguments"] > .setrow-control,
 .setrow[data-setting-id="execution-context"] > .setrow-control,
@@ -1669,6 +1667,17 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+/* The fold pads a free-form stack (a map's facts) once. */
+.setfold__body > .settings-panel__stack {
+  padding: 0;
+}
+
+/* A fold's sentence above the rows it holds takes the rows' inset. */
+.setfold__body:has(> :is(.setrow, .setgroup)) > p {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
 }
 
 .settings-collection-scroll {
@@ -4931,13 +4940,6 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Journal growth: kind rows with a 14-day sparkline and a total. */
-.journal-growth {
-  display: grid;
-  gap: var(--oct-space-2);
-  width: 100%;
-}
-
-.journal-growth__summary,
 .journal-growth__note,
 .journal-growth__caption {
   margin: 0;

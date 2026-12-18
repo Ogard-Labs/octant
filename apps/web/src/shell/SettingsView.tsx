@@ -217,7 +217,6 @@ import { UserProfileSettingsView } from "../profile/UserProfileSettingsView";
 import {
   ScopeIndicator,
   SettingRow,
-  SettingsDisclosure,
   SettingsFold,
   SettingsOutlineRegistration,
   SettingsPageScope,
@@ -2691,14 +2690,14 @@ function ProviderCatalogSection(props: {
       {/* Every provider Octant can set up is a long reference list. Standing
           open under the providers a person already has, it made this page six
           screens tall; it opens when someone goes looking for one to add. It
-          is a drill-in row of a grey group, as Text's typography rows are; a
-          hairline row on the page ground was the page's one loose line. */}
+          is the shared fold row in a grey group of its own, like the page's
+          other folds; with its chevron at the end it read as a second kind. */}
       <div className={setupOpen ? "provider-catalog-group" : "setgroup provider-catalog-group"}>
-        <SettingsDisclosure
+        <SettingsFold
           // A provider's setup replaces the catalog's lists, so it stands
-          // without the disclosure's own heading above it.
+          // without the fold's own row above it.
           {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-          description="Every agent runtime and model endpoint Octant can set up, and how to install each."
+          state="Every runtime and endpoint Octant can set up"
           title="Provider catalog"
         >
           <SettingsOutlineRegistration.Provider value={undefined}>
@@ -2759,7 +2758,7 @@ function ProviderCatalogSection(props: {
               status={controller.status}
             />
           </SettingsOutlineRegistration.Provider>
-        </SettingsDisclosure>
+        </SettingsFold>
       </div>
     </div>
   );

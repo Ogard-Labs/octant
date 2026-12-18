@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { JournalGrowth } from "@octant/contracts";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "../settings/primitives";
 
 /**
  * Journal events per aggregate kind over the last 14 days, with the journal's
  * row count and database size. It reads once when Settings opens and never on a
  * timer. It shows kind names and counts only; the host sends nothing else.
- * Closed, it is one line of totals; the table opens under it.
+ * It is the shared fold row of its group: closed, its title and one line of
+ * totals; the table opens under it. Its own 28px chevron line under a row
+ * that named it read as a second fold look.
  */
 
 type GrowthState =
@@ -35,10 +37,20 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
   }, [client]);
 
   if (state.kind === "loading") {
-    return <p className="journal-growth__note">Reading journal growth…</p>;
+    return (
+      <JournalGrowthFold state="Reading…">
+        <p className="journal-growth__note">Reading journal growth…</p>
+      </JournalGrowthFold>
+    );
   }
   if (state.kind === "error") {
-    return <OctantAlert tone="warning">Journal growth could not be read.</OctantAlert>;
+    return (
+      <JournalGrowthFold state="Could not be read">
+        <OctantAlert layout="row" tone="warning">
+          Journal growth could not be read.
+        </OctantAlert>
+      </JournalGrowthFold>
+    );
   }
   const { growth } = state;
   const firstDay = growth.days[0];
@@ -56,23 +68,14 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
   const totals = `Journal head ${formatCount(growth.journalHead)} · ${formatBytes(growth.databaseBytes)} database`;
   if (growth.kinds.length === 0) {
     return (
-      <div className="journal-growth">
-        <p className="journal-growth__summary">{totals}</p>
+      <JournalGrowthFold state={totals}>
         <p className="journal-growth__note">No journal events in the last 14 days.</p>
-      </div>
+      </JournalGrowthFold>
     );
   }
   return (
-    <OctantCollapsible
-      chevron="start"
-      chevronSize={12}
-      className="journal-growth"
-      summary={
-        <span className="journal-growth__summary">
-          {`${formatCount(recent)} ${recent === 1 ? "event" : "events"} in ${String(growth.kinds.length)} ${growth.kinds.length === 1 ? "kind" : "kinds"} · ${totals}`}
-        </span>
-      }
-      summaryClassName="journal-growth__toggle"
+    <JournalGrowthFold
+      state={`${formatCount(recent)} ${recent === 1 ? "event" : "events"} in ${String(growth.kinds.length)} ${growth.kinds.length === 1 ? "kind" : "kinds"} · ${totals}`}
     >
       <table className="journal-growth__table">
         <caption className="journal-growth__caption">
@@ -108,7 +111,15 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
           })}
         </tbody>
       </table>
-    </OctantCollapsible>
+    </JournalGrowthFold>
+  );
+}
+
+function JournalGrowthFold(props: { readonly state: string; readonly children: ReactNode }) {
+  return (
+    <SettingsFold settingId="journal-growth" state={props.state} title="Journal growth">
+      {props.children}
+    </SettingsFold>
   );
 }
 

@@ -14,12 +14,6 @@
   white-space: nowrap;
 }
 
-/* Journal growth closed is its line of totals; the chevron opens the table. */
-.journal-growth__toggle {
-  min-height: 28px;
-  color: var(--oct-meta);
-}
-
 /* The failure report is a button under the row's sentence, like Save
    diagnostics beside it; its fields open in the Settings form dialog. */
 .diagnostics-export {

@@ -341,10 +341,6 @@
   margin: 0;
 }
 
-.native-harness-jobs {
-  padding-inline: var(--oct-space-4);
-}
-
 /* The fold already holds the row inset, so a table inside it (Other roles)
    keeps the roles above it on the same edges instead of 16px further in. */
 .native-harness-jobs .model-roles-table {

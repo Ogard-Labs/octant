@@ -34,15 +34,7 @@ export default function RemoteDiagnostics(props: { readonly client: DiagnosticsE
           >
             <DiagnosticsExportControl client={props.client} />
           </SettingRow>
-          <SettingRow
-            description="Events per kind over the last 14 days, counts only."
-            more="Read when this section opens."
-            label="Journal growth"
-            scope="host"
-            settingId="journal-growth"
-          >
-            <JournalGrowthTable client={props.client} />
-          </SettingRow>
+          <JournalGrowthTable client={props.client} />
         </div>
       </SettingsSection>
     </div>

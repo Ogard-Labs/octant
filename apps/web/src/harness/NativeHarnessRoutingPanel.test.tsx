@@ -1025,8 +1025,10 @@ describe("NativeHarnessRoutingPanel jobs", () => {
     const updateRouting = savedAs(next);
     renderPanel({ routing: async () => settings(), updateRouting, fixtures: [local] });
 
-    const summary = await screen.findByText("Which job uses which role · standard");
+    const summary = await screen.findByText("Which job uses which role");
     const disclosure = summary.closest("details");
+    // Closed, the fold says whether the bindings are the standard ones.
+    expect(within(disclosure as HTMLElement).getByText("Standard")).toBeVisible();
     expect(disclosure).not.toHaveAttribute("open");
     await user.click(summary);
     expect(disclosure).toHaveAttribute("open");
@@ -1045,7 +1047,7 @@ describe("NativeHarnessRoutingPanel jobs", () => {
       configuration: next.configuration,
       expectedVersion: 1,
     });
-    expect(await screen.findByText("Which job uses which role · changed")).toBeVisible();
+    expect(await within(disclosure as HTMLElement).findByText("Changed")).toBeVisible();
   });
 });
 

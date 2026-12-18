@@ -27,7 +27,7 @@ import {
 import { roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
 import type { ModelToolVerification } from "../providers/useProviderController";
-import { SettingsDisclosure, SettingsSection, useRevealedFocus } from "../settings/primitives";
+import { SettingsFold, SettingsSection, useRevealedFocus } from "../settings/primitives";
 import { settingId } from "../settings/registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -469,17 +469,19 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
               </div>
             )}
             {rolesTable(visibleRoles, "Model roles")}
-            <SettingsDisclosure
+            {/* The rarer choices are the group's own fold rows, as on every
+                Settings page; a 32px grey chevron line was a look of its own. */}
+            <SettingsFold
               className="native-harness-jobs"
+              state={`${String(otherRoles.length)} ${otherRoles.length === 1 ? "role" : "roles"}`}
               title="Other roles"
-              variant="inline"
             >
               {rolesTable(otherRoles, "Other roles")}
-            </SettingsDisclosure>
-            <SettingsDisclosure
+            </SettingsFold>
+            <SettingsFold
               className="native-harness-jobs"
-              title={`Which job uses which role · ${standardJobs ? "standard" : "changed"}`}
-              variant="inline"
+              state={standardJobs ? "Standard" : "Changed"}
+              title="Which job uses which role"
             >
               {EDITABLE_JOBS.map((job) => (
                 <div className="native-harness-job" key={job}>
@@ -503,7 +505,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                   />
                 </div>
               ))}
-            </SettingsDisclosure>
+            </SettingsFold>
           </div>
         )}
       </SettingsSection>

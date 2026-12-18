@@ -14,7 +14,7 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { getInjectedHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
 
 const NO_REMEMBERED_APPS: ReadonlyArray<RememberedComputerUseApp> = [];
 const NO_REMEMBERED_DESKTOP_FILES: ReadonlyArray<RememberedDesktopFileTransfer> = [];
@@ -173,103 +173,121 @@ export function ComputerUseSettingsView(props: {
           </SettingRow>
         </div>
       </SettingsSection>
-      <SettingsSection
-        collapse={{
-          open: rememberedApps.length > 0,
-          summary:
-            rememberedApps.length === 0
-              ? "None remembered"
-              : rememberedApps.length === 1
-                ? "1 app remembered"
-                : `${rememberedApps.length} apps remembered`,
-        }}
-        description="Granted by “Remember for this Project” on a Computer use approval under Strict. Forget one and the next thread asks again."
-        title="Remembered applications"
-      >
-        {rememberedApps.length === 0 ? (
-          <SettingsState kind="empty">No remembered applications.</SettingsState>
-        ) : (
-          <div className="setgroup">
-            {rememberedApps.map((entry, index) => {
-              const key = `${String(entry.projectId)}\0${entry.appId}`;
-              const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
-              return (
-                <SettingRow
-                  description={`Threads in ${projectName} under Strict can use ${entry.appId} without asking.`}
-                  focused={index === 0 && props.focusedSetting === "computer-use-remembered-apps"}
-                  key={key}
-                  label={`${entry.appId} · ${projectName}`}
-                  scope="host"
-                  settingId={
-                    index === 0
-                      ? "computer-use-remembered-apps"
-                      : `computer-use-remembered-apps-${index}`
-                  }
-                >
-                  <OctantButton
-                    disabled={forgettingKey === key}
-                    onClick={() => void forgetApp(entry)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Forget
-                  </OctantButton>
-                </SettingRow>
-              );
-            })}
-          </div>
-        )}
-      </SettingsSection>
-      <SettingsSection
-        collapse={{
-          open: rememberedDesktopFiles.length > 0,
-          summary:
-            rememberedDesktopFiles.length === 0
-              ? "None remembered"
-              : rememberedDesktopFiles.length === 1
-                ? "1 Project remembered"
-                : `${rememberedDesktopFiles.length} Projects remembered`,
-        }}
-        description="Granted by “Remember for this Project” when an agent sends a file into a disposable desktop on this computer under Strict below Full access. Forget one and the next file asks again."
-        title="Remembered desktop files"
-      >
-        {rememberedDesktopFiles.length === 0 ? (
-          <SettingsState kind="empty">No remembered desktop files.</SettingsState>
-        ) : (
-          <div className="setgroup">
-            {rememberedDesktopFiles.map((entry, index) => {
-              const key = `desktop-files\0${String(entry.projectId)}`;
-              const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
-              return (
-                <SettingRow
-                  description={`Agents in ${projectName} under Strict below Full access send files into their desktops on this computer without asking.`}
-                  focused={
-                    index === 0 && props.focusedSetting === "computer-use-remembered-desktop-files"
-                  }
-                  key={key}
-                  label={projectName}
-                  scope="host"
-                  settingId={
-                    index === 0
-                      ? "computer-use-remembered-desktop-files"
-                      : `computer-use-remembered-desktop-files-${index}`
-                  }
-                >
-                  <OctantButton
-                    disabled={forgettingKey === key}
-                    onClick={() => void forgetDesktopFiles(entry)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Forget
-                  </OctantButton>
-                </SettingRow>
-              );
-            })}
-          </div>
-        )}
+      {/* Both remembered lists are fold rows of one group, as Permissions'
+          remembered approvals are; as two folded cards they were a second fold
+          look. A remembered grant is authority, so one that exists opens its
+          fold (the key opens it again once the first one arrives). */}
+      <SettingsSection title="Remembered approvals">
+        <div className="setgroup">
+          <SettingsFold
+            defaultOpen={rememberedApps.length > 0}
+            key={rememberedApps.length > 0 ? "apps" : "no-apps"}
+            state={
+              rememberedApps.length === 0
+                ? "None remembered"
+                : rememberedApps.length === 1
+                  ? "1 app remembered"
+                  : `${rememberedApps.length} apps remembered`
+            }
+            title="Remembered applications"
+          >
+            <p className="oct-meta">
+              Granted by “Remember for this Project” on a Computer use approval under Strict. Forget
+              one and the next thread asks again.
+            </p>
+            {rememberedApps.length === 0 ? (
+              <SettingsState kind="empty">No remembered applications.</SettingsState>
+            ) : (
+              <div className="setgroup">
+                {rememberedApps.map((entry, index) => {
+                  const key = `${String(entry.projectId)}\0${entry.appId}`;
+                  const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
+                  return (
+                    <SettingRow
+                      description={`Threads in ${projectName} under Strict can use ${entry.appId} without asking.`}
+                      focused={
+                        index === 0 && props.focusedSetting === "computer-use-remembered-apps"
+                      }
+                      key={key}
+                      label={`${entry.appId} · ${projectName}`}
+                      scope="host"
+                      settingId={
+                        index === 0
+                          ? "computer-use-remembered-apps"
+                          : `computer-use-remembered-apps-${index}`
+                      }
+                    >
+                      <OctantButton
+                        disabled={forgettingKey === key}
+                        onClick={() => void forgetApp(entry)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Forget
+                      </OctantButton>
+                    </SettingRow>
+                  );
+                })}
+              </div>
+            )}
+          </SettingsFold>
+          <SettingsFold
+            defaultOpen={rememberedDesktopFiles.length > 0}
+            key={rememberedDesktopFiles.length > 0 ? "files" : "no-files"}
+            state={
+              rememberedDesktopFiles.length === 0
+                ? "None remembered"
+                : rememberedDesktopFiles.length === 1
+                  ? "1 Project remembered"
+                  : `${rememberedDesktopFiles.length} Projects remembered`
+            }
+            title="Remembered desktop files"
+          >
+            <p className="oct-meta">
+              Granted by “Remember for this Project” when an agent sends a file into a disposable
+              desktop on this computer under Strict below Full access. Forget one and the next file
+              asks again.
+            </p>
+            {rememberedDesktopFiles.length === 0 ? (
+              <SettingsState kind="empty">No remembered desktop files.</SettingsState>
+            ) : (
+              <div className="setgroup">
+                {rememberedDesktopFiles.map((entry, index) => {
+                  const key = `desktop-files\0${String(entry.projectId)}`;
+                  const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
+                  return (
+                    <SettingRow
+                      description={`Agents in ${projectName} under Strict below Full access send files into their desktops on this computer without asking.`}
+                      focused={
+                        index === 0 &&
+                        props.focusedSetting === "computer-use-remembered-desktop-files"
+                      }
+                      key={key}
+                      label={projectName}
+                      scope="host"
+                      settingId={
+                        index === 0
+                          ? "computer-use-remembered-desktop-files"
+                          : `computer-use-remembered-desktop-files-${index}`
+                      }
+                    >
+                      <OctantButton
+                        disabled={forgettingKey === key}
+                        onClick={() => void forgetDesktopFiles(entry)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Forget
+                      </OctantButton>
+                    </SettingRow>
+                  );
+                })}
+              </div>
+            )}
+          </SettingsFold>
+        </div>
       </SettingsSection>
     </section>
   );

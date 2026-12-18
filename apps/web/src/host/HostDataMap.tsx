@@ -7,7 +7,12 @@ import type {
   HostDataMapProject,
 } from "@octant/contracts/host-data-map";
 import { createContext, useContext, type ReactNode } from "react";
-import { SettingsFactList, SettingsPanel, SettingsState } from "../settings/primitives";
+import {
+  SettingsCompactRow,
+  SettingsFactList,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 const UNKNOWN = "unknown";
@@ -41,21 +46,27 @@ export function HostDataMapView({ report }: HostDataMapViewProps) {
       location.kind === "known" ? [location.path] : [],
     ),
   );
-  // Reference material, read when something is wrong: closed, each part is
-  // one line that says what it holds.
+  // Reference material, read when something is wrong: two fold rows of one
+  // group, each closed line saying what it holds. As two folded cards of
+  // their own they were a second fold look beside the page's rows.
   return (
     <DataFolder.Provider value={dataFolderOf(places)}>
-      <div className="host-data-map" data-setting-id="data-map" id="settings-data-map">
-        <SettingsPanel
-          collapse={{
-            summary: `${String(known.size)} ${known.size === 1 ? "place" : "places"} on ${host.displayName}`,
-          }}
-          title="Data map"
+      <div className="host-data-map" data-setting-id="data-map">
+        <SettingsSection
           description="What this computer stores, and where. Names and places only, never secrets. Read-only."
+          id="settings-data-map"
+          title="Data map"
         >
-          <HostFacts report={report} />
-        </SettingsPanel>
-        <ProjectList report={report} />
+          <div className="setgroup">
+            <SettingsFold
+              state={`${String(known.size)} ${known.size === 1 ? "place" : "places"} on ${host.displayName}`}
+              title="Octant's own files"
+            >
+              <HostFacts report={report} />
+            </SettingsFold>
+            <ProjectList report={report} />
+          </div>
+        </SettingsSection>
       </div>
     </DataFolder.Provider>
   );
@@ -109,33 +120,23 @@ function HostFacts({ report }: { readonly report: HostDataMap }) {
 }
 
 /**
- * Every Project in one section. A section per Project put each Project's name
+ * Every Project in one fold. A section per Project put each Project's name
  * among the page's own sections in the "On this page" row ("panes-demo" between
  * "Data map" and "Backup"), so the row mixed two kinds of thing and ran off the
  * page (maintainer request, 2026-11-29).
  */
 function ProjectList({ report }: { readonly report: HostDataMap }) {
-  const description = "Storage that belongs to a Project on this computer.";
   if (report.projects.kind === "unknown") {
-    return (
-      <SettingsPanel title="Projects" description={description}>
-        <SettingsState kind="empty">{UNKNOWN}</SettingsState>
-      </SettingsPanel>
-    );
+    return <SettingsCompactRow label="Projects" meta={UNKNOWN} />;
   }
   const count = report.projects.projects.length;
   if (count === 0) {
-    return (
-      <SettingsPanel title="Projects" description={description}>
-        <SettingsState kind="empty">No Projects on this computer.</SettingsState>
-      </SettingsPanel>
-    );
+    return <SettingsCompactRow label="Projects" meta="No Projects on this computer." />;
   }
   return (
-    <SettingsPanel
-      collapse={{ summary: `${String(count)} ${count === 1 ? "Project" : "Projects"}` }}
+    <SettingsFold
+      state={`${String(count)} ${count === 1 ? "Project" : "Projects"}`}
       title="Projects"
-      description={description}
     >
       <div className="settings-panel__stack">
         {report.projects.projects.map((project) => (
@@ -152,7 +153,7 @@ function ProjectList({ report }: { readonly report: HostDataMap }) {
           </section>
         ))}
       </div>
-    </SettingsPanel>
+    </SettingsFold>
   );
 }
 
