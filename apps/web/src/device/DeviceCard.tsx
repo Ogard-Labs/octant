@@ -1,39 +1,43 @@
 import { useId, type ReactNode } from "react";
-import {
-  OctantCard,
-  OctantCardContent,
-  OctantCardFooter,
-  OctantCardHeader,
-  OctantCardTitle,
-} from "../ui/base/OctantCard";
+import type { IconComponent } from "../ui/icons";
 
 /**
  * A device pane's state on the stage (setup checks, a device to pick, a
- * desktop that cannot start) as the shared in-page card: its title with any
- * status mark beside it, its body, and its answers at the trailing edge. The
- * three had a pane bar for a title, a shadow and a filled black button, a card
- * style of their own.
+ * desktop that cannot start) as the panel's tool state: the tool's mark, its
+ * title with any status mark beside it, its body, and its answers, centred on
+ * the panel's own ground. A raised white card with a shadow here was a third
+ * card style beside the flat tools and their centred states.
  */
 export function DeviceCard(props: {
   readonly title: string;
+  /** The tool's own mark above the title, as every tool state has one. */
+  readonly icon?: IconComponent;
   /** Beside the title: a spinner while busy, an info mark. */
   readonly marks?: ReactNode;
   readonly children?: ReactNode;
   readonly actions?: ReactNode;
 }) {
   const headingId = useId();
+  const Icon = props.icon;
   return (
-    <OctantCard aria-labelledby={headingId} className="device-card">
-      <OctantCardHeader className="device-card__head">
-        <OctantCardTitle id={headingId}>{props.title}</OctantCardTitle>
+    <section aria-labelledby={headingId} className="device-card">
+      {Icon === undefined ? null : (
+        <span aria-hidden="true" className="device-card__mark">
+          <Icon size={16} />
+        </span>
+      )}
+      <header className="device-card__head">
+        <h2 className="device-card__title" id={headingId}>
+          {props.title}
+        </h2>
         {props.marks}
-      </OctantCardHeader>
+      </header>
       {props.children === undefined ? null : (
-        <OctantCardContent className="device-card__body">{props.children}</OctantCardContent>
+        <div className="device-card__body">{props.children}</div>
       )}
       {props.actions === undefined ? null : (
-        <OctantCardFooter className="device-card__actions">{props.actions}</OctantCardFooter>
+        <footer className="device-card__actions">{props.actions}</footer>
       )}
-    </OctantCard>
+    </section>
   );
 }
