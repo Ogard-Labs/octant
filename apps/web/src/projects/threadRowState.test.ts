@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { threadRowState, threadRowTime } from "./threadRowState";
+import {
+  describeProjectRollup,
+  threadRowState,
+  threadRowTime,
+  threadStatusCount,
+} from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
 const row = { activity: "idle" as const, unread: false, woke: false, now };
@@ -156,5 +161,19 @@ describe("a sidebar row whose latest turn failed", () => {
 
   it("says nothing of the failure on a thread that rests", () => {
     expect(threadRowState({ ...row, failed: true, shelf: "completed" })).toEqual({});
+  });
+});
+
+describe("a count of threads that wait for the person", () => {
+  it("says they need you, in the one name the rows use", () => {
+    expect(threadStatusCount("attention", 1)).toBe("1 needs you");
+    expect(threadStatusCount("attention", 2)).toBe("2 need you");
+    expect(threadStatusCount("working", 3)).toBe("3 working");
+    expect(describeProjectRollup("Backlog", { status: "attention", count: 2 })).toBe(
+      "Backlog: Needs you (2 threads)",
+    );
+    expect(describeProjectRollup("Backlog", { status: "working", count: 1 })).toBe(
+      "Backlog: Working",
+    );
   });
 });

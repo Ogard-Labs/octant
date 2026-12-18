@@ -48,7 +48,6 @@ import {
   threadRowStatusInput,
   type ChatThreadNavigationItem,
 } from "../shell/navigationModel";
-import { SIDEBAR_THREAD_STATUS_LABEL } from "@octant/domain/sidebar-thread-status-policy";
 import {
   morePullRequestsThanTheFirst,
   NO_THREAD_ROW_COUNTS,
@@ -78,6 +77,7 @@ import {
   sidebarThreadStatusIcon,
   threadRowState,
   threadRowTime,
+  threadStatusCount,
 } from "./threadRowState";
 import {
   useOtherComputersListed,
@@ -1624,9 +1624,7 @@ export function CoordinatorWorkerCounts(props: {
   const reported = (["attention", "working"] as const).filter((status) => counts[status] > 0);
   if (reported.length === 0) return null;
   const label = `${props.coordinatorTitle}: ${reported
-    .map(
-      (status) => `${String(counts[status])} ${SIDEBAR_THREAD_STATUS_LABEL[status].toLowerCase()}`,
-    )
+    .map((status) => threadStatusCount(status, counts[status]))
     .join(", ")}`;
   return (
     <span aria-label={label} className="project-coordinator__counts" role="img" title={label}>

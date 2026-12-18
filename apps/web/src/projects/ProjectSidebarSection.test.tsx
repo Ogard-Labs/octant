@@ -115,9 +115,9 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       threads: [],
     };
     const { rerender } = render(<ProjectSidebarSection {...props} />);
-    expect(screen.getByRole("img", { name: "Test: 1 needs attention, 2 working" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: 1 needs you, 2 working" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Collapse Test" }));
-    expect(screen.getByRole("img", { name: "Test: 1 needs attention, 2 working" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: 1 needs you, 2 working" })).toBeVisible();
     rerender(
       <ProjectSidebarSection
         {...props}
@@ -127,7 +127,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         }}
       />,
     );
-    expect(screen.queryByRole("img", { name: /needs attention, 2 working/ })).toBeNull();
+    expect(screen.queryByRole("img", { name: /needs you, 2 working/ })).toBeNull();
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {
@@ -4300,7 +4300,7 @@ describe("ProjectSidebarSection folded Project status", () => {
     const user = userEvent.setup();
     renderProject([{ threadId: "thread-a", title: "Planning", activity: "attention" }]);
     await fold(user);
-    expect(screen.getByRole("img", { name: "Test: Needs attention" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: Needs you" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Expand Test" }));
     await screen.findByRole("button", { name: "Collapse Test" });

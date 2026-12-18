@@ -720,7 +720,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   are listed neither under it nor among the Project's other threads, and the
   row always reports how many of them are working and how many need input,
   through the [sidebar status policy](#sidebar-thread-status), so a hidden
-  worker never hides a request. With it on, the row has a fold button
+  worker never hides a request. It says them in the rows' own words ("1 needs
+  you, 2 working"; "2 need you"), never the policy's "needs attention", since
+  a thread that waits for the person is called Needs you everywhere. With it on, the row has a fold button
   (`aria-expanded`) that shows or hides its workers beneath it; folded, the row
   reports the same counts. Its workers are listed only under it, never again
   among the Project's other threads; finished workers follow the ordinary

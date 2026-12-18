@@ -2,6 +2,7 @@ import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import {
+  describeProjectRollup,
   NO_THREAD_ROW_STATE,
   sidebarThreadStatusIcon,
   THREAD_STATUS_NAME,
@@ -157,7 +158,6 @@ import {
 } from "../shell/activityViewModel";
 import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
-  describeSidebarProjectStatus,
   rollUpSidebarProjectStatus,
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
@@ -2089,7 +2089,7 @@ function ProjectStatusRollup(props: {
     props.threads.map((thread) => threadRowStatusInput(thread, now)),
   );
   if (rollup === undefined) return null;
-  const label = describeSidebarProjectStatus(props.projectName, rollup);
+  const label = describeProjectRollup(props.projectName, rollup);
   const Icon = sidebarThreadStatusIcon(rollup.status);
   return (
     <span aria-label={label} className="project-row__rollup" role="img" title={label}>

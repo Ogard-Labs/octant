@@ -573,7 +573,7 @@ export function ThreadFolderList(props: ThreadFolderListProps) {
             const folderAriaLabel = [
               folder.name,
               `${String(totalCount)} ${totalCount === 1 ? "thread" : "threads"}`,
-              ...(hasAttention ? ["needs attention"] : []),
+              ...(hasAttention ? ["needs you"] : []),
               ...(hasWorking ? ["working"] : []),
             ].join(", ");
 

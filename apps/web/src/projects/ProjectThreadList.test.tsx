@@ -2675,9 +2675,7 @@ describe("coordinators in a Project's thread list", () => {
       "false",
     );
     expect(screen.queryByRole("button", { name: /Fix the flaky test/ })).toBeNull();
-    expect(
-      screen.getByRole("img", { name: "Backlog: 1 needs attention, 1 working" }),
-    ).toBeVisible();
+    expect(screen.getByRole("img", { name: "Backlog: 1 needs you, 1 working" })).toBeVisible();
 
     unmount();
     renderList();
@@ -2710,9 +2708,7 @@ describe("coordinators in a Project's thread list", () => {
       />,
     );
     expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(1);
-    expect(
-      screen.getByRole("img", { name: "Backlog: 1 needs attention, 2 working" }),
-    ).toBeVisible();
+    expect(screen.getByRole("img", { name: "Backlog: 1 needs you, 2 working" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Workers of Backlog are in its thread" }),
     ).toBeDisabled();
