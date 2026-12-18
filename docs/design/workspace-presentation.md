@@ -1833,7 +1833,10 @@ the toolbar rather than leaving it; a chosen status in it is a filled chip
 and one left out is its outline.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
-lane's card there (project and age, title, one line of status, the footer);
+lane's card there (project and age, title, one line of status, the footer).
+Under a status heading, as in a status lane, the card's own status word is
+said only to a screen reader: a Waiting card under Waiting said the word three
+times;
 the full row of facts, with its checkout, delivery, plan and review, is the
 List layout's, chosen in View. There the provider is named rather than the
 model's id (the id stays on hover), delivery reads in words ("Local

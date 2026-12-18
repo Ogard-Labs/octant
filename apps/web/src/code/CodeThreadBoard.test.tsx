@@ -1437,6 +1437,15 @@ describe("CodeThreadBoard waiting cards", () => {
     expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeVisible();
   });
 
+  it("keeps a list card's status word for screen readers under its status heading", async () => {
+    renderBoard([card({ id: "01", status: "waiting", title: "Fix the flaky build" })], undefined, {
+      isNarrow: true,
+    });
+
+    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    expect(within(waiting).getByText("Waiting", { selector: ".sr-only" })).toBeInTheDocument();
+  });
+
   it("shows the tool approval on the In progress card of a thread parked on it", async () => {
     renderBoard(
       [card({ id: "01", status: "in-progress", title: "Fix the flaky build" })],
