@@ -1000,7 +1000,7 @@ describe("New thread's drafts", () => {
     await user.click(environment);
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(environment).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Close Environment" })).toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(environment).toHaveFocus());
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(draft);

@@ -117,7 +117,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       current instanceof HTMLElement && current !== document.body ? current : null;
   }, [host]);
   useLayoutEffect(() => {
-    if (!maximized && placement !== "column") back.current?.focus({ preventScroll: true });
+    // The sheet has no Back row: its Close takes focus.
+    if (!maximized && placement !== "column")
+      (back.current ?? closeButton.current)?.focus({ preventScroll: true });
     // A resize can remove Back while it holds focus. Keep Escape available.
     if (
       !maximized &&
@@ -228,7 +230,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         </h2>
         {controls}
       </header>
-      {placement === "column" ? null : (
+      {/* The sheet leaves the thread in view beside it, and its header's Close
+          is the way back: a Back to thread row there was a second way out. */}
+      {placement === "column" || sheet ? null : (
         <div className="floating-environment__return">
           <OctantButton onClick={close} ref={back} size="sm" variant="ghost">
             <ChevronLeft aria-hidden="true" size={16} />

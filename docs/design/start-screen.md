@@ -313,7 +313,7 @@ Projects.
 pane's header, the same button in the place a thread's header ends with, and
 the header holds nothing else, since a draft has no side panel or bottom panel
 to show or hide. It follows the [thread inspector placement rules](workspace-presentation.md#right-dock-and-bottom-panel).
-In a narrow pane, **Back to thread** or Escape returns to the same draft.
+In a narrow pane, where it is the side sheet, its close or Escape returns to the same draft.
 The inspector shows the computer, the Project and
 its folder and, in Code, the branch and whether the thread starts on a new
 worktree or in the Project's folder, following the composer's Where. It is read

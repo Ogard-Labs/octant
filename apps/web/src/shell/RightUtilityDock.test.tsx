@@ -418,7 +418,7 @@ describe("RightUtilityDock beside the Environment card", () => {
       rerender(view(true));
       await waitFor(() => expect(sheet()).not.toBeVisible());
       expect(search).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Close Environment" })).toHaveFocus();
       await user.keyboard("{Escape}");
       expect(onCloseTab).toHaveBeenCalledWith("environment");
       expect(onClose).not.toHaveBeenCalled();
@@ -474,7 +474,7 @@ describe("RightUtilityDock beside the Environment card", () => {
       rerender(view(true, true));
       rerender(view(true, true, true));
       expect(screen.queryByRole("dialog")).toBeNull();
-      expect(within(inspector()).getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(within(inspector()).getByRole("button", { name: "Close Environment" })).toHaveFocus();
       expect(screen.getByLabelText("Running page")).toBe(page);
     } finally {
       release();

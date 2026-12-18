@@ -7487,8 +7487,10 @@ describe("App", () => {
     if (!pane) throw new Error("Expected an active thread pane");
     vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 560, 700));
     await user.click(opener);
-    const back = await screen.findByRole("button", { name: "Back to thread" });
-    expect(back).toHaveFocus();
+    // The sheet's own Close is the way back; the thread stays beside it.
+    const close = await screen.findByRole("button", { name: "Close Environment" });
+    expect(close).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Back to thread" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(opener).toHaveFocus());

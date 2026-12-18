@@ -1077,11 +1077,16 @@ panel's does.
    right edge: under the pane's top row, ending 8px above the thread's
    composer, with no backdrop, and the thread beside it scrolls, answers
    clicks and takes typing; a dialog, a menu and Settings stand in front of
-   it. **Back to thread** and a live count of pending requests lead back
-   to the complete decisions. The thread stays mounted with its unsent
+   it. Its header's **Close Environment** (or Escape) is the way back and
+   takes focus when it opens; the thread beside it shows its own pending
+   requests. Why there is no **Back to thread** row: with the thread in
+   view it was a second way out under the header's own close. The thread
+   stays mounted with its unsent
    text. Only the thread presents the decision controls. Why: as a view
    that took the whole pane it hid the very thread being inspected, at 900
-   wide the whole workspace. A row of the
+   wide the whole workspace. Where Environment does take the thread's
+   place (a workspace with no pane of its own), **Back to thread** and a
+   live count of pending requests lead back to the complete decisions. A row of the
    inspector that opens a tool in that pane (Commit or push, Create pull
    request) closes the inspector, because the tool opens under it and could
    not be seen.
