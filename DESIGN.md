@@ -746,7 +746,9 @@ empty box's edge, since in dark the neutral control is a dialog's own ground
 and the tick stood alone beside outlined empty boxes. A switch that is on fills
 with the secondary ink under a page-coloured knob, as a switch that is on and
 cannot be changed does: on the neutral control it was paler than an off
-switch, so off read as the stronger state in both themes. Rows, the thread and the
+switch, so off read as the stronger state in both themes. An off switch's knob
+takes the muted ink there, because its near-black knob was then the heaviest
+mark in a row and still read as stronger than on. Rows, the thread and the
 composer keep their ink. The change is
 immediate in both directions and nothing moves. The desktop host says which
 window is in front, because a page's own focus leaves whenever a Browser page
@@ -2147,7 +2149,10 @@ is costly to render mounts only while open.
   `--oct-accent-on`.
 - **States.** Keyboard focus mixes the same edge into the control hover fill
   when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
-  windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically.
+  windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically,
+  and there an off switch's thumb takes `--octant-text-muted`, so on stays the
+  stronger state in both themes (its near-black thumb outweighed the stepped-back
+  on switch).
   Disabled switches dim once and keep their saved position. When checked,
   they use the theme's secondary text colour for the track and edge and
   the workspace colour for the thumb. Keep the reason in the accessible

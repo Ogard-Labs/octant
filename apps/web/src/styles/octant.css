@@ -1410,7 +1410,6 @@ html {
   transform: rotate(-45deg) translate(1px, -1px);
 }
 .check input[type="radio"]:checked::after {
-  content: "";
   width: 6px;
   height: 6px;
   border: 0;
@@ -1461,14 +1460,8 @@ input.switch::after {
 }
 input.switch:checked {
   background: var(--oct-accent);
-  border-color: transparent;
 }
 input.switch:checked::after {
-  content: "";
-  width: 16px;
-  height: 16px;
-  border: 0;
-  border-radius: var(--oct-radius-pill);
   transform: translateX(16px);
   background: var(--oct-accent-on);
 }
@@ -1516,6 +1509,10 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
 .octant-switch[data-slot="switch"][data-checked][data-disabled] {
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
+}
+/* Its off knob takes the muted ink there, so on stays the stronger state. */
+[data-octant-window-inactive="true"] .octant-switch[data-unchecked] {
+  --octant-text-strong: var(--octant-text-muted);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
