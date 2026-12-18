@@ -79,8 +79,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
       }
       detail={
         localOffered
-          ? "Reading replies aloud with a provider's voice needs an OpenAI-compatible endpoint; add one under Octant Harness › Model endpoints."
-          : "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Octant Harness › Model endpoints."
+          ? "Reading replies aloud with a provider's voice needs an OpenAI-compatible endpoint; add one under Providers & Models › Model endpoints."
+          : "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Providers & Models › Model endpoints."
       }
       title={localOffered ? "No endpoint for reading aloud yet" : "No endpoint for voice yet"}
       tone="page"

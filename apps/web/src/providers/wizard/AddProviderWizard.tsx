@@ -78,7 +78,7 @@ type EndpointChoice =
 /**
  * Agent runtimes Octant drives: ACP agents, CLIs, the Agent SDK, and RPC
  * runtimes. Model endpoints Octant calls over HTTP itself are added under
- * Octant Harness › Model endpoints, and image profiles under Image generation.
+ * Providers & Models › Model endpoints, and image profiles under Image generation.
  */
 export const GENERAL_PROVIDER_TYPES: ReadonlyArray<ProviderCreateProviderType> = [
   "opencode",

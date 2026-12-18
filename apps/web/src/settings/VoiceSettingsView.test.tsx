@@ -101,7 +101,7 @@ describe("VoiceSettingsView", () => {
     expect(screen.getByText("No endpoint for voice yet")).toBeVisible();
     expect(
       screen.getByText(
-        "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Octant Harness › Model endpoints.",
+        "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Providers & Models › Model endpoints.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Transcribe with" })).toBeNull();

@@ -306,7 +306,7 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
         </ul>
       </SettingsSection>
       <SettingsSection
-        description="Models Octant calls directly, with an API key or a local address. Add them under Octant Harness."
+        description="Models Octant calls directly, with an API key or a local address. Add them under Providers & Models › Model endpoints."
         title="Model endpoints"
       >
         <ul aria-label="Model endpoints" className="endpoint-list">
@@ -470,7 +470,7 @@ function ProviderCatalogDetail(
       state.instance !== undefined ? (
         <SettingsSection title="Its endpoint">
           <p className="settings-section-line">
-            {state.instance.displayName} is configured under Octant Harness › Model endpoints, where
+            {state.instance.displayName} is configured under Providers & Models › Model endpoints, where
             its address, key, and models are.
           </p>
           <div className="provider-catalog__actions">
@@ -830,7 +830,7 @@ function CurrentStep(
     }
     case "add-endpoint":
       if (signsInFromHostTerminal) {
-        sentence = `Add it under Octant Harness › Model endpoints: choose ${name} in Add endpoint and give your organization's access portal, account, role, and models. It takes no key; you sign in from a terminal on this computer.`;
+        sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give your organization's access portal, account, role, and models. It takes no key; you sign in from a terminal on this computer.`;
         action = openEndpoints;
         break;
       }
@@ -860,7 +860,7 @@ function CurrentStep(
           );
         break;
       }
-      sentence = `Add it under Octant Harness › Model endpoints: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
+      sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
       action = openEndpoints;
       break;
     case "turn-on":
