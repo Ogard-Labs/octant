@@ -306,6 +306,12 @@ the provider mark on hover. On touch and at widths up to 560px, keep the
 overflow button in its own 32px slot with 4px on each side. The wake label
 and provider mark stay visible beside it.
 
+**Projects filter.** **Projects** in the Project view filters chooses Active,
+Archived or All Projects. Lifecycle belongs to a Project, so the Archived
+choice lists only archived Projects and their threads, never the threads in no
+Project; with none it says "No archived Projects. Archived threads are in
+Account, Archive." in the list's place.
+
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across
 Projects to coordinators and their already visible workers, respecting each
@@ -357,7 +363,8 @@ the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
 Long single-line titles lose text in the middle so
-that similar titles retain their different endings. When the ending is
+that similar titles retain their different endings: the last word, or the last
+two while they hold at most 12 characters. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
 the entire title. Activity and Status share a saved layout. Custom arrangements
 keep their fields and lines.
