@@ -1,21 +1,28 @@
 import type { ReactNode } from "react";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import type { IconComponent } from "../ui/icons";
 
 interface FirstRunOptionProps {
-  readonly icon: IconComponent;
   readonly label: string;
+  /** What the closed option holds or says, in the meta ink at the row's end. */
+  readonly state?: ReactNode;
   readonly children: ReactNode;
   readonly className?: string;
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
 }
 
-/** Reveal only the option the person opened. Later query results and native
- * find-in-page must not pull them back after they have moved on. */
+/**
+ * One optional answer of the last step, drawn as the Settings fold: a row of
+ * its group with the chevron at its start, the title, and its state at the
+ * end. A trailing chevron read as a row that opens a page, beside rows that
+ * end in a button.
+ *
+ * Reveal only the option the person opened. Later query results and native
+ * find-in-page must not pull them back after they have moved on.
+ */
 export function FirstRunOption({
-  icon: Icon,
   label,
+  state,
   children,
   className,
   open,
@@ -23,13 +30,15 @@ export function FirstRunOption({
 }: FirstRunOptionProps) {
   return (
     <OctantCollapsible
-      className={["first-run__optional", className].filter(Boolean).join(" ")}
-      chevron="end"
+      className={["setfold first-run__optional", className].filter(Boolean).join(" ")}
+      chevron="start"
+      chevronSize={16}
       open={open}
+      summaryClassName="setfold__head"
       summary={
         <>
-          <Icon aria-hidden="true" size={16} />
-          <span>{label}</span>
+          <span className="setfold__title">{label}</span>
+          {state === undefined ? null : <span className="setfold__state">{state}</span>}
         </>
       }
       summaryProps={{
@@ -51,7 +60,7 @@ export function FirstRunOption({
         },
       }}
     >
-      {children}
+      <div className="setfold__body">{children}</div>
     </OctantCollapsible>
   );
 }

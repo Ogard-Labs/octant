@@ -4,7 +4,6 @@ import { FontFamilyPicker } from "../theme/FontFamilyPicker";
 import type { ThemeController } from "../theme/useThemeController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Palette } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
@@ -28,11 +27,7 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
   }
 
   return (
-    <FirstRunOption
-      className="first-run-appearance settings-card-section--open"
-      icon={Palette}
-      label="Personalize Octant"
-    >
+    <FirstRunOption className="first-run-appearance" label="Personalize Octant">
       {error === undefined ? null : (
         <OctantAlert layout="row" tone="warning">
           {error}

@@ -10,7 +10,7 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { CircleAlert, History } from "../ui/icons";
+import { CircleAlert } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
@@ -311,7 +311,6 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
   return (
     <FirstRunOption
       className="first-run__sessions"
-      icon={History}
       open={open}
       label="Bring in past sessions"
       onOpenChange={(next) => {

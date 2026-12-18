@@ -6,7 +6,6 @@ import type { BindingRevisionId, ProjectId } from "@octant/contracts/projects";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { CircleCheck } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 import type { FirstRunHandoff } from "./firstRunHandoffModel";
 
@@ -111,16 +110,16 @@ export function FirstRunCapabilityChecks(props: FirstRunCapabilityChecksProps) {
     });
   }
   return (
-    <FirstRunOption icon={CircleCheck} label="Check capabilities">
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+    <FirstRunOption label="Check capabilities">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="first-run__caveat">No commands run or permissions change.</p>
-        <OctantButton type="button" variant="secondary" size="sm" onClick={check}>
+        <OctantButton type="button" variant="secondary" onClick={check}>
           {terminal === undefined ? "Check now" : "Check again"}
         </OctantButton>
       </div>
       <div role="status">
         {terminal === undefined ? null : (
-          <dl className="mt-2 grid gap-1 text-sm">
+          <dl className="grid gap-1 text-sm">
             {rows.map(({ label, value }) => (
               <div className="flex flex-wrap justify-between gap-x-2" key={label}>
                 <dt>{label}</dt>

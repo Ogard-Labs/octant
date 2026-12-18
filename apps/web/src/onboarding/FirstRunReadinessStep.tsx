@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { FirstRunOption } from "./FirstRunOption";
-import { Brain, Check, CircleDashed, MessageSquare } from "../ui/icons";
+import { Check } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHandoffModel";
 
@@ -120,92 +121,100 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           : "Skip setup to write a draft. You can finish setup before sending."}
       </p>
 
-      <section aria-label={heading} className="first-run__facts">
+      {/* One row style for the whole step, the Settings group's: a title, one
+          line, and one control at the row's end. A missing fact ends in Set
+          up, which opens the surface that answers it; a ready one in its
+          chip; once all are ready the first message follows as a fold. The
+          optional answers are the Settings fold. */}
+      <section
+        aria-label={heading}
+        className="settings-card-section settings-card-section--open first-run__facts"
+      >
         <h2>{heading}</h2>
-        <ul className="first-run__providers" role="list">
-          {props.handoff.facts.map((fact) => {
-            const Icon = fact.ready ? Check : CircleDashed;
-            return (
-              <li data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
-                <Icon aria-hidden="true" size={16} />
-                <span className="first-run__fact-label">{fact.label}</span>
-                <span className="first-run__fact-detail">{fact.detail}</span>
+        <ul className="setgroup first-run__providers" role="list">
+          {props.handoff.facts.map((fact) => (
+            <li className="setrow" data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
+              <span className="setrow-label">{fact.label}</span>
+              <p className="setrow-hint">{fact.detail}</p>
+              <div className="setrow-control">
                 {fact.ready ? (
-                  <span className="sr-only">Ready</span>
+                  <OctantStatusChip glyph="check" tone="positive">
+                    Ready
+                  </OctantStatusChip>
                 ) : (
-                  // A missing fact opens the surface that answers it, as a
-                  // row's button at its end; its name was a link nowhere else had.
                   <OctantButton
                     aria-label={`Set up ${fact.label}`}
                     onClick={() => props.onSetup(FACT_TARGET[fact.id])}
-                    size="sm"
                     type="button"
                     variant="secondary"
                   >
                     Set up
                   </OctantButton>
                 )}
-              </li>
-            );
-          })}
+              </div>
+            </li>
+          ))}
+          {props.handoff.ready && props.handoff.project ? (
+            <li>
+              <FirstRunOption
+                label={props.prompt ? "First message selected" : "Choose a first message"}
+              >
+                <div
+                  className="first-run__choices"
+                  role="group"
+                  aria-label={`First message for ${props.handoff.project.name}`}
+                >
+                  <p className="first-run__caveat">
+                    Start with a draft for {props.handoff.project.name}. Select again to clear it.
+                  </p>
+                  <div className="first-run__button-row">
+                    {taskSuggestions(props.handoff).map(({ label, prompt }) => (
+                      <OctantButton
+                        key={label}
+                        aria-pressed={props.prompt === prompt}
+                        type="button"
+                        variant="secondary"
+                        onClick={() =>
+                          props.onChoosePrompt(props.prompt === prompt ? undefined : prompt)
+                        }
+                      >
+                        {props.prompt === prompt ? <Check aria-hidden="true" size={16} /> : null}
+                        {label}
+                      </OctantButton>
+                    ))}
+                  </div>
+                  <p role="status">{props.prompt}</p>
+                </div>
+              </FirstRunOption>
+            </li>
+          ) : null}
         </ul>
       </section>
 
-      {props.handoff.ready && props.handoff.project ? (
-        <FirstRunOption
-          icon={props.prompt ? Check : MessageSquare}
-          label={props.prompt ? "First message selected" : "Choose a first message"}
-        >
-          <div
-            className="first-run__choices"
-            role="group"
-            aria-label={`First message for ${props.handoff.project.name}`}
-          >
-            <p className="first-run__caveat">
-              Start with a draft for {props.handoff.project.name}. Select again to clear it.
-            </p>
-            <div className="first-run__button-row">
-              {taskSuggestions(props.handoff).map(({ label, prompt }) => (
-                <OctantButton
-                  key={label}
-                  aria-pressed={props.prompt === prompt}
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => props.onChoosePrompt(props.prompt === prompt ? undefined : prompt)}
-                >
-                  {props.prompt === prompt ? <Check aria-hidden="true" size={16} /> : null}
-                  {label}
-                </OctantButton>
-              ))}
-            </div>
-            <p role="status">{props.prompt}</p>
-          </div>
-        </FirstRunOption>
-      ) : null}
-
-      <section aria-label="Optional setup" className="first-run__options">
+      <section
+        aria-label="Optional setup"
+        className="settings-card-section settings-card-section--open first-run__options"
+      >
         <h2>Optional setup</h2>
-        {props.computerUse}
-        {props.options}
-        {props.dataFolder}
-        {props.sessionImport}
-        <FirstRunOption
-          icon={Brain}
-          label={props.children === null ? "Memory" : "Memory and capabilities"}
-        >
-          <p className="first-run__caveat" role="note">
-            {FIRST_RUN_MEMORY_NOTICE}
-          </p>
-          {props.children}
-        </FirstRunOption>
+        <div className="setgroup">
+          {props.computerUse}
+          {props.options}
+          {props.dataFolder}
+          {props.sessionImport}
+          <FirstRunOption label={props.children === null ? "Memory" : "Memory and capabilities"}>
+            <p className="first-run__caveat" role="note">
+              {FIRST_RUN_MEMORY_NOTICE}
+            </p>
+            {props.children}
+          </FirstRunOption>
+        </div>
       </section>
 
       {props.updateChecks === undefined ? null : (
         <section aria-label="Updates" className="settings-card-section settings-card-section--open">
           <h2>Updates</h2>
           <ul className="setgroup first-run__providers" role="list">
-            <li className="setrow first-run__provider">
+            <li className="setrow">
               <span className="setrow-label">May Octant check for updates?</span>
               <p className="setrow-hint">
                 Checks send only the version, platform and architecture. You choose when to install

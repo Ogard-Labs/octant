@@ -5,8 +5,9 @@ import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-se
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { ComputerUseSettings, ComputerUseStatus } from "@octant/contracts/computer-use-plugin";
 import type { AgentRunCreationPosture, SettingsDeepLink } from "@octant/contracts";
-import { Brain, ChevronDown, Globe, MousePointerClick, Users } from "../ui/icons";
-import { useEffect, useId, useState } from "react";
+import { Brain, ChevronDown, Globe, Users } from "../ui/icons";
+import { FirstRunOption } from "./FirstRunOption";
+import { useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantCard,
@@ -57,7 +58,6 @@ export function FirstRunComputerUse(
   const { computerUse, bridge, onSettingsChange, onOpenSettings } = props;
   const setup = useComputerUseSetup(bridge, computerUse?.enabled ?? false);
   const [expanded, setExpanded] = useState(computerUse?.setupPending === true);
-  const guideId = useId();
   // Keep Recheck after a failed status refresh, and Skip for now on a resumed
   // setup even if the native bridge isn't available after relaunch.
   const supported = setup.status?.supported === true;
@@ -67,55 +67,26 @@ export function FirstRunComputerUse(
     (computerUse.setupPending === true ||
       (bridge?.requestComputerUsePermissions !== undefined &&
         (supported || (expanded && setup.status === undefined))));
-  const toggle = expanded ? "Hide setup" : "Show setup";
-  return (
-    <section aria-label="Computer use" className="first-run__computer">
-      <div className="setrow first-run__provider first-run__provider--with-glyph">
-        <span aria-hidden="true" className="first-run__provider-glyph">
-          <MousePointerClick size={16} />
-        </span>
-        <span className="setrow-label">Computer use</span>
-        <p aria-label="Computer use status" className="setrow-hint" role="status">
-          {bridge?.getComputerUseStatus === undefined
-            ? "Requires the desktop app on an Apple Silicon Mac"
-            : computerUseState(computerUse?.enabled, setup.status, setup.error)}
-        </p>
-        <div className="setrow-control">
-          {canGuide ? (
-            <OctantButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              aria-label={`${toggle} for Computer use`}
-              aria-expanded={expanded}
-              aria-controls={guideId}
-              onClick={(event) => {
-                const section = event.currentTarget.closest("section");
-                if (!expanded) {
-                  requestAnimationFrame(() => section?.scrollIntoView?.({ block: "nearest" }));
-                }
-                setExpanded(!expanded);
-              }}
-            >
-              {toggle}
-            </OctantButton>
-          ) : onOpenSettings === undefined || !supported ? null : (
-            <OctantButton
-              type="button"
-              variant="link"
-              size="sm"
-              aria-label="Review computer use settings"
-              onClick={() =>
-                onOpenSettings({ section: "computer-use", setting: "computer-use-enabled" })
-              }
-            >
-              Settings
-            </OctantButton>
-          )}
-        </div>
-      </div>
-      {canGuide ? (
-        <div hidden={!expanded} id={guideId} className="first-run__computer-guide">
+  const status = (
+    <span aria-label="Computer use status" role="status">
+      {bridge?.getComputerUseStatus === undefined
+        ? "Requires the desktop app on an Apple Silicon Mac"
+        : computerUseState(computerUse?.enabled, setup.status, setup.error)}
+    </span>
+  );
+  // Where there is a setup to walk through, Computer use is a fold of the
+  // optional group like the others, its state at the row's end. Otherwise it
+  // is the same row with nothing to open, so it draws no chevron.
+  if (canGuide) {
+    return (
+      <FirstRunOption
+        className="first-run__computer"
+        label="Computer use"
+        onOpenChange={setExpanded}
+        open={expanded}
+        state={status}
+      >
+        <div className="first-run__computer-guide">
           <SettingsPageScope.Provider value="host">
             <ComputerUseSetup
               setup={setup}
@@ -125,7 +96,27 @@ export function FirstRunComputerUse(
             />
           </SettingsPageScope.Provider>
         </div>
-      ) : null}
+      </FirstRunOption>
+    );
+  }
+  return (
+    <section aria-label="Computer use" className="setfold first-run__optional first-run__computer">
+      <div className="setfold__head first-run__computer-head">
+        <span className="setfold__title">Computer use</span>
+        <span className="setfold__state">{status}</span>
+        {onOpenSettings === undefined || !supported ? null : (
+          <OctantButton
+            type="button"
+            variant="link"
+            aria-label="Review computer use settings"
+            onClick={() =>
+              onOpenSettings({ section: "computer-use", setting: "computer-use-enabled" })
+            }
+          >
+            Settings
+          </OctantButton>
+        )}
+      </div>
     </section>
   );
 }
