@@ -3405,24 +3405,10 @@ function MarketplaceSection({ focusedSetting, props }: SectionProps) {
 function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetting">) {
   return (
     <section aria-label="Keybindings" className="settings-section-stack" id="settings-keybindings">
-      {/* The page title names the shortcuts already, so their card has no
-          heading of its own; each area inside it is a link in the page's
-          "On this page" row. */}
-      <div className="settings-card-section settings-card-section--open">
-        <div className="setgroup">
-          <SettingRow
-            description="Click a shortcut, then press the new keys."
-            more="Changes apply at once."
-            focused={focusedSetting === settingId("keybindings")}
-            label="Shortcuts"
-            labelledBySection
-            scope="app"
-            settingId="keybindings"
-          >
-            <KeybindingSettings />
-          </SettingRow>
-        </div>
-      </div>
+      {/* The page title names the shortcuts already: the search is the first
+          group's row, then each area is a group of its own and a link in the
+          page's "On this page" row. */}
+      <KeybindingSettings focused={focusedSetting === settingId("keybindings")} />
       <SettingsSection title="Typing in the composer">
         <div className="setgroup">
           <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />

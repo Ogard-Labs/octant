@@ -26,7 +26,7 @@ describe("KeybindingSettings", () => {
     renderSettings(memoryStore());
 
     for (const action of OCTANT_KEYBINDING_ACTIONS) {
-      const heading = screen.getByRole("heading", { level: 3, name: action.area });
+      const heading = screen.getByRole("heading", { level: 2, name: action.area });
       const group = heading.parentElement;
       if (group === null) throw new Error(`Missing ${action.area} group`);
       expect(
@@ -70,7 +70,7 @@ describe("KeybindingSettings", () => {
     await user.clear(search);
     await user.type(search, "no such action");
     expect(screen.getByText("No shortcut matches “no such action”.")).toBeInTheDocument();
-    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+    expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
   });
 
   it("keeps raw JSON behind an advanced disclosure", () => {
@@ -102,7 +102,7 @@ describe("KeybindingSettings", () => {
     const user = userEvent.setup();
     const { hook, rerender } = renderSettings(memoryStore());
 
-    const heading = screen.getByRole("heading", { level: 3, name: "Composer" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Composer" });
     const group = heading.parentElement;
     if (group === null) throw new Error("Missing Composer group");
     const picker = within(group).getByRole("button", {
@@ -214,7 +214,7 @@ describe("KeybindingSettings", () => {
     const user = userEvent.setup();
     const { hook } = renderSettings(memoryStore());
 
-    const heading = screen.getByRole("heading", { level: 3, name: "Terminal" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Terminal" });
     const group = heading.parentElement;
     if (group === null) throw new Error("Missing Terminal group");
     const next = within(group).getByRole("button", {

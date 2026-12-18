@@ -1,0 +1,48 @@
+/* Keybindings: one grey group per area. Each shortcut is a row of its group
+   on the row inset, its keys at the end, the group's hairline between rows.
+   Settings alone draws this list, so its rules load with the page instead of
+   at start-up. */
+
+.keybinding-settings__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keybinding-settings__list > li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  min-height: 36px;
+  padding: var(--oct-space-1) var(--oct-settings-row-inset, 16px);
+}
+
+.keybinding-settings__action {
+  display: grid;
+  flex: 1;
+  min-width: 160px;
+  gap: 2px;
+}
+
+.keybinding-settings__warning {
+  color: var(--octant-warning-text);
+  font-size: var(--oct-text-xs);
+}
+
+/* The search is the first row's control, at the Settings control's width. */
+.settings-view .setrow-control .keybinding-settings__search {
+  width: 240px;
+}
+
+.keybinding-settings__json {
+  display: grid;
+  gap: var(--oct-space-1);
+  color: var(--octant-text-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.keybinding-settings__actions {
+  display: flex;
+  gap: var(--oct-space-2);
+}

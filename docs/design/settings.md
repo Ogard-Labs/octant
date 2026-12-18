@@ -697,9 +697,10 @@ content edge, with a refused entry's reason under them. A form with more than
 two fields opens in `SettingsFormDialog` instead. Stacked under the row or
 running the card's width, these forms read as a page of their own dropped into
 a list of rows. Keybindings have their own
-destination, whose shortcut card has no heading of its own (the page title
-names it) and whose areas (Shell, Composer, Code, Review, Terminal) are the
-page's **On this page** links: a search field leads the list and filters it by what a shortcut
+destination. A **Shortcuts** row leads it with a search field in its control
+slot, and each area (Shell, Composer, Code, Review, Terminal) is its own grey
+group under its heading, the page's **On this page** links (one card the
+height of every shortcut read as a wall). The search filters by what a shortcut
 does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
 (Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓); and raw
 JSON stays behind an advanced disclosure. Below the shortcuts, a **Typing in the
