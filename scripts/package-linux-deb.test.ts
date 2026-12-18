@@ -219,6 +219,7 @@ describe("package-linux-deb", () => {
       .split("\n      - ")
       .find((step) => step.includes("scripts/package-linux-deb.ts"));
     expect(buildStep).toBeDefined();
+    expect(buildStep).toContain("steps.support.outputs.supported == 'true'");
     expect(buildStep).toContain("!matrix.apple_signing");
     expect(buildStep).toContain("inputs.flavor == 'stable'");
     expect(buildStep).not.toContain("${RUNNER_TEMP}/release/");

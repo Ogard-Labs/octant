@@ -42,7 +42,15 @@
 #define SYS_pidfd_open 434
 #endif
 #ifndef SYS_execveat
+// Unlike pidfd_open (434) and close_range (436), execveat predates Linux's
+// unified syscall numbering (x86_64 is 322; asm-generic / aarch64 is 281).
+#if defined(__x86_64__)
 #define SYS_execveat 322
+#elif defined(__aarch64__)
+#define SYS_execveat 281
+#else
+#error "SYS_execveat must be defined by <sys/syscall.h> on this architecture."
+#endif
 #endif
 #ifndef SYS_close_range
 #define SYS_close_range 436
