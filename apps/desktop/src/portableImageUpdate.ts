@@ -118,7 +118,11 @@ export type PortableImageSpawn = (
 
 export interface PortableImagePort {
   locate(): Promise<PortableImageLocation>;
-  replaceAndRelaunch(bytes: Uint8Array, expectedSha256: string): Promise<PortableImageApplyResult>;
+  replaceAndRelaunch(
+    bytes: Uint8Array,
+    expectedSha256: string,
+    version?: string,
+  ): Promise<PortableImageApplyResult>;
 }
 
 /** True when these bytes are a type-2 image, not a zip or an archive. */
@@ -330,13 +334,39 @@ export async function relaunchPortableImage(
   const spawnImpl = options.spawnImpl ?? defaultSpawn;
   const env = relaunchEnvironment(options.env ?? process.env);
   env[REPLACED_PROCESS_VARIABLE] = String(options.replacedProcessId ?? process.pid);
+  await spawnDetachedPortableImage(path, spawnImpl, env, "Octant could not relaunch.");
+}
+
+/**
+ * Start a sibling portable image without inheriting this process's mount,
+ * replaced-process marker, or caller-excluded host environment variables.
+ */
+export async function launchPortableImage(
+  path: string,
+  options: {
+    readonly spawnImpl?: PortableImageSpawn;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly omitEnvKeys?: ReadonlyArray<string>;
+  } = {},
+): Promise<void> {
+  const spawnImpl = options.spawnImpl ?? defaultSpawn;
+  const env = relaunchEnvironment(options.env ?? process.env, options.omitEnvKeys);
+  await spawnDetachedPortableImage(path, spawnImpl, env, "Octant could not launch the image.");
+}
+
+async function spawnDetachedPortableImage(
+  path: string,
+  spawnImpl: PortableImageSpawn,
+  env: Readonly<Record<string, string>>,
+  fallbackMessage: string,
+): Promise<void> {
   await new Promise<void>((resolvePromise, reject) => {
     let settled = false;
     const child = spawnImpl(path, [], { detached: true, stdio: "ignore", env });
     child.once("error", (error: unknown) => {
       if (settled) return;
       settled = true;
-      reject(error instanceof Error ? error : new Error("Octant could not relaunch."));
+      reject(error instanceof Error ? error : new Error(fallbackMessage));
     });
     child.once("spawn", () => {
       if (settled) return;
@@ -352,13 +382,19 @@ export function createPortableImagePort(options: {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly files?: PortableImageFiles;
   readonly relaunch?: (path: string) => Promise<void>;
+  readonly onReplaced?: (info: {
+    readonly path: string;
+    readonly sha256: string;
+    readonly size: number;
+    readonly version: string;
+  }) => Promise<void>;
 }): PortableImagePort {
   const env = options.env ?? process.env;
   const files = options.files ?? createNodePortableImageFiles();
   const relaunch = options.relaunch ?? ((path: string) => relaunchPortableImage(path, { env }));
   return {
     locate: () => readPortableImageLocation(env, files),
-    replaceAndRelaunch: async (bytes, expectedSha256) => {
+    replaceAndRelaunch: async (bytes, expectedSha256, version) => {
       const location = await readPortableImageLocation(env, files);
       if (location.kind !== "portable") {
         return location.kind === "not-writable"
@@ -372,7 +408,21 @@ export function createPortableImagePort(options: {
         files,
         relaunch,
       });
-      if (applied.kind === "relaunched") options.quit();
+      if (applied.kind === "relaunched") {
+        if (version !== undefined && options.onReplaced !== undefined) {
+          try {
+            await options.onReplaced({
+              path: location.path,
+              sha256: expectedSha256,
+              size: bytes.byteLength,
+              version,
+            });
+          } catch {
+            // The replacement already spawned; still quit so it can take the lock.
+          }
+        }
+        options.quit();
+      }
       return applied;
     },
   };
@@ -505,13 +555,16 @@ function defaultSpawn(
 
 function relaunchEnvironment(
   source: Readonly<Record<string, string | undefined>>,
+  omitEnvKeys?: ReadonlyArray<string>,
 ): Record<string, string> {
+  const omitted = omitEnvKeys === undefined ? undefined : new Set(omitEnvKeys);
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
     if (RUNTIME_VARIABLES.some((name) => name === key)) continue;
     // An answer from an earlier relaunch is about a process that is long gone.
     if (key === REPLACED_PROCESS_VARIABLE) continue;
+    if (omitted?.has(key) === true) continue;
     env[key] = value;
   }
   return env;

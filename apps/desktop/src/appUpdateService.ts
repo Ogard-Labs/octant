@@ -159,7 +159,9 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
     ...(options.allowedRings === undefined ? {} : { allowedRings: options.allowedRings }),
   };
   let staged: { readonly feedUrl: string; readonly close: () => void } | undefined;
-  let stagedImage: { readonly bytes: Uint8Array; readonly sha256: string } | undefined;
+  let stagedImage:
+    | { readonly bytes: Uint8Array; readonly sha256: string; readonly version: AppVersion }
+    | undefined;
   let cancelScheduled: (() => void) | undefined;
   let generation = 0;
   let nativeDownloadGeneration: number | undefined;
@@ -386,7 +388,7 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
     if (blocked !== undefined) return { kind: "not-ready" };
     let applied: PortableImageApplyResult;
     try {
-      applied = await port.replaceAndRelaunch(image.bytes, image.sha256);
+      applied = await port.replaceAndRelaunch(image.bytes, image.sha256, String(image.version));
     } catch {
       publish({
         status: "failed",
@@ -617,7 +619,7 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
         // updater is not told about the URL: it does not perform this replace,
         // and giving it one would be a second fetch of bytes we have already
         // verified.
-        stagedImage = { bytes: artifact.bytes, sha256: release.sha256 };
+        stagedImage = { bytes: artifact.bytes, sha256: release.sha256, version: release.version };
         const { message: _stale, refusal: _previous, ...rest } = state;
         state = {
           ...rest,
