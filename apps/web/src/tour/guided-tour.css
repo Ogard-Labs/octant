@@ -126,6 +126,16 @@
   fill: var(--oct-accent-on);
 }
 
+/* While the window is not in front the accent steps back to the control
+   fill, which on a dark card is the card's own colour: the send circle and
+   the filled pills vanished. The picture's accent shapes take the ink then,
+   still neutral, so every shape drawn in light shows in dark; a line on
+   a filled shape takes the card's colour. */
+html[data-octant-window-inactive="true"] .guided-tour__picture-art {
+  --oct-accent: color-mix(in oklab, var(--oct-fg) 40%, transparent);
+  --oct-accent-on: var(--octant-float);
+}
+
 .guided-tour__close {
   position: absolute;
   inset-block-start: var(--oct-space-3);
