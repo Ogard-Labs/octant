@@ -1159,20 +1159,28 @@
   vertical-align: -2px;
 }
 
-.provider-details__connection-disclosure {
-  display: grid;
-  gap: var(--oct-space-2);
+/* Connection details and Runtime details are the shared fold row. A
+   provider's details already stand on the content edge, so the fold takes no
+   second inset; the hairline above it is the section's before it. */
+.prov-details .provider-details__fold > .setfold__head {
+  padding-inline: 0;
 }
 
-/* Connection details and Runtime details are fold rows of the provider's
-   card, drawn as a folded section's row is: the 12px chevron on the text
-   edge, then the name at the row label's size and regular weight. As small
-   ghost chips they were a third fold style on the page. */
-.settings-collapse__toggle.provider-details__fold-toggle {
-  justify-self: start;
-  min-height: 36px;
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+.prov-details .provider-details__fold > .setfold__body {
+  padding-inline: 0;
+  padding-bottom: 0;
+  background-position: 0 0;
+  background-size: 100% 1px;
+}
+
+/* A provider's actions (two buttons and "…") end on the content edge, as a
+   row's control does; an update notice keeps the start of the line. */
+.prov-details .provider-card__actions {
+  justify-content: flex-end;
+}
+
+.prov-details .provider-card__update-available {
+  margin-inline-end: auto;
 }
 
 .provider-details__connection-body {

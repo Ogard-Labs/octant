@@ -280,23 +280,21 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
       <div aria-live="polite" className="provider-settings__message-slot">
         {props.status === "loading" ? <p role="status">Loading providers…</p> : null}
       </div>
-      {/* The catalog shares Providers & Models with the providers this host
-          has, so it names itself before its two lists. */}
-      <SettingsSection title="Provider catalog">
-        <p className="settings-section-line provider-catalog__intro">
-          {outsideEntries.length === 0
-            ? "Every provider driver here ships with Octant, so each is already installed and trusted."
-            : "Bundled drivers ship with Octant, so each is already installed and trusted. Outside drivers are listed once you have trusted and switched them on under Plugins."}{" "}
-          Opening one reads what this computer already knows; nothing runs until you choose a step.
-          <span
-            aria-label="Provider catalog summary"
-            className="endpoint-list__summary provider-catalog__summary"
-            role="status"
-          >
-            {entries.length} drivers · {ready} ready · {needsYou} need you
-          </span>
-        </p>
-      </SettingsSection>
+      {/* The row that opens the catalog already names it, so its lists follow
+          one line about what the drivers are, without a second heading. */}
+      <p className="provider-catalog__intro">
+        {outsideEntries.length === 0
+          ? "Every provider driver here ships with Octant, so each is already installed and trusted."
+          : "Bundled drivers ship with Octant, so each is already installed and trusted. Outside drivers are listed once you have trusted and switched them on under Plugins."}{" "}
+        Opening one reads what this computer already knows; nothing runs until you choose a step.
+        <span
+          aria-label="Provider catalog summary"
+          className="endpoint-list__summary provider-catalog__summary"
+          role="status"
+        >
+          {entries.length} drivers · {ready} ready · {needsYou} need you
+        </span>
+      </p>
       <SettingsSection
         description="Coding agents installed on this computer, such as Claude Code and Codex. Octant finds them and runs them for you."
         title="Agent runtimes"

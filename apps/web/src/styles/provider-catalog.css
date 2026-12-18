@@ -9,6 +9,10 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--oct-space-1) var(--oct-space-3);
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
 }
 
 .provider-catalog__summary {
@@ -144,4 +148,15 @@
   .provider-catalog__summary {
     margin-left: 0;
   }
+}
+
+/* Open in its drill-in row, the catalog's lists are that group's own rows:
+   on the group's inset, so marks and chevrons line up with the row that
+   opened them, and divided by its hairline. */
+.provider-catalog-group .endpoint-row__link {
+  padding-inline: 0;
+}
+
+.provider-catalog-group .endpoint-list > li + li {
+  border-top: 1px solid var(--oct-hairline);
 }

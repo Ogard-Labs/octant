@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts/managed-tooling";
 import type { ProviderInstanceId } from "@octant/contracts";
 import { getInjectedHostBridge, type OctantHostBridge } from "../shell/hostBridge";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 
@@ -108,80 +108,90 @@ export function OpenCodeManagedUpdate(props: {
         title="OpenCode"
         description="Octant can install and update its own OpenCode copy. That never replaces an OpenCode you installed somewhere else."
       >
+        {/* Its versions, install and switch wait in one fold row, closed:
+            standing open they were four rows of a page that ran past 3,800px,
+            and the row's end still says which copy is installed. */}
         <div className="setgroup">
-          <SettingRow
-            settingId="opencode-managed-update"
-            label="Installed version"
-            description="The copy in Octant's managed location, not a binary found on your PATH."
-            scope="host"
+          <SettingsFold
+            state={status === undefined && error === undefined ? "Checking…" : installed}
+            title="Octant's OpenCode copy"
           >
-            <span>{status === undefined && error === undefined ? "Checking…" : installed}</span>
-          </SettingRow>
-          <SettingRow
-            settingId="opencode-managed-available"
-            label="Available version"
-            description="The latest release on the managed tool channel."
-            scope="host"
-          >
-            <span>{available ?? "Not checked yet"}</span>
-          </SettingRow>
-          <SettingRow
-            settingId="opencode-managed-update-action"
-            label={action}
-            description="Downloads a verified release into Octant's managed location and keeps the previous copy if it does not start."
-            scope="host"
-          >
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={
-                busy || bridge?.checkManagedToolUpdates === undefined || status?.supported !== true
-              }
-              onClick={() => void update()}
+            <SettingRow
+              settingId="opencode-managed-update"
+              label="Installed version"
+              description="The copy in Octant's managed location, not a binary found on your PATH."
+              scope="host"
             >
-              {busy ? (missing ? "Installing…" : "Updating…") : action}
-            </OctantButton>
-          </SettingRow>
-          {outside.map((instance) => {
-            const agreed = consented.has(String(instance.id));
-            const managedPath = missing ? undefined : tool.executablePath;
-            return (
-              <SettingRow
-                key={String(instance.id)}
-                settingId={`opencode-managed-consent-${String(instance.id)}`}
-                label={`Use Octant's copy for ${instance.displayName}`}
-                description="This switches the provider to Octant's copy, without replacing the OpenCode you installed elsewhere."
-                scope="host"
+              <span>{status === undefined && error === undefined ? "Checking…" : installed}</span>
+            </SettingRow>
+            <SettingRow
+              settingId="opencode-managed-available"
+              label="Available version"
+              description="The latest release on the managed tool channel."
+              scope="host"
+            >
+              <span>{available ?? "Not checked yet"}</span>
+            </SettingRow>
+            <SettingRow
+              settingId="opencode-managed-update-action"
+              label={action}
+              description="Downloads a verified release into Octant's managed location and keeps the previous copy if it does not start."
+              scope="host"
+            >
+              <OctantButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={
+                  busy ||
+                  bridge?.checkManagedToolUpdates === undefined ||
+                  status?.supported !== true
+                }
+                onClick={() => void update()}
               >
-                <label className="settings-view__actions">
-                  <OctantCheckbox
-                    aria-label={`Consent to use Octant's OpenCode for ${instance.displayName}`}
-                    checked={agreed}
-                    disabled={managedPath === undefined || busy}
-                    onChange={(event) => {
-                      const next = new Set(consented);
-                      if (event.currentTarget.checked) next.add(String(instance.id));
-                      else next.delete(String(instance.id));
-                      setConsented(next);
-                    }}
-                  />
-                  <OctantButton
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={!agreed || managedPath === undefined || busy}
-                    onClick={() => {
-                      if (managedPath === undefined) return;
-                      void props.onChangeBinary(instance.id, managedPath);
-                    }}
-                  >
-                    Use Octant's copy
-                  </OctantButton>
-                </label>
-              </SettingRow>
-            );
-          })}
+                {busy ? (missing ? "Installing…" : "Updating…") : action}
+              </OctantButton>
+            </SettingRow>
+            {outside.map((instance) => {
+              const agreed = consented.has(String(instance.id));
+              const managedPath = missing ? undefined : tool.executablePath;
+              return (
+                <SettingRow
+                  key={String(instance.id)}
+                  settingId={`opencode-managed-consent-${String(instance.id)}`}
+                  label={`Use Octant's copy for ${instance.displayName}`}
+                  description="This switches the provider to Octant's copy, without replacing the OpenCode you installed elsewhere."
+                  scope="host"
+                >
+                  <label className="settings-view__actions">
+                    <OctantCheckbox
+                      aria-label={`Consent to use Octant's OpenCode for ${instance.displayName}`}
+                      checked={agreed}
+                      disabled={managedPath === undefined || busy}
+                      onChange={(event) => {
+                        const next = new Set(consented);
+                        if (event.currentTarget.checked) next.add(String(instance.id));
+                        else next.delete(String(instance.id));
+                        setConsented(next);
+                      }}
+                    />
+                    <OctantButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={!agreed || managedPath === undefined || busy}
+                      onClick={() => {
+                        if (managedPath === undefined) return;
+                        void props.onChangeBinary(instance.id, managedPath);
+                      }}
+                    >
+                      Use Octant's copy
+                    </OctantButton>
+                  </label>
+                </SettingRow>
+              );
+            })}
+          </SettingsFold>
         </div>
         {/* The section's own sentence already says an update stays inside
             Octant's location, so this line speaks only when something failed. */}

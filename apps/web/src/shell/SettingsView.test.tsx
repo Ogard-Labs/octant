@@ -2005,7 +2005,7 @@ describe("SettingsView", () => {
       );
       if (result === undefined) throw new Error(`No search result for ${label}`);
       await user.click(result);
-      // The row's first control, the provider picker, takes focus.
+      // The row's first control, the variable's name, takes focus.
       await waitFor(() =>
         expect(
           document.activeElement?.closest(
@@ -2013,7 +2013,7 @@ describe("SettingsView", () => {
           ),
         ).not.toBeNull(),
       );
-      expect(document.activeElement).toHaveAccessibleName("Provider");
+      expect(document.activeElement).toHaveAccessibleName("Variable to let through");
     },
   );
 

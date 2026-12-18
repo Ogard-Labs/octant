@@ -33,7 +33,9 @@ host has, stands behind one closed disclosure, **Add a provider**: it is a
 reference list of everything Octant can set up, and standing open under the
 providers a person already has it made the page about six screens tall. The
 page outline's links into it, and a deep link to a setting inside it, open it
-first. Opened, it lists every
+first. Closed, it is one drill-in row in a grey group, like the page's other
+drill-ins, with one entry in the page outline rather than one per section
+inside it. Opened, it lists every
 bundled provider driver in the Model endpoints row style. Agent runtimes and
 model endpoints are two sections. A row is one link named with its state
 ("Codex, off. Open setup") and shows the mark, the name, "Agent runtime ·
@@ -394,8 +396,8 @@ host" (maintainer request, 2026-11-29).
 
 ### Additional CLI accounts
 
-Every Claude and Codex provider card offers Add account in its details, beside
-Check connection, and the Providers page leads with **Add provider**. Both open
+Every Claude and Codex provider card offers Add account in its **…** menu,
+and the Providers page leads with **Add provider**. Both open
 one wizard, in place, as a dialog over the page (maintainer request,
 2026-11-14): the page does not scroll to a form. The dialog is 640px wide and
 at most 600px high on every step, never resizes between steps, and scrolls its
@@ -434,8 +436,8 @@ runtimes the Providers page offers, its endpoint steps the HTTP model
 endpoints, and image profiles keep Image generation. Cards for other drivers,
 and the single runtime card on a provider's own page, have no Add account.
 
-Every Claude subscription card and every Codex card also offers **Sign in**
-beside Check connection. The host runs the account's own sign-in command,
+Every Claude subscription card and every Codex card also offers **Sign in**,
+as a button while the account needs a sign-in and in the **…** menu otherwise. The host runs the account's own sign-in command,
 which opens the browser; the card then says to finish signing in there, offers
 the sign-in page again, and checks every two seconds until the CLI is done,
 when it says Signed in and checks the connection. A Claude card also takes the

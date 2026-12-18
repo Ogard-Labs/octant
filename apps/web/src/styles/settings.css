@@ -4825,26 +4825,6 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-xs);
 }
 
-/* The agent-eligible pool is a disclosure row in a card of its own. */
-.settings-view .agent-eligible-models {
-  overflow: visible;
-  padding-inline: var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-}
-
-.settings-view .agent-eligible-models__trigger {
-  min-height: 52px;
-  padding-inline: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-view .agent-eligible-models__body {
-  padding-inline: 0;
-}
-
 /* Add image provider and Add video provider are their list's last row, with
    the row inset; with no provider yet, the empty line is the row above it. */
 .settings-view .provider-list .provider-settings__foot,
@@ -5203,24 +5183,10 @@ html[data-octant-increased-contrast="true"]
 
 /* Let through under Strict: a variable name is one long word, so it keeps its
    width and the provider beside it is cut first; past 70% of the row it
-   wraps. The add form wraps on a narrow page instead of squeezing the name
-   field to a few characters. */
+   wraps. */
 .provider-credentials .crow__name {
   flex-shrink: 0;
   max-width: 70%;
-}
-
-.provider-credentials__add {
-  flex-wrap: wrap;
-}
-
-.provider-credentials__add > * {
-  flex: 1 1 9rem;
-  min-width: 0;
-}
-
-.provider-credentials__add > button[type="submit"] {
-  flex: 0 0 auto;
 }
 
 .protected-files__paths {

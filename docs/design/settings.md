@@ -337,7 +337,10 @@ secret stores, desktop credential bridge, native binary picker, desktop-managed
 OpenCode updater, automatic model calls, stalled turns, provider channels,
 model roles, agent settings, and Navigator models stay out of view. Providers & Models opens on the
 person's providers and their Defaults, then Find providers and Octant's own
-OpenCode copy, with the Provider catalog under them. **Add provider**, at the
+OpenCode copy, with the Provider catalog under them. Stalled turns shows its
+**Stalled-turn limit** and folds its three other limits under **More limits**,
+and the Provider catalog is one drill-in row in a grey group with one entry in
+the page outline, because the page ran to about 3,900px at 1440 wide. **Add provider**, at the
 head of the providers list, is the page's one main action and opens one
 wizard for every kind (maintainer decision, 2026-12-17): its first step lists
 the accounts, every API provider (the sign-ins and the named services) and
@@ -857,13 +860,24 @@ the first that needs attention (a sign-in, or a binary the scan found for a
 broken runtime), and none when no provider does; a row that comes to need
 attention while a provider's page is up waits, open, in the list. What the
 runtime reported about itself, its Integration facts and the Capabilities
-grid, waits inside Connection details behind one **Runtime details** button
-(`aria-expanded`). Both are fold rows of the provider's
+grid, waits inside Connection details behind one **Runtime details** fold.
+Both are fold rows of the provider's
 card, drawn as a folded section's row (the chevron on the text edge, the name
 at the row label's size and regular weight), since as small chips they were a
 third fold style on the page. Runtime details is closed each time, also for a provider that needs a
 sign-in; the row's state, its fix, the failure facts and the enable switch
-keep saying what is on and what is failing while it is closed. Open with the
+keep saying what is on and what is failing while it is closed. Connection
+details starts closed for a provider that is ready or only needs a sign-in,
+whose fix stands above it, and open for any other failure, whose facts are
+the fix. **Agent-eligible models** and **Octant's OpenCode copy** are fold
+rows of their groups too, their state (how many models, the installed
+version) on the row, since open they were a page of checkboxes and status
+under rows that did not need them. A provider's routine actions are at most
+two buttons and a **…** menu at the row's end: **Sign in** while the account
+needs it, otherwise **Check connection**, then **Configure**; the menu holds
+the rest (Check connection or Sign in, Locate binary…, Add account, Update
+CLI). Six buttons side by side wrapped into a loose second row and gave a
+rare action the weight of the one the state asks for. Open with the
 rest, the grid made such a provider's page about four screens long. Remove is the
 last thing in those details, alone under a hairline with one line saying what
 it does, never among Check connection, Configure and the other routine actions.
@@ -881,8 +895,8 @@ palette's green and setup the palette's orange. The detected, supported-but-not-
 detected, and other groups are Settings sections; the readiness summary is the
 label's description. Ordering controls appear only in an explicit Reorder mode.
 A runtime installed in an unusual location is fixed from its own row rather
-than a manual form: the row's details carry a "Locate binary…"
-action beside Check connection, shown only where the desktop's file picker
+than a manual form: the row's **…** menu carries a "Locate binary…"
+action, shown only where the desktop's file picker
 exists and only for a runtime whose version probe the host can run. Its
 answer is one quiet line under the actions (the version the host read), or a
 warning box saying why the host refused the file. A scan repairs a saved
@@ -940,8 +954,10 @@ Strict the list is not read. The empty state reads "Nothing is added. Under
 Strict, each provider gets only its fixed list." The list is empty by
 default, holds names only, never values, at most 64 per provider, and offers
 Claude Code, Codex, OpenCode, Pi, each ACP agent and the added ACP agents together. Each
-row reads "`NAME` · Provider · Let through" with **Remove**; the add row is a
-provider picker, a name field and **Let through**. A name that can never be
+row reads "`NAME` · Provider · Let through" with **Remove**; the add row is
+**Let a credential through**, a `SettingsAddField` with the name field, the
+provider picker and **Let through** on one line at the row's end, as every
+row's small add form, since its own stacked form read as a staircase. A name that can never be
 added is refused under the field with its reason, the field marked
 invalid and the draft kept: one that is not an environment variable name, one
 of Octant's own (`OCTANT_*`), a model provider's key (a provider already gets

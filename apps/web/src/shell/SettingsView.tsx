@@ -12,6 +12,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -1551,56 +1552,61 @@ function ActiveSectionContent({
                         }
                       />
                     </SettingRow>
-                    <SettingRow
-                      description="The stalled-turn limit for a Work or Code turn at Full access."
-                      atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
-                      defaultValue="Off"
-                      more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
-                      focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
-                      label="Stalled-turn limit at Full access"
-                      scope="host"
-                      settingId="full-access-stalled-turn-limit"
-                    >
-                      <StalledTurnLimitSelect
-                        id="full-access-stalled-turn-limit"
+                    {/* The other three limits are rarely changed; in a closed fold
+                        row they no longer stand between the providers and
+                        their channels. */}
+                    <SettingsFold title="More limits">
+                      <SettingRow
+                        description="The stalled-turn limit for a Work or Code turn at Full access."
+                        atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
+                        defaultValue="Off"
+                        more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
+                        focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
                         label="Stalled-turn limit at Full access"
-                        minutes={props.settings.fullAccessStalledTurnLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
-                      focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
-                      label="Tool-call pause limit"
-                      scope="host"
-                      settingId="provider-tool-call-pause-limit"
-                    >
-                      <ProviderToolCallPauseLimitSelect
-                        minutes={props.settings.providerToolCallPauseLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      description="Stops a provider session that only runs background work once its thread has had no turn for this long."
-                      more="Background work is something like a dev server. Its tasks stop with it."
-                      focused={focusedSetting === settingId("background-session-idle-limit")}
-                      label="Background work limit"
-                      scope="host"
-                      settingId="background-session-idle-limit"
-                    >
-                      <ProviderToolCallPauseLimitSelect
-                        id="background-session-idle-limit"
+                        scope="host"
+                        settingId="full-access-stalled-turn-limit"
+                      >
+                        <StalledTurnLimitSelect
+                          id="full-access-stalled-turn-limit"
+                          label="Stalled-turn limit at Full access"
+                          minutes={props.settings.fullAccessStalledTurnLimitMinutes}
+                          onChange={(minutes) =>
+                            props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
+                          }
+                        />
+                      </SettingRow>
+                      <SettingRow
+                        description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
+                        focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
+                        label="Tool-call pause limit"
+                        scope="host"
+                        settingId="provider-tool-call-pause-limit"
+                      >
+                        <ProviderToolCallPauseLimitSelect
+                          minutes={props.settings.providerToolCallPauseLimitMinutes}
+                          onChange={(minutes) =>
+                            props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
+                          }
+                        />
+                      </SettingRow>
+                      <SettingRow
+                        description="Stops a provider session that only runs background work once its thread has had no turn for this long."
+                        more="Background work is something like a dev server. Its tasks stop with it."
+                        focused={focusedSetting === settingId("background-session-idle-limit")}
                         label="Background work limit"
-                        minutes={props.settings.backgroundSessionIdleLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
+                        scope="host"
+                        settingId="background-session-idle-limit"
+                      >
+                        <ProviderToolCallPauseLimitSelect
+                          id="background-session-idle-limit"
+                          label="Background work limit"
+                          minutes={props.settings.backgroundSessionIdleLimitMinutes}
+                          onChange={(minutes) =>
+                            props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
+                          }
+                        />
+                      </SettingRow>
+                    </SettingsFold>
                   </div>
                 </SettingsSection>
               </div>
@@ -2689,75 +2695,93 @@ function ProviderCatalogSection(props: {
     ...(props.onProviderOAuth === undefined ? {} : { onProviderOAuth: props.onProviderOAuth }),
   };
   const [setupOpen, setSetupOpen] = useState(false);
+  // The catalog is one drill-in row, so On this page names it once; its own
+  // lists stay out of that row, which named them while they were folded away.
+  const registerSection = useContext(SettingsOutlineRegistration);
+  const catalogElement = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (registerSection === undefined || catalogElement.current === null) return;
+    return registerSection({
+      id: "settings-provider-catalog",
+      title: "Provider catalog",
+      element: catalogElement.current,
+    });
+  }, [registerSection]);
   return (
-    <div id="settings-provider-catalog">
+    <div id="settings-provider-catalog" ref={catalogElement}>
       {/* Every provider Octant can set up is a long reference list. Standing
           open under the providers a person already has, it made this page six
-          screens tall; it opens when someone goes looking for one to add. */}
-      <SettingsDisclosure
-        // A provider's setup replaces the catalog's lists, so it stands
-        // without the disclosure's own heading above it.
-        {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-        description="Every agent runtime and model endpoint Octant can set up, and how to install each."
-        title="Provider catalog"
-      >
-        <ProviderCatalogView
-          busy={controller.busy}
-          {...(discoveryController === undefined
-            ? {}
-            : {
-                discovery: {
-                  snapshot: discoveryController.snapshot,
-                  scanning: discoveryController.scanning,
-                  ...(discoveryController.message === undefined
-                    ? {}
-                    : { message: discoveryController.message }),
-                  connectingPaths: discoveryController.connectingPaths,
-                  onScan: discoveryController.scan,
-                  onConnect: discoveryController.connect,
-                },
-              })}
-          credentialManagementAvailable={controller.credentialManagementAvailable}
-          instances={controller.instances}
-          {...(controller.message === undefined ? {} : { message: controller.message })}
-          observedByInstance={controller.observedByInstance}
-          onAddOutsideProvider={controller.createOutsideProvider}
-          {...(client === undefined
-            ? {}
-            : {
-                onInstallCli: (driverKind: ProviderCliInstallDriverKind) =>
-                  installProviderCli(client, driverKind),
-                onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
-                  stopProviderCliInstall(client, driverKind),
-              })}
-          {...(controller.snapshot?.outsideDrivers === undefined
-            ? {}
-            : { outsideDrivers: controller.snapshot.outsideDrivers })}
-          onDetailChange={(entryName) => {
-            setSetupOpen(entryName !== undefined);
-            props.onDetailChange(entryName);
-          }}
-          onOpenModelEndpoints={props.onOpenModelEndpoints}
-          onOpenProviders={props.onOpenProviders}
-          onProbe={(instanceId) => controller.probe(instanceId)}
-          onSetEnabled={controller.setEnabled}
-          probingIds={controller.probingIds}
-          renderRuntimeCard={(instance) => (
-            <ProviderSettingsList
-              {...cardProps}
-              {...(onLocateBinary === undefined ? {} : { onLocateBinary })}
-              {...(onUseScannedBinary === undefined ? {} : { onUseScannedBinary })}
-              discoverySnapshot={discoveryController?.snapshot}
-              heading="Its provider"
-              instances={[instance]}
-              note="The same card as on Providers & Models: sign-in, Locate binary, and what its last check found."
-              showAgentEligibleModels={false}
-              showReorder={false}
+          screens tall; it opens when someone goes looking for one to add. It
+          is a drill-in row of a grey group, as Text's typography rows are; a
+          hairline row on the page ground was the page's one loose line. */}
+      <div className={setupOpen ? "provider-catalog-group" : "setgroup provider-catalog-group"}>
+        <SettingsDisclosure
+          // A provider's setup replaces the catalog's lists, so it stands
+          // without the disclosure's own heading above it.
+          {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
+          description="Every agent runtime and model endpoint Octant can set up, and how to install each."
+          title="Provider catalog"
+        >
+          <SettingsOutlineRegistration.Provider value={undefined}>
+            <ProviderCatalogView
+              busy={controller.busy}
+              {...(discoveryController === undefined
+                ? {}
+                : {
+                    discovery: {
+                      snapshot: discoveryController.snapshot,
+                      scanning: discoveryController.scanning,
+                      ...(discoveryController.message === undefined
+                        ? {}
+                        : { message: discoveryController.message }),
+                      connectingPaths: discoveryController.connectingPaths,
+                      onScan: discoveryController.scan,
+                      onConnect: discoveryController.connect,
+                    },
+                  })}
+              credentialManagementAvailable={controller.credentialManagementAvailable}
+              instances={controller.instances}
+              {...(controller.message === undefined ? {} : { message: controller.message })}
+              observedByInstance={controller.observedByInstance}
+              onAddOutsideProvider={controller.createOutsideProvider}
+              {...(client === undefined
+                ? {}
+                : {
+                    onInstallCli: (driverKind: ProviderCliInstallDriverKind) =>
+                      installProviderCli(client, driverKind),
+                    onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                      stopProviderCliInstall(client, driverKind),
+                  })}
+              {...(controller.snapshot?.outsideDrivers === undefined
+                ? {}
+                : { outsideDrivers: controller.snapshot.outsideDrivers })}
+              onDetailChange={(entryName) => {
+                setSetupOpen(entryName !== undefined);
+                props.onDetailChange(entryName);
+              }}
+              onOpenModelEndpoints={props.onOpenModelEndpoints}
+              onOpenProviders={props.onOpenProviders}
+              onProbe={(instanceId) => controller.probe(instanceId)}
+              onSetEnabled={controller.setEnabled}
+              probingIds={controller.probingIds}
+              renderRuntimeCard={(instance) => (
+                <ProviderSettingsList
+                  {...cardProps}
+                  {...(onLocateBinary === undefined ? {} : { onLocateBinary })}
+                  {...(onUseScannedBinary === undefined ? {} : { onUseScannedBinary })}
+                  discoverySnapshot={discoveryController?.snapshot}
+                  heading="Its provider"
+                  instances={[instance]}
+                  note="The same card as on Providers & Models: sign-in, Locate binary, and what its last check found."
+                  showAgentEligibleModels={false}
+                  showReorder={false}
+                />
+              )}
+              status={controller.status}
             />
-          )}
-          status={controller.status}
-        />
-      </SettingsDisclosure>
+          </SettingsOutlineRegistration.Provider>
+        </SettingsDisclosure>
+      </div>
     </div>
   );
 }
