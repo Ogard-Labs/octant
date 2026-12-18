@@ -140,7 +140,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
 
   if (client === undefined) {
     return (
-      <SettingsSection description={PERSON_MEMORY_FACT} title="Memory">
+      <SettingsSection description={PERSON_MEMORY_FACT} title="Across threads">
         <SettingsState kind="empty">
           Memory is shown on the computer running Octant only.
         </SettingsState>
@@ -149,7 +149,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
   }
   if (view === undefined) {
     return (
-      <SettingsSection description={PERSON_MEMORY_FACT} title="Memory">
+      <SettingsSection description={PERSON_MEMORY_FACT} title="Across threads">
         <SettingsState kind={loadFailed ? "error" : "loading"}>
           {loadFailed ? "Memory could not be read from this computer." : "Reading memory…"}
         </SettingsState>
@@ -168,7 +168,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
 
   return (
     <>
-      <SettingsSection description={PERSON_MEMORY_FACT} title="Memory">
+      <SettingsSection description={PERSON_MEMORY_FACT} title="Across threads">
         <div className="setgroup">
           <SettingRow
             description={PERSON_MEMORY_PROVIDER_NOTE}
@@ -314,16 +314,20 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
         </SettingsSection>
       )}
       <SettingsSection
-        description={
-          entries.length === 0
-            ? "Nothing is remembered yet."
-            : syncing
-              ? `${entries.length} ${entries.length === 1 ? "shared entry" : "shared entries"}.`
-              : `${entries.length} ${entries.length === 1 ? "entry" : "entries"} from ${view.rememberedThreads} ${view.rememberedThreads === 1 ? "thread" : "threads"}.`
-        }
+        {...(entries.length === 0
+          ? {}
+          : {
+              description: syncing
+                ? `${entries.length} ${entries.length === 1 ? "shared entry" : "shared entries"}.`
+                : `${entries.length} ${entries.length === 1 ? "entry" : "entries"} from ${view.rememberedThreads} ${view.rememberedThreads === 1 ? "thread" : "threads"}.`,
+            })}
         title="What Octant remembers"
       >
-        {entries.length === 0 ? null : (
+        {/* An empty list is the same grey one-line group as every other
+            Settings list with nothing in it. */}
+        {entries.length === 0 ? (
+          <SettingsState kind="empty">Nothing is remembered yet.</SettingsState>
+        ) : (
           <div className="setgroup">
             {entries.map((entry) => {
               const revision = "revision" in entry ? entry.revision : undefined;

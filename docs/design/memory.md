@@ -392,7 +392,10 @@ default and can be shared among the person's own computers.
   thread transcript, no file, and no other Project's folder, and it grants no
   file, shell, or Project authority: what it returns is what memory already
   holds. Each call shows in the thread as a tool step.
-- **Controls (Settings › Memory).** One switch for all of it, on by default:
+- **Controls (Settings › Memory).** The page opens on **Across threads**,
+  since a section named Memory under the Memory title said nothing new; with
+  nothing stored, What Octant remembers is one grey line, **Nothing is
+  remembered yet.** One switch for all of it, on by default:
   off stops writing, the block, and the tool, and keeps what is stored until
   the person forgets it. A second switch for searching past threads. Per
   Project, Keep a Project out: that Project's threads are not distilled,
