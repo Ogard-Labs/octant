@@ -2060,7 +2060,11 @@ then the age. The unseen dot sits in a fixed slot at the row's trailing edge, so
 reading an item changes a colour and moves nothing. The assigned-work read
 lists open items only. A draft pull request carries the search result's draft
 flag (optional, so an older host still decodes) and wears the draft glyph in
-grey, named "Draft pull request"; merged and closed cannot occur.
+grey, named "Draft pull request"; merged and closed cannot occur. On the
+Inbox page the number stands on the title's line, as on Issues and Pull
+requests, with the unseen dot just before it, and each source tab counts its
+unseen rows as Needs you counts its own (a count on one tab and a dot on the
+next read as two kinds of news).
 
 ### List pages and empty states
 
