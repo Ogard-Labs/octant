@@ -1036,9 +1036,10 @@ describe("ProjectThreadRows", () => {
       keys: "[MouseRight]",
     });
 
+    // A row's name, without the line some rows carry under it.
     const top = within(await screen.findByRole("menu", { name: /Actions for/ }))
       .getAllByRole("menuitem")
-      .map((item) => item.textContent);
+      .map((item) => item.querySelector(".thread-row-context-menu__item-label")?.textContent);
     expect(top).toEqual([
       "Open beside",
       "Pin to sidebar",
@@ -1994,6 +1995,10 @@ describe("completing and snoozing from a thread row", () => {
       keys: "[MouseRight]",
     });
     expect(screen.queryByRole("menuitem", { name: "Un-settle" })).toBeNull();
+    // Mark done and Settle are different actions: each says what it does.
+    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toHaveAccessibleDescription(
+      "Done on the board",
+    );
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark done" }));
     expect(onMarkThreadDone).toHaveBeenCalledWith("thread-one");
 
