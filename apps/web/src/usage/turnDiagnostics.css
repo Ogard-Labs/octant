@@ -96,7 +96,23 @@
 .diagnostics-dashboard__metrics {
   container-type: inline-size;
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
+}
+
+/* More turn metrics is a fold row in a grey group, a card's step under the
+   tiles, so it reads as the Settings folds do and not as a loose line. */
+.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details {
+  padding-inline: var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details > summary {
+  min-height: 52px;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
 }
 
 .diagnostics-dashboard__kpis {

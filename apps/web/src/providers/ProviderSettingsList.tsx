@@ -1801,7 +1801,7 @@ function ProviderRow(props: ProviderRowProps) {
             <OctantButton
               aria-controls={`connection-body-${props.instance.id}`}
               aria-expanded={connectionDetailsOpen}
-              className="provider-details__connection-trigger"
+              className="settings-collapse__toggle provider-details__fold-toggle"
               onClick={() => {
                 setConnectionDetailsOpen((current) => !current);
               }}
@@ -1809,8 +1809,8 @@ function ProviderRow(props: ProviderRowProps) {
               type="button"
               variant="ghost"
             >
+              <ChevronRight aria-hidden="true" className="settings-collapse__chevron" size={12} />
               Connection details
-              <ChevronRight aria-hidden="true" size={16} />
             </OctantButton>
             {connectionDetailsOpen ? (
               <div
@@ -2193,14 +2193,14 @@ function ProviderRuntimeDetails(props: {
       <OctantButton
         aria-controls={regionId}
         aria-expanded={open}
-        className="prov-details-trigger provider-details__runtime-toggle"
+        className="settings-collapse__toggle provider-details__fold-toggle"
         onClick={() => setOpen((value) => !value)}
         size="sm"
         type="button"
         variant="ghost"
       >
+        <ChevronRight aria-hidden="true" className="settings-collapse__chevron" size={12} />
         Runtime details
-        <ChevronDown aria-hidden="true" className="prov-details-icon" size={16} />
       </OctantButton>
       <div className="provider-details__runtime-body" hidden={!open} id={regionId}>
         {props.children}

@@ -790,7 +790,10 @@ broken runtime), and none when no provider does; a row that comes to need
 attention while a provider's page is up waits, open, in the list. What the
 runtime reported about itself, its Integration facts and the Capabilities
 grid, waits inside Connection details behind one **Runtime details** button
-(`aria-expanded`), closed each time, also for a provider that needs a
+(`aria-expanded`). Both are fold rows of the provider's
+card, drawn as a folded section's row (the chevron on the text edge, the name
+at the row label's size and regular weight), since as small chips they were a
+third fold style on the page. Runtime details is closed each time, also for a provider that needs a
 sign-in; the row's state, its fix, the failure facts and the enable switch
 keep saying what is on and what is failing while it is closed. Open with the
 rest, the grid made such a provider's page about four screens long. Remove is the
@@ -899,7 +902,9 @@ hit, speed, and first token are columns when measured. On narrow screens the
 readings follow the thread name in two columns, with **Show turns** beside the
 name. Opening a row lists that thread's turns. Hairlines separate the rows.
 Reasoning, cache, execution time, and
-latency live in one Operational details disclosure; technical filters stay
+latency live in one Operational details disclosure, a fold row in a grey
+group as every Settings fold is, and Delete usage data's two rows sit in a
+grey group; on the page ground they read as loose lines. Technical filters stay
 collapsed in Settings. The standalone Usage destination also exposes provider
 capacity independently of ledger loading. Each provider window leads with its
 remaining percentage and an accessible meter, followed by its reset countdown.
@@ -1399,7 +1404,8 @@ answers turn diagnostics. It reads how turns went across every provider and mode
 ([architecture: reading how turns went](provider-usage.md#context-and-usage-accounting))
 and has its own Range (24 hours to all recorded turns), Mode, Provider, and
 Trend-by controls. The headline shows typical output speed, typical wait for
-the first token, finished share and failed turns. **More turn metrics** shows
+the first token, finished share and failed turns. **More turn metrics**, a
+fold row in a grey group a card's step under the headline tiles, shows
 turn count, stopped turns, turns cut at the output limit, tool failure rate,
 slow first token, typical and slow turn length, retries, provider-reported cost
 and likely cache misses. Both groups keep sparklines where measured and, for a
