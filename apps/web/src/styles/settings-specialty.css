@@ -657,4 +657,17 @@
   margin: var(--oct-space-1) calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-4));
   padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
   background: var(--octant-float);
+  /* A form whose body scrolls shows a hairline over its answers, saying the
+     rows go on beneath; a row cut by the bar looked broken. The scroll
+     timeline is inactive while nothing scrolls, so a short form has none. */
+  border-top: 1px solid transparent;
+  animation: settings-form-dialog-edge linear both;
+  animation-timeline: scroll(nearest block);
+}
+
+@keyframes settings-form-dialog-edge {
+  from,
+  to {
+    border-top-color: var(--oct-hairline);
+  }
 }
