@@ -262,12 +262,6 @@
   bottom: calc(var(--oct-space-5) * -1);
 }
 
-.turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
-  > .turn-actions:not([data-latest="true"])
-  + .turn-action-menu__more {
-  bottom: calc((var(--oct-space-6) + var(--oct-space-1)) * -1);
-}
-
 /* The person's hover row gives its space up when it ends the turn, as
    components.css means it to; the menu's own control comes after it, so the
    rule there missed and a stopped turn stood 50px under its message. The row

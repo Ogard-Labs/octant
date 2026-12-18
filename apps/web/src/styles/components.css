@@ -1165,8 +1165,12 @@ html[data-octant-increased-contrast="true"] .folder-picker {
  * transcript, keyboard users can still reach it, and an open menu cannot
  * vanish out from under the pointer that opened it.
  */
+/* Its own block, so a hover row's negative margin stays inside it and More,
+   measured from its foot, stands on the row in every turn kind: a stopped
+   turn's margin passed through and left More 20px under its row. */
 .turn-action-menu {
   position: relative;
+  display: flow-root;
 }
 
 .turn-action-menu__more {
