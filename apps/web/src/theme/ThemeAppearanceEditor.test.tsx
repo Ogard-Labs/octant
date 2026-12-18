@@ -322,9 +322,7 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByText("Interface font")).toBeVisible();
     text.unmount();
     render(<ThemeAppearanceEditor part="look" controller={controller()} />);
-    expect(screen.getByText("Import or export theme").closest("details")).not.toHaveAttribute(
-      "open",
-    );
+    expect(screen.getByText("Theme file").closest("details")).not.toHaveAttribute("open");
   });
 
   it("keeps every Appearance and Text section open, the JSON transfer disclosure included", () => {

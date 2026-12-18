@@ -1,4 +1,5 @@
 import { CodeWorkspaceReplace } from "./CodeWorkspaceReplace";
+import { CODE_SEARCH_OPEN_EVENT } from "./codeSearchRequest";
 import { createCodeClient } from "@octant/client-runtime/code-client";
 import { createEditorDraftStore } from "../editor/editorDraftStore";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -121,6 +122,18 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
   );
   const [composing, setComposing] = useState(false);
   useEffect(() => {
+    function show(next: CodeSearchScope): void {
+      if (scope === undefined) {
+        restoreFocusRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setQuery("");
+        setMatches([]);
+        setTruncated(false);
+        setErrorMessage(undefined);
+      }
+      setActiveIndex(0);
+      setScope(next);
+    }
     function onKeyDown(event: globalThis.KeyboardEvent): void {
       if (event.defaultPrevented || event.isComposing) return;
       const next = isCodePathSearchEvent(event, keybindings)
@@ -136,19 +149,19 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
         setScope(undefined);
         return;
       }
-      if (scope === undefined) {
-        restoreFocusRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setQuery("");
-        setMatches([]);
-        setTruncated(false);
-        setErrorMessage(undefined);
-      }
-      setActiveIndex(0);
-      setScope(next);
+      show(next);
+    }
+    // The palette's entry opens the scope it names; it never closes.
+    function onRequest(event: Event): void {
+      if (!(event instanceof CustomEvent)) return;
+      if (event.detail === "path" || event.detail === "content") show(event.detail);
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(CODE_SEARCH_OPEN_EVENT, onRequest);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(CODE_SEARCH_OPEN_EVENT, onRequest);
+    };
   }, [keybindings, scope]);
 
   const trimmed = query.trim();

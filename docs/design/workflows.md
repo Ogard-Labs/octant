@@ -1842,7 +1842,12 @@ workflow client over `/api/workflows`.
   its time limit, and the run's agent-turn limit. The trigger, the level and
   models to choose and any change since the last review follow. The source,
   the file digest, the declaration and the facts sit under one **Details**
-  disclosure, folded when the sheet opens. It re-reads the facts for
+  disclosure, folded when the sheet opens. A digest or revision id shows its
+  first eight characters, the whole value in its tooltip. The Reauthorize
+  sheet follows the same order: what the run was approved for as named fields
+  (level, models, who it runs as, each fact), then one sentence per change
+  since (a fact, the file, the level or the default model), with the sources
+  and declarations under **Details**. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it

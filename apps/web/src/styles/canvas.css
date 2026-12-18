@@ -2484,6 +2484,12 @@
   gap: var(--oct-space-2);
 }
 
+/* The sheet's one action: a solid button of its own width at the end of the
+   comment box's row, held back (and so quiet) while the box is empty. */
+.canvas-comments__submit {
+  justify-self: end;
+}
+
 .canvas-comments__field {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2509,13 +2515,27 @@
 
 .canvas-flow-board__screen {
   display: grid;
+  grid-template-rows: var(--canvas-flow-screen-h) auto;
   justify-items: stretch;
-  gap: 4px;
+  gap: var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
 }
 
-.canvas-flow-board__screen > .canvas-mockup__frame {
-  height: 100%;
+/* A mockup screen keeps the layout box's height, and its frame sits centred
+   on the box's mid-height where the edges join. The top padding matches the
+   label under the frame, so the frame and not frame-plus-label is centred. */
+.canvas-flow-board__screen[data-source="mockup"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: var(--canvas-flow-screen-h);
+  padding-top: calc(var(--oct-space-1) + var(--oct-space-4));
+}
+
+.canvas-flow-board__screen[data-source="mockup"] > .canvas-mockup__frame {
+  flex: none;
+  min-height: min(100%, 10rem);
+  max-height: 100%;
 }
 
 .canvas-flow-board__screen .canvas-mockup__frame,
@@ -2538,7 +2558,9 @@
 }
 
 .canvas-flow-board__screen-label {
+  flex: none;
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-space-4);
   color: var(--oct-fg-2);
   text-align: center;
 }
@@ -3504,6 +3526,7 @@
    drawer is laid over the frame, so scrolling the document leaves it put. */
 
 .canvas-workspace-tab__body {
+  container: canvas-workspace-body / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3636,6 +3659,22 @@
 
 .canvas-workspace-tab__drawer[hidden] {
   display: none;
+}
+
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar at
+   1200 wide and more), the open drawer takes its own room and the document,
+   boards included, reflows into the rest instead of sliding under it. A
+   narrower Canvas, such as the dock's, keeps the drawer laid over it. */
+@container canvas-workspace-body (min-width: 760px) {
+  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
+    > :not(.canvas-workspace-tab__drawer) {
+    margin-right: 360px;
+  }
+
+  .canvas-workspace-tab__drawer {
+    box-shadow: none;
+    border-left-color: var(--oct-border);
+  }
 }
 
 .canvas-workspace-tab__drawer-header {
@@ -3920,12 +3959,35 @@
   }
 }
 
+/* Pin to Home stands in the right gutter under the comment marker, the margin
+   the block's text never uses: drawn over the block's corner it covered the
+   first line of the text. */
 .canvas-block__pin-home {
   position: absolute;
-  top: var(--oct-space-1);
-  right: var(--oct-space-1);
+  top: var(--oct-space-5);
+  right: calc(-1 * var(--oct-space-5));
   z-index: 2;
+  display: inline-flex;
+  padding: 2px 4px;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-muted);
   opacity: 0;
+}
+
+.canvas-block__pin-home:hover,
+.canvas-block__pin-home:focus-visible {
+  background: var(--oct-fill-2);
+}
+
+.canvas-block__pin-home[data-pinned="true"] {
+  color: var(--oct-accent-fg);
+}
+
+/* Inside a dashboard cell the comment marker moves into the corner; the pin
+   stays under it. */
+.canvas-dashboard__cell > .canvas-block > .canvas-block__pin-home {
+  top: calc(var(--oct-space-1) + var(--oct-space-5));
+  right: var(--oct-space-1);
 }
 
 .canvas-block:hover > .canvas-block__pin-home,
@@ -4013,40 +4075,35 @@
   gap: var(--oct-space-1);
 }
 
-/* Each version reads as a small system card the current one accents. A title
-   wraps inside the card: on one line, a long one widened the popover's column
-   past the popup, and at phone width Compare scrolled out of reach. */
+/* Each version is a row in the shared menu's look: the name in the ordinary
+   face, the number and "Current" in the meta ink under it, a wash on hover
+   and on the version shown. A title wraps inside the row: on one line, a long
+   one widened the popover's column past the popup. */
 
 .canvas-version-history__item {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
   width: 100%;
   height: auto;
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-menu-row-inset);
   cursor: default;
 }
 
+.canvas-version-history__item:hover,
 .canvas-version-history__item[aria-current="true"] {
-  border-color: var(--oct-accent-fg);
+  background: var(--accent);
 }
 
-.canvas-version-history__sequence {
-  display: block;
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--oct-meta);
-}
-
-.canvas-version-history__summary {
-  display: block;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+.canvas-version-history__label {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* Canvas typed actions (D3). Availability and state are conveyed with text and

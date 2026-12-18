@@ -164,9 +164,9 @@ describe("WorkflowReviewSheet", () => {
     expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
   });
 
-  it("shows the file's digest, the redacted source and its diff against the enabled revision", () => {
+  it("shows the file's digest shortened with the whole value in its tooltip, the redacted source and its diff", () => {
     sheet({ read: ready(workflowDefinitionFixture("changed-since-review")) });
-    expect(screen.getByText(`sha256:${"a".repeat(64)}`)).toBeInTheDocument();
+    expect(screen.getByTitle(`sha256:${"a".repeat(64)}`)).toHaveTextContent(/^a{8}$/);
     expect(screen.getByText(".octant/workflows/triage.ts")).toBeInTheDocument();
     expect(screen.getByLabelText("Source")).toHaveTextContent(
       'export default workflow("triage", async () => {});',
@@ -270,7 +270,7 @@ describe("WorkflowReviewSheet", () => {
       .mockResolvedValue({ status: "done" });
     sheet({ onEnable });
     await user.click(screen.getByRole("button", { name: "Enable" }));
-    await waitFor(() => expect(screen.getByText(newDigest)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTitle(newDigest)).toBeInTheDocument());
     expect(screen.getByText("on")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enable" }));
     expect(onEnable).toHaveBeenLastCalledWith(expect.objectContaining({ factsDigest: newDigest }));
@@ -329,7 +329,7 @@ describe("WorkflowReviewSheet", () => {
 });
 
 describe("WorkflowReauthorizeSheet", () => {
-  it("reauthorize shows the run's own revision beside the current one and the facts now", async () => {
+  it("reauthorize leads with what was approved and what changed, the sources behind Details", async () => {
     const user = userEvent.setup();
     const revision = workflowRevisionFixture();
     const onReauthorize = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }));
@@ -353,6 +353,7 @@ describe("WorkflowReauthorizeSheet", () => {
         }}
       />,
     );
+    expect(screen.getByText("The workflow file changed since this run started.")).toBeVisible();
     expect(screen.getByLabelText("This run's source")).toHaveTextContent('workflow("triage"');
     expect(screen.getByLabelText("Current source")).toHaveTextContent("triage-v2");
     expect(screen.getByText(/the Project's folder/)).toBeInTheDocument();
@@ -366,6 +367,9 @@ describe("WorkflowReauthorizeSheet", () => {
         read={{ status: "ready", value: revision }}
       />,
     );
+    expect(screen.getByText("Network was off and is now on.")).toBeVisible();
+    expect(screen.getByText("Ask first")).toBeVisible();
+    expect(screen.queryByText(revision.revisionId)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Reauthorize" }));
     expect(onReauthorize).toHaveBeenCalledWith({
       revisionId: revision.revisionId,

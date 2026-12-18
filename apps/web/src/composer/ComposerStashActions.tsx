@@ -82,7 +82,7 @@ function BoundComposerStashActions(
   }, [chord, keybindings, surface]);
 
   // On New thread the stash's move is Save draft: the draft is kept in the
-  // sidebar's Drafts and the composer is the next draft at once.
+  // sidebar's Saved drafts and the composer is the next draft at once.
   const newThread = binding.newThreadDraft;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const save = {

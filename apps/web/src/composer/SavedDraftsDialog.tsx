@@ -15,6 +15,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { Paperclip, Search, Trash2, X } from "../ui/icons";
 import type { ComposerStashLocation } from "./composerStashDraft";
@@ -119,7 +120,7 @@ export function SavedDraftsDialog(props: {
       className="saved-drafts"
       label="Saved drafts"
       labelledBy={titleId}
-      describedBy={hintId}
+      {...(props.entries.length > 0 ? { describedBy: hintId } : {})}
       initialFocus={input}
       onClose={props.onClose}
       onEscape={props.entries.length > 0 && filter && !removing ? clearSearch : undefined}
@@ -139,9 +140,11 @@ export function SavedDraftsDialog(props: {
         </OctantAlert>
       )}
       {props.entries.length === 0 ? (
-        <p className="saved-drafts__empty" id={hintId}>
-          Save a message before sending it to keep it here on this device.
-        </p>
+        <OctantEmpty
+          layout="line"
+          title="No saved drafts"
+          detail="Save draft keeps a message on this computer until you restore it."
+        />
       ) : (
         <>
           <div className="saved-drafts__search">
@@ -158,7 +161,7 @@ export function SavedDraftsDialog(props: {
           </div>
           {results.length === 0 ? (
             <p role="status" className="saved-drafts__empty">
-              No matching drafts
+              No saved draft matches.
             </p>
           ) : (
             <ul className="saved-drafts__list" ref={list}>
@@ -208,9 +211,9 @@ export function SavedDraftsDialog(props: {
                       {!reason && <span className="saved-drafts__action">{action}</span>}
                     </OctantButton>
                     <OctantIconButton
-                      label={`Remove saved draft ${name}`}
+                      label={`Delete saved draft ${name}`}
                       aria-describedby={id}
-                      title="Remove saved draft"
+                      title="Delete saved draft"
                       disabled={props.busy}
                       type="button"
                       onClick={() => setRemoving({ entry, name })}
@@ -230,8 +233,8 @@ export function SavedDraftsDialog(props: {
       )}
       {removing && (
         <OctantConfirmDialog
-          title="Remove this saved draft?"
-          confirmLabel="Remove"
+          title="Delete this saved draft?"
+          confirmLabel="Delete"
           destructive
           onCancel={() => setRemoving(undefined)}
           onConfirm={() => {

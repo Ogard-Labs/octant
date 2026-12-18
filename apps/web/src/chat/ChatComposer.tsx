@@ -965,8 +965,8 @@ export function ChatComposer(props: ChatComposerProps) {
               triggerVariant="ghost-icon"
             >
               {optionsSurfaceModelOptions.map((option) => (
-                <label key={option.id}>
-                  <span className="chat-composer__visually-hidden">{option.displayName}</span>
+                <label className="chat-composer__model-option" key={option.id}>
+                  <span>{option.displayName}</span>
                   <OctantSelectField
                     disabled={settingsLocked}
                     onValueChange={(value) =>
@@ -976,11 +976,8 @@ export function ChatComposer(props: ChatComposerProps) {
                       )
                     }
                     options={[
-                      { id: MODEL_OPTION_DEFAULT_ID, label: `${option.displayName}: Default` },
-                      ...option.values.map((value) => ({
-                        id: value,
-                        label: `${option.displayName}: ${value}`,
-                      })),
+                      { id: MODEL_OPTION_DEFAULT_ID, label: "Default" },
+                      ...option.values.map((value) => ({ id: value, label: value })),
                     ]}
                     value={
                       option.value !== undefined && option.values.includes(option.value)
@@ -990,7 +987,12 @@ export function ChatComposer(props: ChatComposerProps) {
                   />
                 </label>
               ))}
-              {props.poolControl}
+              {props.poolControl === undefined ? null : (
+                <div className="chat-composer__model-option">
+                  <span>Models</span>
+                  {props.poolControl}
+                </div>
+              )}
             </OctantPopover>
           </div>
         ) : null}

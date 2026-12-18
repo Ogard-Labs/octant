@@ -52,6 +52,28 @@ describe("the Apple workbench command", () => {
   });
 });
 
+describe("the Code search commands", () => {
+  it("opens Find in repository and Go to file for the Code thread in view", () => {
+    const onOpenCodeSearch = vi.fn();
+    const commands = buildOctantCommands(sources({ onOpenCodeSearch }));
+    for (const [title, scope] of [
+      ["Find in repository", "content"],
+      ["Go to file", "path"],
+    ] as const) {
+      const command = commands.find((candidate) => candidate.title === title);
+      if (command?.action.kind !== "run") throw new Error(`expected a run command ${title}`);
+      command.action.run();
+      expect(onOpenCodeSearch).toHaveBeenLastCalledWith(scope);
+    }
+  });
+
+  it("offers neither while no Code thread is in view", () => {
+    const titles = buildOctantCommands(sources()).map((command) => command.title);
+    expect(titles).not.toContain("Find in repository");
+    expect(titles).not.toContain("Go to file");
+  });
+});
+
 describe("the Reply detail commands", () => {
   function run(commands: ReadonlyArray<OctantCommand>, id: string): void {
     const command = commands.find((candidate) => candidate.id === id);

@@ -2191,6 +2191,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "snapshot backup restore before risky changes",
         },
         {
+          id: settingId("host-restore"),
+          label: "Restore",
+          scope: "host",
+          keywords: "restore from backup recovery snapshot replace live data stopped",
+        },
+        {
+          id: settingId("host-export"),
+          label: "Data export",
+          scope: "host",
+          keywords: "export my data download everything this computer holds readable file privacy",
+        },
+        {
           id: settingId("thread-retention"),
           label: "Thread retention",
           scope: "host",

@@ -709,9 +709,12 @@ into the messages it was forked from, at the fork point, and up the thread it
 came from, so a fork reads as one conversation. Coming back to a thread puts
 the reader back on the row they left when its loaded messages still start where
 they did, and at the end otherwise. While a reader is scrolled away from the
-end of a following transcript, a secondary **Jump to latest** button floats at
-the foot of the transcript; it returns to the end, resumes following, and goes
-away once the reader is back at the end.
+end of a following transcript, **Jump to latest** floats at the end of the
+transcript's foot, just above the composer: a small outline icon button with a
+down arrow, named and titled "Jump to latest", whose opaque face nothing reads
+through, so it covers as little of the transcript as it can. It
+returns to the end, resumes following, and goes away once the reader is back at
+the end.
 
 On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
@@ -761,8 +764,9 @@ rows, oldest at the top (maintainer request, 2026-12-09). A person's message
 opens a turn; in Chat every turn row is one, a delivered report included. The
 rail is for finding a turn again in a long thread, so it shows only when at
 least two turns are loaded, the transcript is taller than its frame, and the
-gutter is at least 44px wide; in a narrower pane, and on the phone, it would
-lie over the start of every line, and it is left out. Turns on pages not yet
+gutter is at least 48px wide: the rail stands 12px in from the frame's edge and
+keeps 12px clear of the text. In a narrower pane, and on the phone, it would
+crowd or lie over the start of every line, and it is left out. Turns on pages not yet
 loaded have no mark until Load earlier brings them in.
 
 The current turn's mark is the long one: the turn at the top of the frame
@@ -1673,13 +1677,13 @@ compatible entry or opens the list. Save and restore can include a draft with
 only attachments or selected context. The editor still handles Save in the
 editor's own focus.
 
-The stash keeps the text, caret, file bytes, and every typed selection with its
+A saved draft keeps the text, caret, file bytes, and every typed selection with its
 original provenance. Choosing a saved draft appends it to the current draft
 when all of it fits. Files stage through the destination's usual attachment
 path. A selection belonging to a source conversation, checkout, or provider
 scope keeps that binding. A to-do link also keeps its original list, mode and
 Project, and the to-do must still be open. A refusal identifies what could not
-move and keeps the full stash available.
+move and keeps the whole saved draft available.
 
 Save draft clears the composer after the save commits. Restore consumes the saved
 entry when the whole destination draft is recoverable. If you reopen the
@@ -1687,7 +1691,9 @@ composer in a new window, look in **Saved drafts** for a restored first
 message you left in the closed window. The list orders entries by when the
 draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
-list asks before removing an individual saved draft.
+list asks before deleting an individual saved draft. An empty list is the
+shared empty state: one line saying there are no saved drafts and what Save
+draft does.
 
 Search matches the whole message, file names, mode and source Project name.
 Each row shows a matching preview, then the Project, mode, age and file count
@@ -1708,7 +1714,7 @@ drafts left, Escape closes the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well
-as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
+as the menu row and ⌘S: the draft is kept, listed in the sidebar's Saved drafts, and
 the composer is the next draft at once. The same menu offers **Discard draft**
 there. See [Start screen: New thread](start-screen.md#new-thread).
 

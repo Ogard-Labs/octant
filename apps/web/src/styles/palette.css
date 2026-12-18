@@ -194,13 +194,12 @@
   text-align: center;
 }
 
-/* Find in repository and Go to file: the results take the dialog's room, and
-   with none it holds one line in the middle. Above the results the same line
-   counts them, on the field's inset. */
+/* Find in repository and Go to file: one line before a search, the results'
+   own height after it. Above them the same line counts them, on the field's
+   inset. */
 .code-search-dialog__body {
   display: flex;
   flex-direction: column;
-  min-height: 240px;
   max-height: min(54vh, 480px);
 }
 

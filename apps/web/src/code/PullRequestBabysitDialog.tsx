@@ -148,7 +148,9 @@ export function OverviewBabysitDialog(props: {
       title={`Babysit ${pullRequestRef(row)}`}
       field="Repairing Code thread"
       placeholder="Choose the thread for repairs"
-      empty={`Link a Code thread to this ${noun} to start babysitting.`}
+      // The list has no action that links a thread, so the sentence names the
+      // place that does: a request created from a Code thread is linked to it.
+      empty={`No Code thread is linked to this ${noun}. A ${noun} created from a Code thread is linked to it: open that thread and type /babysit in its composer.`}
     />
   );
 }
@@ -188,9 +190,11 @@ function WatchChoiceDialog(props: {
       {props.error ? (
         <OctantAlert tone="warning">{props.error}</OctantAlert>
       ) : !props.choices ? (
-        <p role="status">Loading linked requests…</p>
+        <p className="octant-confirmation__description" role="status">
+          Loading linked requests…
+        </p>
       ) : props.choices.length === 0 ? (
-        <p>{props.empty}</p>
+        <p className="octant-confirmation__description">{props.empty}</p>
       ) : (
         <OctantSelectField
           aria-label={props.field}

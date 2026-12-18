@@ -15,6 +15,7 @@ import { AgentThreadAttributionProvider } from "./agentAccess/agentThreadAttribu
 import { QuestionnaireDraftsProvider } from "./transcript/questionnaireDrafts";
 import type { PreparationTarget } from "./projects/WorktreePreparationDialog";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./code/worktreeLaunchContext";
+import { requestCodeSearch } from "./code/codeSearchRequest";
 import type { trackWorktreeLaunch } from "./code/WorktreeLaunchProgress";
 import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
@@ -1494,7 +1495,7 @@ function LaunchedShell(
   );
   /**
    * Start the mode's New thread draft over. A draft that holds words is kept
-   * among the sidebar's Drafts first, since a draft stays until it is sent or
+   * among the sidebar's Saved drafts first, since a draft stays until it is sent or
    * discarded (maintainer decision, 2026-12-05); `discarded` drops it, and
    * `sent` does when `paneId` is the New thread pane that sent it.
    * `takeIn` is a kept draft for the composer that starts over to take in.
@@ -12217,6 +12218,9 @@ function LaunchedShell(
     skills: commandExtensions.skills,
     pluginServers: commandExtensions.pluginServers,
     appleProjects,
+    ...(activeCodeThreadView === undefined || zen.active
+      ? {}
+      : { onOpenCodeSearch: requestCodeSearch }),
     ...(actionsRecipient === undefined || activeProjectActions.length === 0
       ? {}
       : {

@@ -1964,7 +1964,7 @@ and reads are specified in [Start screen](start-screen.md).
   fresh. Reopening the current draft preserves its kind. Saved content carries
   no coordinator designation or worker settings.
 - **Drafts.** A draft with words is kept, on this client only, until it is sent
-  or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
+  or discarded, survives a restart, and is listed in the sidebar's **Saved drafts**.
   **Save draft** beside Send, Mod+S in the draft or **New draft** in the
   collapsible heading keeps the current draft before starting another.
   **Discard draft** is in a row's menu and the draft's own menu. Nothing

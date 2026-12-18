@@ -176,6 +176,13 @@
   gap: 8px;
 }
 
+/* A choice with the button that applies it: the button under the choice, so
+   the row's sentence keeps its width. */
+.settings-view .host-settings__controls--stacked {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
 .settings-view .settings-view__actions {
   display: flex;
   flex-wrap: wrap;
@@ -630,4 +637,17 @@
 
 .settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions > input {
   width: 8rem;
+}
+
+/* A long form (an agent grant) scrolls inside the dialog; its answers stay at
+   the foot of the dialog on its own ground, so Cancel and the acting answer
+   are in view however far the person has scrolled. */
+.settings-form-dialog .octant-dialog__actions {
+  position: sticky;
+  /* The popup's inset is outside the sticky edge, so the bar reaches past it
+     to the popup's own foot and nothing scrolls by underneath. */
+  bottom: calc(-1 * var(--oct-space-4));
+  margin: var(--oct-space-1) calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-4));
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+  background: var(--octant-float);
 }

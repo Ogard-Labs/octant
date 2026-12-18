@@ -1689,31 +1689,40 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   line-height: var(--oct-line-detail);
 }
 
-/* What a row says beyond its one sentence waits behind More, the row's third
-   line. The control spans the row's first two lines only, so opening this adds
-   height below the sentence and leaves the control where it was. */
-/* Its own track: a row that stacks its control under the sentence (a list, a
-   form, every row at phone width) places the control after it, so More still
-   sits under the sentence. */
-.setrow-more {
+/* What a row says beyond its one sentence waits behind More, a quiet word at
+   the end of the sentence's last line. The note holds both in the sentence's
+   cell; the control spans the row's first two lines only, so opening More
+   adds height below the sentence and leaves the control where it was. */
+.setrow-note {
   grid-column: 1;
-  grid-row: 3;
-  max-width: none;
-  margin-top: var(--oct-space-1);
-  color: var(--oct-meta);
+  min-width: 0;
+  margin-top: 2px;
+  color: var(--oct-fg-2);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
 }
 
-/* A pointer target of 24px, 44px on touch, without growing the row at rest:
-   the summary's own padding makes the height and the margin gives it back. */
+.setrow-note > .setrow-hint {
+  display: inline;
+}
+
+.setrow-more {
+  display: inline;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+/* A pointer target of 24px, 44px on touch, without growing the line: the
+   summary's own padding makes the height and the margin gives it back. */
 .setrow-more__summary {
-  width: fit-content;
+  display: inline-flex;
   min-height: 24px;
   margin-block: -4px;
-  gap: var(--oct-space-1);
+  padding-inline: 2px;
+  gap: 2px;
   border-radius: var(--oct-radius-sm);
+  vertical-align: baseline;
 }
 
 .setrow-more__summary:hover,
@@ -1722,7 +1731,9 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .setrow-more__body {
+  display: block;
   padding-top: var(--oct-space-1);
+  color: var(--oct-meta);
 }
 
 .setrow-more__body > :is(p, ul) {
@@ -2790,6 +2801,16 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   padding: 8px 0;
   border-top: 1px solid var(--oct-hairline);
+}
+
+/* The agreement Purge waits for stands on its own line under what a purge
+   removes, in the row's text ink, the box beside its words. */
+.host-settings__purge-confirm {
+  display: flex;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
+  color: var(--oct-fg);
 }
 
 .host-settings__field {
@@ -4873,7 +4894,7 @@ html[data-octant-increased-contrast="true"]
 @media (pointer: coarse) {
   .setrow-more__summary {
     min-height: 44px;
-    margin-block: -14px 0;
+    margin-block: -14px;
   }
 }
 
@@ -5255,39 +5276,29 @@ html[data-octant-increased-contrast="true"]
   text-align: end;
 }
 
-/* A number in a Settings row is a plain field, right-aligned with its unit
-   inside it. The minus and plus beside it made every numeric row louder than
-   its label; the arrow keys step it. */
+/* A number in a Settings row is the shared field (`oct-field`) at the width
+   of a number, right-aligned, with its unit as text after it. Painted as one
+   grey block with the unit inside, every limit read heavier than its label;
+   the arrow keys step it. */
 .octant-number-field {
   display: inline-flex;
-  width: 88px;
-  height: var(--oct-settings-control-height, 28px);
   align-items: center;
-  gap: 2px;
-  padding: 0 8px;
-  background: var(--oct-fill-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--radius-md);
+  gap: var(--oct-space-2);
 }
 
-.octant-number-field:hover {
-  border-color: var(--oct-hairline-strong);
-}
-
-/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
+/* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
   --muted-foreground: var(--octant-text-primary);
-  background: var(--octant-control-hover);
 }
 
 .octant-number-field__input {
-  width: 100%;
+  width: 88px;
   min-width: 0;
-  padding: 0;
+  height: var(--oct-settings-control-height, 28px);
+  padding: 0 var(--oct-space-2);
   appearance: textfield;
-  background: transparent;
   color: var(--foreground);
   font-size: var(--oct-text-sm);
   text-align: right;

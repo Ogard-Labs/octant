@@ -428,6 +428,8 @@ describe("octantSettingsRegistry", () => {
       "data-folder",
       "data-folder-previous",
       "host-backup",
+      "host-restore",
+      "host-export",
       "thread-retention",
       "todo-list-host",
     ]);
@@ -845,6 +847,11 @@ describe("octantSettingsRegistry", () => {
  * Project's overview, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // Thread retention's own rows: search lands on the section, which holds them all.
+  "thread-retention-scope",
+  "thread-retention-mode",
+  "thread-retention-window",
+  "thread-retention-purge",
   // The Google Cloud account's action row: search lands on the account's own row above it.
   "secret-store-google-cli-review",
   "app-background-characters-reset",

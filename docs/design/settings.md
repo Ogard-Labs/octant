@@ -598,8 +598,8 @@ destructive group is its own section at the end of its page, marked by that
 placement and by its confirm control, not by heading colour. Labels and
 descriptions align left, controls align right, and compound editors may expand
 below. A row's description is one short line in the meta ink at 12px. A number
-is a plain right-aligned field with its unit inside it (the arrow keys step it;
-there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
+is the shared field (`oct-field`), 88px and right-aligned, with its unit as text
+after it (the arrow keys step it; there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
 Cobalt blue by default under Colour style; neutral primary ink under Mono and
 Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before leaving

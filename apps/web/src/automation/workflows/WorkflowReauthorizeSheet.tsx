@@ -1,10 +1,13 @@
 import type { ScriptedWorkflowRouteRevisionAnswer } from "@octant/contracts/scripted-workflow-routes";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import type { WorkflowCommandOutcome, WorkflowsLoad } from "./workflowLoads";
 import {
+  LEVEL_LABELS,
   WorkflowCodeBlock,
+  WorkflowDigest,
   WorkflowFactsList,
   WorkflowSheetFrame,
   workflowRefusalSentence,
@@ -12,9 +15,13 @@ import {
 
 /**
  * The sheet that asks the person to approve a run again after its authority
- * changed. It shows the run's own revision beside the definition's current
- * one, and sends the digest of the facts it showed.
+ * changed. It leads with what the run was approved for, who it runs as and
+ * what changed since, in named fields; the sources and declarations stay
+ * behind Details. It sends the digest of the facts it showed.
  */
+
+type RevisionAnswer = ScriptedWorkflowRouteRevisionAnswer;
+type Snapshot = RevisionAnswer["approved"]["snapshot"];
 
 export interface WorkflowReauthorizeSheetProps {
   readonly open: boolean;
@@ -32,6 +39,102 @@ function displayJson(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+/** A fact's key as a label: "network" reads "Network". */
+function factName(key: string): string {
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+function factWords(value: unknown): string {
+  return typeof value === "string" ? value : displayJson(value);
+}
+
+/** Who the run acts as, in words; the principal is the approval's own. */
+function principalWords(principal: unknown): string | undefined {
+  if (typeof principal !== "object" || principal === null || !("kind" in principal)) {
+    return undefined;
+  }
+  if (principal.kind === "local-user") return "You, on this computer";
+  if (principal.kind === "remote-device") return "You, from a paired device";
+  return undefined;
+}
+
+/** The named fields a person approved: level, models and the facts then. */
+function ApprovedFields(props: { readonly snapshot: Snapshot; readonly principal: unknown }) {
+  const { snapshot } = props;
+  const runsAs = principalWords(props.principal);
+  return (
+    <dl className="workflow-sheet__pairs">
+      <div className="workflow-sheet__pair">
+        <dt>Level</dt>
+        <dd>{LEVEL_LABELS[snapshot.level]}</dd>
+      </div>
+      <div className="workflow-sheet__pair">
+        <dt>Default model</dt>
+        <dd>{snapshot.defaultModel.model}</dd>
+      </div>
+      {Object.entries(snapshot.models).map(([key, model]) => (
+        <div className="workflow-sheet__pair" key={key}>
+          <dt>{`Model for ${key}`}</dt>
+          <dd>{model.model}</dd>
+        </div>
+      ))}
+      {runsAs === undefined ? null : (
+        <div className="workflow-sheet__pair">
+          <dt>Runs as</dt>
+          <dd>{runsAs}</dd>
+        </div>
+      )}
+      {Object.entries(snapshot.facts).map(([key, value]) => (
+        <div className="workflow-sheet__pair" key={`fact-${key}`}>
+          <dt>{factName(key)}</dt>
+          <dd>{factWords(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** One sentence per difference between what was approved and what holds now. */
+function changeSentences(
+  revision: RevisionAnswer,
+  factsNow: Readonly<Record<string, unknown>> | undefined,
+): ReadonlyArray<string> {
+  const approved = revision.approved.snapshot;
+  const sentences: Array<string> = [];
+  if (factsNow !== undefined) {
+    const keys = new Set([...Object.keys(approved.facts), ...Object.keys(factsNow)]);
+    for (const key of keys) {
+      const was = key in approved.facts ? factWords(approved.facts[key]) : undefined;
+      const now = key in factsNow ? factWords(factsNow[key]) : undefined;
+      if (was === now) continue;
+      sentences.push(
+        was === undefined
+          ? `${factName(key)} is now ${String(now)}.`
+          : now === undefined
+            ? `${factName(key)} was ${was} and is no longer set.`
+            : `${factName(key)} was ${was} and is now ${now}.`,
+      );
+    }
+  }
+  const next = revision.currentRevision;
+  if (next !== undefined) {
+    if (next.source !== revision.source) {
+      sentences.push("The workflow file changed since this run started.");
+    }
+    if (next.snapshot.level !== approved.level) {
+      sentences.push(
+        `The level is now ${LEVEL_LABELS[next.snapshot.level]}; this run keeps ${LEVEL_LABELS[approved.level]}.`,
+      );
+    }
+    if (next.snapshot.defaultModel.model !== approved.defaultModel.model) {
+      sentences.push(
+        `The default model is now ${next.snapshot.defaultModel.model}; this run keeps ${approved.defaultModel.model}.`,
+      );
+    }
+  }
+  return sentences;
 }
 
 export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
@@ -90,12 +193,16 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
     }
   };
 
+  // The sheet's first control is the folded Details. Opening it there would draw a ring round the
+  // one part a person need not read, so focus starts on the way out, as a confirmation does.
+  const closeButton = useRef<HTMLButtonElement>(null);
   const snapshot = revision?.approved.snapshot;
+  const changes = revision === undefined ? [] : changeSentences(revision, factsNow?.facts);
   return (
     <WorkflowSheetFrame
       foot={
         <>
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} ref={closeButton} type="button" variant="outline">
             Close
           </OctantButton>
           <OctantButton disabled={!canReauthorize} onClick={() => void reauthorize()} type="button">
@@ -103,10 +210,13 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
           </OctantButton>
         </>
       }
+      initialFocus={closeButton}
       label="Reauthorize run"
       onClose={props.onClose}
       open={props.open}
-      subtitle={revision === undefined ? undefined : <code>{revision.revisionId}</code>}
+      subtitle={
+        revision === undefined ? undefined : <code>{`.octant/workflows/${revision.name}.ts`}</code>
+      }
       title={revision === undefined ? "Reauthorize run" : `Reauthorize ${revision.name}`}
     >
       {props.read.status === "loading" ? (
@@ -132,47 +242,68 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
               ? "The workflow is enabled."
               : "The workflow is disabled, so a reauthorized run cannot continue until it is enabled."}
           </p>
-          <div className="workflow-sheet__columns">
-            <section className="workflow-sheet__section">
-              <h3>This run's revision</h3>
-              <WorkflowCodeBlock label="This run's source" text={revision.source} />
-              <WorkflowCodeBlock
-                label="This run's declaration"
-                text={displayJson(revision.declaration)}
-              />
-              <WorkflowCodeBlock label="Approved snapshot" text={displayJson(snapshot)} />
-              {revision.approved.principal === undefined ? null : (
-                <WorkflowCodeBlock
-                  label="Approved principal"
-                  text={displayJson(revision.approved.principal)}
-                />
-              )}
-            </section>
-            {revision.currentRevision === undefined ? null : (
-              <section className="workflow-sheet__section">
-                <h3>The definition's current revision</h3>
-                <WorkflowCodeBlock label="Current source" text={revision.currentRevision.source} />
-                <WorkflowCodeBlock
-                  label="Current declaration"
-                  text={displayJson(revision.currentRevision.declaration)}
-                />
-                <WorkflowCodeBlock
-                  label="Current snapshot"
-                  text={displayJson(revision.currentRevision.snapshot)}
-                />
-              </section>
-            )}
-          </div>
           <section className="workflow-sheet__section">
-            <h3>Facts now</h3>
-            {factsNow !== undefined ? (
-              <WorkflowFactsList digest={factsNow.digest} facts={factsNow.facts} />
-            ) : revision.current.status === "unreadable" ? (
+            <h3>Approved for this run</h3>
+            <ApprovedFields principal={revision.approved.principal} snapshot={snapshot} />
+          </section>
+          <section className="workflow-sheet__section">
+            <h3>Changed since it was approved</h3>
+            {factsNow === undefined && revision.current.status === "unreadable" ? (
               <p className="workflow-sheet__note">
                 {`The facts could not be read from ${revision.current.source}, so the run cannot be reauthorized yet.`}
               </p>
             ) : null}
+            {changes.length > 0 ? (
+              <ul className="workflow-sheet__list">
+                {changes.map((sentence) => (
+                  <li key={sentence}>{sentence}</li>
+                ))}
+              </ul>
+            ) : factsNow !== undefined ? (
+              <p className="workflow-sheet__note">Nothing the run was approved for changed.</p>
+            ) : null}
           </section>
+          <OctantCollapsible
+            className="workflow-sheet__details"
+            summary="Details"
+            summaryClassName="workflow-sheet__details-summary"
+          >
+            <div className="workflow-sheet__details-body">
+              <section className="workflow-sheet__section">
+                <h3>This run's revision</h3>
+                <WorkflowCodeBlock label="This run's source" text={revision.source} />
+                <WorkflowCodeBlock
+                  label="This run's declaration"
+                  text={displayJson(revision.declaration)}
+                />
+                <p className="workflow-sheet__digest">
+                  Revision <WorkflowDigest value={revision.revisionId} />
+                </p>
+              </section>
+              {revision.currentRevision === undefined ? null : (
+                <section className="workflow-sheet__section">
+                  <h3>The definition's current revision</h3>
+                  <WorkflowCodeBlock
+                    label="Current source"
+                    text={revision.currentRevision.source}
+                  />
+                  <WorkflowCodeBlock
+                    label="Current declaration"
+                    text={displayJson(revision.currentRevision.declaration)}
+                  />
+                  <p className="workflow-sheet__digest">
+                    Revision <WorkflowDigest value={revision.currentRevision.revisionId} />
+                  </p>
+                </section>
+              )}
+              {factsNow === undefined ? null : (
+                <section className="workflow-sheet__section">
+                  <h3>Facts now</h3>
+                  <WorkflowFactsList digest={factsNow.digest} facts={factsNow.facts} />
+                </section>
+              )}
+            </div>
+          </OctantCollapsible>
         </>
       )}
     </WorkflowSheetFrame>

@@ -140,12 +140,6 @@
   overflow-wrap: anywhere;
 }
 
-.workflow-sheet__columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-  gap: var(--oct-space-4);
-}
-
 /* The workflow's own description leads what it may do, in the body's ink. */
 .workflow-sheet__lead {
   margin: 0;

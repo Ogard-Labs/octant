@@ -307,7 +307,7 @@ nothing rather than start them.
 
 **Drafts.** A draft that holds words is kept until it is sent or discarded
 (maintainer decision, 2026-12-05). The sidebar lists the mode's drafts under
-**Drafts**, above its navigation. Its heading shows a count and collapses
+**Saved drafts**, above its navigation. Its heading shows a count and collapses
 the list. The open draft comes first, marked **Editing**, followed by saved
 drafts, newest first. Each row shows the first words, Project when known,
 attachment count when present and age for a saved draft. One click reopens
@@ -325,7 +325,7 @@ A plain message saved on Chat welcome can open here.
 A welcome draft with files or selected context stays in **Saved drafts** for
 a compatible composer.
 
-- **Drafts** beside Send opens [Saved drafts](thread-view.md#saved-drafts).
+- **Saved drafts** beside Send opens [Saved drafts](thread-view.md#saved-drafts).
   Once there is content the picker stays available beside **Save draft**.
   Save draft and Cmd+S in the draft keep it and leave the composer ready
   for the next message in the same Project.

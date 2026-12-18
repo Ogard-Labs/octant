@@ -2168,7 +2168,13 @@ describe("SettingsView", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent);
     navigateTo("Appearance");
-    expect(headings()).toEqual(["Colour scheme", "Window", "Fonts", "Accessibility"]);
+    expect(headings()).toEqual([
+      "Colour scheme",
+      "Window",
+      "Fonts",
+      "Accessibility",
+      "Import or export theme",
+    ]);
     navigateTo("Text");
     expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });
@@ -3507,7 +3513,11 @@ describe("every Settings row at rest", () => {
       for (const row of document.querySelectorAll<HTMLElement>("[data-testid='setting-row']")) {
         const id = row.dataset.settingId ?? "";
         const sentence =
-          row.querySelector(":scope > .setrow-hint > span")?.textContent?.trim() ?? "";
+          row
+            .querySelector(
+              ":scope > .setrow-hint > span, :scope > .setrow-note > .setrow-hint > span",
+            )
+            ?.textContent?.trim() ?? "";
         if (sentence !== "") read += 1;
         if (LONG_ROW_SENTENCES.has(id)) continue;
         const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);

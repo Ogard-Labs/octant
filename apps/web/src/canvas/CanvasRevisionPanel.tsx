@@ -189,16 +189,14 @@ export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps)
                   onClick={() => props.onSelect(String(entry.versionId))}
                   variant="bare"
                 >
-                  <span className="canvas-version-history__sequence">v{entry.sequence}</span>
-                  <span className="canvas-version-history__label">
-                    {entry.title}
-                    {isCurrent ? " (current)" : ""}
+                  <span className="canvas-version-history__label">{entry.title}</span>
+                  <span className="oct-menu-detail">
+                    {[`v${String(entry.sequence)}`, isCurrent ? "Current" : undefined, badge]
+                      .filter((part) => part !== undefined)
+                      .join(" · ")}
                   </span>
-                  {badge === undefined ? null : (
-                    <span className="canvas-version-history__badge">{badge}</span>
-                  )}
                   {entry.promptSummary ? (
-                    <span className="canvas-version-history__summary">{entry.promptSummary}</span>
+                    <span className="oct-menu-detail">{entry.promptSummary}</span>
                   ) : null}
                 </OctantButton>
                 <div className="canvas-version-history__actions">

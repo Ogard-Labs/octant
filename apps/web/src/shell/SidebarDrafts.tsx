@@ -99,7 +99,7 @@ function rowTitle(text: string, attachments: number): string {
 }
 
 /**
- * The sidebar's Drafts: the window's open draft while it holds words, then
+ * The sidebar's Saved drafts: the window's open draft while it holds words, then
  * every draft Save draft kept. A row opens its draft in New thread; its menu
  * discards it after asking, since a draft listed here always holds words.
  * Nothing here reaches the host: a draft is a thread only once it is sent.
@@ -138,17 +138,17 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
     return { title, project };
   };
   return (
-    <section aria-label="Drafts" className="sidebar-drafts">
+    <section aria-label="Saved drafts" className="sidebar-drafts">
       <div className="sidebar-drafts__head">
         <OctantButton
           type="button"
           variant="bare"
           size="sm"
           aria-expanded={!collapsed}
-          aria-label={collapsed ? "Expand drafts" : "Collapse drafts"}
+          aria-label={collapsed ? "Expand saved drafts" : "Collapse saved drafts"}
           onClick={() => setCollapsed(!collapsed)}
         >
-          Drafts <span>{rows.length}</span>
+          Saved drafts <span>{rows.length}</span>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </OctantButton>
         <OctantIconButton
