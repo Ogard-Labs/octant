@@ -3051,6 +3051,13 @@ pass or redesign leaves these rules intact. If the lock in
   and 16px from the bottom. Only show context the request carries, such as a
   child's run, connection and folder, a worker's name with Open worker, a
   sign-in's privacy line with Keep for, or who receives a secret answer.
+- **Tail.** In a thread, the composer lends the shown card its note field
+  (a running lead's notes) and the message queue's folded line: they are the
+  card's last rows under the answers, 16px apart from them and 8px apart from
+  each other, and leave with the card (maintainer decision, 2026-12-18: card,
+  note field, queue line and composer were four blocks at the foot of a
+  thread; now there are two). The queue with no card stays above the
+  composer.
 - **Answers.** One button family: full buttons at least 28px tall, 8px
   apart, one shape. Deny and every longer-lived grant take the one outline
   button, and the one answer that proceeds is the solid ink (maintainer

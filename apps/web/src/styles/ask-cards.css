@@ -171,6 +171,40 @@
     flex-basis: max-content;
   }
 }
+/* The composer's note field and queue line, lent to the card that waits
+   (composer/cardFoot.tsx): the card's last rows, under its answers, so the
+   foot of a thread is the card and the composer (maintainer decision,
+   2026-12-18). Empty, the tail takes no room. */
+.ask-card__tail {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  padding: 0 var(--oct-space-4) var(--oct-space-4);
+}
+.ask-card__tail > :empty,
+.ask-card__tail:not(:has(> :not(:empty))) {
+  display: none;
+}
+.ask-card:has(> .ask-card__body + .ask-card__tail:last-child) {
+  padding-bottom: var(--oct-space-4);
+}
+.ask-card > .ask-card__body + .ask-card__tail {
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
+}
+.ask-card__tail .thread-harness-steering {
+  margin-bottom: 0;
+}
+/* One line for the agent, not one of the card's own form fields: the
+   composer's height for it, beside its button. */
+.ask-card .ask-card__tail .oct-field {
+  min-height: round(2rem, 2px);
+}
+.ask-card__tail .thread-message-queue {
+  padding-block-end: 0;
+}
+.ask-card__tail .thread-message-queue__state {
+  justify-content: flex-start;
+}
 .ask-card__error {
   margin: 0;
   padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);

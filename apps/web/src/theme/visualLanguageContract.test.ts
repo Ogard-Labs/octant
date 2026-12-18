@@ -907,6 +907,15 @@ describe("the public-block visual language", () => {
     expect(block(cards, ".ask-card__question")).toMatch(/display:\s*grid/);
     // The foot is part of the one surface: no rule above it and no band.
     expect(block(cards, ".ask-card__foot")).not.toMatch(/border-top|background/);
+    // The composer's note field and queue line are the shown card's last rows
+    // (maintainer decision, 2026-12-18): two blocks at a thread's foot, not
+    // four. The tail is the card's surface too, with no rule and no band.
+    const tail = block(cards, ".ask-card__tail");
+    expect(tail).toContain("padding: 0 var(--oct-space-4) var(--oct-space-4);");
+    expect(tail).not.toMatch(/border|background/);
+    expect(readFileSync(join(webRoot, "composer/cardFoot.tsx"), "utf8")).toContain(
+      'element.className = "ask-card__tail";',
+    );
     // The stack ends 12px above the composer's box and pads 12px under its
     // last card: 24px from the card to the composer.
     expect(block(stack, ".ask-stack.thread-pending-requests")).toContain(

@@ -2103,9 +2103,10 @@ into a field in place with **Save message** and **Cancel edit**.
 The count precedes the bubbles and ends at their trailing edge, so the line
 and the messages under it share one edge. While a card that asks stands above
 the composer (a provider's question or a tool approval, in Code and in Chat), an unheld queue folds to that one line with **Show**,
-which opens the bubbles in place (and **Hide** folds them again); with the
-card's note and the composer, four stacked blocks left the card cramped at the
-foot of the thread. A held queue never folds. With nothing asking above it,
+which opens the bubbles in place (and **Hide** folds them again), and the line
+is the card's last row, under its answers and the note field (maintainer
+decision, 2026-12-18): card, note field, queue line and composer were four
+stacked blocks at the foot of the thread, and now they are two. A held queue never folds. With nothing asking above it,
 the queue stands one turn's space under the last reply, as a person's message
 would: the transcript's foot alone, without the composer's own top margin,
 which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
