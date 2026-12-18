@@ -1356,9 +1356,9 @@ providers with and without reported windows never shifts the layout. The strip
 offers no other account and never blocks sending: the provider's own limit
 decides whether a turn runs. The model menu's rail lists accounts with room
 first and the ones at their limit last, in the person's own order within each,
-and marks a limited account with the danger dot and "Usage limit reached" (a
-near one with the warning dot and "Near usage limit"); a readiness problem takes
-the dot first.
+rings each account's logo with what it has left, and names a limited account
+"Usage limit reached" and a near one "Near usage limit" in words, never by a dot
+([Thread view: model picker](thread-view.md#model-picker)).
 
 ## First run
 

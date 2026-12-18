@@ -562,7 +562,41 @@ describe("ComposerModelPicker", () => {
     });
     expect(item).toHaveAttribute("data-unavailable", "true");
     // A tooltip opens for a pointer only; the sentence is the item's description too.
-    expect(item).toHaveAccessibleDescription("Sign-in expires soon.");
+    expect(item).toHaveAccessibleDescription(
+      /^5h · limit reached · resets in 3h \d+m\. Sign-in expires soon\.$/,
+    );
+  });
+
+  it("rings each account's logo with what it has left and says it in words", async () => {
+    render(
+      <PlanUsageProvider client={usageClient()}>
+        <ComposerModelPicker
+          groups={groups()}
+          onSelect={vi.fn()}
+          selectedProviderInstanceId={providerA}
+        />
+      </PlanUsageProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Provider and model" }));
+    const rail = await screen.findByRole("listbox", { name: "Providers" });
+    const roomy = await within(rail).findByRole("option", { name: "Remote Claude" });
+    // Which account still has room is told before a model is chosen from it,
+    // not only once one is close to its limit.
+    await waitFor(() =>
+      expect(roomy.querySelector('.rail-usage-ring[data-fit="logo"]')).toHaveAttribute(
+        "data-level",
+        "ok",
+      ),
+    );
+    expect(roomy).toHaveAccessibleDescription("5h · 80% left.");
+    const spent = within(rail).getByRole("option", {
+      name: "Local OpenCode: Usage limit reached",
+    });
+    expect(spent.querySelector('.rail-usage-ring[data-fit="logo"]')).toHaveAttribute(
+      "data-level",
+      "spent",
+    );
+    expect(spent).toHaveAccessibleDescription(/^5h · limit reached · resets in 3h \d+m\.$/);
   });
 
   it("selects advertised lead and sidekick pairings and remembers speed beside effort", async () => {

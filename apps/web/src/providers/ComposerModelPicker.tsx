@@ -16,7 +16,7 @@ import {
 } from "@octant/domain";
 import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star } from "../ui/icons";
 import "./composer-model-picker.css";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
 import {
   modelFavoriteKey,
@@ -41,6 +41,9 @@ import { rememberModelChoice } from "./modelChoiceMemory";
 import { readRecentModels, rememberModel } from "./modelRecents";
 import { isConstrained, roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
+import { accountUsageLines, usageWindowLines } from "../usage/accountUsage";
+import { usePlanUsageReading } from "../usage/PlanUsageContext";
+import { RailUsage } from "../usage/RailUsage";
 import { ProviderGlyph } from "./ProviderGlyph";
 import { useModelToolVerifier } from "./ModelToolVerificationContext";
 import { ComposerBenchmarkHint, type ComposerBenchmarkScope } from "./ComposerBenchmarkHint";
@@ -260,6 +263,21 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     [props.groups],
   );
   const rooms = useProviderRooms();
+  // What each account in the rail has left, drawn as a ring round its logo.
+  // Read for the accounts the menu lists, so a ring never depends on which
+  // accounts the window handed the shared reading.
+  const planUsage = usePlanUsageReading();
+  const usageByInstance = useMemo(
+    () =>
+      new Map(
+        accountUsageLines(
+          planUsage.snapshot?.entries ?? [],
+          planUsage.now,
+          props.groups.map((group) => group.instance),
+        ).map((line) => [String(line.instance.id), line] as const),
+      ),
+    [planUsage, props.groups],
+  );
   // Accounts with room come first and the ones at their limit last; within
   // each, the person's own provider order stands (the sort is stable).
   const railGroups = useMemo(
@@ -1000,25 +1018,38 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     // A tooltip is not read with the item, so the sentence is its description too.
     const reasonId =
       reason === undefined ? undefined : `${railReasonId}-${String(group.instance.id)}`;
+    // What the account has left, one line per window, said as well as drawn:
+    // the ring alone would be the colour and the length of an arc.
+    const usageLine = usageByInstance.get(String(group.instance.id));
+    const usageWords = usageLine === undefined ? [] : usageWindowLines(usageLine);
+    const usageId =
+      usageLine === undefined ? undefined : `${railReasonId}-usage-${String(group.instance.id)}`;
+    const describedBy = [usageId, reasonId].filter((id) => id !== undefined).join(" ");
     const accent = providerAccountAccent(group.instance);
     return (
       <OctantTooltip
         key={String(group.instance.id)}
         label={
-          reason === undefined ? (
-            name
-          ) : (
-            <>
-              {name}
-              <br />
-              {reason}
-            </>
-          )
+          <>
+            {name}
+            {usageWords.map((words) => (
+              <Fragment key={words}>
+                <br />
+                {words}
+              </Fragment>
+            ))}
+            {reason === undefined ? null : (
+              <>
+                <br />
+                {reason}
+              </>
+            )}
+          </>
         }
         side="right"
       >
         <OctantListboxOption
-          aria-describedby={reasonId}
+          aria-describedby={describedBy === "" ? undefined : describedBy}
           aria-label={name}
           className={`composer-model-picker__rail-item${active ? " composer-model-picker__rail-item--active" : ""}`}
           data-unavailable={state?.usable === false ? "true" : undefined}
@@ -1034,6 +1065,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             driverKind={group.instance.driverKind}
             size={16}
           />
+          {usageLine === undefined ? null : <RailUsage fit="logo" line={usageLine} />}
           {/* The account's own colour, which the person picked to tell two
               accounts of one provider apart. It is an identity mark and never
               a state; the name in the tooltip tells the two apart in words. */}
@@ -1043,6 +1075,11 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               className="composer-model-picker__rail-accent"
               data-accent={accent}
             />
+          )}
+          {usageId === undefined ? null : (
+            <span hidden id={usageId}>
+              {`${usageWords.join(". ")}.`}
+            </span>
           )}
           {reasonId === undefined ? null : (
             <span hidden id={reasonId}>
