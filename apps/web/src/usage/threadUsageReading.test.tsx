@@ -96,6 +96,10 @@ describe("one thread's usage in three places", () => {
     expect(screen.getByLabelText("Agent facts")).toHaveTextContent(
       "Used by this thread57.1K tokens (55.2K in · 1.9K out)",
     );
+    // A narrow panel can leave the split to the value's tooltip.
+    expect(
+      within(screen.getByLabelText("Agent facts")).getByTitle("55.2K in · 1.9K out").tagName,
+    ).toBe("DD");
     for (const call of load.mock.calls) {
       expect(call[0]).toMatchObject({
         filter: { subjectAggregateType: "code-thread", subjectAggregateId: "thread-1" },

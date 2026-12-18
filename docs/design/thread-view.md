@@ -1355,7 +1355,10 @@ thread, across sessions. The composer's context popover, Environment and the
 Agents tool give the same figure under that name, in one form (`57.1K tokens
 (55.2K in · 1.9K out)`); the provider's own sum of its turns and the
 coordination session's own count are no longer shown beside it, since three
-numbers for one thread read as a contradiction (2026-12-18). The Agents card's
+numbers for one thread read as a contradiction (2026-12-18). Where the Agents
+card is narrower than 400px (the side panel's sheet) its value keeps one line,
+`57.1K tokens`, with the split in its tooltip, since the bracket wrapped and left
+"out)" alone. The Agents card's
 **Session stats** keeps only how the session's requests ran (cache, speed,
 first token). The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset

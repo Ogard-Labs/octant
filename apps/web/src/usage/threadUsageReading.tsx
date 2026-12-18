@@ -132,14 +132,23 @@ export function ThreadUsedFact(props: {
   readonly subjectType: string;
   readonly subjectId: string;
 }) {
-  const text = threadUsedText(
-    useThreadUsed({ subjectType: props.subjectType, subjectId: props.subjectId }),
-  );
-  if (text === undefined) return null;
+  const reading = useThreadUsed({ subjectType: props.subjectType, subjectId: props.subjectId });
+  const total = threadUsedTotal(reading);
+  const split = threadUsedSplit(reading);
+  if (total === undefined) return null;
+  // The words are threadUsedText's; the split is its own span so a narrow
+  // panel can leave it to the tooltip rather than wrap "out)" onto a line.
   return (
     <>
       <dt>{USED_BY_THIS_THREAD}</dt>
-      <dd>{text}</dd>
+      {split === undefined ? (
+        <dd>{total}</dd>
+      ) : (
+        <dd title={split}>
+          {total}
+          <span className="thread-used-split"> ({split})</span>
+        </dd>
+      )}
     </>
   );
 }

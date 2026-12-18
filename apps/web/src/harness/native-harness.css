@@ -439,11 +439,20 @@
 /* The label column is at least 120px and keeps a 16px gutter, so the longest
    label ("Network access") stands as clear of its value as the short ones. */
 .native-harness-card__facts {
+  container: harness-facts / inline-size;
   display: grid;
   grid-template-columns: minmax(120px, max-content) 1fr;
   gap: var(--oct-space-1) var(--oct-space-4);
   margin: 0;
   font-size: var(--oct-type-meta);
+}
+
+/* In the 360px sheet "Used by this thread" keeps one line: its in and out
+   split waits in the value's tooltip (it wrapped, leaving "out)" alone). */
+@container harness-facts (max-width: 399px) {
+  .thread-used-split {
+    display: none;
+  }
 }
 
 .native-harness-card__facts dt {
