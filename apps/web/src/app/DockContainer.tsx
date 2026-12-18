@@ -1,4 +1,5 @@
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import { ThreadUsageClientProvider } from "../usage/threadUsageReading";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";
@@ -454,172 +455,180 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     const canvasRevision = canvasRevisionsByThread.get(dockThreadKey);
     const threadRunning = navigation.runningThreadIds.has(dockThread.threadId);
     return (
-      <ThreadUtilityDockContent
-        key={`${dockThreadKey}:${utilityTab?.id ?? surface}`}
-        onAgentBrowserRecovery={(reason) => {
-          if (reason === "host-lends-no-browser") {
-            void actions.openSettings();
-            return;
-          }
-          requestThreadControl(
-            dockThread.threadId,
-            reason === "no-tool-transport" ? "provider" : "access",
-          );
-          if (dockThread.mode === "work") actions.selectWorkThread(dockThread.threadId);
-          else if (dockThread.mode === "code") actions.selectCodeThread(dockThread.threadId);
-        }}
-        agentRunClient={agentRunClient}
-        agentRunSettingsClient={agentRunSettingsClient}
-        {...(coordinatorWorkers === undefined
-          ? {}
-          : {
-              coordinatorWorkers,
-              onOpenCoordinatorWorker: (threadId: string) => {
-                // The shell opens a thread by its navigation id, which differs
-                // from the thread id for a thread on another computer.
-                const row = codeProjectThreads.find((thread) => thread.threadId === threadId);
-                if (row !== undefined) actions.selectCodeThread(row.navigationId ?? row.threadId);
-              },
-            })}
-        onReviewAgentChanges={(request) => {
-          if (String(request.packet.parentThreadId) !== dockThread.threadId) return;
-          actions.setSelectedProjectPullRequest(undefined);
-          actions.openDockTab("review");
-          actions.setRequestedAgentReview({ threadKey: dockThreadKey, request });
-        }}
-        {...(requestedCodeReviewFile?.threadKey === dockThreadKey
-          ? { requestedCodeReviewFile: requestedCodeReviewFile.request }
-          : {})}
-        {...(requestedCitedFile?.threadKey === dockThreadKey
-          ? { requestedCitedFile: requestedCitedFile.request }
-          : {})}
-        {...(requestedAgentReview?.threadKey === dockThreadKey
-          ? {
-              requestedAgentReview: requestedAgentReview.request,
-              onAgentReviewBack: () => {
-                // A saved review returns where it was opened: the Agents page,
-                // or, from a subagent's own tab, that tab, still open beside it.
-                if (requestedAgentReview.fromSubagentTab === true) {
-                  // The tab is in the workspace beside the dock. Only on a
-                  // narrow window, where the dock is a modal over it, does
-                  // returning to the tab mean closing the dock; a wide one
-                  // keeps the person's other tools in view.
-                  if (isNarrow) actions.closeDock();
-                } else {
-                  actions.openSubagentInAgents(String(requestedAgentReview.request.packet.runId));
-                }
-                actions.setRequestedAgentReview(undefined);
-              },
+      // The Agents tool reads "Used by this thread" with the client the thread
+      // pane's popover and Environment use, so the three give one figure.
+      <ThreadUsageClientProvider value={props.clients.usageDashboardClient}>
+        <ThreadUtilityDockContent
+          key={`${dockThreadKey}:${utilityTab?.id ?? surface}`}
+          onAgentBrowserRecovery={(reason) => {
+            if (reason === "host-lends-no-browser") {
+              void actions.openSettings();
+              return;
             }
-          : {})}
-        {...(requestedAgentView?.threadKey === dockThreadKey
-          ? {
-              requestedAgentView: requestedAgentView.view,
-              onAgentViewRequestHandled: () => actions.setRequestedAgentView(undefined),
+            requestThreadControl(
+              dockThread.threadId,
+              reason === "no-tool-transport" ? "provider" : "access",
+            );
+            if (dockThread.mode === "work") actions.selectWorkThread(dockThread.threadId);
+            else if (dockThread.mode === "code") actions.selectCodeThread(dockThread.threadId);
+          }}
+          agentRunClient={agentRunClient}
+          agentRunSettingsClient={agentRunSettingsClient}
+          {...(coordinatorWorkers === undefined
+            ? {}
+            : {
+                coordinatorWorkers,
+                onOpenCoordinatorWorker: (threadId: string) => {
+                  // The shell opens a thread by its navigation id, which differs
+                  // from the thread id for a thread on another computer.
+                  const row = codeProjectThreads.find((thread) => thread.threadId === threadId);
+                  if (row !== undefined) actions.selectCodeThread(row.navigationId ?? row.threadId);
+                },
+              })}
+          onReviewAgentChanges={(request) => {
+            if (String(request.packet.parentThreadId) !== dockThread.threadId) return;
+            actions.setSelectedProjectPullRequest(undefined);
+            actions.openDockTab("review");
+            actions.setRequestedAgentReview({ threadKey: dockThreadKey, request });
+          }}
+          {...(requestedCodeReviewFile?.threadKey === dockThreadKey
+            ? { requestedCodeReviewFile: requestedCodeReviewFile.request }
+            : {})}
+          {...(requestedCitedFile?.threadKey === dockThreadKey
+            ? { requestedCitedFile: requestedCitedFile.request }
+            : {})}
+          {...(requestedAgentReview?.threadKey === dockThreadKey
+            ? {
+                requestedAgentReview: requestedAgentReview.request,
+                onAgentReviewBack: () => {
+                  // A saved review returns where it was opened: the Agents page,
+                  // or, from a subagent's own tab, that tab, still open beside it.
+                  if (requestedAgentReview.fromSubagentTab === true) {
+                    // The tab is in the workspace beside the dock. Only on a
+                    // narrow window, where the dock is a modal over it, does
+                    // returning to the tab mean closing the dock; a wide one
+                    // keeps the person's other tools in view.
+                    if (isNarrow) actions.closeDock();
+                  } else {
+                    actions.openSubagentInAgents(String(requestedAgentReview.request.packet.runId));
+                  }
+                  actions.setRequestedAgentReview(undefined);
+                },
+              }
+            : {})}
+          {...(requestedAgentView?.threadKey === dockThreadKey
+            ? {
+                requestedAgentView: requestedAgentView.view,
+                onAgentViewRequestHandled: () => actions.setRequestedAgentView(undefined),
+              }
+            : {})}
+          nativeHarnessClient={nativeHarnessClient}
+          {...(appleProjectPath === undefined ? {} : { appleProjectPath })}
+          {...(projectExtraFolders === undefined ? {} : { projectExtraFolders })}
+          appleToolchainClient={appleToolchainClient}
+          androidToolchainClient={androidToolchainClient}
+          {...(browserAutomationClient === undefined ? {} : { browserAutomationClient })}
+          {...(utilityTab?.browserContextId === undefined
+            ? {}
+            : { browserContextId: utilityTab.browserContextId })}
+          canvasClient={canvasClient}
+          chatClient={chatClient}
+          chatReadCursorStore={chatReadCursorStore}
+          codeClient={codeClient}
+          onSelectProjectPullRequest={actions.selectProjectPullRequest}
+          onOpenWorkFile={(request) => {
+            void actions.openPreview({
+              mode: "work",
+              title: request.displayName,
+              targetId: request.targetId,
+              projectId: request.projectId,
+              hostId: request.hostId,
+              targetKind: "file",
+              opaqueRef: request.opaqueRef,
+              displayName: request.displayName,
+            });
+          }}
+          {...(dockThread.mode === "code" && resolvedCodeThreadController !== undefined
+            ? { codeController: resolvedCodeThreadController }
+            : {})}
+          {...(dockThread.mode === "code" && codeThreadView !== undefined
+            ? { codeThreadView }
+            : {})}
+          {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
+          codeProviderGroups={codeProviderGroups}
+          {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+          {...(navigatorDock === undefined ? {} : { navigator: navigatorDock })}
+          planClient={planClient}
+          pullRequestReviewClient={pullRequestReviewClient}
+          shipClient={shipClient}
+          {...(writtenDocumentPath === undefined ? {} : { writtenDocumentPath })}
+          {...(writtenCanvasId === undefined ? {} : { writtenCanvasId })}
+          {...(canvasRevision === undefined ? {} : { canvasRevision })}
+          threadRunning={threadRunning}
+          onOpenFile={(relativePath) => {
+            if (dockThread.mode !== "code") return;
+            void actions.openCodeSurface({
+              kind: "code-file",
+              threadId: decodeCodeThreadId(dockThread.threadId),
+              title: relativePath,
+              relativePath,
+            });
+          }}
+          onBrowserContextCreated={(contextId) => {
+            if (utilityTab === undefined || utilityTab.surface !== "browser") return;
+            if (dockThreadKey === undefined) {
+              actions.setFallbackDockState((current) =>
+                updateUtilityTabBrowserContext(current, utilityTab.id, contextId),
+              );
+            } else {
+              actions.setDockStatesByThread((current) =>
+                updateThreadUtilityTabBrowserContext(
+                  current,
+                  dockThreadKey,
+                  utilityTab.id,
+                  contextId,
+                ),
+              );
             }
-          : {})}
-        nativeHarnessClient={nativeHarnessClient}
-        {...(appleProjectPath === undefined ? {} : { appleProjectPath })}
-        {...(projectExtraFolders === undefined ? {} : { projectExtraFolders })}
-        appleToolchainClient={appleToolchainClient}
-        androidToolchainClient={androidToolchainClient}
-        {...(browserAutomationClient === undefined ? {} : { browserAutomationClient })}
-        {...(utilityTab?.browserContextId === undefined
-          ? {}
-          : { browserContextId: utilityTab.browserContextId })}
-        canvasClient={canvasClient}
-        chatClient={chatClient}
-        chatReadCursorStore={chatReadCursorStore}
-        codeClient={codeClient}
-        onSelectProjectPullRequest={actions.selectProjectPullRequest}
-        onOpenWorkFile={(request) => {
-          void actions.openPreview({
-            mode: "work",
-            title: request.displayName,
-            targetId: request.targetId,
-            projectId: request.projectId,
-            hostId: request.hostId,
-            targetKind: "file",
-            opaqueRef: request.opaqueRef,
-            displayName: request.displayName,
-          });
-        }}
-        {...(dockThread.mode === "code" && resolvedCodeThreadController !== undefined
-          ? { codeController: resolvedCodeThreadController }
-          : {})}
-        {...(dockThread.mode === "code" && codeThreadView !== undefined ? { codeThreadView } : {})}
-        {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
-        codeProviderGroups={codeProviderGroups}
-        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        {...(navigatorDock === undefined ? {} : { navigator: navigatorDock })}
-        planClient={planClient}
-        pullRequestReviewClient={pullRequestReviewClient}
-        shipClient={shipClient}
-        {...(writtenDocumentPath === undefined ? {} : { writtenDocumentPath })}
-        {...(writtenCanvasId === undefined ? {} : { writtenCanvasId })}
-        {...(canvasRevision === undefined ? {} : { canvasRevision })}
-        threadRunning={threadRunning}
-        onOpenFile={(relativePath) => {
-          if (dockThread.mode !== "code") return;
-          void actions.openCodeSurface({
-            kind: "code-file",
-            threadId: decodeCodeThreadId(dockThread.threadId),
-            title: relativePath,
-            relativePath,
-          });
-        }}
-        onBrowserContextCreated={(contextId) => {
-          if (utilityTab === undefined || utilityTab.surface !== "browser") return;
-          if (dockThreadKey === undefined) {
-            actions.setFallbackDockState((current) =>
-              updateUtilityTabBrowserContext(current, utilityTab.id, contextId),
-            );
-          } else {
-            actions.setDockStatesByThread((current) =>
-              updateThreadUtilityTabBrowserContext(
-                current,
-                dockThreadKey,
-                utilityTab.id,
-                contextId,
-              ),
-            );
-          }
-        }}
-        onSidecarOpened={(sidecar: SideChatSidecar) => {
-          actions.setDockSidecarsByThread((current) => {
-            if (current.get(dockThreadKey) === sidecar.sidecarThreadId) return current;
-            const next = new Map(current);
-            next.set(dockThreadKey, sidecar.sidecarThreadId);
-            return next;
-          });
-        }}
-        providerController={providerController}
-        {...(props.projects === undefined ? {} : { projects: props.projects })}
-        onOpenSettings={(target) => void actions.openSettings(target)}
-        onOpenProject={(projectId) => {
-          const project = props.projects?.find((candidate) => candidate.id === projectId);
-          if (project !== undefined)
-            void actions.openProject(project.id, project.type, project.name);
-        }}
-        {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
-        {...(props.projectTerminalClient === undefined
-          ? {}
-          : { projectTerminalClient: props.projectTerminalClient })}
-        serverUrl={serverUrl}
-        {...(selectedProjectPullRequestKey === undefined ? {} : { selectedProjectPullRequestKey })}
-        {...(sidecarThreadId === undefined ? {} : { sidecarThreadId })}
-        subject={{
-          mode: dockThread.mode,
-          threadId: dockThread.threadId,
-          ...(dockThread.checkoutId === undefined ? {} : { checkoutId: dockThread.checkoutId }),
-          ...(dockThreadHostId === undefined ? {} : { hostId: dockThreadHostId }),
-          ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
-          ...(dockThreadTitle === undefined ? {} : { threadTitle: dockThreadTitle }),
-        }}
-        surface={surface}
-        {...(utilityTab === undefined ? {} : { utilityTabId: utilityTab.id })}
-        windowCapability={windowCapability}
-      />
+          }}
+          onSidecarOpened={(sidecar: SideChatSidecar) => {
+            actions.setDockSidecarsByThread((current) => {
+              if (current.get(dockThreadKey) === sidecar.sidecarThreadId) return current;
+              const next = new Map(current);
+              next.set(dockThreadKey, sidecar.sidecarThreadId);
+              return next;
+            });
+          }}
+          providerController={providerController}
+          {...(props.projects === undefined ? {} : { projects: props.projects })}
+          onOpenSettings={(target) => void actions.openSettings(target)}
+          onOpenProject={(projectId) => {
+            const project = props.projects?.find((candidate) => candidate.id === projectId);
+            if (project !== undefined)
+              void actions.openProject(project.id, project.type, project.name);
+          }}
+          {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
+          {...(props.projectTerminalClient === undefined
+            ? {}
+            : { projectTerminalClient: props.projectTerminalClient })}
+          serverUrl={serverUrl}
+          {...(selectedProjectPullRequestKey === undefined
+            ? {}
+            : { selectedProjectPullRequestKey })}
+          {...(sidecarThreadId === undefined ? {} : { sidecarThreadId })}
+          subject={{
+            mode: dockThread.mode,
+            threadId: dockThread.threadId,
+            ...(dockThread.checkoutId === undefined ? {} : { checkoutId: dockThread.checkoutId }),
+            ...(dockThreadHostId === undefined ? {} : { hostId: dockThreadHostId }),
+            ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
+            ...(dockThreadTitle === undefined ? {} : { threadTitle: dockThreadTitle }),
+          }}
+          surface={surface}
+          {...(utilityTab === undefined ? {} : { utilityTabId: utilityTab.id })}
+          windowCapability={windowCapability}
+        />
+      </ThreadUsageClientProvider>
     );
   }
 

@@ -1,6 +1,11 @@
 import { ChartNoAxesColumn, ChevronRight } from "../ui/icons";
 import { EnvironmentGroup } from "../environment/EnvironmentGroup";
-import { compactTokenCount } from "../context/contextInspectorModel";
+import {
+  USED_BY_THIS_THREAD,
+  threadUsedReading,
+  threadUsedDetail,
+  threadUsedTotal,
+} from "./threadUsageReading";
 import {
   decodeAggregateVersion,
   type SpendCeilingSnapshot,
@@ -64,23 +69,15 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
   });
 
   const summary = controller.dashboard?.summary;
-  const incomplete =
-    controller.dashboard?.scanTruncated === true || (summary?.excludedRecordCount ?? 0) > 0;
-  // The query covers this thread's recorded requests across sessions. A
-  // truncated scan or a request without usage cannot give a complete total.
-  const reading =
-    summary === undefined
-      ? undefined
-      : incomplete
-        ? "Incomplete"
-        : summary.totals.totalRequests === 0
-          ? "No usage yet"
-          : summary.requestsWithUnavailableUsage > 0
-            ? undefined
-            : `${compactTokenCount(summary.totals.totalInputTokens + summary.totals.totalOutputTokens)} tokens`;
+  const used = threadUsedReading(controller.status, controller.dashboard);
+  const incomplete = used.kind === "incomplete";
+  // The same figure, under the same name, as the composer's popover and the
+  // Agents tool read it (threadUsageReading).
+  const reading = threadUsedTotal(used);
+  const detail = threadUsedDetail(used);
 
   return (
-    <EnvironmentGroup icon={ChartNoAxesColumn} title="This thread, all requests" summary={reading}>
+    <EnvironmentGroup icon={ChartNoAxesColumn} title={USED_BY_THIS_THREAD} summary={reading}>
       <section aria-label="Thread usage" className="thread-usage">
         {controller.status === "loading" ? (
           <p className="thread-usage__status" role="status">
@@ -102,11 +99,11 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
           </p>
         ) : null}
         {summary === undefined || summary.totals.totalRequests === 0 ? null : (
-          // The head already says the token total, so the body keeps only what
-          // the head cannot: how many requests, and how many left no usage. The
-          // input and output split stays in the dashboard.
+          // The head says the total; the body says its split, in the form the
+          // popover uses, and how many requests it sums.
           <p className="thread-usage__totals">
-            {requestsReading(summary.totals.totalRequests, summary.requestsWithUnavailableUsage)}
+            {detail ??
+              requestsReading(summary.totals.totalRequests, summary.requestsWithUnavailableUsage)}
           </p>
         )}
         {props.spendCeilingClient === undefined ? null : (

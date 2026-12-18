@@ -1,4 +1,5 @@
 import { VideoClientContext } from "../video/ThreadVideoClips";
+import { ThreadUsageClientProvider } from "../usage/threadUsageReading";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
@@ -797,581 +798,600 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           );
         };
   const threadPane = (
-    <VideoClientContext.Provider value={videoGenerationClient}>
-      <RoutineOpenContext.Provider value={openRoutine}>
-        <AgentProfileNamesProvider profiles={agentProfiles}>
-          <SelectionThreadStarterContext.Provider value={startThreadFromSelection}>
-            <ThreadStatsProvider
-              subjectKey={contextSubject?.aggregateId}
-              summary={threadStatsSummary}
-            >
-              <OutputLimitContinueProvider
-                mode={
-                  activeMode === "chat" || activeMode === "work" || activeMode === "code"
-                    ? activeMode
-                    : undefined
-                }
-                threadId={contextSubject?.aggregateId}
+    <ThreadUsageClientProvider value={usageDashboardClient}>
+      <VideoClientContext.Provider value={videoGenerationClient}>
+        <RoutineOpenContext.Provider value={openRoutine}>
+          <AgentProfileNamesProvider profiles={agentProfiles}>
+            <SelectionThreadStarterContext.Provider value={startThreadFromSelection}>
+              <ThreadStatsProvider
+                subjectKey={contextSubject?.aggregateId}
+                summary={threadStatsSummary}
               >
-                <ComposerContextMeterProvider
-                  busy={contextController.status === "updating"}
-                  compaction={composerCompaction}
-                  onOpenUsage={() => void openSettings({ section: "usage" })}
-                  onRebuild={() => void contextController.rebuild()}
-                  onSetExcluded={(entryId, excluded) =>
-                    void contextController.setExcluded(entryId, excluded)
+                <OutputLimitContinueProvider
+                  mode={
+                    activeMode === "chat" || activeMode === "work" || activeMode === "code"
+                      ? activeMode
+                      : undefined
                   }
-                  onSetPinned={(entryId, pinned) =>
-                    void contextController.setPinned(entryId, pinned)
-                  }
-                  status={contextController.status}
-                  {...(activeMode !== "code" || activeCodeThreadUsageFallback === undefined
-                    ? {}
-                    : { fallback: activeCodeThreadUsageFallback })}
-                  {...(activeThreadUsageReporting === undefined
-                    ? {}
-                    : { usageReporting: activeThreadUsageReporting })}
-                  {...(contextController.snapshot === undefined
-                    ? {}
-                    : { snapshot: contextController.snapshot })}
-                  {...(contextSubject === undefined
-                    ? {}
-                    : {
-                        subjectKey: `${contextSubject.aggregateType}:${contextSubject.aggregateId}`,
-                      })}
+                  threadId={contextSubject?.aggregateId}
                 >
-                  <ComposerContextMeterShortcut />
-                  <ThreadStatsDetailDialog />
-                  <WorkspaceView
-                    threadHeader={threadHeader}
-                    {...(workDefaultStrict === true ? { workDefaultStrict: true } : {})}
-                    octantInstructionsClient={props.clients.octantInstructionsClient}
-                    threadMenuItems={threadMenuItems}
-                    sandboxRestrictionsClient={props.clients.sandboxRestrictionsClient}
-                    {...(contextClient === undefined ? {} : { contextClient })}
-                    {...(welcomeGround === undefined ? {} : { welcomeGround })}
-                    followUpSuggestions={{
-                      client: followUpSuggestionClient,
-                      sideTaskClient,
-                      finishedReceiptClient,
-                      onCreated: openCreatedFollowUp,
-                    }}
-                    draftResetRevisions={draftResetRevisions}
-                    {...(props.pendingSavedDraft === undefined
+                  <ComposerContextMeterProvider
+                    busy={contextController.status === "updating"}
+                    compaction={composerCompaction}
+                    onOpenUsage={() => void openSettings({ section: "usage" })}
+                    onRebuild={() => void contextController.rebuild()}
+                    onSetExcluded={(entryId, excluded) =>
+                      void contextController.setExcluded(entryId, excluded)
+                    }
+                    onSetPinned={(entryId, pinned) =>
+                      void contextController.setPinned(entryId, pinned)
+                    }
+                    status={contextController.status}
+                    {...(activeMode !== "code" || activeCodeThreadUsageFallback === undefined
                       ? {}
-                      : { pendingSavedDraft: props.pendingSavedDraft })}
-                    draftProjectSelection={draftProjectSelection}
-                    onDraftSelectProject={(mode, projectId) => {
-                      // Choosing a folder in the composer is the authority
-                      // transition, not a renderer preference: the window is
-                      // refused every Code command about a Project its
-                      // persisted workspace does not name. Re-opening the draft
-                      // with the Project records it on the surface the server
-                      // reads.
-                      const binding = openDraftThread(mode, projectId).then((accepted) => {
-                        if (accepted) {
-                          if (mode === "code") {
-                            setDraftPermissionPersistence(undefined);
-                            // A branch handed in by Start a fix names a
-                            // branch of the Project it came from.
-                            setPendingDraftBranch(undefined);
+                      : { fallback: activeCodeThreadUsageFallback })}
+                    {...(activeThreadUsageReporting === undefined
+                      ? {}
+                      : { usageReporting: activeThreadUsageReporting })}
+                    {...(contextController.snapshot === undefined
+                      ? {}
+                      : { snapshot: contextController.snapshot })}
+                    {...(contextSubject === undefined
+                      ? {}
+                      : {
+                          subjectKey: `${contextSubject.aggregateType}:${contextSubject.aggregateId}`,
+                        })}
+                  >
+                    <ComposerContextMeterShortcut />
+                    <ThreadStatsDetailDialog />
+                    <WorkspaceView
+                      threadHeader={threadHeader}
+                      {...(workDefaultStrict === true ? { workDefaultStrict: true } : {})}
+                      octantInstructionsClient={props.clients.octantInstructionsClient}
+                      threadMenuItems={threadMenuItems}
+                      sandboxRestrictionsClient={props.clients.sandboxRestrictionsClient}
+                      {...(contextClient === undefined ? {} : { contextClient })}
+                      {...(welcomeGround === undefined ? {} : { welcomeGround })}
+                      followUpSuggestions={{
+                        client: followUpSuggestionClient,
+                        sideTaskClient,
+                        finishedReceiptClient,
+                        onCreated: openCreatedFollowUp,
+                      }}
+                      draftResetRevisions={draftResetRevisions}
+                      {...(props.pendingSavedDraft === undefined
+                        ? {}
+                        : { pendingSavedDraft: props.pendingSavedDraft })}
+                      draftProjectSelection={draftProjectSelection}
+                      onDraftSelectProject={(mode, projectId) => {
+                        // Choosing a folder in the composer is the authority
+                        // transition, not a renderer preference: the window is
+                        // refused every Code command about a Project its
+                        // persisted workspace does not name. Re-opening the draft
+                        // with the Project records it on the surface the server
+                        // reads.
+                        const binding = openDraftThread(mode, projectId).then((accepted) => {
+                          if (accepted) {
+                            if (mode === "code") {
+                              setDraftPermissionPersistence(undefined);
+                              // A branch handed in by Start a fix names a
+                              // branch of the Project it came from.
+                              setPendingDraftBranch(undefined);
+                            }
+                            setDraftProjectSelection((current) => ({
+                              ...current,
+                              [mode]: projectId,
+                            }));
                           }
+                        });
+                        draftProjectBinding.current = binding;
+                        void binding.catch(() => undefined);
+                      }}
+                      onDraftSelectUnfiled={(mode) => {
+                        // No project from the question works in every mode that
+                        // offers it, as it does in New thread's own list: the
+                        // draft keeps its words and names no Project. Only a
+                        // Chat draft leaves the window's Project as well.
+                        const binding = openDraftThread(
+                          mode,
+                          undefined,
+                          mode === "chat" ? { unfiled: true } : undefined,
+                        ).then((accepted) => {
+                          if (accepted) {
+                            setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
+                          }
+                        });
+                        draftProjectBinding.current = binding;
+                        void binding.catch(() => undefined);
+                      }}
+                      onOpenCodeWorkerBeside={actions.openCodeWorkerBeside}
+                      onOpenProjectDestination={actions.openSelectedProject}
+                      onNewThreadInProject={(projectId, options) =>
+                        void openDraftInProject(projectId, options)
+                      }
+                      onRequestMoveToProject={actions.requestMoveToProject}
+                      onRequestPromoteScratchProject={actions.requestPromoteScratchProject}
+                      {...(props.draftStartFrom === undefined
+                        ? {}
+                        : { draftStartFrom: props.draftStartFrom })}
+                      appleToolchainClient={appleToolchainClient}
+                      agentRunClient={agentRunClient}
+                      nativeHarnessClient={nativeHarnessClient}
+                      onReviewMove={() => actions.addDockTab("environment")}
+                      onOpenSubagent={openSubagent}
+                      onReviewSubagentChanges={reviewSubagentChanges}
+                      {...(workerRequestSource === undefined ? {} : { workerRequestSource })}
+                      onOpenAgents={openSubagent}
+                      chatClient={chatClient}
+                      chatController={chatController}
+                      chatReadCursorStore={chatReadCursorStore}
+                      {...(revealTurn === undefined ? {} : { revealTurn })}
+                      onTurnRevealed={spendRevealTurn}
+                      {...(zen.enabled
+                        ? {
+                            onPinTerminal: (request: Parameters<typeof zen.pinTerminal>[0]) =>
+                              void zen.pinTerminal(request),
+                            onPinCanvasInFocusZone: (
+                              request: Parameters<typeof zen.pinCanvas>[0],
+                            ) => void zen.pinCanvas(request),
+                            onDockResearch: (request: {
+                              readonly threadId: string;
+                              readonly mode: "work" | "code";
+                            }) =>
+                              void zen.dockResearch({
+                                thread: {
+                                  threadId:
+                                    request.mode === "code"
+                                      ? decodeCodeThreadId(request.threadId)
+                                      : decodeWorkThreadId(request.threadId),
+                                  mode: request.mode,
+                                },
+                              }),
+                          }
+                        : {})}
+                      onStartPlanTask={(request) => {
+                        void afterDraftKept(resetNewTaskDraft(request.mode), () => {
+                          closeWorkspaceReaders();
+                          setDraftError(undefined);
+                          setDraftPendingMessage(undefined);
+                          setPendingDraftPrompt(request.prompt);
                           setDraftProjectSelection((current) => ({
                             ...current,
-                            [mode]: projectId,
+                            [request.mode]: request.projectId,
                           }));
-                        }
-                      });
-                      draftProjectBinding.current = binding;
-                      void binding.catch(() => undefined);
-                    }}
-                    onDraftSelectUnfiled={(mode) => {
-                      // No project from the question works in every mode that
-                      // offers it, as it does in New thread's own list: the
-                      // draft keeps its words and names no Project. Only a
-                      // Chat draft leaves the window's Project as well.
-                      const binding = openDraftThread(
-                        mode,
-                        undefined,
-                        mode === "chat" ? { unfiled: true } : undefined,
-                      ).then((accepted) => {
-                        if (accepted) {
-                          setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
-                        }
-                      });
-                      draftProjectBinding.current = binding;
-                      void binding.catch(() => undefined);
-                    }}
-                    onOpenCodeWorkerBeside={actions.openCodeWorkerBeside}
-                    onOpenProjectDestination={actions.openSelectedProject}
-                    onNewThreadInProject={(projectId, options) =>
-                      void openDraftInProject(projectId, options)
-                    }
-                    onRequestMoveToProject={actions.requestMoveToProject}
-                    onRequestPromoteScratchProject={actions.requestPromoteScratchProject}
-                    {...(props.draftStartFrom === undefined
-                      ? {}
-                      : { draftStartFrom: props.draftStartFrom })}
-                    appleToolchainClient={appleToolchainClient}
-                    agentRunClient={agentRunClient}
-                    nativeHarnessClient={nativeHarnessClient}
-                    onReviewMove={() => actions.addDockTab("environment")}
-                    onOpenSubagent={openSubagent}
-                    onReviewSubagentChanges={reviewSubagentChanges}
-                    {...(workerRequestSource === undefined ? {} : { workerRequestSource })}
-                    onOpenAgents={openSubagent}
-                    chatClient={chatClient}
-                    chatController={chatController}
-                    chatReadCursorStore={chatReadCursorStore}
-                    {...(revealTurn === undefined ? {} : { revealTurn })}
-                    onTurnRevealed={spendRevealTurn}
-                    {...(zen.enabled
-                      ? {
-                          onPinTerminal: (request: Parameters<typeof zen.pinTerminal>[0]) =>
-                            void zen.pinTerminal(request),
-                          onPinCanvasInFocusZone: (request: Parameters<typeof zen.pinCanvas>[0]) =>
-                            void zen.pinCanvas(request),
-                          onDockResearch: (request: {
-                            readonly threadId: string;
-                            readonly mode: "work" | "code";
-                          }) =>
-                            void zen.dockResearch({
-                              thread: {
-                                threadId:
-                                  request.mode === "code"
-                                    ? decodeCodeThreadId(request.threadId)
-                                    : decodeWorkThreadId(request.threadId),
-                                mode: request.mode,
-                              },
-                            }),
-                        }
-                      : {})}
-                    onStartPlanTask={(request) => {
-                      void afterDraftKept(resetNewTaskDraft(request.mode), () => {
-                        closeWorkspaceReaders();
-                        setDraftError(undefined);
-                        setDraftPendingMessage(undefined);
-                        setPendingDraftPrompt(request.prompt);
-                        setDraftProjectSelection((current) => ({
-                          ...current,
-                          [request.mode]: request.projectId,
-                        }));
-                        void openDraftThread(request.mode, request.projectId);
-                      });
-                    }}
-                    {...(pendingDraftPrompt === undefined
-                      ? {}
-                      : { draftPendingPrompt: pendingDraftPrompt })}
-                    onDraftPendingPromptConsumed={() => setPendingDraftPrompt(undefined)}
-                    {...(draftTodoSource === undefined ? {} : { draftTodoSource })}
-                    codeController={codeController}
-                    codeControllers={codeThreadControllers}
-                    extensionClient={extensionClient}
-                    automationClient={automationClient}
-                    onOpenRoutine={openRoutine}
-                    {...(props.onOpenWorktrees === undefined
-                      ? {}
-                      : { onOpenWorktrees: props.onOpenWorktrees })}
-                    workPromotionController={workPromotionController}
-                    codeProviderChoices={codeProviderChoices}
-                    openInApplications={knownOpenInApplications(settings.openInApplications)}
-                    hosts={hosts}
-                    selectedCreateHostId={createHostId}
-                    createHostViewScope={createHostViewScope}
-                    {...(pairedComputerCodeStart === undefined
-                      ? {}
-                      : { renderPairedComputerCodeStart: pairedComputerCodeStart })}
-                    {...(lastSelectedHealthyHostId === undefined
-                      ? {}
-                      : { lastSelectedHealthyHostId })}
-                    onSelectCreateHost={handleSelectCreateHost}
-                    {...(workspace.focusedPaneId === undefined
-                      ? {}
-                      : { focusedPaneId: workspace.focusedPaneId })}
-                    drag={workspaceDrag}
-                    layout={presentedLayout}
-                    memoryRevision={memoryRevision}
-                    onMemoryChanged={touchMemoryRevision}
-                    availabilityByProject={availabilityByProject}
-                    {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                    folderBrowseClient={folderBrowseClient}
-                    githubClient={githubClient}
-                    githubCloneClient={githubCloneClient}
-                    hostId={createHostId}
-                    hidden={hidden}
-                    onActivatePane={(paneId) => void activatePane(paneId)}
-                    tabActivation={tabActivation}
-                    onClearFocus={() => void clearFocus()}
-                    contentTabs={contentTabs}
-                    onActivateContentTab={(paneId, tabId) => void activateContentTab(paneId, tabId)}
-                    onCloseContentTab={(paneId, tabId) => void closeContentTab(paneId, tabId)}
-                    onKeepContentTab={keepThreadTab}
-                    onArrangeSideBySide={(paneId, surfaces) =>
-                      void arrangeSideBySide(paneId, surfaces)
-                    }
-                    onClosePane={closePane}
-                    onCommitResize={commitSplitResize}
-                    onCreateChat={createChat}
-                    onCreateChatProjectThread={handleCreateChatProjectThread}
-                    onOpenChatThread={(threadId, title, projectId) => {
-                      // A thread this window's sidebar controller has never seen
-                      // (a branch minted from a tab's own controller) must reach
-                      // navigation the same way a draft-created thread does:
-                      // through an authoritative bootstrap reload.
-                      if (
-                        !chatController.navigation.some(
-                          (item) => item.threadId === String(threadId),
-                        )
-                      ) {
-                        void chatController.refreshNavigation();
-                      }
-                      void openChatThread(threadId, title, projectId);
-                    }}
-                    onViewAllChatProjectThreads={viewAllChatProjectThreads}
-                    onOpenSideChat={(sidecar) => void openSideChat(sidecar)}
-                    {...(activeMode === "chat" && draftCreating
-                      ? { chatWelcomeCreating: true }
-                      : {})}
-                    {...(activeMode === "chat" && draftError !== undefined
-                      ? { chatWelcomeError: draftError }
-                      : {})}
-                    workCreateThreadAvailable={workCreateThreadAvailable}
-                    workMutationClient={workMutationClient}
-                    workThreadClient={workThreadClient}
-                    workThreads={workNavigation.bootstrap?.threads ?? []}
-                    workNavigationRows={navigation.workProjectThreads}
-                    onRefreshWorkThreads={() => void workNavigation.refresh()}
-                    onWorkThreadUpdated={workNavigation.applyThread}
-                    workTurnClient={workTurnClient}
-                    workChangeRevision={workNavigationRevision}
-                    sideTaskNavigationRevision={activeModeNavigationRevision}
-                    workRequestClient={workRequestClient}
-                    workOverviewClient={workOverviewClient}
-                    workResearchClient={workResearchClient}
-                    goalClient={goalClient}
-                    goalLoopClient={goalLoopClient}
-                    planClient={planClient}
-                    {...(shipClient === undefined ? {} : { shipClient })}
-                    onOpenCodeFile={({ threadId, relativePath }) => {
-                      void openCodeSurface({
-                        kind: "code-file",
-                        threadId,
-                        title: relativePath,
-                        relativePath,
-                      });
-                    }}
-                    usageDashboardClient={usageDashboardClient}
-                    spendCeilingClient={spendCeilingClient}
-                    pullRequestReviewClient={pullRequestReviewClient}
-                    {...(settings.spendCeilingShown ? { spendCeilingShown: true } : {})}
-                    onOpenUsageDashboard={(filter) => {
-                      setPendingUsageFilter(filter);
-                      setUsageOpen(true);
-                    }}
-                    browserAutomationClient={browserAutomationClient}
-                    {...(desktopPaneClient === undefined ? {} : { desktopPaneClient })}
-                    computerUseClient={computerUseClient}
-                    onComputerUseSessionChange={onComputerUseSessionChange}
-                    isNarrow={isNarrow}
-                    onFocus={(paneId) => void focusPane(paneId)}
-                    onCreateWorkThread={(projectId, draft, images, modelOptionValues) =>
-                      handleCreateWorkThread(projectId, draft, images, undefined, modelOptionValues)
-                    }
-                    onOpenWorkThread={(threadId, projectId, title) => {
-                      const thread = workNavigation.navigation.find(
-                        (candidate) => candidate.threadId === String(threadId),
-                      );
-                      void openWorkThread(
-                        threadId,
-                        title ?? thread?.title ?? "Thread",
-                        undefined,
-                        projectId,
-                      );
-                    }}
-                    onArchiveProject={(projectId) => void setProjectArchived(projectId, true)}
-                    onOpenCodeThread={(threadId, title, projectId) =>
-                      void openCodeThread(threadId, title, undefined, projectId)
-                    }
-                    onOpenReview={(threadId, request) =>
-                      openReviewForThread(String(threadId), request)
-                    }
-                    onOpenCitedFile={(threadId, file, mode) =>
-                      openCitedFileForThread(String(threadId), file, mode)
-                    }
-                    onSelectPullRequest={selectProjectPullRequestIdentity}
-                    onOpenThreadPullRequestTab={(threadId, pullRequest, title) =>
-                      void openCodeSurface({ kind: "code-pr", threadId, title, pullRequest })
-                    }
-                    renderThreadPullRequest={({ pullRequest, onUnlink }) => (
-                      <HostPullRequestReviewModule
-                        codeClient={codeClient}
-                        layout="page"
-                        onOpenChat={openProjectPullRequestChat}
-                        onOpenLinkedThread={(thread) =>
-                          openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
-                        }
-                        onSendLineNotes={sendPullRequestLineNotes}
-                        {...(onUnlink === undefined ? {} : { onUnlinkFromThread: onUnlink })}
-                        pullRequestReviewClient={pullRequestReviewClient}
-                        query={pullRequest}
-                        repositoryHost={projectRepositoryHost(allProjects, pullRequest.projectId)}
-                      />
-                    )}
-                    onOpenPullRequests={() => setCodePullRequestsOpen(true)}
-                    onOpenCodeSurface={(kind, threadId, title, terminalId, program) =>
-                      void openCodeSurface(
-                        kind === "code-terminal"
-                          ? {
-                              kind,
-                              threadId,
-                              title,
-                              ...(terminalId === undefined ? {} : { terminalId }),
-                              ...(program === undefined ? {} : { program }),
-                            }
-                          : { kind, threadId, title },
-                      )
-                    }
-                    onPreviewResize={previewSplitResize}
-                    onAddProjectExtraFolder={addProjectExtraFolder}
-                    onRemoveProjectExtraFolder={removeProjectExtraFolder}
-                    onRelinkProject={relinkProject}
-                    onRenameProject={renameProject}
-                    onProjectColorChange={setProjectColor}
-                    onProviderPolicyChange={setProjectProviderPolicy}
-                    onCrossProjectThreadReadsChange={setProjectCrossProjectThreadReads}
-                    onNativeProvidersChange={setProjectNativeProviders}
-                    onProjectPermissionModeChange={setProjectPermissionMode}
-                    onProjectAutoReviewerChange={setProjectAutoReviewer}
-                    onAgentMemoryWritesChange={setProjectAgentMemoryWrites}
-                    onGenerationAskAgain={askAgainForProjectGeneration}
-                    onBrandKitChange={setProjectBrandKit}
-                    onDesignSystemChange={setProjectDesignSystem}
-                    onLinearTargetChange={setProjectLinearTarget}
-                    onDesktopRecipeChange={setProjectDesktopRecipe}
-                    onActionsChange={setProjectActions}
-                    onHooksChange={setProjectHooks}
-                    onWorkStatusFileChange={(projectId, enabled) =>
-                      setProjectWorkStatusFile(projectId, enabled ? "enabled" : "disabled")
-                    }
-                    onOwnToolchainChange={(projectId, enabled) =>
-                      setProjectOwnToolchain(projectId, enabled ? "enabled" : "disabled")
-                    }
-                    onCodeIssueUpdatesChange={setCodeIssueUpdates}
-                    onWorkDeveloperToolsChange={setProjectWorkDeveloperTools}
-                    onSplitPane={(paneId, orientation, placement) =>
-                      void splitPane(paneId, orientation, placement)
-                    }
-                    projects={allProjects}
-                    providerController={providerController}
-                    workspace={workspace}
-                    {...(workspaceVersion === undefined
-                      ? {}
-                      : { workspaceVersion: workspaceVersion })}
-                    mode={workspace.activeMode}
-                    {...(crossContextOffer === undefined
-                      ? {}
-                      : {
-                          crossContextOffer: {
-                            message: crossContextOffer.message,
-                            canOpenInNewWindow:
-                              crossContextOffer.newWindowProjectId !== undefined &&
-                              canOpenCrossContextInNewWindow,
-                          },
-                        })}
-                    onOpenSurface={(surface, paneId, browserContextId) =>
-                      openSurface(surface, paneId, browserContextId)
-                    }
-                    onRevealBrowserActivity={(input) => revealBrowserActivity(input)}
-                    onOpenThreadBrowser={(input) => openThreadBrowser(input)}
-                    {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
-                    {...(browserAutomationClient === undefined
-                      ? {}
-                      : { onOpenLink: (request) => void openLinkInApp(request) })}
-                    environmentDockOpen={dockOpen && dockSurface === "environment"}
-                    onDismissCrossContextOffer={dismissCrossContextOffer}
-                    onOpenCrossContextInNewWindow={() => void openCrossContextInNewWindow()}
-                    projectClient={projectClient}
-                    projectServerUrl={serverUrl}
-                    projectWindowCapability={windowCapability}
-                    previewClient={previewClient}
-                    canvasClient={canvasClient}
-                    imageGenerationClient={imageGenerationClient}
-                    serviceOfferClient={serviceOfferClient}
-                    {...(imageGenerationProfiles === undefined ? {} : { imageGenerationProfiles })}
-                    onOpenCanvasInSidebar={openCanvasInSidebar}
-                    onOpenCanvasReference={(card) =>
-                      void openCanvas({
-                        mode: card.scope.mode,
-                        title: card.title,
-                        canvasId: card.canvasId,
-                        // Null for a Canvas owned by a Chat thread outside a Project.
-                        projectId: card.scope.workspace.projectId,
-                      })
-                    }
-                    onCanvasReferencesObserved={noteCanvasReferences}
-                    onThreadHandedOff={(threadId: string, outcome: ThreadHandOffOutcome) => {
-                      if (outcome.kind === "handed-off") {
-                        noteHandedOffDocument("chat", threadId, outcome.canvasId);
-                      }
-                    }}
-                    onOpenCanvas={(entry) =>
-                      void openCanvas({
-                        mode: entry.mode,
-                        title: entry.title,
-                        canvasId: entry.canvasId,
-                        projectId: entry.projectId,
-                      })
-                    }
-                    draftProviderGroups={draftProviderGroups}
-                    codeProviderGroups={codeProviderGroups}
-                    workProviderGroups={workProviderGroups}
-                    liveThreadTitles={liveThreadTitles}
-                    providerByThreadId={providerByThreadId}
-                    runningThreadIds={runningThreadIds}
-                    {...(canvasRevisionsById === undefined ? {} : { canvasRevisionsById })}
-                    waitingThreadIds={needsPersonThreadIds}
-                    showProviderIcons={settings.showThreadProviderIcons}
-                    environmentNames={environmentNames}
-                    {...(activeProject === undefined || isScratchProject(activeProject)
-                      ? {}
-                      : { draftProjectName: activeProject.name })}
-                    {...(pendingDraftBranch === undefined
-                      ? {}
-                      : { draftBranchName: pendingDraftBranch })}
-                    {...(pendingDraftCoordinator === undefined
-                      ? {}
-                      : {
-                          draftCoordinator: {
-                            projectId: pendingDraftCoordinator,
-                            onCancel: cancelCoordinatorDraft,
-                            choices: pendingDraftCoordinatorChoices,
-                            onChoicesChange: setCoordinatorDraftChoices,
-                            modelRouting: {
-                              client: nativeHarnessClient,
-                              settingsOpen: props.settingsOpen,
-                              onOpenSettings: openModelRouting,
-                              onOpenProject: (project) =>
-                                void actions.openSelectedProject(project, "overview"),
-                            },
-                          },
-                        })}
-                    {...(effectiveDraftProviderInstanceId === undefined
-                      ? {}
-                      : { draftSelectedProviderInstanceId: effectiveDraftProviderInstanceId })}
-                    {...(effectiveDraftModelId === undefined
-                      ? {}
-                      : { draftSelectedModelId: effectiveDraftModelId })}
-                    {...(activeMode === "code"
-                      ? {
-                          draftDefaultPermissionMode:
-                            draftPermissionMode ?? codeDefaultPermissionMode,
-                          draftDefaultPermissionPersistence:
-                            draftPermissionPersistence ??
-                            codeController.bootstrap?.settings.defaultPermissionPersistence ??
-                            "current-session",
-                          draftWorktreeSettings: codeController.bootstrap?.settings.worktrees,
-                        }
-                      : {})}
-                    onDraftSelectProvider={(selection) => {
-                      setDraftProviderInstanceId(selection.providerInstanceId);
-                      setDraftModelId(selection.modelId);
-                      if (activeMode === "work") {
-                        setWorkComposerSelection({
-                          providerInstanceId: selection.providerInstanceId,
-                          modelId: selection.modelId,
+                          void openDraftThread(request.mode, request.projectId);
                         });
+                      }}
+                      {...(pendingDraftPrompt === undefined
+                        ? {}
+                        : { draftPendingPrompt: pendingDraftPrompt })}
+                      onDraftPendingPromptConsumed={() => setPendingDraftPrompt(undefined)}
+                      {...(draftTodoSource === undefined ? {} : { draftTodoSource })}
+                      codeController={codeController}
+                      codeControllers={codeThreadControllers}
+                      extensionClient={extensionClient}
+                      automationClient={automationClient}
+                      onOpenRoutine={openRoutine}
+                      {...(props.onOpenWorktrees === undefined
+                        ? {}
+                        : { onOpenWorktrees: props.onOpenWorktrees })}
+                      workPromotionController={workPromotionController}
+                      codeProviderChoices={codeProviderChoices}
+                      openInApplications={knownOpenInApplications(settings.openInApplications)}
+                      hosts={hosts}
+                      selectedCreateHostId={createHostId}
+                      createHostViewScope={createHostViewScope}
+                      {...(pairedComputerCodeStart === undefined
+                        ? {}
+                        : { renderPairedComputerCodeStart: pairedComputerCodeStart })}
+                      {...(lastSelectedHealthyHostId === undefined
+                        ? {}
+                        : { lastSelectedHealthyHostId })}
+                      onSelectCreateHost={handleSelectCreateHost}
+                      {...(workspace.focusedPaneId === undefined
+                        ? {}
+                        : { focusedPaneId: workspace.focusedPaneId })}
+                      drag={workspaceDrag}
+                      layout={presentedLayout}
+                      memoryRevision={memoryRevision}
+                      onMemoryChanged={touchMemoryRevision}
+                      availabilityByProject={availabilityByProject}
+                      {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                      folderBrowseClient={folderBrowseClient}
+                      githubClient={githubClient}
+                      githubCloneClient={githubCloneClient}
+                      hostId={createHostId}
+                      hidden={hidden}
+                      onActivatePane={(paneId) => void activatePane(paneId)}
+                      tabActivation={tabActivation}
+                      onClearFocus={() => void clearFocus()}
+                      contentTabs={contentTabs}
+                      onActivateContentTab={(paneId, tabId) =>
+                        void activateContentTab(paneId, tabId)
                       }
-                    }}
-                    onDraftPermissionModeChange={setDraftPermissionMode}
-                    onDraftCreateThread={handleDraftCreateThread}
-                    githubPluginEnabled={
-                      firstPartyPluginsEffective.get("github-integration") === true
-                    }
-                    linearClient={linearClient}
-                    newThreadFoot={newThreadFoot}
-                    codeHome={{
-                      ...(pendingIssue === undefined ? {} : { pendingIssue }),
-                      onPendingIssueConsumed: () => setPendingIssue(undefined),
-                      ...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom }),
-                      onPendingCreateFromConsumed: () => setPendingCreateFrom(undefined),
-                    }}
-                    linearPluginEnabled={
-                      firstPartyPluginsEffective.get("linear-integration") === true
-                    }
-                    onDraftCreateCodeThread={handleDraftCreateCodeThread}
-                    onChangeCodeNewThreadWorkspace={setCodeNewThreadWorkspace}
-                    draftCodeExecute={codeController.execute}
-                    onCreateProject={(mode, name, receiptId, initializeGit) => {
-                      const destinationHostId = refuseUnlessCreatableDestination({
-                        action: "create-project",
-                        requiredCapability: mode,
-                        onlyThisHost: true,
-                        onRefuse: (reason) => setDraftError(reason),
-                      });
-                      if (destinationHostId === undefined) {
-                        return Promise.resolve(undefined);
+                      onCloseContentTab={(paneId, tabId) => void closeContentTab(paneId, tabId)}
+                      onKeepContentTab={keepThreadTab}
+                      onArrangeSideBySide={(paneId, surfaces) =>
+                        void arrangeSideBySide(paneId, surfaces)
                       }
-                      return createProject(mode, name, receiptId, destinationHostId, initializeGit);
-                    }}
-                    {...(settings.defaultFolder === undefined
-                      ? {}
-                      : { defaultFolder: settings.defaultFolder })}
-                    workScratchFolders={
-                      hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID)
-                    }
-                    codeDefaultFolderThreads={
-                      codeController.bootstrap?.settings.requireGitRepository !== true
-                    }
-                    onEnsureDefaultProject={(mode) => {
-                      const destinationHostId = refuseUnlessCreatableDestination({
-                        action: "create-project",
-                        requiredCapability: mode,
-                        onlyThisHost: true,
-                        onRefuse: (reason) => setDraftError(reason),
-                      });
-                      if (destinationHostId === undefined) {
-                        return Promise.resolve(undefined);
+                      onClosePane={closePane}
+                      onCommitResize={commitSplitResize}
+                      onCreateChat={createChat}
+                      onCreateChatProjectThread={handleCreateChatProjectThread}
+                      onOpenChatThread={(threadId, title, projectId) => {
+                        // A thread this window's sidebar controller has never seen
+                        // (a branch minted from a tab's own controller) must reach
+                        // navigation the same way a draft-created thread does:
+                        // through an authoritative bootstrap reload.
+                        if (
+                          !chatController.navigation.some(
+                            (item) => item.threadId === String(threadId),
+                          )
+                        ) {
+                          void chatController.refreshNavigation();
+                        }
+                        void openChatThread(threadId, title, projectId);
+                      }}
+                      onViewAllChatProjectThreads={viewAllChatProjectThreads}
+                      onOpenSideChat={(sidecar) => void openSideChat(sidecar)}
+                      {...(activeMode === "chat" && draftCreating
+                        ? { chatWelcomeCreating: true }
+                        : {})}
+                      {...(activeMode === "chat" && draftError !== undefined
+                        ? { chatWelcomeError: draftError }
+                        : {})}
+                      workCreateThreadAvailable={workCreateThreadAvailable}
+                      workMutationClient={workMutationClient}
+                      workThreadClient={workThreadClient}
+                      workThreads={workNavigation.bootstrap?.threads ?? []}
+                      workNavigationRows={navigation.workProjectThreads}
+                      onRefreshWorkThreads={() => void workNavigation.refresh()}
+                      onWorkThreadUpdated={workNavigation.applyThread}
+                      workTurnClient={workTurnClient}
+                      workChangeRevision={workNavigationRevision}
+                      sideTaskNavigationRevision={activeModeNavigationRevision}
+                      workRequestClient={workRequestClient}
+                      workOverviewClient={workOverviewClient}
+                      workResearchClient={workResearchClient}
+                      goalClient={goalClient}
+                      goalLoopClient={goalLoopClient}
+                      planClient={planClient}
+                      {...(shipClient === undefined ? {} : { shipClient })}
+                      onOpenCodeFile={({ threadId, relativePath }) => {
+                        void openCodeSurface({
+                          kind: "code-file",
+                          threadId,
+                          title: relativePath,
+                          relativePath,
+                        });
+                      }}
+                      usageDashboardClient={usageDashboardClient}
+                      spendCeilingClient={spendCeilingClient}
+                      pullRequestReviewClient={pullRequestReviewClient}
+                      {...(settings.spendCeilingShown ? { spendCeilingShown: true } : {})}
+                      onOpenUsageDashboard={(filter) => {
+                        setPendingUsageFilter(filter);
+                        setUsageOpen(true);
+                      }}
+                      browserAutomationClient={browserAutomationClient}
+                      {...(desktopPaneClient === undefined ? {} : { desktopPaneClient })}
+                      computerUseClient={computerUseClient}
+                      onComputerUseSessionChange={onComputerUseSessionChange}
+                      isNarrow={isNarrow}
+                      onFocus={(paneId) => void focusPane(paneId)}
+                      onCreateWorkThread={(projectId, draft, images, modelOptionValues) =>
+                        handleCreateWorkThread(
+                          projectId,
+                          draft,
+                          images,
+                          undefined,
+                          modelOptionValues,
+                        )
                       }
-                      return ensureDefaultProject(mode, destinationHostId);
-                    }}
-                    {...(draftCreating ? { onDraftCreating: true } : {})}
-                    {...(draftError === undefined ? {} : { onDraftError: draftError })}
-                    {...(draftPendingMessage === undefined
-                      ? {}
-                      : { onDraftPendingMessage: draftPendingMessage })}
-                    onAttachFolder={() => openProjectCreate()}
-                    onOpenCodeSettings={() =>
-                      void openSettings({
-                        section: "code",
-                        setting: "code-require-git",
-                      })
-                    }
-                    onOpenProviderSettings={() => void openSettings({ section: "providers" })}
-                    onOpenReviewerSettings={() =>
-                      void openSettings({ section: "code", setting: "code-auto-reviewer" })
-                    }
-                    onOpenSandboxRestrictionsSettings={(sandboxScope) =>
-                      void openSettings({
-                        section: "permissions",
-                        setting: "sandbox-restrictions",
-                        sandboxScope,
-                      })
-                    }
-                    onOpenProtectedFilesSettings={() =>
-                      void openSettings({ section: "permissions", setting: "protected-files" })
-                    }
-                    onOpenImageSettings={() =>
-                      void openSettings({ section: "voice", setting: "custom-image-sources" })
-                    }
-                    onOpenSettings={() => void openSettings()}
-                  />
-                </ComposerContextMeterProvider>
-              </OutputLimitContinueProvider>
-            </ThreadStatsProvider>
-          </SelectionThreadStarterContext.Provider>
-        </AgentProfileNamesProvider>
-      </RoutineOpenContext.Provider>
-    </VideoClientContext.Provider>
+                      onOpenWorkThread={(threadId, projectId, title) => {
+                        const thread = workNavigation.navigation.find(
+                          (candidate) => candidate.threadId === String(threadId),
+                        );
+                        void openWorkThread(
+                          threadId,
+                          title ?? thread?.title ?? "Thread",
+                          undefined,
+                          projectId,
+                        );
+                      }}
+                      onArchiveProject={(projectId) => void setProjectArchived(projectId, true)}
+                      onOpenCodeThread={(threadId, title, projectId) =>
+                        void openCodeThread(threadId, title, undefined, projectId)
+                      }
+                      onOpenReview={(threadId, request) =>
+                        openReviewForThread(String(threadId), request)
+                      }
+                      onOpenCitedFile={(threadId, file, mode) =>
+                        openCitedFileForThread(String(threadId), file, mode)
+                      }
+                      onSelectPullRequest={selectProjectPullRequestIdentity}
+                      onOpenThreadPullRequestTab={(threadId, pullRequest, title) =>
+                        void openCodeSurface({ kind: "code-pr", threadId, title, pullRequest })
+                      }
+                      renderThreadPullRequest={({ pullRequest, onUnlink }) => (
+                        <HostPullRequestReviewModule
+                          codeClient={codeClient}
+                          layout="page"
+                          onOpenChat={openProjectPullRequestChat}
+                          onOpenLinkedThread={(thread) =>
+                            openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
+                          }
+                          onSendLineNotes={sendPullRequestLineNotes}
+                          {...(onUnlink === undefined ? {} : { onUnlinkFromThread: onUnlink })}
+                          pullRequestReviewClient={pullRequestReviewClient}
+                          query={pullRequest}
+                          repositoryHost={projectRepositoryHost(allProjects, pullRequest.projectId)}
+                        />
+                      )}
+                      onOpenPullRequests={() => setCodePullRequestsOpen(true)}
+                      onOpenCodeSurface={(kind, threadId, title, terminalId, program) =>
+                        void openCodeSurface(
+                          kind === "code-terminal"
+                            ? {
+                                kind,
+                                threadId,
+                                title,
+                                ...(terminalId === undefined ? {} : { terminalId }),
+                                ...(program === undefined ? {} : { program }),
+                              }
+                            : { kind, threadId, title },
+                        )
+                      }
+                      onPreviewResize={previewSplitResize}
+                      onAddProjectExtraFolder={addProjectExtraFolder}
+                      onRemoveProjectExtraFolder={removeProjectExtraFolder}
+                      onRelinkProject={relinkProject}
+                      onRenameProject={renameProject}
+                      onProjectColorChange={setProjectColor}
+                      onProviderPolicyChange={setProjectProviderPolicy}
+                      onCrossProjectThreadReadsChange={setProjectCrossProjectThreadReads}
+                      onNativeProvidersChange={setProjectNativeProviders}
+                      onProjectPermissionModeChange={setProjectPermissionMode}
+                      onProjectAutoReviewerChange={setProjectAutoReviewer}
+                      onAgentMemoryWritesChange={setProjectAgentMemoryWrites}
+                      onGenerationAskAgain={askAgainForProjectGeneration}
+                      onBrandKitChange={setProjectBrandKit}
+                      onDesignSystemChange={setProjectDesignSystem}
+                      onLinearTargetChange={setProjectLinearTarget}
+                      onDesktopRecipeChange={setProjectDesktopRecipe}
+                      onActionsChange={setProjectActions}
+                      onHooksChange={setProjectHooks}
+                      onWorkStatusFileChange={(projectId, enabled) =>
+                        setProjectWorkStatusFile(projectId, enabled ? "enabled" : "disabled")
+                      }
+                      onOwnToolchainChange={(projectId, enabled) =>
+                        setProjectOwnToolchain(projectId, enabled ? "enabled" : "disabled")
+                      }
+                      onCodeIssueUpdatesChange={setCodeIssueUpdates}
+                      onWorkDeveloperToolsChange={setProjectWorkDeveloperTools}
+                      onSplitPane={(paneId, orientation, placement) =>
+                        void splitPane(paneId, orientation, placement)
+                      }
+                      projects={allProjects}
+                      providerController={providerController}
+                      workspace={workspace}
+                      {...(workspaceVersion === undefined
+                        ? {}
+                        : { workspaceVersion: workspaceVersion })}
+                      mode={workspace.activeMode}
+                      {...(crossContextOffer === undefined
+                        ? {}
+                        : {
+                            crossContextOffer: {
+                              message: crossContextOffer.message,
+                              canOpenInNewWindow:
+                                crossContextOffer.newWindowProjectId !== undefined &&
+                                canOpenCrossContextInNewWindow,
+                            },
+                          })}
+                      onOpenSurface={(surface, paneId, browserContextId) =>
+                        openSurface(surface, paneId, browserContextId)
+                      }
+                      onRevealBrowserActivity={(input) => revealBrowserActivity(input)}
+                      onOpenThreadBrowser={(input) => openThreadBrowser(input)}
+                      {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
+                      {...(browserAutomationClient === undefined
+                        ? {}
+                        : { onOpenLink: (request) => void openLinkInApp(request) })}
+                      environmentDockOpen={dockOpen && dockSurface === "environment"}
+                      onDismissCrossContextOffer={dismissCrossContextOffer}
+                      onOpenCrossContextInNewWindow={() => void openCrossContextInNewWindow()}
+                      projectClient={projectClient}
+                      projectServerUrl={serverUrl}
+                      projectWindowCapability={windowCapability}
+                      previewClient={previewClient}
+                      canvasClient={canvasClient}
+                      imageGenerationClient={imageGenerationClient}
+                      serviceOfferClient={serviceOfferClient}
+                      {...(imageGenerationProfiles === undefined
+                        ? {}
+                        : { imageGenerationProfiles })}
+                      onOpenCanvasInSidebar={openCanvasInSidebar}
+                      onOpenCanvasReference={(card) =>
+                        void openCanvas({
+                          mode: card.scope.mode,
+                          title: card.title,
+                          canvasId: card.canvasId,
+                          // Null for a Canvas owned by a Chat thread outside a Project.
+                          projectId: card.scope.workspace.projectId,
+                        })
+                      }
+                      onCanvasReferencesObserved={noteCanvasReferences}
+                      onThreadHandedOff={(threadId: string, outcome: ThreadHandOffOutcome) => {
+                        if (outcome.kind === "handed-off") {
+                          noteHandedOffDocument("chat", threadId, outcome.canvasId);
+                        }
+                      }}
+                      onOpenCanvas={(entry) =>
+                        void openCanvas({
+                          mode: entry.mode,
+                          title: entry.title,
+                          canvasId: entry.canvasId,
+                          projectId: entry.projectId,
+                        })
+                      }
+                      draftProviderGroups={draftProviderGroups}
+                      codeProviderGroups={codeProviderGroups}
+                      workProviderGroups={workProviderGroups}
+                      liveThreadTitles={liveThreadTitles}
+                      providerByThreadId={providerByThreadId}
+                      runningThreadIds={runningThreadIds}
+                      {...(canvasRevisionsById === undefined ? {} : { canvasRevisionsById })}
+                      waitingThreadIds={needsPersonThreadIds}
+                      showProviderIcons={settings.showThreadProviderIcons}
+                      environmentNames={environmentNames}
+                      {...(activeProject === undefined || isScratchProject(activeProject)
+                        ? {}
+                        : { draftProjectName: activeProject.name })}
+                      {...(pendingDraftBranch === undefined
+                        ? {}
+                        : { draftBranchName: pendingDraftBranch })}
+                      {...(pendingDraftCoordinator === undefined
+                        ? {}
+                        : {
+                            draftCoordinator: {
+                              projectId: pendingDraftCoordinator,
+                              onCancel: cancelCoordinatorDraft,
+                              choices: pendingDraftCoordinatorChoices,
+                              onChoicesChange: setCoordinatorDraftChoices,
+                              modelRouting: {
+                                client: nativeHarnessClient,
+                                settingsOpen: props.settingsOpen,
+                                onOpenSettings: openModelRouting,
+                                onOpenProject: (project) =>
+                                  void actions.openSelectedProject(project, "overview"),
+                              },
+                            },
+                          })}
+                      {...(effectiveDraftProviderInstanceId === undefined
+                        ? {}
+                        : { draftSelectedProviderInstanceId: effectiveDraftProviderInstanceId })}
+                      {...(effectiveDraftModelId === undefined
+                        ? {}
+                        : { draftSelectedModelId: effectiveDraftModelId })}
+                      {...(activeMode === "code"
+                        ? {
+                            draftDefaultPermissionMode:
+                              draftPermissionMode ?? codeDefaultPermissionMode,
+                            draftDefaultPermissionPersistence:
+                              draftPermissionPersistence ??
+                              codeController.bootstrap?.settings.defaultPermissionPersistence ??
+                              "current-session",
+                            draftWorktreeSettings: codeController.bootstrap?.settings.worktrees,
+                          }
+                        : {})}
+                      onDraftSelectProvider={(selection) => {
+                        setDraftProviderInstanceId(selection.providerInstanceId);
+                        setDraftModelId(selection.modelId);
+                        if (activeMode === "work") {
+                          setWorkComposerSelection({
+                            providerInstanceId: selection.providerInstanceId,
+                            modelId: selection.modelId,
+                          });
+                        }
+                      }}
+                      onDraftPermissionModeChange={setDraftPermissionMode}
+                      onDraftCreateThread={handleDraftCreateThread}
+                      githubPluginEnabled={
+                        firstPartyPluginsEffective.get("github-integration") === true
+                      }
+                      linearClient={linearClient}
+                      newThreadFoot={newThreadFoot}
+                      codeHome={{
+                        ...(pendingIssue === undefined ? {} : { pendingIssue }),
+                        onPendingIssueConsumed: () => setPendingIssue(undefined),
+                        ...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom }),
+                        onPendingCreateFromConsumed: () => setPendingCreateFrom(undefined),
+                      }}
+                      linearPluginEnabled={
+                        firstPartyPluginsEffective.get("linear-integration") === true
+                      }
+                      onDraftCreateCodeThread={handleDraftCreateCodeThread}
+                      onChangeCodeNewThreadWorkspace={setCodeNewThreadWorkspace}
+                      draftCodeExecute={codeController.execute}
+                      onCreateProject={(mode, name, receiptId, initializeGit) => {
+                        const destinationHostId = refuseUnlessCreatableDestination({
+                          action: "create-project",
+                          requiredCapability: mode,
+                          onlyThisHost: true,
+                          onRefuse: (reason) => setDraftError(reason),
+                        });
+                        if (destinationHostId === undefined) {
+                          return Promise.resolve(undefined);
+                        }
+                        return createProject(
+                          mode,
+                          name,
+                          receiptId,
+                          destinationHostId,
+                          initializeGit,
+                        );
+                      }}
+                      {...(settings.defaultFolder === undefined
+                        ? {}
+                        : { defaultFolder: settings.defaultFolder })}
+                      workScratchFolders={
+                        hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID)
+                      }
+                      codeDefaultFolderThreads={
+                        codeController.bootstrap?.settings.requireGitRepository !== true
+                      }
+                      onEnsureDefaultProject={(mode) => {
+                        const destinationHostId = refuseUnlessCreatableDestination({
+                          action: "create-project",
+                          requiredCapability: mode,
+                          onlyThisHost: true,
+                          onRefuse: (reason) => setDraftError(reason),
+                        });
+                        if (destinationHostId === undefined) {
+                          return Promise.resolve(undefined);
+                        }
+                        return ensureDefaultProject(mode, destinationHostId);
+                      }}
+                      {...(draftCreating ? { onDraftCreating: true } : {})}
+                      {...(draftError === undefined ? {} : { onDraftError: draftError })}
+                      {...(draftPendingMessage === undefined
+                        ? {}
+                        : { onDraftPendingMessage: draftPendingMessage })}
+                      onAttachFolder={() => openProjectCreate()}
+                      onOpenCodeSettings={() =>
+                        void openSettings({
+                          section: "code",
+                          setting: "code-require-git",
+                        })
+                      }
+                      onOpenProviderSettings={() => void openSettings({ section: "providers" })}
+                      onOpenReviewerSettings={() =>
+                        void openSettings({ section: "code", setting: "code-auto-reviewer" })
+                      }
+                      onOpenSandboxRestrictionsSettings={(sandboxScope) =>
+                        void openSettings({
+                          section: "permissions",
+                          setting: "sandbox-restrictions",
+                          sandboxScope,
+                        })
+                      }
+                      onOpenProtectedFilesSettings={() =>
+                        void openSettings({ section: "permissions", setting: "protected-files" })
+                      }
+                      onOpenImageSettings={() =>
+                        void openSettings({ section: "voice", setting: "custom-image-sources" })
+                      }
+                      onOpenSettings={() => void openSettings()}
+                    />
+                  </ComposerContextMeterProvider>
+                </OutputLimitContinueProvider>
+              </ThreadStatsProvider>
+            </SelectionThreadStarterContext.Provider>
+          </AgentProfileNamesProvider>
+        </RoutineOpenContext.Provider>
+      </VideoClientContext.Provider>
+    </ThreadUsageClientProvider>
   );
   // Find asks the host's index for the turns of the open thread that hold the
   // words, which a long thread's loaded rows cannot show. A host that refuses

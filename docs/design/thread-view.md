@@ -1342,14 +1342,17 @@ account face and the account menu's Plan usage group, on a start screen as the [
 centred under the composer, as a ring round each account's logo in the
 [model picker's rail](#model-picker), and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
-context window and **This thread, all requests**, the cumulative tokens recorded for this
-thread. Three figures read usage, and each label says what it counts, because
-they count different things and read as contradictions under one name: the
-context popover's **Input, all turns** and **Output, all turns** sum the
-provider's turn reports; Environment's total sums every request the usage
-ledger recorded for the thread, across sessions; the Agents card's **Session
-usage** is the coordination session's own requests. All three use one compact
-form (`55.2K`). The plan meter uses the start
+context window and **Used by this thread**. A thread's usage is read one way
+wherever it shows, under two names: **In context now**, what the last request
+held, shown only when the runtime reported it, and **Used by this thread**, the
+sum of input and output over every request the usage ledger recorded for the
+thread, across sessions. The composer's context popover, Environment and the
+Agents tool give the same figure under that name, in one form (`57.1K tokens
+(55.2K in · 1.9K out)`); the provider's own sum of its turns and the
+coordination session's own count are no longer shown beside it, since three
+numbers for one thread read as a contradiction (2026-12-18). The Agents card's
+**Session stats** keeps only how the session's requests ran (cache, speed,
+first token). The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
@@ -1958,7 +1961,12 @@ the rounded percentage is in its tooltip and accessible name, never beside it,
 since a `0%` beside the ring in threads with a known window and a bare ring in
 the rest read as two different controls. While healthy (`< 80%`)
 the ring stays calm monochrome meta ink; warning alerts step it to the strong ink,
-and from 80% used or exhausted it turns danger red. It
+and from 80% used or exhausted it turns danger red. A thread whose window no
+one named shows the full faint track alone, never an arc: an account quota's
+share drawn there read as a spinner, so the quota keeps the ring's alert dot,
+its accessible name and its rows in the popover (2026-12-18). That popover is
+headed **Context and usage**, what the ring is, and gives **In context now**
+when reported and **Used by this thread**. It
 opens an opaque 320px popover: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
@@ -1980,8 +1988,8 @@ either case one `Other (provider)` remainder so the parts add up to what the
 window holds. When Octant sent instructions, skills or attachments it cannot
 count (the runtime does not say what it keeps, it compacted, or a turn went
 uncounted), a line under the key says why they are in the remainder. With no parts it shows used and
-free. The thread's input and output totals stay apart because they are sums over
-turns, not parts of the window. A part Octant counted is marked `Estimated`,
+free. **Used by this thread** stays apart from the parts because it is a sum
+over requests, not a part of the window. A part Octant counted is marked `Estimated`,
 with its accuracy (the existing exact tokenizer, model-family estimate and
 conservative estimate labels) in the part's tooltip and in a line under the key;
 the remainder after an estimate is marked the same way. Counts (tools, MCP, memory

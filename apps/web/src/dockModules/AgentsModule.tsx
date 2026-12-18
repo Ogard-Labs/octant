@@ -4,6 +4,7 @@ import { AgentRunHierarchy } from "../agents/AgentRunHierarchy";
 import { NativeHarnessSessionCard } from "../harness/NativeHarnessSessionCard";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { AgentsNetworkAccess } from "./AgentsNetworkAccess";
+import { ThreadUsedFact } from "../usage/threadUsageReading";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
@@ -35,7 +36,17 @@ export default function AgentsModule(props: Props) {
       {props.nativeHarnessClient === undefined ? null : (
         <NativeHarnessSessionCard
           client={props.nativeHarnessClient}
-          facts={networkAccess("row")}
+          facts={
+            <>
+              {/* The thread's figure under the name the composer's popover and
+                  the Environment panel give it, not the session's own count. */}
+              <ThreadUsedFact
+                subjectId={props.subject.threadId}
+                subjectType={`${props.subject.mode}-thread`}
+              />
+              {networkAccess("row")}
+            </>
+          }
           threadId={props.subject.threadId}
           withoutSession={networkAccess("alone")}
         />

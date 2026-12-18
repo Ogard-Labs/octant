@@ -369,7 +369,7 @@ where it was or narrows it:
 - _Where the lists show._ A Code thread's Agents tab shows one **Network
   access** fact once its commands run through these rules, or once the thread
   holds a rule or a proposal: a label beside the coordination card's Model,
-  Turns and Session usage, in their form, since a row of its own read as a
+  Turns and Session stats, in their form, since a row of its own read as a
   second kind of entry among them. Its value says in one line how many hosts wait for
   an answer or are allowed, and opens a dialog that holds the rules, the
   proposals and the learn-mode switch, labelled **Ask about blocked hosts**.

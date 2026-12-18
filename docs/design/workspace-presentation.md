@@ -1515,11 +1515,12 @@ the eye; the summary sentence says the same to assistive technology.
      request, 2026-11-16). These rows are the same whether the thread or its Git surface
      stands beside the panel: Git has no composer, and keying them to one dropped Compact
      session there.
-   - **This thread, all requests** uses a bar chart glyph for cumulative input and output
+   - **Used by this thread** (the name the composer's popover and the Agents tool give the same
+     figure, 2026-12-18) uses a bar chart glyph for cumulative input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
      total if a request has no usage. Show **No usage yet** for an empty
-     reading. Opening the row shows the request count and how many lack
+     reading. Opening the row shows the split (`55.2K in · 1.9K out`), the request count and how many lack
      usage, **Open Usage dashboard**, and a **Spend ceiling** row when
      Settings › Usage › Show spend ceiling is on (off by default) or a ceiling is set on the
      thread or its Project, or has refused a turn (the Project page follows the same rule;

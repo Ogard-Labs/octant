@@ -32,7 +32,6 @@ import "./native-harness.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { readableModelId } from "../providers/providerModelLabel";
-import { compactTokenCount } from "../context/contextInspectorModel";
 import type { StatusTone } from "@octant/theme/status-presentation";
 
 export interface NativeHarnessSessionCardProps {
@@ -244,19 +243,11 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   }
   if (view === null) return props.withoutSession ?? null;
   const statsInput = sessionStatsInputOf(view);
-  // Token figures take the one compact form the composer's popover and the
-  // Environment panel use ("48.2K"), so three readings of usage never look
-  // like three different units.
-  const stats = threadStats(statsInput).map((stat) =>
-    statsInput.usage === undefined || (stat.key !== "input" && stat.key !== "output")
-      ? stat
-      : {
-          ...stat,
-          text:
-            stat.key === "input"
-              ? `↑ ${compactTokenCount(statsInput.usage.inputTokens)} in`
-              : `↓ ${compactTokenCount(statsInput.usage.outputTokens)} out`,
-        },
+  // The session's own token sums stay out: the thread's figure is one row of
+  // the facts, "Used by this thread", read as the composer's popover and the
+  // Environment panel read it. Two token counts for one thread disagreed.
+  const stats = threadStats(statsInput).filter(
+    (stat) => stat.key !== "input" && stat.key !== "output",
   );
   const paused = nativeHarnessSessionHeld(view.session.status);
 
@@ -428,9 +419,9 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         )}
         {stats.length === 0 ? null : (
           <>
-            {/* The coordination session's own requests, lead and helpers: not
-                the thread's turns the composer counts, so it says whose. */}
-            <dt>Session usage</dt>
+            {/* How the coordination session's own requests ran, lead and
+                helpers: cache, speed, first token. */}
+            <dt>Session stats</dt>
             <dd className="native-harness-card__stats" data-testid="native-harness-stats">
               {stats.map((stat) =>
                 stat.hint === undefined ? (

@@ -95,8 +95,9 @@ describe("NativeHarnessSessionCard", () => {
     render(<NativeHarnessSessionCard client={client} threadId={threadId} />);
 
     const usage = await screen.findByTestId("native-harness-stats");
-    expect(usage).toHaveTextContent("↑ 48K in");
-    expect(usage).toHaveTextContent("↓ 3.1K out");
+    // The session's own token sums give way to the thread's one figure.
+    expect(usage).not.toHaveTextContent("48K");
+    expect(usage).not.toHaveTextContent("3.1K");
     expect(usage).toHaveTextContent("cache 92%");
     expect(usage).toHaveTextContent("~41 tok/s");
     expect(usage).toHaveTextContent("0.9 s first token");
