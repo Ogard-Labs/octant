@@ -102,6 +102,14 @@ export interface UpgradeHeadlessArtifactOptions extends StageHeadlessArtifactOpt
   readonly ports: HeadlessUpgradePorts;
 }
 
+export interface RollbackHeadlessArtifactOptions {
+  readonly installRoot: string;
+  readonly targetVersion: string;
+  readonly runtime: HeadlessArtifactRuntimeFacts;
+  readonly signature: HeadlessArtifactSignaturePolicy;
+  readonly ports: HeadlessUpgradePorts;
+}
+
 export type HeadlessUpgradeReport =
   | {
       readonly outcome: "upgraded";
@@ -311,6 +319,79 @@ export async function upgradeHeadlessArtifact(
 }
 
 /**
+ * Switches `current` back to a previously retained version under
+ * `<installRoot>/versions/<targetVersion>` after re-verifying its manifest and
+ * signature (unless `self-built`) and confirming its `storeVersion` matches the
+ * currently running build exactly. If the fallback fails its health check,
+ * restores the previous link without touching the store.
+ */
+export async function rollbackHeadlessArtifact(
+  options: RollbackHeadlessArtifactOptions,
+): Promise<HeadlessUpgradeReport> {
+  if (!/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(options.targetVersion)) {
+    throw new HeadlessInstallError(
+      "artifact-rejected",
+      `Refusing invalid rollback version name: ${options.targetVersion}.`,
+    );
+  }
+  const { ports } = options;
+  const current = await readCurrentInstallation(options.installRoot);
+  const fromVersion = current.manifest.artifactVersion;
+  const toVersion = options.targetVersion;
+  if (fromVersion === toVersion) {
+    return { outcome: "upgraded", fromVersion, toVersion, storeMigration: false };
+  }
+  const targetRoot = resolve(options.installRoot, VERSIONS_DIRECTORY, toVersion);
+  const versionsRoot = resolve(options.installRoot, VERSIONS_DIRECTORY);
+  if (!targetRoot.startsWith(versionsRoot + sep)) {
+    throw new HeadlessInstallError(
+      "artifact-rejected",
+      `Rollback version ${toVersion} resolves outside the versions directory.`,
+    );
+  }
+  if (!(await pathExists(targetRoot))) {
+    throw new HeadlessInstallError(
+      "not-installed",
+      `Octant ${toVersion} is not retained under ${versionsRoot}.`,
+    );
+  }
+  const targetManifest = await inspectOrReject(targetRoot, options.runtime, options.signature);
+  if (targetManifest.artifactVersion !== toVersion) {
+    throw new HeadlessInstallError(
+      "artifact-rejected",
+      `Retained directory ${toVersion} holds manifest version ${targetManifest.artifactVersion}.`,
+    );
+  }
+  if (targetManifest.storeVersion !== current.manifest.storeVersion) {
+    throw new HeadlessInstallError(
+      "incompatible-downgrade",
+      `Octant ${toVersion} targets store version ${targetManifest.storeVersion}, while the running ${fromVersion} uses store version ${current.manifest.storeVersion}. Restore a matching pre-upgrade backup offline instead of switching binaries.`,
+    );
+  }
+  const stopped = await ports.requestOwnerStop();
+  if (!stopped) {
+    throw new HeadlessInstallError(
+      "owner-stop-refused",
+      "The running Octant owner refused a graceful stop; rollback was not applied.",
+    );
+  }
+  await withMaintenanceOwner(ports, async () => {
+    await switchCurrentLink(options.installRoot, targetRoot);
+  });
+  await ports.startService();
+  const health = await ports.observeHealth(toVersion);
+  if (health === "ready") {
+    return { outcome: "upgraded", fromVersion, toVersion, storeMigration: false };
+  }
+  await ports.stopService();
+  await withMaintenanceOwner(ports, async () => {
+    await switchCurrentLink(options.installRoot, current.versionRoot);
+  });
+  await ports.startService();
+  return { outcome: "rolled-back", fromVersion, toVersion, storeRestored: false };
+}
+
+/**
  * Removes the install root (versions and the current link) while preserving
  * the user data directory. Refuses layouts where removal could touch data.
  */
@@ -410,21 +491,24 @@ async function readOptionalText(path: string): Promise<string | undefined> {
 }
 
 async function readCurrentInstallation(
-  installRoot: string,
+  optionsInstallRoot: string,
 ): Promise<{ readonly manifest: HeadlessArtifactManifest; readonly versionRoot: string }> {
   let versionRoot: string;
   try {
-    versionRoot = await readlink(join(installRoot, CURRENT_LINK));
+    versionRoot = await readlink(join(optionsInstallRoot, CURRENT_LINK));
   } catch {
     throw new HeadlessInstallError(
       "not-installed",
       "No Octant version is currently installed at this install root.",
     );
   }
+  const resolvedRoot = isAbsolute(versionRoot)
+    ? versionRoot
+    : resolve(optionsInstallRoot, versionRoot);
   const manifest = decodeHeadlessArtifactManifest(
-    await readFile(join(versionRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),
+    await readFile(join(resolvedRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),
   );
-  return { manifest, versionRoot };
+  return { manifest, versionRoot: resolvedRoot };
 }
 
 async function withMaintenanceOwner(

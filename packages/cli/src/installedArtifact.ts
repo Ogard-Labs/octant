@@ -60,7 +60,7 @@ export function installedArtifactServerStartCommand(
   };
 }
 
-function readInstalledArtifactVersion(artifactRoot: string): string | undefined {
+export function readInstalledArtifactVersion(artifactRoot: string): string | undefined {
   try {
     const parsed: unknown = JSON.parse(
       readFileSync(join(artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),
@@ -71,4 +71,24 @@ function readInstalledArtifactVersion(artifactRoot: string): string | undefined 
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The version reported by `octant --version`: when running from an installed
+ * headless artifact, reads the manifest next to `bin/` so the CLI always
+ * matches the server before and after a `current` link swap; otherwise uses
+ * `OCTANT_CLI_VERSION` or reports `"development"`.
+ */
+export function resolveInstalledCliVersion(
+  moduleUrl: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  exists: (path: string) => boolean = existsSync,
+): string {
+  const artifactRoot = resolveInstalledArtifactRoot(moduleUrl, exists);
+  if (artifactRoot !== undefined) {
+    const manifestVersion = readInstalledArtifactVersion(artifactRoot);
+    if (manifestVersion !== undefined) return manifestVersion;
+  }
+  const stamped = environment.OCTANT_CLI_VERSION;
+  return stamped !== undefined && /^[0-9A-Za-z.+-]{1,64}$/.test(stamped) ? stamped : "development";
 }

@@ -1,28 +1,37 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, rm } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { chmod, lstat, mkdir, readFile, rm } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/host-update";
 import {
   acquireHostRuntimeOwner,
+  decodeHeadlessArtifactSignature,
   deriveHostRuntimeHostId,
+  evaluateInstallationAction,
+  HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
   HostRuntimeOwnershipError,
+  isInstallationOrigin,
   isPathConfinedWithin,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
+  readInstallationRecord,
   requestHostRuntimeControl,
+  resolveInstallation,
   writeHostUpdateResultFile,
+  writeInstallationRecord,
   type HeadlessArtifactRuntimeFacts,
   type HostRuntimeControlResponse,
   type HostRuntimeLocalControlRequest,
   type HostRuntimePaths,
   type HostUpdateContextFile,
   type HostUpdateResultFile,
+  type InstallationOrigin,
 } from "@octant/host-runtime";
 import {
   HeadlessInstallError,
   installHeadlessArtifact,
   removeHeadlessUserData,
+  rollbackHeadlessArtifact,
   uninstallHeadlessArtifact,
   upgradeHeadlessArtifact,
   type HeadlessArtifactSignaturePolicy,
@@ -44,11 +53,20 @@ interface HeadlessArtifactCliPlacement {
   readonly selfBuilt: boolean;
   /** Context file written by the out-of-service upgrade runner; incompatible with `--self-built`. */
   readonly updateContextPath?: string;
+  /** Recorded provenance written into `<installRoot>/installation.json`. */
+  readonly origin?: InstallationOrigin;
 }
 
 export type HeadlessArtifactCliCommand =
   | ({ readonly action: "install" } & HeadlessArtifactCliPlacement)
   | ({ readonly action: "upgrade" } & HeadlessArtifactCliPlacement)
+  | {
+      readonly action: "rollback";
+      readonly targetVersion: string;
+      readonly installRoot: string;
+      readonly selfBuilt: boolean;
+      readonly updateContextPath?: string;
+    }
   | {
       readonly action: "uninstall";
       readonly installRoot: string;
@@ -75,6 +93,7 @@ export function resolveHeadlessArtifactCliCommand(
         name === "artifact" ||
         name === "install-root" ||
         name === "self-built" ||
+        (action === "install" && name === "origin") ||
         (action === "upgrade" && name === "update-context");
       if (!allowed) {
         return undefined;
@@ -89,9 +108,39 @@ export function resolveHeadlessArtifactCliCommand(
     if (updateContextPath !== undefined && typeof updateContextPath !== "string") return undefined;
     // Remote / out-of-service host upgrades never allow `--self-built`.
     if (updateContextPath !== undefined && selfBuilt === true) return undefined;
+    const rawOrigin = flags.origin;
+    if (rawOrigin !== undefined && !isInstallationOrigin(rawOrigin)) return undefined;
     return {
       action,
       artifactRoot: flags.artifact,
+      installRoot: installRoot ?? defaults.installRoot,
+      selfBuilt: selfBuilt === true,
+      ...(updateContextPath === undefined ? {} : { updateContextPath }),
+      ...(rawOrigin === undefined ? {} : { origin: rawOrigin }),
+    };
+  }
+  if (action === "rollback") {
+    for (const name of Object.keys(flags)) {
+      if (
+        name !== "version" &&
+        name !== "install-root" &&
+        name !== "self-built" &&
+        name !== "update-context"
+      ) {
+        return undefined;
+      }
+    }
+    if (typeof flags.version !== "string") return undefined;
+    const installRoot = flags["install-root"];
+    if (installRoot !== undefined && typeof installRoot !== "string") return undefined;
+    const selfBuilt = flags["self-built"];
+    if (selfBuilt !== undefined && selfBuilt !== true) return undefined;
+    const updateContextPath = flags["update-context"];
+    if (updateContextPath !== undefined && typeof updateContextPath !== "string") return undefined;
+    if (updateContextPath !== undefined && selfBuilt === true) return undefined;
+    return {
+      action,
+      targetVersion: flags.version,
       installRoot: installRoot ?? defaults.installRoot,
       selfBuilt: selfBuilt === true,
       ...(updateContextPath === undefined ? {} : { updateContextPath }),
@@ -194,12 +243,29 @@ export async function runHeadlessArtifactCliCommand(
           return 1;
         }
       }
+      const existingInstallation = await resolveInstallation({ installRoot: command.installRoot });
+      const installDecision = evaluateInstallationAction(existingInstallation, "install");
+      if (!installDecision.allowed) {
+        stderr.write(`${installDecision.message}\n`);
+        return 1;
+      }
       const report = await installHeadlessArtifact({
         artifactRoot: command.artifactRoot,
         installRoot: command.installRoot,
         runtime: options.runtime,
         signature: signaturePolicy(command.selfBuilt),
       });
+      await recordInstalledOwnership({
+        installRoot: command.installRoot,
+        artifactRoot: command.artifactRoot,
+        selfBuilt: command.selfBuilt,
+        origin:
+          command.origin ??
+          (existingInstallation.origin === "unknown" ? "cli-install" : existingInstallation.origin),
+        ...(existingInstallation.record?.installedAt === undefined
+          ? {}
+          : { previousInstalledAt: existingInstallation.record.installedAt }),
+      }).catch(() => undefined);
       stdout.write(`Octant ${report.version} installed at ${command.installRoot}.\n`);
       return 0;
     }
@@ -212,6 +278,22 @@ export async function runHeadlessArtifactCliCommand(
         stderr.write(
           "The update context file could not be read or is outside the state directory.\n",
         );
+        return 1;
+      }
+      const existingInstallation = await resolveInstallation({ installRoot: command.installRoot });
+      const upgradeDecision = evaluateInstallationAction(
+        existingInstallation,
+        updateContext !== undefined ? "remote-update" : "upgrade-artifact",
+      );
+      if (!upgradeDecision.allowed) {
+        if (updateContext !== undefined) {
+          await finalizeUpdateContext(updateContext, options.stateDirectory, {
+            outcome: "failed",
+            step: "verify",
+            failureReason: "unsupported-install",
+          });
+        }
+        stderr.write(`${upgradeDecision.message}\n`);
         return 1;
       }
       // Out-of-service host updates always verify release signatures.
@@ -250,6 +332,19 @@ export async function runHeadlessArtifactCliCommand(
           });
         }
         if (report.outcome === "upgraded") {
+          await recordInstalledOwnership({
+            installRoot: command.installRoot,
+            artifactRoot: command.artifactRoot,
+            selfBuilt: effectiveSignature.kind === "self-built",
+            origin:
+              existingInstallation.origin === "unknown"
+                ? "cli-install"
+                : existingInstallation.origin,
+            ...(existingInstallation.record?.installedAt === undefined
+              ? {}
+              : { previousInstalledAt: existingInstallation.record.installedAt }),
+            healthyVersion: report.toVersion,
+          }).catch(() => undefined);
           stdout.write(
             `Octant upgraded from ${report.fromVersion} to ${report.toVersion}` +
               (report.storeMigration ? " with a store migration.\n" : ".\n"),
@@ -278,6 +373,79 @@ export async function runHeadlessArtifactCliCommand(
         }
         throw error;
       }
+    }
+    if (command.action === "rollback") {
+      const updateContext =
+        command.updateContextPath === undefined
+          ? undefined
+          : await loadConfinedUpdateContext(command.updateContextPath, options.stateDirectory);
+      if (command.updateContextPath !== undefined && updateContext === undefined) {
+        stderr.write(
+          "The update context file could not be read or is outside the state directory.\n",
+        );
+        return 1;
+      }
+      const existingInstallation = await resolveInstallation({ installRoot: command.installRoot });
+      const rollbackDecision = evaluateInstallationAction(existingInstallation, "rollback");
+      if (!rollbackDecision.allowed) {
+        if (updateContext !== undefined) {
+          await finalizeUpdateContext(updateContext, options.stateDirectory, {
+            outcome: "failed",
+            step: "verify",
+            failureReason: "unsupported-install",
+          });
+        }
+        stderr.write(`${rollbackDecision.message}\n`);
+        return 1;
+      }
+      const effectiveSignature: HeadlessArtifactSignaturePolicy =
+        updateContext !== undefined
+          ? { kind: "release-keys" }
+          : existingInstallation.owner === "self-built" && command.selfBuilt
+            ? { kind: "self-built" }
+            : signaturePolicy(command.selfBuilt);
+      try {
+        const report = await rollbackHeadlessArtifact({
+          installRoot: command.installRoot,
+          targetVersion: command.targetVersion,
+          runtime: options.runtime,
+          signature: effectiveSignature,
+          ports: options.ports,
+        });
+        if (updateContext !== undefined) {
+          await finalizeUpdateContext(updateContext, options.stateDirectory, {
+            outcome: report.outcome === "upgraded" ? "updated" : "rolled-back",
+            step: report.outcome === "upgraded" ? "health-check" : "roll-back",
+            ...(report.outcome === "upgraded"
+              ? {}
+              : { failureReason: "health-check-failed" as const, storeRestored: false }),
+          });
+        }
+        if (report.outcome === "upgraded") {
+          stdout.write(`Octant rolled back from ${report.fromVersion} to ${report.toVersion}.\n`);
+          return 0;
+        }
+        stderr.write(
+          `Octant ${report.toVersion} failed its health check; stayed on ${report.fromVersion}.\n`,
+        );
+        return 1;
+      } catch (error) {
+        if (updateContext !== undefined) {
+          const mapped = mapUpgradeErrorToResult(error);
+          await finalizeUpdateContext(updateContext, options.stateDirectory, {
+            outcome: "failed",
+            step: mapped.step,
+            failureReason: mapped.failureReason,
+          });
+        }
+        throw error;
+      }
+    }
+    const existingInstallation = await resolveInstallation({ installRoot: command.installRoot });
+    const uninstallDecision = evaluateInstallationAction(existingInstallation, "uninstall");
+    if (!uninstallDecision.allowed) {
+      stderr.write(`${uninstallDecision.message}\n`);
+      return 1;
     }
     const report = await uninstallHeadlessArtifact({
       installRoot: command.installRoot,
@@ -554,5 +722,47 @@ export function createHostHeadlessUpgradePorts(paths: HostRuntimePaths): Headles
       }
       return { kind: "attached" };
     },
+  });
+}
+
+async function recordInstalledOwnership(input: {
+  readonly installRoot: string;
+  readonly artifactRoot: string;
+  readonly selfBuilt: boolean;
+  readonly origin: InstallationOrigin;
+  readonly previousInstalledAt?: string;
+  readonly healthyVersion?: string;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  const sigText = input.selfBuilt
+    ? undefined
+    : await readFile(join(input.artifactRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME), "utf8").catch(
+        () => undefined,
+      );
+  const sig = sigText === undefined ? undefined : decodeHeadlessArtifactSignature(sigText);
+  const existing = await readInstallationRecord(input.installRoot);
+  const prior = existing.status === "ok" ? existing.record : undefined;
+  await writeInstallationRecord(input.installRoot, {
+    schemaVersion: 1,
+    owner: input.selfBuilt ? "self-built" : "self-managed",
+    origin: input.origin,
+    installedAt: input.previousInstalledAt ?? prior?.installedAt ?? now,
+    updatedAt: now,
+    ...(sig !== undefined
+      ? { ring: sig.ring }
+      : prior?.ring !== undefined
+        ? { ring: prior.ring }
+        : {}),
+    ...(input.healthyVersion !== undefined
+      ? { lastHealthyVersion: input.healthyVersion, lastHealthyAt: now }
+      : prior?.lastHealthyVersion !== undefined
+        ? {
+            lastHealthyVersion: prior.lastHealthyVersion,
+            ...(prior.lastHealthyAt === undefined ? {} : { lastHealthyAt: prior.lastHealthyAt }),
+            ...(prior.lastHealthyStoreVersion === undefined
+              ? {}
+              : { lastHealthyStoreVersion: prior.lastHealthyStoreVersion }),
+          }
+        : {}),
   });
 }

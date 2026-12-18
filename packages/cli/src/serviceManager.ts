@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 import type { HostRuntimePaths, HostLogReadResult, HostLogReadOptions } from "@octant/host-runtime";
 import {
   BoundedHostLogStore,
+  deriveInstallRootFromLauncher,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  isHttpsUrl,
   isWindowsSystemRoot,
   windowsLogonEntryPresent,
   WINDOWS_LOGON_ENTRY_KEY as WINDOWS_RUN_KEY,
@@ -107,6 +109,23 @@ export async function installedUserServiceDataFolder(input: {
       return assignment.slice("OCTANT_DATA_DIR=".length);
   }
   return undefined;
+}
+
+export async function installedUserServiceIsDesktop(input: {
+  readonly home: string;
+  readonly platform: NodeJS.Platform;
+}): Promise<boolean> {
+  try {
+    const descriptor = await readFile(
+      input.platform === "darwin"
+        ? join(input.home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`)
+        : join(input.home, ".config", "systemd", "user", SYSTEMD_UNIT),
+      "utf8",
+    );
+    return descriptor.includes("--octant-background-service");
+  } catch {
+    return false;
+  }
 }
 
 export class ServiceManagerError extends Error {
@@ -430,7 +449,8 @@ function resolveServiceInvocation(options: UserServiceManagerOptions): ServiceIn
   const args =
     options.hostArguments ??
     (runtimeEntryPoint === undefined ? ["server", "run"] : [runtimeEntryPoint, "server", "run"]);
-  const environment = options.hostArguments === undefined ? resolveServiceEnvironment(options) : {};
+  const environment =
+    options.hostArguments === undefined ? resolveServiceEnvironment(options, launcher) : {};
   if (!isAbsolute(command)) {
     throw new ServiceManagerError(
       "unsafe-descriptor",
@@ -506,8 +526,23 @@ export function resolveCurrentCliEntryPoint(): string {
   return fileURLToPath(new URL("./bin.ts", import.meta.url));
 }
 
+/**
+ * Minimal explicit environment allowlist copied into a per-user service
+ * descriptor. Unrelated variables and shell secrets are excluded.
+ */
+export const ALLOWED_SERVICE_ENVIRONMENT_KEYS = [
+  "OCTANT_SERVER_PORT",
+  "OCTANT_PACKAGED_RUNTIME",
+  "OCTANT_CODE_FILE_HELPER_PATH",
+  "OCTANT_SANDBOX_SCOPE_PATH",
+  "OCTANT_INSTALL_ROOT",
+  "OCTANT_LOGS_DIR",
+  "OCTANT_UPDATE_FEED_BASE_URL",
+] as const;
+
 function resolveServiceEnvironment(
   options: UserServiceManagerOptions,
+  launcher?: string,
 ): Readonly<Record<string, string>> {
   const source = options.runtimeEnvironment ?? process.env;
   const environment: Record<string, string> = {
@@ -530,14 +565,39 @@ function resolveServiceEnvironment(
     environment.XDG_STATE_HOME = dirname(options.paths.stateDirectory);
   }
 
-  for (const key of [
-    "OCTANT_SERVER_PORT",
-    "OCTANT_PACKAGED_RUNTIME",
-    "OCTANT_CODE_FILE_HELPER_PATH",
-    "OCTANT_SANDBOX_SCOPE_PATH",
-  ] as const) {
-    const value = source[key];
-    if (value !== undefined) environment[key] = value;
+  for (const key of ALLOWED_SERVICE_ENVIRONMENT_KEYS) {
+    const raw = source[key];
+    if (raw === undefined) continue;
+    const value = raw.trim();
+    if (value.length === 0) continue;
+    if (key === "OCTANT_INSTALL_ROOT" || key === "OCTANT_LOGS_DIR") {
+      if (!isAbsolute(value)) {
+        throw new ServiceManagerError("unsafe-descriptor", `${key} must be an absolute path.`);
+      }
+      environment[key] = value;
+      continue;
+    }
+    if (key === "OCTANT_UPDATE_FEED_BASE_URL") {
+      if (!isHttpsUrl(value)) {
+        throw new ServiceManagerError(
+          "unsafe-descriptor",
+          "OCTANT_UPDATE_FEED_BASE_URL must be an https URL without embedded credentials.",
+        );
+      }
+      let end = value.length;
+      while (end > 0 && value[end - 1] === "/") end -= 1;
+      environment[key] = value.slice(0, end);
+      continue;
+    }
+    environment[key] = raw;
+  }
+
+  if (environment.OCTANT_INSTALL_ROOT === undefined && launcher !== undefined) {
+    const derived = deriveInstallRootFromLauncher(launcher);
+    const defaultInstallRoot = join(options.paths.stateDirectory, "install");
+    if (derived !== undefined && derived !== defaultInstallRoot) {
+      environment.OCTANT_INSTALL_ROOT = derived;
+    }
   }
   return environment;
 }
@@ -567,7 +627,9 @@ function systemdUnit(invocation: ServiceInvocation, desktop: boolean): string {
   return [
     "[Unit]",
     "Description=Octant per-user host service",
-    ...(desktop ? ["PartOf=graphical-session.target", "After=graphical-session-pre.target"] : []),
+    ...(desktop
+      ? ["PartOf=graphical-session.target", "After=graphical-session-pre.target"]
+      : ["Wants=network-online.target", "After=network-online.target"]),
     "StartLimitIntervalSec=60s",
     "StartLimitBurst=5",
     "",
