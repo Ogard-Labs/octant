@@ -7190,7 +7190,7 @@ describe("App", () => {
     },
   );
 
-  it("uses one narrow modal dock and restores focus through Escape dismissal", async () => {
+  it("docks one narrow side panel sheet beside the thread and restores focus through Escape", async () => {
     const user = userEvent.setup();
     const projectApi = projects();
     vi.mocked(projectApi.memory).mockResolvedValue({ projectId, active: [], history: [] });
@@ -7209,14 +7209,16 @@ describe("App", () => {
     const toggle = await waitFor(() => paneHeaderButton("Show side panel"));
     await user.click(toggle);
 
-    expect(await screen.findByRole("dialog", { name: "Side panel" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
-    expect(document.querySelectorAll(".octant-dialog__backdrop")).toHaveLength(1);
-    expect(document.querySelectorAll(".octant-dialog__viewport")).toHaveLength(1);
-    expect(document.querySelectorAll(".octant-dialog__popup")).toHaveLength(1);
+    const sheet = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(sheet).toHaveAttribute("data-sheet", "true");
+    expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
+    // No backdrop and nothing held behind it: the thread beside it still answers.
+    expect(document.querySelectorAll(".octant-dialog__backdrop")).toHaveLength(0);
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(toggle).toHaveFocus());
-    expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 
   it("opens the pinned conversation by keyboard and keeps the ordinary Project's Overview choice", async () => {
@@ -11422,7 +11424,7 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "No Code Project open" })).not.toBeInTheDocument();
   });
 
-  it("opens Review in the narrow dock drawer and restores focus when it closes", async () => {
+  it("opens Review in the narrow side panel sheet and restores focus when it closes", async () => {
     const user = userEvent.setup();
     const projectApi = projects({
       ...projectBootstrap(),
@@ -11446,14 +11448,15 @@ describe("App", () => {
     // A narrow window's header holds the same toggle, which opens the sheet.
     const toggle = await waitFor(() => paneHeaderButton("Show side panel"));
     await user.click(toggle);
-    await screen.findByRole("dialog", { name: "Side panel" });
+    const sheet = await screen.findByRole("complementary", { name: "Side panel" });
     // The sheet holds the same tab bar as the docked panel, + and all.
     await openFromPanelAdd(user, "Review");
-    expect(await screen.findByRole("dialog", { name: "Review" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+    expect(await within(sheet).findByRole("region", { name: "Review" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Review" })).toBeNull();
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(toggle).toHaveFocus());
-    expect(screen.queryByRole("dialog", { name: "Review" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
