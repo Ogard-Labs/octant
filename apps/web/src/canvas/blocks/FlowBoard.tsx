@@ -334,17 +334,18 @@ export function FlowBoard(props: FlowBoardProps) {
           onZoomIn={() => zoomBy(ZOOM_STEP)}
           onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
           zoom={viewport.zoom}
-        />
-        <OctantButton
-          onClick={() => setPlaying(String(props.block.screens[0]?.screenId ?? ""))}
-          ref={playButton}
-          size="sm"
-          type="button"
-          variant="secondary"
         >
-          <Play aria-hidden="true" size={16} />
-          Play
-        </OctantButton>
+          <OctantButton
+            onClick={() => setPlaying(String(props.block.screens[0]?.screenId ?? ""))}
+            ref={playButton}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <Play aria-hidden="true" size={16} />
+            Play
+          </OctantButton>
+        </BoardZoomControls>
       </div>
       <svg
         className="canvas-board__svg"

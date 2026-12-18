@@ -2454,6 +2454,12 @@
   border-end-end-radius: inherit;
 }
 
+.canvas-board__zoom-divider {
+  align-self: stretch;
+  width: 1px;
+  background: var(--oct-border);
+}
+
 .canvas-board__zoom {
   min-width: 4ch;
   font-size: var(--oct-text-xs);
@@ -4065,6 +4071,38 @@
 @media (hover: none) {
   .canvas-block__comment-marker {
     opacity: 1;
+  }
+}
+
+/* A block with a control row (a board's segmented controls, a deck's Present)
+   keeps its comment marker at the end of that row, beside the controls it
+   belongs with: hung past the block's right edge it stood alone 14px from the
+   window's edge, far from the row. Each block scopes the name, so a marker
+   finds its own block's row. */
+@supports (anchor-name: --canvas-block-controls) {
+  .canvas-block {
+    anchor-scope: --canvas-block-controls;
+  }
+
+  .canvas-board__controls > .canvas-board__zoom-group,
+  .canvas-deck__header > button {
+    anchor-name: --canvas-block-controls;
+  }
+
+  .canvas-block:is([data-block-kind="flow"], [data-block-kind="deck"], :has(> .canvas-board))
+    > .canvas-block__comment-marker {
+    position-anchor: --canvas-block-controls;
+    top: anchor(center);
+    right: auto;
+    left: calc(anchor(right) + var(--oct-space-1));
+    translate: 0 -50%;
+  }
+
+  /* A deck's Present closes its row at the right edge, so the marker stands
+     just before it rather than past the content. */
+  .canvas-block[data-block-kind="deck"] > .canvas-block__comment-marker {
+    right: calc(anchor(left) + var(--oct-space-1));
+    left: auto;
   }
 }
 

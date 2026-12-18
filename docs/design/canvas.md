@@ -906,7 +906,12 @@ screens on the board are drawn frames, so the design-frame overflow and
 contrast warnings reach them through the same bridge.
 
 The board offers **Play**: a dialog in the design player's anatomy that walks
-the flow. Each screen draws at its intrinsic size, scaled to the stage; a
+the flow. Play closes the board's one bordered control group, after zoom out,
+the zoom level, zoom in and **Fit** (the group is named Board controls), and
+the board's comment marker stands just after that group; a deck's marker
+stands just before its **Present**. Three looks in one row (a bordered zoom,
+a plain Fit, a grey Play) and a marker alone at the window's edge read as
+loose parts. Each screen draws at its intrinsic size, scaled to the stage; a
 mockup's hotspot nodes — the interactive components its edges name — are the
 one live thing in the drawing, real buttons that navigate to their target,
 and every other control stays inert; a transition without a hotspot, and
