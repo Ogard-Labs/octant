@@ -104,9 +104,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           className="todo-quick-add__submit"
           disabled={busy || draft.title === ""}
           onClick={() => void add()}
-          size="sm"
           type="button"
-          variant="secondary"
         >
           Add
         </OctantButton>
