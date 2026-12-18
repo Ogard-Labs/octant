@@ -1,5 +1,5 @@
 import type { ScriptedWorkflowRouteRevisionAnswer } from "@octant/contracts/scripted-workflow-routes";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
@@ -193,13 +193,16 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
     }
   };
 
+  // The sheet's first control is the folded Details. Opening it there would draw a ring round the
+  // one part a person need not read, so focus starts on the way out, as a confirmation does.
+  const closeButton = useRef<HTMLButtonElement>(null);
   const snapshot = revision?.approved.snapshot;
   const changes = revision === undefined ? [] : changeSentences(revision, factsNow?.facts);
   return (
     <WorkflowSheetFrame
       foot={
         <>
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} ref={closeButton} type="button" variant="outline">
             Close
           </OctantButton>
           <OctantButton disabled={!canReauthorize} onClick={() => void reauthorize()} type="button">
@@ -207,6 +210,7 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
           </OctantButton>
         </>
       }
+      initialFocus={closeButton}
       label="Reauthorize run"
       onClose={props.onClose}
       open={props.open}

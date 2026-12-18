@@ -13,7 +13,7 @@ import type {
   ScriptedWorkflowRouteDefinitionAnswer,
   ScriptedWorkflowRouteRefusal,
 } from "@octant/contracts/scripted-workflow-routes";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import "../../styles/workflow-sheets.css";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -167,10 +167,13 @@ export function WorkflowSheetFrame(props: {
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly foot: ReactNode;
+  /** Where focus lands when the sheet opens. Without it, the first control in the sheet. */
+  readonly initialFocus?: RefObject<HTMLElement | null>;
 }) {
   return (
     <OctantSheet
       className="workflow-sheet"
+      initialFocus={props.initialFocus}
       label={props.label}
       onClose={props.onClose}
       open={props.open}
