@@ -905,17 +905,20 @@ describe("ProjectSidebarSection archive", () => {
     expect(onArchive).not.toHaveBeenCalled();
   });
 
-  it("leaves threads in no Project out of the Archived view and says when it has nothing", () => {
+  it("leaves threads in no Project out of the Archived view and says when it has nothing", async () => {
     window.localStorage.setItem(
       "octant.code.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived" } }),
     );
+    const user = userEvent.setup();
+    const onOpenArchive = vi.fn();
 
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
         availabilityByProject={new Map()}
         onArchive={vi.fn()}
+        onOpenArchive={onOpenArchive}
         onMove={vi.fn()}
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
@@ -930,7 +933,14 @@ describe("ProjectSidebarSection archive", () => {
     );
 
     expect(screen.queryByText("Loose thread")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("No archived Projects.");
+    expect(screen.getByText("Archived Projects")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("No archived Projects");
+    await user.click(screen.getByRole("button", { name: "Open Archive" }));
+    expect(onOpenArchive).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Show active Projects" }));
+    expect(screen.getByText("Loose thread")).toBeVisible();
+    expect(screen.queryByText("Archived Projects")).not.toBeInTheDocument();
   });
 });
 

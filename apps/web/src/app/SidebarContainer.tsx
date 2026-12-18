@@ -1046,6 +1046,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 >
                   <ProjectSidebarSection
                     projectViewsEnabled
+                    onOpenArchive={openArchive}
                     sharedViews={{
                       views: settings.mobileThreadViews,
                       save: (mobileThreadViews) => updateSettings({ mobileThreadViews }),

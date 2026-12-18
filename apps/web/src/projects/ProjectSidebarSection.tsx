@@ -29,6 +29,7 @@ import {
   type SidebarRowProperties,
 } from "@octant/contracts/shell";
 import {
+  Archive,
   Box,
   Briefcase,
   Bug,
@@ -54,6 +55,7 @@ import {
   SquarePen,
   Star,
   Terminal,
+  X,
   type IconComponent,
 } from "../ui/icons";
 import {
@@ -73,6 +75,7 @@ import {
 } from "./ProjectTile";
 import { ProjectIcon } from "./ProjectIcon";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -306,8 +309,6 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
-const ARCHIVED_PROJECTS_EMPTY_MESSAGE =
-  "No archived Projects. Archived threads are in Account, Archive.";
 
 /** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
 const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
@@ -373,6 +374,8 @@ export interface ProjectSidebarSectionProps {
   ) => void;
   readonly onRestore: (projectId: ProjectId) => void;
   readonly onAddProject?: () => void;
+  /** Account › Archive, where archived threads are listed; the archived Projects view links to it. */
+  readonly onOpenArchive?: () => void;
   readonly addProjectLabel?: "chat-project" | "folder";
   readonly onProjectOpen: (project: ProjectSummary) => void;
   readonly onSelectThread?: (threadId: string) => void;
@@ -1222,14 +1225,29 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     </div>
   ) : projectViewsAvailable && !projectsSectionVisible ? (
     <div className="project-nav__toolbar project-nav__quiet-head">
+      {/* The archived list says so in its heading, not only in the filter's
+          dot, and the way back is one click beside it. */}
       <span className="oct-nav-group sidebar-section">
-        {
-          { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
-            arrangement
-          ]
-        }
+        {viewingArchivedProjects
+          ? "Archived Projects"
+          : { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
+              arrangement
+            ]}
       </span>
       <div className="project-section__header-actions">
+        {viewingArchivedProjects && currentFilters !== undefined ? (
+          <OctantButton
+            aria-label="Show active Projects"
+            className="project-section__add"
+            onClick={() => persistProjectViewFilters({ ...currentFilters, lifecycle: "active" })}
+            size="icon-sm"
+            title="Show active Projects"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" size={16} />
+          </OctantButton>
+        ) : null}
         {projectViewFilterMenu}
         {props.onAddProject === undefined ? null : (
           <OctantButton
@@ -1361,12 +1379,32 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   tone="success"
                 />
               ) : null}
-              {showFilteredThreadsEmpty || showArchivedProjectsEmpty ? (
+              {showFilteredThreadsEmpty ? (
                 <p className="project-nav__empty" role="status">
-                  {showArchivedProjectsEmpty
-                    ? ARCHIVED_PROJECTS_EMPTY_MESSAGE
-                    : FILTERED_THREADS_EMPTY_MESSAGE}
+                  {FILTERED_THREADS_EMPTY_MESSAGE}
                 </p>
+              ) : null}
+              {showArchivedProjectsEmpty ? (
+                <OctantEmpty
+                  layout="line"
+                  title="No archived Projects"
+                  detail="Archived threads are in Archive."
+                  {...(props.onOpenArchive === undefined
+                    ? {}
+                    : {
+                        action: (
+                          <OctantButton
+                            onClick={props.onOpenArchive}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            <Archive aria-hidden="true" size={16} />
+                            Open Archive
+                          </OctantButton>
+                        ),
+                      })}
+                />
               ) : null}
               {showFilteredThreadsEmpty ? null : foldersView &&
                 props.threadFolders !== undefined &&

@@ -309,8 +309,13 @@ and provider mark stay visible beside it.
 **Projects filter.** **Projects** in the Project view filters chooses Active,
 Archived or All Projects. Lifecycle belongs to a Project, so the Archived
 choice lists only archived Projects and their threads, never the threads in no
-Project; with none it says "No archived Projects. Archived threads are in
-Account, Archive." in the list's place.
+Project. While it is on, the list's heading reads **Archived Projects** with
+a close button beside it, **Show active Projects**, one click back to the
+active list, because the filter's dot alone did not say which list a person
+was reading. With no
+archived Project the list's place holds the shared empty line, "No archived
+Projects", with **Open Archive**, which opens Account › Archive where archived
+threads are listed.
 
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across
