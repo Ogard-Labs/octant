@@ -65,13 +65,6 @@
   padding-top: 0;
 }
 
-.chat-workspace__meta {
-  margin: 4px 0 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  line-height: 1.35;
-}
-
 /* The overflow trigger and its outcome receipt stack at the header's end.
    The receipt exists only after an action ran, so the column must not
    reserve height for it and push the title row apart when it is absent. */
@@ -428,8 +421,9 @@
 /* A file the reply cites: it reads as a link (`.reading-link`), and opens the
    file in Files beside the thread. The button's recipe is a block-level
    control (inline-flex, no wrapping, its own type size), so a long path in a
-   sentence would have pushed the line apart. A cited path in code keeps its
-   chip, its text in the link colour, which is what says it opens. */
+   sentence would have pushed the line apart. A cited path in code keeps the
+   grey code chip in the ink, as Code draws it: the pointer and the link's
+   underline on hover say it opens. */
 .markdown-cited-file {
   display: inline;
   height: auto;
@@ -439,10 +433,6 @@
   white-space: normal;
   user-select: text;
   cursor: pointer;
-}
-
-.markdown-cited-file > code {
-  color: inherit;
 }
 
 /* A fenced block: a header strip naming the language, with a ghost copy
@@ -812,12 +802,6 @@
 /* The row controls' look is the system's `.composer-row` treatment
    (octant.css); nothing to restate here. */
 
-.chat-composer .composer-pool-control {
-  min-width: 132px;
-  flex: 0 0 auto;
-  max-width: 100%;
-}
-
 /* Declared model options and the pool control live behind one trigger, so the
    composer row shows a single control instead of one select per option. */
 .chat-composer__model-options {
@@ -849,16 +833,31 @@
 .chat-composer__model-options-panel {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
   gap: var(--oct-space-2);
+  width: max-content;
   min-width: 200px;
   max-width: min(320px, calc(100vw - 32px));
 }
 
-.chat-composer .composer-pool-control__trigger {
-  width: 100%;
-  max-width: 180px;
+/* One row per option: its name, then the choice at the row's end. The panel
+   grows to fit a row (up to its max width) rather than wrap the choice. */
+.chat-composer__model-option {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-3);
   white-space: nowrap;
+}
+
+.chat-composer__model-option > span {
+  flex: 1;
+  color: var(--oct-muted);
+}
+
+/* The pool control is a size container, which has no width of its own: in a
+   row sized by its content it collapsed to nothing and its button spilled out
+   of the panel. Here it is sized by its button. */
+.chat-composer__model-option > .composer-pool-control {
+  container-type: normal;
 }
 
 .chat-composer__actions {
@@ -1276,7 +1275,9 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 }
 
 /* Jump to latest floats at the foot of a following transcript the reader has
-   scrolled away from, above the composer's edge fade. */
+   scrolled away from, above the composer's edge fade. It is the shared outline
+   icon button at the end of the foot, whose opaque face nothing reads through,
+   so it covers as little of the transcript as it can. */
 .transcript-jump-anchor {
   position: sticky;
   bottom: 0;
@@ -1287,8 +1288,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 .transcript-jump {
   position: absolute;
   bottom: var(--oct-space-3);
-  left: 50%;
-  transform: translateX(-50%);
+  right: var(--oct-space-3);
 }
 
 /* The turn rail stands in the gutter left of the thread column, centred on

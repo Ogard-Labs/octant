@@ -709,9 +709,12 @@ into the messages it was forked from, at the fork point, and up the thread it
 came from, so a fork reads as one conversation. Coming back to a thread puts
 the reader back on the row they left when its loaded messages still start where
 they did, and at the end otherwise. While a reader is scrolled away from the
-end of a following transcript, a secondary **Jump to latest** button floats at
-the foot of the transcript; it returns to the end, resumes following, and goes
-away once the reader is back at the end.
+end of a following transcript, **Jump to latest** floats at the end of the
+transcript's foot, just above the composer: a small outline icon button with a
+down arrow, named and titled "Jump to latest", whose opaque face nothing reads
+through, so it covers as little of the transcript as it can. It
+returns to the end, resumes following, and goes away once the reader is back at
+the end.
 
 On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
@@ -761,8 +764,9 @@ rows, oldest at the top (maintainer request, 2026-12-09). A person's message
 opens a turn; in Chat every turn row is one, a delivered report included. The
 rail is for finding a turn again in a long thread, so it shows only when at
 least two turns are loaded, the transcript is taller than its frame, and the
-gutter is at least 44px wide; in a narrower pane, and on the phone, it would
-lie over the start of every line, and it is left out. Turns on pages not yet
+gutter is at least 48px wide: the rail stands 12px in from the frame's edge and
+keeps 12px clear of the text. In a narrower pane, and on the phone, it would
+crowd or lie over the start of every line, and it is left out. Turns on pages not yet
 loaded have no mark until Load earlier brings them in.
 
 The current turn's mark is the long one: the turn at the top of the frame
