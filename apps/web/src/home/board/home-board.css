@@ -198,6 +198,61 @@
   grid-auto-rows: 60px;
 }
 
+/* A Small tile's one row takes the blank slot under it: its title has three
+   lines, its facts wrap and its chip stands under its words instead of
+   narrowing them, so nothing is cut while the tile has room below. */
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank]) {
+  grid-row: span 2;
+  align-content: start;
+  row-gap: var(--oct-space-1);
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
+  + [data-blank] {
+  display: none;
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
+  > .home-tile__face {
+  grid-column: 1 / -1;
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
+  > .home-tile__end {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
+  > .home-tile__end
+  > * {
+  order: 0;
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
+  .home-tile__row-title {
+  -webkit-line-clamp: 3;
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
+  .home-tile__row-meta {
+  white-space: normal;
+}
+
 /* The chip ends every row on one edge, so a pull request's chip and a
    thread's stand in one column: a row's own menu, shown on hover, sits before
    the chip rather than after it, and the chip keeps its words on one line
@@ -662,9 +717,11 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* No value is an en dash in the meta ink, its reason the row's tooltip. */
+/* No value is an en dash in the meta ink, its reason the row's tooltip: one
+   mark at the overview's size in a tile too, not a 20px dash under a caption. */
 .home-figure__value[data-missing] {
   color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-regular);
 }
 

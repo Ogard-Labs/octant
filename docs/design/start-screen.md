@@ -546,7 +546,10 @@ of three host-drawn pieces:
 - **A list**: 40px slots, three in a Wide tile and seven in a Large one; a
   Small tile has two 60px slots, so its titles take a second line before they
   are cut (three one-line rows cut nearly every title at a Small tile's
-  width). On the overview, whose rows grow, a title also takes two lines. A
+  width). A Small tile's one row takes the blank slot under it: its title
+  takes up to three lines, its facts wrap and its chip stands under its words,
+  so nothing is cut while the tile has room below. On the overview, whose
+  rows grow, a title also takes two lines. A
   row is a glyph, the title over one line of facts, and a status chip
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
@@ -848,8 +851,9 @@ opens no page. As the list's own title the selector was a menu whose down
 chevron stood among headings with right ones. The overview puts successful
 runs first, with values aligned at the end of each row. A figure is its
 caption and its value and nothing more, on the overview and in a grid tile.
-A value that could not be read is an en dash in the meta ink, whatever the
-reason; the reason, the comparison with the previous stretch and where the
+A value that could not be read is an en dash in the meta ink, at 14px and
+regular weight on the overview and in a grid tile alike (a 20px dash under a
+tile's caption read as a different, heavier mark), whatever the reason; the reason, the comparison with the previous stretch and where the
 answer came from are the figure's tooltip and its text for screen readers.
 A dash, "Unavailable", "Not recorded yet." and a source line in one tile read
 as four different states. While the page shows pull requests read from
