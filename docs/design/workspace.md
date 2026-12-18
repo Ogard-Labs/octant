@@ -2102,7 +2102,9 @@ header; it opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
-grid ends on a full row. Describe with Octant opens a dialog, "Describe an automation": one field
+grid ends on a full row. It is drawn open, a dashed edge with no fill and a
+plus before its name, because drawn like the others it read as one more
+ready-made suggestion. Describe with Octant opens a dialog, "Describe an automation": one field
 for what to automate in the person's own words, the suggestion chips under it
 (each as wide as its label, wrapping in a row: in even columns a short chip
 stretched under a long one),

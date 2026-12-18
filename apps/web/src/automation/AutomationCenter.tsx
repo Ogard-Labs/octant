@@ -362,38 +362,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
         <SurfaceHeader
           actions={
             <>
-              {props.workflows === undefined ? null : (
-                <OctantToggleGroup<AutomationSection>
-                  aria-label="Choose a page"
-                  className="automation-center__sections segmented"
-                  onValueChange={(value) => {
-                    const next = value[0];
-                    if (next !== undefined) setSection(next);
-                  }}
-                  value={[section]}
-                >
-                  <OctantToggleGroupItem
-                    className="automation-center__section segment"
-                    value="routines"
-                  >
-                    Automations
-                  </OctantToggleGroupItem>
-                  <OctantToggleGroupItem
-                    className="automation-center__section segment"
-                    value="workflows"
-                  >
-                    Workflows
-                  </OctantToggleGroupItem>
-                </OctantToggleGroup>
-              )}
-              {/* On Workflows the menu keeps its place, unseen and out of
-                  reach, so the switch beside it does not move between tabs. */}
-              <span
-                className="automation-center__new"
-                {...(showingWorkflows
-                  ? { "aria-hidden": true, "data-held": "true", inert: true }
-                  : {})}
-              >
+              {/* The page's creating action stands before the switch, so the
+                  switch ends on the header's right edge on both tabs; on
+                  Workflows there is nothing to create here and no room is
+                  held for it. */}
+              {showingWorkflows ? null : (
                 <OctantMenu
                   items={[
                     {
@@ -428,7 +401,31 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   triggerLabel="New automation"
                   value=""
                 />
-              </span>
+              )}
+              {props.workflows === undefined ? null : (
+                <OctantToggleGroup<AutomationSection>
+                  aria-label="Choose a page"
+                  className="automation-center__sections segmented"
+                  onValueChange={(value) => {
+                    const next = value[0];
+                    if (next !== undefined) setSection(next);
+                  }}
+                  value={[section]}
+                >
+                  <OctantToggleGroupItem
+                    className="automation-center__section segment"
+                    value="routines"
+                  >
+                    Automations
+                  </OctantToggleGroupItem>
+                  <OctantToggleGroupItem
+                    className="automation-center__section segment"
+                    value="workflows"
+                  >
+                    Workflows
+                  </OctantToggleGroupItem>
+                </OctantToggleGroup>
+              )}
             </>
           }
           title="Automations"
@@ -501,14 +498,18 @@ export function AutomationCenter(props: AutomationCenterProps) {
                         </OctantButton>
                       ))}
                       {/* The last card is the person's own: it opens the same
-                          dialog empty, and fills the grid's last row. */}
+                          dialog empty, and fills the grid's last row. Drawn
+                          open with a plus, it reads as the blank one. */}
                       <OctantButton
-                        className="automation-center__suggestion"
+                        className="automation-center__suggestion automation-center__suggestion--new"
                         onClick={() => setDescribeRequest("")}
                         type="button"
                         variant="bare"
                       >
-                        <strong>Write your own</strong>
+                        <strong>
+                          <Plus aria-hidden="true" size={16} />
+                          Write your own
+                        </strong>
                         <span>Say what to do and when, in your own words</span>
                       </OctantButton>
                     </div>
