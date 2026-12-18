@@ -2437,15 +2437,16 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
-The tool tabs share the available width up to 216px each, stand 32px high
-and reserve their close target. Pane content tabs use the same height, maximum
+The tool tabs stand 32px high and never cut a word: each shows its whole
+name, up to 216px, or its icon alone with the name as tooltip and accessible
+name. When the names do not fit they turn to icons together, and when the
+icons do not fit the rest fold into a **…** menu. Pane content tabs use the same height, maximum
 width, leading 16px mark and left-aligned text. In a crowded pane the current
 tab keeps up to 152px of minimum space while its neighbours can narrow to
 88px. The strip scrolls to keep the selected tab in view. The selected mark
 uses the accent in Colour and neutral ink in Mono. Provider marks keep their
 own appearance. A selected tab has a quiet fill, an inset
-hairline and a medium label. In a narrow panel inactive tabs show their icons
-and expose their names to assistive technology. Colour accents the active tool
+hairline and a medium label. Colour accents the active tool
 icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue. Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. The selected page has a quiet fill and

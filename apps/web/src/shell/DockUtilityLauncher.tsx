@@ -98,7 +98,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
   const term = query.trim().toLowerCase();
   const tools = groups.flatMap(({ label, surfaces }) => {
     if (term) return surfaces.filter((tool) => tool.label.toLowerCase().includes(term));
-    return (group ? group === label : label === "Core tools" || label === "Bots") ? surfaces : [];
+    return (group ? group === label : label === "Core tools") ? surfaces : [];
   });
   const recentTools =
     !term && !group ? recent.flatMap((id) => props.surfaces.filter((tool) => tool.id === id)) : [];

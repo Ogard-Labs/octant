@@ -1205,24 +1205,29 @@ glyph and the pull request's title as tooltip, leaving **Review** for local diff
 maintainer decision, 2026-12-06), and
 every other tool one tab named for the tool. A pull request opened as a content tab
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. The side panel bar holds 32px tool tabs. They share space up
-to 216px apiece. An idle tab is transparent. The active one has a quiet fill,
-a hairline and a medium label. The close appears on selection, hover or focus
-without moving the label. Below `320px + 16em` the tabs share space by label
-length with a tighter icon gap. Below `200px + 20em` of usable bar width, inactive tools
-reduce to icons with accessible names and context menus. The selected tool
-keeps its name and close. A tighter inset below 320px leaves space for panel
-controls. The strip scrolls to the selection when the tabs no longer fit.
+Code thread in view. The side panel bar holds 32px tool tabs. A tool tab never
+cuts a word: it shows its whole name, up to 216px, or its icon alone, with the
+name as its tooltip and accessible name. When the names no longer fit the bar,
+the tabs turn to icons together; the selected tool keeps its name while that
+still fits. When even the icons do not fit, the tabs that do not fit fold into
+a **…** button ("N more open tools") whose menu lists each folded tool by icon
+and name, and the selected tool always stays in the strip. An idle tab is
+transparent. The active one has a quiet fill, a hairline and a medium label.
+The close appears on selection, hover or focus without moving the label; an
+icon-only tab closes from its context menu. A tighter inset below 320px leaves
+space for panel controls.
 Colour accents just the selected tool icon and the matching Environment
 shortcut (View changes for Review, or Agents). In a split only the selected
 tool receives this cue. Mono keeps both icons neutral.
 On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
-between tabs and bring one to the front, and a tab that does not fit scrolls
-into view as it is chosen or the panel narrows. With no tool open the bar holds the + at the start
+between tabs and bring one to the front. With no tool open the bar holds the + at the start
 and the panel toggles at its end, over the centred **Open a tool** launcher
 listing every available tool for the thread (maintainer decision, 2026-12-06).
+The launcher and **Add tool** use one grouping: the common tools (Browser,
+Terminal, Files, Review, Pull requests, Side Chat and Navigator) first without
+a heading, then **More tools** and **Devices** under their names.
 
 **The +.** The side and bottom panels' **Add tool** menus offer the tools
 available in that panel. Browser, Terminal, Files, Review, Pull requests,

@@ -1,11 +1,15 @@
 import {
+  Fragment,
+  useLayoutEffect,
+  useMemo,
+  useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { GripVertical, Plus, X } from "../ui/icons";
+import { Ellipsis, GripVertical, Plus, X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantContextMenuContent,
@@ -15,6 +19,11 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import {
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRoot,
   OctantMenuTrigger,
   type OctantMenuItem as OctantMenuItemModel,
 } from "../ui/base/OctantMenu";
@@ -33,6 +42,7 @@ import {
 import { IconButton } from "./IconButton";
 import { useSelectedTabStrip } from "./PanelTabs";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
+import { fitSidePanelTabs, shownSidePanelTabs, type SidePanelTabFit } from "./sidePanelTabFit";
 
 /** One tab in the side panel's bar. */
 export interface SidePanelTabEntry {
@@ -90,9 +100,14 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
   const strip = useSelectedTabStrip(props.activeTabId);
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<{ readonly tabId: string; readonly after: boolean }>();
-  const roving = props.tabs.some((tab) => tab.id === props.activeTabId)
+  const { bar, fit } = useSidePanelTabFit(props.tabs, props.activeTabId);
+  const { visible, folded } =
+    fit.kind === "overflow"
+      ? shownSidePanelTabs(props.tabs, props.activeTabId, fit.shown)
+      : { visible: props.tabs, folded: [] };
+  const roving = visible.some((tab) => tab.id === props.activeTabId)
     ? props.activeTabId
-    : props.tabs[0]?.id;
+    : visible[0]?.id;
 
   function dragOver(event: DragEvent<HTMLElement>, tabId: string) {
     if (dragged === undefined) return;
@@ -115,7 +130,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
   }
 
   return (
-    <div className="side-panel-bar">
+    <div className="side-panel-bar" data-tab-fit={fit.kind} ref={bar}>
       <div
         aria-label="Side panel"
         className="panel-tabs side-panel-bar__tabs"
@@ -123,7 +138,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
         ref={strip}
         role="tablist"
       >
-        {props.tabs.map((tab) => (
+        {visible.map((tab) => (
           <SidePanelTab
             draggable={props.onMove !== undefined}
             dropSide={
@@ -134,6 +149,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
                 : undefined
             }
             entry={tab}
+            face={tabFace(fit, tab.id === props.activeTabId)}
             key={tab.stableKey ?? tab.id}
             menu={props.menuFor(tab.id)}
             onClose={() => props.onClose(tab.id)}
@@ -156,37 +172,129 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
           />
         ))}
       </div>
+      {folded.length === 0 ? null : <SidePanelFoldedTabs onSelect={props.onSelect} tabs={folded} />}
       <SidePanelAddMenu {...props.add} />
       {props.trailing}
     </div>
   );
 }
 
-const PRIMARY_EMPTY_TOOLS: ReadonlyArray<RightUtilityDockSurfaceId> = [
-  "browser",
-  "terminal",
-  "files",
-  "review",
-  "pull-requests",
-  "side-chat",
-];
+function tabFace(fit: SidePanelTabFit, selected: boolean): "name" | "icon" {
+  if (fit.kind === "names") return "name";
+  return fit.kind === "icons" && fit.named && selected ? "name" : "icon";
+}
+
+/**
+ * Measures the room the tab strip has in the bar (the bar less its other
+ * controls) and how wide each tab's whole name is, and picks the fit. Before
+ * the bar has a width (and where nothing measures, as in tests) the names
+ * show.
+ */
+function useSidePanelTabFit(
+  tabs: ReadonlyArray<SidePanelTabEntry>,
+  activeTabId: string | undefined,
+) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  const [font, setFont] = useState("");
+  useLayoutEffect(() => {
+    const node = bar.current;
+    if (node === null || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const style = getComputedStyle(node);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      let other = 0;
+      for (const child of Array.from(node.children)) {
+        if (child.getAttribute("role") === "tablist" || child.hasAttribute("data-side-panel-fold"))
+          continue;
+        other += child.getBoundingClientRect().width + gap;
+      }
+      const padding =
+        (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+      setRoom(Math.floor(node.clientWidth - padding - other));
+      // The open tab's name is medium; measuring every name at that weight
+      // keeps a name from being cut when its tab is chosen.
+      setFont(`500 ${style.fontSize} ${style.fontFamily}`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    for (const child of Array.from(node.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, []);
+  const labels = tabs.map((tab) => tab.label).join("\n");
+  const labelWidths = useMemo(() => {
+    if (room <= 0 || font === "") return [];
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) return [];
+    context.font = font;
+    return labels.split("\n").map((label) => context.measureText(label).width);
+  }, [font, labels, room]);
+  const fit = fitSidePanelTabs({
+    available: labelWidths.length === tabs.length ? room : 0,
+    labelWidths,
+    selectedIndex: tabs.findIndex((tab) => tab.id === activeTabId),
+  });
+  return { bar, fit };
+}
+
+/** The open tools that do not fit the strip, one menu at its end. */
+function SidePanelFoldedTabs(props: {
+  readonly tabs: ReadonlyArray<SidePanelTabEntry>;
+  readonly onSelect: (tabId: string) => void;
+}) {
+  const label = `${String(props.tabs.length)} more open ${props.tabs.length === 1 ? "tool" : "tools"}`;
+  return (
+    <span className="side-panel-bar__fold" data-side-panel-fold="">
+      <OctantMenuRoot>
+        <OctantTooltip label={label}>
+          <OctantMenuTrigger
+            render={
+              <IconButton
+                className="side-panel-bar__more window-no-drag"
+                icon={Ellipsis}
+                label={label}
+                title=""
+                type="button"
+              />
+            }
+          />
+        </OctantTooltip>
+        <OctantMenuPortal>
+          <OctantMenuPositioner align="end">
+            <OctantMenuPopup aria-label="More open tools" className="window-no-drag">
+              {props.tabs.map((tab) => (
+                <OctantMenuItem
+                  key={tab.stableKey ?? tab.id}
+                  label={tab.label}
+                  onClick={() => props.onSelect(tab.id)}
+                >
+                  {tab.icon}
+                  <span className="side-panel-add__label">{tab.label}</span>
+                </OctantMenuItem>
+              ))}
+            </OctantMenuPopup>
+          </OctantMenuPositioner>
+        </OctantMenuPortal>
+      </OctantMenuRoot>
+    </span>
+  );
+}
 
 /**
  * Shown inside the side panel when it is open with no tool tabs yet: a quiet,
  * centred launcher offering the thread's available tools directly (and
  * answering their single-letter shortcut keys) instead of duplicating the
- * floating Environment card inside the side panel.
+ * floating Environment card inside the side panel. It groups the tools as Add
+ * tool does: the common tools, then More tools and Devices under their names.
  */
 export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   const groups = groupDockTools(props.tools);
   const allTools = groups.flatMap((group) => group.surfaces);
-  const primarySet = new Set<RightUtilityDockSurfaceId>(PRIMARY_EMPTY_TOOLS);
-  const primary = PRIMARY_EMPTY_TOOLS.flatMap((id) => allTools.filter((tool) => tool.id === id));
-  const secondary = allTools.filter((tool) => !primarySet.has(tool.id));
   const [showAll, setShowAll] = useState(false);
   const references = props.references ?? [];
   const shown = showAll ? references : references.slice(0, INITIAL_RELATED_REQUESTS);
-  if (primary.length === 0 && secondary.length === 0 && references.length === 0) return null;
+  if (allTools.length === 0 && references.length === 0) return null;
 
   function choose(tool: DockToolButton) {
     if (tool.disabledReason !== undefined) return;
@@ -232,17 +340,15 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
     <div aria-label="Open a tool" className="side-panel-empty" onKeyDown={onKeyDown} role="region">
       <div className="side-panel-empty__menu">
         <h2 className="side-panel-empty__title">Open a tool</h2>
-        {primary.length === 0 ? null : (
-          <div className="side-panel-empty__list">{primary.map(renderToolRow)}</div>
-        )}
-        {secondary.length === 0 ? null : (
-          <>
-            {primary.length === 0 ? null : (
-              <div aria-hidden="true" className="side-panel-empty__divider" />
+        {groups.map((group, index) => (
+          <Fragment key={group.label}>
+            {index === 0 ? null : <div aria-hidden="true" className="side-panel-empty__divider" />}
+            {group.label === "Core tools" ? null : (
+              <p className="side-panel-empty__section-label">{group.label}</p>
             )}
-            <div className="side-panel-empty__list">{secondary.map(renderToolRow)}</div>
-          </>
-        )}
+            <div className="side-panel-empty__list">{group.surfaces.map(renderToolRow)}</div>
+          </Fragment>
+        ))}
         {references.length === 0 ? null : (
           <>
             <div aria-hidden="true" className="side-panel-empty__divider" />
@@ -280,6 +386,8 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
 
 function SidePanelTab(props: {
   readonly entry: SidePanelTabEntry;
+  /** Its whole name, or its icon alone with the name as its tooltip and accessible name. */
+  readonly face: "name" | "icon";
   readonly selected: boolean;
   readonly roving: boolean;
   readonly menu: ReadonlyArray<OctantMenuItemModel>;
@@ -321,6 +429,7 @@ function SidePanelTab(props: {
       <OctantContextMenuTrigger
         className="content-tab panel-tab side-panel-tab window-no-drag"
         data-drop={props.dropSide}
+        data-face={props.face}
         data-side-panel-tab={entry.surface}
         draggable={props.draggable}
         onAuxClick={(event: MouseEvent<HTMLElement>) => {
@@ -360,7 +469,11 @@ function SidePanelTab(props: {
           ) : (
             entry.icon
           )}
-          <span className="content-tab__label">{entry.label}</span>
+          <span
+            className={props.face === "icon" ? "content-tab__label sr-only" : "content-tab__label"}
+          >
+            {entry.label}
+          </span>
           {entry.busy === undefined ? null : (
             <span aria-label={entry.busy} className="content-tab__busy" role="img" />
           )}
