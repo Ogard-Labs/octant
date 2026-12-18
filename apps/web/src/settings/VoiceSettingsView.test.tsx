@@ -226,6 +226,7 @@ describe("VoiceSettingsView", () => {
         settings={{ transcription }}
       />,
     );
+    await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
     const form = screen.getByRole("form", { name: "Speech endpoint" });
     await user.type(within(form).getByRole("textbox", { name: "Speech model" }), "gpt-4o-mini-tts");
     await user.click(within(form).getByRole("button", { name: "Save speech endpoint" }));

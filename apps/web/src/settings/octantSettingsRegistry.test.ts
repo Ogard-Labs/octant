@@ -879,6 +879,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.*": "appearance.custom",
   "appearance.custom.*.contrast": "appearance.custom",
   "resource-*": "resource-limits",
+  "custom-image-source-*": "custom-image-sources",
   "provider-*-display-name": "provider-display-name",
   "provider-*-binary-path": "provider-binary-path",
   "provider-*-authentication": "provider-authentication",

@@ -263,10 +263,13 @@ images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…; Apple Speech shows whether its model is on this Mac and a
 Download model button that fetches it on request), the dictation Language and Your
-dictionary, speech, the Microphone dictation records from on this computer, a Test
+dictionary, speech (one **Read aloud with** row that says which voice reads,
+this computer's or an endpoint's, with **Choose a voice…** or **Change…**), the
+Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image
-sources, and, once two image profiles are ready, **Used without asking** with one
+sources (a row per source that says what it runs, then **Add image source**),
+and, once two image profiles are ready, **Used without asking** with one
 select, **Image profile used without asking** (First ready profile, then each ready
 profile by name), the profile a thread at Full access, or outside Strict,
 uses instead of asking when its Project keeps no choice (maintainer decision,
@@ -280,7 +283,9 @@ to its old page. Look & feel holds Appearance (theme, window glass, accessibilit
 Text (typography, and Reading: transcript text size and width, Reply detail)
 and a separate Sidebar page (layout, plan usage at the icon rail's foot,
 destinations, where every place but Inbox can be hidden and Inbox's row says
-"Always shown" in place of the choice, **Thread folders** marked Experimental
+"Always shown" in place of the choice; each row has a handle to drag it by and
+up and down arrows as the keyboard way to move it, and a move is announced with
+the row's new place ("Board moved to position 5 of 13"), **Thread folders** marked Experimental
 and off by default—revealing **Let agents propose folders**, on by default, and
 **Auto-file new threads**, off by default, only while enabled, and preserving
 saved folders on disk when turned off—sidebar background, and Thread rows: the slot-based row editor on the page itself, one
@@ -527,8 +532,14 @@ explanations. Section actions wrap when the column narrows. A section is a label
 description over one grouped card of hairline-divided rows (see "Page shell"
 for the kit). Discrete editors and install reviews keep their own boundaries
 inside a section. Everything inside takes the card's 16px inset, including
-content that is not a row. Keybindings have their own destination and raw JSON
-stays behind an advanced disclosure. Below the shortcuts, a Composer section
+content that is not a row. A setting's form that a row opens on demand (an
+endpoint for speech or transcription, a custom image source, an agent grant, a
+cloud machine) opens in a dialog with its fields in one column and its acting
+button last, so the page keeps its rows. Keybindings have their own
+destination: a search field leads the list and filters it by what a shortcut
+does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
+(Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓); and raw
+JSON stays behind an advanced disclosure. Below the shortcuts, a Composer section
 holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Enter by
 default, kept on this device only), which says which key sends a prompt, and
 **Markdown as you type** (on by default, kept on this device only: lists
