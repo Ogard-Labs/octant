@@ -60,7 +60,7 @@ describe("reference binding Settings", () => {
     if (finish === undefined) throw Error("Expected deferred removal");
     finish({ ...empty, bindings: [binding] });
     await waitFor(() => expect(screen.queryByText("Old host command")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Save command binding" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New command…" })).toBeEnabled();
   });
   it("refuses values or name-based references before submitting a definition", async () => {
     const client = { read: vi.fn(async () => empty), execute: vi.fn() };
@@ -71,6 +71,10 @@ describe("reference binding Settings", () => {
         projectNames={new Map([[id(2), "Fixture Project"]])}
       />,
     );
+    // The form waits behind its row, in a dialog.
+    expect(screen.queryByLabelText("Command name")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "New command…" }));
+    expect(screen.getByRole("button", { name: "Save command binding" })).toBeDisabled();
     await user.click(screen.getByRole("combobox"));
     await user.click(await screen.findByRole("option", { name: "Fixture Project" }));
     await user.type(screen.getByLabelText("Command name"), "Fixture");

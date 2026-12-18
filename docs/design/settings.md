@@ -1212,6 +1212,15 @@ and **Forget**, which waits for a confirmation that says what is deleted and tha
 a thread that has it keeps it. Neither list shows a value. An action that did not
 happen keeps the row and says so.
 
+**Credential commands** is one row, its count ("None saved.") and **New
+command…**, followed by a row per saved command (its name, then its Project,
+account and op version, its command line behind the name, and **Remove
+binding**). New command… opens the fields, their checks and the trust note in
+the shared Settings form dialog, with Cancel and **Save command binding** in
+its footer. Standing open, the form was a second page-sized heading in a white
+card with eight full-width fields under rows that put their controls at the
+edge, on a page most people visit to link a store.
+
 A provider's key from a store lives on the provider's own card, under **Key from
 a secret store**, beside the API keys. It appears only when a store is linked or
 the provider already points at an item, so a card never carries a section most

@@ -10,7 +10,9 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingsSection } from "./primitives";
+import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
+import { SettingRow, SettingsCompactRow, SettingsSection } from "./primitives";
+import { SettingsFormDialog } from "./SettingsFormDialog";
 import "../credentials/credentialRequests.css";
 
 export function CommandCredentialBindingsSettings(props: {
@@ -25,6 +27,8 @@ export function CommandCredentialBindingsSettings(props: {
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState("");
+  const [adding, setAdding] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const accept = (result: CommandCredentialResult) => {
     if (result.kind === "command-credential-view") {
       setBindings(result.bindings);
@@ -92,7 +96,10 @@ export function CommandCredentialBindingsSettings(props: {
       const result = await props.client.execute(command);
       if (clientIdentity.current !== captured) return;
       accept(result);
-      if (result.kind === "command-credential-view") form.reset();
+      if (result.kind === "command-credential-view") {
+        form.reset();
+        setAdding(false);
+      }
     } catch {
       if (clientIdentity.current !== captured) return;
       setMessage(
@@ -103,60 +110,102 @@ export function CommandCredentialBindingsSettings(props: {
     }
   };
   if (props.client === undefined) return null;
+  const remove = (binding: CommandCredentialBinding) => {
+    const captured = clientIdentity.current;
+    setBusy(true);
+    void props.client
+      ?.execute({
+        kind: "remove",
+        bindingId: binding.bindingId,
+        expectedRevision: binding.revision,
+      })
+      .then((result) => {
+        if (clientIdentity.current === captured) accept(result);
+      })
+      .catch(() => {
+        if (clientIdentity.current === captured) setMessage("The binding could not be removed.");
+      })
+      .finally(() => {
+        if (clientIdentity.current === captured) setBusy(false);
+      });
+  };
+  // The form is long and used rarely, so it waits behind its row in the
+  // shared Settings form dialog; every field, check and save is as it was.
   return (
     <SettingsSection
       title="Credential commands"
       description="Save a fixed command for a Code Project. Every run needs a new credential approval and the usual command approval. Strict keeps the recipient confined, including at Full access. Plan refuses runs."
     >
-      <div className="credential-requests">
+      <div className="setgroup">
+        <SettingRow
+          description={
+            bindings.length === 0
+              ? "None saved."
+              : `${bindings.length} saved, each run approved on its own.`
+          }
+          label="Credential commands"
+          scope="host"
+          settingId="credential-commands"
+        >
+          <OctantButton
+            disabled={busy}
+            onClick={() => {
+              setMessage(undefined);
+              setAdding(true);
+            }}
+            ref={opener}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            New command…
+          </OctantButton>
+        </SettingRow>
         {bindings.map((binding) => (
-          <div className="credential-request-card command-credential-card" key={binding.bindingId}>
-            <strong>{binding.definition.label}</strong>
-            <code className="credential-request-code">
-              {binding.definition.executable}{" "}
-              {binding.definition.args.map((arg) => JSON.stringify(arg)).join(" ")}
-            </code>
-            <p>
-              {props.projectNames.get(String(binding.definition.projectId)) ?? "Code Project"} ·
-              Account {binding.definition.accountId} · op {binding.credentialVersion}
-            </p>
+          <SettingsCompactRow
+            detail={
+              <code className="credential-request-code">
+                {binding.definition.executable}{" "}
+                {binding.definition.args.map((arg) => JSON.stringify(arg)).join(" ")}
+              </code>
+            }
+            key={binding.bindingId}
+            label={binding.definition.label}
+            meta={`${
+              props.projectNames.get(String(binding.definition.projectId)) ?? "Code Project"
+            } · Account ${binding.definition.accountId} · op ${binding.credentialVersion}`}
+          >
             <OctantButton
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                const captured = clientIdentity.current;
-                setBusy(true);
-                void props.client
-                  ?.execute({
-                    kind: "remove",
-                    bindingId: binding.bindingId,
-                    expectedRevision: binding.revision,
-                  })
-                  .then((result) => {
-                    if (clientIdentity.current === captured) accept(result);
-                  })
-                  .catch(() => {
-                    if (clientIdentity.current === captured)
-                      setMessage("The binding could not be removed.");
-                  })
-                  .finally(() => {
-                    if (clientIdentity.current === captured) setBusy(false);
-                  });
-              }}
               aria-label={`Remove ${binding.definition.label}`}
+              disabled={busy}
+              onClick={() => remove(binding)}
+              size="sm"
+              type="button"
+              variant="secondary"
             >
               Remove binding
             </OctantButton>
-          </div>
+          </SettingsCompactRow>
         ))}
-        <form
-          noValidate
-          className="credential-request-card command-credential-card"
-          onSubmit={(event) => void save(event)}
-          autoComplete="off"
-        >
-          <h3>New credential command</h3>
-          <label htmlFor={`${id}-project`}>Code Project</label>
+      </div>
+      {message === undefined || adding ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
+      <SettingsFormDialog
+        description="A fixed command the agent may run with credentials from 1Password. Enter references, never values."
+        onClose={() => {
+          setAdding(false);
+          setMessage(undefined);
+        }}
+        onSubmit={(event) => void save(event)}
+        open={adding}
+        pending={busy}
+        problem={message === undefined ? undefined : <OctantFieldError>{message}</OctantFieldError>}
+        restoreFocus={opener}
+        submitDisabled={project === ""}
+        submitLabel={busy ? "Verifying…" : "Save command binding"}
+        title="New credential command"
+      >
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-project`}>Code Project</OctantFieldLabel>
           <OctantSelectField
             id={`${id}-project`}
             value={project}
@@ -164,24 +213,46 @@ export function CommandCredentialBindingsSettings(props: {
             placeholder="Choose a Code Project"
             options={[...props.projectNames].map(([id, label]) => ({ id, label }))}
           />
-          <label htmlFor={`${id}-label`}>Command name</label>
-          <OctantInput id={`${id}-label`} name="label" required maxLength={80} />
-          <label htmlFor={`${id}-executable`}>Recipient executable</label>
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-label`}>Command name</OctantFieldLabel>
+          <OctantInput autoComplete="off" id={`${id}-label`} name="label" required maxLength={80} />
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-executable`}>Recipient executable</OctantFieldLabel>
           <OctantInput
+            autoComplete="off"
             id={`${id}-executable`}
             name="executable"
             required
             placeholder="/absolute/path/to/client"
           />
-          <label htmlFor={`${id}-args`}>Fixed arguments · one per line</label>
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-args`}>Fixed arguments · one per line</OctantFieldLabel>
           <OctantTextarea id={`${id}-args`} name="args" rows={3} />
-          <label htmlFor={`${id}-directory`}>Directory within the Project · empty for root</label>
-          <OctantInput id={`${id}-directory`} name="directory" />
-          <label htmlFor={`${id}-account`}>1Password account ID</label>
-          <OctantInput id={`${id}-account`} name="account" required minLength={26} maxLength={26} />
-          <label htmlFor={`${id}-environment`}>
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-directory`}>
+            Directory within the Project · empty for root
+          </OctantFieldLabel>
+          <OctantInput autoComplete="off" id={`${id}-directory`} name="directory" />
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-account`}>1Password account ID</OctantFieldLabel>
+          <OctantInput
+            autoComplete="off"
+            id={`${id}-account`}
+            name="account"
+            required
+            minLength={26}
+            maxLength={26}
+          />
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-environment`}>
             Credential references · one ENV=op://… mapping per line
-          </label>
+          </OctantFieldLabel>
           <OctantTextarea
             id={`${id}-environment`}
             name="environment"
@@ -189,7 +260,9 @@ export function CommandCredentialBindingsSettings(props: {
             rows={4}
             spellCheck={false}
           />
-          <label htmlFor={`${id}-timeout`}>Run timeout · seconds</label>
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${id}-timeout`}>Run timeout · seconds</OctantFieldLabel>
           <OctantInput
             id={`${id}-timeout`}
             name="timeout"
@@ -199,20 +272,16 @@ export function CommandCredentialBindingsSettings(props: {
             defaultValue={60}
             required
           />
-          <p>
-            The recipient and its descendants receive these credentials. Full access with Strict off
-            permits ordinary file and network access; Strict and other supported postures keep the
-            recipient OS-confined with per-command network rules while the credential tool
-            authenticates outside its sandbox. Choose an executable you trust. Output concealment
-            cannot prevent deliberate disclosure. A supported local op 2 CLI is pinned when saved;
-            replacing either executable requires a new binding.
-          </p>
-          <OctantButton type="submit" disabled={busy || project === ""}>
-            {busy ? "Verifying…" : "Save command binding"}
-          </OctantButton>
-        </form>
-        {message === undefined ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
-      </div>
+        </OctantField>
+        <p className="oct-meta">
+          The recipient and its descendants receive these credentials. Full access with Strict off
+          permits ordinary file and network access; Strict and other supported postures keep the
+          recipient OS-confined with per-command network rules while the credential tool
+          authenticates outside its sandbox. Choose an executable you trust. Output concealment
+          cannot prevent deliberate disclosure. A supported local op 2 CLI is pinned when saved;
+          replacing either executable requires a new binding.
+        </p>
+      </SettingsFormDialog>
     </SettingsSection>
   );
 }

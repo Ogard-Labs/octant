@@ -2121,6 +2121,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "google gcloud oauth scopes permissions access iam cloud platform readonly",
         },
         {
+          id: settingId("credential-commands"),
+          label: "Credential commands",
+          scope: "host",
+          keywords:
+            "credential commands new command binding 1password op fixed command code project recipient executable environment references approval",
+        },
+        {
           id: settingId("thread-secrets-active"),
           label: "Active secrets",
           scope: "host",

@@ -414,6 +414,7 @@ describe("octantSettingsRegistry", () => {
       "secret-store-google-cli-email",
       "secret-store-google-cli-reference",
       "secret-store-google-cli-scopes",
+      "credential-commands",
       "thread-secrets-active",
       "thread-secrets-remembered",
     ]);
