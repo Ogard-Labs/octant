@@ -479,7 +479,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
                 !hasActiveFilters ? (
-                  <SurfaceSection label="Suggested automations">
+                  <SurfaceSection label="Suggested automations" rule={false}>
                     <div className="automation-center__suggestion-grid">
                       {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
                         <OctantButton

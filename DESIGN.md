@@ -2643,7 +2643,8 @@ Every list, board, reader and preference page is a `Surface`:
 Surface (measure 880px, or wide)
   SurfaceHeader   40px toolbar: Back · title · detail · actions
   surface-toolbar search · filters · view switch
-  SurfaceSection  section label over a hairline
+  SurfaceSection  section label over a hairline (rule={false}: a section of
+                  cards, whose edges already divide it, has none)
     surface-row   label + detail left, control right
   surface-table   a head naming the columns once, rows on its columns
   OctantEmpty layout="line"
