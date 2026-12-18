@@ -1484,9 +1484,15 @@ Settings › Usage leads with Spending and places Usage preferences in a
 **Preferences** section below it, shown under Spending alone (under Requests
 where the host has no Spending), since they govern what happens when spending
 meets a limit; a search that lands on one opens Spending. Every tab shares one
-toolbar row: the tabs at the start, that tab's filters after them, its own
-tools and refresh last at the end; Turn health names its time zone on the read
-line under its filters. Turn health's four filters do not fit beside the tabs,
+toolbar row: the tabs at the start, that tab's own controls and refresh last at
+the end; Turn health names its time zone on the read line under its filters.
+Spending's period and measure are two selects at the toolbar's end (Last 30
+days, Cost), because a filter is never a second segmented control: under the
+tabs a second row of them read as more tabs. Requests keeps Filters beside the
+tabs and ends with when its figures were read (**Updated 4m ago**, the full
+date in the tooltip) and an **Export** menu (CSV, JSON) before refresh: as an
+Export section and a closing **Queried** line they sat loose between the tables
+and the delete group. Turn health's four filters do not fit beside the tabs,
 so they are one row of equal selects right under the toolbar, edge to edge, each named by its
 value (Last 7 days, All modes, All providers, By day) with no label above it;
 labels over full-width selects read as a form. In Top consumers and By provider
@@ -1544,8 +1550,11 @@ finished turns brown and stopped ones green); Speed over time (typical first tok
 comparison (ranked bars of typical and p95 first token and speed, full model
 names); and What fails most (failed turns by cause, failing tools). A tile's
 change is shown only beside the reading whose span it was measured against.
-Details follow: Benchmarks by model with p50 and p95 first-token, speed, and turn
-length; Turns by day or hour as a disclosed table of every bucket's turns,
+The details follow under their own headings, with no Details heading stacked on
+the first of them: Benchmarks by model with p50 and p95 first-token, speed, and turn
+length, its rarer figures (input cache hit, tool failures, retries, likely
+misses, cost) on a line under each model so six columns fit the group at every
+width; Turns by day or hour as a disclosed table of every bucket's turns,
 failures, stops, tool failures, retries, first token, and speed; Failures by
 cause with the newest redacted message; Tools, most failures
 first; Retries, limits, and waits; Turns to investigate, whose Open button
@@ -1554,7 +1563,12 @@ likelihood; and Octant health, one small chart per measure on its own scale
 (memory in use, event-loop stalls, longest stall, slow database statements,
 request p95, database size), each with its peak and when, a restart note, and a
 disclosed table. A figure no turn measured is left out or reads Unavailable,
-never zero. The header copies the whole report as JSON for offline analysis and benchmarking.
+never zero. Inside Settings every one of them, a note that stands for an empty
+table and the Retries grid included, sits in a grey group under its heading,
+and a disclosed table (Turns by day, Octant health's table, More turn metrics)
+is that group's one fold row; on the page ground they read as loose lines
+between the cards. A Settings table wraps its words rather than cut a column at
+the group's edge or scroll sideways. The header copies the whole report as JSON for offline analysis and benchmarking.
 
 The following canonical map applies to the Usage flow and its Settings entry:
 

@@ -24,7 +24,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -32,7 +33,7 @@ import { SettingsDisclosure } from "../settings/primitives";
 import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
-import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { compactTokens, formatDay } from "./usageHistoryPresentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -275,6 +276,33 @@ export function UsageDashboard(props: UsageDashboardProps) {
           )}
         </OctantButton>
         <span className="surface-toolbar__spacer" />
+        {/* When it was read and how to take it away share the tabs' one
+            toolbar; as a section and a footer line they sat loose between
+            the tables and the delete group. */}
+        <span className="oct-meta usage-dashboard__queried" title={queriedAtLabel(data.queryAt)}>
+          Updated {relativeTimeLabel(data.queryAt)}
+          {data.hasMore ? " · More data available" : ""}
+        </span>
+        <OctantMenu
+          align="end"
+          items={[
+            { label: "Export CSV", value: "csv" },
+            { label: "Export JSON", value: "json" },
+          ]}
+          onValueChange={(value) =>
+            setConfirmAction({ kind: "export", format: value === "json" ? "json" : "csv" })
+          }
+          selectionMode="action"
+          trigger={
+            <>
+              <Download aria-hidden="true" size={16} />
+              <span>Export</span>
+            </>
+          }
+          triggerClassName={octantButtonClassName({ variant: "ghost", size: "sm" })}
+          triggerLabel="Export usage"
+          value=""
+        />
         <OctantButton
           aria-label="Refresh usage data"
           onClick={() => void load()}
@@ -288,6 +316,11 @@ export function UsageDashboard(props: UsageDashboardProps) {
 
       <UsageFilters filter={filter} onChange={setFilter} open={filtersOpen} />
 
+      {actionMessage === undefined ? null : (
+        <p className="oct-meta usage-dashboard__action-message" role="status">
+          {actionMessage}
+        </p>
+      )}
       {refreshing ? (
         <p className="oct-row-detail usage-dashboard__status" role="status">
           Refreshing usage data…
@@ -470,17 +503,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
       </SettingsDisclosure>
 
       <UsageControls
-        onExportCsv={() => setConfirmAction({ kind: "export", format: "csv" })}
-        onExportJson={() => setConfirmAction({ kind: "export", format: "json" })}
         onReset={() => setConfirmAction({ kind: "reset" })}
         onRetain={() => setConfirmAction({ kind: "retain" })}
-        {...(actionMessage ? { message: actionMessage } : {})}
       />
-
-      <p className="oct-meta usage-dashboard__footer">
-        Queried {queriedAtLabel(data.queryAt)}
-        {data.hasMore ? " · More data available" : ""}
-      </p>
 
       <OctantDialogPresence>
         {confirmAction !== null ? (
@@ -985,43 +1010,18 @@ function TopConsumersSection({
 }
 
 interface UsageControlsProps {
-  readonly onExportCsv: () => void;
-  readonly onExportJson: () => void;
   readonly onReset: () => void;
   readonly onRetain: () => void;
-  readonly message?: string;
 }
 
 /*
- * Export is a section-head action. Erasure is its own group at the end of the
- * page: two rows whose buttons stay neutral, because the colour that says
- * "this destroys" belongs to the confirm they open, not to a row a person
- * scrolls past.
+ * Erasure is its own group at the end of the page: two rows whose buttons
+ * wear the one danger look, and the confirm they open says what is lost.
+ * Export is in the page's toolbar, beside when the figures were read.
  */
 function UsageControls(props: UsageControlsProps) {
   return (
     <div className="usage-dashboard__controls" role="group" aria-label="Usage data controls">
-      <SurfaceSection
-        actions={
-          <>
-            <OctantButton onClick={props.onExportCsv} size="sm" type="button" variant="ghost">
-              <Download aria-hidden="true" size={16} /> Export CSV
-            </OctantButton>
-            <OctantButton onClick={props.onExportJson} size="sm" type="button" variant="ghost">
-              <Download aria-hidden="true" size={16} /> Export JSON
-            </OctantButton>
-          </>
-        }
-        className="usage-dashboard__section"
-        label="Export"
-        note="Includes no prompts, file contents, credentials, or account IDs."
-      >
-        {props.message !== undefined ? (
-          <p className="usage-dashboard__action-message" role="status">
-            {props.message}
-          </p>
-        ) : null}
-      </SurfaceSection>
       <SurfaceSection className="usage-dashboard__section" label="Delete usage data">
         <ul className="surface-list">
           <li className="surface-row">

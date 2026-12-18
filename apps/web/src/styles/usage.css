@@ -17,7 +17,6 @@
 }
 
 .usage-dashboard__status,
-.usage-dashboard__footer,
 .usage-dashboard__action-message,
 .usage-dashboard__unavailable-note,
 .usage-dashboard__filter-error {
@@ -1087,11 +1086,6 @@ p.provider-limits__warning {
   }
 }
 
-/* The queried line closes the exports block before the next section label. */
-.usage-dashboard__footer {
-  margin-bottom: var(--oct-space-6);
-}
-
 .provider-limits__window meter::-moz-meter-bar {
   background: var(--oct-accent);
   border-radius: var(--oct-radius-pill);
@@ -1120,23 +1114,20 @@ p.provider-limits__warning {
   outline-offset: -1px;
 }
 
-/* The Threads table measures its own box to choose its narrow layout, so its
-   inset is in the cells rather than in that box. */
-.settings-view .settings-usage-stack .usage-thread-metrics-scroll {
-  padding-inline: 0;
-}
-
+/* The Threads table takes the card's 8px inset like every other table, so its
+   header line stops 8px short of the card's edges as theirs do; its cells
+   carry the other 8px to the 16px text edge. */
 .settings-view .settings-usage-stack .usage-thread-metrics tr > :first-child {
-  padding-inline-start: var(--oct-space-4);
+  padding-inline-start: var(--oct-space-2);
 }
 
 .settings-view .settings-usage-stack .usage-thread-metrics tr > :last-child {
-  padding-inline-end: var(--oct-space-4);
+  padding-inline-end: var(--oct-space-2);
 }
 
 @container (max-width: 52rem) {
   .settings-view .settings-usage-stack .usage-thread-metrics tbody tr {
-    padding-inline: var(--oct-space-4);
+    padding-inline: var(--oct-space-2);
   }
 
   .settings-view .settings-usage-stack .usage-thread-metrics tr > :is(:first-child, :last-child) {

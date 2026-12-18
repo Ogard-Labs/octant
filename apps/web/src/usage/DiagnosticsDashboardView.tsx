@@ -26,7 +26,10 @@ export function DiagnosticsDashboardView(props: {
             <DataBlocks block={block} key={block.blockId} />
           ))}
         </section>
-        <OctantCollapsible className="turn-diagnostics__details" summary="More turn metrics">
+        <OctantCollapsible
+          className="turn-diagnostics__details turn-diagnostics__card"
+          summary="More turn metrics"
+        >
           <div className="diagnostics-dashboard__more">
             {dashboard.more.map((block) => (
               <DataBlocks block={block} key={block.blockId} />

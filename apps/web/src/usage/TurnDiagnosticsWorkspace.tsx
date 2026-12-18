@@ -1,5 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -306,6 +307,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
     </>
   );
   const zoneWords = `Days and times in ${timeZone}, hours in UTC`;
+  const emptyLine = (
+    <OctantEmpty
+      layout="line"
+      detail="Turns are recorded when they end. Widen the range or clear a filter."
+      title="No turns in this range"
+    />
+  );
   const body = (
     <TimeZoneContext.Provider value={timeZone}>
       {props.embedded === true ? (
@@ -423,11 +431,12 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       ) : null}
 
       {report === undefined ? null : report.turns === 0 ? (
-        <OctantEmpty
-          layout="line"
-          detail="Turns are recorded when they end. Widen the range or clear a filter."
-          title="No turns in this range"
-        />
+        props.embedded === true ? (
+          emptyLine
+        ) : (
+          // The page's one empty box, under the title row, as on every page.
+          <div className="surface-page-empty">{emptyLine}</div>
+        )
       ) : (
         <ReportSections
           report={report}
@@ -484,7 +493,6 @@ function ReportSections(props: {
         report={report}
         {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
       />
-      <h2 className="diagnostics-dashboard__details-heading">Details</h2>
       <ModelSection report={report} />
       <TrendTableSection report={report} />
       <FailureSection report={report} />
@@ -512,7 +520,10 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
   const label = report.bucket === "hour" ? "hour" : "day";
   return (
     <SurfaceSection label={`Turns by ${label}`}>
-      <OctantCollapsible className="turn-diagnostics__details" summary={<>Show every {label}</>}>
+      <OctantCollapsible
+        className="turn-diagnostics__details turn-diagnostics__card"
+        summary={<>Show every {label}</>}
+      >
         <div className="usage-table-scroll">
           <table aria-label={`Turns by ${label}`} className="usage-table">
             <thead>
@@ -559,6 +570,9 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
         Each pair shows the median (p50) and 95th percentile (p95). Higher speed means faster
         output, excluding time in tools. Input cache hit is the share of input served from cache.
       </p>
+      {/* Six columns fit the group at every width; the rarer five figures
+          follow on a line under each model, so no column is cut at the
+          group's edge or scrolls sideways. */}
       <div className="usage-table-scroll">
         <table aria-label="Benchmarks by model" className="usage-table turn-diagnostics__models">
           <thead>
@@ -566,41 +580,64 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               <th scope="col">Model</th>
               <th scope="col">Speed p50 / p95</th>
               <th scope="col">First token p50 / p95</th>
-              <th scope="col">Input cache hit</th>
               <th scope="col">Turn p50 / p95</th>
               <th scope="col">Turns</th>
               <th scope="col">Failed</th>
-              <th scope="col">Tool failures</th>
-              <th scope="col">Retries</th>
-              <th scope="col">Likely misses</th>
-              <th scope="col">Cost</th>
             </tr>
           </thead>
           <tbody>
-            {report.models.map((row) => (
-              <tr key={`${String(row.providerInstanceId)}/${String(row.modelId)}`}>
-                <th scope="row">
-                  {String(row.modelId)}
-                  <UsageName id={String(row.providerInstanceId)} kind="provider" />
-                </th>
-                <td>{pair(row.decodeTokensPerSecond, rate)}</td>
-                <td>{pair(row.timeToFirstTokenMs, milliseconds)}</td>
-                <td>
-                  {row.cache === undefined ||
-                  row.cache.inputTokens === 0 ||
-                  row.cache.readTokens > row.cache.inputTokens
-                    ? "Not reported"
-                    : formatCacheHit(row.cache.readTokens / row.cache.inputTokens)}
-                </td>
-                <td>{pair(row.wallMs, milliseconds)}</td>
-                <td>{row.turns}</td>
-                <td>{countAndShare(row.stopReasons.failed, row.turns)}</td>
-                <td>{countAndShare(row.toolFailures, row.toolCalls, "calls")}</td>
-                <td>{row.retries}</td>
-                <td>{row.likelyCacheMisses}</td>
-                <td>{row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}</td>
-              </tr>
-            ))}
+            {report.models.map((row) => {
+              const key = `${String(row.providerInstanceId)}/${String(row.modelId)}`;
+              const cacheHit =
+                row.cache === undefined ||
+                row.cache.inputTokens === 0 ||
+                row.cache.readTokens > row.cache.inputTokens
+                  ? "Not reported"
+                  : formatCacheHit(row.cache.readTokens / row.cache.inputTokens);
+              return (
+                <Fragment key={key}>
+                  <tr className="turn-diagnostics__model-row">
+                    <th rowSpan={2} scope="row">
+                      {String(row.modelId)}
+                      <UsageName id={String(row.providerInstanceId)} kind="provider" />
+                    </th>
+                    <td>{pair(row.decodeTokensPerSecond, rate)}</td>
+                    <td>{pair(row.timeToFirstTokenMs, milliseconds)}</td>
+                    <td>{pair(row.wallMs, milliseconds)}</td>
+                    <td>{row.turns}</td>
+                    <td>{countAndShare(row.stopReasons.failed, row.turns)}</td>
+                  </tr>
+                  <tr className="turn-diagnostics__model-more">
+                    <td colSpan={5}>
+                      <dl>
+                        <div>
+                          <dt>Input cache hit</dt>
+                          <dd>{cacheHit}</dd>
+                        </div>
+                        <div>
+                          <dt>Tool failures</dt>
+                          <dd>{countAndShare(row.toolFailures, row.toolCalls, "calls")}</dd>
+                        </div>
+                        <div>
+                          <dt>Retries</dt>
+                          <dd>{row.retries}</dd>
+                        </div>
+                        <div>
+                          <dt>Likely misses</dt>
+                          <dd>{row.likelyCacheMisses}</dd>
+                        </div>
+                        <div>
+                          <dt>Cost</dt>
+                          <dd>
+                            {row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}
+                          </dd>
+                        </div>
+                      </dl>
+                    </td>
+                  </tr>
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -616,7 +653,9 @@ function FailureSection({ report }: { readonly report: TurnDiagnosticsReport }) 
   return (
     <SurfaceSection label="Failures by cause">
       {report.failureGroups.length === 0 ? (
-        <p className="usage-workspace__note">No provider reported a failure in this range.</p>
+        <p className="usage-workspace__note turn-diagnostics__card">
+          No provider reported a failure in this range.
+        </p>
       ) : (
         <div className="usage-table-scroll">
           <table aria-label="Failures by cause" className="usage-table">
@@ -717,7 +756,7 @@ function PressureSection({ report }: { readonly report: TurnDiagnosticsReport })
   const { totals } = report;
   return (
     <SurfaceSection label="Retries, limits, and waits">
-      <dl className="usage-workspace__totals">
+      <dl className="usage-workspace__totals turn-diagnostics__card">
         {totals.retries.map((tally) => (
           <Figure
             key={tally.reason}
@@ -826,7 +865,7 @@ function SamePromptSection(props: {
   return (
     <SurfaceSection label="Same prompt">
       {samePrompt.length === 0 ? (
-        <p className="usage-workspace__note">
+        <p className="usage-workspace__note turn-diagnostics__card">
           No prompt in this range was sent to more than one model. When the same prompt runs on two
           models, their speed, tokens, and cost appear here side by side.
         </p>

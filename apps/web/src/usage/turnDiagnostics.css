@@ -43,6 +43,43 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* The rarer five figures of a model ride on a line under its six columns. */
+.turn-diagnostics__models .turn-diagnostics__model-row > td {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.turn-diagnostics__model-more > td {
+  padding-top: var(--oct-space-1);
+}
+
+.turn-diagnostics__model-more dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--oct-space-4);
+  margin: 0;
+  color: var(--oct-meta);
+}
+
+.turn-diagnostics__model-more dl > div {
+  display: flex;
+  gap: var(--oct-space-1);
+}
+
+.turn-diagnostics__model-more dd {
+  margin: 0;
+  color: var(--oct-fg-2);
+}
+
+.settings-view
+  .settings-usage-stack
+  .turn-diagnostics__models
+  tbody
+  tr:nth-last-child(2)
+  > th[rowspan] {
+  border-bottom: 0;
+}
+
 .turn-diagnostics__models th[scope="row"] > span {
   display: block;
   color: var(--oct-muted);
@@ -110,20 +147,48 @@
   gap: var(--oct-space-3);
 }
 
-/* More turn metrics is a fold row in a grey group, a card's step under the
-   tiles, so it reads as the Settings folds do and not as a loose line. */
-.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details {
-  padding-inline: var(--oct-space-4);
+/* In Settings every table, grid, note and fold of the page sits in a grey
+   group under its section's heading, as the tables already did: on the page
+   ground they read as loose lines between the cards. A fold (More turn
+   metrics, Turns by day, Show as a table) is the group's one row. */
+.settings-view .turn-diagnostics__card {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
   background: var(--oct-settings-card-fill);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details > summary {
+.settings-view .turn-diagnostics__details.turn-diagnostics__card {
+  padding-block: 0;
+}
+
+.settings-view .turn-diagnostics__details.turn-diagnostics__card > summary {
   min-height: 52px;
   color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
+}
+
+/* A table inside an opened fold is already on the group's ground. */
+.settings-view .turn-diagnostics__card .usage-table-scroll {
+  padding: 0 0 var(--oct-space-2);
+  background: none;
+}
+
+.settings-view .turn-diagnostics__card .usage-table-scroll:not(:focus-visible) {
+  outline-color: transparent;
+}
+
+.settings-view .usage-workspace__totals.turn-diagnostics__card {
+  padding-block: var(--oct-space-4);
+}
+
+/* Settings tables wrap their words instead of running past the group's edge:
+   a column cut at the edge, or a table that scrolls sideways, hid figures. */
+.settings-view .settings-usage-stack .usage-table :is(th, td) {
+  overflow-wrap: normal;
+  white-space: normal;
 }
 
 .diagnostics-dashboard__kpis {
@@ -212,13 +277,6 @@
   font-family: inherit;
 }
 
-.diagnostics-dashboard__details-heading {
-  margin: var(--oct-space-3) 0 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  font-weight: 500;
-}
-
 .turn-diagnostics__same-prompt {
   display: flex;
   flex-direction: column;
@@ -232,4 +290,10 @@
   gap: var(--oct-space-3);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+/* In Settings' reading column a reason gives the thread beside it its share
+   instead of holding 240px for a dash; a long reason still wraps. */
+.settings-view .settings-usage-stack .usage-table td.turn-diagnostics__message {
+  min-width: 160px;
 }

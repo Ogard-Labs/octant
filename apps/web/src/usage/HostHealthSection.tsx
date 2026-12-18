@@ -129,7 +129,10 @@ export function HostHealthSection(props: {
               <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
             ))}
           </div>
-          <OctantCollapsible className="turn-diagnostics__details" summary="Show as a table">
+          <OctantCollapsible
+            className="turn-diagnostics__details turn-diagnostics__card"
+            summary="Show as a table"
+          >
             <div className="usage-table-scroll">
               <table aria-label="Octant health" className="usage-table">
                 <thead>

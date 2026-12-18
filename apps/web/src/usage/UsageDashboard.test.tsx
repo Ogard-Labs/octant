@@ -206,13 +206,14 @@ describe("UsageDashboard", () => {
     expect(screen.getByLabelText("Filter by provider instance id")).toBeVisible();
   });
 
-  it("states when the figures were read in the app's one date style", async () => {
+  it("states in the toolbar when the figures were read, with the full date as its tooltip", async () => {
     render(<UsageDashboard client={createMockClient(seededResponse())} />);
 
     await screen.findByText("Total requests");
-    expect(
-      screen.getByText(`Queried ${absoluteTimeFormatter.format(new Date(queryAt))}`),
-    ).toHaveClass("oct-meta");
+    const updated = screen.getByText(/^Updated /);
+    expect(updated).toHaveClass("oct-meta");
+    expect(updated).toHaveAttribute("title", absoluteTimeFormatter.format(new Date(queryAt)));
+    expect(updated.closest(".surface-toolbar")).not.toBeNull();
   });
 
   it("keeps latency behind Operational details after the primary totals", async () => {
@@ -426,7 +427,8 @@ describe("UsageDashboard", () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
-    await user.click(screen.getByRole("button", { name: /Export CSV/ }));
+    await user.click(screen.getByRole("button", { name: "Export usage" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export CSV" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/Export usage data as CSV/);
     await user.click(screen.getByRole("button", { name: "Export CSV" }));
@@ -478,19 +480,14 @@ describe("UsageDashboard", () => {
     expect(client.retain).toHaveBeenCalled();
   });
 
-  it("keeps export and erasure as quiet ghost actions; only the confirm carries danger colour", async () => {
+  it("keeps export a quiet toolbar menu and erasure off the old danger class", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
 
-    expect(screen.getByRole("button", { name: /Export CSV/ })).toHaveAttribute(
-      "data-variant",
-      "ghost",
-    );
-    expect(screen.getByRole("button", { name: /Export JSON/ })).toHaveAttribute(
-      "data-variant",
-      "ghost",
-    );
+    const exportMenu = screen.getByRole("button", { name: "Export usage" });
+    expect(exportMenu.closest(".surface-toolbar")).not.toBeNull();
+    expect(screen.queryByRole("region", { name: "Export" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Purge older than 30 days/ })).not.toHaveClass(
       "usage-dashboard__danger",
     );
