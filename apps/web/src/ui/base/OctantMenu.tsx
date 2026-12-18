@@ -187,6 +187,12 @@ export interface OctantMenuAction {
 
 export interface OctantMenuProps {
   readonly align?: "start" | "end";
+  /**
+   * Moves the popup in from the aligned edge, for a trigger as wide as its
+   * pane: a menu aligned to the pane's own edge left no room inside the
+   * window's margin and was turned back to the start.
+   */
+  readonly alignOffset?: number;
   readonly actions?: ReadonlyArray<OctantMenuAction>;
   readonly items: ReadonlyArray<OctantMenuItem>;
   readonly onValueChange: (value: string) => void;
@@ -262,7 +268,10 @@ export function OctantMenu(props: OctantMenuProps) {
         <OctantTooltip label={props.triggerTooltip}>{trigger}</OctantTooltip>
       )}
       <DropdownMenuPortal>
-        <DropdownMenuPositioner align={props.align ?? "start"}>
+        <DropdownMenuPositioner
+          align={props.align ?? "start"}
+          {...(props.alignOffset === undefined ? {} : { alignOffset: props.alignOffset })}
+        >
           <DropdownMenuPopup className="window-no-drag">
             {props.selectionMode === "action" ? (
               props.items.map((item, index) => (

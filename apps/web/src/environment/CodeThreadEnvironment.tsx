@@ -735,7 +735,12 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           ? {}
           : {
               branchRow: (
+                // Opens under the row's end, where its kind sits, rather than
+                // over the rows below the pane's leading edge; the offset is the
+                // row's inset (`--environment-row-inset`).
                 <OctantMenu
+                  align="end"
+                  alignOffset={16}
                   items={branchMenu.map(({ value, label, icon, disabled, description }) => ({
                     value,
                     label,

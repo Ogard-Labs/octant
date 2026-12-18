@@ -1938,7 +1938,7 @@ is costly to render mounts only while open.
 - **Purpose.** A dropdown of radio choices (default) or actions.
 - **Anatomy.** `items`, `actions`, `value`, `onValueChange`, `trigger`,
   `triggerLabel`, `triggerClassName`, `triggerDisabled`, `triggerTitle`,
-  `selectionMode`; compound Root, Trigger, Portal, Positioner, Popup, Group,
+  `selectionMode`, `align` (`start`, `end`), `alignOffset`; compound Root, Trigger, Portal, Positioner, Popup, Group,
   GroupLabel, Item, CheckboxItem, RadioGroup, RadioItem, ChoiceList,
   ChoiceItem, SwitchItem, Separator, Sub, SubPopup, SubTrigger. A
   `OctantMenuChoiceItem` (`label`, `description`, `value`, `disabled`) is one
@@ -1948,7 +1948,11 @@ is costly to render mounts only while open.
 - **Tokens.** At least 12rem wide, `--oct-radius-lg`, 4px padding, the float and
   `--octant-shadow-pop`, 4px below its trigger, at `--oct-z-popup`; at most
   `--oct-menu-max-w` (360px) wide and no taller than the room the window leaves
-  it, scrolling its rows past that; group label 24px in the navigation group
+  it, scrolling its rows past that; a menu from a row as wide as its pane opens
+  at the row's end, `alignOffset` in by the row's inset (the Environment
+  branch row's menu stands under its kind, not over the rows below the pane's
+  leading edge: aligned to the pane's own edge it left no room inside the
+  window's margin and turned back to the start); group label 24px in the navigation group
   role; separator one hairline with 4px around; check 14px at the row's end.
   A choice row is one line, 28px: the name, then its description in the menu
   detail on the same line, then the check on the chosen one, on three columns
