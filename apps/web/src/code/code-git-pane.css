@@ -44,11 +44,18 @@
   gap: var(--oct-space-1);
 }
 
+/* One head for the pane: the branch on the left, its actions on the right,
+   on the pane's own ground. A white band holding a "Git" eyebrow and a
+   "Checkout changes" title stood under a tab that already said Git. */
+.code-git-pane > .code-delivery-pane__toolbar {
+  background: transparent;
+}
+
 .code-git-pane__toolbar-meta > .code-git-pane__branch {
   display: inline-flex;
   min-width: 0;
   flex: 0 1 auto;
-  margin-inline-end: var(--oct-space-1);
+  margin-inline-end: auto;
   align-items: center;
   gap: var(--oct-space-1);
   overflow-wrap: anywhere;
@@ -61,7 +68,11 @@
   color: var(--oct-meta);
 }
 
+/* A clean checkout is the pane's one empty state, centred in it as Review's
+   "Checkout is clean" is, not hung at its top. */
 .code-git-pane > .surface-empty {
+  flex: 1 1 auto;
+  align-content: center;
   padding: var(--oct-space-6) var(--oct-space-3);
 }
 
