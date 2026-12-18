@@ -53,20 +53,29 @@ describe("the Apple workbench command", () => {
 });
 
 describe("the mode commands", () => {
-  it("name the sidebar switch's two places, with the Work composer's word for the kind", () => {
+  it("name the sidebar switch's two places, with the Work composer's word for the kind in the title", () => {
     const onSelectMode = vi.fn();
     const modes = (activeMode: "chat" | "work" | "code") =>
       buildOctantCommands(sources({ activeMode, onSelectMode }))
         .filter((command) => command.group === "Modes")
         .map((command) => [command.title, command.detail]);
     expect(modes("code")).toEqual([
-      ["Switch to Work", "Chat"],
-      ["Switch to Work", "In a folder"],
+      ["Switch to Work: Chat", undefined],
+      ["Switch to Work: In a folder", undefined],
     ]);
     expect(modes("chat")).toEqual([
-      ["Switch to Work", "In a folder"],
+      ["Switch to Work: In a folder", undefined],
       ["Switch to Code", undefined],
     ]);
+    const found = (query: string) =>
+      filterOctantCommands(
+        buildOctantCommands(sources({ activeMode: "code", onSelectMode })),
+        query,
+      )
+        .filter((command) => command.group === "Modes")
+        .map((command) => command.title);
+    expect(found("chat")[0]).toBe("Switch to Work: Chat");
+    expect(found("folder")).toEqual(["Switch to Work: In a folder"]);
     const chat = buildOctantCommands(sources({ onSelectMode })).find(
       (command) => command.id === "mode:chat",
     );
@@ -358,7 +367,7 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("limits")[0]).toBe("Limits");
     // A page shown by its own name still ranks as "Settings: Worktrees", so a
     // mode's name typed alone runs the mode, not the page that starts with it.
-    expect(found("work")[0]).toBe("Switch to Work");
+    expect(found("work")[0]).toMatch(/^Switch to Work: /);
     // The old page's name ranks as a title, so it is not pushed behind every
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.

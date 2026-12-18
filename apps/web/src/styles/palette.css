@@ -250,7 +250,7 @@
   background: var(--oct-fill-4);
 }
 
-/* The menu row's 16px icon column, kept on every row so the words stand on one edge. */
+/* The menu row's 16px icon column, on every row so words share an edge. */
 .command-palette__result-icon {
   display: inline-flex;
   flex: none;
@@ -271,9 +271,11 @@
   font-size: var(--oct-text-xs);
 }
 
+/* 16px clear of the grey word before it. */
 .command-palette__result-hint {
   display: flex;
   align-items: center;
+  margin-inline-start: var(--oct-space-2);
   visibility: hidden;
 }
 
@@ -292,8 +294,7 @@
   background-color: transparent;
 }
 
-/* New thread's Project list: two-line project rows with leading mark/icon,
-   name on line 1, location/path on line 2, and clean right-aligned shortcuts. */
+/* New thread's Project list: two-line rows, a mark, then name over path. */
 .new-thread-projects__row {
   min-height: var(--oct-menu-row-two-h);
   padding: var(--oct-space-2) var(--oct-space-3);

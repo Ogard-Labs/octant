@@ -226,14 +226,14 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
   for (const mode of sources.modes) {
     if (mode === sources.activeMode) continue;
     // Named as the sidebar's switch names its two places, Work and Code. Chat
-    // and Work are both Work there, told apart by the Work composer's own
-    // words beside the title.
+    // and Work are both Work there, told apart in the title by the Work
+    // composer's own words, so each row reads and is found on its own; told
+    // apart by a grey word at the row's end, both read "Switch to Work".
     const kind = WORK_KIND_LABEL[mode];
     commands.push({
       id: `mode:${mode}`,
-      title: `Switch to ${mode === "code" ? "Code" : "Work"}`,
+      title: kind === undefined ? "Switch to Code" : `Switch to Work: ${kind}`,
       group: "Modes",
-      ...(kind === undefined ? {} : { detail: kind }),
       keywords: ["mode", MODE_LABEL[mode]],
       action: { kind: "run", run: () => sources.onSelectMode(mode) },
     });
