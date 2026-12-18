@@ -10,8 +10,9 @@ answered (provider and model as the picker names them), how the turn stands
 the host's sanitized reason on the line below, in the secondary ink: the status
 word alone carries the outcome's colour), and when it last changed at the
 right edge. A turn that waits on the person says **Needs you**, the name its
-sidebar row and Code's waiting line use, where Chat's said "Waiting for
-approval". While a turn runs and has a start time, the header holds no status;
+sidebar row uses, in the header and in Code's waiting line alike, where both
+said "Waiting for approval"; a Code turn the host parked itself says
+"Waiting". While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away

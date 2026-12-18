@@ -4789,11 +4789,15 @@ function forkTitle(sourceTitle: string): string {
     : title;
 }
 
+/**
+ * "Needs you" is the app's one name for a turn that waits on the person, as
+ * the thread's row, its title and the turn headers of Chat and Work say it;
+ * the card above the composer says whether it is an approval or a question.
+ * A turn the host parked itself waits on nothing the person can click.
+ */
 function waitingTurnLabel(requests: CodeController["providerRequests"]): string {
   const latest = requests.at(-1);
-  if (latest?.kind === "approval") return "Waiting for approval";
-  if (latest?.kind === "input") return "Waiting for your input";
-  return "Waiting";
+  return latest?.kind === "approval" || latest?.kind === "input" ? "Needs you" : "Waiting";
 }
 
 function codeHandoffPlacements(

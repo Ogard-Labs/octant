@@ -2228,9 +2228,7 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen
-        .getByText("Waiting for approval · Plan mode cannot approve tools.")
-        .closest('[role="status"]'),
+      screen.getByText("Needs you · Plan mode cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
   });
