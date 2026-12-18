@@ -953,13 +953,12 @@
 
 /* The Description disclosure: the link variant's zero padding (the ghost
    variant fills while expanded), that folds the prose away. It is the
-   section's heading, so it reads 15px/600 in the reading ink and outranks
-   every heading inside the description. */
+   section's heading, so it reads 15px/600 in the link variant's own reading
+   ink and outranks every heading inside the description. */
 .pr-detail__disclosure {
   height: 28px;
   padding-inline: 0;
   margin-block-end: var(--oct-space-1);
-  color: var(--oct-fg-strong);
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
 }

@@ -35,6 +35,9 @@ export function IssueListNotice(props: {
   readonly role?: "alert" | "status";
 }) {
   const now = useMinuteTick();
+  // A failure is announced at once; a notice over rows that are still listed
+  // is a polite status.
+  const role = props.role ?? "alert";
   return (
     <OctantEmpty
       action={
@@ -57,7 +60,7 @@ export function IssueListNotice(props: {
           </>
         )
       }
-      role={props.role ?? "alert"}
+      role={role}
       title={props.title ?? "Issues unavailable"}
     />
   );
