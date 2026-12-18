@@ -1,7 +1,7 @@
 {
   "claude": {
     "chat": {
-      "firstPromptBytes": 49170,
+      "firstPromptBytes": 49194,
       "laterTurnBytes": 0
     },
     "work": {
@@ -27,7 +27,7 @@
   },
   "codex": {
     "chat": {
-      "firstPromptBytes": 49584,
+      "firstPromptBytes": 49608,
       "laterTurnBytes": 0
     },
     "work": {
@@ -53,7 +53,7 @@
   },
   "opencode": {
     "chat": {
-      "firstPromptBytes": 50564,
+      "firstPromptBytes": 50588,
       "laterTurnBytes": 0
     },
     "work": {
@@ -79,7 +79,7 @@
   },
   "acp": {
     "chat": {
-      "firstPromptBytes": 50564,
+      "firstPromptBytes": 50588,
       "laterTurnBytes": 6504
     },
     "work": {
@@ -105,7 +105,7 @@
   },
   "pi": {
     "chat": {
-      "firstPromptBytes": 50564,
+      "firstPromptBytes": 50588,
       "laterTurnBytes": 0
     },
     "work": {
@@ -131,8 +131,8 @@
   },
   "harness": {
     "chat": {
-      "firstPromptBytes": 56206,
-      "laterTurnBytes": 56206
+      "firstPromptBytes": 56230,
+      "laterTurnBytes": 56230
     },
     "work": {
       "firstPromptBytes": 77185,
