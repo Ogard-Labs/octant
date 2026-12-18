@@ -1892,11 +1892,12 @@ is costly to render mounts only while open.
 
 - **Purpose.** A single-line field.
 - **Tokens.** 28px, 8px inline padding, `--oct-radius-sm`, the field paint
-  (`ui/shadcn/field-paint.ts`): the strong border, no fill at rest; 14px (15px
-  under `md`); placeholder muted.
-- **States.** Hover takes the muted-ink border; keyboard focus the control
-  hover fill; pointer focus brightens the border to ink 30%; invalid keeps the
-  danger border; disabled 0.75. Glass: no fill at rest, so nothing changes.
+  (`ui/shadcn/field-paint.ts`, the `oct-field` class): ink 4% with the
+  hairline at rest; 14px (15px under `md`); placeholder muted.
+- **States.** Hover steps the fill and the hairline up once; keyboard focus
+  takes the control hover fill with the input edge; pointer focus brightens the
+  border to ink 30%; invalid keeps the danger border; disabled 0.75. Glass: the
+  fill is translucent ink, so nothing changes.
 - **Do** pass `unstyled` when the feature draws the frame (a toolbar search, a
   stepper's middle). **Don't** repaint a field from a feature stylesheet.
 
