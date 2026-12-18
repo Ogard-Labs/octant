@@ -47,6 +47,14 @@ export function NewThreadFoot(props: NewThreadFootProps) {
           </Fragment>
         ))}
       </span>
+      {/* With nothing to count and no tour to offer, the line still says
+          something before Home: alone, "Home" read as a stray label. */}
+      {tour !== "due" && parts.length === 0 ? (
+        <>
+          <span className="new-thread-foot__counts">Nothing needs you</span>
+          <span aria-hidden="true"> · </span>
+        </>
+      ) : null}
       {tour === "due" && parts.length === 0 ? (
         <>
           <OctantButton
