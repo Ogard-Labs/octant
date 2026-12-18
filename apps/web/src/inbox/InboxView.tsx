@@ -115,6 +115,9 @@ export function InboxView(props: InboxViewProps) {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // GitHub and Linear filter to what the person has not opened yet; Needs you
+  // keeps its own filters. Every tab has the same Filter beside its tabs.
+  const [unseenOnly, setUnseenOnly] = useState(false);
   const [chosenRequest, setChosenRequest] = useState<string>();
   const [tab, setTab] = useState("Needs you");
   const seenKeys = useSeenInboxKeys();
@@ -357,23 +360,21 @@ export function InboxView(props: InboxViewProps) {
               />
             )}
           </OctantTabsList>
-          {activeTab !== "Needs you" ? null : (
-            <OctantButton
-              aria-expanded={filtersOpen}
-              aria-label="Inbox filters"
-              className="inbox-page__filter"
-              onClick={() => setFiltersOpen(!filtersOpen)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <Filter aria-hidden="true" size={16} />
-              <span>Filter</span>
-              {filter === "all" ? null : (
-                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-              )}
-            </OctantButton>
-          )}
+          <OctantButton
+            aria-expanded={filtersOpen}
+            aria-label="Inbox filters"
+            className="inbox-page__filter"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <Filter aria-hidden="true" size={16} />
+            <span>Filter</span>
+            {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
+              <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+            )}
+          </OctantButton>
         </div>
         <InboxCard
           actions={
@@ -551,7 +552,20 @@ export function InboxView(props: InboxViewProps) {
         </InboxCard>
         <div className="inbox-page__side">
           {loadGithub === undefined ? null : (
-            <InboxCard label="GitHub">
+            <InboxCard
+              actions={
+                !filtersOpen || !("page" in github) ? null : (
+                  <InboxSeenFilter
+                    label="Filter GitHub work"
+                    onChange={setUnseenOnly}
+                    total={github.page.items.length}
+                    unseen={githubUnseenCount}
+                    unseenOnly={unseenOnly}
+                  />
+                )
+              }
+              label="GitHub"
+            >
               {github.kind === "loading" ? (
                 <InboxSkeletonRow label="Loading assigned work…" />
               ) : github.kind === "failed" ? (
@@ -569,59 +583,79 @@ export function InboxView(props: InboxViewProps) {
                       Showing the last list. GitHub could not be reached.
                     </p>
                   ) : null}
+                  {unseenOnly && githubUnseenCount === 0 ? (
+                    <p className="oct-row-detail inbox-card__note" role="status">
+                      Nothing unseen.
+                    </p>
+                  ) : null}
                   <ul className="surface-list">
-                    {github.page.items.map((item) => {
-                      const key = assignedWorkSeenKey(item);
-                      const state = assignedWorkState(item);
-                      const Icon =
-                        item.category === "issue"
-                          ? CircleDot
-                          : pullRequestStateMark(state.tone).Icon;
-                      return (
-                        <li
-                          className="surface-row inbox-row"
-                          key={`${item.owner}/${item.name}#${item.number}`}
-                        >
-                          <a
-                            className="inbox-view__row inbox-view__row--work work-list__row"
-                            data-unseen={seenKeys.has(key) ? undefined : "true"}
-                            href={item.url}
-                            onClick={() => markSeen(key)}
-                            rel="noreferrer"
-                            target="_blank"
+                    {github.page.items
+                      .filter((item) => !unseenOnly || !seenKeys.has(assignedWorkSeenKey(item)))
+                      .map((item) => {
+                        const key = assignedWorkSeenKey(item);
+                        const state = assignedWorkState(item);
+                        const Icon =
+                          item.category === "issue"
+                            ? CircleDot
+                            : pullRequestStateMark(state.tone).Icon;
+                        return (
+                          <li
+                            className="surface-row inbox-row"
+                            key={`${item.owner}/${item.name}#${item.number}`}
                           >
-                            {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
-                            <span
-                              aria-label={state.label}
-                              className="work-list__state"
-                              data-forge-state={state.tone}
-                              data-pr-state={state.tone}
-                              data-state={state.tone}
-                              role="img"
+                            <a
+                              className="inbox-view__row inbox-view__row--work work-list__row"
+                              data-unseen={seenKeys.has(key) ? undefined : "true"}
+                              href={item.url}
+                              onClick={() => markSeen(key)}
+                              rel="noreferrer"
+                              target="_blank"
                             >
-                              <Icon aria-hidden="true" size={16} />
-                            </span>
-                            <span className="work-list__title">{item.title}</span>
-                            <span className="work-list__status-cell">
+                              {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
+                              <span
+                                aria-label={state.label}
+                                className="work-list__state"
+                                data-forge-state={state.tone}
+                                data-pr-state={state.tone}
+                                data-state={state.tone}
+                                role="img"
+                              >
+                                <Icon aria-hidden="true" size={16} />
+                              </span>
                               <span aria-hidden="true" className="inbox-view__unseen" />
-                            </span>
-                            <span className="work-list__meta">
-                              <span className="work-list__meta-text">{assignedWorkMeta(item)}</span>
-                            </span>
-                            <span className="work-list__number" data-forge-state={state.tone}>
-                              #{item.number}
-                            </span>
-                          </a>
-                        </li>
-                      );
-                    })}
+                              <span className="work-list__title">{item.title}</span>
+                              <span className="work-list__meta">
+                                <span className="work-list__meta-text">
+                                  {assignedWorkMeta(item)}
+                                </span>
+                              </span>
+                              <span className="work-list__number" data-forge-state={state.tone}>
+                                #{item.number}
+                              </span>
+                            </a>
+                          </li>
+                        );
+                      })}
                   </ul>
                 </>
               )}
             </InboxCard>
           )}
           {loadLinear === undefined ? null : (
-            <InboxCard label="Linear">
+            <InboxCard
+              actions={
+                !filtersOpen || !("page" in linear) ? null : (
+                  <InboxSeenFilter
+                    label="Filter Linear issues"
+                    onChange={setUnseenOnly}
+                    total={linear.page.rows.length}
+                    unseen={linearUnseen}
+                    unseenOnly={unseenOnly}
+                  />
+                )
+              }
+              label="Linear"
+            >
               {linear.kind === "loading" ? (
                 <InboxSkeletonRow label="Loading assigned issues…" />
               ) : linear.kind === "failed" ? (
@@ -655,47 +689,50 @@ export function InboxView(props: InboxViewProps) {
                       )}
                     </p>
                   ) : null}
+                  {unseenOnly && linearUnseen === 0 ? (
+                    <p className="oct-row-detail inbox-card__note" role="status">
+                      Nothing unseen.
+                    </p>
+                  ) : null}
                   <ul className="surface-list">
-                    {linear.page.rows.map((row) => {
-                      const key = linearIssueSeenKey(row);
-                      const state = assignedLinearIssueState(row);
-                      const rowKey =
-                        row.accountRef === undefined ? row.id : `${row.accountRef}:${row.id}`;
-                      return (
-                        <li className="surface-row inbox-row" key={rowKey}>
-                          <a
-                            className="inbox-view__row inbox-view__row--work work-list__row"
-                            data-unseen={seenKeys.has(key) ? undefined : "true"}
-                            href={row.url}
-                            onClick={() => markSeen(key)}
-                            rel="noreferrer"
-                            target="_blank"
-                          >
-                            {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
-                            <span
-                              aria-hidden="true"
-                              className="work-list__state"
-                              data-forge-state={state}
+                    {linear.page.rows
+                      .filter((row) => !unseenOnly || !seenKeys.has(linearIssueSeenKey(row)))
+                      .map((row) => {
+                        const key = linearIssueSeenKey(row);
+                        const state = assignedLinearIssueState(row);
+                        const rowKey =
+                          row.accountRef === undefined ? row.id : `${row.accountRef}:${row.id}`;
+                        return (
+                          <li className="surface-row inbox-row" key={rowKey}>
+                            <a
+                              className="inbox-view__row inbox-view__row--work work-list__row"
+                              data-unseen={seenKeys.has(key) ? undefined : "true"}
+                              href={row.url}
+                              onClick={() => markSeen(key)}
+                              rel="noreferrer"
+                              target="_blank"
                             >
-                              <Ticket aria-hidden="true" size={16} />
-                            </span>
-                            <span className="work-list__title">{row.title}</span>
-                            <span className="work-list__status-cell">
+                              {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
+                              <span
+                                aria-hidden="true"
+                                className="work-list__state"
+                                data-forge-state={state}
+                              >
+                                <Ticket aria-hidden="true" size={16} />
+                              </span>
                               <span aria-hidden="true" className="inbox-view__unseen" />
-                            </span>
-                            <span className="work-list__meta">
-                              {row.workspaceLabel === undefined ? null : (
-                                <span className="work-list__meta-text">{row.workspaceLabel}</span>
-                              )}
-                              <span className="work-list__meta-text">{row.state.name}</span>
-                            </span>
-                            <span className="work-list__number" data-forge-state={state}>
-                              {row.identifier}
-                            </span>
-                          </a>
-                        </li>
-                      );
-                    })}
+                              <span className="work-list__title">{row.title}</span>
+                              <span className="work-list__meta">
+                                {row.workspaceLabel === undefined ? null : (
+                                  <span className="work-list__meta-text">{row.workspaceLabel}</span>
+                                )}
+                                <span className="work-list__meta-text">{row.state.name}</span>
+                              </span>
+                              <span className="work-list__number">{row.identifier}</span>
+                            </a>
+                          </li>
+                        );
+                      })}
                   </ul>
                 </>
               )}
@@ -758,6 +795,33 @@ function InboxSourceTab(props: {
         {props.unseen === undefined ? null : <span className="sr-only">{props.unseen}</span>}
       </OctantTabsTab>
     </OctantTooltip>
+  );
+}
+
+/** GitHub's and Linear's filter: everything assigned, or only what is unseen. */
+function InboxSeenFilter(props: {
+  readonly label: string;
+  readonly total: number;
+  readonly unseen: number;
+  readonly unseenOnly: boolean;
+  readonly onChange: (unseenOnly: boolean) => void;
+}) {
+  return (
+    <OctantToggleGroup<"all" | "unseen">
+      aria-label={props.label}
+      className="inbox-card__filters"
+      onValueChange={(value) => {
+        if (value[0] !== undefined) props.onChange(value[0] === "unseen");
+      }}
+      value={[props.unseenOnly ? "unseen" : "all"]}
+    >
+      <OctantToggleGroupItem value="all">
+        All <span className="oct-meta">{props.total}</span>
+      </OctantToggleGroupItem>
+      <OctantToggleGroupItem value="unseen">
+        Unseen <span className="oct-meta">{props.unseen}</span>
+      </OctantToggleGroupItem>
+    </OctantToggleGroup>
   );
 }
 

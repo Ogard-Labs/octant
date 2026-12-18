@@ -2070,15 +2070,19 @@ and reads are specified in [Start screen](start-screen.md).
 and number in the state colour the pull request and issue lists use (open green), named for
 assistive technology ("Open pull request", "Open issue"). The meta line reads
 `#number · owner/repository`, then "Review requested" for a review request,
-then the age. The unseen dot sits in a fixed slot at the row's trailing edge, so
-reading an item changes a colour and moves nothing. The assigned-work read
+then the age. The unseen dot sits in a fixed slot just before the title it
+marks, as an unread mark does, so reading an item changes a colour and moves
+nothing; at the trailing edge beside the number it was read as the number's. The assigned-work read
 lists open items only. A draft pull request carries the search result's draft
 flag (optional, so an older host still decodes) and wears the draft glyph in
 grey, named "Draft pull request"; merged and closed cannot occur. On the
 Inbox page the number stands on the title's line, as on Issues and Pull
-requests, with the unseen dot just before it, and each source tab counts its
-unseen rows as Needs you counts its own (a count on one tab and a dot on the
-next read as two kinds of news).
+requests, and each source tab counts its unseen rows as Needs you counts its
+own (a count on one tab and a dot on the next read as two kinds of news).
+Every tab has the same controls: the named **Filter** beside the tabs and
+Refresh in the header. Needs you filters by what waits; GitHub and Linear
+filter to **All** or **Unseen**. A Linear row's identifier is in the one meta
+ink, and its state is its glyph's.
 
 ### List pages and empty states
 
