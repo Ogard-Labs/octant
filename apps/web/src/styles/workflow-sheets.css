@@ -116,6 +116,24 @@
   background: var(--oct-success-soft);
 }
 
+/* A − or + in a gutter before every changed line, so old and new differ in
+   more than tint. Drawn, not text: a copy keeps the file's own lines, and the
+   block's name already says which side it is. */
+.workflow-sheet__code--removed .workflow-sheet__line::before,
+.workflow-sheet__code--added .workflow-sheet__line::before {
+  display: inline-block;
+  width: 2ch;
+  color: var(--oct-muted);
+}
+
+.workflow-sheet__code--removed .workflow-sheet__line::before {
+  content: "\2212" / "";
+}
+
+.workflow-sheet__code--added .workflow-sheet__line::before {
+  content: "+" / "";
+}
+
 .workflow-sheet__diff,
 .workflow-sheet__declaration {
   display: flex;

@@ -13,7 +13,7 @@ import type {
   ScriptedWorkflowRouteDefinitionAnswer,
   ScriptedWorkflowRouteRefusal,
 } from "@octant/contracts/scripted-workflow-routes";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import "../../styles/workflow-sheets.css";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -840,19 +840,33 @@ function DiffSection(props: { readonly found: WorkflowFoundDefinition }) {
             className="workflow-sheet__code workflow-sheet__code--removed"
             tabIndex={0}
           >
-            {diff.removed.join("\n")}
+            <DiffLines lines={diff.removed} />
           </pre>
           <pre
             aria-label="Added lines"
             className="workflow-sheet__code workflow-sheet__code--added"
             tabIndex={0}
           >
-            {diff.added.join("\n")}
+            <DiffLines lines={diff.added} />
           </pre>
         </div>
       )}
     </section>
   );
+}
+
+/**
+ * One changed line per span, so the stylesheet can mark each with − or +:
+ * the tint alone would leave old and new apart only by colour. The marks are
+ * drawn, not text, so a copy of the block stays the file's own lines.
+ */
+function DiffLines(props: { readonly lines: readonly string[] }) {
+  return props.lines.map((line, index) => (
+    <Fragment key={index}>
+      {index === 0 ? null : "\n"}
+      <span className="workflow-sheet__line">{line}</span>
+    </Fragment>
+  ));
 }
 
 function DeclarationView(props: { readonly declaration: WorkflowFoundDefinition["declaration"] }) {

@@ -177,6 +177,12 @@ describe("WorkflowReviewSheet", () => {
     expect(screen.getByLabelText("Added lines")).toHaveTextContent(
       'export default workflow("triage", async (ctx) => {});',
     );
+    // Each changed line is its own span, which the stylesheet marks − or +.
+    for (const label of ["Removed lines", "Added lines"]) {
+      expect(screen.getByLabelText(label).querySelectorAll(".workflow-sheet__line")).toHaveLength(
+        1,
+      );
+    }
   });
 
   it("shows call sites as a count of places in the file, not a limit", () => {
