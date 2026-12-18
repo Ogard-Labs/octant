@@ -363,7 +363,13 @@ page, on the column's edges, with no box of its own, and says nothing the row
 already says: Memory's panel has no Memory heading. Every other setting row (design system,
 Linear, brand kit, canvases, provider access, actions, hooks, models, spend
 and the rest) follows folded under **More settings**, whose label is set at
-regular weight so the page leads with Context.
+regular weight so the page leads with Context. A row's name (Memory,
+Instructions) is set at the strong weight, heavier than the rows its panel
+holds (Active memory, Project instructions), so the panel reads as under it.
+Every row on the page is the Project's own, so none prints the Project scope
+badge Settings uses. The Repository card's paths wrap whole in the narrow card
+rather than being cut in the middle, where the cut hid the part that told two
+folders apart.
 The main column has no cards. A section is its label (Threads, Context, More
 settings; the section label) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the

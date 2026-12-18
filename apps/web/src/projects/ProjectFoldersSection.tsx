@@ -7,7 +7,6 @@ import type {
 } from "@octant/contracts/project-repositories";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
-import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
@@ -354,7 +353,7 @@ function FolderRow(props: {
     <li className="project-folders__row">
       <span className="project-folders__label">{props.label}</span>
       <strong className="project-folders__path" title={props.path}>
-        <MiddleTruncatedText ariaHidden value={homeRelativePath(props.path)} />
+        <span aria-hidden="true">{homeRelativePath(props.path)}</span>
         <span className="sr-only">{props.path}</span>
       </strong>
       {props.trailing}
@@ -377,7 +376,7 @@ function RepositoryRow(props: { readonly repository: DiscoveredProjectRepository
     <li className="project-folders__row project-folders__row--repo">
       <span className="project-folders__label">{repository.name}</span>
       <strong className="project-folders__path" title={repository.canonicalRoot}>
-        <MiddleTruncatedText ariaHidden value={homeRelativePath(repository.canonicalRoot)} />
+        <span aria-hidden="true">{homeRelativePath(repository.canonicalRoot)}</span>
         <span className="sr-only">{repository.canonicalRoot}</span>
       </strong>
       {headLabel === undefined ? null : <OctantBadge variant="secondary">{headLabel}</OctantBadge>}
@@ -410,7 +409,7 @@ function WorkspaceFolderRow(props: {
         {entry.name}
       </span>
       <strong className="project-folders__path" title={entry.path}>
-        <MiddleTruncatedText ariaHidden value={homeRelativePath(entry.path)} />
+        <span aria-hidden="true">{homeRelativePath(entry.path)}</span>
         <span className="sr-only">{entry.path}</span>
       </strong>
       {entry.status === "available" && props.canAdd ? (
