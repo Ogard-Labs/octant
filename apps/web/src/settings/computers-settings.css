@@ -6,13 +6,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Data folder: the path stands on its own line under the row's sentence. */
-.setrow-hint .data-folder-settings__path {
-  display: flex;
-  max-width: 100%;
-  margin-top: var(--oct-space-1);
-}
-
 /* Remote access: the listener's fields are rows. A hostname or a PEM block
    takes twice a select's width at the row's end; the port is the shared
    number field and the certificate the shared select. */

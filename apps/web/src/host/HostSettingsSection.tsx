@@ -34,7 +34,13 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
-import { SettingRow, SettingsPanel, SettingsSection, SettingsState } from "../settings/primitives";
+import {
+  SettingRow,
+  SettingsFold,
+  SettingsPanel,
+  SettingsSection,
+  SettingsState,
+} from "../settings/primitives";
 import {
   AutomationNotificationSettings,
   type AutomationNotificationSettingsProps,
@@ -1041,18 +1047,7 @@ function ThreadRetentionPanel({
               </label>
             </>
           }
-          // What a purge deletes and keeps is one fold away, under the sentence
-          // the tick box agrees to: in view it ran to five lines.
-          more={
-            <>
-              It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-              worktrees and initialized submodule commits inside them. It keeps{" "}
-              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
-              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
-            </>
-          }
           label="Purge thread history"
-          moreLabel="What a purge removes"
           scope="host"
           settingId="thread-retention-purge"
         >
@@ -1072,12 +1067,13 @@ function ThreadRetentionPanel({
                     if (!("kind" in result)) {
                       await forgetHere([...result.purged, ...result.alreadyPurged]);
                     }
-                    // A reload that fails leaves the purge's own report standing.
+                    // A reload that fails leaves the report of the purge standing.
                     await load().catch(() => undefined);
                   },
                   async (error: unknown) => {
-                    // Only the purge's own failure: the host's words, what
-                    // stopped it and what to do.
+                    // Only the failure of the purge itself: the words of the host,
+                    // what stopped it and what to do. (No apostrophes in this
+                    // handler: the stylesheet check reads them as quotes.)
                     setOutcome(undefined);
                     setPurgeFailure(
                       error instanceof Error ? error.message : "The purge could not be completed.",
@@ -1111,6 +1107,18 @@ function ThreadRetentionPanel({
             Purge
           </OctantButton>
         </SettingRow>
+        {/* What a purge deletes and keeps is the group's own grey fold row
+            under the sentence the tick box agrees to: in view it ran to five
+            lines, and as the row's More its chevron sat indented. It reads
+            as a row's sentence does. */}
+        <SettingsFold title="What a purge removes">
+          <div className="setrow-hint">
+            It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+            worktrees and initialized submodule commits inside them. It keeps{" "}
+            {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
+            {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
+          </div>
+        </SettingsFold>
       </div>
       {breakpointCleanup?.store === breakpointStore && breakpointCleanup.threadIds.length > 0 ? (
         <SettingsState kind="error">

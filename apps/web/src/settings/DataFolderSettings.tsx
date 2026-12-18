@@ -172,6 +172,20 @@ export function DataFolderPath(props: { readonly path: string }) {
   );
 }
 
+/**
+ * The data folder's own name at the row's end, the whole path in its tooltip:
+ * as a line of its own under the sentence, the full path stretched the row by
+ * a line to say what the name says.
+ */
+function DataFolderName(props: { readonly path: string }) {
+  const name = props.path.split(/[\\/]/).findLast((part) => part.length > 0) ?? props.path;
+  return (
+    <span className="data-folder-settings__path" title={props.path}>
+      {name}
+    </span>
+  );
+}
+
 /** A move the person chose that waits for Octant's next launch. */
 export function DataFolderPendingMove(props: {
   readonly move: DataFolderMove;
@@ -253,19 +267,13 @@ export function DataFolderSettings(props: {
       <SettingsSection title="Data folder">
         <div className="setgroup">
           <SettingRow
-            description={
-              <>
-                Octant was started with this folder named for this launch, so Settings does not move
-                it.
-                <DataFolderPath path={state.current} />
-              </>
-            }
+            description="Octant was started with this folder named for this launch, so Settings does not move it."
             focused={props.focusedSetting === "data-folder"}
             label="Data folder"
             scope="app"
             settingId="data-folder"
           >
-            {null}
+            <DataFolderName path={state.current} />
           </SettingRow>
         </div>
       </SettingsSection>
@@ -280,14 +288,7 @@ export function DataFolderSettings(props: {
       <div className="setgroup">
         <SettingRow
           description={
-            // The path is the row's own line, at the sentence's width: in the
-            // control column beside Move… it was cut in the middle at 250px.
-            <>
-              {state.usual
-                ? "Octant's usual folder on this computer."
-                : "A folder you moved it to."}
-              <DataFolderPath path={state.current} />
-            </>
+            state.usual ? "Octant's usual folder on this computer." : "A folder you moved it to."
           }
           focused={props.focusedSetting === "data-folder"}
           label="Data folder"
@@ -296,6 +297,7 @@ export function DataFolderSettings(props: {
           settingId="data-folder"
         >
           <div className="data-folder-settings">
+            <DataFolderName path={state.current} />
             <OctantButton
               disabled={busy || move.pick === undefined}
               onClick={move.pick}

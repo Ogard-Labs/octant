@@ -254,14 +254,16 @@ the page that holds them now. Data & storage holds what the host keeps
 with room for a setting of what Canvas mirrors. The purge row says in one
 sentence that it permanently erases the chosen threads, above its tick box;
 what it deletes and keeps, in words ("thread history", "the usage totals") and
-never the store's own ids, waits behind its More, since in view it ran to five
-lines. A retention window applies when it is chosen, as every other select on
+never the store's own ids, waits in the group's grey **What a purge removes**
+fold under it, since in view it ran to five lines and as the row's More its
+chevron sat indented. A retention window applies when it is chosen, as every other select on
 the page does; a separate Set button under the select pushed the row's sentence
 down. The select shows the window saved for the chosen scope, so the choice in
 view is the one in force; a Project or thread with no window of its own reads
-"Not set". The data folder's path is a line of its own under the row's sentence, at
-the sentence's width, cut in the middle with the whole path in its tooltip; in
-the control column it was cut at 250px. **Browser** holds what the agent's Browser keeps and may
+"Not set". The data folder row names the folder itself beside **Move…**, with
+the whole path in its tooltip; the full path as a line of its own under the
+sentence made the row a line taller to say what the name says. Settings offers
+no Show in Finder for it: the desktop has no action that reveals a chosen folder. **Browser** holds what the agent's Browser keeps and may
 fetch or send (extensions, profiles and accounts, session permissions,
 recurring downloads and uploads, the uploads and downloads switch and limits,
 captures kept per thread, background ownership and recorded flows), which
@@ -410,8 +412,7 @@ The ASCII field's pattern, characters, density and speed sit in one folded Custo
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row's description is one sentence; the rest goes
 behind the row's **More** (`more`), which says what it holds instead
-(`moreLabel`) where that has a name a person looks for, "What a purge removes"
-on Data & storage's purge row, and a default is named beside a value
+(`moreLabel`) where that has a name a person looks for, and a default is named beside a value
 control (`defaultValue`, `atDefault`) rather than in the sentence
 ([Design system: Settings page](../../DESIGN.md)). A safety condition, an
 assurance or a cost is never dropped to make a sentence short: its first

@@ -17,7 +17,7 @@ describe("DataFolderSettings", () => {
     );
     expect(
       await screen.findByTitle("/Users/ada/Library/Application Support/Octant"),
-    ).toHaveTextContent("~/Library/Application Support/Octant");
+    ).toHaveTextContent(/^Octant$/);
     unmount();
 
     const readUnsupported = vi.fn(
