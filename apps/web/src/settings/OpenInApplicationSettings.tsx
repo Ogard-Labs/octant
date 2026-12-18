@@ -51,7 +51,13 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
       return entry === undefined ? [] : [entry];
     });
     const disabled = catalogue.filter((entry) => !shown.includes(entry.id));
-    return [...enabled, ...disabled];
+    // Apps not detected here cannot be turned on or moved, so they close the
+    // list, after every app that can.
+    const listed = [...enabled, ...disabled];
+    return [
+      ...listed.filter((entry) => entry.available),
+      ...listed.filter((entry) => !entry.available),
+    ];
   }, [catalogue, shown]);
 
   /**
@@ -133,26 +139,29 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     data-drop-target={dropTarget === entry.id ? "true" : undefined}
                   >
                     {/* The handle is for the pointer; the arrows are the keyboard
-                        way. A disabled app keeps the handle's room, so names
-                        stay on one edge. */}
-                    <span
-                      aria-hidden="true"
-                      className="open-in-settings__grip"
-                      data-hidden={enabled ? undefined : "true"}
-                      draggable={enabled}
-                      onDragEnd={() => {
-                        setDragging(undefined);
-                        setDropTarget(undefined);
-                      }}
-                      onDragStart={(event) => {
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", entry.label);
-                        setDragging(entry.id);
-                      }}
-                      title={enabled ? "Drag to move" : undefined}
-                    >
-                      <GripVertical size={16} />
-                    </span>
+                        way. An app that is off or not installed cannot move and
+                        has no handle: the room it kept read as an empty gutter.
+                        Those rows follow the enabled ones, so each run of rows
+                        keeps one edge. */}
+                    {enabled ? (
+                      <span
+                        aria-hidden="true"
+                        className="open-in-settings__grip"
+                        draggable
+                        onDragEnd={() => {
+                          setDragging(undefined);
+                          setDropTarget(undefined);
+                        }}
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", entry.label);
+                          setDragging(entry.id);
+                        }}
+                        title="Drag to move"
+                      >
+                        <GripVertical size={16} />
+                      </span>
+                    ) : null}
                     {entry.label}
                   </span>
                 }

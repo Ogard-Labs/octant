@@ -1206,7 +1206,9 @@ it: one row per detected app with its switch; an enabled app is moved as a
 Sidebar destination is, by a handle to drag it by and up and down arrows as
 the keyboard way, shown for the row under the pointer or holding focus, with
 the move announced ("Finder moved to position 1 of 3"). Arrows on every row
-read as a second way to move beside the Sidebar page's handles.
+read as a second way to move beside the Sidebar page's handles. An app that is
+off or not detected has no handle and no room for one, since an empty gutter
+read as a missing mark; those rows follow the enabled ones.
 
 The section also shows, each
 as an account default a Project

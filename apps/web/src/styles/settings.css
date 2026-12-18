@@ -3562,15 +3562,14 @@ html[data-octant-increased-contrast="true"]
   cursor: grab;
 }
 
-.open-in-settings__grip[data-hidden="true"] {
-  visibility: hidden;
+.setrow:has(.open-in-settings__name) > .setrow-hint {
+  font-size: var(--oct-type-meta);
 }
 
-/* "Installed" sits under the app's name, past the handle's room, so the two
-   lines share one left edge. */
-.setrow:has(.open-in-settings__name) > .setrow-hint {
+/* "Installed" sits under the app's name, past the handle, so the two lines
+   share one left edge. */
+.setrow:has(.open-in-settings__grip) > .setrow-hint {
   padding-inline-start: calc(16px + var(--oct-space-2));
-  font-size: var(--oct-type-meta);
 }
 
 .open-in-settings__name[data-dragging="true"] {
