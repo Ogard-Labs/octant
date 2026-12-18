@@ -126,30 +126,10 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* A wide card sets its lists in two columns, which halves the height of a
-   long one. The source is dropped from the line to make room; the detail
-   still names it. */
+/* The card keeps one column at every width, as every other Settings list
+   does, with each item's state at the end of its own row. */
 .library {
   container-type: inline-size;
-}
-
-@container (min-width: 640px) {
-  .library__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--oct-space-6);
-  }
-
-  .library__list > li:nth-child(2) > .library__row {
-    border-top: 0;
-  }
-
-  .library__row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-
-  .library__row-source {
-    display: none;
-  }
 }
 
 .library__row .library__mark {
@@ -527,10 +507,17 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   }
 }
 
+/* The view chips stand where every other long page has its "On this page"
+   row: the same 28px slot 12px under the header, and 24px above the first
+   section. The page head has no row of its own here, so the strip rises into
+   that place. */
 .extensions-settings__switch {
   display: flex;
+  height: 28px;
+  align-items: center;
   justify-content: flex-start;
-  margin-bottom: var(--oct-space-3);
+  margin-top: calc(-1 * var(--oct-space-3));
+  margin-bottom: 0;
 }
 
 .extensions-settings__switch .settings-view__outline-link[data-pressed] {
