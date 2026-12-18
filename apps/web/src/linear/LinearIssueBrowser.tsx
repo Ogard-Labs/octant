@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Search,
   SquarePen,
+  Ticket,
   X,
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +39,7 @@ import {
   relativeTimeLabel,
 } from "../lib/relativeTime";
 import { Markdown } from "../markdown/Markdown";
+import { useMinuteTick } from "../polling/useMinuteTick";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
 import { WorkList, type WorkListState } from "../surface/WorkList";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -121,6 +123,8 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   const [projectId, setProjectId] = useState(props.defaultLinearTarget?.projectId ?? ALL);
   const [filters, setFilters] = useState<LinearIssueFilterOptions>();
   const [list, setList] = useState<ListState>({ status: "loading" });
+  // When the list last read in full, for the header's freshness line.
+  const [updatedAt, setUpdatedAt] = useState<number>();
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const [reloads, setReloads] = useState(0);
   const listIssuesRef = useRef(props.listIssues);
@@ -187,6 +191,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       (page) => {
         if (!active || generation !== listGenerationRef.current) return;
         setList({ status: "ready", page });
+        setUpdatedAt(Date.now());
       },
       (error: unknown) => {
         if (!active || generation !== listGenerationRef.current) return;
@@ -250,6 +255,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       (next) => {
         if (generation !== listGenerationRef.current) return;
         setList({ status: "ready", page: next });
+        setUpdatedAt(Date.now());
       },
       (error: unknown) => {
         if (generation !== listGenerationRef.current) return;
@@ -284,12 +290,17 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   const filtered = debouncedSearch.trim() !== "" || !isEmptyFilter(query.filter);
   const busy = list.status === "loading" || list.status === "loading-more";
   const startThread = props.onStartThread;
+  // A workspace with no issues at all is a page with nothing on it: its one
+  // line alone, centred, with no search, filters or reader to fill.
+  const emptyWorkspace =
+    page !== undefined && page.rows.length === 0 && !filtered && detail.status === "idle";
 
   return (
     <section
       aria-label="Linear"
       className="pr-page github-issue-browser linear-issue-browser"
       data-detail={detail.status === "idle" ? "none" : "open"}
+      data-empty={emptyWorkspace ? "true" : undefined}
     >
       <div className="pr-page__frame">
         <header className="pr-page__list-head github-issue-browser__bar">
@@ -341,6 +352,15 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
               variant="bare"
             />
           ) : null}
+          <span className="oct-meta github-issue-browser__freshness" role="status">
+            {list.status === "error" ? (
+              "Last refresh failed"
+            ) : updatedAt !== undefined ? (
+              <ListAge at={updatedAt} />
+            ) : busy ? (
+              "Checking…"
+            ) : null}
+          </span>
           <OctantTooltip label="Refresh issues">
             <OctantButton
               aria-label="Refresh issues"
@@ -358,66 +378,80 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         <div className="pr-page__list">
           <div className="pr-page__list-sub">
             <span className="oct-meta pr-page__list-count">
-              {page === undefined ? "" : issueCountCopy(page.rows.length, page.hasNextPage)}
+              {page === undefined || emptyWorkspace
+                ? ""
+                : issueCountCopy(page.rows.length, page.hasNextPage)}
             </span>
           </div>
-          <div aria-label="Issue controls" className="surface-toolbar" role="group">
-            <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
-              <Search aria-hidden="true" size={16} />
-              <span className="sr-only">Search Linear issues</span>
-              <OctantInput
-                aria-label="Search Linear issues"
-                maxLength={128}
-                onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder="Title or identifier"
-                type="search"
-                value={search}
-              />
-              {search === "" ? null : (
-                <OctantButton
-                  aria-label="Clear issue search"
-                  className="linear-issue-browser__search-clear"
-                  onClick={() => setSearch("")}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X aria-hidden="true" size={16} />
-                </OctantButton>
-              )}
-            </label>
-          </div>
-          <div aria-label="Filter issues" className="linear-issue-browser__filters" role="group">
-            <FilterSelect
-              allLabel="All teams"
-              ariaLabel="Team"
-              onChange={setTeamId}
-              options={filters?.teams}
-              value={teamId}
-            />
-            <FilterSelect
-              allLabel="Any state"
-              ariaLabel="State"
-              onChange={setStateId}
-              options={filters?.states}
-              value={stateId}
-            />
-            <FilterSelect
-              allLabel="Anyone"
-              ariaLabel="Assignee"
-              onChange={setAssigneeId}
-              options={filters?.assignees}
-              value={assigneeId}
-            />
-            <FilterSelect
-              allLabel="All projects"
-              ariaLabel="Project"
-              onChange={setProjectId}
-              options={filters?.projects}
-              value={projectId}
-            />
-          </div>
-          <div className="github-issue-browser__list-body">
+          {emptyWorkspace ? null : (
+            <>
+              <div aria-label="Issue controls" className="surface-toolbar" role="group">
+                <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
+                  <Search aria-hidden="true" size={16} />
+                  <span className="sr-only">Search Linear issues</span>
+                  <OctantInput
+                    aria-label="Search Linear issues"
+                    maxLength={128}
+                    onChange={(event) => setSearch(event.currentTarget.value)}
+                    placeholder="Title or identifier"
+                    type="search"
+                    value={search}
+                  />
+                  {search === "" ? null : (
+                    <OctantButton
+                      aria-label="Clear issue search"
+                      className="linear-issue-browser__search-clear"
+                      onClick={() => setSearch("")}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <X aria-hidden="true" size={16} />
+                    </OctantButton>
+                  )}
+                </label>
+              </div>
+              <div
+                aria-label="Filter issues"
+                className="linear-issue-browser__filters"
+                role="group"
+              >
+                <FilterSelect
+                  allLabel="All teams"
+                  ariaLabel="Team"
+                  onChange={setTeamId}
+                  options={filters?.teams}
+                  value={teamId}
+                />
+                <FilterSelect
+                  allLabel="Any state"
+                  ariaLabel="State"
+                  onChange={setStateId}
+                  options={filters?.states}
+                  value={stateId}
+                />
+                <FilterSelect
+                  allLabel="Anyone"
+                  ariaLabel="Assignee"
+                  onChange={setAssigneeId}
+                  options={filters?.assignees}
+                  value={assigneeId}
+                />
+                <FilterSelect
+                  allLabel="All projects"
+                  ariaLabel="Project"
+                  onChange={setProjectId}
+                  options={filters?.projects}
+                  value={projectId}
+                />
+              </div>
+            </>
+          )}
+          <div
+            className={
+              emptyWorkspace ? "github-issue-browser__empty" : "github-issue-browser__list-body"
+            }
+          >
             {list.status === "loading" ? (
               <OctantEmpty layout="line" title="Loading issues…" />
             ) : null}
@@ -433,7 +467,13 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
             {page === undefined ? null : page.rows.length === 0 ? (
               <OctantEmpty
                 layout="line"
-                title={filtered ? "No issues match" : "No issues in this workspace"}
+                {...(filtered
+                  ? { title: "No issues match" }
+                  : {
+                      detail: "Issues created in this Linear workspace are listed here.",
+                      icon: <Ticket size={20} />,
+                      title: "No issues in this workspace",
+                    })}
                 {...(filtered
                   ? {
                       action: (
@@ -483,7 +523,11 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         </div>
         <div className="pr-page__detail">
           {detail.status === "idle" ? (
-            <OctantEmpty layout="line" title="Select an issue to read it" />
+            <OctantEmpty
+              icon={<Ticket size={20} />}
+              layout="line"
+              title="Select an issue to read it"
+            />
           ) : null}
           {detail.status === "loading" ? (
             <OctantEmpty layout="line" title="Loading issue…" />
@@ -515,6 +559,16 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** The header's freshness, in the words Issues and Pull requests use. */
+function ListAge({ at }: { readonly at: number }) {
+  const now = useMinuteTick();
+  return (
+    <time title={absoluteTimeFormatter.format(at)}>
+      Updated {relativeTimeLabel(new Date(at).toISOString(), now.getTime())}
+    </time>
   );
 }
 

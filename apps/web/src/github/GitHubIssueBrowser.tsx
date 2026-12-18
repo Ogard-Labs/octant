@@ -28,6 +28,7 @@ import {
   CircleDot,
   CircleSlash,
   Folder,
+  Issue,
   Layers,
   RefreshCw,
   Search,
@@ -735,6 +736,14 @@ function IssueReader(props: GitHubIssueBrowserProps) {
   // read as though the search had found nothing.
   const everyRepositoryRefused =
     scope === "all" && across.kind === "ready" && across.result.refused.length > 0;
+  // The header's freshness says when the list last refreshed; while a notice
+  // says the last refresh failed, "Updated just now" from an earlier read
+  // contradicted it.
+  const refreshFailed =
+    staleReason !== undefined ||
+    everyRepositoryRefused ||
+    (scope === "all" && across.kind === "unavailable") ||
+    (scope === "repository" && (list.kind === "error" || list.kind === "unavailable"));
   useLayoutEffect(() => {
     if (!open) return;
     if (listPane.current !== null) listPane.current.scrollTop = position.current.list;
@@ -857,7 +866,10 @@ function IssueReader(props: GitHubIssueBrowserProps) {
 
         {listReady ? (
           <>
-            {staleReason === undefined ? null : (
+            {/* A refusal's own notice already says why the results are old:
+                "at least one repository could not be refreshed" over "GitHub
+                reported a rate limit" said one thing twice. */}
+            {staleReason === undefined || everyRepositoryRefused ? null : (
               <UnavailableNotice
                 message={`Results may be stale — ${staleReason}`}
                 onRetry={reload}
@@ -950,7 +962,13 @@ function IssueReader(props: GitHubIssueBrowserProps) {
           <h1 className="pr-page__list-title oct-page-title">Issues</h1>
           {chooser}
           <span className="oct-meta github-issue-browser__freshness" role="status">
-            {updatedAt !== undefined ? <IssueAge at={updatedAt} /> : busy ? "Checking…" : null}
+            {busy && (refreshFailed || updatedAt === undefined) ? (
+              "Checking…"
+            ) : refreshFailed ? (
+              "Last refresh failed"
+            ) : updatedAt !== undefined ? (
+              <IssueAge at={updatedAt} />
+            ) : null}
           </span>
           {browsing ? (
             <OctantTooltip label="Refresh issues">
@@ -976,7 +994,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             <>
               <div className="pr-page__list-sub">
                 <span className="oct-meta pr-page__list-count">
-                  {listReady ? issueCountCopy(rows.length) : ""}
+                  {/* Nothing was read when every repository refused: "0 issues"
+                      read as a count. */}
+                  {listReady && !(everyRepositoryRefused && rows.length === 0)
+                    ? issueCountCopy(rows.length)
+                    : ""}
                 </span>
                 {scope !== "all" || completed === undefined ? null : (
                   <span className="oct-meta" role="status">
@@ -1170,7 +1192,9 @@ function IssueDetailPane(props: {
 }) {
   const { detail, selected } = props;
   if (selected === undefined || detail.kind === "idle") {
-    return <OctantEmpty layout="line" title="Select an issue to read it" />;
+    return (
+      <OctantEmpty icon={<Issue size={20} />} layout="line" title="Select an issue to read it" />
+    );
   }
   if (detail.kind === "loading") {
     return <OctantEmpty layout="line" title="Loading issue…" />;
