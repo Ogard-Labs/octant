@@ -140,6 +140,23 @@
   min-width: 0;
 }
 
+/* Both columns' heading rows are one control tall, so Clear beside the
+   queue's heading does not set it lower than Select repositories. */
+.github-bulk__picker > .github-onboarding__heading,
+.github-bulk__queue-head {
+  display: flex;
+  align-items: center;
+  /* A small button's height. */
+  height: round(1.714rem, 2px);
+}
+
+/* The queue card's folder chooser is the destination's field, taking the
+   row beside its quick choices. */
+.github-bulk__item-folder {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .github-bulk__destination {
   display: flex;
   flex-direction: column;

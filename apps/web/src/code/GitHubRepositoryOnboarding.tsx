@@ -1224,6 +1224,11 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                             ? `Default (${defaultFolder.displayName})`
                             : "Choose folder"
                         : "Default Repositories folder";
+                  const targetChosen =
+                    item.destinationId !== undefined
+                      ? !itemFolderSpent
+                      : useHostManagedFolder ||
+                        (defaultFolder !== undefined && !defaultFolderSpent);
                   return (
                     <li
                       className={
@@ -1275,15 +1280,18 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                         {chooseDestination === undefined ? null : (
                           <div className="github-bulk__item-folders">
                             <OctantButton
+                              className="project-dialog__folder github-bulk__item-folder oct-field rounded-lg"
+                              data-chosen={targetChosen ? "true" : "false"}
                               disabled={pickingFolderFor !== undefined}
                               onClick={() => void pickNamedFolder(item.key)}
-                              size="sm"
                               title={`Destination folder: ${targetLabel}`}
                               type="button"
-                              variant="outline"
+                              // The same field as the default destination above:
+                              // both choose a folder, so they share one look.
+                              variant="bare"
                             >
                               <FolderOpen aria-hidden="true" size={16} />
-                              <span>{targetLabel}</span>
+                              <span className="project-dialog__folder-name">{targetLabel}</span>
                             </OctantButton>
                             {activeNamedFolders
                               .filter(
