@@ -2508,7 +2508,9 @@ never covers the control it points at (with its ring), the account row, the
 start screen's question or the composer (at 900 the Projects card lay over the
 composer's top row): on its
 side of the control it slides along until it clears, and a side where nothing
-clears is passed over. It takes the desktop's dense float fill, so no text shows
+clears is passed over. It stands 16px clear of the ring (the composer's card
+sat 10px above it), and the first card stands beside the sidebar, its top level
+with New thread, because below that button it covered the thread rows. It takes the desktop's dense float fill, so no text shows
 through it.
 
 | Step | Points at                                               | Says                                                                    |

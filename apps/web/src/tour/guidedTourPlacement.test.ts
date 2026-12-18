@@ -19,6 +19,12 @@ describe("placeTourCard", () => {
     expect(spot.top).toBe(button.top + button.height / 2 - card.height / 2);
   });
 
+  it("leaves 16px between the card and the ring round its control", () => {
+    const composer = { left: 482, top: 758, width: 800, height: 82 };
+    const spot = placeTourCard(composer, card, viewport, ["above", "left"]);
+    expect(composer.top - 4 - (spot.top + card.height)).toBeGreaterThanOrEqual(16);
+  });
+
   it("never covers the control it points at", () => {
     const control = { left: 600, top: 800, width: 200, height: 60 };
     const spot = placeTourCard(control, card, viewport, ["above", "right"]);
