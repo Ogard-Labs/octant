@@ -224,7 +224,7 @@ sits in one **Projects** section, so the On this page row names only the page's
 own sections. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
-runtimes), and its manual add form offers only those kinds. When this window
+runtimes). When this window
 holds at least one paired computer, both **Providers & Models** and **Octant
 Harness** open with a **Computer** selector defaulting to this computer and
 sharing the chosen computer across the two pages (hidden when no other computer
@@ -239,18 +239,25 @@ secret stores, desktop credential bridge, native binary picker, desktop-managed
 OpenCode updater, automatic model calls, stalled turns, provider channels,
 model roles, agent settings, and Navigator models stay out of view. Providers & Models opens on the
 person's providers and their Defaults, then Find providers and Octant's own
-OpenCode copy, with the Provider catalog under them. For OpenCode, choose
+OpenCode copy, with the Provider catalog under them. **Add provider**, at the
+head of the providers list, is the page's one main action and opens one
+wizard for every kind (maintainer decision, 2026-12-17): its first step lists
+the accounts, every API provider (the sign-ins and the named services) and
+**Custom endpoint** (Azure AI Foundry, Amazon Bedrock, OpenAI-compatible,
+Anthropic-compatible, Local (Ollama)). **Model endpoints**, every endpoint Octant calls over an API itself,
+follow the providers in their own section; with no endpoint yet the section
+says so in one line with **Add endpoint**, which opens the same wizard. A
+sign-in endpoint (ChatGPT plan, OpenRouter) shows its terms under its choice
+once chosen and signs in from the wizard's main button. Two places to add a
+provider (an account form here, endpoints on Octant Harness) had people
+looking for an API key's home on the wrong page. For OpenCode, choose
 **OpenCode login** to use a local copy and `opencode auth login`, or
 **External server** to enter a server origin and password. Only local copies
 use Octant's installer and updater. For an external account, manage model
 sign-ins and updates on that server and replace the password through
 `octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
 which Projects can connect. Octant Harness
-opens with Model endpoints, every endpoint Octant calls over an API itself
-(OpenAI-compatible, Anthropic-compatible, Ollama, Azure AI Foundry), followed
-by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models; with no endpoint yet it offers three ways
-in instead (Sign in with ChatGPT, Sign in with OpenRouter, Add endpoint), each
-sign-in one click with its terms as a consent line under the button. Voice &
+opens with model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models. Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…; Apple Speech shows whether its model is on this Mac and a
@@ -603,8 +610,13 @@ in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills
 
-**Add provider account** keeps its five steps on one line, with a compact
-progress indicator on narrow screens. Only the content scrolls. On Connect
+**Add provider** keeps its steps on one line (Provider, then an account's
+Sign-in, Details, Connect and Done, or an endpoint's Connect, Models, Verify,
+Agents and Done), with a compact progress indicator on narrow screens. The
+dialog is one size on every step, 640px wide and at most 600px tall; only the
+content scrolls. Every step has the same header and a Cancel, and Back where
+there is a step to go back to. A provider's own **Add account** opens the
+account steps alone, titled **Add provider account**. On Connect
 the account name, instructions and selectable command identify the sign-in.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check
@@ -710,8 +722,8 @@ which may set credentials again. The rule is in
 [Architecture: Security and authority](../architecture.md#security-and-authority)
 and [Approval policies](approvals.md#approval-policies).
 
-Provider catalog and the Octant Harness model endpoints (rows, detail
-sub-pages, and Add endpoint) follow
+Provider catalog and the model endpoints on Providers & Models (rows, detail
+sub-pages, and Add provider) follow
 [Providers and model endpoints](model-endpoints.md): one link per
 row named with its state, the state in words beside a dot whose shape carries
 it, one plain fix per problem, and precise protocol terms only in Diagnostics.

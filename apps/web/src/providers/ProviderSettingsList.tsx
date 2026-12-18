@@ -163,6 +163,8 @@ export type ProviderSettingsListProps = Pick<
   readonly discoverySnapshot: DiscoverySnapshot | undefined;
   readonly presentationObservedByInstance?: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
   readonly createForm?: ReactNode;
+  /** The page's one main action, at the head of the list: Add provider. */
+  readonly addAction?: ReactNode;
   /**
    * Claude and Codex cards offer "Add account" when this is given: it opens
    * the create form for another account of the same driver.
@@ -482,16 +484,22 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           name "Providers". The readiness summary is the label's description. */}
       <SettingsSection
         actions={
-          props.showReorder === false || ordered.length < 2 ? undefined : (
-            <OctantButton
-              aria-pressed={reordering}
-              onClick={() => setReordering((current) => !current)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {reordering ? "Done reordering" : "Reorder providers"}
-            </OctantButton>
+          props.addAction === undefined &&
+          (props.showReorder === false || ordered.length < 2) ? undefined : (
+            <>
+              {props.showReorder === false || ordered.length < 2 ? null : (
+                <OctantButton
+                  aria-pressed={reordering}
+                  onClick={() => setReordering((current) => !current)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {reordering ? "Done reordering" : "Reorder providers"}
+                </OctantButton>
+              )}
+              {reordering ? null : props.addAction}
+            </>
           )
         }
         ariaLabel="Providers"

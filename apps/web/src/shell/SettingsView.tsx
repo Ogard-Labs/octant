@@ -464,8 +464,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   general: "Your profile, defaults, updates, and alerts.",
   "chat-work": "What new Chat and Work threads start with.",
   voice: "Speech, text-to-speech, and image providers.",
-  providers: "Connect providers, sign in, and pick default models.",
-  harness: "Models you add by key or run locally.",
+  providers: "Accounts, API providers and model endpoints, and the models each offers.",
+  harness: "Which model does each job, and how agents and playbooks run.",
   skills: "Review skills, then trust and enable only what you want.",
   background: "What Octant draws behind your work.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
@@ -524,7 +524,7 @@ export function SettingsView(props: SettingsViewProps) {
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const navigationClose = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  // An Octant Harness endpoint's detail sub-page, named in the narrow title bar.
+  // A model endpoint's detail sub-page, named in the narrow title bar.
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
   // A Provider catalog entry's setup sub-page, named in the narrow title bar.
   const [catalogEntry, setCatalogEntry] = useState<string>();
@@ -688,18 +688,16 @@ export function SettingsView(props: SettingsViewProps) {
   const activeSectionDescription =
     selectedRemoteProviderHost !== undefined
       ? route.activeSection === "providers"
-        ? `Agent runtimes and providers on ${selectedRemoteProviderHost.displayName}.`
-        : `Model endpoints on ${selectedRemoteProviderHost.displayName}.`
+        ? `Providers and model endpoints on ${selectedRemoteProviderHost.displayName}.`
+        : `Octant Harness on ${selectedRemoteProviderHost.displayName}.`
       : route.activeSection === "computer-use"
         ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
         : SECTION_DESCRIPTIONS[route.activeSection];
   const subPage = hasQuery
     ? undefined
-    : route.activeSection === "harness"
-      ? harnessEndpoint
-      : route.activeSection === "providers"
-        ? catalogEntry
-        : undefined;
+    : route.activeSection === "providers"
+      ? (harnessEndpoint ?? catalogEntry)
+      : undefined;
   const currentSectionLabel = hasQuery
     ? "Search settings"
     : (SECTION_LABELS[route.activeSection] ?? "Settings");
@@ -929,6 +927,7 @@ export function SettingsView(props: SettingsViewProps) {
                       onCatalogEntryChange={setCatalogEntry}
                       onSelectProviderHost={selectProviderHost}
                       harnessEndpointOpen={subPage !== undefined}
+                      catalogEntryOpen={catalogEntry !== undefined}
                       integrationEntryPoints={integrationEntryPoints}
                       props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
                       remoteProviderComputers={remoteProviderComputers}
@@ -1065,6 +1064,8 @@ interface ActiveSectionContentProps {
   readonly onHarnessEndpointChange: (endpointName: string | undefined) => void;
   readonly onCatalogEntryChange: (entryName: string | undefined) => void;
   readonly harnessEndpointOpen: boolean;
+  /** A Provider catalog entry's setup is open; Model endpoints steps aside. */
+  readonly catalogEntryOpen: boolean;
   readonly integrationEntryPoints: ReadonlyArray<string>;
   readonly props: SettingsViewProps;
   readonly capabilities: SettingsNativeCapabilities;
@@ -1082,6 +1083,7 @@ function ActiveSectionContent({
   onHarnessEndpointChange,
   onCatalogEntryChange,
   harnessEndpointOpen,
+  catalogEntryOpen,
   integrationEntryPoints,
   props,
   capabilities,
@@ -1095,9 +1097,14 @@ function ActiveSectionContent({
   // them again rather than keep a table whose version the host has moved past.
   const [rolesRevision, setRolesRevision] = useState(0);
   // Voice, image sources, and the harness model roles all run on model
-  // endpoints, so their "connect one" actions land on the add-endpoint row.
+  // endpoints, so their "connect one" actions land on the add-endpoint row,
+  // which is on Providers & Models with every other provider.
   const openModelEndpoints = () =>
-    onApplyDeepLink({ section: "harness", setting: settingId("model-endpoints") });
+    onApplyDeepLink({ section: "providers", setting: settingId("model-endpoints") });
+  // Add provider stands at the top of the page and opens the one setup flow,
+  // which the Model endpoints section hosts because it alone holds an added
+  // endpoint's state between the flow's steps.
+  const [addProviderRequest, setAddProviderRequest] = useState(0);
   switch (activeSection) {
     // The folded pages are never the active one (their links are redirected
     // before they reach the route); they share the page that holds them now.
@@ -1384,6 +1391,27 @@ function ActiveSectionContent({
                         providerCloudSessionClient={remote.providerCloudSessionClient}
                         providerController={remote.providerController}
                         showManagedOpenCodeUpdate={false}
+                        onAddProvider={() => setAddProviderRequest((request) => request + 1)}
+                      />
+                    </div>
+                    <div hidden={catalogEntryOpen}>
+                      <ModelEndpointSettingsView
+                        {...providerSettingsViewProps(
+                          remote.providerController,
+                          remote.keyHost,
+                          remote.externalUrlHost,
+                        )}
+                        addProviderRequest={addProviderRequest}
+                        providerCloudSessionClient={remote.providerCloudSessionClient}
+                        onProviderOAuth={remote.providerOAuth}
+                        onProviderDeviceSignIn={remote.providerDeviceSignIn}
+                        {...(remote.discoveryController?.snapshot === undefined
+                          ? {}
+                          : { discoverySnapshot: remote.discoveryController.snapshot })}
+                        focused={focusedSetting === settingId("model-endpoints")}
+                        onDetailChange={onHarnessEndpointChange}
+                        probeFailures={remote.providerController.probeFailures}
+                        onCheckModelTools={remote.providerController.checkModelTools}
                       />
                     </div>
                     <ProviderCatalogSection
@@ -1425,7 +1453,49 @@ function ActiveSectionContent({
                     ? {}
                     : { usageLimitsClient: props.providerUsageLimitsClient })}
                   providerController={props.providerController}
+                  onAddProvider={() => setAddProviderRequest((request) => request + 1)}
                 />
+              </div>
+              <div hidden={catalogEntryOpen} id="settings-model-endpoints-section">
+                {props.providerController === undefined ? null : (
+                  <ModelEndpointSettingsView
+                    {...providerSettingsViewProps(props.providerController, props.hostBridge)}
+                    {...(props.codeController?.client.providerCloudSessions === undefined
+                      ? {}
+                      : {
+                          providerCloudSessionClient:
+                            props.codeController.client.providerCloudSessions,
+                        })}
+                    {...(props.discoveryController?.snapshot === undefined
+                      ? {}
+                      : { discoverySnapshot: props.discoveryController.snapshot })}
+                    addProviderRequest={addProviderRequest}
+                    focused={focusedSetting === settingId("model-endpoints")}
+                    onDetailChange={onHarnessEndpointChange}
+                    voice={{
+                      settings: props.settings.voice,
+                      onUseForTranscription: (providerInstanceId, modelId) => {
+                        // Choosing an endpoint here replaces Apple Speech, as the
+                        // Transcribe with menu does.
+                        const { transcriptionEngine: _engine, ...voice } = props.settings.voice;
+                        props.onSettingsChange({
+                          voice: { ...voice, transcription: { providerInstanceId, modelId } },
+                        });
+                      },
+                      onOpenVoice: () =>
+                        onApplyDeepLink({ section: "voice", setting: settingId("transcription") }),
+                    }}
+                    probeFailures={props.providerController.probeFailures}
+                    onCheckModelTools={props.providerController.checkModelTools}
+                    {...(props.nativeHarnessClient === undefined
+                      ? {}
+                      : {
+                          onRolesUsing: nativeHarnessRolesUsing(props.nativeHarnessClient),
+                          roles: { client: props.nativeHarnessClient, hostId: LOCAL_HOST_ID },
+                          onRolesSaved: () => setRolesRevision((revision) => revision + 1),
+                        })}
+                  />
+                )}
               </div>
               <div hidden={harnessEndpointOpen} id="settings-automatic-models">
                 <AutomaticModelSettings
@@ -1605,10 +1675,10 @@ function ActiveSectionContent({
         />
       );
     case "harness":
-      // Everything the Octant Harness decides lives on this one page: the
-      // model endpoints it calls, which model does which job, and whether its
-      // model may start helper agents (the one place the creation posture's
-      // Ask and Automatic differ).
+      // What the Octant Harness decides lives on this one page: which model
+      // does which job, and whether its model may start helper agents (the
+      // one place the creation posture's Ask and Automatic differ). The model
+      // endpoints it calls are providers, so they are on Providers & Models.
       return (
         <div className="settings-section-stack" id="settings-harness">
           {remoteProviderComputers.length === 0 ? null : (
@@ -1635,76 +1705,17 @@ function ActiveSectionContent({
                 }
                 slot={selectedRemoteProviderHost}
               >
-                {(remote) => (
-                  <>
-                    <ModelEndpointSettingsView
-                      {...providerSettingsViewProps(
-                        remote.providerController,
-                        remote.keyHost,
-                        remote.externalUrlHost,
-                      )}
-                      providerCloudSessionClient={remote.providerCloudSessionClient}
-                      onProviderOAuth={remote.providerOAuth}
-                      onProviderDeviceSignIn={remote.providerDeviceSignIn}
-                      {...(remote.discoveryController?.snapshot === undefined
-                        ? {}
-                        : { discoverySnapshot: remote.discoveryController.snapshot })}
-                      focused={focusedSetting === settingId("model-endpoints")}
-                      onDetailChange={onHarnessEndpointChange}
-                      probeFailures={remote.providerController.probeFailures}
-                      onCheckModelTools={remote.providerController.checkModelTools}
-                    />
-                    <p className="oct-meta" hidden={harnessEndpointOpen}>
-                      Model roles, agent settings, and Navigator models are changed on{" "}
-                      {selectedRemoteProviderHost.displayName}. Only its model endpoints are shown
-                      here.
-                    </p>
-                  </>
+                {() => (
+                  <p className="oct-meta" hidden={harnessEndpointOpen}>
+                    Model roles, agent settings, and Navigator models are changed on{" "}
+                    {selectedRemoteProviderHost.displayName}. Its model endpoints are under
+                    Providers &amp; Models.
+                  </p>
                 )}
               </LazyRemoteComputerProviderScope>
             </Suspense>
           ) : (
             <>
-              {props.providerController === undefined ? null : (
-                <ModelEndpointSettingsView
-                  {...providerSettingsViewProps(props.providerController, props.hostBridge)}
-                  {...(props.codeController?.client.providerCloudSessions === undefined
-                    ? {}
-                    : {
-                        providerCloudSessionClient:
-                          props.codeController.client.providerCloudSessions,
-                      })}
-                  {...(props.discoveryController?.snapshot === undefined
-                    ? {}
-                    : { discoverySnapshot: props.discoveryController.snapshot })}
-                  focused={focusedSetting === settingId("model-endpoints")}
-                  onDetailChange={onHarnessEndpointChange}
-                  voice={{
-                    settings: props.settings.voice,
-                    onUseForTranscription: (providerInstanceId, modelId) => {
-                      // Choosing an endpoint here replaces Apple Speech, as the
-                      // Transcribe with menu does.
-                      const { transcriptionEngine: _engine, ...voice } = props.settings.voice;
-                      props.onSettingsChange({
-                        voice: { ...voice, transcription: { providerInstanceId, modelId } },
-                      });
-                    },
-                    onOpenVoice: () =>
-                      onApplyDeepLink({ section: "voice", setting: settingId("transcription") }),
-                  }}
-                  probeFailures={props.providerController.probeFailures}
-                  onCheckModelTools={props.providerController.checkModelTools}
-                  {...(props.nativeHarnessClient === undefined
-                    ? {}
-                    : {
-                        onRolesUsing: nativeHarnessRolesUsing(props.nativeHarnessClient),
-                        roles: { client: props.nativeHarnessClient, hostId: LOCAL_HOST_ID },
-                        onRolesSaved: () => setRolesRevision((revision) => revision + 1),
-                      })}
-                />
-              )}
-              {/* Hidden rather than unmounted while an endpoint's page is open, so
-              an open backup list or a backup being added survives the visit. */}
               {props.nativeHarnessClient === undefined ? null : (
                 <div className="settings-section-stack" hidden={harnessEndpointOpen}>
                   <NativeHarnessRoutingPanel
@@ -2398,6 +2409,8 @@ function ProvidersSection(props: {
   ) => Promise<ProviderOAuthCommandResult | undefined>;
   readonly providerCloudSessionClient?: ProviderCloudSessionClient;
   readonly usageLimitsClient?: ProviderUsageLimitsClient;
+  /** Opens the one Add provider flow, for accounts and API providers alike. */
+  readonly onAddProvider?: () => void;
 }) {
   const discoveryController = props.discoveryController;
   const scan = discoveryController?.scan;
@@ -2450,6 +2463,7 @@ function ProvidersSection(props: {
         {...(props.usageLimitsClient === undefined
           ? {}
           : { usageLimitsClient: props.usageLimitsClient })}
+        {...(props.onAddProvider === undefined ? {} : { onAddProvider: props.onAddProvider })}
         {...(onLocateBinary === undefined ? {} : { onLocateBinary })}
         {...(onUseScannedBinary === undefined ? {} : { onUseScannedBinary })}
         discovery={
@@ -2584,8 +2598,8 @@ function ProviderCatalogSection(props: {
         // A provider's setup replaces the catalog's lists, so it stands
         // without the disclosure's own heading above it.
         {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-        description="Every agent runtime and model endpoint Octant can set up."
-        title="Add a provider"
+        description="Every agent runtime and model endpoint Octant can set up, and how to install each."
+        title="Provider catalog"
       >
         <ProviderCatalogView
           busy={controller.busy}

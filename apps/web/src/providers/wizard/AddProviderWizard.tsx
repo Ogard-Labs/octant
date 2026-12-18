@@ -7,7 +7,8 @@ import {
   type ClaudeAccountAccent,
   type ProviderInstance,
 } from "@octant/contracts";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SubscriptionOAuthOffer } from "@octant/contracts/host-oauth";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -38,7 +39,40 @@ import {
   wizardSignInChoices,
   type WizardStep,
 } from "./addProviderWizardModel";
+import {
+  ENDPOINT_KINDS,
+  ENDPOINT_PRESETS,
+  type EndpointKind,
+  type EndpointPreset,
+} from "../../settings/harness/addEndpointSteps";
+import { ENDPOINT_STEP_NAMES, type AddEndpointStep } from "../../settings/harness/AddEndpointFlow";
+import { offeredSignIns, SIGN_IN_ENDPOINTS } from "../../settings/harness/AddModelEndpoint";
+import { signInConsent } from "../ProviderOAuthSignIn";
 import "./add-provider-wizard.css";
+
+/** Where an API provider's own steps begin: a named service, or a kind of endpoint by its address. */
+export type EndpointStart = { readonly preset: EndpointPreset } | { readonly kind: EndpointKind };
+
+/**
+ * API providers and custom endpoints, offered beside the accounts on the
+ * first step. Their own steps (Connect, Models, Verify tools, Agents) run in
+ * this dialog, drawn by the host that keeps the endpoint they add.
+ */
+export interface AddProviderEndpoints {
+  /** A one-click sign-in (ChatGPT plan, OpenRouter): adds the endpoint and opens its page. */
+  readonly onSignIn: (offer: SubscriptionOAuthOffer) => void;
+  readonly renderFlow: (input: {
+    readonly start: EndpointStart;
+    readonly onStepChange: (step: AddEndpointStep) => void;
+    readonly onBack: () => void;
+  }) => ReactNode;
+  /** The flow has added its endpoint, so leaving keeps it: Cancel reads Close. */
+  readonly added: boolean;
+}
+
+type EndpointChoice =
+  | { readonly id: string; readonly kind: "sign-in"; readonly offer: SubscriptionOAuthOffer }
+  | { readonly id: string; readonly kind: "start"; readonly start: EndpointStart };
 
 /**
  * Agent runtimes Octant drives: ACP agents, CLIs, the Agent SDK, and RPC
@@ -81,6 +115,8 @@ export type AddProviderWizardProps = Pick<
     readonly binaryPath: string;
   };
   readonly onClose: () => void;
+  /** Offers API providers and custom endpoints too, so one flow adds every kind. */
+  readonly endpoints?: AddProviderEndpoints;
 };
 
 /**
@@ -91,6 +127,40 @@ export type AddProviderWizardProps = Pick<
  */
 export function AddProviderWizard(props: AddProviderWizardProps) {
   const hostPlatform = useHostPlatform();
+  // An API provider or custom endpoint chosen on the first step, and, once
+  // Next started its own steps, where they are.
+  const [endpointChoice, setEndpointChoice] = useState<EndpointChoice>();
+  const [endpointFlow, setEndpointFlow] = useState<EndpointStart>();
+  const [endpointStep, setEndpointStep] = useState<AddEndpointStep>("connect");
+  const endpointChoices = useMemo<ReadonlyArray<EndpointChoice>>(
+    () =>
+      props.endpoints === undefined
+        ? []
+        : [
+            ...offeredSignIns().map(
+              (offer): EndpointChoice => ({
+                id: `sign-in:${offer.descriptor.descriptorId}`,
+                kind: "sign-in",
+                offer,
+              }),
+            ),
+            ...ENDPOINT_PRESETS.map(
+              (preset): EndpointChoice => ({
+                id: `preset:${preset.id}`,
+                kind: "start",
+                start: { preset },
+              }),
+            ),
+            ...ENDPOINT_KINDS.map(
+              (entry): EndpointChoice => ({
+                id: `kind:${entry.kind}`,
+                kind: "start",
+                start: { kind: entry.kind },
+              }),
+            ),
+          ],
+    [props.endpoints],
+  );
   const store = hostCredentialStore(hostPlatform);
   const [waiting, setWaiting] = useState(false);
   const [step, setStep] = useState<WizardStep>("provider");
@@ -199,6 +269,16 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   };
 
   const next = () => {
+    if (step === "provider" && endpointChoice !== undefined && props.endpoints !== undefined) {
+      setProblem(undefined);
+      if (endpointChoice.kind === "sign-in") {
+        props.endpoints.onSignIn(endpointChoice.offer);
+        return;
+      }
+      setEndpointStep("connect");
+      setEndpointFlow(endpointChoice.start);
+      return;
+    }
     const refusal = validate(step);
     const cloudMissing =
       step === "sign-in" &&
@@ -319,56 +399,110 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   }, [step]);
   const observed = created === undefined ? undefined : props.observedByInstance.get(created.id);
   const probing = created !== undefined && props.probingIds.has(created.id);
-  const onCard = step === "provider";
+  const onCard = step === "provider" && endpointFlow === undefined;
   const afterCreate = step === "connect" || step === "done";
+  const title = props.endpoints === undefined ? "Add provider account" : "Add provider";
+  // One header for every kind: the first step, then the chosen kind's own.
+  const endpointSteps =
+    endpointChoice?.kind === "start" &&
+    "kind" in endpointChoice.start &&
+    endpointChoice.start.kind === "amazon-bedrock"
+      ? ENDPOINT_STEP_NAMES.slice(0, 2)
+      : ENDPOINT_STEP_NAMES;
+  const headerSteps: ReadonlyArray<{ readonly id: string; readonly label: string }> =
+    endpointChoice === undefined
+      ? WIZARD_STEPS.map((candidate) => ({ id: candidate, label: WIZARD_STEP_LABELS[candidate] }))
+      : [
+          { id: "provider", label: WIZARD_STEP_LABELS.provider },
+          ...endpointSteps.slice(1).map((entry) => ({ id: entry.step, label: entry.name })),
+        ];
+  const currentStepId =
+    endpointFlow === undefined ? step : endpointStep === "done" ? "" : endpointStep;
+  const currentIndex =
+    endpointFlow !== undefined && endpointStep === "done"
+      ? headerSteps.length
+      : headerSteps.findIndex((candidate) => candidate.id === currentStepId);
+  const endpointAdded = endpointFlow !== undefined && props.endpoints?.added === true;
+  const selectedSignIn =
+    endpointChoice?.kind === "sign-in"
+      ? SIGN_IN_ENDPOINTS[endpointChoice.offer.descriptor.descriptorId]
+      : undefined;
+  const chooseAccount = (next: string) => {
+    const card = cards.find((candidate) => candidate.type === next);
+    if (card === undefined) return;
+    // The key field outlives Back and Next, so a key typed for
+    // one provider would otherwise be stored against the next
+    // one chosen and handed to its runtime (review finding,
+    // 2026-11-17).
+    if (card.type !== type && credentialInput.current !== null) {
+      credentialInput.current.value = "";
+    }
+    setEndpointChoice(undefined);
+    setType(card.type);
+    setProblem(undefined);
+  };
+  const chooseEndpoint = (id: string) => {
+    const choice = endpointChoices.find((candidate) => candidate.id === id);
+    if (choice === undefined) return;
+    setEndpointChoice(choice);
+    setProblem(undefined);
+  };
   return (
     <OctantDialog
       className="add-provider-wizard"
-      label="Add provider account"
+      label={title}
       labelledBy="add-provider-wizard-title"
       onClose={props.onClose}
       open
     >
       <header className="add-provider-wizard__head">
         <div className="add-provider-wizard__title">
-          <h2 id="add-provider-wizard-title">Add provider account</h2>
+          <h2 id="add-provider-wizard-title">{title}</h2>
           <span className="add-provider-wizard__hint" aria-live="polite">
-            Step {stepIndex + 1} of {WIZARD_STEPS.length}
+            {currentIndex >= headerSteps.length
+              ? "Done"
+              : `Step ${currentIndex + 1} of ${headerSteps.length}`}
           </span>
         </div>
         <ol aria-label="Steps" className="add-provider-wizard__steps">
-          {WIZARD_STEPS.map((candidate, index) => (
+          {headerSteps.map((candidate, index) => (
             <li
-              aria-current={candidate === step ? "step" : undefined}
-              data-state={index < stepIndex ? "done" : candidate === step ? "current" : "todo"}
-              key={candidate}
+              aria-current={candidate.id === currentStepId ? "step" : undefined}
+              data-state={
+                index < currentIndex ? "done" : candidate.id === currentStepId ? "current" : "todo"
+              }
+              key={candidate.id}
             >
-              <span aria-hidden="true">{index < stepIndex ? <Check size={12} /> : index + 1}</span>
-              {WIZARD_STEP_LABELS[candidate]}
+              <span aria-hidden="true">
+                {index < currentIndex ? <Check size={12} /> : index + 1}
+              </span>
+              {candidate.label}
             </li>
           ))}
         </ol>
       </header>
       <div className="add-provider-wizard__body" ref={body}>
+        {endpointFlow === undefined || props.endpoints === undefined
+          ? null
+          : props.endpoints.renderFlow({
+              start: endpointFlow,
+              onStepChange: setEndpointStep,
+              onBack: () => setEndpointFlow(undefined),
+            })}
         <section hidden={!onCard}>
-          <p className="add-provider-wizard__lead">Choose what to add an account for.</p>
+          <p className="add-provider-wizard__lead">
+            {props.endpoints === undefined
+              ? "Choose what to add an account for."
+              : "Choose an account, an API provider, or your own endpoint."}
+          </p>
+          {props.endpoints === undefined ? null : (
+            <h3 className="add-provider-wizard__group">Accounts</h3>
+          )}
           <OctantRadioGroup
-            aria-label="Provider"
+            aria-label={props.endpoints === undefined ? "Provider" : "Accounts"}
             className="add-provider-wizard__cards"
-            onValueChange={(next) => {
-              const card = cards.find((candidate) => candidate.type === next);
-              if (card === undefined) return;
-              // The key field outlives Back and Next, so a key typed for
-              // one provider would otherwise be stored against the next
-              // one chosen and handed to its runtime (review finding,
-              // 2026-11-17).
-              if (card.type !== type && credentialInput.current !== null) {
-                credentialInput.current.value = "";
-              }
-              setType(card.type);
-              setProblem(undefined);
-            }}
-            value={type}
+            onValueChange={chooseAccount}
+            value={endpointChoice === undefined ? type : ""}
           >
             {cards.map((card) => (
               <OctantRadioGroupItem
@@ -392,8 +526,15 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               </OctantRadioGroupItem>
             ))}
           </OctantRadioGroup>
+          {props.endpoints === undefined ? null : (
+            <EndpointChoiceGroups
+              choices={endpointChoices}
+              onChoose={chooseEndpoint}
+              value={endpointChoice?.id ?? ""}
+            />
+          )}
         </section>
-        <section hidden={step !== "sign-in"}>
+        <section hidden={step !== "sign-in" || endpointFlow !== undefined}>
           {type === "opencode" ? null : (
             <p className="add-provider-wizard__lead">How should {providerName} sign in?</p>
           )}
@@ -672,13 +813,15 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         ) : null}
       </div>
       <footer className="add-provider-wizard__foot">
-        {step === "done" ? null : (
+        {step === "done" || (endpointFlow !== undefined && endpointStep === "done") ? null : (
           <OctantButton onClick={props.onClose} type="button" variant="outline">
-            {afterCreate ? "Close" : "Cancel"}
+            {afterCreate || endpointAdded ? "Close" : "Cancel"}
           </OctantButton>
         )}
         <span className="add-provider-wizard__spacer" />
-        {step === "provider" || afterCreate ? null : (
+        {/* An API provider's steps carry their own actions, Back on Connect
+            among them, since each acts on the endpoint it adds. */}
+        {endpointFlow !== undefined ? null : step === "provider" || afterCreate ? null : (
           <OctantButton
             disabled={creating}
             onClick={() => {
@@ -720,12 +863,104 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           <OctantButton onClick={props.onClose} type="button">
             Finish
           </OctantButton>
-        ) : (
-          <OctantButton onClick={next} type="button">
-            Next
+        ) : endpointFlow !== undefined ? null : (
+          <OctantButton
+            disabled={props.busy && endpointChoice !== undefined}
+            onClick={next}
+            type="button"
+          >
+            {selectedSignIn?.action ?? "Next"}
           </OctantButton>
         )}
       </footer>
     </OctantDialog>
   );
+}
+
+/**
+ * API providers (a one-click sign-in or a named service added with its key)
+ * and custom endpoints (any service by its address), as two more groups of
+ * the first step's cards.
+ */
+function EndpointChoiceGroups(props: {
+  readonly choices: ReadonlyArray<EndpointChoice>;
+  readonly value: string;
+  readonly onChoose: (id: string) => void;
+}) {
+  const services = props.choices.filter(
+    (choice) => choice.kind === "sign-in" || "preset" in choice.start,
+  );
+  const custom = props.choices.filter(
+    (choice) => choice.kind === "start" && "kind" in choice.start,
+  );
+  const card = (choice: EndpointChoice) => {
+    const text = endpointChoiceText(choice);
+    const detailId = `wizard-card-${choice.id.replace(/[^a-z0-9-]/gi, "-")}-detail`;
+    return (
+      <OctantRadioGroupItem
+        aria-describedby={detailId}
+        className="add-provider-wizard__card"
+        key={choice.id}
+        value={choice.id}
+      >
+        <ProviderGlyph driverKind={text.glyph} displayName={text.name} size={20} />
+        <span className="add-provider-wizard__card-text">
+          <span className="add-provider-wizard__card-name">{text.name}</span>
+          <span className="add-provider-wizard__card-detail" id={detailId}>
+            {text.detail}
+            {choice.kind === "sign-in" && props.value === choice.id
+              ? ` ${signInConsent(choice.offer.termsSummary)}`
+              : ""}
+          </span>
+        </span>
+      </OctantRadioGroupItem>
+    );
+  };
+  return (
+    <>
+      <h3 className="add-provider-wizard__group">API providers</h3>
+      <OctantRadioGroup
+        aria-label="API providers"
+        className="add-provider-wizard__cards"
+        onValueChange={props.onChoose}
+        value={services.some((choice) => choice.id === props.value) ? props.value : ""}
+      >
+        {services.map(card)}
+      </OctantRadioGroup>
+      <h3 className="add-provider-wizard__group">Custom endpoint</h3>
+      <OctantRadioGroup
+        aria-label="Custom endpoint"
+        className="add-provider-wizard__cards"
+        onValueChange={props.onChoose}
+        value={custom.some((choice) => choice.id === props.value) ? props.value : ""}
+      >
+        {custom.map(card)}
+      </OctantRadioGroup>
+    </>
+  );
+}
+
+function endpointChoiceText(choice: EndpointChoice): {
+  readonly name: string;
+  readonly detail: string;
+  readonly glyph: string;
+} {
+  if (choice.kind === "sign-in") {
+    const presentation = SIGN_IN_ENDPOINTS[choice.offer.descriptor.descriptorId];
+    return {
+      name: presentation?.displayName ?? String(choice.offer.accountLabel),
+      detail: presentation?.description ?? "",
+      glyph: presentation?.glyph ?? "model-endpoint",
+    };
+  }
+  if ("preset" in choice.start) {
+    return {
+      name: choice.start.preset.displayName,
+      detail: choice.start.preset.detail,
+      glyph: choice.start.preset.glyph,
+    };
+  }
+  const kind = choice.start.kind;
+  const entry = ENDPOINT_KINDS.find((candidate) => candidate.kind === kind);
+  return { name: entry?.title ?? kind, detail: entry?.detail ?? "", glyph: kind };
 }

@@ -135,7 +135,7 @@ const FOCUS_SELECTORS: Readonly<Record<EndpointDetailFocus, string>> = {
 };
 
 /**
- * Settings › Octant Harness › one endpoint. It leads with whether the endpoint
+ * Settings › Providers & Models › one endpoint. It leads with whether the endpoint
  * works and its one fix, then its sign-in or key, its models, where its data
  * goes, its name and address, the precise terms under Diagnostics (folded
  * unless it is failing), and Remove last.
@@ -220,7 +220,7 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
       role="region"
     >
       <OctantButton
-        aria-label="Back to Octant Harness"
+        aria-label="Back to Providers & Models"
         className="endpoint-detail__back window-no-drag"
         onClick={props.onBack}
         size="sm"
@@ -228,7 +228,7 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
         variant="ghost"
       >
         <ChevronLeft aria-hidden="true" size={16} />
-        Octant Harness
+        Providers &amp; Models
       </OctantButton>
       <header className="endpoint-detail__head">
         <EndpointMark instance={instance} size={20} />

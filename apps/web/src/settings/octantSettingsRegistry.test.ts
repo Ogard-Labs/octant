@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { currentSettingsLink } from "./movedSettings";
 import { settingsCommandPages } from "./octantSettingsNavigation";
 import { octantSettingsRegistry } from "./octantSettingsRegistry";
 import {
@@ -577,6 +578,7 @@ describe("octantSettingsRegistry", () => {
     const providers = octantSettingsRegistry.sections.find((s) => s.id === "providers");
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
+      "model-endpoints",
       "automatic-model-thread-title",
       "automatic-model-thread-title-model",
       "automatic-model-judge",
@@ -599,7 +601,6 @@ describe("octantSettingsRegistry", () => {
       "provider-base-url",
       "provider-protocol",
       "provider-manual-model-ids",
-      "provider-deployment-ids",
       "provider-claude-account",
       "provider-claude-artifacts",
       "provider-claude-code-mode",
@@ -686,8 +687,6 @@ describe("octantSettingsRegistry", () => {
     const harness = octantSettingsRegistry.sections.find((s) => s.id === "harness");
     expect(harness?.settings.map((setting) => setting.id)).toEqual([
       "harness-computer",
-      "model-endpoints",
-      "provider-cloud-sessions",
       "model-roles",
       "subagent-creation-posture",
       "subagent-concurrency-on-host",
@@ -738,7 +737,7 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds API model endpoints under Octant Harness rather than Providers & Models", () => {
+  it("finds API model endpoints on Providers & Models rather than Octant Harness", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     for (const query of [
       "openai-compatible",
@@ -750,9 +749,9 @@ describe("octantSettingsRegistry", () => {
     ]) {
       const results = searchSettings(sections, capabilities, query);
       expect(results).toContainEqual(
-        expect.objectContaining({ sectionId: "harness", settingId: "model-endpoints" }),
+        expect.objectContaining({ sectionId: "providers", settingId: "model-endpoints" }),
       );
-      expect(results.map((result) => result.sectionId)).not.toContain("providers");
+      expect(results.map((result) => result.sectionId)).not.toContain("harness");
     }
   });
 
@@ -765,13 +764,16 @@ describe("octantSettingsRegistry", () => {
     expect(results[0]?.sectionId).toBe("voice");
   });
 
-  it("lands a link to the model endpoints on the add-endpoint row of Octant Harness", () => {
-    const resolved = resolveDeepLink(octantSettingsRegistry, capabilities, {
-      section: "harness",
-      setting: "model-endpoints",
-    });
-    expect(resolved?.section.id).toBe("harness");
-    expect(resolved?.settingId).toBe("model-endpoints");
+  it("lands an old Octant Harness link to the model endpoints on Providers & Models", () => {
+    for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
+      const resolved = resolveDeepLink(
+        octantSettingsRegistry,
+        capabilities,
+        currentSettingsLink({ section: "harness", setting }),
+      );
+      expect(resolved?.section.id).toBe("providers");
+      expect(resolved?.settingId).toBe("model-endpoints");
+    }
   });
 
   it("finds the everyday words people search Settings with", () => {
@@ -900,7 +902,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-manual-model-ids": "provider-manual-model-ids",
   "provider-*-media-models": "model-allowlist",
   "provider-*-default-model": "default-model",
-  "provider-*-deployment-ids": "provider-deployment-ids",
+  "provider-*-deployment-ids": "provider-manual-model-ids",
+  "endpoint-*-cloud-sessions": "model-endpoints",
   "provider-*-claude-artifacts": "provider-claude-artifacts",
   "provider-*-claude-code-mode": "provider-claude-code-mode",
   "provider-*-native-setup": "provider-native-setup",

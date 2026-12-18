@@ -968,7 +968,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.providers,
       keywords:
-        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities",
+        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription",
       settings: [
         {
           id: settingId("providers-computer"),
@@ -976,6 +976,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords:
             "computer device remote paired devbox switch machine configure providers setup another computer",
+        },
+        {
+          id: settingId("model-endpoints"),
+          label: "Model endpoints",
+          scope: "host",
+          keywords:
+            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
         },
         {
           id: settingId("automatic-model-thread-title"),
@@ -1120,13 +1127,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("provider-manual-model-ids"),
           label: "Manual model IDs",
           scope: "host",
-          keywords: "manual model ids list provider",
-        },
-        {
-          id: settingId("provider-deployment-ids"),
-          label: "Deployment IDs",
-          scope: "host",
-          keywords: "azure deployment ids provider",
+          keywords: "manual model ids list provider azure deployment ids deployments",
         },
         {
           id: settingId("provider-claude-account"),
@@ -1173,7 +1174,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.harness,
       keywords:
-        "octant harness native agent loop model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
+        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
       settings: [
         {
           id: settingId("harness-computer"),
@@ -1181,20 +1182,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords:
             "computer device remote paired devbox switch machine configure model endpoints setup another computer",
-        },
-        {
-          id: settingId("model-endpoints"),
-          label: "Model endpoints",
-          scope: "host",
-          keywords:
-            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools",
-        },
-        {
-          id: settingId("provider-cloud-sessions"),
-          label: "Allow provider cloud sessions",
-          scope: "host",
-          keywords:
-            "provider cloud sessions remote sandbox execution opt in endpoint consent model charges",
         },
         {
           id: settingId("model-roles"),
