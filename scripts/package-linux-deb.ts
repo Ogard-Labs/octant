@@ -79,7 +79,8 @@ export const LINUX_DEB_DEPENDS = [
 ] as const;
 
 export const LINUX_DEB_RECOMMENDS = [
-  "gnome-keyring | libsecret-tools",
+  "gnome-keyring",
+  "libsecret-tools",
   "dbus-user-session",
   "git (>= 1:2.36)",
 ] as const;

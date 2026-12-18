@@ -11,6 +11,7 @@ import {
   createLinuxDebDesktopEntry,
   createLinuxDebLauncher,
   debianPackageVersion,
+  LINUX_DEB_RECOMMENDS,
   LINUX_DEB_TARGETS,
   packageLinuxDeb,
   parsePackageLinuxDebArgs,
@@ -125,6 +126,13 @@ describe("package-linux-deb", () => {
     expect(control).toContain("libgbm1");
     expect(control).toContain("bubblewrap");
     expect(control).toContain("git (>= 1:2.36)");
+    const recommends = LINUX_DEB_RECOMMENDS.map((entry) => entry.trim());
+    expect(recommends).toContain("libsecret-tools");
+    expect(recommends).toContain("gnome-keyring");
+    expect(
+      recommends.some((entry) => entry.includes("|") && entry.includes("libsecret-tools")),
+    ).toBe(false);
+    expect(control).toContain("Recommends: gnome-keyring, libsecret-tools,");
   });
 
   it("parses optional CLI overrides", () => {
