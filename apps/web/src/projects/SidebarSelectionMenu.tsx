@@ -12,7 +12,7 @@ import {
 import {
   Archive,
   BellRing,
-  Check,
+  ListChecks,
   FolderInput,
   Mail,
   MailOpen,
@@ -92,14 +92,14 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
           {offers.pin ? (
             <Item
               icon={Pin}
-              label="Pin"
+              label="Pin to sidebar"
               onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), true))}
             />
           ) : null}
           {offers.unpin ? (
             <Item
               icon={PinOff}
-              label="Unpin"
+              label="Unpin from sidebar"
               onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), false))}
             />
           ) : null}
@@ -161,7 +161,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
           ) : null}
           {offers.settle ? (
             <Item
-              icon={Check}
+              icon={ListChecks}
               label="Settle"
               onClick={eachRest((e) => e.actions.onCompleteThread?.(commandId(e)))}
             />

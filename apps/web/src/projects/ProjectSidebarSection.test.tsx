@@ -4654,11 +4654,19 @@ describe("ProjectSidebarSection selecting several threads", () => {
           : (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
       )
       .filter((label) => label !== "");
-    expect(order).toEqual(["Pin", "|", "Mark as unread", "Settle", "Snooze", "|", "Archive"]);
+    expect(order).toEqual([
+      "Pin to sidebar",
+      "|",
+      "Mark as unread",
+      "Settle",
+      "Snooze",
+      "|",
+      "Archive",
+    ]);
     expect(within(menu).getByRole("menuitem", { name: "Archive" })).toHaveAttribute(
       "data-destructive",
     );
-    expect(within(menu).getByRole("menuitem", { name: "Pin" })).not.toHaveAttribute(
+    expect(within(menu).getByRole("menuitem", { name: "Pin to sidebar" })).not.toHaveAttribute(
       "data-destructive",
     );
   });

@@ -25,6 +25,7 @@ import {
   ChevronRight,
   CircleCheck,
   Check,
+  ListChecks,
   Clock,
   FolderPlus,
   GitBranch,
@@ -356,7 +357,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <Check aria-hidden="true" size={16} />,
+              icon: <ListChecks aria-hidden="true" size={16} />,
               label: "Settle thread",
               value: "complete",
             } as const,
@@ -422,7 +423,7 @@ export function ThreadRowActionsGutter(props: {
       {settled && onReopenThread
         ? inlineAction("Un-settle thread", Undo2, () => onReopenThread(threadId))
         : !settled && onCompleteThread
-          ? inlineAction("Settle thread", Check, () => onCompleteThread(threadId))
+          ? inlineAction("Settle thread", ListChecks, () => onCompleteThread(threadId))
           : onArchiveThread &&
             inlineAction("Archive thread", Archive, () => onArchiveThread(threadId))}
       {overflowItems.length === 0 && props.actions.onArchiveThread === undefined ? null : (

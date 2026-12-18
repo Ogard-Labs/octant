@@ -2,7 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import {
   BellRing,
   BotSparkle,
-  Check,
+  ListChecks,
   Clock,
   Folders,
   House,
@@ -50,7 +50,7 @@ function destinationIcon(id: string): IconComponent | undefined {
 
 function frontThreadIcon(action: string): IconComponent | undefined {
   if (action === "pin") return Pin;
-  if (action === "settle") return Check;
+  if (action === "settle") return ListChecks;
   if (action === "reopen") return Undo2;
   if (action === "wake") return BellRing;
   if (action.startsWith("snooze")) return Clock;
@@ -95,6 +95,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       if (first === "new") return SquarePen;
       if (first === "search") return Search;
       if (first === "next-waiting") return BellRing;
+      // Review lists finished threads to settle, so it takes Settle's glyph.
+      if (first === "review") return ListChecks;
       if (first === "front") return frontThreadIcon(second);
       return modeIcon(first);
     default:

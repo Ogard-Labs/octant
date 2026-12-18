@@ -2699,7 +2699,7 @@ describe("App", () => {
       target: screen.getByRole("button", { name: /Exact created chat/ }),
       keys: "[MouseRight]",
     });
-    await user.click(await screen.findByRole("menuitem", { name: "Pin in pane" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open beside" }));
 
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Exact created chat" }),
@@ -2712,7 +2712,7 @@ describe("App", () => {
       "data-active",
       "false",
     );
-    expect(screen.queryByRole("menuitem", { name: "Pin" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Pin to sidebar" })).toBeNull();
     expect(document.querySelector(".workspace-pane-actions")).toBeNull();
   });
 

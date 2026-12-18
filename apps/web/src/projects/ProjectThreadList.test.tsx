@@ -682,7 +682,7 @@ describe("ProjectThreadRows", () => {
       target: screen.getByRole("button", { name: /Controller foundation/ }),
       keys: "[MouseRight]",
     });
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Pin to sidebar" }));
 
     expect(onPinThread).toHaveBeenCalledWith("thread-one", true);
   });
@@ -704,7 +704,9 @@ describe("ProjectThreadRows", () => {
     expect(await screen.findByRole("menuitem", { name: "Archive" })).toHaveAttribute(
       "data-destructive",
     );
-    expect(screen.getByRole("menuitem", { name: "Pin" })).not.toHaveAttribute("data-destructive");
+    expect(screen.getByRole("menuitem", { name: "Pin to sidebar" })).not.toHaveAttribute(
+      "data-destructive",
+    );
   });
 
   it("places a thread in a new split pane from its own right-click menu", async () => {
@@ -717,10 +719,10 @@ describe("ProjectThreadRows", () => {
       target: screen.getByRole("button", { name: /Controller foundation/ }),
       keys: "[MouseRight]",
     });
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Pin in pane" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Open beside" }));
 
     expect(onPinInPane).toHaveBeenCalledWith("thread-one");
-    expect(screen.queryByRole("menuitem", { name: "Pin" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Pin to sidebar" })).toBeNull();
   });
 
   it("groups copy actions under one compact submenu and marks actions with icons", async () => {
@@ -1038,8 +1040,8 @@ describe("ProjectThreadRows", () => {
       .getAllByRole("menuitem")
       .map((item) => item.textContent);
     expect(top).toEqual([
-      "Pin in pane",
-      "Pin",
+      "Open beside",
+      "Pin to sidebar",
       "Rename",
       "Mark as unread",
       "Settle",
@@ -1067,7 +1069,7 @@ describe("ProjectThreadRows", () => {
       keys: "[MouseRight]",
     });
 
-    expect(await screen.findByRole("menuitem", { name: "Pin" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Pin to sidebar" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Export…" })).toBeNull();
   });
 
@@ -1292,7 +1294,7 @@ describe("ProjectThreadRows", () => {
       keys: "[MouseRight]",
     });
 
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Pin to sidebar" }));
     expect(onPinThread).toHaveBeenCalledWith("thread-one", true);
 
     await userEvent.pointer({
@@ -2147,7 +2149,7 @@ describe("completing and snoozing from a thread row", () => {
     expect(onWakeThread).toHaveBeenCalledExactlyOnceWith("code:thread-one");
     expect(onSelectThread).not.toHaveBeenCalled();
     await user.pointer({ target: row, keys: "[MouseRight]" });
-    expect(await screen.findByRole("menuitem", { name: "Pin" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Pin to sidebar" })).toBeVisible();
   });
 
   it("offers Snooze in both menus before opening a row whose snooze ended", async () => {
