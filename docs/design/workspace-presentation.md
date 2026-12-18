@@ -1768,9 +1768,10 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 ## Board
 
 Work and Code share four server-authoritative statuses, Ready, In progress,
-Waiting and Done. In **Focus** each occupied lane takes three shares of
-the available width and an empty lane takes one. **All columns** gives all
-four equal room, including any empty lanes hidden in View. Switching back
+Waiting and Done. The lanes share the width evenly, each at least 240px, and
+the row scrolls sideways when they do not fit. **Focus** collects empty lanes
+under one summary where the board is narrow. **All columns** shows all four,
+including any empty lanes hidden in View. Switching back
 restores the saved preference. The header shows the current choice and its
 menu checks that choice. It applies only to the open status board, including
 its narrow layout. Project grouping and Code's List layout keep their own presentation.
