@@ -92,6 +92,8 @@ export function DesktopPane(props: {
   readonly threadId: string;
   readonly mode?: DesktopLeaseMode;
   readonly now?: () => number;
+  /** Opens the thread's Project page, where its Disposable desktop is set up. */
+  readonly onOpenProjectSettings?: () => void;
 }) {
   const { client, threadId, mode } = props;
   const modeField = mode === "work" ? { mode: "work" as const } : {};
@@ -373,6 +375,9 @@ export function DesktopPane(props: {
           client={client}
           {...modeField}
           onLost={lost}
+          {...(props.onOpenProjectSettings === undefined
+            ? {}
+            : { onOpenProjectSettings: props.onOpenProjectSettings })}
           onReadable={readable}
           onRetry={(lease) =>
             void act("retry", { kind: "retry-release", threadId, leaseId: lease.leaseId })
@@ -694,6 +699,7 @@ function DesktopStage(props: {
   readonly onRetry: (lease: DesktopLease) => void;
   readonly onLost: (reason?: string) => void;
   readonly onReadable: () => void;
+  readonly onOpenProjectSettings?: () => void;
 }) {
   const { state } = props;
   switch (state.kind) {
@@ -709,7 +715,14 @@ function DesktopStage(props: {
           title="Start a desktop"
         />
       ) : (
-        <DesktopCard lede={startRefusalMessage(state.start.reason)} title="No desktop to start" />
+        <DesktopCard
+          {...(props.onOpenProjectSettings !== undefined &&
+          setUpInProjectSettings(state.start.reason)
+            ? { action: { label: "Open Project settings", run: props.onOpenProjectSettings } }
+            : {})}
+          lede={startRefusalMessage(state.start.reason)}
+          title="No desktop to start"
+        />
       );
     case "acquiring":
       return (
@@ -774,7 +787,10 @@ function DesktopStage(props: {
                   busy: props.pending === "start",
                 },
               }
-            : {})}
+            : props.onOpenProjectSettings !== undefined &&
+                setUpInProjectSettings(state.start.reason)
+              ? { action: { label: "Open Project settings", run: props.onOpenProjectSettings } }
+              : {})}
           lede={
             state.start.status === "available"
               ? endedMessage(state.lease)
@@ -801,6 +817,15 @@ function DesktopStage(props: {
   }
 }
 
+/** The refusals the Project's own Disposable desktop settings resolve. */
+function setUpInProjectSettings(reason: Parameters<typeof startRefusalMessage>[0]): boolean {
+  return (
+    reason === "no-provider-configured" ||
+    reason === "needs-setup" ||
+    reason === "spend-unestimated"
+  );
+}
+
 function DesktopCard(props: {
   readonly title: string;
   /** Status the person needs in order to act: shown as a line under the bar. */
@@ -824,7 +849,7 @@ function DesktopCard(props: {
             disabled={props.action.busy === true}
             onClick={props.action.run}
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={16} /> : null}
             {props.action.busy === true ? "Working…" : props.action.label}

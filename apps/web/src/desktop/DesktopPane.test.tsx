@@ -207,6 +207,36 @@ describe("Desktop pane", () => {
     expect(kinds(requests)).toEqual([]);
   });
 
+  it("opens the Project's settings from a refusal those settings resolve, and nowhere else", async () => {
+    const onOpenProjectSettings = vi.fn();
+    const { client } = fakeClient({
+      overview: overviewOf([], { status: "refused", reason: "no-provider-configured" }),
+    });
+    render(
+      <DesktopPane
+        client={client}
+        onOpenProjectSettings={onOpenProjectSettings}
+        threadId={threadId}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open Project settings" }));
+    expect(onOpenProjectSettings).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const plan = fakeClient({
+      overview: overviewOf([], { status: "refused", reason: "plan-mode" }),
+    });
+    render(
+      <DesktopPane
+        client={plan.client}
+        onOpenProjectSettings={onOpenProjectSettings}
+        threadId={threadId}
+      />,
+    );
+    expect(await screen.findByText("No desktop to start")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open Project settings" })).toBeNull();
+  });
+
   it("says a thread in Plan cannot start a desktop, before and after one ended, and offers no Start", async () => {
     const plan = { status: "refused", reason: "plan-mode" } as const;
     const fake = fakeClient({ overview: overviewOf([], plan) });

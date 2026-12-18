@@ -84,6 +84,8 @@ export interface RunDebugPanelProps {
   readonly checkoutId: CodeCheckoutId;
   /** Opens a checkout file as a Code file tab: the ordinary file-open path. */
   readonly onOpenFile?: (path: CodeRelativePath) => void;
+  /** Opens Settings › Skills & Extensions, where a debug adapter is added and switched on. */
+  readonly onOpenExtensions?: () => void;
   readonly store?: CodeDebugWindowState;
   readonly pollMs?: { readonly running?: number; readonly stopped?: number };
 }
@@ -500,6 +502,9 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                   setEditing({ kind: "confirm", configuration, unusedFields })
                 }
                 onStart={(configuration) => void start(configuration)}
+                {...(props.onOpenExtensions === undefined
+                  ? {}
+                  : { onOpenExtensions: props.onOpenExtensions })}
                 onRefresh={() => {
                   void refresh();
                   validation.refresh();
@@ -580,21 +585,8 @@ function EndedLine(props: { readonly text: string }) {
  * Why the pane has nothing to run: the one centred state every pane uses (a
  * line, then the reason), not a card of its own.
  */
-function Refusal(props: {
-  readonly title: string;
-  readonly text: string;
-  readonly onCheckAgain?: () => void;
-}) {
-  return (
-    <OctantEmpty
-      {...(props.onCheckAgain === undefined
-        ? {}
-        : { action: { label: "Check again", onClick: props.onCheckAgain } })}
-      message={props.text}
-      state="neutral"
-      title={props.title}
-    />
-  );
+function Refusal(props: { readonly title: string; readonly text: string }) {
+  return <OctantEmpty message={props.text} state="neutral" title={props.title} />;
 }
 
 function Configurations(props: {
@@ -609,6 +601,7 @@ function Configurations(props: {
   ) => void;
   readonly onWrite: (adapter: string | undefined) => void;
   readonly onRefresh: () => void;
+  readonly onOpenExtensions?: () => void;
 }) {
   const confirmedId = useId();
   const attachId = useId();
@@ -634,10 +627,28 @@ function Configurations(props: {
   const attachAdapters = adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
   const canAttach = listing.result.canAttach === true && attachAdapters.length > 0;
   if (adapters.length === 0) {
+    // One line, and the place it names as a button: the sentence used to carry
+    // the path to Settings, and Check again was the only thing to press.
     return (
-      <Refusal
-        onCheckAgain={props.onRefresh}
-        text="No debug adapter is installed and switched on for Code. Add one in Settings › Skills & Extensions, review it, and switch it on."
+      <OctantEmpty
+        action={
+          <>
+            {props.onOpenExtensions === undefined ? null : (
+              <OctantButton onClick={props.onOpenExtensions} type="button" variant="outline">
+                <Plug aria-hidden="true" size={16} />
+                Open Skills & Extensions
+              </OctantButton>
+            )}
+            <OctantButton onClick={props.onRefresh} type="button" variant="outline">
+              <RotateCw aria-hidden="true" size={16} />
+              Check again
+            </OctantButton>
+          </>
+        }
+        className="shell-state outline-0"
+        icon={<Bug aria-hidden="true" size={16} />}
+        message="No debug adapter is switched on for Code."
+        role="status"
         title="No debug adapter"
       />
     );

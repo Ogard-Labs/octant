@@ -132,6 +132,10 @@ export interface ThreadUtilityDockContentProps {
   // module against the thread's own Project, never assumed to be the active one.
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
+  /** Opens one Settings section, for a tool whose empty state is set up there. */
+  readonly onOpenSettings?: (target: SettingsDeepLink) => void;
+  /** Opens the thread's Project page, where its own settings such as Disposable desktop live. */
+  readonly onOpenProject?: (projectId: ProjectId) => void;
   /** Opens a Work Project's own terminal, for a Work window's Terminal tool. */
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly subject: ThreadUtilityDockSubject;

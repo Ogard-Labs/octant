@@ -7,7 +7,13 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 
 export type RunDebugModuleProps = Pick<
   ThreadUtilityDockContentProps,
-  "onOpenFile" | "serverUrl" | "subject" | "windowCapability" | "codeClient" | "codeThreadView"
+  | "onOpenFile"
+  | "onOpenSettings"
+  | "serverUrl"
+  | "subject"
+  | "windowCapability"
+  | "codeClient"
+  | "codeThreadView"
 >;
 
 export default function RunDebugModule(props: RunDebugModuleProps) {
@@ -62,6 +68,9 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
         : { fileClient: props.codeClient, projectId: currentProject })}
       key={`${serverUrl}:${String(currentProject)}:${String(threadId)}:${String(checkoutId)}`}
       onOpenFile={props.onOpenFile}
+      {...(props.onOpenSettings === undefined
+        ? {}
+        : { onOpenExtensions: () => props.onOpenSettings?.({ section: "skills" }) })}
       threadId={threadId}
     />
   );

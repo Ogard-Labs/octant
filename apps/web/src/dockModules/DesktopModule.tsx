@@ -6,7 +6,7 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 
 export type DesktopModuleProps = Pick<
   ThreadUtilityDockContentProps,
-  "serverUrl" | "subject" | "windowCapability"
+  "onOpenProject" | "serverUrl" | "subject" | "windowCapability"
 >;
 
 export default function DesktopModule(props: DesktopModuleProps) {
@@ -36,6 +36,14 @@ export default function DesktopModule(props: DesktopModuleProps) {
       client={client}
       key={`${props.subject.mode}:${props.subject.threadId}`}
       mode={props.subject.mode}
+      {...(props.onOpenProject === undefined || props.subject.projectId === undefined
+        ? {}
+        : {
+            onOpenProjectSettings: () => {
+              if (props.subject.projectId !== undefined)
+                props.onOpenProject?.(props.subject.projectId);
+            },
+          })}
       threadId={props.subject.threadId}
     />
   );

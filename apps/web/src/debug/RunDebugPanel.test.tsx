@@ -500,6 +500,30 @@ describe("Run and debug panel", () => {
     expect(await screen.findByText("You stopped the session.")).toHaveFocus();
   });
 
+  it("says in one line that no adapter is on, and opens Skills & Extensions or checks again", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeHost();
+    vi.mocked(client.configurations).mockResolvedValue(listed(false, []));
+    const onOpenExtensions = vi.fn();
+    render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={client}
+        onOpenExtensions={onOpenExtensions}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    expect(await screen.findByText("No debug adapter is switched on for Code.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
+    expect(onOpenExtensions).toHaveBeenCalledTimes(1);
+    const before = vi.mocked(client.configurations).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() =>
+      expect(vi.mocked(client.configurations).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+
   it("names which adapter a configuration uses when two installed adapters share a name", async () => {
     const user = userEvent.setup();
     const { client } = fakeHost();

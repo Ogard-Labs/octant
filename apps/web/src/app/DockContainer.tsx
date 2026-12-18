@@ -123,6 +123,7 @@ export interface DockContainerProps {
     | "openDockTab"
     | "openLinkedProjectPullRequestThread"
     | "openPreview"
+    | "openProject"
     | "openProjectPullRequestChat"
     | "openSettings"
     | "openSubagent"
@@ -594,6 +595,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }}
         providerController={providerController}
         {...(props.projects === undefined ? {} : { projects: props.projects })}
+        onOpenSettings={(target) => void actions.openSettings(target)}
+        onOpenProject={(projectId) => {
+          const project = props.projects?.find((candidate) => candidate.id === projectId);
+          if (project !== undefined)
+            void actions.openProject(project.id, project.type, project.name);
+        }}
         {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
         {...(props.projectTerminalClient === undefined
           ? {}

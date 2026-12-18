@@ -160,8 +160,16 @@ export const dockModuleInputs = {
     "subject",
     "windowCapability",
   ],
-  desktop: ["serverUrl", "subject", "windowCapability"],
-  debug: ["onOpenFile", "serverUrl", "subject", "windowCapability", "codeClient", "codeThreadView"],
+  desktop: ["onOpenProject", "serverUrl", "subject", "windowCapability"],
+  debug: [
+    "onOpenFile",
+    "onOpenSettings",
+    "serverUrl",
+    "subject",
+    "windowCapability",
+    "codeClient",
+    "codeThreadView",
+  ],
   environment: [],
   vitals: ["serverUrl", "subject", "windowCapability"],
   artifacts: [

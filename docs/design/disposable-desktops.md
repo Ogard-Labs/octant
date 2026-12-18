@@ -741,7 +741,11 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   (`no-frame` otherwise), and never persist. Person input (`local-user` /
   `remote-device`, batching typed text and wheel scroll) journals without
   approval and resets idle time. The pane offers Start only when acquire would
-  not immediately refuse, confirms Release, extends up to 30 minutes at a time
+  not immediately refuse; when the refusal is one the Project's Disposable
+  desktop settings resolve (no recipe, setup needed, no cost per hour), it
+  offers **Open Project settings** instead, which opens the Project's page,
+  since the sentence alone named a place with no way to get there. It confirms
+  Release, extends up to 30 minutes at a time
   within recipe maximum, and offers no file transfer. A directly paired laptop
   opens **Desktop** from the selected remote Code thread and closes its view
   when switching threads or closing the pane.
