@@ -3742,12 +3742,13 @@
   display: none;
 }
 
-/* Where the Canvas is wide enough to share (a full tab beside the sidebar,
-   the window 900 wide included), the open drawer takes its own room, 360px
-   narrowing to 300px, and the document, boards included, reflows into the
-   rest instead of sliding under it. A narrower Canvas, such as the dock's,
-   keeps the drawer laid over it. */
-@container canvas-workspace-body (min-width: 600px) {
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar
+   in a wide window), the open drawer takes its own room, 360px narrowing to
+   300px, and the document, boards included, reflows into the rest instead of
+   sliding under it. A narrower Canvas, the tab in a 900-wide window and the
+   dock's included, keeps the drawer laid over it: squeezed beside it there, a
+   flow board drew its screens about 70px wide. */
+@container canvas-workspace-body (min-width: 760px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
     margin-right: clamp(300px, 40cqi, 360px);
