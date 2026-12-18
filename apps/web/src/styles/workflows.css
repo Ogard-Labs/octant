@@ -21,6 +21,48 @@
   justify-content: space-between;
 }
 
+/* Runs and Definitions are the page's tabs, drawn like the Inbox's, so the
+   header's Automations and Workflows switch is the one segmented control. */
+.workflows__tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  min-width: 0;
+}
+
+.workflows__tabs > .workflows__toolbar {
+  padding-bottom: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.workflows__toolbar [role="tab"] {
+  min-height: 30px;
+  height: auto;
+  padding-block: var(--oct-space-1);
+  font-size: var(--octant-ui-font-size);
+}
+
+.workflows__panel {
+  margin-top: 0;
+}
+
+/* With nothing on it the page centres its one line in the room under the
+   header, at the height every other empty page uses. */
+.surface__inner:has(> .workflows > .surface-empty) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.surface__inner > .workflows:has(> .surface-empty) {
+  flex: 1 1 auto;
+}
+
+.workflows > .surface-empty {
+  flex: 1 1 auto;
+  align-content: center;
+}
+
 /* Each choice is as wide as its words and at least a settings control, so the
    selects sit side by side and wrap only when the width runs out. */
 .workflows__toolbar [data-slot="select-trigger"],

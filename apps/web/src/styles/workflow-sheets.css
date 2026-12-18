@@ -6,6 +6,16 @@
   flex-direction: column;
 }
 
+/* The sheet is as tall as what it holds, up to the window, and its body
+   scrolls past that, so the foot sits under the last section rather than a
+   band of empty sheet lower. A narrow window keeps the sheet filling it. */
+@media (min-width: 961px) {
+  .octant-sheet__popup.workflow-sheet {
+    height: auto;
+    max-height: min(1000px, 100%);
+  }
+}
+
 .workflow-sheet__head,
 .workflow-sheet__foot {
   flex: none;
@@ -69,10 +79,19 @@
   overflow-wrap: anywhere;
 }
 
+/* The bulleted list a message uses: a disc in the meta ink, the text on the
+   section's edge plus the marker's room. */
 .workflow-sheet__list {
+  display: grid;
+  gap: var(--oct-space-1);
   margin: 0;
   padding-left: var(--oct-space-4);
   font-size: var(--oct-text-detail);
+  list-style: disc;
+}
+
+.workflow-sheet__list > li::marker {
+  color: var(--oct-muted);
 }
 
 .workflow-sheet__code {

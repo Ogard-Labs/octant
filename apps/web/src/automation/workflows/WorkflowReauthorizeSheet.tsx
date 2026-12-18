@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
-import type { WorkflowCommandOutcome, WorkflowsLoad } from "./workflowLoads";
+import type { WorkflowCommandOutcome, WorkflowOfferedModel, WorkflowsLoad } from "./workflowLoads";
 import {
   LEVEL_LABELS,
   WorkflowCodeBlock,
@@ -31,6 +31,8 @@ export interface WorkflowReauthorizeSheetProps {
     readonly factsDigest: string;
   }) => Promise<WorkflowCommandOutcome>;
   readonly onClose: () => void;
+  /** The models the Project offers, so an approved model reads by its name. */
+  readonly offered?: ReadonlyArray<WorkflowOfferedModel>;
 }
 
 function displayJson(value: unknown): string {
@@ -47,7 +49,48 @@ function factName(key: string): string {
 }
 
 function factWords(value: unknown): string {
+  if (typeof value === "boolean") return value ? "on" : "off";
   return typeof value === "string" ? value : displayJson(value);
+}
+
+/** A fact standing alone in the table: a switch reads "On" or "Off", any other value as it is. */
+function factCell(value: unknown): string {
+  const words = factWords(value);
+  return words === "on" ? "On" : words === "off" ? "Off" : words;
+}
+
+interface ApprovedModel {
+  readonly providerInstanceId: string;
+  readonly model: string;
+}
+
+/**
+ * A model by the name the Project offers it under. The revision carries only
+ * the id, so a model no longer offered shows its id, in the meta ink.
+ */
+function ModelName(props: {
+  readonly model: ApprovedModel;
+  readonly offered: ReadonlyArray<WorkflowOfferedModel>;
+}) {
+  const named = props.offered.find(
+    (model) =>
+      model.modelId === props.model.model &&
+      model.providerInstanceId === props.model.providerInstanceId,
+  );
+  return named === undefined ? (
+    <span className="oct-meta">{props.model.model}</span>
+  ) : (
+    <>{named.label}</>
+  );
+}
+
+function modelWords(model: ApprovedModel, offered: ReadonlyArray<WorkflowOfferedModel>): string {
+  return (
+    offered.find(
+      (entry) =>
+        entry.modelId === model.model && entry.providerInstanceId === model.providerInstanceId,
+    )?.label ?? model.model
+  );
 }
 
 /** Who the run acts as, in words; the principal is the approval's own. */
@@ -61,7 +104,11 @@ function principalWords(principal: unknown): string | undefined {
 }
 
 /** The named fields a person approved: level, models and the facts then. */
-function ApprovedFields(props: { readonly snapshot: Snapshot; readonly principal: unknown }) {
+function ApprovedFields(props: {
+  readonly snapshot: Snapshot;
+  readonly principal: unknown;
+  readonly offered: ReadonlyArray<WorkflowOfferedModel>;
+}) {
   const { snapshot } = props;
   const runsAs = principalWords(props.principal);
   return (
@@ -72,12 +119,16 @@ function ApprovedFields(props: { readonly snapshot: Snapshot; readonly principal
       </div>
       <div className="workflow-sheet__pair">
         <dt>Default model</dt>
-        <dd>{snapshot.defaultModel.model}</dd>
+        <dd>
+          <ModelName model={snapshot.defaultModel} offered={props.offered} />
+        </dd>
       </div>
       {Object.entries(snapshot.models).map(([key, model]) => (
         <div className="workflow-sheet__pair" key={key}>
           <dt>{`Model for ${key}`}</dt>
-          <dd>{model.model}</dd>
+          <dd>
+            <ModelName model={model} offered={props.offered} />
+          </dd>
         </div>
       ))}
       {runsAs === undefined ? null : (
@@ -89,7 +140,7 @@ function ApprovedFields(props: { readonly snapshot: Snapshot; readonly principal
       {Object.entries(snapshot.facts).map(([key, value]) => (
         <div className="workflow-sheet__pair" key={`fact-${key}`}>
           <dt>{factName(key)}</dt>
-          <dd>{factWords(value)}</dd>
+          <dd>{factCell(value)}</dd>
         </div>
       ))}
     </dl>
@@ -100,6 +151,7 @@ function ApprovedFields(props: { readonly snapshot: Snapshot; readonly principal
 function changeSentences(
   revision: RevisionAnswer,
   factsNow: Readonly<Record<string, unknown>> | undefined,
+  offered: ReadonlyArray<WorkflowOfferedModel>,
 ): ReadonlyArray<string> {
   const approved = revision.approved.snapshot;
   const sentences: Array<string> = [];
@@ -130,7 +182,7 @@ function changeSentences(
     }
     if (next.snapshot.defaultModel.model !== approved.defaultModel.model) {
       sentences.push(
-        `The default model is now ${next.snapshot.defaultModel.model}; this run keeps ${approved.defaultModel.model}.`,
+        `The default model is now ${modelWords(next.snapshot.defaultModel, offered)}; this run keeps ${modelWords(approved.defaultModel, offered)}.`,
       );
     }
   }
@@ -197,7 +249,8 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
   // one part a person need not read, so focus starts on the way out, as a confirmation does.
   const closeButton = useRef<HTMLButtonElement>(null);
   const snapshot = revision?.approved.snapshot;
-  const changes = revision === undefined ? [] : changeSentences(revision, factsNow?.facts);
+  const offered = props.offered ?? [];
+  const changes = revision === undefined ? [] : changeSentences(revision, factsNow?.facts, offered);
   return (
     <WorkflowSheetFrame
       foot={
@@ -214,9 +267,6 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
       label="Reauthorize run"
       onClose={props.onClose}
       open={props.open}
-      subtitle={
-        revision === undefined ? undefined : <code>{`.octant/workflows/${revision.name}.ts`}</code>
-      }
       title={revision === undefined ? "Reauthorize run" : `Reauthorize ${revision.name}`}
     >
       {props.read.status === "loading" ? (
@@ -244,7 +294,11 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
           </p>
           <section className="workflow-sheet__section">
             <h3>Approved for this run</h3>
-            <ApprovedFields principal={revision.approved.principal} snapshot={snapshot} />
+            <ApprovedFields
+              offered={offered}
+              principal={revision.approved.principal}
+              snapshot={snapshot}
+            />
           </section>
           <section className="workflow-sheet__section">
             <h3>Changed since it was approved</h3>
@@ -271,6 +325,7 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
             <div className="workflow-sheet__details-body">
               <section className="workflow-sheet__section">
                 <h3>This run's revision</h3>
+                <p className="workflow-sheet__digest">{`.octant/workflows/${revision.name}.ts`}</p>
                 <WorkflowCodeBlock label="This run's source" text={revision.source} />
                 <WorkflowCodeBlock
                   label="This run's declaration"

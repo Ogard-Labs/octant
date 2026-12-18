@@ -17,7 +17,12 @@ import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
+import {
+  OctantTabs,
+  OctantTabsList,
+  OctantTabsPanel,
+  OctantTabsTab,
+} from "../../ui/base/OctantTabs";
 import { ArrowLeft, Network } from "../../ui/icons";
 import type { AutomationThreadTarget } from "../automationCenterModel";
 import { useWorkflowsController, type WorkflowsCommandDraft } from "./useWorkflowsController";
@@ -298,25 +303,39 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     workflowNames.push(controller.runFilter.workflow);
   }
 
+  const loaded =
+    controller.runs.status !== "loading" && controller.definitions.status !== "loading";
+  const openSwitch = () => props.onOpenSettings("workflows-switch");
+  // An empty page says Workflows is off in its own sentence and carries the
+  // way to the switch as its one button, so the notice only stands over rows.
+  const offNotice =
+    !props.settings.workflowsEnabled &&
+    (noProjects || refusedUnavailable || (loaded && !nothingYet));
+
+  const projectSelect = (
+    <OctantSelectField
+      aria-label="Project"
+      onValueChange={changeProject}
+      options={props.projects.map((project) => ({
+        id: project.projectId,
+        label: project.name,
+      }))}
+      {...(projectId === undefined ? {} : { value: projectId })}
+    />
+  );
+
   return (
     <div
       className="workflows"
       // The visual check waits for this: the first reads of the runs and the
       // files have landed, so a picture shows rows or an empty state.
-      data-ready={
-        controller.runs.status !== "loading" && controller.definitions.status !== "loading"
-      }
+      data-ready={loaded}
       data-narrow={props.narrow === true}
     >
-      {props.settings.workflowsEnabled ? null : (
+      {offNotice ? (
         <OctantAlert
           action={
-            <OctantButton
-              onClick={() => props.onOpenSettings("workflows-switch")}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
+            <OctantButton onClick={openSwitch} size="sm" type="button" variant="outline">
               Open Settings
             </OctantButton>
           }
@@ -325,7 +344,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
           Workflows is off. Runs stay readable, and running ones show Suspended until you turn it on
           in Settings.
         </OctantAlert>
-      )}
+      ) : null}
 
       {noProjects ? (
         <OctantEmpty
@@ -339,44 +358,47 @@ function WorkflowsPage(props: WorkflowsViewProps) {
           detail="This computer has not started the workflow runtime. Try again in a moment."
           title="Workflows is not running yet."
         />
-      ) : (
+      ) : nothingYet ? (
         <>
+          {props.projects.length > 1 ? (
+            <div className="workflows__toolbar">{projectSelect}</div>
+          ) : null}
+          <OctantEmpty
+            layout="line"
+            {...(props.settings.workflowsEnabled
+              ? {
+                  detail:
+                    "Put a workflow file in the Project's workflows folder and it will be listed here.",
+                }
+              : {
+                  detail:
+                    "Turn Workflows on in Settings, then put a workflow file in the Project's workflows folder.",
+                  action: (
+                    <OctantButton onClick={openSwitch} type="button" variant="outline">
+                      Open Settings
+                    </OctantButton>
+                  ),
+                })}
+            icon={<Network size={20} />}
+            title="No workflows yet"
+          />
+        </>
+      ) : (
+        <OctantTabs
+          className="workflows__tabs"
+          onValueChange={(value) => {
+            if (value === "runs" || value === "definitions") setTab(value);
+          }}
+          value={tab}
+        >
           <div className="workflows__toolbar">
-            <OctantSelectField
-              aria-label="Project"
-              onValueChange={changeProject}
-              options={props.projects.map((project) => ({
-                id: project.projectId,
-                label: project.name,
-              }))}
-              {...(projectId === undefined ? {} : { value: projectId })}
-            />
-            <OctantToggleGroup<Tab>
-              aria-label="Choose a page"
-              className="segmented"
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next !== undefined) setTab(next);
-              }}
-              value={[tab]}
-            >
-              <OctantToggleGroupItem className="segment" value="runs">
-                Runs
-              </OctantToggleGroupItem>
-              <OctantToggleGroupItem className="segment" value="definitions">
-                Definitions
-              </OctantToggleGroupItem>
-            </OctantToggleGroup>
+            <OctantTabsList aria-label="Workflows sections">
+              <OctantTabsTab value="runs">Runs</OctantTabsTab>
+              <OctantTabsTab value="definitions">Definitions</OctantTabsTab>
+            </OctantTabsList>
+            {projectSelect}
           </div>
-
-          {nothingYet ? (
-            <OctantEmpty
-              layout="line"
-              detail="Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed under Definitions."
-              icon={<Network size={20} />}
-              title="No workflows yet"
-            />
-          ) : tab === "runs" ? (
+          <OctantTabsPanel className="workflows__panel" value="runs">
             <RunsTab
               controller={controller}
               found={found}
@@ -390,23 +412,26 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               workflowNames={workflowNames}
               send={send}
             />
-          ) : controller.definitions.status === "ready" ? (
-            <WorkflowDefinitions
-              answer={controller.definitions.value}
-              hasMore={hasMoreDefinitions}
-              loadingMore={controller.loadingMoreDefinitions}
-              loadMoreFailure={controller.loadMoreDefinitionsFailure}
-              leftOut={controller.definitionsLeftOut}
-              onDisable={(name) => send({ kind: "disable", projectId, name })}
-              onLoadMore={controller.loadMoreDefinitions}
-              onReview={(name) => readReview(name, undefined)}
-              onTriggers={(name) => readReview(name, undefined, true)}
-              onStart={(name) => void openStart(name)}
-            />
-          ) : (
-            <LoadNote load={controller.definitions} what="the workflow files" />
-          )}
-        </>
+          </OctantTabsPanel>
+          <OctantTabsPanel className="workflows__panel" value="definitions">
+            {controller.definitions.status === "ready" ? (
+              <WorkflowDefinitions
+                answer={controller.definitions.value}
+                hasMore={hasMoreDefinitions}
+                loadingMore={controller.loadingMoreDefinitions}
+                loadMoreFailure={controller.loadMoreDefinitionsFailure}
+                leftOut={controller.definitionsLeftOut}
+                onDisable={(name) => send({ kind: "disable", projectId, name })}
+                onLoadMore={controller.loadMoreDefinitions}
+                onReview={(name) => readReview(name, undefined)}
+                onTriggers={(name) => readReview(name, undefined, true)}
+                onStart={(name) => void openStart(name)}
+              />
+            ) : (
+              <LoadNote load={controller.definitions} what="the workflow files" />
+            )}
+          </OctantTabsPanel>
+        </OctantTabs>
       )}
 
       <WorkflowReviewSheet
@@ -430,6 +455,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         read={review?.read ?? { status: "loading" }}
       />
       <WorkflowReauthorizeSheet
+        offered={props.offered.filter((model) => model.projectId === projectId)}
         onClose={() => setReauthorize(undefined)}
         onReauthorize={reauthorizeRun}
         open={reauthorize !== undefined}

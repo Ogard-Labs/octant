@@ -183,7 +183,7 @@ describe("the Workflows page", () => {
       }),
     });
     renderView(client);
-    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "triage" });
     await user.click(within(row).getByRole("button", { name: "Start" }));
     const dialog = await screen.findByRole("dialog", { name: /Start triage/ });
@@ -196,7 +196,7 @@ describe("the Workflows page", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     renderView(client);
-    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "release-notes" });
     await user.click(within(row).getByRole("button", { name: "Review" }));
     const dialog = await screen.findByRole("dialog", { name: /Review/ });
@@ -235,7 +235,7 @@ describe("the Workflows page", () => {
       }),
     });
     renderView(client);
-    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "release-notes" });
     await user.click(within(row).getByRole("button", { name: "Review" }));
     await user.click(await screen.findByRole("combobox", { name: "Level" }));
@@ -256,7 +256,7 @@ describe("the Workflows page", () => {
       })),
     });
     renderView(client);
-    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "release-notes" });
     await user.click(within(row).getByRole("button", { name: "Review" }));
     const dialog = await screen.findByRole("dialog", { name: /Review/ });
@@ -417,6 +417,10 @@ describe("the Workflows page", () => {
     const dialog = await screen.findByRole("dialog");
     const revision = workflowRevisionFixture();
     await waitFor(() => expect(client.revision).toHaveBeenCalledWith({ runId: revoked.run.runId }));
+    // The approved model reads by the name the Project offers it under, and a switch as On or Off.
+    expect(await within(dialog).findByText("Model One")).toBeTruthy();
+    expect(within(dialog).queryByText("model-1")).toBeNull();
+    expect(within(dialog).getByText("Off")).toBeTruthy();
     const confirm = await within(dialog).findByRole("button", { name: "Reauthorize" });
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     await user.click(confirm);
@@ -447,13 +451,13 @@ describe("the Workflows page", () => {
     const props = renderView(client, {
       settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 },
     });
-    expect(screen.getByText(/Workflows is off/)).toBeTruthy();
+    expect(await screen.findByText(/Workflows is off/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open Settings" }));
     expect(props.onOpenSettings).toHaveBeenCalledWith("workflows-switch");
     const list = await screen.findByRole("list", { name: "Workflow runs" });
     expect(within(list).getByText("Suspended")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "triage" });
     await user.click(within(row).getByRole("button", { name: "Disable" }));
     await user.click(await screen.findByRole("button", { name: "Disable", hidden: false }));
@@ -463,8 +467,24 @@ describe("the Workflows page", () => {
       projectId: PROJECT_ID,
       name: "triage",
     });
-    await user.click(screen.getByRole("button", { name: "Runs" }));
+    await user.click(screen.getByRole("tab", { name: "Runs" }));
     expect(await screen.findByText("Revoked")).toBeTruthy();
+  });
+
+  it("an empty page while Workflows is off offers Open Settings as its one way on", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([])),
+      definitions: vi.fn(async () => ({ status: "page" as const, items: [] })),
+    });
+    const props = renderView(client, {
+      settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 },
+    });
+    expect(await screen.findByText("No workflows yet")).toBeTruthy();
+    expect(screen.queryByText(/Workflows is off/)).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Definitions" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open Settings" }));
+    expect(props.onOpenSettings).toHaveBeenCalledWith("workflows-switch");
   });
 
   it("says Workflows is not running yet when the host refuses with workflows-unavailable", async () => {
@@ -488,7 +508,7 @@ describe("the Workflows page", () => {
       })),
     });
     renderView(client);
-    await user.click(await screen.findByRole("button", { name: "Definitions" }));
+    await user.click(await screen.findByRole("tab", { name: "Definitions" }));
     expect(
       await screen.findByText("1 workflow file is too large to show here and is left out."),
     ).toBeTruthy();
