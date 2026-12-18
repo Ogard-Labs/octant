@@ -474,14 +474,17 @@ function HandOffNeedsProject(props: {
         Project first.
       </p>
       <div className="octant-dialog__actions">
+        {/* One family: Cancel and the held Write hand-off outlined, and the
+            one step that leads on solid at the end. Moved outlined and
+            focused, it read as a grey third look beside a faded solid. */}
         <OctantButton onClick={props.onCancel} type="button" variant="outline">
           Cancel
         </OctantButton>
-        <OctantButton ref={move} onClick={props.onMove} type="button" variant="outline">
-          Move to Project…
-        </OctantButton>
-        <OctantButton disabled type="button">
+        <OctantButton disabled type="button" variant="outline">
           Write hand-off
+        </OctantButton>
+        <OctantButton ref={move} onClick={props.onMove} type="button">
+          Move to Project…
         </OctantButton>
       </div>
     </OctantDialog>
