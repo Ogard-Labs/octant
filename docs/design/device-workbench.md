@@ -19,9 +19,10 @@ choose-a-device and desktop setup states of the iOS Simulator, Android
 emulator and Desktop panes are one shared card (title and marks in its head,
 the checklist or choices in its body, its buttons in its foot) centred in the
 pane, with **Check again** a secondary button with the retry glyph, as every
-tool's state draws it. A setup checklist's card reads down one start edge: its
-mark, title and **Check again** line up with the checks, since a centred title
-over a left-aligned list stood apart from it. Until a device is starting,
+tool's state draws it. A setup checklist's card is centred like every other
+tool's state (its mark, title and **Check again** on the pane's centre line);
+only the checks keep their start edge so their marks line up. Why: a
+start-aligned card was a third empty-state layout among the side panel's tools. Until a device is starting,
 running or chosen (while the pane checks, sets up or offers the picker) its bar
 names the tool and its state alone: Back, Home, Screenshot, Lock and More beside
 "Not set up" offered nothing to press. When Apple

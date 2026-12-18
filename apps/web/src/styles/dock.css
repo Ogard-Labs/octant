@@ -594,40 +594,30 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overscroll-behavior: contain;
 }
 
-/* Navigator draws to its own edges: its head and its conversation set their
-   insets, so the thread is the dialog's body and not a well inside it. */
-.navigator-popover {
-  --octant-dialog-width: 480px;
-  --octant-dialog-height: 640px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-/* With a conversation the dialog holds its full height from the first
-   message on. Sized by its content it opened short and grew a step with
-   every reply. A notice alone stays as tall as the notice. */
-.navigator-popover:has(.navigator-panel__conversation) {
-  height: min(var(--octant-dialog-height), calc(100vh - 48px));
-}
-
 /* Thread utilities are complete work surfaces rather than cards inside the
    dock body. They own their scrolling and need the full measured rectangle —
    especially Browser, whose native view is positioned from this geometry. */
 .right-utility-dock__tool {
+  position: relative;
   min-width: 0;
   min-height: 0;
   height: 100%;
 }
 
-/* The dock's own state (a new task whose tools open later, a tool the pane
-   cannot show) is a pane's state: one mark and line in the dock's middle. It
-   was drawn at the dock's top-left, the one state not centred. */
-.right-utility-dock__tool[data-dock-state="true"] {
-  display: flex;
-  flex-direction: column;
+/* Every tool's state, the dock's own included, stands on one line: its title
+   on the panel's middle, whatever header the tool draws above it (the 40px
+   are the mark, its gap and half the title). Centred in what each header
+   left, the titles stood from y=417 to y=506 from one tool to the next. */
+.right-utility-dock__tool
+  :is(.surface-empty, .shell-state:not(.shell-state--page, [data-state="loading"])) {
+  position: absolute;
+  inset: max(0px, calc(50% - 40px)) 0 auto;
+  padding-block: 0;
+}
+
+/* The shared card state holds its title 24px further down. */
+.right-utility-dock__tool .shell-state {
+  top: max(0px, calc(50% - 64px));
 }
 
 /* Browser has its own address and page rows below the tool selection. */
@@ -2127,13 +2117,6 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-2);
-}
-
-/* With nothing to list the state stands in the pane's middle, as every tool's
-   does (the shared state centres itself with auto margins). */
-.dock-artifacts__body:has(> .surface-empty) {
-  display: grid;
-  align-content: center;
 }
 
 .dock-artifacts__note {

@@ -2914,9 +2914,14 @@ way:
   sentence is a full-width line under the title in the meta ink. One left edge,
   the panel's 12px inset; no centred text block; a section heading is the
   section-label role; buttons are the standard secondary or ghost recipes.
-  A tool's empty or loading state is one line, left-aligned at the inset: a
-  16px spinner or icon and the title, with a meta-ink sentence under it.
-  `styles/panels.css` holds these rules and a contract test pins them.
+  A tool's empty state is the shared state centred across the panel: a 16px
+  mark, the title and a meta-ink sentence, with at most one button under them,
+  the title on the panel's middle line whatever header the tool draws above it,
+  so moving between tools never moves the line. Why: centred in what each
+  header left, the titles stood at a different height in every tool. A loading
+  line stays at the top inset, where the content it stands in for begins.
+  `styles/panels.css` and `styles/dock.css` hold these rules and a contract
+  test pins them.
 - Use Badge for status labels, Empty for empty states, Skeleton for loading; add
   no other toast package.
 

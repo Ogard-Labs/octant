@@ -21,7 +21,6 @@ export function DeviceSetup(props: {
   const computer = thisComputerName(useHostPlatform());
   return (
     <DeviceCard
-      align="start"
       actions={
         props.onCheckAgain === undefined ? undefined : (
           <OctantButton
