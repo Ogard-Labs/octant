@@ -63,13 +63,13 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
               ) : null}
               {canRevealInFinder ? (
                 <OctantButton
-                  aria-label="Reveal preview in Finder"
+                  aria-label="Show preview in Finder"
                   className="project-button"
                   onClick={() => void props.onHandoff?.("reveal-in-finder")}
                   type="button"
                   variant="secondary"
                 >
-                  Reveal in Finder
+                  Show in Finder
                 </OctantButton>
               ) : null}
               {canQuickLook ? (
