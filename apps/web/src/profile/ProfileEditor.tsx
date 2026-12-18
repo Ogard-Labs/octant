@@ -297,7 +297,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
           id={nameId}
           onBlur={(event) => setName(event.target.value, true)}
           onChange={(event) => setName(event.target.value, false)}
-          placeholder="How Octant should address you"
+          placeholder="Your name"
           required={props.requiredNameMessage !== undefined}
           {...(props.nameRef === undefined ? {} : { ref: props.nameRef })}
           value={nameDraft}

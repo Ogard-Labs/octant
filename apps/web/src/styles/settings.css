@@ -2437,22 +2437,65 @@ textarea.settings-view__text-input {
 }
 
 /* Profile is a discrete object, but it should not become the whole General
-   page. On a Settings-width column, name and email share one line while the
-   avatar actions and accent choice keep their natural width. */
+   page. Its name, email and avatar colour are rows like every other: the
+   label (and its hint) on the left, the control at the row's end, a hairline
+   between. Labels above two half-width fields were a third form style on a
+   page of rows. */
 .settings-view .profile-editor {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-3) 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
-.settings-view .profile-editor__identity,
-.settings-view .profile-editor__notice,
-.settings-view .profile-editor__field--accent {
-  grid-column: 1 / -1;
+.settings-view .profile-editor__identity {
+  padding-block: var(--oct-space-1) var(--oct-space-3);
+}
+
+.settings-view .profile-editor__notice {
+  margin-block-end: var(--oct-space-3);
 }
 
 .settings-view .profile-editor__field {
-  gap: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--oct-settings-control);
+  align-items: center;
+  gap: 2px 16px;
+  padding-block: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.settings-view .profile-editor__field > .profile-editor__label {
+  grid-area: 1 / 1;
+  font-size: var(--oct-type-row-label);
+}
+
+.settings-view .profile-editor__field > input {
+  grid-area: 1 / 2 / span 2;
+  width: 100%;
+}
+
+.settings-view .profile-editor__field > .profile-editor__hint {
+  grid-area: 2 / 1;
+}
+
+/* Without a hint the label and the field share one line. */
+.settings-view .profile-editor__field:not(:has(> .profile-editor__hint)) > input {
+  grid-row: 1;
+}
+
+/* A floated legend is an ordinary child, so the colour row lays out as the
+   others do: its name on the left, the swatches at the row's end. */
+.settings-view fieldset.profile-editor__field {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  padding-block: var(--oct-space-3) 0;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.settings-view fieldset.profile-editor__field > legend {
+  float: left;
+  margin: 0;
 }
 
 .settings-view .profile-editor__hint,
@@ -2660,16 +2703,6 @@ textarea.settings-view__text-input {
   .settings-view__content-inner {
     width: 100%;
     padding: var(--oct-space-6) 20px 48px;
-  }
-
-  .settings-view .profile-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-view .profile-editor__identity,
-  .settings-view .profile-editor__notice,
-  .settings-view .profile-editor__field--accent {
-    grid-column: 1;
   }
 }
 

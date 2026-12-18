@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { joinDefaultFolderDisplayPath } from "./defaultFolderDisplay";
+import { joinDefaultFolderDisplayPath, shortDefaultFolderPath } from "./defaultFolderDisplay";
 import { DefaultFolderSettings } from "./DefaultFolderSettings";
 
 describe("DefaultFolderSettings", () => {
@@ -15,6 +15,16 @@ describe("DefaultFolderSettings", () => {
     expect(path).toBeVisible();
     expect(path.closest("code")).toBeNull();
     expect(path).toHaveAttribute("title", "/Users/ada/Documents/Octant");
+  });
+
+  it("shortens a long folder to its first folder and its own name, keeping the whole path on hover", () => {
+    const folder = "/Volumes/Data/Builds/Octant-visual.FPa8c1/Octant";
+    render(<DefaultFolderSettings folder={folder} onFolderChange={() => true} />);
+
+    expect(screen.getByTitle(folder)).toHaveTextContent(/^\/Volumes\/…\/Octant$/);
+    expect(shortDefaultFolderPath("/Users/ada/Library/Mobile Documents/Projects/Octant")).toBe(
+      "~/…/Octant",
+    );
   });
 
   it("sends a trailing separator to the host instead of rewriting the path", async () => {
