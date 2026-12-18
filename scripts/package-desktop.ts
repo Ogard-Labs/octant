@@ -110,12 +110,13 @@ const RELEASE_VERSION_PATTERN =
 /**
  * Desktop packaging targets this repository knows how to emit.
  *
- * `darwin-arm64` is the signed Apple Silicon path. `linux-x64` is the Ubuntu
- * dogfood image: the file is not code-signed, and in-app update replaces it
- * only after the signed feed and its hash verify. `win32-x64` emits a portable
- * QA archive; it does not enable Windows confinement or a signed update channel.
+ * `darwin-arm64` is the signed Apple Silicon path. `linux-x64` and `linux-arm64`
+ * are the Ubuntu dogfood images: the files are not code-signed, and in-app
+ * update replaces them only after the signed feed and its hash verify.
+ * `win32-x64` emits a portable QA archive; it does not enable Windows
+ * confinement or a signed update channel.
  */
-export type DesktopPackageTargetId = "darwin-arm64" | "linux-x64" | "win32-x64";
+export type DesktopPackageTargetId = "darwin-arm64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 export interface DesktopPackageTarget {
   readonly id: DesktopPackageTargetId;
@@ -128,6 +129,7 @@ export const DESKTOP_PACKAGE_TARGETS: Readonly<
 > = {
   "darwin-arm64": { id: "darwin-arm64", platform: "darwin", arch: "arm64" },
   "linux-x64": { id: "linux-x64", platform: "linux", arch: "x64" },
+  "linux-arm64": { id: "linux-arm64", platform: "linux", arch: "arm64" },
   "win32-x64": { id: "win32-x64", platform: "win32", arch: "x64" },
 };
 
@@ -160,6 +162,9 @@ export function resolveDesktopPackageTarget(
   if (host.platform === "linux" && (host.arch === "x64" || host.arch === "x86_64")) {
     return DESKTOP_PACKAGE_TARGETS["linux-x64"];
   }
+  if (host.platform === "linux" && (host.arch === "arm64" || host.arch === "aarch64")) {
+    return DESKTOP_PACKAGE_TARGETS["linux-arm64"];
+  }
   if (host.platform === "win32" && host.arch === "x64") {
     return DESKTOP_PACKAGE_TARGETS["win32-x64"];
   }
@@ -172,7 +177,7 @@ function assertHostCanPackageTarget(
   target: DesktopPackageTarget,
   host: { readonly platform: NodeJS.Platform; readonly arch: string },
 ): void {
-  const hostArch = host.arch === "x86_64" ? "x64" : host.arch;
+  const hostArch = host.arch === "x86_64" ? "x64" : host.arch === "aarch64" ? "arm64" : host.arch;
   if (host.platform !== target.platform || hostArch !== target.arch) {
     throw new Error(
       `Cannot package ${target.id} on ${host.platform}/${host.arch}: native modules must be rebuilt on a matching host.`,
@@ -489,9 +494,11 @@ export const REQUIRED_PACKAGED_FILES = [
 const DARWIN_LANGUAGE_SERVER_BINARY = `app/apps/server/node_modules/${bundledLanguageServerPackage(
   DESKTOP_PACKAGE_TARGETS["darwin-arm64"],
 )}/${BUNDLED_LANGUAGE_SERVER_BINARY}`;
-const LINUX_LANGUAGE_SERVER_BINARY = `app/apps/server/node_modules/${bundledLanguageServerPackage(
-  DESKTOP_PACKAGE_TARGETS["linux-x64"],
-)}/${BUNDLED_LANGUAGE_SERVER_BINARY}`;
+function linuxLanguageServerBinary(
+  target: DesktopPackageTarget = DESKTOP_PACKAGE_TARGETS["linux-x64"],
+): string {
+  return `app/apps/server/node_modules/${bundledLanguageServerPackage(target)}/${BUNDLED_LANGUAGE_SERVER_BINARY}`;
+}
 
 export const PACKAGED_EXECUTABLE_FILES = [
   "native/octant-keychain-helper",
@@ -598,11 +605,18 @@ export async function installTerminalLauncher(
   await writeFile(join(directory, "octant"), terminalLauncherScript(identity), { mode: 0o755 });
   await chmod(join(directory, "octant"), 0o755);
 }
-export const PACKAGED_LINUX_EXECUTABLE_FILES = [
-  LINUX_LANGUAGE_SERVER_BINARY,
-  "app/apps/server/dist/native/octant-sandbox-launch",
-  "app/apps/server/dist/native/octant-mediation",
-] as const;
+export function packagedLinuxExecutableFiles(
+  target: DesktopPackageTarget = DESKTOP_PACKAGE_TARGETS["linux-x64"],
+): ReadonlyArray<string> {
+  return [
+    linuxLanguageServerBinary(target),
+    "app/apps/server/dist/native/octant-sandbox-launch",
+    "app/apps/server/dist/native/octant-mediation",
+  ];
+}
+export const PACKAGED_LINUX_EXECUTABLE_FILES = packagedLinuxExecutableFiles(
+  DESKTOP_PACKAGE_TARGETS["linux-x64"],
+);
 export const PACKAGED_ARM64_FILES = [
   "native/octant-desktop-peer-status.node",
   "native/octant-browser-text-input.node",
@@ -620,14 +634,21 @@ export const PACKAGED_ARM64_FILES = [
   "app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
   DARWIN_LANGUAGE_SERVER_BINARY,
 ] as const;
-export const PACKAGED_LINUX_NATIVE_FILES = [
-  "app/apps/server/dist/native/octant-sandbox-launch",
-  "app/apps/server/dist/native/octant-mediation",
-  `native/${DESKTOP_PEER_LINUX_FILENAME}`,
-  "app/apps/server/node_modules/node-pty/build/Release/pty.node",
-  "app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
-  LINUX_LANGUAGE_SERVER_BINARY,
-] as const;
+export function packagedLinuxNativeFiles(
+  target: DesktopPackageTarget = DESKTOP_PACKAGE_TARGETS["linux-x64"],
+): ReadonlyArray<string> {
+  return [
+    "app/apps/server/dist/native/octant-sandbox-launch",
+    "app/apps/server/dist/native/octant-mediation",
+    `native/${DESKTOP_PEER_LINUX_FILENAME}`,
+    "app/apps/server/node_modules/node-pty/build/Release/pty.node",
+    "app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+    linuxLanguageServerBinary(target),
+  ];
+}
+export const PACKAGED_LINUX_NATIVE_FILES = packagedLinuxNativeFiles(
+  DESKTOP_PACKAGE_TARGETS["linux-x64"],
+);
 export const FORBIDDEN_PACKAGED_FILES = [
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-keychain-helper",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-code-file-helper",
@@ -1822,11 +1843,11 @@ async function packageLinuxDesktop(
   await withLinuxNativeToolchain(() =>
     buildDesktopPeerLinux(join(resourcesRoot, "native", DESKTOP_PEER_LINUX_FILENAME), target.arch),
   );
-  for (const relativePath of PACKAGED_LINUX_EXECUTABLE_FILES) {
+  for (const relativePath of packagedLinuxExecutableFiles(target)) {
     await access(join(resourcesRoot, relativePath), 1);
   }
-  for (const relativePath of PACKAGED_LINUX_NATIVE_FILES) {
-    await validatePackagedElf(join(resourcesRoot, relativePath));
+  for (const relativePath of packagedLinuxNativeFiles(target)) {
+    await validatePackagedElf(join(resourcesRoot, relativePath), target.arch);
   }
 
   const packagedPayload = join(resourcesRoot, "app");
@@ -1926,10 +1947,28 @@ export async function stageLinuxAppDir(input: {
  * Pin appimagetool 1.9.1 so dogfood hosts do not need a distro package and
  * do not execute a mutable continuous build. Verify SHA-256 before running.
  */
-export const APPIMAGE_TOOL_URL =
-  "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage";
-export const APPIMAGE_TOOL_SHA256 =
-  "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0";
+export interface PinnedAppImageTool {
+  readonly fileName: string;
+  readonly appImageArch: "x86_64" | "aarch64";
+  readonly url: string;
+  readonly sha256: string;
+}
+export const APPIMAGE_TOOLS: Readonly<Record<"x64" | "arm64", PinnedAppImageTool>> = {
+  x64: {
+    fileName: "appimagetool-x86_64.AppImage",
+    appImageArch: "x86_64",
+    url: "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage",
+    sha256: "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
+  },
+  arm64: {
+    fileName: "appimagetool-aarch64.AppImage",
+    appImageArch: "aarch64",
+    url: "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage",
+    sha256: "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158",
+  },
+};
+export const APPIMAGE_TOOL_URL = APPIMAGE_TOOLS.x64.url;
+export const APPIMAGE_TOOL_SHA256 = APPIMAGE_TOOLS.x64.sha256;
 
 async function buildLinuxAppImage(input: {
   readonly identity: DesktopIdentity;
@@ -1953,11 +1992,12 @@ async function buildLinuxAppImage(input: {
     identity: input.identity,
   });
   await validateLinuxAppDirIdentity(appDir, input.identity);
-  const appImageTool = await ensureAppImageTool(toolsRoot);
+  const pinnedTool = APPIMAGE_TOOLS[input.target.arch];
+  const appImageTool = await ensureAppImageTool(toolsRoot, pinnedTool);
   await runCommand([appImageTool, "--no-appstream", appDir, input.appImagePath], {
     env: {
       ...process.env,
-      ARCH: input.target.arch === "x64" ? "x86_64" : input.target.arch,
+      ARCH: pinnedTool.appImageArch,
       APPIMAGE_EXTRACT_AND_RUN: "1",
     },
   });
@@ -1967,34 +2007,34 @@ async function buildLinuxAppImage(input: {
   return input.appImagePath;
 }
 
-async function ensureAppImageTool(toolsRoot: string): Promise<string> {
-  const destination = join(toolsRoot, "appimagetool-x86_64.AppImage");
+async function ensureAppImageTool(toolsRoot: string, tool: PinnedAppImageTool): Promise<string> {
+  const destination = join(toolsRoot, tool.fileName);
   const existing = await stat(destination).catch(() => undefined);
   if (existing?.isFile()) {
-    await assertAppImageToolDigest(destination);
+    await assertAppImageToolDigest(destination, tool.sha256);
     await chmod(destination, 0o755);
     return destination;
   }
   await mkdir(toolsRoot, { recursive: true });
-  const response = await fetch(APPIMAGE_TOOL_URL);
+  const response = await fetch(tool.url);
   if (!response.ok) {
     throw new Error(
-      `Failed to download appimagetool (${response.status}). Install it locally or retry with network access.`,
+      `Failed to download ${tool.fileName} (${response.status}). Install it locally or retry with network access.`,
     );
   }
   await writeFile(destination, Buffer.from(await response.arrayBuffer()));
-  await assertAppImageToolDigest(destination);
+  await assertAppImageToolDigest(destination, tool.sha256);
   await chmod(destination, 0o755);
   return destination;
 }
 
-async function assertAppImageToolDigest(toolPath: string): Promise<void> {
+async function assertAppImageToolDigest(toolPath: string, expectedSha256: string): Promise<void> {
   const digest = createHash("sha256")
     .update(await readFile(toolPath))
     .digest("hex");
-  if (digest !== APPIMAGE_TOOL_SHA256) {
+  if (digest !== expectedSha256) {
     throw new Error(
-      `appimagetool SHA-256 mismatch (got ${digest}, expected ${APPIMAGE_TOOL_SHA256}). Refusing to execute.`,
+      `appimagetool SHA-256 mismatch (got ${digest}, expected ${expectedSha256}). Refusing to execute.`,
     );
   }
 }
@@ -2221,15 +2261,20 @@ async function validatePackagedArm64(path: string): Promise<void> {
   }
 }
 
-async function validatePackagedElf(path: string): Promise<void> {
+async function validatePackagedElf(path: string, arch: "x64" | "arm64"): Promise<void> {
   const child = Bun.spawn(["/usr/bin/file", "-b", path], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
   });
   const description = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0 || !/ELF\s+64-bit/.test(description)) {
-    throw new Error(`Packaged native runtime payload is not a Linux ELF binary: ${path}.`);
+  const expectedArch = arch === "arm64" ? /ARM aarch64/ : /x86-64/;
+  if (
+    (await child.exited) !== 0 ||
+    !/ELF\s+64-bit/.test(description) ||
+    !expectedArch.test(description)
+  ) {
+    throw new Error(`Packaged native runtime payload is not a Linux ${arch} ELF binary: ${path}.`);
   }
 }
 

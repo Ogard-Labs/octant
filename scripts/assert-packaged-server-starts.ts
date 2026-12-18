@@ -29,12 +29,23 @@ import { DESKTOP_TERMINAL_SWITCH } from "../apps/desktop/src/desktopLaunch";
 const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 export type PackagedServerPlatform = "darwin" | "linux";
+export type PackagedLinuxArch = "x64" | "arm64";
 
-function resolveSupportedPlatform(platform: NodeJS.Platform, arch: string): PackagedServerPlatform {
-  if (platform === "darwin" && arch === "arm64") return "darwin";
-  if (platform === "linux" && arch === "x64") return "linux";
+function resolveSupportedHost(
+  platform: NodeJS.Platform,
+  arch: string,
+):
+  | { readonly platform: "darwin"; readonly arch: "arm64" }
+  | { readonly platform: "linux"; readonly arch: PackagedLinuxArch } {
+  if (platform === "darwin" && arch === "arm64") return { platform: "darwin", arch: "arm64" };
+  if (platform === "linux" && (arch === "x64" || arch === "x86_64")) {
+    return { platform: "linux", arch: "x64" };
+  }
+  if (platform === "linux" && (arch === "arm64" || arch === "aarch64")) {
+    return { platform: "linux", arch: "arm64" };
+  }
   throw new Error(
-    "The packaged-server start check requires Apple Silicon macOS (darwin/arm64) or Linux x64 (linux/x64).",
+    "The packaged-server start check requires Apple Silicon macOS (darwin/arm64) or Linux (linux/x64, linux/arm64).",
   );
 }
 
@@ -42,13 +53,14 @@ export function packagedServerBundle(
   repositoryRootPath: string,
   identity: DesktopIdentity = desktopIdentity("stable"),
   platform: PackagedServerPlatform = "darwin",
+  linuxArch: PackagedLinuxArch = "x64",
 ): string {
   return resolve(
     repositoryRootPath,
     "out",
     platform === "darwin"
       ? `${identity.productName}.app`
-      : linuxPackageDirectoryName(DESKTOP_PACKAGE_TARGETS["linux-x64"], identity),
+      : linuxPackageDirectoryName(DESKTOP_PACKAGE_TARGETS[`linux-${linuxArch}`], identity),
   );
 }
 
@@ -176,9 +188,15 @@ export async function assertPackagedServerStarts(input: {
   readonly port?: number;
   readonly validateNodeFuses?: (executablePath: string) => Promise<void>;
 }): Promise<void> {
-  const platform = resolveSupportedPlatform(input.platform, input.arch);
+  const host = resolveSupportedHost(input.platform, input.arch);
+  const platform = host.platform;
   const identity = input.identity ?? desktopIdentity("stable");
-  const sourceBundle = packagedServerBundle(input.repositoryRoot, identity, platform);
+  const sourceBundle = packagedServerBundle(
+    input.repositoryRoot,
+    identity,
+    platform,
+    host.platform === "linux" ? host.arch : "x64",
+  );
   if (!existsSync(sourceBundle)) {
     throw new Error(`Packaged ${basename(sourceBundle)} is missing at ${sourceBundle}.`);
   }
