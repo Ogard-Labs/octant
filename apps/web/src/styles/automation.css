@@ -394,9 +394,11 @@
   font-size: var(--oct-text-sm);
 }
 
+/* Five presets do not fit one row at the dialog's width: three over two in
+   even columns, so the last one never stands alone on a second row. */
 .routine-composer__suggestions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, max-content));
   gap: 0.35rem;
   margin: 0;
   padding: 0;
@@ -404,6 +406,7 @@
 }
 
 .routine-composer__chip {
+  width: 100%;
   font-size: var(--oct-text-xs);
 }
 
