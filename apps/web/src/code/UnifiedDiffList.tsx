@@ -41,10 +41,11 @@ export interface UnifiedDiffListProps {
 }
 
 /** The change in words: a file header once read "new mode 100644 added", git's own text. */
+/** The Git list's words for a file's state, so one state has one name wherever a diff is drawn. */
 const CHANGE_LABELS: Readonly<Record<ParsedDiffFile["change"], string>> = {
-  created: "New file",
+  created: "New",
   deleted: "Deleted",
-  modified: "Modified",
+  modified: "Changed",
   renamed: "Renamed",
 };
 

@@ -168,9 +168,9 @@ type DiffSnapshot = {
 };
 
 const CHANGE_LABELS: Readonly<Record<ParsedDiffFile["change"], string>> = {
-  created: "added",
+  created: "new",
   deleted: "deleted",
-  modified: "modified",
+  modified: "changed",
   renamed: "renamed",
 };
 

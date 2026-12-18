@@ -418,7 +418,7 @@ describe("CodeDiffPane", () => {
       />,
     );
     await chooseSideBySide();
-    await userEvent.setup().click(screen.getByRole("button", { name: "added:README.md+1" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "new:README.md+1" }));
     await waitFor(() => expect(fixture.options?.modelUriBase).toContain("README.md"));
     const loads = fixture.loadRuntime.mock.calls.length;
     mounted.rerender(
@@ -430,7 +430,7 @@ describe("CodeDiffPane", () => {
         ignoreWhitespace={{ value: true, onChange: vi.fn() }}
       />,
     );
-    expect(screen.getByRole("button", { name: "added:README.md+1" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "new:README.md+1" })).toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -689,8 +689,8 @@ describe("CodeDiffPane", () => {
     const entries = within(files).getAllByRole("button");
     // A side with no lines is left out, never "−0".
     expect(entries.map((entry) => entry.textContent)).toEqual([
-      "Mmodified: src/index.ts+1−1",
-      "Aadded: README.md+1",
+      "Mchanged: src/index.ts+1−1",
+      "Anew: README.md+1",
     ]);
     expect(entries[0]).toHaveAttribute("aria-current", "true");
     const first = within(files).getByRole("button", { name: /index\.ts/ });
@@ -949,7 +949,7 @@ describe("CodeDiffPane", () => {
     );
     await chooseSideBySide();
     expect(await screen.findByRole("button", { name: "Discard changes" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "added:README.md+1" }));
+    await user.click(screen.getByRole("button", { name: "new:README.md+1" }));
     expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
   });
 

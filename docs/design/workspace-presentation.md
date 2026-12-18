@@ -2443,8 +2443,9 @@ ending stays visible, including suffixes such as `.test.tsx`. The list keeps
 counts outside the shortened path and shows the full path on hover or
 keyboard focus. The
 folder keeps its own order (a dot-folder's leading dot stays where it is:
-`.config/` drew as `config/.`). A file's header names its change in words (New
-file, Deleted, Modified, Renamed) and its mode only when it matters
+`.config/` drew as `config/.`). A file's header names its change in the Git
+list's words (New, Changed, Deleted, Renamed), so a file's state has one name
+in the list and in the diff under it, and its mode only when it matters
 (Executable, Symlink, Submodule, Made executable, No longer executable), never
 git's text: a new file read "new mode 100644 added". Diffs run edge to
 edge of the pane, each file under a sticky header at least 28px high. Below

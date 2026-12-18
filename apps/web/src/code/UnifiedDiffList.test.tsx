@@ -24,6 +24,16 @@ describe("UnifiedDiffList", () => {
     }
   });
 
+  it("names a changed file with the Git list's word, never a second word for the same state", () => {
+    const files = parseUnifiedDiff(
+      "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n same\n+added\n",
+    );
+    render(<UnifiedDiffList files={files} />);
+    const section = screen.getByRole("region", { name: "README.md" });
+    expect(within(section).getByText("Changed")).toBeVisible();
+    expect(section).not.toHaveTextContent(/Modified/);
+  });
+
   it("renders small diffs directly with headers, gaps, and line actions", () => {
     const onOpenFile = vi.fn();
     const onSelectLine = vi.fn();
@@ -193,7 +203,7 @@ describe("UnifiedDiffList", () => {
 
     const emptyAdded = screen.getByRole("region", { name: "scripts/empty.sh" });
     expect(within(emptyAdded).getByText("Executable")).toBeVisible();
-    expect(within(emptyAdded).getByText("New file")).toBeVisible();
+    expect(within(emptyAdded).getByText("New")).toBeVisible();
     expect(emptyAdded).not.toHaveTextContent(/mode|100755/);
     expect(within(emptyAdded).getByText("Empty file added.")).toBeVisible();
 
@@ -206,11 +216,11 @@ describe("UnifiedDiffList", () => {
 
     const executableAdded = screen.getByRole("region", { name: "scripts/start.sh" });
     expect(within(executableAdded).getByText("Executable")).toBeVisible();
-    expect(within(executableAdded).getByText("New file")).toBeVisible();
+    expect(within(executableAdded).getByText("New")).toBeVisible();
     expect(within(executableAdded).getByText("#!/bin/sh")).toBeVisible();
 
     const binaryAdded = screen.getByRole("region", { name: "assets/new.png" });
-    expect(within(binaryAdded).getByText("New file")).toBeVisible();
+    expect(within(binaryAdded).getByText("New")).toBeVisible();
     expect(binaryAdded).not.toHaveTextContent(/mode|100644/);
     expect(
       within(binaryAdded).getByText(
@@ -232,7 +242,7 @@ describe("UnifiedDiffList", () => {
 
     const deletedSection = screen.getByRole("region", { name: "my file.txt" });
     expect(within(deletedSection).getByText("Deleted")).toBeVisible();
-    expect(within(deletedSection).queryByText(/New file|mode/i)).not.toBeInTheDocument();
+    expect(within(deletedSection).queryByText(/^New$|mode/i)).not.toBeInTheDocument();
     expect(within(deletedSection).getByText("Empty file deleted.")).toBeVisible();
     expect(within(deletedSection).queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
   });
