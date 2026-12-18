@@ -3,7 +3,7 @@ import { Check, Copy, Folder, GitBranch, TriangleAlert } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { copyText } from "../transcript/TurnActionMenu";
-import { EnvironmentCard, EnvironmentRow } from "./EnvironmentGroup";
+import { EnvironmentCard, EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentContextSection } from "./EnvironmentContextSection";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
 import { OutsideContentRow } from "../composer/OutsideContentNotice";
@@ -82,6 +82,9 @@ export interface ThreadEnvironmentPanelProps {
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
+  // Held here, not in the fold: a re-read of the checkout drops the branch for
+  // a moment, and the fold must come back as the person left it.
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const active = props.active !== false;
   const shown = active && props.open;
   const facts = summaryFacts(props.summary);
@@ -124,6 +127,39 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   }, [shown]);
 
   if (!shown) return null;
+  const workspaceRows = (
+    <>
+      <div className="environment-project">
+        <EnvironmentRow
+          icon={Folder}
+          label={props.summary.identity.label}
+          {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
+          path={
+            path === undefined && branch === undefined && identity.detail !== identity.label
+              ? identity.detail
+              : undefined
+          }
+          title={sentence}
+        />
+        {path ? <EnvironmentPathButton key={path} label="Copy checkout path" path={path} /> : null}
+      </div>
+      {branch === undefined
+        ? null
+        : (props.branchRow ?? (
+            <EnvironmentRow
+              detail={props.summary.checkout}
+              icon={GitBranch}
+              label={branch}
+              title={branch}
+            />
+          ))}
+      {/* The rows people use most lead; moving or sharing the thread's
+          computer is rarer, so it closes the group. */}
+      {branch === undefined ? props.openIn : null}
+      {props.whereExtras}
+      {props.computer}
+    </>
+  );
   const content = (
     <section
       aria-label="Environment details"
@@ -141,37 +177,26 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           data-environment-group="workspace"
           role="group"
         >
-          <div className="environment-project">
-            <EnvironmentRow
+          {branch === undefined ? null : (
+            // Under the lead, which already names the branch and its state, the
+            // checkout's own rows (Project, branch, folders, computer) fold under
+            // one row, closed by default: open, the panel was about twenty rows
+            // at one weight before Changes. Opened, they stay the card's own
+            // rows, so their insets and nested folds are unchanged.
+            <EnvironmentGroup
               icon={Folder}
-              label={props.summary.identity.label}
-              {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
-              path={
-                path === undefined && branch === undefined && identity.detail !== identity.label
-                  ? identity.detail
-                  : undefined
-              }
-              title={sentence}
-            />
-            {path ? (
-              <EnvironmentPathButton key={path} label="Copy checkout path" path={path} />
-            ) : null}
-          </div>
-          {branch === undefined
-            ? null
-            : (props.branchRow ?? (
-                <EnvironmentRow
-                  detail={props.summary.checkout}
-                  icon={GitBranch}
-                  label={branch}
-                  title={branch}
-                />
-              ))}
-          {/* The rows people use most lead; moving or sharing the thread's
-              computer is rarer, so it closes the group. */}
-          {props.openIn}
-          {props.whereExtras}
-          {props.computer}
+              onOpenChange={setCheckoutOpen}
+              open={checkoutOpen}
+              summary={props.summary.checkout}
+              title="Checkout details"
+            >
+              {null}
+            </EnvironmentGroup>
+          )}
+          {branch === undefined || checkoutOpen ? workspaceRows : null}
+          {/* Open in stays out of the fold: it is the action, not a fact about
+              the checkout, and the one row people reach for most. */}
+          {branch === undefined ? null : props.openIn}
         </div>
         {props.changes}
         {props.pullRequests}

@@ -373,15 +373,11 @@ button.environment-link:active {
   font-weight: var(--oct-weight-medium);
 }
 
+/* The branch's name is a label like any other, in the interface face. */
 [data-environment-group="workspace"] > .environment-row .environment-row__title,
 .environment-project .environment-row__title {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-[data-environment-group="workspace"] > .environment-row .environment-row__title {
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
 }
 
 .environment-paths {

@@ -94,13 +94,25 @@ function projectClient(observation: CodeEnvironmentObservation): ProjectClient {
   };
 }
 
-async function openEnvironment(): Promise<void> {
+/**
+ * Opens Environment and, once the checkout is read, its "Checkout details"
+ * fold, which starts closed and holds the rows most of these tests use.
+ */
+async function openEnvironment(options: { readonly checkout?: "open" | "closed" } = {}) {
   await act(async () => {
     await Promise.resolve();
   });
   await waitFor(() =>
     expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible(),
   );
+  if (options.checkout === "closed") return;
+  const fold = screen.queryByRole("button", { name: /^Checkout details/ });
+  if (fold?.getAttribute("aria-expanded") === "false") {
+    await act(async () => {
+      fireEvent.click(fold);
+      await Promise.resolve();
+    });
+  }
 }
 
 const goalCriteria = [
@@ -643,7 +655,7 @@ describe("CodeThreadEnvironment", () => {
     );
     expect(within(header).queryByRole("button", { name: /^Working folder/ })).toBeNull();
     expect(screen.queryByText(observation.worktreeRoot)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Checkout details" }));
+    await user.click(screen.getByRole("button", { name: "Paths" }));
     for (const [label, path] of [
       ["Copy project path", observation.repositoryRoot],
       ["Copy worktree path", observation.worktreeRoot],
@@ -679,7 +691,7 @@ describe("CodeThreadEnvironment", () => {
     await openEnvironment();
     expect(screen.getByText("Shared assets / icons")).toBeVisible();
     expect(screen.getByText(/outside this thread's worktree/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Checkout details" }));
+    await user.click(screen.getByRole("button", { name: "Paths" }));
     expect(screen.queryByText(`${readyObservation().worktreeRoot}/icons`)).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy working directory" })).toBeNull();
   });
@@ -702,7 +714,7 @@ describe("CodeThreadEnvironment", () => {
     await user.click(screen.getByRole("button", { name: "Working folder Unavailable" }));
     expect(screen.getByText(/Restore its original binding/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Change working folder" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Checkout details" }));
+    await user.click(screen.getByRole("button", { name: "Paths" }));
     expect(screen.queryByRole("button", { name: "Copy working directory" })).toBeNull();
   });
 

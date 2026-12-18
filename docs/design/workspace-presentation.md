@@ -1448,12 +1448,21 @@ the groups' hairline. Twenty rows at one weight hid what a person opens
 Environment for among rows such as the computer's name. The lead is drawn for
 the eye; the summary sentence says the same to assistive technology.
 
-1. **Workspace** is the accessible group name. The Project leads without a
-   generic heading. The Project row opens Move to Project whenever another
+1. **Workspace** is the accessible group name. Where the thread has a
+   checkout, its rows fold under one row, **Checkout details**, with the
+   checkout's kind as its value (Main checkout, Worktree), closed by default
+   and kept as the person left it while the checkout is re-read; **Open in**
+   stands after it, outside the fold, because it is the action people reach
+   for and not a fact about the checkout. Open, the panel was about twenty
+   rows at one weight under a lead that already names the branch
+   (2026-12-18). Inside the fold, and as the group's rows in a thread
+   without a checkout, the Project leads without a
+   generic heading. Every row label is in the interface face; the branch's
+   name is a label like any other. The Project row opens Move to Project whenever another
    active Code Project exists. Its separate **Copy checkout path** control
    shows the full path on keyboard focus or hover. The next row names the
    branch or detached head, its main checkout or worktree, and opens the
-   Branch menu when available. On desktop **Open in** follows when an enabled
+   Branch menu when available. On desktop **Open in** shows when an enabled
    application is detected. Its label opens the checkout in the last chosen
    application, defaulting to the first in Settings order. The chevron opens
    the list and choosing an application opens it and remembers the choice.
@@ -1461,7 +1470,7 @@ the eye; the summary sentence says the same to assistive technology.
    **Working folder** shows where commands run even in a read-only view.
    Name the root or show the relative directory in full. Name a shared folder
    and explain that Git, Review and pull requests still use the checkout.
-   An unavailable binding stays unavailable. **Checkout details** opens the
+   An unavailable binding stays unavailable. **Paths** opens the
    full Project path, repository root if distinct, worktree and working
    directory, each labelled with its own copy action. Paths wrap. A shared
    folder label alone cannot establish an absolute directory. Never append
@@ -1538,7 +1547,7 @@ The rows in **Workspace** are themselves the actions their facts describe.
 The **Branch row** opens a menu (Branch) with Switch branch…, Move to a new
 worktree…, New thread on another branch…, and Worktrees. The menu opens
 beside the row, level with it, because under the row it covered the Open in,
-Working folder and Checkout details values a switch or a move changes. Move to
+Working folder and Paths values a switch or a move changes. Move to
 a new worktree… appears only for a thread on the checkout it shares with its
 Project, greyed with the reason while a turn runs or under Plan; its dialog
 (loaded when opened) says its one decision in two lines (the thread moves to

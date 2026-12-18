@@ -737,7 +737,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           : {
               branchRow: (
                 // Opens beside the row, level with it: under the row it covered
-                // the Open in, Working folder and Checkout details values that
+                // the Open in, Working folder and Paths values that
                 // a switch or a move changes.
                 <OctantMenu
                   align="start"
@@ -1280,7 +1280,9 @@ function CheckoutDetails({
             ...workingDirectory.split("/"),
           ].join(separator);
   return (
-    <EnvironmentGroup icon={ChevronRight} title="Checkout details">
+    // "Paths": the fold it sits in is "Checkout details", and one name for
+    // both read as the same row twice.
+    <EnvironmentGroup icon={ChevronRight} title="Paths">
       <dl className="environment-paths">
         {projectRoot === undefined ? null : (
           <CheckoutPath label="Project folder" action="Copy project path" path={projectRoot} />
