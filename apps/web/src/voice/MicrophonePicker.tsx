@@ -93,16 +93,8 @@ export function MicrophonePicker() {
   return (
     <div className="voice-settings__choice">
       <div className="voice-settings__test-controls">
-        <OctantSelectField
-          aria-label="Microphone"
-          className="settings-view__select window-no-drag"
-          onValueChange={(value) => {
-            if (value === MISSING) return;
-            writeMicrophonePreference(value === SYSTEM_DEFAULT ? undefined : value);
-          }}
-          options={options}
-          value={selected}
-        />
+        {/* Refresh sits before the select, so the select ends on the
+            controls' edge like every other select on the page. */}
         <OctantButton
           aria-label="Refresh microphones"
           onClick={() => void refresh()}
@@ -113,6 +105,16 @@ export function MicrophonePicker() {
         >
           <RefreshCw aria-hidden="true" size={16} />
         </OctantButton>
+        <OctantSelectField
+          aria-label="Microphone"
+          className="settings-view__select window-no-drag"
+          onValueChange={(value) => {
+            if (value === MISSING) return;
+            writeMicrophonePreference(value === SYSTEM_DEFAULT ? undefined : value);
+          }}
+          options={options}
+          value={selected}
+        />
       </div>
       {missing ? (
         <p className="provider-settings__field-guidance" role="status">

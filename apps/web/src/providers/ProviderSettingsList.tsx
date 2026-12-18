@@ -311,6 +311,10 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
 
   const busy = props.busy || props.status !== "ready";
   const showDetectionGroups = props.showDetectionGroups === true && !reordering;
+  const createRow =
+    props.createForm === undefined ? null : (
+      <div className="provider-settings__foot">{props.createForm}</div>
+    );
 
   // Only the first row that needs attention opens by itself, in the order the
   // page shows them. When every broken row opened its own details, two of them
@@ -540,13 +544,26 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           </OctantButton>
         )}
         {ordered.length === 0 ? (
-          <p className="settings-section-line">{props.emptyLabel ?? "No providers configured."}</p>
+          createRow === null ? (
+            <p className="settings-section-line">
+              {props.emptyLabel ?? "No providers configured."}
+            </p>
+          ) : (
+            <div className="provlist setgroup">
+              <p className="provider-settings__empty">
+                {props.emptyLabel ?? "No providers configured."}
+              </p>
+              {createRow}
+            </div>
+          )
         ) : !showDetectionGroups ? (
           // Surfaces with no detection story keep one list; reorder mode must
           // show the real stored order the grips edit. Rows still keep
-          // binary-backed providers fail-closed.
+          // binary-backed providers fail-closed. A way to add one is the
+          // list's last row, not a button loose under the card.
           <div className="provlist setgroup">
             {ordered.map((instance, index) => renderProviderRow(instance, index))}
+            {createRow}
           </div>
         ) : (
           // Each group's list is a direct child of its section so it takes the
@@ -582,9 +599,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
             )}
           </>
         )}
-        {props.createForm === undefined ? null : (
-          <div className="provider-settings__foot">{props.createForm}</div>
-        )}
+        {ordered.length === 0 || !showDetectionGroups ? null : createRow}
       </SettingsSection>
       {ordered.length === 0 ||
       props.showAgentEligibleModels === false ||
