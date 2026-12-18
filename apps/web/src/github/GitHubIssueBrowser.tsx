@@ -885,7 +885,20 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               />
             ) : null}
             {rows.length === 0 && (busy || everyRepositoryRefused) ? null : rows.length === 0 ? (
-              <OctantEmpty icon={<Issue size={20} />} layout="line" title="No issues match" />
+              <OctantEmpty
+                icon={<Issue size={20} />}
+                layout="line"
+                title={
+                  // "Match" only where something narrows the list.
+                  search.trim() !== "" || closedReason !== undefined
+                    ? "No issues match"
+                    : stateFilter === "open"
+                      ? "No open issues"
+                      : stateFilter === "closed"
+                        ? "No closed issues"
+                        : "No issues"
+                }
+              />
             ) : groupRows ? (
               <div className="work-list__groups">
                 {groupIssuesByRepository(rows).map((group) => (

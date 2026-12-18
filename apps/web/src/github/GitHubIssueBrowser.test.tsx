@@ -980,7 +980,7 @@ describe("GitHubIssueBrowser", () => {
         },
       );
       render(<GitHubIssueBrowser client={makeClient(readCatalogue)} storage={memoryStorage()} />);
-      await screen.findByText("No issues match");
+      await screen.findByText("No open issues");
 
       await user.click(screen.getByRole("button", { name: "Closed" }));
       await user.click(screen.getByRole("button", { name: "Completed" }));
