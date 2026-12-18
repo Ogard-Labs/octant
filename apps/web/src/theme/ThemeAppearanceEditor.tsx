@@ -37,6 +37,7 @@ import {
 import { AppearancePreview } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
+import "./theme-transfer.css";
 import {
   ACCENT_SWATCHES,
   type AccentSwatchId,
@@ -1045,11 +1046,14 @@ function ThemeTransfer(props: {
           Export design tokens (JSON)
         </OctantButton>
       </div>
-      {/* The note's two lines are kept from the first paint, so filling it in
-        after an import moves nothing below it either. */}
+      {/* The status is there from the first paint, so a note an import fills
+        in is announced; empty, it takes no room, and the group ends at its
+        usual inset under the buttons rather than two blank lines lower. */}
       <p
         aria-live="polite"
-        className="settings-view__preview-note settings-theme-editor__import-note"
+        className={
+          note === "" ? "sr-only" : "settings-view__preview-note settings-theme-editor__import-note"
+        }
         role="status"
       >
         {note}

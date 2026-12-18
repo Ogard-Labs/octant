@@ -827,6 +827,8 @@ under a hairline, and its rows keep the group's inset, so their controls end
 on the content edge like every other row's. It differs from a fold on purpose:
 a fold shows a few more rows of the setting above it, a drill-in a whole set
 (a font, its size, its spacing) that would crowd the page if it stood open.
+Opened, the Theme file ends at the group's 16px inset under its buttons: the import note's status
+takes no room until an import fills it in, since two blank lines held under them read as a gap.
 Text keeps interface typography visible, with editor and terminal fonts
 in named disclosures. **Reset theme** is the last row of Appearance's Color
 scheme group, an outline button at the row's end, and it acts, like theme import
