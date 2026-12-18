@@ -15,12 +15,12 @@ const REFRESH_MS = 60_000;
 
 export interface AccessActivityListProps {
   readonly client: AccessActivityClient;
-  /** Advances when the host journals a device added, removed or re-levelled. */
+  /** Advances when the host journals a device added, removed or re-leveled. */
   readonly changeRevision?: number;
 }
 
 /**
- * Devices added, removed and re-levelled on this computer, newest first, each
+ * Devices added, removed and re-leveled on this computer, newest first, each
  * with who did it (maintainer decision, 2026-11-22). A list a person reads,
  * not acts on: revoking and levels stay with Paired devices.
  */
@@ -52,7 +52,7 @@ export function AccessActivityList(props: AccessActivityListProps) {
     );
   }
   if (list.entries.length === 0) {
-    return <SettingsState kind="empty">No devices added, removed or re-levelled yet</SettingsState>;
+    return <SettingsState kind="empty">No devices added, removed or re-leveled yet</SettingsState>;
   }
   return (
     <ul aria-label="Access activity" className="setgroup">

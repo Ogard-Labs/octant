@@ -596,7 +596,7 @@ export function LinearConnectionSettings({
         bindableProjects.some((project) => project.linearTarget !== undefined)) &&
       bindableProjects.length > 0 ? (
         <SettingsSection
-          description="Pick the Linear account, team, and optional Linear project each Project scopes its issues and octant_linear reads to."
+          description="Pick the Linear account, team, and optional Linear project that each Project's issues, and what its agents read from Linear, come from."
           title="Projects"
         >
           {filtersLoading && filtersByAccount.size === 0 && readyMultiAccounts.length > 0 ? (
@@ -1099,7 +1099,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
 
       {connected && bindableProjects.length > 0 ? (
         <SettingsSection
-          description="Pick the Linear team (and optional Linear project) each Project scopes its issues and octant_linear reads to."
+          description="Pick the Linear team, and optionally a Linear project, that each Project's issues, and what its agents read from Linear, come from."
           title="Projects"
         >
           {props.filtersLoading && teams.length === 0 ? (

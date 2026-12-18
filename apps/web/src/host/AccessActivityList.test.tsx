@@ -21,7 +21,7 @@ function client(pages: ReadonlyArray<ReadonlyArray<AccessActivityEntry>>): Acces
 }
 
 describe("access activity", () => {
-  it("lists devices added, re-levelled and removed with who did each, and re-reads when the feed moves", async () => {
+  it("lists devices added, re-leveled and removed with who did each, and re-reads when the feed moves", async () => {
     const value = client([
       [],
       [
@@ -60,7 +60,7 @@ describe("access activity", () => {
       ],
     ]);
     const { rerender } = render(<AccessActivityList changeRevision={0} client={value} />);
-    expect(await screen.findByText("No devices added, removed or re-levelled yet")).toBeTruthy();
+    expect(await screen.findByText("No devices added, removed or re-leveled yet")).toBeTruthy();
 
     rerender(<AccessActivityList changeRevision={1} client={value} />);
     expect(await screen.findByText("Tablet removed")).toBeTruthy();
