@@ -469,6 +469,33 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
+  it("ends the title's line with the provider's mark when nothing else would open a third line", () => {
+    const { container } = defaultRow({});
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
+    const middle = container.querySelector('[data-line="middle"]');
+    expect(middle).toHaveTextContent("Tighten the sidebar");
+    expect(middle?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+  });
+
+  it("puts the title beside the time when the row names no Project", () => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        age={{ label: "5h" }}
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+        provider={{ displayName: "Claude", driverKind: "claudeAgent" }}
+        title="Keep the sidebar steady while switching modes"
+      />,
+    );
+    const lines = container.querySelectorAll("[data-line]");
+    expect(lines).toHaveLength(1);
+    const top = lines[0];
+    expect(top?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
+      "Keep the sidebar steady while switching modes",
+    );
+    expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
+    expect(top?.querySelector(".sidebar-navigation__thread-provider")).not.toBeNull();
+  });
+
   it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
     for (const ending of ["desktop", "mobile"]) {
       const title = `Tidy the release notes for ${ending}`;

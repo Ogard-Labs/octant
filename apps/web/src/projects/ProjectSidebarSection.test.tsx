@@ -4045,7 +4045,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("gives the title its own line in Status and Activity, leaving out a Project and computer that tell no rows apart, while keeping Projects compact", async () => {
+  it("puts the title beside the time in Status and Activity when a Project and computer tell no rows apart, while keeping Projects compact", async () => {
     const user = userEvent.setup();
     render(
       <HostNetworkNameContext.Provider value="Studio">
@@ -4066,11 +4066,13 @@ describe("ProjectSidebarSection row property visibility", () => {
     for (const arrangement of ["Status", "Activity feed"] as const) {
       await chooseArrangement(user, arrangement);
       const row = screen.getByRole("button", { name: /Planning/ });
-      // Every listed thread is in one Project on one computer.
+      // Every listed thread is in one Project on one computer, so the title
+      // takes the first line beside the time and what it carries moves up.
       expect(row.querySelector('[data-line="top"]')).toHaveTextContent("2h");
       expect(row.querySelector('[data-line="top"]')).not.toHaveTextContent("octant");
-      expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
-      expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/2.*#12/);
+      expect(row.querySelector('[data-line="top"]')).toHaveTextContent("Planning");
+      expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/2.*#12/);
+      expect(row.querySelector('[data-line="bottom"]')).toBeNull();
       expect(row).not.toHaveTextContent("Studio");
       expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
         "data-forge-state",
@@ -4099,14 +4101,12 @@ describe("ProjectSidebarSection row property visibility", () => {
       within(screen.getByRole("button", { name: /Planning/ })).getByText("feature/sidebar"),
     ).toBeVisible();
 
-    // Changing the tree leaves Activity’s title on its own line.
+    // Changing the tree leaves Activity’s row as it was: with one Project the
+    // title stands on the first line, beside the time.
     await chooseArrangement(user, "Activity feed");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
     expect(activityCard).not.toHaveAccessibleName(/This computer/);
-    expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute(
-      "data-line",
-      "middle",
-    );
+    expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute("data-line", "top");
     // The one Project every listed thread is in is not repeated on the row.
     expect(
       within(screen.getByRole("button", { name: /Planning/ })).queryByText("octant"),

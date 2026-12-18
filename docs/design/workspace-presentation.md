@@ -320,7 +320,9 @@ including in Active, Snoozed and Settled.
 
 1. The 16px Project mark and name start the first line. The state or age ends it.
    When every listed thread is in one Project the mark and name are left out:
-   they would repeat on every row and tell none apart.
+   they would repeat on every row and tell none apart. The title then takes
+   their place before the state or age, so the time never stands alone on a
+   line, and the last line moves up under it.
 2. The title has the full width of the middle line. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
    or moves the rows under it. An explicit title choice always wins.
@@ -413,7 +415,8 @@ local Project names no host (maintainer decision, 2026-11-28). The activity
 truncates first, and both are read after the state in the row's accessible
 name. The Project tree's second line has no
 Project, because the Project is its heading. A row with nothing for its second
-line keeps the provider's mark at the end of the title line. The row is one
+line, or nothing but the mark for its last, keeps the provider's mark at the
+end of the title line, so a row is never a line taller for one glyph. The row is one
 button whose accessible name reads title, Project, branch, the counted marks,
 then state or time. A state is never colour alone.
 
@@ -571,7 +574,9 @@ Clicking Search threads or pressing `thread-search` opens the
 field below those actions. Leaving an empty field or pressing Escape in it
 collapses it back into the header icon. The scope row holds
 the list's own controls (the Project scope and the view-and-filter control),
-and takes no room while the list hands it nothing. The list ends with
+and takes no room while the list hands it nothing. It names the threads, so it
+stands over them: in the head beside a rail, and under the destination rows
+when the rail folds into the sidebar. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
