@@ -15,13 +15,36 @@
   min-height: 0;
 }
 
-/* Reaches the popup's sides, so the scroll bar sits on its edge and no focus
-   ring is cut by the scroller. */
+/* Reaches the popup's sides between two hairlines, as Add provider's body
+   does, so the scroll bar sits on its edge, no focus ring is cut by the
+   scroller, and a row scrolled under the title meets a line, not the words. */
 .settings-form-dialog:has(.agent-grant-form) .settings-form-dialog__fields {
   min-height: 0;
   margin-inline: calc(-1 * var(--oct-space-4));
-  padding: 2px var(--oct-space-4) var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-4);
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-block: 1px solid var(--oct-hairline);
+  container-type: scroll-state;
+}
+
+/* While rows wait below, the last one in view fades into the dialog's ground
+   above the hairline, so it reads as going on rather than cut; at the end of
+   the form the fade goes. It takes no room: its height and the group's gap
+   are given back by its margin. */
+.agent-grant-form__more {
+  flex: none;
+  position: sticky;
+  bottom: calc(-1 * var(--oct-space-3));
+  height: var(--oct-space-6);
+  margin-top: calc(-1 * (var(--oct-space-6) + var(--oct-space-3)));
+  background: linear-gradient(to bottom, transparent, var(--octant-float));
+  pointer-events: none;
+  visibility: hidden;
+}
+
+@container scroll-state(scrollable: bottom) {
+  .agent-grant-form__more {
+    visibility: visible;
+  }
 }

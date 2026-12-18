@@ -807,6 +807,7 @@ function GrantForm(props: {
           />
         </OctantField>
       ) : null}
+      <span aria-hidden="true" className="agent-grant-form__more" />
     </SettingsFormDialog>
   );
 }
