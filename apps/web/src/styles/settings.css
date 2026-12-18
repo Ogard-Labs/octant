@@ -5462,11 +5462,12 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
 }
 
-/* Every number field in Settings keeps a 32px slot for its unit, filled or
-   not, so the fields of a group end on one edge and the units read down one
-   column. Sized to its unit, a field ended 15 to 37px short of the edge
-   ("s", "min", "hr", "days") and the column was ragged. */
-.settings-view .octant-number-field {
+/* A number field with a unit keeps a 32px slot for it, so those fields end on
+   one edge and their units read down one column: sized to its unit, a field
+   ended 15 to 37px short ("s", "min", "hr", "days"). A field without a unit
+   has no slot and ends on the row's edge with the selects and switches; an
+   empty slot left a 40px hole there. */
+.settings-view .octant-number-field:has(> .octant-number-field__suffix) {
   display: inline-grid;
   grid-template-columns: auto 32px;
 }
