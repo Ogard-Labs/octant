@@ -323,11 +323,6 @@
   margin: 0;
 }
 
-.artifact-card__export {
-  align-self: flex-start;
-  margin: 0.25rem 0.25rem 0.5rem;
-}
-
 /* The button recipe fixes a control's height and keeps it on one line; a
    card is a tall, wrapping block, so both are released here. Without this
    the card collapsed to the recipe's control height. */
@@ -345,12 +340,18 @@
   border: 0;
   border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: default;
+}
+
+/* A canvas card draws its own edge, so its open control draws none and the
+   shared keyboard focus edge shows on it. Drawn on the control here, the edge
+   outranked that focus edge, and a focused card looked like any other. */
+:where(.artifact-card:not(.artifact-card--canvas)) > .artifact-card__button {
+  outline: 1px solid var(--oct-border);
+  outline-offset: -1px;
 }
 
 .artifact-card__button:hover {
@@ -376,6 +377,90 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* A canvas card is one surface: the open control, the person's tags as quiet
+   chips under it, and a menu in its corner for the rarer actions. The control
+   itself is clear, so the card's paint holds the chips too. */
+
+.artifact-card--canvas {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  outline: 1px solid var(--oct-border);
+  outline-offset: -1px;
+}
+
+.artifact-card--canvas:has(> .artifact-card__button:hover) {
+  background: color-mix(in oklab, var(--oct-surface) 94%, var(--oct-fg));
+}
+
+.artifact-card--canvas > .artifact-card__button {
+  background: transparent;
+}
+
+.artifact-card--canvas > .artifact-card__button:active {
+  background: var(--oct-wash-pressed);
+}
+
+.artifact-card--canvas > .artifact-tags {
+  margin: calc(var(--oct-space-1) * -1) var(--oct-space-3) var(--oct-space-3);
+}
+
+.artifact-card--canvas .artifact-tags__chip {
+  border-color: transparent;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-2);
+  color: var(--oct-fg-2);
+}
+
+.artifact-card__menu {
+  position: absolute;
+  top: var(--oct-space-2);
+  right: var(--oct-space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  box-shadow: 0 0 0 1px var(--oct-hairline);
+  color: var(--oct-muted);
+  opacity: 0;
+}
+
+.artifact-card--canvas:hover .artifact-card__menu,
+.artifact-card--canvas:focus-within .artifact-card__menu,
+.artifact-card__menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.artifact-card__menu:hover,
+.artifact-card__menu[aria-expanded="true"] {
+  color: var(--oct-fg);
+}
+
+@media (hover: none) {
+  .artifact-card__menu {
+    opacity: 1;
+  }
+}
+
+/* A preview is the artifact's own page, usually white. In dark it stands in
+   a dimmed well behind a hairline frame, so a white page does not glare out
+   of the grid; its drawing is not recoloured. */
+:root[data-octant-theme-mode="dark"] .artifact-card__preview {
+  padding: var(--oct-space-2);
+  background: var(--oct-fill-2);
+}
+
+:root[data-octant-theme-mode="dark"] .artifact-card__preview-svg {
+  overflow: hidden;
+  border-radius: var(--oct-radius-sm);
+  box-shadow: 0 0 0 1px var(--oct-hairline);
+  filter: brightness(0.78);
 }
 
 .artifact-card__body {
@@ -522,12 +607,6 @@
   align-items: center;
   gap: 0.375rem;
   margin: 0.375rem 0.25rem 0;
-}
-
-.artifact-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
 }
 
 .synced-artifact {

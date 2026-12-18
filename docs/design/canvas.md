@@ -1710,6 +1710,13 @@ name), kind, Project, mode, and tag — travels in the query, and the host
 applies it; a Project filter is a Project question, so an entry that names
 no Project matches none of them.
 
+In Grid a card is one surface: the preview, the title and its facts, and the
+person's tags as quiet chips under them. Adding a tag, **Export…** and
+**Versions…** wait in the card's menu, in its corner, which shows when the card
+is pointed at or focused. In dark the preview stands in a dimmed well behind a
+hairline frame, so an artifact's white page does not glare out of the grid;
+its drawing is not recoloured.
+
 **Tags** are the person's own filing on top of provenance: a short label a
 person puts on a Canvas from the library to find it again. A tag is a
 non-empty trimmed string of at most 40 characters, a Canvas carries at most
