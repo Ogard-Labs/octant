@@ -11,6 +11,7 @@ import { appendVitalsSample, formatBytes, formatRate, sparklinePoints } from "..
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { loading, unavailable } from "./moduleState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { relativeTimeLabel } from "../lib/relativeTime";
 
 type Props = Pick<ThreadUtilityDockContentProps, "serverUrl" | "subject" | "windowCapability">;
 
@@ -259,6 +260,8 @@ function VitalsView(props: {
           value={`${latest.energy.batteryPercent}%${latest.energy.charging ? " · charging" : ""}`}
         />
       )}
+      {/* How fresh the figures are, in the app's one freshness wording. */}
+      <p className="vitals__updated">{`Updated ${relativeTimeLabel(latest.sampledAt)}`}</p>
     </>
   );
   return props.labelled ? (

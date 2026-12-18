@@ -35,6 +35,7 @@ it("shows this host's load and draws no Energy row when it has no battery", asyn
   }
   expect(screen.queryByText("Energy")).toBeNull();
   expect(screen.queryByText("No battery")).toBeNull();
+  expect(screen.getByText("Updated just now")).toBeVisible();
   expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
     "http://127.0.0.1:4000/api/host/resources?detail=vitals",
   );

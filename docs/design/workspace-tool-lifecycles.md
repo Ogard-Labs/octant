@@ -405,7 +405,8 @@ hairline between them, never boxes on a fill of their own. Every reading with a
 maximum (CPU, memory, disk space, GPU and the battery's charge) draws one thin
 meter in the same style, with its figure beside it; the rates with no maximum
 (network and disk throughput) draw a history line once they have two samples
-to join. Each reading is drawn
+to join. A quiet **Updated just now** line under the last reading says how
+fresh the figures are, in the wording every list's freshness uses. Each reading is drawn
 only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
 samples in the window (nothing is stored), reads about every five seconds only
