@@ -1440,7 +1440,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
   /* A line that holds the title is not one of these: the mark that ends it
      keeps its own width, and the buttons cover the title's end while they
-     show, as they do on a row without the mark. */
+     show, as they do on a row without the mark. Measured with the buttons'
+     room kept there, a 232px line gave the title 174px and a long one read
+     "Why doe… arrive…". */
   .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
     .sidebar-navigation__thread-context:not(:has(> .sidebar-navigation__thread-title))
     > .sidebar-navigation__thread-provider:last-child {
@@ -1799,7 +1801,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .sidebar-navigation__thread-title[data-title-lines="two-lines"] {
+  display: -webkit-box;
   -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .sidebar-navigation__thread-line[data-title-lines="two-lines"] {
@@ -2024,21 +2030,26 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   /* Whole-pixel lines, so a row is a whole number of pixels tall. */
   line-height: var(--thread-line-title);
   color: var(--oct-fg);
-  /* Clamped over word boxes, a title's ellipsis falls between words. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-  white-space: normal;
-  word-break: break-word;
-}
-.sidebar-navigation__thread-title > span {
-  display: inline-block;
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: top;
   white-space: nowrap;
+}
+
+.sidebar-navigation__thread-title:has(> .middle-truncated-text__tail) {
+  display: inline-flex;
+  white-space: pre;
+}
+
+/* A larger face can make the suffix wider than its share of the title.
+   Show its last complete line instead of slicing through the first glyph. */
+.sidebar-navigation__thread-title > .middle-truncated-text__tail {
+  display: inline-flex;
+  align-items: flex-end;
+  max-height: var(--thread-line-title);
+  direction: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark

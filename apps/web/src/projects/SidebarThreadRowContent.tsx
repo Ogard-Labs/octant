@@ -193,27 +193,35 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
   bottom: "sidebar-navigation__thread-detail",
 };
 
-/**
- * A title as one box per word, so the line clamp's ellipsis drops whole words
- * and a cut title ends on a word in every mode. Over plain text the ellipsis
- * cut into the last word that fit ("Keep the sidebar scrol…").
- */
-function wordBoxes(title: string): ReactNode {
-  return title
-    .split(/(\s+)/)
-    .map((part, index) =>
-      index % 2 === 1 || part === "" ? part : <span key={`${String(index)}-${part}`}>{part}</span>,
-    );
-}
-
-/** A title of word boxes is as wide as its words and the spaces between them. */
-function titleWidthOf(title: HTMLElement): number {
-  const words = [...title.children];
-  if (words.length === 0) return title.scrollWidth;
-  // A space in the interface face is about 0.28em.
-  const fontSize = Number.parseFloat(getComputedStyle(title).fontSize);
-  const space = Number.isFinite(fontSize) ? fontSize * 0.28 : 0;
-  return words.reduce((width, word) => width + word.scrollWidth, 0) + space * (words.length - 1);
+/** Keep the last words of similar titles. Both parts are still in the row's
+ * text, and the browser only elides the middle when the line runs out of room. */
+function oneLineTitle(title: string): ReactNode {
+  if (title.length < 20) return title;
+  // A title that was stored cut short ends in an ellipsis, and its last word
+  // is where the cut fell, not an ending that tells two titles apart. Kept as
+  // one, it gave the row two ellipses: "Why does the sideba… arrive…".
+  if (title.endsWith("…") || title.endsWith("...")) return title;
+  const lastSpace = title.lastIndexOf(" ");
+  const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
+  // Two words only while they stay short: the ending may take 55% of the
+  // line, and a wider one wrapped inside it, so "switching modes." showed
+  // "modes." beside blank room and the start of the title read "Keep the…".
+  const split =
+    previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
+      ? previousSpace
+      : lastSpace;
+  const suffix =
+    split >= title.length / 2 && split < title.length - 1
+      ? title.slice(split + 1)
+      : Array.from(title).slice(-8).join("");
+  return (
+    <>
+      <span className="middle-truncated-text__head">{title.slice(0, -suffix.length)}</span>
+      <span className="middle-truncated-text__tail">
+        <bdi>{suffix}</bdi>
+      </span>
+    </>
+  );
 }
 
 /** Measure the full inline combination even while the mark and
@@ -231,7 +239,10 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
   );
   const observer = new ResizeObserver(() => {
     const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
-    const titleWidth = titleWidthOf(title);
+    const titleWidth =
+      title.children.length === 0
+        ? title.scrollWidth
+        : [...title.children].reduce((width, part) => width + part.scrollWidth, 0);
     const wordWidth = word.offsetWidth;
     const stateWidth =
       wordWidth +
@@ -669,7 +680,7 @@ export function SidebarThreadRowContent(props: {
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
               >
-                {wordBoxes(props.title)}
+                {item.display === "one-line" ? oneLineTitle(props.title) : props.title}
               </span>
               {props.workerCounts}
             </Fragment>
@@ -958,7 +969,7 @@ export function SidebarThreadRowContent(props: {
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
         <span className="oct-nav-name sidebar-navigation__thread-title">
-          {wordBoxes(props.title)}
+          {oneLineTitle(props.title)}
         </span>
         {props.workerCounts}
         {whenNode}

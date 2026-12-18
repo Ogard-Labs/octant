@@ -380,14 +380,13 @@ opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
-A long single-line title is cut at its end, after the last whole word that
-fits, with one ellipsis, in every mode; a word longer than the line ends in
-its own ellipsis. Each word is drawn as one box, because a clamp over plain
-text set its ellipsis inside the last word that fit ("Keep the sidebar
-scrol…") and only a line that happened to end on a space read whole. A cut in
-the middle broke words ("Keep the sideb… modes.") and drew the gap around its
-ellipsis differently at each width. The hover card and a keyboard preview
-show the whole title, and the accessible name keeps it. Activity and Status share a saved layout. Custom arrangements
+Long single-line titles lose text in the middle so
+that similar titles retain their different endings: the last word, or the last
+two while they hold at most 12 characters. A title that was stored cut short
+(it ends in an ellipsis) is cut at its end instead, so the row never shows two
+ellipses. When the ending is
+too wide, show its last full line without cutting a letter. The accessible name keeps
+the entire title. Activity and Status share a saved layout. Custom arrangements
 keep their fields and lines.
 Changing Projects or hiding provider icons leaves the default feed intact.
 

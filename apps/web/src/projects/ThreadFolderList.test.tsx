@@ -23,7 +23,6 @@ import { ThreadFolderProposalCard } from "./ThreadFolderProposalCard";
 import { ThreadFolderRelatedDialog } from "./ThreadFolderRelatedDialog";
 import { ThreadFolderRuleDialog } from "./ThreadFolderRuleDialog";
 import type { ThreadFoldersController } from "./useThreadFolders";
-import { sidebarTitle } from "./sidebarTitle.test-support";
 
 const NOW = "2026-12-12T12:00:00.000Z" as UtcTimestamp;
 const FOLDER_A = decodeThreadFolderId("11111111-1111-4111-8111-111111111111");
@@ -178,14 +177,14 @@ describe("ThreadFolderList", () => {
     );
 
     const pinnedRegion = screen.getByRole("region", { name: "Pinned" });
-    expect(within(pinnedRegion).getByText(sidebarTitle("Pinned priority"))).toBeTruthy();
+    expect(within(pinnedRegion).getByText("Pinned priority")).toBeTruthy();
 
     const unfiledRegion = screen.getByRole("region", { name: "Not in a folder" });
-    expect(within(unfiledRegion).getByText(sidebarTitle("Loose brainstorm"))).toBeTruthy();
+    expect(within(unfiledRegion).getByText("Loose brainstorm")).toBeTruthy();
 
     // Long folder folds after 8 rows behind Show more (2). Working thread stays on the Active shelf.
     expect(screen.getByRole("button", { name: "Show more (2)" })).toBeTruthy();
-    expect(screen.queryByText(sidebarTitle("Running build"))).toBeNull();
+    expect(screen.queryByText("Running build")).toBeNull();
 
     // Collapse folder via header click: shows attention dot and working spinner with honest count 11.
     const headerButton = screen.getByRole("button", { name: /Release prep, 11 threads/ });

@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectId } from "@octant/contracts/projects";
 import { ServerProjectsSidebarGroup } from "./ServerProjectsSidebarGroup";
-import { sidebarTitle } from "./sidebarTitle.test-support";
 
 const serviceId = "77777777-7777-4777-8777-777777777777" as ProjectId;
 
@@ -39,11 +38,11 @@ describe("ServerProjectsSidebarGroup", () => {
       name: "Service on devbox:/home/build/service. New thread",
     });
     expect(project).toHaveTextContent("devbox:/home/build/service");
-    expect(within(group).queryByText(sidebarTitle("A local thread"))).toBeNull();
+    expect(within(group).queryByText("A local thread")).toBeNull();
 
     await user.click(project);
     expect(onOpenProject).toHaveBeenCalledWith(serviceId);
-    await user.click(within(group).getByText(sidebarTitle("Fix the login flow")));
+    await user.click(within(group).getByText("Fix the login flow"));
     expect(onSelectThread).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000001");
   });
 

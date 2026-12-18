@@ -496,15 +496,31 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(top?.querySelector(".sidebar-navigation__thread-provider")).not.toBeNull();
   });
 
-  it("writes a long one-line title whole, one box per word, for the line to end it on a word", () => {
-    const title = "Keep the sidebar scroll position when switching modes.";
+  it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
+    for (const ending of ["desktop", "mobile"]) {
+      const title = `Tidy the release notes for ${ending}`;
+      const { container, unmount } = defaultRow({ title });
+      const top = container.querySelector('[data-line="top"]');
+      const middle = container.querySelector('[data-line="middle"]');
+      expect(middle?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+      expect(middle?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
+      expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
+      unmount();
+    }
+  });
+
+  it("keeps only the last word of a one-line title when the last two would not fit its end", () => {
+    const { container } = defaultRow({
+      title: "Keep the sidebar scroll position when switching modes.",
+    });
+    expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe("modes.");
+  });
+
+  it("cuts a title that was stored cut short at its end, once", () => {
+    const title = "Why does the sidebar jump when a new search result arrive…";
     const { container } = defaultRow({ title });
-    const shown = container.querySelector('[data-line="middle"] .sidebar-navigation__thread-title');
-    expect(shown?.textContent).toBe(title);
-    expect([...(shown?.children ?? [])].map((word) => word.textContent)).toEqual(title.split(" "));
-    expect(
-      container.querySelector('[data-line="top"] .sidebar-navigation__thread-age'),
-    ).toHaveTextContent("3h");
+    expect(container.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+    expect(container.querySelector(".middle-truncated-text__tail")).toBeNull();
   });
 
   it.each([false, true])(
@@ -558,10 +574,13 @@ describe("SidebarThreadRowContent default layout", () => {
           provider.style.marginInlineStart = "4px";
         }
         Object.defineProperty(top, "clientWidth", { get: () => width });
-        // Three words of 45px: the title is 135px wide.
-        for (const word of top.querySelectorAll(".sidebar-navigation__thread-title > span")) {
-          Object.defineProperty(word, "scrollWidth", { value: 45 });
-        }
+        Object.defineProperty(
+          top.querySelector(".sidebar-navigation__thread-title"),
+          "scrollWidth",
+          {
+            value: 135,
+          },
+        );
         Object.defineProperty(
           state.querySelector(".sidebar-navigation__thread-state-word"),
           "offsetWidth",

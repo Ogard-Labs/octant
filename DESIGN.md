@@ -1598,8 +1598,7 @@ secondary ink with its count in the muted ink, and keeps its fold. With
 Headings off and threads from more than one Project, the default row's list is
 grouped under each Project in the same heading, led by the Project's 16px mark,
 and its rows leave the Project out; a saved row layout keeps the flat run
-([Workspace](docs/design/workspace-presentation.md#sidebar)). A long title is
-cut at its end on a whole word, never in the middle. A thread's pane header is the
+([Workspace](docs/design/workspace-presentation.md#sidebar)). A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a
