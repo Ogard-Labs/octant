@@ -849,6 +849,11 @@ edge routed backward, below the screens), draws each screen as wide as its
 declared device allows — the same caps the design board uses — and keeps
 every screen's aspect from its intrinsic size, so the layout needs no measured
 value and the board, the artifact SVG, and the exports draw the same picture.
+On the board each screen's frame takes the height the layout gave it, so an
+edge, routed from the layout's boxes, starts and ends on the frames' sides at
+every zoom; a phone frame drawn at its content's height ended far above the
+arrow meant to join it. A board's zoom row is named icon buttons (Zoom out,
+Zoom in) either side of the zoom it reads, then Fit.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's

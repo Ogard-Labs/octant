@@ -2372,9 +2372,9 @@
 }
 
 .canvas-board__zoom {
-  margin-left: var(--oct-space-2);
-  font-family: var(--oct-font-mono);
+  min-width: 4ch;
   font-size: var(--oct-text-xs);
+  text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
 }
@@ -2498,6 +2498,10 @@
   justify-items: stretch;
   gap: 4px;
   border-radius: var(--oct-radius-sm);
+}
+
+.canvas-flow-board__screen > .canvas-mockup__frame {
+  height: 100%;
 }
 
 .canvas-flow-board__screen .canvas-mockup__frame,

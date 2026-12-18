@@ -988,7 +988,7 @@ describe("Canvas create panel and card list", () => {
       render(<ThreadCanvases cards={[rowCard()]} client={readOnlyClient()} />);
       await user.click(await screen.findByRole("button", { name: "Expand in thread" }));
       const board = await screen.findByRole("group", { name: "Board" });
-      const surface = board.querySelector("svg");
+      const surface = board.querySelector("svg.canvas-board__svg");
       expect(surface).not.toBeNull();
       if (surface === null) return;
 
