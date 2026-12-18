@@ -891,6 +891,14 @@ const UNLISTED_SETTING_ROWS = new Set([
   "hub-public-standby",
   // The code field inside Pair a device, found through that row.
   "remote-pairing-code",
+  // The pairing link's network, found through the Pairing link row under it.
+  "remote-pairing-network",
+  // What the read-only setup checks check and the journey's next step: search
+  // lands on the checks row of the same group.
+  "remote-setup-server",
+  "remote-setup-folder",
+  "remote-setup-runtime",
+  "remote-setup-next",
   // Remote access's way into the shut-down dialog, which the command palette
   // also offers by name.
   "prepare-shutdown",

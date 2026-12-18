@@ -7,7 +7,7 @@ import { RemoteSetupChecks } from "./RemoteSetupChecks";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { SettingsDisclosure, SettingsPanel } from "./primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 
 export type RemoteSetupIntent = "control-host" | "server-command" | "server-folder";
 
@@ -29,6 +29,13 @@ const CHOICES: ReadonlyArray<{
   },
 ];
 
+/** What the next step's button opens, in the row's one sentence. */
+const NEXT_STEP: Readonly<Record<RemoteSetupIntent, string>> = {
+  "control-host": "Turn on this computer's remote listener and pair a device.",
+  "server-command": "Register the server's SSH alias and login user.",
+  "server-folder": "Bind a folder on a registered server as a Project.",
+};
+
 /** Choosing a journey grants no access and starts no connection or command. */
 export function RemoteSetupGuide(props: {
   readonly externalUrlHost?: ExternalUrlHost | undefined;
@@ -49,36 +56,53 @@ export function RemoteSetupGuide(props: {
   // is chosen until the person picks another. Choosing starts nothing.
   const [intent, setIntent] = useState<RemoteSetupIntent>("control-host");
   const chosen = CHOICES.find((choice) => choice.intent === intent);
+  const summary =
+    intent === "control-host"
+      ? "Files, providers and the journal stay on that computer."
+      : intent === "server-command"
+        ? "The thread and journal stay on this computer; the named SSH command runs on the server."
+        : "Only files and commands run on the server. Inference, approvals and the journal stay on this computer.";
+  // One group: the choice and what it keeps where, how it works behind a fold,
+  // the read-only checks and the next step as rows, then the two network
+  // guides as folds. The steps and their notes stood open as a page of text,
+  // with the checks' buttons and state loose under them.
   return (
     <div ref={root}>
-      <SettingsPanel
+      <SettingsSection
         description="Choose where work runs before you connect a device or server."
         title="What do you want to do remotely?"
       >
-        {/* One choice of three, so a segmented control: as buttons the
-            choices looked exactly like the page's section chips above them. */}
-        <OctantRadioGroup<RemoteSetupIntent>
-          appearance="segmented"
-          aria-label="Remote workflow"
-          className="remote-setup__choices"
-          onValueChange={(value) => setIntent(value)}
-          value={intent}
-        >
-          {CHOICES.map((choice) => (
-            <OctantRadioGroupItem<RemoteSetupIntent>
+        <div className="setgroup remote-setup">
+          <div className="remote-setup__choice">
+            {/* One choice of three, so a segmented control: as buttons the
+                choices looked exactly like the page's section chips above them. */}
+            <OctantRadioGroup<RemoteSetupIntent>
               appearance="segmented"
-              key={choice.intent}
-              value={choice.intent}
+              aria-label="Remote workflow"
+              className="remote-setup__choices"
+              onValueChange={(value) => setIntent(value)}
+              value={intent}
             >
-              {choice.label}
-            </OctantRadioGroupItem>
-          ))}
-        </OctantRadioGroup>
-        {chosen === undefined ? null : (
-          <div aria-live="polite" className="remote-setup__details">
+              {CHOICES.map((choice) => (
+                <OctantRadioGroupItem<RemoteSetupIntent>
+                  appearance="segmented"
+                  key={choice.intent}
+                  value={choice.intent}
+                >
+                  {choice.label}
+                </OctantRadioGroupItem>
+              ))}
+            </OctantRadioGroup>
+            <p aria-live="polite" className="remote-setup__summary">
+              {summary}
+            </p>
+          </div>
+          <SettingsFold
+            title="How it works"
+            state={intent === "control-host" ? "3 steps" : "4 steps"}
+          >
             {intent === "control-host" ? (
-              <>
-                <p>Files, providers and the journal stay on that computer.</p>
+              <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
                   <li>
                     Keep Octant running on that computer and turn on its private HTTPS listener.
@@ -91,14 +115,9 @@ export function RemoteSetupGuide(props: {
                   reconnecting never repeats an uncertain turn. Scheduled work needs its executing
                   computer awake, or separately configured wake support.
                 </p>
-              </>
+              </div>
             ) : (
-              <>
-                <p>
-                  {intent === "server-command"
-                    ? "The thread and journal stay on this computer; the named SSH command runs on the server."
-                    : "Only files and commands run on the server. Inference, approvals and the journal stay on this computer."}
-                </p>
+              <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
                   <li>
                     Register the server's SSH alias and login user under Permissions › Servers.
@@ -139,8 +158,10 @@ export function RemoteSetupGuide(props: {
                   explicitly. Never repeat a command whose result is uncertain. This computer and
                   the server must both be awake for scheduled server work.
                 </p>
-              </>
+              </div>
             )}
+          </SettingsFold>
+          {chosen === undefined ? null : (
             <RemoteSetupChecks
               key={chosen.intent}
               intent={chosen.intent}
@@ -148,12 +169,24 @@ export function RemoteSetupGuide(props: {
               servers={props.servers}
               readHostStatus={props.readHostStatus}
             />
-            {intent === "control-host" && !props.canConfigureHost ? (
-              <p>
-                Open Settings › Remote access in the Octant desktop app on that computer. Listener
-                and pairing controls are unavailable in this client.
-              </p>
-            ) : (
+          )}
+          {chosen === undefined ? null : intent === "control-host" && !props.canConfigureHost ? (
+            <SettingRow
+              description="Open Settings › Remote access in the Octant desktop app on that computer."
+              more="Listener and pairing controls are unavailable in this client."
+              label="Next step"
+              scope="host"
+              settingId="remote-setup-next"
+            >
+              {null}
+            </SettingRow>
+          ) : (
+            <SettingRow
+              description={NEXT_STEP[chosen.intent]}
+              label="Next step"
+              scope="host"
+              settingId="remote-setup-next"
+            >
               <OctantButton
                 onClick={() => props.onContinue(chosen.intent)}
                 size="sm"
@@ -162,83 +195,81 @@ export function RemoteSetupGuide(props: {
               >
                 {chosen.next}
               </OctantButton>
-            )}
-          </div>
-        )}
-        <SettingsDisclosure
-          title="Connect with Tailscale"
-          description="Three steps to reach this computer or a server over your own tailnet."
-          variant="inline"
-          settingId="tailscale-setup"
-          focused={props.focusedSetting === "tailscale-setup"}
-        >
-          <ol className="remote-setup__steps">
-            <li>
-              Install Tailscale on both computers or devices. Sign in from each Tailscale app to
-              join the same tailnet. On a headless devbox, run <code>tailscale up</code> and open
-              the sign-in URL it prints.
-              <SettingsSetupAction
-                host={props.externalUrlHost}
-                href="https://tailscale.com/download"
-              >
-                Get Tailscale
-              </SettingsSetupAction>
-            </li>
-            <li>
-              Find the destination’s Tailscale IP or full MagicDNS name in the Tailscale app. From
-              the connecting computer, run <code>tailscale ping</code> followed by that name. Allow
-              the required SSH or Octant listener port in your tailnet access rules.
-            </li>
-            <li>
-              For a devbox, use its tailnet address in your SSH alias and choose a server workflow.
-              For an Octant computer, choose Control an Octant computer. For browser access, enable
-              HTTPS certificates in the tailnet and run <code>tailscale cert</code> with that
-              computer’s full MagicDNS name on that computer.{" "}
-              {props.canConfigureHost
-                ? "In Remote listener, enter that name, choose My own certificate, and enter the certificate and key."
-                : "In Remote listener in Settings on that computer, enter that name, choose My own certificate, and enter the certificate and key."}{" "}
-              Pair the device, or turn on the hub and use its join code.
-            </li>
-          </ol>
-        </SettingsDisclosure>
-        <SettingsDisclosure
-          title="Set up Cloudflare private routing"
-          description="A private tunnel for devices in your Cloudflare Zero Trust organization."
-          variant="inline"
-          settingId="cloudflare-setup"
-          focused={props.focusedSetting === "cloudflare-setup"}
-        >
-          <ol className="remote-setup__steps">
-            <li>
-              In Cloudflare Zero Trust, create a Cloudflare Tunnel. Follow its connector install
-              instructions on a computer that can reach the destination’s private LAN address. Wait
-              for the tunnel to show Healthy.
-              <SettingsSetupAction
-                host={props.externalUrlHost}
-                href="https://one.dash.cloudflare.com/"
-              >
-                Open Cloudflare Zero Trust
-              </SettingsSetupAction>
-            </li>
-            <li>
-              Add a private CIDR route to the tunnel. For one devbox at 192.168.1.20, use{" "}
-              <code>192.168.1.20/32</code>. Configure your device profile’s split tunnels to send
-              that address through WARP and restrict access to the intended users and port with
-              Gateway network policies.
-            </li>
-            <li>
-              Enroll the connecting device in your Zero Trust organization using Cloudflare One
-              Client (WARP) and enable traffic routing. For a devbox, verify SSH to its private
-              address from that device, then continue to server registration. For an Octant
-              computer,
-              {props.canConfigureHost
-                ? " enable its HTTPS listener on the routed private address and pair through Remote access."
-                : " enable its HTTPS listener on the routed private address in Settings on that computer, then pair this device."}{" "}
-              Browser pairing needs a certificate trusted for that address.
-            </li>
-          </ol>
-        </SettingsDisclosure>
-      </SettingsPanel>
+            </SettingRow>
+          )}
+          <SettingsFold
+            title="Connect with Tailscale"
+            state="Over your own tailnet"
+            settingId="tailscale-setup"
+            focused={props.focusedSetting === "tailscale-setup"}
+          >
+            <ol className="remote-setup__steps">
+              <li>
+                Install Tailscale on both computers or devices. Sign in from each Tailscale app to
+                join the same tailnet. On a headless devbox, run <code>tailscale up</code> and open
+                the sign-in URL it prints.
+                <SettingsSetupAction
+                  host={props.externalUrlHost}
+                  href="https://tailscale.com/download"
+                >
+                  Get Tailscale
+                </SettingsSetupAction>
+              </li>
+              <li>
+                Find the destination’s Tailscale IP or full MagicDNS name in the Tailscale app. From
+                the connecting computer, run <code>tailscale ping</code> followed by that name.
+                Allow the required SSH or Octant listener port in your tailnet access rules.
+              </li>
+              <li>
+                For a devbox, use its tailnet address in your SSH alias and choose a server
+                workflow. For an Octant computer, choose Control an Octant computer. For browser
+                access, enable HTTPS certificates in the tailnet and run <code>tailscale cert</code>{" "}
+                with that computer’s full MagicDNS name on that computer.{" "}
+                {props.canConfigureHost
+                  ? "In Remote listener, enter that name, choose My own certificate, and enter the certificate and key."
+                  : "In Remote listener in Settings on that computer, enter that name, choose My own certificate, and enter the certificate and key."}{" "}
+                Pair the device, or turn on the hub and use its join code.
+              </li>
+            </ol>
+          </SettingsFold>
+          <SettingsFold
+            title="Set up Cloudflare private routing"
+            state="Through Zero Trust"
+            settingId="cloudflare-setup"
+            focused={props.focusedSetting === "cloudflare-setup"}
+          >
+            <ol className="remote-setup__steps">
+              <li>
+                In Cloudflare Zero Trust, create a Cloudflare Tunnel. Follow its connector install
+                instructions on a computer that can reach the destination’s private LAN address.
+                Wait for the tunnel to show Healthy.
+                <SettingsSetupAction
+                  host={props.externalUrlHost}
+                  href="https://one.dash.cloudflare.com/"
+                >
+                  Open Cloudflare Zero Trust
+                </SettingsSetupAction>
+              </li>
+              <li>
+                Add a private CIDR route to the tunnel. For one devbox at 192.168.1.20, use{" "}
+                <code>192.168.1.20/32</code>. Configure your device profile’s split tunnels to send
+                that address through WARP and restrict access to the intended users and port with
+                Gateway network policies.
+              </li>
+              <li>
+                Enroll the connecting device in your Zero Trust organization using Cloudflare One
+                Client (WARP) and enable traffic routing. For a devbox, verify SSH to its private
+                address from that device, then continue to server registration. For an Octant
+                computer,
+                {props.canConfigureHost
+                  ? " enable its HTTPS listener on the routed private address and pair through Remote access."
+                  : " enable its HTTPS listener on the routed private address in Settings on that computer, then pair this device."}{" "}
+                Browser pairing needs a certificate trusted for that address.
+              </li>
+            </ol>
+          </SettingsFold>
+        </div>
+      </SettingsSection>
     </div>
   );
 }

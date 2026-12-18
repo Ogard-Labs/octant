@@ -11,7 +11,12 @@ import type { RemotePairingClient } from "@octant/client-runtime";
 import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
 import { classifyMachineConnectionPath, machineConnectionPathLabel } from "@octant/domain";
 import { failureMessage } from "../lib/failureMessage";
-import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsSection,
+  SettingsState,
+} from "../settings/primitives";
 import type { PairedComputer, PairedComputersBridge } from "../shell/hostBridge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ArrowDown, ArrowUp } from "../ui/icons";
@@ -473,27 +478,33 @@ export function PairedComputersSettingsSection({
       </div>
     </div>
   ) : (
-    <form
-      className="paired-computers__entry"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!pairDisabled) void pair();
-      }}
-    >
+    // The shared add form: the code at the controls' width with Pair beside
+    // it, on one line at the row's end, so the row keeps its sentence.
+    <SettingsAddField>
       <OctantInput
         aria-label="Pairing code"
         autoComplete="off"
         id={codeId}
         onChange={(event) => setCode(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          if (!pairDisabled) void pair();
+        }}
         placeholder="Paste the pairing code"
         spellCheck={false}
         value={code}
       />
-      <OctantButton disabled={pairDisabled} size="sm" type="submit" variant="secondary">
+      <OctantButton
+        disabled={pairDisabled}
+        onClick={() => void pair()}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
         Pair
       </OctantButton>
-    </form>
+    </SettingsAddField>
   );
   const claim =
     claiming === undefined || federation === undefined ? null : (

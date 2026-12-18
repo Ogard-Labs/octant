@@ -523,14 +523,22 @@ page); without load balancing the row stands in a section of its own.
 
 Remote access says plainly what is not set up: while the remote listener is
 off and has no address, its facts are one line, "The remote listener is off",
-not a table of dashes. The two server setup guides, **Connect with Tailscale**
-and **Set up Cloudflare private routing**, stay folded, each closed line saying
-what it holds. **What do you want to do remotely?** is a segmented control of
-its three journeys: as buttons they looked exactly like the page's section
-chips above them. Control an Octant computer is chosen until the person picks
-another, since a segmented control with no segment chosen read as no choice at
-all; choosing starts nothing, and its Continue is the secondary button. **Pair
-with another computer** is one line, the code field with **Pair** beside it; making a code from a terminal (`octant pair`) waits
+not a table of dashes. **What do you want to do remotely?** is one grey group.
+Its first row is a segmented control of the three journeys, with one line in
+the meta ink saying what stays where: as buttons they looked exactly like the
+page's section chips above them. Control an Octant computer is chosen until
+the person picks another, since a segmented control with no segment chosen
+read as no choice at all; choosing starts nothing. Then come **How it works**,
+a fold holding the journey's steps and notes; for a server journey, the server
+(and folder and runtime) to check as rows; **Read-only checks**, a row whose
+state is a chip (Not checked, Checking…, Reconnecting…, Ready, Connected,
+Disconnected, Stopped) beside its button at the row's end, with what it found
+as the row under it; **Next step**, a row whose Continue is the secondary
+button; and the two server setup guides, **Connect with Tailscale** and **Set
+up Cloudflare private routing**, as folds whose closed line says what each
+holds. The steps stood open as a page of text, with the checks' buttons and
+"Not checked" loose under them. **Pair with another computer** is the shared
+add form, the code field with **Pair** beside it at the row's end; making a code from a terminal (`octant pair`) waits
 behind the row's More, since a command in the row's sentence read as running
 text. A row's action is the Settings secondary button and a destructive one the
 destructive button; the solid one is kept for **Approve** where a request waits
@@ -538,8 +546,18 @@ and for **Enable listener…** while the listener is off, so the page never show
 two. The listener's Hostname, Port and Certificate (and the two PEM fields for
 your own certificate) are rows of one group with their fields at the trailing
 edge, and the last row, Enable the listener, holds its buttons: labels over
-full-width fields read as a second form style. A link to the listener lands on
-Hostname. The connected-computers strip names a known reason in words after the
+full-width fields read as a second form style. Port is the shared 88px number
+field and Certificate the shared 180px select (**Made by Octant** or **My own
+certificate**); a text field a select's width and a select grown past it left
+two ragged edges. A link to the listener lands on
+Hostname. **Pair a device** is one group: **Pairing network** (while the
+listener runs), **Pairing link** (or **Pairing code** for a listener serving
+its own certificate) with its Create button at the row's end, and **Keep
+devices paired for**, which was a section of its own; the network was a select
+the card's width over an empty band. With no other computer, **Connections**
+is its group with the one line "No other computers"; the search, Map and List,
+zoom and Link selected come with a second computer, in one group with the map,
+since a toolbar and a count loose above an empty map read as unfinished. The connected-computers strip names a known reason in words after the
 state ("Not allowed · credential expired") and leaves out a code it cannot
 name. A Settings form dialog whose body scrolls, such as **New agent grant**,
 draws a hairline over its answers, saying the rows go on beneath.
@@ -599,7 +617,7 @@ app: this computer's loopback address, and when Tailscale HTTPS is on also
 apps** list what each calls itself ("Calls itself Claude Code"), when it signed
 in, its last use and where from, and when it expires, with **Sign out** where
 the person may end it. A grant with none shows nothing extra. **Connect an app**
-is a row below the grants whose **Set up an app…** opens a dialog: the person picks Claude Code, Codex, OpenCode,
+is the last row of the grants' group, whose **Set up an app…** opens a dialog: the person picks Claude Code, Codex, OpenCode,
 Hermes Agent, OpenClaw, Other MCP client (the address and "sign in with
 OAuth") or Bridge (no OAuth), and sees that client's own command or config for
 a remote Streamable HTTP server with OAuth sign-in, each block with its own

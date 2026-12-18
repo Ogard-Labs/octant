@@ -16,6 +16,7 @@ import type { HubAdministrationBridge, PrivateListenerPublicStatus } from "../sh
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { Maximize, Minus, Plus } from "../ui/icons";
@@ -335,6 +336,9 @@ export function MachineConnectionsMap({
       edge.kind === "hub-roster" && visibleIds.has(edge.fromId) && visibleIds.has(edge.toId),
   );
   const localNode = connectionMap.nodes.find((node) => node.kind === "this-computer");
+  // With no other computer there is nothing to find, map, zoom or link, so
+  // the section is its group with one line saying so.
+  const alone = !connectionMap.nodes.some((node) => node.kind === "remote");
   const lifecycleById = new Map<string, FederatedHostLifecycleSnapshot>(
     fixture === undefined ? lifecycleHosts?.map((host) => [host.hostId, host]) : [],
   );
@@ -518,236 +522,257 @@ export function MachineConnectionsMap({
       }
       title="Connections"
     >
-      <div className="connections-map" data-setting-id="machine-connections-map">
-        <div className="connections-map__toolbar">
-          <OctantInput
-            aria-label="Find a computer"
-            className="connections-map__search"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Find by name or address"
-            type="search"
-            value={query}
+      {alone ? (
+        <div className="settings-panel__body" data-setting-id="machine-connections-map">
+          <OctantEmpty
+            detail={
+              onStartDirectPairing === undefined
+                ? "Computers paired with this one appear here with how they connect."
+                : "Add a computer to pair with it; it appears here with how they connect."
+            }
+            layout="line"
+            title="No other computers"
           />
-          <OctantToggleGroup<"map" | "list">
-            aria-label="Connection view"
-            onValueChange={(values) => {
-              const next = values[0];
-              if (next !== undefined) setView(next);
-            }}
-            value={[view]}
-          >
-            <OctantToggleGroupItem value="map">Map</OctantToggleGroupItem>
-            <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
-          </OctantToggleGroup>
         </div>
-        <div className="connections-map__toolbar">
-          <p className="connections-map__hint" role="status">
-            {matchingPeers.length === 0
-              ? filter
-                ? "No matching computers"
-                : "No other computers"
-              : `${connected} of ${matchingPeers.length} connected`}
-          </p>
-          <div className="connections-map__actions">
-            {view === "map" ? (
-              <>
-                <OctantIconButton
-                  label="Zoom out"
-                  disabled={zoom <= 75}
-                  onClick={() => setZoom(zoom - 25)}
+      ) : null}
+      {alone && !(hub && localNode && !fixture) ? null : (
+        <div
+          className={alone ? "connections-map" : "connections-map settings-panel__body"}
+          {...(alone ? {} : { "data-setting-id": "machine-connections-map" })}
+        >
+          {alone ? null : (
+            <>
+              <div className="connections-map__toolbar">
+                <OctantInput
+                  aria-label="Find a computer"
+                  className="connections-map__search"
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Find by name or address"
+                  type="search"
+                  value={query}
+                />
+                <OctantToggleGroup<"map" | "list">
+                  aria-label="Connection view"
+                  onValueChange={(values) => {
+                    const next = values[0];
+                    if (next !== undefined) setView(next);
+                  }}
+                  value={[view]}
                 >
-                  <Minus size={16} />
-                </OctantIconButton>
-                <OctantIconButton label="Fit to width" onClick={() => setZoom(100)}>
-                  <Maximize size={16} />
-                </OctantIconButton>
-                <OctantIconButton
-                  label="Zoom in"
-                  disabled={zoom >= 150}
-                  onClick={() => setZoom(zoom + 25)}
-                >
-                  <Plus size={16} />
-                </OctantIconButton>
-              </>
-            ) : null}
-            <OctantButton
-              disabled={selectedIds.length < 2}
-              onClick={linkSelected}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Link selected ({selectedIds.length})
-            </OctantButton>
-            {selectedIds.length > 0 ? (
-              <OctantButton
-                onClick={() => {
-                  setSelectedIds([]);
-                  setActivePlans([]);
-                  setActionMessage(undefined);
-                }}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Clear selection
-              </OctantButton>
-            ) : null}
-          </div>
-        </div>
-
-        {view === "map" ? (
-          <div
-            aria-label="Computer connections diagram"
-            className="connections-map__canvas"
-            role="region"
-          >
-            <div className="connections-map__nodes" style={{ zoom: zoom / 100 }}>
-              {localNode && renderComputer(localNode)}
-              {matchingPeers.length > 0 ? (
-                <div className="connections-map__peers">{matchingPeers.map(renderComputer)}</div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-        {activePlans.length === 0 ? null : (
-          <div
-            aria-label="Planned computer links"
-            className="connections-map__plan-panel"
-            role="region"
-          >
-            <h3 className="connections-map__subheading">
-              {activePlans.length === 1 ? "Link computers" : "Selected pairs"}
-            </h3>
-            {activePlans.map((plan) => {
-              const from = nodeById.get(plan.fromId);
-              const to = nodeById.get(plan.toId);
-              if (from && to && canReview(from) && canReview(to))
-                return (
-                  <ComputerLinkReview
-                    from={from}
-                    to={to}
-                    hub={hub}
-                    onChanged={() => {
-                      setLinkRevision((value) => value + 1);
-                      onLinksChanged?.();
-                    }}
-                    key={`${from.id}:${to.id}`}
-                  />
-                );
-              return (
-                <div className="connections-map__plan-row" key={`${plan.fromId}:${plan.toId}`}>
-                  <div className="connections-map__list-copy">
-                    <span className="connections-map__plan-pair">
-                      {plan.fromName} ↔ {plan.toName}
-                    </span>
-                    <p className="connections-map__node-meta">{plan.summary}</p>
-                  </div>
-                  {plan.action === "pair-directly" ? (
-                    <OctantButton
-                      onClick={() => runPlanAction(plan)}
-                      size="sm"
-                      type="button"
-                      variant="default"
-                    >
-                      Pair with {plan.targetName}
-                    </OctantButton>
-                  ) : null}
-                </div>
-              );
-            })}
-            {actionMessage === undefined ? null : (
-              <SettingsState kind="empty">{actionMessage}</SettingsState>
-            )}
-          </div>
-        )}
-
-        {view === "list" ? (
-          <div className="connections-map__list-section">
-            <h3 className="connections-map__subheading">Connections list</h3>
-            <ul aria-label="Connections list" className="connections-map__list">
-              {visibleNodes.map((node) => {
-                const edge = directEdgeByTarget.get(node.id);
-                const pairWithLocal =
-                  localNode !== undefined && node.kind === "remote"
-                    ? planMachinePairLink(localNode, node)
-                    : undefined;
-                return (
-                  <li className="connections-map__list-row" key={node.id}>
-                    <div className="connections-map__list-copy">
-                      {computerSelection(node)}
-                      <span className="connections-map__node-meta">
-                        {node.kind === "this-computer"
-                          ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Listener off"}`
-                          : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}`}
-                      </span>
-                      {node.origin && (
-                        <span className="connections-map__node-origin">{node.origin}</span>
-                      )}
-                      {recoveryFor(node)}
-                    </div>
-                    {pairWithLocal === undefined ? null : (
-                      <OctantButton
-                        aria-label={`Link ${localNode?.displayName ?? "This computer"} with ${node.displayName}`}
-                        onClick={() => {
-                          if (localNode !== undefined) linkPair(localNode.id, node.id);
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
+                  <OctantToggleGroupItem value="map">Map</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
+                </OctantToggleGroup>
+              </div>
+              <div className="connections-map__toolbar">
+                <p className="connections-map__hint" role="status">
+                  {matchingPeers.length === 0
+                    ? filter
+                      ? "No matching computers"
+                      : "No other computers"
+                    : `${connected} of ${matchingPeers.length} connected`}
+                </p>
+                <div className="connections-map__actions">
+                  {view === "map" ? (
+                    <>
+                      <OctantIconButton
+                        label="Zoom out"
+                        disabled={zoom <= 75}
+                        onClick={() => setZoom(zoom - 25)}
                       >
-                        {localNode && canReview(localNode) && canReview(node)
-                          ? "Review link"
-                          : pairWithLocal.action === "pair-directly"
-                            ? "Pair directly…"
-                            : "Connection details"}
-                      </OctantButton>
-                    )}
-                  </li>
-                );
-              })}
-              {visibleEdges.map((edge) => {
-                const from = nodeById.get(edge.fromId);
-                const to = nodeById.get(edge.toId);
-                if (from === undefined || to === undefined) return null;
-                return (
-                  <li className="connections-map__list-row" key={edge.id}>
-                    <div className="connections-map__list-copy">
-                      <span>
-                        {from.displayName} ↔ {to.displayName}
-                      </span>
-                      <span className="connections-map__node-meta">
-                        Both in the hub (from roster; not a measured connection)
-                      </span>
-                    </div>
+                        <Minus size={16} />
+                      </OctantIconButton>
+                      <OctantIconButton label="Fit to width" onClick={() => setZoom(100)}>
+                        <Maximize size={16} />
+                      </OctantIconButton>
+                      <OctantIconButton
+                        label="Zoom in"
+                        disabled={zoom >= 150}
+                        onClick={() => setZoom(zoom + 25)}
+                      >
+                        <Plus size={16} />
+                      </OctantIconButton>
+                    </>
+                  ) : null}
+                  <OctantButton
+                    disabled={selectedIds.length < 2}
+                    onClick={linkSelected}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Link selected ({selectedIds.length})
+                  </OctantButton>
+                  {selectedIds.length > 0 ? (
                     <OctantButton
-                      aria-label={`Inspect link between ${from.displayName} and ${to.displayName}`}
-                      onClick={() => linkPair(from.id, to.id)}
+                      onClick={() => {
+                        setSelectedIds([]);
+                        setActivePlans([]);
+                        setActionMessage(undefined);
+                      }}
                       size="sm"
                       type="button"
                       variant="secondary"
                     >
-                      How to link
+                      Clear selection
                     </OctantButton>
-                  </li>
+                  ) : null}
+                </div>
+              </div>
+            </>
+          )}
+          {view === "map" && !alone ? (
+            <div
+              aria-label="Computer connections diagram"
+              className="connections-map__canvas"
+              role="region"
+            >
+              <div className="connections-map__nodes" style={{ zoom: zoom / 100 }}>
+                {localNode && renderComputer(localNode)}
+                {matchingPeers.length > 0 ? (
+                  <div className="connections-map__peers">{matchingPeers.map(renderComputer)}</div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {activePlans.length === 0 ? null : (
+            <div
+              aria-label="Planned computer links"
+              className="connections-map__plan-panel"
+              role="region"
+            >
+              <h3 className="connections-map__subheading">
+                {activePlans.length === 1 ? "Link computers" : "Selected pairs"}
+              </h3>
+              {activePlans.map((plan) => {
+                const from = nodeById.get(plan.fromId);
+                const to = nodeById.get(plan.toId);
+                if (from && to && canReview(from) && canReview(to))
+                  return (
+                    <ComputerLinkReview
+                      from={from}
+                      to={to}
+                      hub={hub}
+                      onChanged={() => {
+                        setLinkRevision((value) => value + 1);
+                        onLinksChanged?.();
+                      }}
+                      key={`${from.id}:${to.id}`}
+                    />
+                  );
+                return (
+                  <div className="connections-map__plan-row" key={`${plan.fromId}:${plan.toId}`}>
+                    <div className="connections-map__list-copy">
+                      <span className="connections-map__plan-pair">
+                        {plan.fromName} ↔ {plan.toName}
+                      </span>
+                      <p className="connections-map__node-meta">{plan.summary}</p>
+                    </div>
+                    {plan.action === "pair-directly" ? (
+                      <OctantButton
+                        onClick={() => runPlanAction(plan)}
+                        size="sm"
+                        type="button"
+                        variant="default"
+                      >
+                        Pair with {plan.targetName}
+                      </OctantButton>
+                    ) : null}
+                  </div>
                 );
               })}
-            </ul>
-          </div>
-        ) : null}
-        {hub && localNode && !fixture && (
-          <SavedComputerLinks
-            node={localNode}
-            hub={hub}
-            revision={linkRevision}
-            onChanged={() => {
-              setActivePlans([]);
-              onLinksChanged?.();
-              setLinkRevision((value) => value + 1);
-            }}
-          />
-        )}
-      </div>
+              {actionMessage === undefined ? null : (
+                <SettingsState kind="empty">{actionMessage}</SettingsState>
+              )}
+            </div>
+          )}
+
+          {view === "list" && !alone ? (
+            <div className="connections-map__list-section">
+              <h3 className="connections-map__subheading">Connections list</h3>
+              <ul aria-label="Connections list" className="connections-map__list">
+                {visibleNodes.map((node) => {
+                  const edge = directEdgeByTarget.get(node.id);
+                  const pairWithLocal =
+                    localNode !== undefined && node.kind === "remote"
+                      ? planMachinePairLink(localNode, node)
+                      : undefined;
+                  return (
+                    <li className="connections-map__list-row" key={node.id}>
+                      <div className="connections-map__list-copy">
+                        {computerSelection(node)}
+                        <span className="connections-map__node-meta">
+                          {node.kind === "this-computer"
+                            ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Listener off"}`
+                            : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}`}
+                        </span>
+                        {node.origin && (
+                          <span className="connections-map__node-origin">{node.origin}</span>
+                        )}
+                        {recoveryFor(node)}
+                      </div>
+                      {pairWithLocal === undefined ? null : (
+                        <OctantButton
+                          aria-label={`Link ${localNode?.displayName ?? "This computer"} with ${node.displayName}`}
+                          onClick={() => {
+                            if (localNode !== undefined) linkPair(localNode.id, node.id);
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          {localNode && canReview(localNode) && canReview(node)
+                            ? "Review link"
+                            : pairWithLocal.action === "pair-directly"
+                              ? "Pair directly…"
+                              : "Connection details"}
+                        </OctantButton>
+                      )}
+                    </li>
+                  );
+                })}
+                {visibleEdges.map((edge) => {
+                  const from = nodeById.get(edge.fromId);
+                  const to = nodeById.get(edge.toId);
+                  if (from === undefined || to === undefined) return null;
+                  return (
+                    <li className="connections-map__list-row" key={edge.id}>
+                      <div className="connections-map__list-copy">
+                        <span>
+                          {from.displayName} ↔ {to.displayName}
+                        </span>
+                        <span className="connections-map__node-meta">
+                          Both in the hub (from roster; not a measured connection)
+                        </span>
+                      </div>
+                      <OctantButton
+                        aria-label={`Inspect link between ${from.displayName} and ${to.displayName}`}
+                        onClick={() => linkPair(from.id, to.id)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        How to link
+                      </OctantButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+          {hub && localNode && !fixture && (
+            <SavedComputerLinks
+              node={localNode}
+              hub={hub}
+              revision={linkRevision}
+              onChanged={() => {
+                setActivePlans([]);
+                onLinksChanged?.();
+                setLinkRevision((value) => value + 1);
+              }}
+            />
+          )}
+        </div>
+      )}
     </SettingsSection>
   );
 }

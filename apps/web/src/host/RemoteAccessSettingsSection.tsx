@@ -51,6 +51,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -147,7 +148,7 @@ const EMPTY_DRAFT: ListenerDraft = {
 };
 
 const CERTIFICATE_OPTIONS = [
-  { id: "self-made", label: "Made by this computer" },
+  { id: "self-made", label: "Made by Octant" },
   { id: "pasted", label: "My own certificate" },
 ] as const;
 
@@ -279,7 +280,6 @@ export function RemoteAccessSettingsSection({
   const listenerOpener = useRef<HTMLButtonElement>(null);
   const revokeAllOpener = useRef<HTMLButtonElement>(null);
   const hostnameId = useId();
-  const portId = useId();
   const certificateId = useId();
   const certificateChoiceId = useId();
   const keyId = useId();
@@ -723,28 +723,29 @@ export function RemoteAccessSettingsSection({
           </SettingRow>
           <SettingRow
             description="The port paired devices connect to."
-            htmlFor={portId}
             label="Port"
             scope="host"
             settingId="remote-listener-port"
           >
-            <OctantInput
-              className="settings-view__text-input remote-listener__port"
-              id={portId}
-              inputMode="numeric"
-              onChange={(event) => setDraft({ ...draft, port: event.target.value })}
-              value={draft.port}
+            {/* A port is a number, so it is the shared 88px number field on
+                the content edge, not a text field a select's width. */}
+            <OctantNumberStepper
+              field
+              label="Port"
+              max={65_535}
+              min={1}
+              onChange={(port) => setDraft({ ...draft, port: String(port) })}
+              value={Number.isSafeInteger(draftPort) ? draftPort : 13_774}
             />
           </SettingRow>
           <SettingRow
-            description="Made by this computer, or your own that browsers trust."
+            description="Made by Octant on this computer, or your own that browsers trust."
             htmlFor={certificateChoiceId}
             label="Certificate"
             scope="host"
             settingId="remote-listener-certificate"
           >
             <OctantSelectField
-              className="settings-view__select"
               id={certificateChoiceId}
               onValueChange={(value) => {
                 if (value === "self-made" || value === "pasted") {
@@ -870,7 +871,7 @@ export function RemoteAccessSettingsSection({
                       label: "Certificate",
                       value:
                         confirming.certificatePem === undefined
-                          ? "Made by this computer; apps pair with a pairing code."
+                          ? "Made by Octant; apps pair with a pairing code."
                           : "Provided; fingerprint shown once it loads.",
                     },
                   ]}
@@ -893,85 +894,111 @@ export function RemoteAccessSettingsSection({
       </SettingsSection>
 
       <SettingsSection title="Pair a device">
-        {browserCannotVerify ? (
-          <div className="setgroup">
+        {/* The way in, its network and how long a pairing lasts are rows of
+            one group, each control on the content edge. The network was a
+            select the card's width under the sentence, over an empty band. */}
+        <div className="setgroup">
+          {browserCannotVerify ? (
             <SettingRow
-              description="Enter this code on the other device, then approve the request below."
-              more="It works once, for five minutes, and lets the device confirm it reached this computer."
+              description={
+                status?.state === "ready"
+                  ? "Enter this code on the other device, then approve the request below."
+                  : "Enable the remote listener before pairing a device."
+              }
+              more="It works once, for five minutes, and lets the device confirm it reached this computer. A browser can't check this computer's own certificate, so there is no pairing link for it. To pair a browser, give the listener a Tailscale certificate or your own."
               label="Pairing code"
               scope="host"
               settingId="remote-pairing-code"
             >
-              <div className="settings-panel__stack">
-                {codeListener === undefined ? null : (
-                  <div className="host-settings__controls">
-                    <OctantButton
-                      onClick={() => void mintPairingCode(codeListener)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Create pairing code
-                    </OctantButton>
-                  </div>
-                )}
-                {status?.state !== "ready" ? (
-                  <p className="settings-section-line">
-                    Enable the remote listener before pairing a device.
-                  </p>
-                ) : null}
-                <p className="settings-section-line">
-                  A browser can't check this computer's own certificate, so there is no pairing link
-                  for it. To pair a browser, give the listener a Tailscale certificate or your own.
-                </p>
-              </div>
+              {codeListener === undefined ? null : (
+                <OctantButton
+                  onClick={() => void mintPairingCode(codeListener)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Create pairing code
+                </OctantButton>
+              )}
             </SettingRow>
-          </div>
-        ) : (
-          <div className="setgroup">
+          ) : (
+            <>
+              {status?.state !== "ready" ? null : (
+                <SettingRow
+                  description="The network the other device opens the link from."
+                  htmlFor={sourceId}
+                  label="Pairing network"
+                  scope="host"
+                  settingId="remote-pairing-network"
+                >
+                  <OctantSelectField
+                    aria-label="Pairing network"
+                    id={sourceId}
+                    onValueChange={(value) => {
+                      if (
+                        value === "loopback" ||
+                        value === "lan-private" ||
+                        value === "tailscale"
+                      ) {
+                        setTicketSource(value);
+                      }
+                    }}
+                    options={Object.entries(SOURCE_CLASS_LABELS).map(([id, label]) => ({
+                      id,
+                      label,
+                    }))}
+                    value={ticketSource}
+                  />
+                </SettingRow>
+              )}
+              <SettingRow
+                description={
+                  status?.state === "ready"
+                    ? "Open the pairing link on the other device, then approve the request that appears below."
+                    : "Enable the remote listener before pairing a device."
+                }
+                more="A pairing link is single-use and expires in five minutes."
+                label="Pairing link"
+                scope="host"
+                settingId="remote-pairing"
+              >
+                {status?.state === "ready" ? (
+                  <OctantButton
+                    onClick={() => void mintTicket()}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Create pairing link
+                  </OctantButton>
+                ) : null}
+              </SettingRow>
+            </>
+          )}
+          {pairedDeviceLifetime === undefined ||
+          onPairedDeviceLifetimeChange === undefined ? null : (
             <SettingRow
-              description="Open the pairing link on the other device, then approve the request that appears below."
-              more="A pairing link is single-use and expires in five minutes."
-              label="Pairing link"
+              description="How long a device stays paired; a shorter length can end some pairings now."
+              more="It is counted from when the device was paired and applies to devices already paired. Never expires means only Revoke ends a pairing."
+              focused={focusedSetting === "remote-paired-device-lifetime"}
+              label="Keep devices paired for"
               scope="host"
-              settingId="remote-pairing"
+              settingId="remote-paired-device-lifetime"
             >
-              <div className="settings-panel__stack">
-                <OctantSelectField
-                  aria-label="Pairing network"
-                  id={sourceId}
-                  onValueChange={(value) => {
-                    if (value === "loopback" || value === "lan-private" || value === "tailscale") {
-                      setTicketSource(value);
-                    }
-                  }}
-                  options={Object.entries(SOURCE_CLASS_LABELS).map(([id, label]) => ({
-                    id,
-                    label,
-                  }))}
-                  value={ticketSource}
-                />
-                <div className="host-settings__controls">
-                  {status?.state === "ready" ? (
-                    <OctantButton
-                      onClick={() => void mintTicket()}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Create pairing link
-                    </OctantButton>
-                  ) : null}
-                </div>
-                {status?.state !== "ready" ? (
-                  <p className="settings-section-line">
-                    Enable the remote listener before pairing a device.
-                  </p>
-                ) : null}
-              </div>
+              <OctantSelectField
+                aria-label="Keep devices paired for"
+                onValueChange={(value) => {
+                  if (isPairedDeviceLifetime(value)) onPairedDeviceLifetimeChange(value);
+                }}
+                options={PAIRED_DEVICE_LIFETIMES.map((id) => ({
+                  id,
+                  label: PAIRED_DEVICE_LIFETIME_LABELS[id],
+                }))}
+                value={pairedDeviceLifetime}
+              />
             </SettingRow>
-          </div>
-        )}
+          )}
+        </div>
         {mintedCode !== undefined && browserCannotVerify ? (
           <div className="settings-panel__stack">
             <PairingCodeQr code={mintedCode.code} />
@@ -1067,33 +1094,6 @@ export function RemoteAccessSettingsSection({
           </SettingsState>
         )}
       </SettingsSection>
-
-      {pairedDeviceLifetime === undefined || onPairedDeviceLifetimeChange === undefined ? null : (
-        <SettingsSection title="Pairing length">
-          <div className="setgroup">
-            <SettingRow
-              description="How long a device stays paired; a shorter length can end some pairings now."
-              more="It is counted from when the device was paired and applies to devices already paired. Never expires means only Revoke ends a pairing."
-              focused={focusedSetting === "remote-paired-device-lifetime"}
-              label="Keep devices paired for"
-              scope="host"
-              settingId="remote-paired-device-lifetime"
-            >
-              <OctantSelectField
-                aria-label="Keep devices paired for"
-                onValueChange={(value) => {
-                  if (isPairedDeviceLifetime(value)) onPairedDeviceLifetimeChange(value);
-                }}
-                options={PAIRED_DEVICE_LIFETIMES.map((id) => ({
-                  id,
-                  label: PAIRED_DEVICE_LIFETIME_LABELS[id],
-                }))}
-                value={pairedDeviceLifetime}
-              />
-            </SettingRow>
-          </div>
-        </SettingsSection>
-      )}
 
       <AccessActivitySection accessActivity={accessActivity} />
 

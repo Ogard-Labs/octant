@@ -509,9 +509,9 @@ export function AgentAccessSettingsSection(props: {
             )}
           </SettingRow>
         ))}
-      </div>
-      {administration === undefined ? null : (
-        <div className="setgroup">
+        {/* The grants' last row: a card of its own for one button read as a
+            second section without a heading. */}
+        {administration === undefined ? null : (
           <SettingRow
             description="Copy the setup for the app an agent runs in."
             label="Connect an app"
@@ -528,8 +528,8 @@ export function AgentAccessSettingsSection(props: {
               Set up an app…
             </OctantButton>
           </SettingRow>
-        </div>
-      )}
+        )}
+      </div>
       {administration === undefined ? null : (
         <OctantDialog
           className="settings-form-dialog"

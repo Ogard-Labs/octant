@@ -82,12 +82,12 @@ describe("read-only guided setup checks", () => {
     expect(check.mock.calls[0]?.[1]?.aborted).toBe(true);
     await act(async () => finish?.({ status: "connected", reason: "ready", folder: "/srv/app" }));
     expect(screen.getByText("Stopped")).toBeVisible();
-    expect(screen.queryByText("Connected for this check")).toBeNull();
+    expect(screen.queryByText("Connected")).toBeNull();
     expect(check).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Recheck read-only" }));
-    expect(screen.getByText(/Reconnecting for a read-only check/)).toBeVisible();
+    expect(screen.getByText("Reconnecting…")).toBeVisible();
     await act(async () => finish?.({ status: "connected", reason: "ready", folder: "/srv/app" }));
-    expect(await screen.findByText("Connected for this check")).toBeVisible();
+    expect(await screen.findByText("Connected")).toBeVisible();
   });
   it("refuses to claim host reachability from a local listener status", async () => {
     const user = userEvent.setup();

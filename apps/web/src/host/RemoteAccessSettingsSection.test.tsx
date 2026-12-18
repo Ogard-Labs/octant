@@ -233,13 +233,13 @@ describe("RemoteAccessSettingsSection", () => {
 
     expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
-      "Made by this computer",
+      "Made by Octant",
     );
     expect(screen.queryByLabelText("Certificate (PEM)")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "100.101.102.103");
     await user.click(screen.getByRole("button", { name: "Enable listener…" }));
     const confirm = screen.getByRole("dialog", { name: "Enable remote listener?" });
-    expect(confirm).toHaveTextContent("Made by this computer; apps pair with a pairing code.");
+    expect(confirm).toHaveTextContent("Made by Octant; apps pair with a pairing code.");
     await user.click(within(confirm).getByRole("button", { name: "Confirm enable" }));
 
     await waitFor(() =>
