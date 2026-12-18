@@ -48,40 +48,65 @@ const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   none: "No agent channel replaces these.",
 };
 
-/** The paths a group's row names; the rest are counted, and listed behind its More. */
+/** The most paths a group's row names; the rest are counted, and listed behind its More. */
 const SHOWN_PATHS = 2;
 
-/** About half the sentence's width, so two named paths share a line where they can. */
-const PATH_CHARACTERS = 48;
+/**
+ * The characters of path a row's line holds beside its count, its More and
+ * its action at the narrowest Settings width, so every protection is one line.
+ */
+const PATH_LINE_CHARACTERS = 64;
 
 /**
- * One path, one unit: the sentence wraps only between paths, never inside one,
- * and a long path keeps its start and its end, cut in the middle, with the
- * whole path in its tooltip. A path outside the home folder (Octant's own data
- * folder, say) is read, not copied, so it shows its last two folders.
+ * A path as its row names it. A path outside the home folder (Octant's own
+ * data folder, say) is read, not copied, so it shows its last two folders.
  */
-function ProtectedPath(props: { readonly path: string }) {
-  const parts = props.path.split("/").filter((part) => part !== "");
-  const shown =
-    props.path.startsWith("/") && parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : props.path;
-  return (
-    <span className="protected-files__path" title={props.path}>
-      {middleTruncate(shown, PATH_CHARACTERS)}
-    </span>
-  );
+function protectedPathLabel(path: string): string {
+  const parts = path.split("/").filter((part) => part !== "");
+  return path.startsWith("/") && parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
 }
 
+/**
+ * The paths a row names: whole, as many as share its one line, at least one.
+ * Only a lone path too long for the line is cut, in the middle; two shown
+ * paths are always whole, so they never read alike where only their middles
+ * differ.
+ */
+export function shownProtectedPaths(
+  paths: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly path: string; readonly label: string }> {
+  const shown: Array<{ readonly path: string; readonly label: string }> = [];
+  let used = 0;
+  for (const path of paths) {
+    if (shown.length === SHOWN_PATHS) break;
+    const label = protectedPathLabel(path);
+    const width = label.length + (shown.length === 0 ? 0 : 2);
+    if (shown.length > 0 && used + width > PATH_LINE_CHARACTERS) break;
+    shown.push({ path, label: middleTruncate(label, PATH_LINE_CHARACTERS) });
+    used += width;
+  }
+  return shown;
+}
+
+/**
+ * The row's sentence: each path one unit with the whole path in its tooltip,
+ * then how many more, with a no-break space so the count never parts from
+ * its word.
+ */
 function ProtectedPaths(props: { readonly paths: ReadonlyArray<string> }) {
-  const hidden = props.paths.length - SHOWN_PATHS;
+  const shown = shownProtectedPaths(props.paths);
+  const hidden = props.paths.length - shown.length;
   return (
     <>
-      {props.paths.slice(0, SHOWN_PATHS).map((path, index) => (
+      {shown.map(({ path, label }, index) => (
         <span key={path}>
           {index === 0 ? null : ", "}
-          <ProtectedPath path={path} />
+          <span className="protected-files__path" title={path}>
+            {label}
+          </span>
         </span>
       ))}
-      {hidden > 0 ? `, +${String(hidden)} more` : null}
+      {hidden > 0 ? `, +${String(hidden)}\u00a0more` : null}
     </>
   );
 }
@@ -301,7 +326,7 @@ function BuiltInRow(props: {
       label={group.removed ? `${group.label} (not protected)` : group.label}
       more={
         <>
-          {group.paths.length > SHOWN_PATHS ? (
+          {group.paths.length > shownProtectedPaths(group.paths).length ? (
             <ul aria-label={`Paths ${group.label} covers`} className="protected-files__all">
               {group.paths.map((path) => (
                 <li key={path}>{path}</li>

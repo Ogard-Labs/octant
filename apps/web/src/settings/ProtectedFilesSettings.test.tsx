@@ -8,7 +8,11 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { PROTECTED_FILES_FACT, ProtectedFilesSettings } from "./ProtectedFilesSettings";
+import {
+  PROTECTED_FILES_FACT,
+  ProtectedFilesSettings,
+  shownProtectedPaths,
+} from "./ProtectedFilesSettings";
 
 function snapshot(overrides: Readonly<Record<string, unknown>> = {}): ProtectedFilesSnapshot {
   return decodeProtectedFilesSettings({
@@ -59,7 +63,28 @@ describe("ProtectedFilesSettings", () => {
     expect(screen.getByText(PROTECTED_FILES_FACT)).toBeVisible();
   });
 
-  it("names two paths of a long group and counts the rest, listed whole behind More", async () => {
+  it("names whole only the paths that share one line, never two that read alike, and keeps the count with its word", () => {
+    expect(
+      shownProtectedPaths(["~/.npmrc", "~/.pypirc", "~/.gem/credentials"]).map(
+        (shown) => shown.label,
+      ),
+    ).toEqual(["~/.npmrc", "~/.pypirc"]);
+    // Two browser stores differ only past their shared start: one is named, whole.
+    expect(
+      shownProtectedPaths([
+        "~/Library/Application Support/…/cookie and login stores",
+        "~/Library/Application Support/Firefox/Profiles/…/cookie and login stores",
+        "~/Library/Cookies",
+      ]).map((shown) => shown.label),
+    ).toEqual(["~/Library/Application Support/…/cookie and login stores"]);
+    // A lone path longer than the line is cut in the middle, whole in its tooltip.
+    const long = `~/Library/Group Containers/${"x".repeat(80)}/Data`;
+    const [lone] = shownProtectedPaths([long]);
+    expect(lone?.path).toBe(long);
+    expect(lone?.label.length).toBe(64);
+  });
+
+  it("names the paths of a long group that fit its line and counts the rest, listed whole behind More", async () => {
     const paths = [
       "~/Library/Keychains/* (not the login keychain)",
       "~/Library/Application Support/1Password/Data",
@@ -86,9 +111,9 @@ describe("ProtectedFilesSettings", () => {
     const row = screen.getByRole("group", { name: "Keychains and password vaults setting" });
     const sentence = row.querySelector(".setrow-hint");
     // Each path is one unit on its line, so the sentence breaks only between paths.
-    expect(sentence?.querySelectorAll(".protected-files__path")).toHaveLength(2);
+    expect(sentence?.querySelectorAll(".protected-files__path")).toHaveLength(1);
     expect(within(row).getByTitle(paths[0] ?? "")).toBeVisible();
-    expect(sentence).toHaveTextContent(/, \+2 more/u);
+    expect(sentence?.textContent).toContain(", +3\u00a0more");
     await user.click(within(row).getByText("More"));
     const all = within(row).getByRole("list", {
       name: "Paths Keychains and password vaults covers",
