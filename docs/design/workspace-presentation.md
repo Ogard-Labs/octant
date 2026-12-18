@@ -2289,7 +2289,12 @@ decision, 2026-12-06). Pull request descriptions and timeline comments render
 GitHub-flavoured Markdown prose (tables, inline code, links, blockquotes,
 horizontal rules, nested lists, and read-only task lists) with raw HTML disabled,
 and the pull request page keeps its single reading/diff/commits/timeline layout
-with no separate Checks tab.
+with no separate Checks tab. The Description fold's label is the section's
+heading, 15px/600 in the reading ink, and a heading inside the description is
+14px/600, so no content outranks the fold that holds it. The **Ask about #N**
+bar sits in a strip under the reader's scroller rather than over it: the
+scroller ends where the strip starts and fades at its foot, so at first view no
+row, switch or icon is behind the bar or shows round its ends.
 
 ## Git history in Review
 

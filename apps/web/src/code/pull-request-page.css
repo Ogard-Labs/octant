@@ -951,33 +951,34 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The Description disclosure: quiet text, the link variant's zero padding
-   (the ghost variant fills while expanded), that folds the prose away. */
+/* The Description disclosure: the link variant's zero padding (the ghost
+   variant fills while expanded), that folds the prose away. It is the
+   section's heading, so it reads 15px/600 in the reading ink and outranks
+   every heading inside the description. */
 .pr-detail__disclosure {
-  height: 24px;
+  height: 28px;
   padding-inline: 0;
   margin-block-end: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
 }
 
 .pr-detail__disclosure[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
 
+/* A description's headings sit inside the Description fold, so none outranks
+   the fold's 15px label: 14px/600. */
 .pr-detail__prose :is(h1, h2, h3, h4) {
   margin: var(--oct-space-5) 0 var(--oct-space-2);
-  font-size: var(--oct-type-reader-heading);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-line-label);
 }
 
 .pr-detail__prose h1 {
   margin-top: var(--oct-space-6);
-  font-size: var(--oct-text-lg);
-}
-
-.pr-detail__prose h4 {
-  font-size: var(--oct-text-sm);
 }
 
 .pr-detail__prose > :first-child {
@@ -1945,20 +1946,26 @@
   gap: var(--oct-space-2);
 }
 
-/* ── Floating Ask about this pull request bar ───────────────────────── */
+/* ── Ask about this pull request bar ────────────────────────────────── */
 
+/* The bar sits under the scroller, not over it: the scroller ends where the
+   bar's strip starts, so no row or switch is ever behind it or peeks round
+   its ends. The scroller's foot fades as its head does. */
 .pr-detail__body[data-has-ask="true"] {
-  padding-bottom: 84px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--oct-space-3),
+    black calc(100% - var(--oct-space-3)),
+    transparent
+  );
 }
 
 .pr-detail__ask {
-  position: sticky;
-  z-index: 4;
-  bottom: var(--oct-space-4);
   display: flex;
+  flex: none;
   justify-content: center;
-  padding: 0 var(--oct-space-6);
-  pointer-events: none;
+  padding: var(--oct-space-1) var(--oct-space-6) var(--oct-space-4);
 }
 
 .pr-detail__ask-form {
@@ -1971,7 +1978,6 @@
   border-radius: var(--oct-radius-lg);
   background: var(--octant-float);
   box-shadow: var(--octant-shadow-pop);
-  pointer-events: auto;
 }
 
 .pr-detail__ask-icon {
@@ -1988,7 +1994,7 @@
 }
 
 .pr-detail__ask-input::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 .pr-detail__ask-form > button[data-size="icon-sm"] {
