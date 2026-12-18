@@ -3839,12 +3839,6 @@ html[data-octant-increased-contrast="true"]
   white-space: nowrap;
 }
 
-/* A slider in a compound editor's row lands on the same control column as
-   every other value on the page, with its readout at the column's edge. */
-.settings-app-background .setrow-control > .settings-view__slider-field {
-  width: var(--oct-settings-control);
-}
-
 /* The same compact chooser is used in Settings and conversation composers. A
    row whose picker is followed by an effective-state line gets a line wider
    than the picker; the picker keeps the column's right edge instead of
