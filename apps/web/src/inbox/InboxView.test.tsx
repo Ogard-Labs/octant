@@ -608,7 +608,8 @@ describe("InboxView", () => {
       expect(within(link).getByRole("img")).toHaveAttribute("data-state", "open");
       expect(link.querySelector(".work-list__state")).not.toBeNull();
     }
-    expect(pull).toHaveTextContent("#9 · octant/octant");
+    // The row is the Issues row: repository on the meta line, number last.
+    expect(pull).toHaveTextContent(/octant\/octant · .*#9$/);
     expect(within(pull).getByText("#9")).toHaveAttribute("data-forge-state", "open");
     expect(within(draft).getByText("#11")).toHaveAttribute("data-forge-state", "draft");
     expect(within(issue).getByRole("img")).toHaveAttribute("data-forge-state", "open");

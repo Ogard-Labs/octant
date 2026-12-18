@@ -195,18 +195,15 @@
   font: inherit;
 }
 
-/* An assigned-work row reads like a pull request list row: the state glyph in
-   the list's own colours, the copy, then a fixed slot for the unseen dot, so
-   reading an item changes a colour and moves nothing. */
-.inbox-view__row--work {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--oct-space-2);
-}
-
-.inbox-view__row--work .surface-row__copy {
-  min-width: 0;
-  flex: 1 1 auto;
+/* An assigned-work row is the Issues and Pull requests row (work-list.css):
+   the state glyph, the title over one meta line, the number at the trailing
+   edge, and a fixed slot for the unseen dot on the title line, so reading an
+   item changes a colour and moves nothing. */
+.inbox-view__row.inbox-view__row--work {
+  display: grid;
+  padding: var(--oct-space-2);
+  color: inherit;
+  text-decoration: none;
 }
 
 .inbox-view__unseen {

@@ -28,6 +28,7 @@ import {
 } from "../pendingRequests/usePendingRequestRows";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -395,28 +396,37 @@ export function InboxView(props: InboxViewProps) {
             </p>
           )}
           {groups.length === 0 ? (
-            <div className="inbox-card__empty" role="status">
-              <p className="oct-row-detail">{activeFilter?.empty}</p>
-              {filter !== "all" ? (
-                <OctantButton
-                  onClick={() => setFilter("all")}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Show all
-                </OctantButton>
-              ) : props.onStartThread !== undefined ? (
-                <OctantButton
-                  onClick={props.onStartThread}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Start a thread
-                </OctantButton>
-              ) : null}
-            </div>
+            <OctantEmpty
+              layout="line"
+              title={activeFilter?.empty ?? ""}
+              {...(filter !== "all"
+                ? {
+                    action: (
+                      <OctantButton
+                        onClick={() => setFilter("all")}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Show all
+                      </OctantButton>
+                    ),
+                  }
+                : props.onStartThread !== undefined
+                  ? {
+                      action: (
+                        <OctantButton
+                          onClick={props.onStartThread}
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                        >
+                          Start a thread
+                        </OctantButton>
+                      ),
+                    }
+                  : {})}
+            />
           ) : (
             groups.map((group) => (
               <section
@@ -558,7 +568,7 @@ export function InboxView(props: InboxViewProps) {
                           key={`${item.owner}/${item.name}#${item.number}`}
                         >
                           <a
-                            className="inbox-view__row inbox-view__row--work"
+                            className="inbox-view__row inbox-view__row--work work-list__row"
                             data-unseen={seenKeys.has(key) ? undefined : "true"}
                             href={item.url}
                             onClick={() => markSeen(key)}
@@ -576,14 +586,16 @@ export function InboxView(props: InboxViewProps) {
                             >
                               <Icon aria-hidden="true" size={16} />
                             </span>
-                            <span className="surface-row__copy">
-                              <span className="oct-row-label">{item.title}</span>
-                              <span className="oct-meta">
-                                <span data-forge-state={state.tone}>#{item.number}</span> ·{" "}
-                                {assignedWorkMeta(item)}
-                              </span>
+                            <span className="work-list__title">{item.title}</span>
+                            <span className="work-list__status-cell">
+                              <span aria-hidden="true" className="inbox-view__unseen" />
                             </span>
-                            <span aria-hidden="true" className="inbox-view__unseen" />
+                            <span className="work-list__meta">
+                              <span className="work-list__meta-text">{assignedWorkMeta(item)}</span>
+                            </span>
+                            <span className="work-list__number" data-forge-state={state.tone}>
+                              #{item.number}
+                            </span>
                           </a>
                         </li>
                       );
@@ -637,7 +649,7 @@ export function InboxView(props: InboxViewProps) {
                       return (
                         <li className="surface-row inbox-row" key={rowKey}>
                           <a
-                            className="inbox-view__row inbox-view__row--work"
+                            className="inbox-view__row inbox-view__row--work work-list__row"
                             data-unseen={seenKeys.has(key) ? undefined : "true"}
                             href={row.url}
                             onClick={() => markSeen(key)}
@@ -652,17 +664,19 @@ export function InboxView(props: InboxViewProps) {
                             >
                               <Ticket aria-hidden="true" size={16} />
                             </span>
-                            <span className="surface-row__copy">
-                              <span className="oct-row-label">{row.title}</span>
-                              <span className="oct-meta">
-                                {row.workspaceLabel === undefined
-                                  ? null
-                                  : `${row.workspaceLabel} · `}
-                                <span data-forge-state={state}>{row.identifier}</span> ·{" "}
-                                {row.state.name}
-                              </span>
+                            <span className="work-list__title">{row.title}</span>
+                            <span className="work-list__status-cell">
+                              <span aria-hidden="true" className="inbox-view__unseen" />
                             </span>
-                            <span aria-hidden="true" className="inbox-view__unseen" />
+                            <span className="work-list__meta">
+                              {row.workspaceLabel === undefined ? null : (
+                                <span className="work-list__meta-text">{row.workspaceLabel}</span>
+                              )}
+                              <span className="work-list__meta-text">{row.state.name}</span>
+                            </span>
+                            <span className="work-list__number" data-forge-state={state}>
+                              {row.identifier}
+                            </span>
                           </a>
                         </li>
                       );
