@@ -1625,8 +1625,11 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   color: var(--octant-text-primary);
 }
 
+/* An h3 title keeps its level for screen readers and takes the fold's type. */
 .setfold__title {
   min-width: 0;
+  margin: 0;
+  font: inherit;
 }
 
 .setfold__state {

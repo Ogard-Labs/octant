@@ -149,11 +149,6 @@ export interface SettingRowProps {
    */
   readonly more?: ReactNode;
   /**
-   * What the fold says in place of "More", when what it holds has a name a
-   * person looks for ("What a purge removes").
-   */
-  readonly moreLabel?: string;
-  /**
    * The value the setting has until someone changes it, named beside the
    * control instead of in the sentence. Pass `atDefault` with it.
    */
@@ -192,7 +187,6 @@ export function SettingRow({
   focused = false,
   labelledBySection = false,
   more,
-  moreLabel = "More",
   defaultValue,
   atDefault = false,
   children,
@@ -277,11 +271,9 @@ export function SettingRow({
             chevron="start"
             chevronSize={12}
             className="setrow-more"
-            summary={moreLabel}
+            summary="More"
             summaryClassName="setrow-more__summary"
-            summaryProps={{
-              "aria-label": moreLabel === "More" ? `More about ${spokenLabel}` : moreLabel,
-            }}
+            summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
           >
             <div className="setrow-more__body">{more}</div>
           </OctantCollapsible>
@@ -670,11 +662,26 @@ export function SettingsAddField(props: {
  */
 export function SettingsFold(props: {
   readonly title: string;
+  /**
+   * The title's element. A fold that heads a list a screen reader steps
+   * through by heading (a library's categories) passes `h3`; it keeps the
+   * fold's type either way.
+   */
+  readonly titleAs?: "span" | "h3";
   /** What the closed fold holds or says, in the meta ink at the row's end. */
   readonly state?: ReactNode;
   readonly children: ReactNode;
   /** Opens on mount, for a deep link that lands on a control inside. */
   readonly defaultOpen?: boolean;
+  /**
+   * Holds the fold open or closed from outside, for a page that decides it
+   * (a search opens every group). Pass `onOpenChange` with it, or a person's
+   * click is undone at the next render. Leave it out and the fold keeps its
+   * own state.
+   */
+  readonly open?: boolean;
+  /** Called when a person, find-in-page or a deep link opens or closes it. */
+  readonly onOpenChange?: (open: boolean) => void;
   readonly settingId?: string;
   readonly focused?: boolean;
   readonly className?: string;
@@ -682,6 +689,7 @@ export function SettingsFold(props: {
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const initialized = useRef(false);
+  const controlled = props.open !== undefined;
   // Before the first paint, so a fold that starts open never shows closed for
   // a frame and its rows are there as soon as the page is.
   useLayoutEffect(() => {
@@ -689,11 +697,13 @@ export function SettingsFold(props: {
     if (element === null) return;
     if (!initialized.current) {
       initialized.current = true;
-      if (props.defaultOpen === true) element.open = true;
+      if (props.defaultOpen === true && !controlled) element.open = true;
     }
     if (props.focused === true) element.open = true;
-  }, [props.defaultOpen, props.focused]);
+  }, [controlled, props.defaultOpen, props.focused]);
   useRevealedFocus(summary, props.focused === true);
+  const onOpenChange = props.onOpenChange;
+  const Title = props.titleAs ?? "span";
   return (
     <OctantCollapsible
       ref={details}
@@ -703,9 +713,16 @@ export function SettingsFold(props: {
       className={["setfold", props.className].filter(Boolean).join(" ")}
       summaryClassName="setfold__head"
       summaryProps={{ ref: summary }}
+      {...(props.open === undefined ? {} : { open: props.open })}
+      {...(onOpenChange === undefined
+        ? {}
+        : {
+            onToggle: (event: { readonly currentTarget: HTMLDetailsElement }) =>
+              onOpenChange(event.currentTarget.open),
+          })}
       summary={
         <>
-          <span className="setfold__title">{props.title}</span>
+          <Title className="setfold__title">{props.title}</Title>
           {props.state === undefined ? null : <span className="setfold__state">{props.state}</span>}
         </>
       }

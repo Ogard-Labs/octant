@@ -1,4 +1,3 @@
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import {
   connectorById,
   googleWorkspaceServiceForResource,
@@ -28,7 +27,7 @@ import {
 } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { SettingsSection } from "../settings/primitives";
+import { SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -472,27 +471,18 @@ export function LibraryView(props: LibraryViewProps) {
           <div className="library__groups">
             {lead.length === 0 ? null : (
               <section aria-label="Featured" className="library__group library__group--lead">
-                <OctantCollapsible
-                  chevron="start"
-                  chevronSize={16}
-                  className="setfold library__fold"
-                  onToggle={(event) => setGroupOpen("featured", event.currentTarget.open)}
+                <SettingsFold
+                  onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
                   open={groupOpenOverrides["featured"] ?? filtering}
-                  summary={
-                    <>
-                      <h3 className="setfold__title library__group-title">Featured</h3>
-                      <span className="setfold__state">{lead.length}</span>
-                    </>
-                  }
-                  summaryClassName="setfold__head"
+                  state={lead.length}
+                  title="Featured"
+                  titleAs="h3"
                 >
-                  <div className="setfold__body">
-                    <p className="library__note">
-                      Picked for everyday agent work; the list ships with Octant.
-                    </p>
-                    {renderList("featured", lead, "Featured")}
-                  </div>
-                </OctantCollapsible>
+                  <p className="library__note">
+                    Picked for everyday agent work; the list ships with Octant.
+                  </p>
+                  {renderList("featured", lead, "Featured")}
+                </SettingsFold>
               </section>
             )}
             {groups.map((group) => (
@@ -501,24 +491,15 @@ export function LibraryView(props: LibraryViewProps) {
                     this computer) stay closed until asked for; what a person has
                     installed, and any search or filter, is open. The count stays
                     on the closed line. */}
-                <OctantCollapsible
-                  chevron="start"
-                  chevronSize={16}
-                  className="setfold library__fold"
-                  onToggle={(event) => setGroupOpen(group.key, event.currentTarget.open)}
+                <SettingsFold
+                  onOpenChange={(nextOpen) => setGroupOpen(group.key, nextOpen)}
                   open={groupOpenOverrides[group.key] ?? libraryGroupOpen(group.key, filtering)}
-                  summary={
-                    <>
-                      <h3 className="setfold__title library__group-title">{group.title}</h3>
-                      <span className="setfold__state">{group.items.length}</span>
-                    </>
-                  }
-                  summaryClassName="setfold__head"
+                  state={group.items.length}
+                  title={group.title}
+                  titleAs="h3"
                 >
-                  <div className="setfold__body">
-                    {renderList(group.key, group.items, group.title)}
-                  </div>
-                </OctantCollapsible>
+                  {renderList(group.key, group.items, group.title)}
+                </SettingsFold>
               </section>
             ))}
           </div>

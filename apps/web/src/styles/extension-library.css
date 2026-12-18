@@ -92,12 +92,6 @@
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
-/* The heading keeps its level for screen readers and takes the fold's type. */
-.library__group-title {
-  margin: 0;
-  font: inherit;
-}
-
 .library__list {
   display: grid;
   margin: 0;

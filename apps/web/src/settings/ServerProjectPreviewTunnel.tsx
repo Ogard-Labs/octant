@@ -7,7 +7,7 @@ import type {
 } from "@octant/contracts/server-projects";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "./primitives";
 
 export type ServerProjectRelayedPreviewOpener = (
   view: ServerPreviewView,
@@ -117,10 +117,10 @@ export function ServerProjectPreviewTunnel(props: {
     Number(remotePort) <= 65535 &&
     (localPortValid || !localWindow);
   return (
-    <OctantCollapsible
-      className="w-full min-w-0"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      summary="Dev server preview"
+    <SettingsFold
+      className="shield-servers__fold"
+      onOpenChange={setOpen}
+      title="Dev server preview"
     >
       <p className="shield-servers__note">
         Open a port already running on this server. If this computer is paired with it, use its
@@ -283,6 +283,6 @@ export function ServerProjectPreviewTunnel(props: {
           Start preview
         </OctantButton>
       )}
-    </OctantCollapsible>
+    </SettingsFold>
   );
 }

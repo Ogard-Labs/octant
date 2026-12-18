@@ -922,6 +922,19 @@
   border-top: 0;
 }
 
+/* A bound Project's preview and port forward are Settings folds on the
+   Project's own line: the line already sits on the rows' inset, so the fold
+   adds none, and its buttons keep their own width in the fold's grid. */
+.shield-servers__fold {
+  --oct-settings-row-inset: 0px;
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.shield-servers__fold > .setfold__body > :is(button, a) {
+  justify-self: start;
+}
+
 .shield-servers__name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
