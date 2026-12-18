@@ -257,7 +257,7 @@ describe("CodeWorkspace", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Checkout changes" })).toBeVisible();
-    expect(screen.getByText("src/changed.ts")).toBeVisible();
+    expect(screen.getByRole("list", { name: "Changed files" })).toHaveTextContent("changed.ts");
     expect(client.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "observe-git",
