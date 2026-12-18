@@ -21,6 +21,12 @@ export interface CanvasHtmlImportProps {
   readonly onImport: (request: CanvasHtmlImportRequest) => Promise<CanvasHtmlImportResult>;
   /** After the host wrote the new Canvas; the summary stays so the person reads what was taken out. */
   readonly onImported?: (result: Imported) => void;
+  /**
+   * Opens on the form, for a caller that offers its own Import HTML… button.
+   * Cancel then calls `onClose` instead of folding back to this form's button.
+   */
+  readonly startOpen?: boolean;
+  readonly onClose?: () => void;
 }
 
 const DROP_LABEL: Record<CanvasHtmlImportDropKind, readonly [string, string]> = {
@@ -41,7 +47,7 @@ const DROP_LABEL: Record<CanvasHtmlImportDropKind, readonly [string, string]> = 
  * create a Canvas at all); this form only reads the file and reports back.
  */
 export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.startOpen === true);
   const [source, setSource] = useState<"file" | "paste">("file");
   const [file, setFile] = useState<File | undefined>(undefined);
   const [pasted, setPasted] = useState("");
@@ -198,7 +204,7 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
             Page HTML
           </label>
           <OctantTextarea
-            className="textarea canvas-html-import__paste"
+            className="canvas-html-import__paste"
             data-testid="canvas-import-html-paste"
             disabled={busy}
             id={pasteId}
@@ -213,7 +219,6 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
         Title (optional)
       </label>
       <OctantInput
-        className="input"
         disabled={busy}
         id={titleId}
         onChange={(event) => setTitle(event.target.value)}
@@ -225,7 +230,20 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
           {problem}
         </OctantAlert>
       )}
-      <div className="canvas-html-import__actions">
+      <div className="octant-dialog__actions canvas-html-import__actions">
+        <OctantButton
+          disabled={busy}
+          onClick={() => {
+            reset();
+            if (props.onClose === undefined) setOpen(false);
+            else props.onClose();
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Cancel
+        </OctantButton>
         <OctantButton
           data-testid="canvas-import-html-submit"
           disabled={busy || !ready}
@@ -233,18 +251,6 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
           type="submit"
         >
           {busy ? "Importing…" : "Import"}
-        </OctantButton>
-        <OctantButton
-          disabled={busy}
-          onClick={() => {
-            reset();
-            setOpen(false);
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Cancel
         </OctantButton>
       </div>
     </form>

@@ -133,10 +133,15 @@ block kind it waits for, never a data block with invented values. The create
 request keeps its ordinary scope and authority checks. In a Chat thread's
 menu, **Show canvas** opens the thread's newest Canvas when it has one; a
 thread without one offers **New canvas…** instead, which opens the Create
-Canvas panel as a dialog over the thread: the recipes as cards, a labelled
-title and description, the thread's Canvases the transcript does not place,
-then Cancel and one acting button. It was pushed into the conversation's
-column as a form. When the Create Canvas
+Canvas panel as a dialog over the thread: the recipes as a compact list of
+names in columns, the chosen one checked with its one-line summary under the
+list, a labelled title and description in the shared field, the thread's
+Canvases the transcript does not place, then a footer with **Import HTML…** as
+a quiet button at its start and Cancel and one acting button at its end. It
+was pushed into the conversation's column as a form; the recipes were cards
+with miniatures in a box that scrolled inside the dialog and cut cards in
+half, so every name now shows at once and the summary is read for the chosen
+one (each option still carries its summary for a screen reader). When the Create Canvas
 panel belongs to a thread, the person may also ask that thread's agent to fill
 it in: after the Canvas exists, the renderer sends an ordinary turn on the
 thread with the new Canvas attached as whole-canvas context, so the agent
@@ -2742,9 +2747,10 @@ through the person's address; widening that is a later decision.
 ## HTML import
 
 A person can bring a single HTML page they already have, such as a page an AI
-assistant made for them, into a new Canvas. **Import HTML…** sits under the
-Create Canvas form wherever a person can create a Canvas (today the Chat
-thread's Canvas tools), and takes a file the person chooses or markup they
+assistant made for them, into a new Canvas. **Import HTML…** sits at the start of the
+Create Canvas form's footer wherever a person can create a Canvas (today the
+Chat thread's Canvas tools); pressed, the import form takes the create form's
+place until its Cancel, and it takes a file the person chooses or markup they
 paste. The artifact library's **Copy into Canvas** runs the same import on a
 Claude page's kept snapshot ([Artifact library and tags](#artifact-library-and-tags)). It opens a new Canvas in the same thread and Project a create there
 would, and nothing else: the page is the whole document, one `design` block.
