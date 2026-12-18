@@ -40,9 +40,12 @@
 }
 
 /* On a narrow tile the grip already leads the head, so the glyph steps aside
-   while arranging and the name keeps the room ("Working now" was cut). */
+   while arranging and the name keeps the room ("Working now" was cut). The
+   size word steps aside too and the chevron opens the same menu: with the
+   word, a Small tile still cut "Working now", "Recent work" and "New issues". */
 @container home-tile (width < max(23rem, 28em)) {
-  .home-tile[draggable="true"] .home-tile__glyph {
+  .home-tile[draggable="true"] .home-tile__glyph,
+  .home-tile__size-name {
     display: none;
   }
 }
@@ -81,7 +84,8 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   inset-block-start: calc(100% + var(--oct-space-2));
   inset-inline-end: var(--oct-space-3);
   max-width: calc(100% - var(--oct-space-6));
-  max-height: calc(100cqh - 100% - var(--oct-space-5));
+  /* Clear of the page's foot, so the last row does not meet the window's edge. */
+  max-height: calc(100cqh - 100% - var(--oct-space-8));
 }
 
 .home-gallery {
@@ -203,10 +207,10 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   font-size: var(--oct-text-xs);
 }
 
+/* "On Home" is the row's state, so it is the shared chip and stands where
+   the other rows' Add does; as bare words it left the column uneven. */
 .home-gallery__placed {
   flex: none;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 
 .home-gallery__add {
