@@ -428,6 +428,8 @@ describe("octantSettingsRegistry", () => {
       "data-folder",
       "data-folder-previous",
       "host-backup",
+      "host-restore",
+      "host-export",
       "thread-retention",
       "todo-list-host",
     ]);
