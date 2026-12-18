@@ -720,7 +720,7 @@ function GrantForm(props: {
         <OctantInput
           id={`${id}-name`}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Home bot"
+          placeholder="For example, Home bot"
           value={name}
         />
       </OctantField>

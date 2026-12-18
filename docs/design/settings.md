@@ -560,7 +560,10 @@ zoom and Link selected come with a second computer, in one group with the map,
 since a toolbar and a count loose above an empty map read as unfinished. The connected-computers strip names a known reason in words after the
 state ("Not allowed · credential expired") and leaves out a code it cannot
 name. A Settings form dialog whose body scrolls, such as **New agent grant**,
-draws a hairline over its answers, saying the rows go on beneath.
+draws a hairline over its answers, saying the rows go on beneath; in New
+agent grant the rows also fade into the footer while more wait under it, and
+its name field's example reads "For example, Home bot", since a bare name read
+as one already filled in.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
