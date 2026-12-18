@@ -1658,9 +1658,10 @@ exact thread and starts on one model.
 
 The desktop and web composer in Chat, Work, and Code offers **Saved drafts**
 in its + menu. The action that sets the current message aside reads **Save
-draft** on start screens and **Stash draft** in a thread. A
+draft** everywhere, and its notice says "Draft saved"; the feature has one
+name in front of a person, **Saved drafts**. A
 focused composer uses ⌘S or Ctrl+S by default, remappable under Keyboard
-shortcuts in Settings › Keybindings. With content it stashes the draft. When empty it restores the only
+shortcuts in Settings › Keybindings. With content it saves the draft. When empty it restores the only
 compatible entry or opens the list. Save and restore can include a draft with
 only attachments or selected context. The editor still handles Save in the
 editor's own focus.
@@ -1673,7 +1674,7 @@ scope keeps that binding. A to-do link also keeps its original list, mode and
 Project, and the to-do must still be open. A refusal identifies what could not
 move and keeps the full stash available.
 
-Stash clears the composer after the save commits. Restore consumes the saved
+Save draft clears the composer after the save commits. Restore consumes the saved
 entry when the whole destination draft is recoverable. If you reopen the
 composer in a new window, look in **Saved drafts** for a restored first
 message you left in the closed window. The list orders entries by when the

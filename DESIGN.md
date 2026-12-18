@@ -2542,7 +2542,7 @@ narrowest pane's width.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
     when selectable, and "Create from…"). The model, approval mode, voice,
-    draft actions and Send anchor the right side. **Drafts** opens the picker.
+    draft actions and Send anchor the right side. **Saved drafts** opens the picker.
     Once there is content it becomes an icon beside **Save draft**. When
     the controls share a narrow row, both actions use icons with accessible
     names. At phone width reserve a second row for the actions so Send stays

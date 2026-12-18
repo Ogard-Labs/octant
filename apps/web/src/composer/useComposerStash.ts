@@ -482,7 +482,7 @@ export function useComposerStash(
       prepared.apply();
       release = undefined;
       setEntries(undefined);
-      report(entry === undefined ? "Draft stashed" : "Draft restored", "success");
+      report(entry === undefined ? "Draft saved" : "Draft restored", "success");
     } catch {
       if (committed) recoveryApplied.current = false;
       report(
