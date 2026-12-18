@@ -156,7 +156,6 @@ export function CanvasThreadReferenceCard({
           blocks={loaded.definition.blocks}
           className="canvas-ref__present"
           presentTitle={card.title}
-          variant="ghost"
         />
       )}
       {onRestoreBeforeTurn === undefined || card.status !== "ready" ? null : (

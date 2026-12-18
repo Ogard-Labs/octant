@@ -108,7 +108,9 @@ function deckSlides(block: CanvasDeckBlock, blocks: ReadonlyArray<CanvasBlock>) 
 /**
  * Present and the player it opens: in the deck's own header, and on the
  * deck's card in a thread, where the only Present was a picture of this
- * button inside the card's miniature.
+ * button inside the card's miniature. Both are the plain icon and label, as
+ * a flow's Play is: a grey fill in one place and none in the other read as
+ * two actions.
  */
 export function DeckPresent(props: {
   readonly block: CanvasDeckBlock;
@@ -117,7 +119,6 @@ export function DeckPresent(props: {
   readonly designAssetRuntime?: DesignAssetRuntime;
   readonly designSystemStyle?: CSSProperties;
   readonly className?: string;
-  readonly variant?: "secondary" | "ghost";
 }) {
   const [presenting, setPresenting] = useState(false);
   const presentButton = useRef<HTMLButtonElement>(null);
@@ -132,7 +133,7 @@ export function DeckPresent(props: {
         ref={presentButton}
         size="sm"
         type="button"
-        variant={props.variant ?? "secondary"}
+        variant="ghost"
       >
         <Play aria-hidden="true" size={16} />
         Present

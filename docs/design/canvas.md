@@ -1008,6 +1008,8 @@ the Canvas ("Launch review deck"), not the deck's shorter title. A thread's
 card for a Canvas that holds a deck carries **Present** in words beside its
 other actions, and the live miniature on the card drops its own copy of the
 button, so a deck is presented from the thread without opening it first.
+Present is the plain icon and label in both places, as a flow's Play is: a
+grey fill on the opened deck and none on the card read as two actions.
 Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
 window: a bar with the title, the slide count, previous, next, fullscreen and
