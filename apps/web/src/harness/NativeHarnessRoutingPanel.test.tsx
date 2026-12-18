@@ -970,7 +970,7 @@ describe("NativeHarnessRoutingPanel model tags", () => {
 });
 
 describe("NativeHarnessRoutingPanel Builder suggestion", () => {
-  it("offers the one ready endpoint's model as the Builder, and saves only when asked", async () => {
+  it("offers the one ready endpoint's model as the Builder by name, and saves only when asked", async () => {
     const user = userEvent.setup();
     const next = roles({ default: [candidate(endpointA, "scribe-2")] });
     const updateRouting = savedAs(next);
@@ -979,7 +979,7 @@ describe("NativeHarnessRoutingPanel Builder suggestion", () => {
     const offer = await screen.findByRole("group", { name: offerName });
     expect(offer).toHaveTextContent("Scribe Local has 2 models.");
     expect(updateRouting).not.toHaveBeenCalled();
-    await user.click(within(offer).getByRole("button", { name: "Use scribe-2 as the Builder" }));
+    await user.click(within(offer).getByRole("button", { name: "Use Scribe 2 as the Builder" }));
 
     expect(updateRouting).toHaveBeenCalledWith({
       configuration: next.configuration,
@@ -1140,7 +1140,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     expect(screen.queryByRole("button", { name: /Suggest a model for Advisor/ })).toBeNull();
   });
 
-  it("lays the roles out as one table of role, model and where the choice came from", async () => {
+  it("lays the roles out as one table of role and model, and says an empty role follows the Builder once", async () => {
     renderPanel({
       routing: async () => roles({ default: [candidate(endpointA, "scribe-2")] }),
       fixtures: [local],
@@ -1151,10 +1151,12 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
       within(table)
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Role", "Model", "Where it comes from"]);
+    ).toEqual(["Role", "Model"]);
     const builder = within(table).getByRole("row", { name: /^Builder/ });
     expect(builder).toHaveTextContent("Chosen here · no fallback");
-    expect(within(table).getByRole("row", { name: /^Scout/ })).toHaveTextContent("Follows Builder");
+    const scout = within(table).getByRole("row", { name: /^Scout/ });
+    expect(scout).toHaveTextContent("Same as Builder");
+    expect(scout).not.toHaveTextContent("Follows Builder");
   });
 
   it("says why a role stays empty when no connected model fits it", async () => {

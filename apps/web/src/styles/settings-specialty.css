@@ -480,12 +480,6 @@
   margin-top: var(--oct-space-3);
 }
 
-/* Computer use: the setup's notice follows its card at the Settings rhythm's
-   12px, so it reads as the card's answer and not as a part glued onto it. */
-.settings-view .computer-use-setup__notice {
-  margin-top: var(--oct-space-3);
-}
-
 /* Keybindings: the search leads the list it filters. */
 .settings-view .keybinding-settings__search {
   width: 100%;
@@ -570,4 +564,25 @@
     justify-self: end;
     margin-top: 0;
   }
+}
+
+/* A model choice names an account and a model. At the common control width
+   it was cut ("The thread's provid…", "Octant Fixture M…") while its row had
+   room, so on these rows the chooser grows to twice the column and the
+   label keeps the rest. */
+.settings-view .setrow[data-setting-id^="automatic-model-"] .settings-view__select,
+.settings-view .setrow[data-setting-id$="-model"] .composer-model-picker {
+  width: auto;
+  min-width: var(--oct-settings-control);
+  max-width: calc(2 * var(--oct-settings-control));
+}
+
+/* A long notice row keeps its icon beside the sentence: with the body's own
+   width as its basis it wrapped under the icon on Permissions. */
+.settings-view
+  :is(#settings-permissions, #settings-computer-use)
+  .setgroup
+  > .callout--row
+  > .callout__body {
+  flex-basis: 0;
 }

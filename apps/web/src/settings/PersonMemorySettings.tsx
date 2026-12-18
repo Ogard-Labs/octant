@@ -241,6 +241,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             </SettingRow>
           ))}
           <SettingRow
+            description="Nothing is learned from threads in the Project you choose."
             focused={props.focusedSetting === "person-memory-exclude"}
             label="Keep a Project out"
             scope="host"

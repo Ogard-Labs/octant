@@ -533,6 +533,11 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   margin-bottom: var(--oct-space-3);
 }
 
+.extensions-settings__switch .settings-view__outline-link[data-pressed] {
+  background: var(--oct-fill-2);
+  color: var(--octant-text-primary);
+}
+
 .library__logo {
   display: block;
 }

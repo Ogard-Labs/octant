@@ -667,8 +667,13 @@ Sign-in, Details, Connect and Done, or an endpoint's Connect, Models, Verify,
 Agents and Done), with a compact progress indicator on narrow screens. The
 dialog is one size on every step, 640px wide and at most 600px tall; only the
 content scrolls. Every step has the same header and a Cancel, and Back where
-there is a step to go back to. A provider's own **Add account** opens the
-account steps alone, titled **Add provider account**. On Connect
+there is a step to go back to. The first step shows one side at a time, under
+a two-way switch: **Accounts**, or **API providers and endpoints** (API
+providers, then Custom endpoint, each headed). The page's **Add provider** and
+first run open on Accounts; **Add endpoint** opens on the endpoint side with
+nothing chosen. The dialog is called **Add provider** wherever it starts; only
+a provider's own **Add account**, which opens the account steps alone for that
+provider, is titled **Add provider account**. On Connect
 the account name, instructions and selectable command identify the sign-in.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check

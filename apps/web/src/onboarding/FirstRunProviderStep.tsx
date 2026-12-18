@@ -84,7 +84,7 @@ export interface FirstRunProviderStepProps {
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
   /**
-   * The Add provider account dialog this step opened has closed, and no
+   * The Add provider dialog this step opened has closed, and no
    * provider was ready when it opened. A dialog cancelled over a provider that
    * was already ready leaves the person on this step.
    */

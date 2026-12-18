@@ -154,7 +154,7 @@
   gap: var(--oct-space-2);
 }
 
-/* The first step's groups: Accounts, API providers, Custom endpoint. */
+/* The endpoint side's groups on the first step: API providers, Custom endpoint. */
 .add-provider-wizard__group {
   margin: var(--oct-space-2) 0 0;
   color: var(--octant-text-muted);

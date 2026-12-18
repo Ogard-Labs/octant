@@ -220,6 +220,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                     onClick={() => void run({ kind: "link-store", store: store.kind })}
                     size="sm"
                     type="button"
+                    variant="secondary"
                   >
                     Link {store.label}
                   </OctantButton>
@@ -271,6 +272,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 disabled={busy || linkedStore === undefined || reference.trim() === ""}
                 size="sm"
                 type="submit"
+                variant="secondary"
               >
                 Check
               </OctantButton>
@@ -314,6 +316,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 }
                 size="sm"
                 type="submit"
+                variant="secondary"
               >
                 {awsKey === null || awsKey === undefined ? "Use these items" : "Replace"}
               </OctantButton>

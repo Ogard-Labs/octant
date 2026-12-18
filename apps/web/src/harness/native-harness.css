@@ -60,12 +60,13 @@
   text-align: start;
 }
 
+/* Half the row for the role, so its line of meaning is not wrapped into a
+   narrow column; where the choice came from sits under its models. */
 .model-roles-table thead th:first-child {
-  width: 38%;
+  width: 50%;
 }
 
 .model-roles-table thead th:last-child {
-  width: 10rem;
   padding-inline-end: 0;
 }
 
@@ -105,9 +106,9 @@
 }
 
 .model-role__source {
+  margin: var(--oct-space-1) 0 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  text-align: end;
 }
 
 /* On a narrow window a row stacks: the role, its models, then the note. */
@@ -135,10 +136,6 @@
   .model-role-row > td,
   .model-role-row > th {
     padding-block: var(--oct-space-1);
-  }
-
-  .model-role__source {
-    text-align: start;
   }
 }
 
