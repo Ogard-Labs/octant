@@ -1628,6 +1628,13 @@ turn metrics) is that group's one fold row; the headline tiles take the same
 grey ground and hairline, not a white card; on the page ground they read as loose lines
 between the cards. A Settings table wraps its words rather than cut a column at
 the group's edge or scroll sideways. The header copies the whole report as JSON for offline analysis and benchmarking.
+Turns to investigate keeps each cell to one line instead: a date in three lines, a model id broken at
+its hyphen and a header in two read as a ragged list. Its date is short ("Dec 17, 10:37 PM", the year
+only when it is not this year) with the full date in the tooltip, the thread takes what the other
+columns leave, a long thread, model or reason ends in an ellipsis and is whole in its tooltip, and a
+window too narrow for that scrolls the table inside its group, never the page. Benchmarks by model's
+rarer figures run under each model across the table as label and value pairs, the label in the
+secondary ink, parted by " · ": as one run in one ink they read as a sentence and the last wrapped alone.
 
 The following canonical map applies to the Usage flow and its Settings entry:
 

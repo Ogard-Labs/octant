@@ -29,7 +29,7 @@ import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { SettingsDisclosure } from "../settings/primitives";
+import { SettingsFold } from "../settings/primitives";
 import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
@@ -470,11 +470,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </>
       )}
 
-      <SettingsDisclosure
-        className="usage-dashboard__operational-details"
-        title="Operational details"
-        variant="inline"
-      >
+      <SettingsFold className="usage-dashboard__operational-details" title="Operational details">
         <div
           aria-label="Operational metrics"
           className="usage-dashboard__operational-metrics"
@@ -500,7 +496,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
           connectionLatencyMs={connectionLatencyMs}
           latencyStats={data.latencyStats}
         />
-      </SettingsDisclosure>
+      </SettingsFold>
 
       <UsageControls
         onReset={() => setConfirmAction({ kind: "reset" })}

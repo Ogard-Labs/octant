@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { SurfaceSection } from "../surface/SurfaceHeader";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "../settings/primitives";
 
 interface Metric {
   readonly id: string;
@@ -126,19 +126,19 @@ export function HostHealthSection(props: {
           </p>
           {/* Six charts are the page's longest part and a reading for when
               something went wrong, so they wait in a fold like the table. */}
-          <OctantCollapsible
-            className="turn-diagnostics__details turn-diagnostics__card"
-            summary="Show as charts"
+          <SettingsFold
+            className="turn-diagnostics__card turn-diagnostics__fold"
+            title="Show as charts"
           >
             <div className="host-health__grid">
               {METRICS.map((metric) => (
                 <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
               ))}
             </div>
-          </OctantCollapsible>
-          <OctantCollapsible
-            className="turn-diagnostics__details turn-diagnostics__card"
-            summary="Show as a table"
+          </SettingsFold>
+          <SettingsFold
+            className="turn-diagnostics__card turn-diagnostics__fold"
+            title="Show as a table"
           >
             <div className="usage-table-scroll">
               <table aria-label="Octant health" className="usage-table">
@@ -169,7 +169,7 @@ export function HostHealthSection(props: {
                 </tbody>
               </table>
             </div>
-          </OctantCollapsible>
+          </SettingsFold>
         </>
       )}
     </SurfaceSection>

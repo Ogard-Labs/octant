@@ -33,7 +33,7 @@ import { formatDay } from "./usageHistoryPresentation";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "../settings/primitives";
 
 export interface TurnDiagnosticsWorkspaceProps {
   /** `hostHealth` adds the Host health section; without it the section is left out. */
@@ -61,6 +61,33 @@ const TimeZoneContext = createContext("UTC");
 function useWhen(): (timestamp: string) => string {
   const timeZone = useContext(TimeZoneContext);
   return (timestamp) => formatWhen(timestamp, timeZone);
+}
+
+/**
+ * The same moment in a table cell, where the full style took three lines:
+ * month, day and time, with the year only when it is not this year. The cell's
+ * tooltip keeps the full style.
+ */
+function useShortWhen(): (timestamp: string) => string {
+  const timeZone = useContext(TimeZoneContext);
+  return (timestamp) => formatShortWhen(timestamp, timeZone, Date.now());
+}
+
+function formatShortWhen(timestamp: string, timeZone: string, now: number): string {
+  const date = new Date(timestamp);
+  try {
+    const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone });
+    return date.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      ...(year.format(date) === year.format(new Date(now)) ? {} : { year: "numeric" }),
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    });
+  } catch {
+    return absoluteTimeFormatter.format(date);
+  }
 }
 
 /** The app's one date style (medium date, short time), in the page's zone. */
@@ -522,9 +549,9 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
   const label = report.bucket === "hour" ? "hour" : "day";
   return (
     <SurfaceSection label={`Turns by ${label}`}>
-      <OctantCollapsible
-        className="turn-diagnostics__details turn-diagnostics__card"
-        summary={<>Show every {label}</>}
+      <SettingsFold
+        className="turn-diagnostics__card turn-diagnostics__fold"
+        title={`Show every ${label}`}
       >
         <div className="usage-table-scroll">
           <table aria-label={`Turns by ${label}`} className="usage-table">
@@ -560,7 +587,7 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
             </tbody>
           </table>
         </div>
-      </OctantCollapsible>
+      </SettingsFold>
     </SurfaceSection>
   );
 }
@@ -573,8 +600,9 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
         output, excluding time in tools. Input cache hit is the share of input served from cache.
       </p>
       {/* Six columns fit the group at every width; the rarer five figures
-          follow on a line under each model, so no column is cut at the
-          group's edge or scrolls sideways. */}
+          follow on a line under each model, the table's whole width, as
+          label and value pairs, so no column is cut at the group's edge or
+          scrolls sideways. */}
       <div className="usage-table-scroll">
         <table aria-label="Benchmarks by model" className="usage-table turn-diagnostics__models">
           <thead>
@@ -599,7 +627,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               return (
                 <Fragment key={key}>
                   <tr className="turn-diagnostics__model-row">
-                    <th rowSpan={2} scope="row">
+                    <th scope="row">
                       {String(row.modelId)}
                       <UsageName id={String(row.providerInstanceId)} kind="provider" />
                     </th>
@@ -610,7 +638,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
                     <td>{countAndShare(row.stopReasons.failed, row.turns)}</td>
                   </tr>
                   <tr className="turn-diagnostics__model-more">
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <dl>
                         <div>
                           <dt>Input cache hit</dt>
@@ -618,7 +646,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
                         </div>
                         <div>
                           <dt>Tool failures</dt>
-                          <dd>{countAndShare(row.toolFailures, row.toolCalls, "calls")}</dd>
+                          <dd>{countOf(row.toolFailures, row.toolCalls, "calls")}</dd>
                         </div>
                         <div>
                           <dt>Retries</dt>
@@ -792,6 +820,7 @@ function TroubledTurnSection(props: {
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
 }) {
   const when = useWhen();
+  const shortWhen = useShortWhen();
   const turns = props.report.troubledTurns;
   if (turns.length === 0) return null;
   return (
@@ -800,8 +829,12 @@ function TroubledTurnSection(props: {
         The newest turns that failed, were stopped, were cut off, had a tool fail, or retried. Open
         one to read its transcript.
       </p>
+      {/* One line a cell: the thread takes what the other columns leave, and
+          a long thread, model or reason ends in an ellipsis with the whole
+          text in the tooltip. A narrow window scrolls the table inside its
+          group. */}
       <div className="usage-table-scroll">
-        <table aria-label="Turns to investigate" className="usage-table">
+        <table aria-label="Turns to investigate" className="usage-table turn-diagnostics__troubled">
           <thead>
             <tr>
               <th scope="col">Ended</th>
@@ -821,13 +854,21 @@ function TroubledTurnSection(props: {
               const subjectType = SUBJECT_TYPE[turn.mode];
               return (
                 <tr key={`${turn.threadId}/${turn.endedAt}/${index}`}>
-                  <th scope="row">{when(turn.endedAt)}</th>
-                  <td>
+                  <th scope="row">
+                    <time dateTime={turn.endedAt} title={when(turn.endedAt)}>
+                      {shortWhen(turn.endedAt)}
+                    </time>
+                  </th>
+                  <td className="turn-diagnostics__thread">
                     <UsageName id={turn.threadId} kind={subjectType} />
                   </td>
-                  <td>{String(turn.modelId)}</td>
+                  <td className="turn-diagnostics__model" title={String(turn.modelId)}>
+                    {String(turn.modelId)}
+                  </td>
                   <td>{STOP_WORDS[turn.stopReason]}</td>
-                  <td className="turn-diagnostics__message">{failureWords(turn.failure)}</td>
+                  <td className="turn-diagnostics__reason" title={failureWords(turn.failure)}>
+                    {failureWords(turn.failure)}
+                  </td>
                   <td>{turn.toolFailures}</td>
                   <td>{turn.retries}</td>
                   <td>
@@ -1022,6 +1063,12 @@ function countAndShare(count: number, of: number, unit?: string): string {
   return unit === undefined
     ? `${count.toLocaleString("en")} · ${share}`
     : `${count.toLocaleString("en")} of ${of.toLocaleString("en")} ${unit} · ${share}`;
+}
+
+/** "3 of 40 calls (8%)": the share in brackets, on a line that parts its readings with " · ". */
+function countOf(count: number, of: number, unit: string): string {
+  if (of === 0) return `0 of 0 ${unit}`;
+  return `${count.toLocaleString("en")} of ${of.toLocaleString("en")} ${unit} (${percent(count / of)})`;
 }
 
 function percent(ratio: number): string {
