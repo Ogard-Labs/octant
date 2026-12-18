@@ -486,7 +486,8 @@ transparent desktop window can skip that blur.
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
 | Menu, popover, select, combobox, palette, typeahead, widget gallery                    | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
-| Hover card, toast, tour card                                                           | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
+| Hover card, tour card                                                                  | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
+| Toast                                                                                  | opaque float (`.toast` sets `--octant-float-glass` to `--octant-float`)                                                                              | opaque float                                                                                                  | opaque float                                                          |
 | Dialog, Settings' narrow drawer                                                        | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
 
@@ -578,8 +579,9 @@ transparent desktop window can skip that blur.
   runs the renderer; the titlebar inset's `data-octant-native-host` drops in
   full screen and keys only the inset). Desktop menus, popovers, selects, comboboxes,
   typeaheads, the palette and the widget gallery use the opaque float with
-  or without Glass. Hover cards, toasts and tour cards keep the dense 96%
-  float without blur. Composer notices follow their own rule above.
+  or without Glass. Hover cards and tour cards keep the dense 96%
+  float without blur. A toast takes the opaque float everywhere: it lands over
+  a thread's text, and at 96% that text still read through it in both themes. Composer notices follow their own rule above.
   The [composer](#composer-row) lets the background and fading
   conversation show through in either window. Over a ground a person's
   message bubble uses 84% `--octant-card`. Glass cards and
@@ -2195,13 +2197,16 @@ is costly to render mounts only while open.
 - **Purpose.** A transient acknowledgement or a failure to notice.
 - **Anatomy.** `title`, `detail`, `tone` (neutral, success, warning, danger),
   `action` (one, or a few that stand in the sentence), `onDismiss`.
-- **Tokens.** 12px padding, 8px gap, `--oct-radius-lg`, the float and
+- **Tokens.** 12px padding, 8px gap, `--oct-radius-lg`, the opaque float and
   `--octant-shadow-pop`; a 16px semantic mark; title 14/500 on a 24px line; detail 13px muted;
   Dismiss a 24px icon button with a 16px glyph. The stack (`.toast-stack`) is
   fixed under the window row, centred on the window (not on a pane), at most
-  420px wide, at `--oct-z-toast`. It is the window's one notice stack: nothing
+  420px wide, at `--oct-z-toast`. Its padding is one 48px inset on every side,
+  the shadow's reach, given back above by its margin so the first notice stays
+  12px under the window row; three different insets read as a stack placed by
+  eye. It is the window's one notice stack: nothing
   else draws a toast, so no second stack covers it.
-- **States.** Long text wraps. Glass: dense float. A notice that only reports
+- **States.** Long text wraps. Glass: the opaque float. A notice that only reports
   something done (`leavesAfterMs`) leaves by itself, ten seconds after the
   pointer and the keyboard are off it; one the person must read or act on
   stays until dismissed. An **Undo** notice leaves after five seconds instead,

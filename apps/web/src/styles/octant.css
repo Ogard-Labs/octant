@@ -2505,11 +2505,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   gap: var(--oct-space-2);
   z-index: var(--oct-z-toast);
   /* Leave the rail clear and stop above the centred quit hint. The padding
-     is the shadow's whole reach, so the scroller never cuts it square. */
+     is the shadow's reach, one inset on every side (it was 12 above, 48
+     beside and 56 below), so the scroller never cuts it square; the margin
+     gives the top back, so the first notice stays 12px under the window row. */
   width: min(calc(420px + 2 * var(--oct-space-12)), calc(100vw - 2 * var(--oct-rail-w)));
-  max-height: max(6rem, calc(50dvh - var(--oct-titlebar-h) - 2.5rem));
-  padding: var(--oct-space-3) var(--oct-space-12) 4rem;
-  margin-top: calc(-1 * var(--oct-space-3));
+  max-height: max(10rem, calc(50dvh - var(--oct-titlebar-h)));
+  padding: var(--oct-space-12);
+  margin-top: calc(-1 * var(--oct-space-12));
   overflow-y: auto;
   overscroll-behavior: contain;
   /* The stack is a column floating at the window's top centre: only a notice takes a
@@ -2537,17 +2539,17 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
+/* The float recipe in components.css draws the toast's fill, corner, edge and
+   drop. A notice stands over a thread's text, so its glass is the opaque
+   float: at 96% the text behind still read through it. */
 .toast {
+  --octant-float-glass: var(--octant-float);
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
   min-width: 0;
   padding: var(--oct-space-3);
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-float);
-  box-shadow: var(--octant-shadow-overlay);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
   color: var(--oct-muted);
