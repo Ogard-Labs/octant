@@ -194,6 +194,33 @@
   text-align: center;
 }
 
+/* Find in repository and Go to file: the results take the dialog's room, and
+   with none it holds one line in the middle. Above the results the same line
+   counts them, on the field's inset. */
+.code-search-dialog__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  max-height: min(54vh, 480px);
+}
+
+.code-search-dialog__body > .command-palette__results {
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 auto;
+}
+
+.code-search-dialog__body > .command-palette__results:empty {
+  display: none;
+}
+
+.code-search-dialog__count {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-4) 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 /* Rows are the shared menu row. */
 .command-palette__result {
   display: flex;
