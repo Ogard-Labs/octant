@@ -2718,8 +2718,11 @@ The kit is `settings/primitives.tsx`; contents are in
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A compact row is
   36px, one line. The detail is one sentence; what the row has to say beyond it
   (the mechanism, an exception, the rest of a safety condition) waits behind
-  **More**, a quiet disclosure on a third line under the sentence, which opens
-  below it and moves nothing beside it. A value control (a stepper, a select)
+  **More**, a quiet disclosure at the end of the sentence's last line (it
+  takes a line of its own only when the sentence fills the line), which opens
+  below it and moves nothing beside it. An action with its sentence, such as
+  Restore or Export my data, is such a row with its button at the trailing
+  edge, never a card that holds the button alone. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
   keeps its width, hidden, so the sentence never rewraps. In narrow Appearance
