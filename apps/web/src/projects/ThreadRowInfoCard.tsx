@@ -35,8 +35,7 @@ import {
   GitFork,
 } from "../ui/icons";
 import { CheckoutGlyph } from "./CheckoutGlyph";
-import { useContext, useState, type ReactNode } from "react";
-import { useNarrowViewport } from "../shell/useShellPresentation";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
@@ -82,6 +81,19 @@ function threadRowAge(updatedAt: string | undefined): string | undefined {
   const days = Math.floor(hours / 24);
   if (days < 365) return `${days}d ago`;
   return date.toLocaleDateString();
+}
+
+/** True once the window crosses the width at which the card opens under its row. */
+function useCrossedNarrowLine(): boolean {
+  const [crossed, setCrossed] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const narrow = window.matchMedia("(max-width: 960px)");
+    const cross = () => setCrossed(true);
+    narrow.addEventListener("change", cross);
+    return () => narrow.removeEventListener("change", cross);
+  }, []);
+  return crossed;
 }
 
 /** One mark-and-label line of the info card. */
@@ -505,9 +517,8 @@ export function ThreadRowInfoCard(props: {
   // stands where neither rule puts it (left open from 1440 to 900 it was
   // drawn 25px wide, a letter a line), so it steps aside until the row is
   // approached again and placed afresh.
-  const narrow = useNarrowViewport();
-  const [openedNarrow] = useState(narrow);
-  if (narrow !== openedNarrow) return <span className="thread-row-info-card" data-moved="" />;
+  const moved = useCrossedNarrowLine();
+  if (moved) return <span className="thread-row-info-card" data-moved="" />;
   return (
     <span className="thread-row-info-card">
       <span className="thread-row-info-card__header">
