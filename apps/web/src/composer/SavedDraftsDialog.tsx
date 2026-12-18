@@ -121,7 +121,6 @@ export function SavedDraftsDialog(props: {
       label="Saved drafts"
       labelledBy={titleId}
       {...(props.entries.length > 0 ? { describedBy: hintId } : {})}
-      initialFocus={input}
       onClose={props.onClose}
       onEscape={props.entries.length > 0 && filter && !removing ? clearSearch : undefined}
       open

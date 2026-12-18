@@ -1731,7 +1731,9 @@ the current composer as the destination, with its mode and Project when known.
 
 The row offers **Restore**, **Add to draft** when content would be combined,
 or the reason the draft cannot move. The accessible action names and removal
-confirmation identify the draft by its preview and known Project. From search,
+confirmation identify the draft by its preview and known Project. The dialog
+opens on its Close button, not in search: a search focused on open drew its
+stepped edge and read heavier than the list it filters. From search,
 Enter takes a compatible result only when it is the sole match. Down focuses
 the first available draft. Up and Down move between available drafts, skipping
 Remove, and Up from the first returns to search. Tab reaches Remove. Escape
