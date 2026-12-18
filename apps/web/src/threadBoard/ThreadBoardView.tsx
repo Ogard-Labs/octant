@@ -1,7 +1,7 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { ChevronDown, LayoutGrid, Minus, RefreshCw } from "../ui/icons";
+import { ChevronDown, LayoutGrid, RefreshCw } from "../ui/icons";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import type { ReactNode } from "react";
@@ -214,10 +214,7 @@ export function ThreadBoardColumnView<
       {column.cards.length === 0 ? (
         <div className="board-col-body">
           {props.laneEmptyShown === false ? null : (
-            <div className="surface-empty board-col-empty" role="status">
-              <Minus aria-hidden="true" size={16} />
-              <span className="sr-only">No threads</span>
-            </div>
+            <OctantEmpty layout="line" title="No threads" tone="lane" />
           )}
         </div>
       ) : (

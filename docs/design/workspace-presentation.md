@@ -1729,7 +1729,7 @@ Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
-beside a filled one shows a 36px dashed outline with a minus. This is a
+says "No threads" in one quiet meta line under its heading, with no box. This is a
 reading surface and cards cannot be dragged. The lanes stack when four readable
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names
