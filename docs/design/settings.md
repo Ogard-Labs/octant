@@ -221,10 +221,14 @@ desktop app and Off in a browser; kept on this device only) and its **Show
 notices in the app** switch, off by default, a row of its own
 ([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
 what Octant sends while a person is away: **Phone notifications**, whose
-Apple and Google push keys each sit in one card with their fields, a line
+Apple push key and Google service account are rows in the same group as its
+switches, each saying whether it is stored, with **Add key…** or **Add
+account…** opening the fields in a Settings form dialog (a key is set once,
+so its four fields no longer fill the page every visit), a line
 **Push for other computers** that names the hub's **Push sender** switch and
 opens it on Remote access (the switch stays with the hub it belongs to;
-Settings search finds it from both words), and **Automation notifications**.
+Settings search finds it from both words), and **Automation notifications**,
+whose on and off is a switch like every other setting's.
 Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered

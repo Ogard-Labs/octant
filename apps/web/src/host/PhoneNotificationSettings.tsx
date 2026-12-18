@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   describePushTestResult,
   pushFailureAdvice,
@@ -7,9 +7,10 @@ import { decodeRemotePushTestResultV1, type RemotePushTestResultV1 } from "@octa
 import { failureMessage } from "../lib/failureMessage";
 import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
+import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -115,6 +116,10 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   const appleBundleIdId = useId();
   const applePrivateKeyId = useId();
   const googleAccountId = useId();
+  // Each key's form waits behind its row, in the shared Settings form dialog.
+  const [keyForm, setKeyForm] = useState<"ios" | "android">();
+  const appleOpener = useRef<HTMLButtonElement>(null);
+  const googleOpener = useRef<HTMLButtonElement>(null);
 
   const request = useCallback(
     async (operation: HubAdministrationOperation, body?: unknown) => {
@@ -223,7 +228,10 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
       },
       "Octant could not store the Apple key. Check the key ID, team ID and bundle ID.",
     );
-    if (ok) setMessage("Apple key stored.");
+    if (ok) {
+      setMessage("Apple key stored.");
+      setKeyForm(undefined);
+    }
     await refresh();
   };
 
@@ -235,7 +243,10 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
       { platform: "android", serviceAccount: draft },
       "Octant could not store the service account.",
     );
-    if (ok) setMessage("Google service account stored.");
+    if (ok) {
+      setMessage("Google service account stored.");
+      setKeyForm(undefined);
+    }
     await refresh();
   };
 
@@ -306,136 +317,167 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               onCheckedChange={(development) => void setDevelopment(development)}
             />
           </SettingRow>
-        </div>
-        <div className="settings-panel__body">
-          <div className="settings-panel__stack">
-            <SettingRow
-              description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
-              more="The key goes to this computer's credential store and is never shown again."
-              label="Apple push key"
-              scope="host"
-              settingId="host-push-apple"
-            >
+          <SettingRow
+            description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
+            more="The key goes to this computer's credential store and is never shown again."
+            label="Apple push key"
+            scope="host"
+            settingId="host-push-apple"
+          >
+            <span className="host-settings__controls">
               {status.ios ? (
                 <OctantButton
                   disabled={busy}
                   onClick={() => void removeCredential("ios")}
+                  size="sm"
                   variant="secondary"
                 >
                   Remove
                 </OctantButton>
               ) : null}
-            </SettingRow>
-            <OctantField>
-              <OctantFieldLabel htmlFor={appleKeyIdId}>Key ID</OctantFieldLabel>
-              <OctantInput
-                autoComplete="off"
-                id={appleKeyIdId}
-                onChange={(event) => setAppleDraft({ ...appleDraft, keyId: event.target.value })}
-                placeholder="ABCDE12345"
-                spellCheck={false}
-                value={appleDraft.keyId}
-              />
-            </OctantField>
-            <OctantField>
-              <OctantFieldLabel htmlFor={appleTeamIdId}>Team ID</OctantFieldLabel>
-              <OctantInput
-                autoComplete="off"
-                id={appleTeamIdId}
-                onChange={(event) => setAppleDraft({ ...appleDraft, teamId: event.target.value })}
-                placeholder="TEAM123456"
-                spellCheck={false}
-                value={appleDraft.teamId}
-              />
-            </OctantField>
-            <OctantField>
-              <OctantFieldLabel htmlFor={appleBundleIdId}>Bundle ID</OctantFieldLabel>
-              <OctantInput
-                autoComplete="off"
-                id={appleBundleIdId}
-                onChange={(event) => setAppleDraft({ ...appleDraft, bundleId: event.target.value })}
-                placeholder={APP_BUNDLE_ID}
-                spellCheck={false}
-                value={appleDraft.bundleId}
-              />
-              {EXTENSION_BUNDLE_ID.test(appleDraft.bundleId.trim()) ? (
-                <p className="settings-section-line">
-                  Use the app's own Bundle ID, not an extension's. Apple refuses every notification
-                  sent to an extension's ID.
-                </p>
-              ) : null}
-            </OctantField>
-            <OctantField>
-              <OctantFieldLabel htmlFor={applePrivateKeyId}>
-                Private key (.p8 file)
-              </OctantFieldLabel>
-              <OctantTextarea
-                autoComplete="off"
-                id={applePrivateKeyId}
-                onChange={(event) =>
-                  setAppleDraft({ ...appleDraft, privateKey: event.target.value })
-                }
-                rows={4}
-                spellCheck={false}
-                value={appleDraft.privateKey}
-              />
-            </OctantField>
-            <div className="host-settings__controls">
               <OctantButton
-                disabled={
-                  busy ||
-                  appleDraft.keyId.trim() === "" ||
-                  appleDraft.teamId.trim() === "" ||
-                  appleDraft.bundleId.trim() === "" ||
-                  appleDraft.privateKey.trim() === ""
-                }
-                onClick={() => void storeAppleKey()}
+                disabled={busy}
+                onClick={() => {
+                  setProblem(undefined);
+                  setKeyForm("ios");
+                }}
+                ref={appleOpener}
+                size="sm"
+                variant="secondary"
               >
-                {status.ios ? "Replace Apple key" : "Store Apple key"}
+                {status.ios ? "Replace key…" : "Add key…"}
               </OctantButton>
-            </div>
-          </div>
-        </div>
-        <div className="settings-panel__body">
-          <div className="settings-panel__stack">
-            <SettingRow
-              description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
-              more="The file goes to this computer's credential store and is never shown again."
-              label="Google service account"
-              scope="host"
-              settingId="host-push-google"
-            >
+            </span>
+          </SettingRow>
+          <SettingRow
+            description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
+            more="The file goes to this computer's credential store and is never shown again."
+            label="Google service account"
+            scope="host"
+            settingId="host-push-google"
+          >
+            <span className="host-settings__controls">
               {status.android ? (
                 <OctantButton
                   disabled={busy}
                   onClick={() => void removeCredential("android")}
+                  size="sm"
                   variant="secondary"
                 >
                   Remove
                 </OctantButton>
               ) : null}
-            </SettingRow>
-            <OctantField>
-              <OctantFieldLabel htmlFor={googleAccountId}>Service account (JSON)</OctantFieldLabel>
-              <OctantTextarea
-                autoComplete="off"
-                id={googleAccountId}
-                onChange={(event) => setGoogleDraft(event.target.value)}
-                rows={4}
-                spellCheck={false}
-                value={googleDraft}
-              />
-            </OctantField>
-            <div className="host-settings__controls">
               <OctantButton
-                disabled={busy || googleDraft.trim() === ""}
-                onClick={() => void storeGoogleAccount()}
+                disabled={busy}
+                onClick={() => {
+                  setProblem(undefined);
+                  setKeyForm("android");
+                }}
+                ref={googleOpener}
+                size="sm"
+                variant="secondary"
               >
-                {status.android ? "Replace service account" : "Store service account"}
+                {status.android ? "Replace account…" : "Add account…"}
               </OctantButton>
-            </div>
-          </div>
+            </span>
+          </SettingRow>
         </div>
+        <SettingsFormDialog
+          description="The .p8 key from your Apple Developer account. It goes to this computer's credential store and is never shown again."
+          onClose={() => setKeyForm(undefined)}
+          onSubmit={() => void storeAppleKey()}
+          open={keyForm === "ios"}
+          pending={busy}
+          problem={
+            problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
+          }
+          restoreFocus={appleOpener}
+          submitDisabled={
+            appleDraft.keyId.trim() === "" ||
+            appleDraft.teamId.trim() === "" ||
+            appleDraft.bundleId.trim() === "" ||
+            appleDraft.privateKey.trim() === ""
+          }
+          submitLabel={status.ios ? "Replace Apple key" : "Store Apple key"}
+          title="Apple push key"
+        >
+          <OctantField>
+            <OctantFieldLabel htmlFor={appleKeyIdId}>Key ID</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={appleKeyIdId}
+              onChange={(event) => setAppleDraft({ ...appleDraft, keyId: event.target.value })}
+              placeholder="ABCDE12345"
+              spellCheck={false}
+              value={appleDraft.keyId}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={appleTeamIdId}>Team ID</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={appleTeamIdId}
+              onChange={(event) => setAppleDraft({ ...appleDraft, teamId: event.target.value })}
+              placeholder="TEAM123456"
+              spellCheck={false}
+              value={appleDraft.teamId}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={appleBundleIdId}>Bundle ID</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={appleBundleIdId}
+              onChange={(event) => setAppleDraft({ ...appleDraft, bundleId: event.target.value })}
+              placeholder={APP_BUNDLE_ID}
+              spellCheck={false}
+              value={appleDraft.bundleId}
+            />
+            {EXTENSION_BUNDLE_ID.test(appleDraft.bundleId.trim()) ? (
+              <p className="oct-meta">
+                Use the app's own Bundle ID, not an extension's. Apple refuses every notification
+                sent to an extension's ID.
+              </p>
+            ) : null}
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={applePrivateKeyId}>Private key (.p8 file)</OctantFieldLabel>
+            <OctantTextarea
+              autoComplete="off"
+              id={applePrivateKeyId}
+              onChange={(event) => setAppleDraft({ ...appleDraft, privateKey: event.target.value })}
+              rows={4}
+              spellCheck={false}
+              value={appleDraft.privateKey}
+            />
+          </OctantField>
+        </SettingsFormDialog>
+        <SettingsFormDialog
+          description="The service-account JSON file from your Firebase project. It goes to this computer's credential store and is never shown again."
+          onClose={() => setKeyForm(undefined)}
+          onSubmit={() => void storeGoogleAccount()}
+          open={keyForm === "android"}
+          pending={busy}
+          problem={
+            problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
+          }
+          restoreFocus={googleOpener}
+          submitDisabled={googleDraft.trim() === ""}
+          submitLabel={status.android ? "Replace service account" : "Store service account"}
+          title="Google service account"
+        >
+          <OctantField>
+            <OctantFieldLabel htmlFor={googleAccountId}>Service account (JSON)</OctantFieldLabel>
+            <OctantTextarea
+              autoComplete="off"
+              id={googleAccountId}
+              onChange={(event) => setGoogleDraft(event.target.value)}
+              rows={4}
+              spellCheck={false}
+              value={googleDraft}
+            />
+          </OctantField>
+        </SettingsFormDialog>
       </>
     );
   }
@@ -446,7 +488,9 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     >
       {body}
       {message === undefined ? null : <SettingsState kind="success">{message}</SettingsState>}
-      {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
+      {problem === undefined || keyForm !== undefined ? null : (
+        <SettingsState kind="error">{problem}</SettingsState>
+      )}
     </SettingsSection>
   );
 }

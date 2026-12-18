@@ -7,6 +7,7 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingRow, SettingsFactList, SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 
 /**
  * Host Settings → Automation notifications. Opt-in preferences plus honest
@@ -117,20 +118,16 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
           scope="host"
           settingId="host-automation-notifications"
         >
-          <OctantButton
+          <OctantSwitch
+            checked={status.preferences.enabled}
             disabled={saving}
-            onClick={() => void toggleEnabled()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {status.preferences.enabled ? "Disable notifications" : "Enable notifications"}
-          </OctantButton>
+            label="Automation notifications"
+            onCheckedChange={() => void toggleEnabled()}
+          />
         </SettingRow>
       </div>
       <SettingsFactList
         facts={[
-          { label: "Preference", value: status.preferences.enabled ? "Enabled" : "Disabled" },
           { label: "Provider delivery", value: providerLabel },
           { label: "Registered destinations", value: status.registeredDestinationCount },
           { label: "Delivery", value: deliveryLabel },

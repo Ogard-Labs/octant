@@ -73,6 +73,7 @@ describe("PhoneNotificationSettings", () => {
     });
     render(<PhoneNotificationSettings hub={hub} />);
 
+    await user.click(await screen.findByRole("button", { name: "Add account…" }));
     const field = await screen.findByLabelText("Service account (JSON)");
     await user.type(field, "bad-account");
     await user.click(screen.getByRole("button", { name: "Store service account" }));
@@ -97,6 +98,7 @@ describe("PhoneNotificationSettings", () => {
     const { hub } = makeHub({ "push-sender-status": { status: 200, body: { pushSender: off } } });
     render(<PhoneNotificationSettings hub={hub} />);
 
+    await user.click(await screen.findByRole("button", { name: "Add key…" }));
     const bundle = (await screen.findByLabelText("Bundle ID")) as HTMLInputElement;
     expect(bundle.value).toBe("app.octant.mobile");
     expect(screen.queryByText(/not an extension's/)).toBeNull();
