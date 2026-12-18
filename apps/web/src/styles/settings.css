@@ -2792,6 +2792,16 @@ html[data-octant-increased-contrast="true"]
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* The agreement Purge waits for stands on its own line under what a purge
+   removes, in the row's text ink, the box beside its words. */
+.host-settings__purge-confirm {
+  display: flex;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
+  color: var(--oct-fg);
+}
+
 .host-settings__field {
   display: grid;
   gap: 4px;
@@ -5255,39 +5265,29 @@ html[data-octant-increased-contrast="true"]
   text-align: end;
 }
 
-/* A number in a Settings row is a plain field, right-aligned with its unit
-   inside it. The minus and plus beside it made every numeric row louder than
-   its label; the arrow keys step it. */
+/* A number in a Settings row is the shared field (`oct-field`) at the width
+   of a number, right-aligned, with its unit as text after it. Painted as one
+   grey block with the unit inside, every limit read heavier than its label;
+   the arrow keys step it. */
 .octant-number-field {
   display: inline-flex;
-  width: 88px;
-  height: var(--oct-settings-control-height, 28px);
   align-items: center;
-  gap: 2px;
-  padding: 0 8px;
-  background: var(--oct-fill-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--radius-md);
+  gap: var(--oct-space-2);
 }
 
-.octant-number-field:hover {
-  border-color: var(--oct-hairline-strong);
-}
-
-/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
+/* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
   --muted-foreground: var(--octant-text-primary);
-  background: var(--octant-control-hover);
 }
 
 .octant-number-field__input {
-  width: 100%;
+  width: 88px;
   min-width: 0;
-  padding: 0;
+  height: var(--oct-settings-control-height, 28px);
+  padding: 0 var(--oct-space-2);
   appearance: textfield;
-  background: transparent;
   color: var(--foreground);
   font-size: var(--oct-text-sm);
   text-align: right;

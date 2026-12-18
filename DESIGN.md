@@ -1964,8 +1964,8 @@ is costly to render mounts only while open.
 ### OctantNumberStepper
 
 - **Purpose.** A number with minus and plus. With `field` it is a plain
-  right-aligned number field instead (28px, 88px wide, the unit inside it, no
-  buttons, the arrow keys step it, blur commits and clamps): every numeric
+  right-aligned number field instead (the shared field, 28px, 88px wide, the
+  unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
   Settings row uses it.
 - **Anatomy.** `label`, `value`, `min`, `max`, `step`, `suffix`, `onChange`.
 - **Tokens.** 28px with the field paint, `--oct-radius-sm`, one border; ghost

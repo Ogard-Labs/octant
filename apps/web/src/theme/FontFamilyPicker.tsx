@@ -1,5 +1,5 @@
 import { GEIST_UI_FAMILY, SYSTEM_UI_FAMILY, savedUiFamily } from "@octant/theme";
-import { Check, ChevronsUpDown } from "../ui/icons";
+import { Check, ChevronDown } from "../ui/icons";
 import {
   OctantCombobox,
   OctantComboboxEmpty,
@@ -84,7 +84,8 @@ export function FontFamilyPicker(props: FontFamilyPickerProps) {
       <OctantComboboxInputGroup className="settings-font-picker">
         <OctantComboboxInput aria-label={props.label} placeholder="Search fonts…" />
         <OctantComboboxTrigger aria-label={`Open ${props.label} options`}>
-          <ChevronsUpDown aria-hidden="true" />
+          {/* The one down chevron every select shows, so the font field reads as a select. */}
+          <ChevronDown aria-hidden="true" size={12} />
         </OctantComboboxTrigger>
       </OctantComboboxInputGroup>
       <OctantComboboxPortal>
