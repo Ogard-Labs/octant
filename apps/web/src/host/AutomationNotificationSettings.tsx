@@ -106,18 +106,16 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
   const deliveryLabel = status.deliveryEnabled ? "Enabled" : "Unavailable";
 
   return (
-    <SettingsSection
-      className="host-settings__notifications"
-      description="Get notified when an automation needs you or finishes. Notifications show status only: no prompts, files, credentials, or access details."
-      title="Automation notifications"
-    >
+    <SettingsSection className="host-settings__notifications" title="Automation notifications">
       {/* One card: the switch, what delivery looks like now as ordinary rows,
           and, when push is not set up, that notice as the card's last row. */}
       <div className="setgroup">
         <SettingRow
-          description="Send automation status notifications from this computer."
+          // The section's introduction is the row's sentence: above the group
+          // it stood loose, and "Notifications" repeated the section's title.
+          description="Status alerts when an automation needs you or finishes, never its prompts, files, credentials or access details."
           focused={props.focused === true}
-          label="Notifications"
+          label="Send automation updates"
           scope="host"
           settingId="host-automation-notifications"
         >

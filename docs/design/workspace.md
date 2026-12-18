@@ -3573,7 +3573,7 @@ its own device which stop it last announced, or showed in the thread the
 person was watching, per thread, so a standing stop is announced once per
 client, not on every window load.
 
-**Desktop notifications** in General decides how every notification reaches
+**Desktop notifications** (its row **Banners and sound**) on Notifications decides how every notification reaches
 the person on this device: **Banner**, **Sound**, **Banner and sound** or
 **Off**. It is kept on this device only, never on the host. The desktop app
 starts at Banner, which keeps every banner as it was: approvals and questions

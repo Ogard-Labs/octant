@@ -235,7 +235,11 @@ search finds it from both words; a row's action is a button, not a link in a
 sentence), and **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
 ordinary rows and, while push is not set up on the computer, that notice as
-the card's last row.
+the card's last row. Each section's first row is named for what it does
+(**Banners and sound**, **Send to paired phones**, **Send automation
+updates**) and carries the section's introduction as its sentence: a first
+row that repeated its section's title, under an introduction standing loose
+above the group, read as the same thing said three times.
 Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered

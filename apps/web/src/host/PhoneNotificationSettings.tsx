@@ -21,9 +21,12 @@ export interface PhoneNotificationSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 
-/** What the switch means: this computer sends directly to Apple and Google. */
+/**
+ * What the switch means: this computer sends directly to Apple and Google. It
+ * carries the section's introduction, which stood loose above the group.
+ */
 export const PHONE_NOTIFICATIONS_FACT =
-  "Send status notifications from this computer straight to Apple and Google.";
+  "Thread and automation notifications for phones paired with this computer, sent straight to Apple and Google.";
 
 const PHONE_NOTIFICATIONS_MORE =
   "This computer sends notifications directly to Apple and Google using your own push credentials, with no Octant-run relay. Every label is checked against secret patterns and known secrets on this computer before it leaves. Off by default.";
@@ -264,10 +267,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
 
   if (hub === undefined) {
     return (
-      <SettingsSection
-        description="Thread and automation notifications for phones paired with this computer. Off until you turn it on."
-        title="Phone notifications"
-      >
+      <SettingsSection title="Phone notifications">
         <p className="settings-section-line">
           Phone notifications and push credentials are set up on the computer running Octant.
         </p>
@@ -292,7 +292,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             description={PHONE_NOTIFICATIONS_FACT}
             more={PHONE_NOTIFICATIONS_MORE}
             focused={focusedSetting === "host-phone-notifications"}
-            label="Phone notifications"
+            label="Send to paired phones"
             scope="host"
             settingId="host-phone-notifications"
           >
@@ -482,10 +482,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     );
   }
   return (
-    <SettingsSection
-      description="Thread and automation notifications for phones paired with this computer. Off until you turn it on."
-      title="Phone notifications"
-    >
+    <SettingsSection title="Phone notifications">
       {body}
       {message === undefined ? null : <SettingsState kind="success">{message}</SettingsState>}
       {problem === undefined || keyForm !== undefined ? null : (

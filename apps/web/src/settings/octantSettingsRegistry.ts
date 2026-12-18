@@ -173,7 +173,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       settings: [
         {
           id: settingId("desktop-notifications"),
-          label: "Desktop notifications",
+          label: "Banners and sound",
           scope: "app",
           keywords:
             "desktop notifications banner sound alert off browser tab count failed turn usage limit approval question follow-up finished in-app notice toast open thread",
@@ -186,14 +186,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-phone-notifications"),
-          label: "Phone notifications",
+          label: "Send to paired phones",
           scope: "host",
           keywords:
             "phone notifications push paired phone mobile lock screen direct apple google firebase apns fcm credentials development sandbox production testflight p8 key id team id bundle id service account json keychain",
         },
         {
           id: settingId("host-automation-notifications"),
-          label: "Automation notifications",
+          label: "Send automation updates",
           scope: "host",
           keywords:
             "automation notifications push waiting approval failure completion opt-in redacted destinations receipts apns fcm unavailable",
