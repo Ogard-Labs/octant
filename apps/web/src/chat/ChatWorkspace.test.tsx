@@ -4095,13 +4095,67 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("menuitem", { name: "Save as Markdown" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
 
-    await user.click(screen.getByRole("menuitem", { name: "Show canvas" }));
+    await user.click(screen.getByRole("menuitem", { name: "New canvas…" }));
     const dialog = await screen.findByRole("dialog", { name: "Canvas" });
     expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
 
     // The canvas tools open as a dialog over the thread, and Escape closes it.
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull());
+  });
+
+  it("shows the thread's newest Canvas from the menu instead of offering a new one", async () => {
+    const user = userEvent.setup();
+    const card = (canvasId: string, createdAt: string, title: string) => ({
+      schemaVersion: 1,
+      kind: "canvas-reference-card",
+      cardId: canvasId.replace(/^2/, "3"),
+      canvasId,
+      versionId: canvasId.replace(/^2/, "4"),
+      title,
+      scope: {
+        hostId: "local",
+        mode: "chat",
+        workspace: { kind: "chat-virtual", projectId: null },
+      },
+      originThreadId: "chat-thread-1",
+      status: "ready",
+      authority: {
+        filesystem: false,
+        shell: false,
+        git: false,
+        network: false,
+        tools: true,
+        subagents: false,
+        executionPolicy: "plan",
+        permissionPersistence: "current-session",
+      },
+      actorId: "99999999-9999-4999-8999-999999999999",
+      providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      modelId: "octant-test-model",
+      createdAt,
+      actionCount: 0,
+    });
+    const older = card("20000000-0000-4000-8000-000000000001", "2026-08-01T21:00:00.000Z", "Older");
+    const newer = card("20000000-0000-4000-8000-000000000002", "2026-08-02T21:00:00.000Z", "Newer");
+    const onOpenCanvas = vi.fn();
+    render(
+      <ChatWorkspace
+        canvasClient={{ threadReferenceCards: async () => ({ cards: [newer, older] }) } as never}
+        controller={controllerFixture()}
+        onOpenCanvas={onOpenCanvas}
+        providerSnapshot={providerSnapshot()}
+        serverUrl="http://127.0.0.1"
+        windowCapability="window-capability"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    const show = await screen.findByRole("menuitem", { name: "Show canvas" });
+    expect(screen.queryByRole("menuitem", { name: "New canvas…" })).toBeNull();
+    await user.click(show);
+    expect(onOpenCanvas).toHaveBeenCalledWith(expect.objectContaining({ title: "Newer" }));
+    expect(screen.queryByRole("dialog", { name: "Canvas" })).toBeNull();
   });
 
   function recipeCanvasClient() {
@@ -4164,7 +4218,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
     await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
@@ -4243,7 +4297,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
     await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 

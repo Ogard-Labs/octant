@@ -19,6 +19,7 @@ import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
+import { readableModelId } from "../providers/providerModelLabel";
 import "./context.css";
 
 const numberFormat = new Intl.NumberFormat("en");
@@ -115,7 +116,7 @@ export function ContextInspector(props: ContextInspectorProps) {
             </span>
           </p>
           <dl className="context-inspector__facts">
-            <Fact label="Model" value={snapshot.modelLimits.modelId} />
+            <Fact label="Model" value={readableModelId(snapshot.modelLimits.modelId)} />
             <Fact
               label="Limit source"
               value={contextWindowSourceLabel(snapshot.modelLimits.source)}

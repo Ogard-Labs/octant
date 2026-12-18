@@ -1008,6 +1008,17 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       ? threadCanvases.cards
       : canvasCardsForShownRun(threadCanvases.cards, shownRun.view, shownRun.hasLater),
   );
+  // "Show canvas" opens the thread's newest Canvas where this window can open
+  // one; a thread without one, or a window that cannot, gets the create
+  // dialog, which lists any Canvas it has.
+  const latestCanvas =
+    props.onOpenCanvas === undefined
+      ? undefined
+      : threadCanvases.cards.reduce<CanvasThreadReferenceCard | undefined>(
+          (latest, card) =>
+            latest === undefined || card.createdAt > latest.createdAt ? card : latest,
+          undefined,
+        );
   const imagePlacement = placeByTurn(
     threadTurnSpans(
       activeChatTurns((shownRun?.view ?? view).turns),
@@ -1883,8 +1894,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                   ? {}
                   : {
                       canvas: {
-                        open: canvasPanelOpen,
-                        onToggle: () => setCanvasPanelOpen((current) => !current),
+                        existing: latestCanvas !== undefined,
+                        onSelect: () => {
+                          if (latestCanvas === undefined) setCanvasPanelOpen(true);
+                          else props.onOpenCanvas?.(latestCanvas);
+                        },
                       },
                     })}
               />

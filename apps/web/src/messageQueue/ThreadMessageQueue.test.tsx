@@ -244,6 +244,7 @@ describe("message queue controls", () => {
     }
     render(<Harness />);
     expect(await screen.findByText("Sending into the running turn")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send queued message 1 now" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit queued message 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Remove queued message 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move queued message 1 down" })).toBeDisabled();

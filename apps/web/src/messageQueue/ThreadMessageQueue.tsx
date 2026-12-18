@@ -375,10 +375,12 @@ export function ThreadMessageQueue({
                         <span>Waits for the next turn</span>
                       )}
                     </p>
-                    {held ? null : (
+                    {held || item.steering === true ? null : (
                       // The message goes first and may steer the running turn
                       // where its runtime steers (maintainer decision,
-                      // 2026-12-13, for Chat).
+                      // 2026-12-13, for Chat). One already going into the
+                      // running turn offers no Send now: the two read as
+                      // contradicting each other.
                       <OctantButton
                         type="button"
                         size="sm"

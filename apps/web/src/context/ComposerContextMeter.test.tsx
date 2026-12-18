@@ -762,6 +762,27 @@ describe("ComposerContextMeter", () => {
     expect(used).not.toBeNull();
   });
 
+  it("leaves out the account limits section when the provider reports no limit", async () => {
+    const user = userEvent.setup();
+    render(
+      <ComposerContextMeterProvider
+        fallback={{ inputTokens: 165_600, outputTokens: 5_580, limits: [] }}
+        status="not-planned"
+        subjectKey="code-thread:a"
+      >
+        <ComposerContextMeterGate enabled>
+          <ComposerContextMeter />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Provider reported/i }));
+    const popover = screen.getByRole("dialog", { name: "Provider usage" });
+    expect(popover).toHaveTextContent("Input165,600");
+    expect(within(popover).queryByRole("region", { name: "Provider account limits" })).toBeNull();
+    expect(popover).not.toHaveTextContent("Usage windows");
+  });
+
   it("keeps provider usage and account limits useful when no context plan exists", async () => {
     const user = userEvent.setup();
     render(
@@ -979,7 +1000,7 @@ describe("ComposerContextMeter", () => {
       "Reserved10010%",
       "Free space79680%",
     ]);
-    expect(popover).toHaveTextContent("Last sent · model-a · Provider reported");
+    expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
     expect(popover).toHaveTextContent(/Tools2 loaded · 6 deferred/);
     expect(popover).toHaveTextContent(/MCP0 loaded · 3 deferred/);
   });
