@@ -173,7 +173,7 @@ export function WorkflowSheetFrame(props: {
   return (
     <OctantSheet
       className="workflow-sheet"
-      initialFocus={props.initialFocus}
+      {...(props.initialFocus === undefined ? {} : { initialFocus: props.initialFocus })}
       label={props.label}
       onClose={props.onClose}
       open={props.open}
