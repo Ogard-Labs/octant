@@ -304,7 +304,8 @@ message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
 reply before it (maintainer request, 2026-11-30). An older reply's row gives
-20 of its 28px up, as a message's row does, so shown on hover it ends where the
+20 of its 28px up in every mode, as a message's row does (one shared rule:
+Code alone once overrode a 28px default), so shown on hover it ends where the
 next message's box begins, 12px above its bubble, and at rest a reply's last
 line stands 40px above the next message (2026-12-18: given up whole for one
 32px turn gap, the shown row ended 4px above the next bubble at 900); a
