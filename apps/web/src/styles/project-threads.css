@@ -935,28 +935,39 @@
   justify-content: flex-start;
 }
 
-/* The Projects a Work or Code thread may move into. Each choice is a plain
-   button so a name and its folder can stack; a Project the host would refuse is
-   greyed and the reason sits beside it. */
+/* The Projects a Work or Code thread may move into: one radio row each, the
+   shared radio dot before a name over its folder, and Move in the footer. A
+   Project the host would refuse is greyed and the reason sits under it. */
 .move-thread__list {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   margin: var(--oct-space-3) 0 0;
-  padding: 0;
-  list-style: none;
 }
 
 .move-thread__choice {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 2px;
+  gap: var(--oct-space-2);
   width: 100%;
   height: auto;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-2);
   white-space: normal;
   text-align: left;
+}
+
+.move-thread__choice > .code-where__dot {
+  margin-top: 2px;
+}
+
+.move-thread__choice[aria-checked="true"] > .code-where__dot {
+  border: 4px solid var(--octant-text-primary);
+}
+
+.move-thread__text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
 }
 
 .move-thread__title {
@@ -986,6 +997,7 @@
 .move-thread__reason {
   display: block;
   margin-top: 2px;
+  padding-inline-start: var(--oct-space-8);
 }
 
 /* The busy-move choices read like the rows around them: one plain button per

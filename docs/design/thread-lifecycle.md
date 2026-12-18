@@ -36,7 +36,10 @@ until it is selected again.
 A Work or Code thread can be filed into another Project of its own mode from its
 row menu (**Move to Project…**) or, for Code, from its Environment's Project
 row — both open the same dialog, and the row acts only while another active
-Code Project bound to the same repository folder could take the thread. When
+Code Project bound to the same repository folder could take the thread. The
+dialog lists the Projects as radio choices, each name over its folder, with
+**Move** in its footer; a Project the host would refuse is greyed with the
+reason under it, and the only Project that can take the thread starts chosen. When
 the thread's turn is still running the
 dialog offers Move after this turn, which queues an intent scoped to that
 thread and that turn and dispatches the move once when it settles (dismissing

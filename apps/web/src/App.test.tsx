@@ -7799,7 +7799,8 @@ describe("App", () => {
     await user.click(within(environment).getByRole("button", { name: /Octant/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
     await user.click(within(dialog).getByRole("radio", { name: "Stop and move now" }));
-    await user.click(within(dialog).getByRole("button", { name: /Octant mirror/ }));
+    await user.click(within(dialog).getByRole("radio", { name: /Octant mirror/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
 
     // Routed through the slot: the stop names the operation that slot started.
     // The window controller alone could not identify it and refused instead.
