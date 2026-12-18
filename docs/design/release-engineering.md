@@ -439,7 +439,7 @@ Nightly (`preview`).
   downloading, verifies the Ed25519 listing signature via `openssl`, verifies
   the archive SHA-256 and `tar` member paths before extraction, delegates to
   `server install --origin installer-script` or `current/bin/octant server
-  upgrade`, and atomically links `~/.local/bin/octant` while refusing to
+upgrade`, and atomically links `~/.local/bin/octant` while refusing to
   overwrite unrelated files.
 - A path-filtered workflow (`.github/workflows/headless-lifecycle-smoke.yml`)
   runs `scripts/rehearse-headless-lifecycle.ts` on native `ubuntu-24.04` (x64)
