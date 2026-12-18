@@ -103,9 +103,10 @@ terminal holds them in this window's memory, about 10 MB for 10,000 lines 80
 columns wide and more for wider ones, which is why it is a setting. **Ask
 before stopping a busy terminal**, on by default, asks before Stop terminal,
 Close or Restart ends a terminal while a program runs in it, naming the
-program; a terminal at its prompt never asks. **Chat & Work** opens on **Your
-instructions** (Your instructions and Orchestration, what every agent reads
-first; they moved from General, maintainer decision, 2026-12-17), then holds
+program; a terminal at its prompt never asks. **Chat & Work** opens on
+**Instructions** (Your instructions and Orchestration, what every agent reads
+first; the section is not named after its first row, which read as a heading
+said twice; they moved from General, maintainer decision, 2026-12-17), then holds
 Chat defaults, Work defaults, and Replies (Stream replies, which covers every
 mode's transcript).
 **Compaction** holds every rule for compacting a thread on its own, and sits

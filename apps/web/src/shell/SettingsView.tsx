@@ -1187,7 +1187,7 @@ function ActiveSectionContent({
         <div className="settings-section-stack" id="settings-chat-work">
           <SettingsSection
             description="What every agent reads first, in Chat, Work and Code."
-            title="Your instructions"
+            title="Instructions"
           >
             <div className="setgroup">
               <OctantInstructionsSettings
@@ -3848,7 +3848,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
                 className="settings-view__range"
                 // A width saved by dragging the sidebar's edge is fractional, and
                 // the read-out showed all of it: "357.890625px".
-                format={(value) => `${String(Math.round(value))}px`}
+                format={(value) => `${String(Math.round(value))} px`}
                 max={420}
                 min={220}
                 onChange={(event) =>

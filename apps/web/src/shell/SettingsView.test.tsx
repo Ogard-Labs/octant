@@ -796,7 +796,7 @@ describe("SettingsView", () => {
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Your instructions", "Chat defaults", "Work defaults", "Replies"]);
+    ).toEqual(["Instructions", "Chat defaults", "Work defaults", "Replies"]);
   });
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
@@ -3162,7 +3162,7 @@ describe("SettingsView", () => {
 
     // Dragging the sidebar's edge saves a fractional width, and the row used to
     // print all of it.
-    expect(screen.getByText("358px")).toBeVisible();
+    expect(screen.getByText("358 px")).toBeVisible();
     expect(screen.queryByText(/357\.89/)).toBeNull();
   });
 
