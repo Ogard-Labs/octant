@@ -230,14 +230,58 @@ describe("a link written for an earlier Settings layout", () => {
     }
   });
 
-  it.each(["hub-public-entrance", "hub-public-funnel"])(
-    "lands Remote access's %s on the Public entrance page",
-    (setting) => {
-      const link = currentSettingsLink({ section: "remote-access", setting: settingId(setting) });
-      expect(link).toEqual({ section: "public-entrance", setting });
-      expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
+  it.each([
+    ["public-entrance", "hub-public-entrance", "hub-public-entrance"],
+    ["public-entrance", "hub-public-funnel", "hub-public-entrance"],
+    ["public-entrance", "hub-public-standby", "hub-public-entrance"],
+    ["public-entrance", "hub-visitor-links", "hub-visitor-links"],
+    ["public-entrance", "hub-webhook-endpoints", "hub-webhook-endpoints"],
+    ["public-entrance", "hub-device-relay", "hub-device-relay"],
+    ["remote-access", "hub-public-funnel", "hub-public-entrance"],
+    ["remote-access", "remote-pairing-code", "remote-pairing"],
+  ] as const)(
+    "lands %s's %s on Remote access, where the public entrance is a section",
+    (page, setting, row) => {
+      const link = currentSettingsLink({ section: page, setting: settingId(setting) });
+      expect(link).toEqual({ section: "remote-access", setting: row });
+      expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(row);
     },
   );
+
+  it.each([
+    ["general", "desktop-notifications", "notifications"],
+    ["general", "desktop-notifications-in-app", "notifications"],
+    ["general", "host-phone-notifications", "notifications"],
+    ["general", "host-automation-notifications", "notifications"],
+    ["host", "host-automation-notifications", "notifications"],
+    ["general", "your-instructions", "chat-work"],
+    ["general", "orchestration-instructions", "chat-work"],
+    ["data", "browser-extensions", "browser"],
+    ["data", "browser-profiles", "browser"],
+    ["data", "browser-accounts", "browser"],
+    ["data", "browser-session-permissions", "browser"],
+    ["data", "browser-download-permissions", "browser"],
+    ["data", "browser-upload-permissions", "browser"],
+    ["data", "persistent-browser-owner", "browser"],
+    ["data", "browser-flows", "browser"],
+    ["data", "data-map", "diagnostics"],
+    ["host", "data-map", "diagnostics"],
+    ["host", "save-diagnostics", "diagnostics"],
+    ["host", "export-diagnostics", "diagnostics"],
+    ["host", "journal-growth", "diagnostics"],
+  ] as const)("lands %s's %s on %s, the page that holds it now", (page, setting, holder) => {
+    const link = currentSettingsLink({ section: page, setting: settingId(setting) });
+    expect(link).toEqual({ section: holder, setting });
+    expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
+  });
+
+  it("opens Remote access for a link to the Public entrance page and Notifications for its own", () => {
+    expect(currentSettingsLink({ section: "public-entrance" })).toEqual({
+      section: "remote-access",
+    });
+    const notifications = { section: "notifications" } as const;
+    expect(currentSettingsLink(notifications)).toBe(notifications);
+  });
 
   it.each([
     "code-worktree-branch-prefix",

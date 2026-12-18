@@ -3,6 +3,7 @@ import type { SettingsSectionEntry } from "./registry";
 /** Labels and availability needed before the Settings window loads. */
 export const octantSettingsNavigation = {
   general: { id: "general", label: "General", scope: "app" },
+  notifications: { id: "notifications", label: "Notifications", scope: "app" },
   appearance: { id: "appearance", label: "Appearance", scope: "app" },
   background: { id: "background", label: "Background", scope: "app" },
   text: { id: "text", label: "Text", scope: "app" },
@@ -23,11 +24,12 @@ export const octantSettingsNavigation = {
   memory: { id: "memory", label: "Memory", scope: "host" },
   "secret-stores": { id: "secret-stores", label: "Secret stores", scope: "host" },
   data: { id: "data", label: "Data & storage", scope: "host" },
+  browser: { id: "browser", label: "Browser", scope: "host" },
   sync: { id: "sync", label: "Sync", scope: "host" },
   "remote-access": { id: "remote-access", label: "Remote access", scope: "host" },
-  "public-entrance": { id: "public-entrance", label: "Public entrance", scope: "host" },
   host: { id: "host", label: "This computer", scope: "host" },
   usage: { id: "usage", label: "Usage", scope: "host" },
+  diagnostics: { id: "diagnostics", label: "Diagnostics", scope: "host" },
 } as const satisfies Record<
   string,
   Pick<SettingsSectionEntry, "id" | "label" | "scope" | "nativeRequired">
@@ -57,6 +59,7 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "Linear", contributedSection: "linear" },
   ],
   data: [{ label: "To-dos" }],
+  "remote-access": [{ label: "Public entrance" }],
 };
 
 export interface SettingsCommandPage extends Pick<

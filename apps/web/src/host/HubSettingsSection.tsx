@@ -1935,6 +1935,20 @@ export function HubSettingsSection({
                 onCheckedChange={(on) => void setTailscaleCertificate(on)}
               />
             </SettingRow>
+            {certificate.enabled ? null : (
+              <label className="check" htmlFor={transparencyId}>
+                <OctantCheckbox
+                  checked={transparencyRead}
+                  id={transparencyId}
+                  onChange={(event) => setTransparencyRead(event.target.checked)}
+                />
+                <span>
+                  Tailscale gets this certificate from a public authority, so this computer's
+                  tailnet name will appear in public certificate-transparency logs. I have read
+                  this.
+                </span>
+              </label>
+            )}
           </div>
           {certificate.enabled ? (
             <SettingsFactList
@@ -1947,19 +1961,7 @@ export function HubSettingsSection({
                   : [{ label: "Renewal", value: certificate.renewal }]),
               ]}
             />
-          ) : (
-            <label className="check" htmlFor={transparencyId}>
-              <OctantCheckbox
-                checked={transparencyRead}
-                id={transparencyId}
-                onChange={(event) => setTransparencyRead(event.target.checked)}
-              />
-              <span>
-                Tailscale gets this certificate from a public authority, so this computer's tailnet
-                name will appear in public certificate-transparency logs. I have read this.
-              </span>
-            </label>
-          )}
+          ) : null}
         </SettingsSection>
       )}
     </>

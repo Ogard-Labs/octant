@@ -74,15 +74,31 @@ describe("SyncSettingsSection", () => {
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
-  it("states that the provider can read the files and keeps the switch off until a store is chosen", async () => {
+  it("starts with one step, choosing a store, while nothing is set up", async () => {
     const { fake } = client(view());
     render(<SyncSettingsSection client={fake} folderBrowse={folderBrowse} />);
 
+    expect(await screen.findByRole("combobox", { name: "Store" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "To keep artifact versions and comments the same on your computers, choose where the synced files go.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("switch", { name: "Sync artifacts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Test connection" })).not.toBeInTheDocument();
+  });
+
+  it("states that the provider can read the files and keeps the switch off until a store is saved", async () => {
+    const user = userEvent.setup();
+    const { fake } = client(view());
+    render(<SyncSettingsSection client={fake} folderBrowse={folderBrowse} />);
+
+    await user.click(await screen.findByRole("combobox", { name: "Store" }));
+    await user.click(await screen.findByRole("option", { name: "S3-compatible bucket" }));
     const toggle = await screen.findByRole("switch", { name: "Sync artifacts" });
     expect(toggle).not.toBeChecked();
     // The switch recipe marks itself disabled with aria-disabled, not the attribute.
     expect(toggle).toHaveAttribute("aria-disabled", "true");
-    expect(toggle).toHaveAttribute("aria-description", "Choose a store first.");
     const fact = screen.getByText(SYNC_PROVIDER_FACT);
     expect(fact).toBeVisible();
     expect(toggle).toHaveAttribute("aria-describedby", fact.id);
@@ -288,8 +304,9 @@ describe("SyncSettingsSection", () => {
       kind: "clear-store",
       expectedVersion: 3,
     });
+    // With no store left, the page is back to its first step.
     await waitFor(() =>
-      expect(screen.getByRole("switch", { name: "Sync artifacts" })).not.toBeChecked(),
+      expect(screen.queryByRole("switch", { name: "Sync artifacts" })).not.toBeInTheDocument(),
     );
   });
 

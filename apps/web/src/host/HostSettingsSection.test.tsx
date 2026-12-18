@@ -159,7 +159,12 @@ describe("HostSettingsSection", () => {
         },
       },
     };
-    render(<HostSettingsSection client={makeClient({ status: async () => withMemory })} />);
+    render(
+      <HostSettingsSection
+        client={makeClient({ status: async () => withMemory })}
+        view="diagnostics"
+      />,
+    );
     expect(await screen.findByText("Low, Octant using 2300 MB")).toBeTruthy();
     expect(
       screen.getByText(
@@ -218,7 +223,7 @@ describe("HostSettingsSection", () => {
   });
 
   it("leaves the memory rows out when the host reports none", async () => {
-    render(<HostSettingsSection client={makeClient()} />);
+    render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
     await screen.findByText("Readiness");
     expect(screen.queryByText("Memory")).toBeNull();
   });
@@ -234,7 +239,7 @@ describe("HostSettingsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
     await act(async () => pending.reject(new Error("Host status could not be refreshed.")));
     expect(screen.getByRole("button", { name: "Stop service" })).toBe(stop);
-    expect(screen.getByText("host-1")).toBeInTheDocument();
+    expect(screen.getByText("Managed service")).toBeInTheDocument();
     expect(await screen.findByText("Host status could not be refreshed.")).toBeVisible();
   });
 
@@ -290,7 +295,7 @@ describe("HostSettingsSection", () => {
     expect(first()).toHaveTextContent("Pause new work");
     unreachable.unmount();
     render(<HostSettingsSection client={makeClient()} resources={resources} />);
-    expect(await screen.findByRole("heading", { name: "Identity" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Service" })).toBeVisible();
     expect(first()).toHaveTextContent("Pause new work");
   });
 
@@ -305,49 +310,63 @@ describe("HostSettingsSection", () => {
     expect(await screen.findByRole("region", { name: "Thread retention" })).toHaveClass(
       "settings-panel",
     );
-    expect(screen.getByText("Data map").closest("details")).toBeNull();
+    // Where each file lives is on Diagnostics, not between backup and retention.
+    expect(screen.queryByText("Data map")).toBeNull();
     expect(screen.getByRole("button", { name: "Create backup" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Restore from backup" })).toBeVisible();
   });
 
-  it("renders identity, owner mode, policy, versions, readiness, and capabilities", async () => {
+  it("says what this computer is and does, and keeps its ids and readiness for Diagnostics", async () => {
     render(<HostSettingsSection client={makeClient()} />);
 
-    expect(await screen.findByText("host-1")).toBeInTheDocument();
-    expect(screen.getByText("instance-1")).toBeInTheDocument();
-    expect(screen.getByText("Managed service")).toBeInTheDocument();
+    expect(await screen.findByText("Managed service")).toBeInTheDocument();
     const startup = screen.getByText(/Automatic startup is enabled/);
     expect(startup).toBeInTheDocument();
     // The host's ISO timestamp is said as a date and time, not printed raw.
     expect(startup).not.toHaveTextContent("2026-08-11T12:00:00.000Z");
     expect(startup).toHaveTextContent(/2026/);
     expect(screen.getByText("1.2.3")).toBeInTheDocument();
-    expect(screen.getByText("9")).toBeInTheDocument();
-    expect(screen.getByText(/ready/)).toBeInTheDocument();
-    expect(screen.getByText(/verified/)).toBeInTheDocument();
-    expect(screen.getByText(/42 \/ 42/)).toBeInTheDocument();
-    expect(screen.getByText("Local loopback")).toBeInTheDocument();
-    expect(screen.getByText("Provider: Mistral Vibe")).toBeInTheDocument();
-    // Identity and readiness are routine facts, so they read as open
-    // sections; only recovery and retention keep the raised panel.
-    expect(screen.getByRole("region", { name: "Identity" })).toHaveClass(
+    expect(screen.queryByText("host-1")).toBeNull();
+    expect(screen.queryByText("instance-1")).toBeNull();
+    expect(screen.queryByText("Wire version")).toBeNull();
+    expect(screen.queryByText("Local loopback")).toBeNull();
+    expect(screen.getByRole("region", { name: "Service" })).toHaveClass(
       "settings-card-section--open",
     );
+  });
+
+  it("puts the ids, wire version, readiness and capabilities on Diagnostics, in words", async () => {
+    render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
+
+    expect(await screen.findByText("host-1")).toBeInTheDocument();
+    expect(screen.getByText("instance-1")).toBeInTheDocument();
+    expect(screen.getByText("1.2.3")).toBeInTheDocument();
+    expect(screen.getByText("9")).toBeInTheDocument();
+    expect(screen.getByText(/verified/)).toBeInTheDocument();
+    expect(screen.getByText("42 recorded, 42 applied")).toBeInTheDocument();
+    expect(screen.queryByText(/journal \/ projections/)).toBeNull();
+    expect(screen.getByText("Local loopback")).toBeInTheDocument();
+    expect(screen.getByText("Provider: Mistral Vibe")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop service" })).toBeNull();
     expect(screen.getByRole("region", { name: "Readiness" })).toHaveClass(
       "settings-card-section--open",
     );
-    expect(screen.getByRole("region", { name: "Identity" })).not.toHaveClass("settings-panel");
   });
 
   it("keeps the section navigable by headings for assistive technology", async () => {
-    render(<HostSettingsSection client={makeClient()} />);
-    await screen.findByText("host-1");
+    const computer = render(<HostSettingsSection client={makeClient()} />);
+    await screen.findByText("Managed service");
 
     const headings = screen.getAllByRole("heading").map((h) => h.textContent);
-    expect(headings).toEqual(
-      expect.arrayContaining(["Identity", "Service policy", "Readiness", "Lifecycle"]),
-    );
+    expect(headings).toEqual(expect.arrayContaining(["Service", "Service policy", "Lifecycle"]));
     expect(headings).not.toContain("Backup");
+    computer.unmount();
+
+    render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
+    await screen.findByText("host-1");
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(
+      expect.arrayContaining(["Versions and ids", "Readiness", "Capabilities"]),
+    );
 
     render(<HostDataSettingsSection client={makeClient()} />);
     await screen.findByText("Thread retention");
@@ -372,13 +391,13 @@ describe("HostSettingsSection", () => {
       "The host control service is unreachable.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("host-1")).toBeInTheDocument();
+    expect(await screen.findByText("Managed service")).toBeInTheDocument();
   });
 
   it("disables unavailable lifecycle controls and shows the reason", async () => {
     render(<HostSettingsSection client={makeClient({ status: async () => foregroundStatus })} />);
 
-    await screen.findByText("host-1");
+    await screen.findByText("Foreground run");
     expect(screen.getByRole("button", { name: "Restart service" })).toBeDisabled();
     expect(
       screen.getByText(
@@ -428,7 +447,7 @@ describe("HostSettingsSection", () => {
     );
     render(<HostSettingsSection client={makeClient({ lifecycle })} />);
 
-    await screen.findByText("host-1");
+    await screen.findByText("Managed service");
     fireEvent.click(screen.getByRole("button", { name: "Stop service" }));
 
     expect(await screen.findByText("The host is draining and will stop.")).toBeInTheDocument();
@@ -446,7 +465,7 @@ describe("HostSettingsSection", () => {
     );
     render(<HostSettingsSection client={makeClient({ lifecycle })} />);
 
-    await screen.findByText("host-1");
+    await screen.findByText("Managed service");
     fireEvent.click(screen.getByRole("button", { name: "Restart service" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -465,7 +484,7 @@ describe("HostSettingsSection", () => {
     const status = vi.fn(async () => serviceStatus);
     render(<HostSettingsSection client={makeClient({ lifecycle, status })} />);
 
-    await screen.findByText("host-1");
+    await screen.findByText("Managed service");
     fireEvent.click(screen.getByRole("button", { name: "Disable automatic startup" }));
 
     await waitFor(() => expect(lifecycle).toHaveBeenCalledWith("disable"));
@@ -533,7 +552,7 @@ describe("HostSettingsSection", () => {
           <HostDataSettingsSection client={makeClient()} />
         </>,
       );
-      await screen.findByText("host-1");
+      await screen.findByText("Managed service");
       await screen.findByLabelText("Backup label");
 
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
@@ -553,7 +572,7 @@ describe("HostSettingsSection", () => {
   it("supports keyboard-only traversal through the lifecycle and recovery controls", async () => {
     const user = userEvent.setup();
     render(<HostSettingsSection client={makeClient()} />);
-    await screen.findByText("host-1");
+    await screen.findByText("Managed service");
 
     const refresh = screen.getByRole("button", { name: "Refresh status" });
     refresh.focus();
@@ -585,7 +604,7 @@ describe("HostSettingsSection", () => {
         <HostDataSettingsSection client={makeClient()} />
       </>,
     );
-    await screen.findByText("host-1");
+    await screen.findByText("Managed service");
     await screen.findByLabelText("Backup label");
 
     for (const name of [

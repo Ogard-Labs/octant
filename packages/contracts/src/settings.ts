@@ -43,11 +43,13 @@ export const SETTINGS_SECTION_IDS = [
   "memory",
   "secret-stores",
   "data",
+  "browser",
   "todos",
   "sync",
   "remote-access",
   "public-entrance",
   "host",
+  "diagnostics",
   "usage",
 ] as const;
 

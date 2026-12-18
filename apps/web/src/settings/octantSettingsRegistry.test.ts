@@ -45,19 +45,19 @@ describe("octantSettingsRegistry", () => {
 
   it.each([
     ["Public entrance", "hub-public-entrance"],
-    ["Tailscale Funnel", "hub-public-funnel"],
-    ["Serve the public entrance", "hub-public-standby"],
+    ["Tailscale Funnel", "hub-public-entrance"],
+    ["Serve the public entrance", "hub-public-entrance"],
     ["Visitor links", "hub-visitor-links"],
     ["Webhook endpoints", "hub-webhook-endpoints"],
     ["Device relay", "hub-device-relay"],
-  ])("finds the public entrance control %s by its name, first", (query, setting) => {
+  ])("finds the public entrance control %s on Remote access, first", (query, setting) => {
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),
         capabilities,
         query,
       )[0],
-    ).toMatchObject({ kind: "setting", sectionId: "public-entrance", settingId: setting });
+    ).toMatchObject({ kind: "setting", sectionId: "remote-access", settingId: setting });
   });
 
   it.each(["transcribe", "transcription"])("finds the Transcribe with menu by %s", (query) => {
@@ -144,6 +144,7 @@ describe("octantSettingsRegistry", () => {
   it("registers only sections with working content, in navigation order", () => {
     expect(octantSettingsRegistry.sections.map((s) => s.id)).toEqual([
       "general",
+      "notifications",
       "appearance",
       "background",
       "text",
@@ -164,11 +165,12 @@ describe("octantSettingsRegistry", () => {
       "memory",
       "secret-stores",
       "data",
+      "browser",
       "sync",
       "remote-access",
-      "public-entrance",
       "host",
       "usage",
+      "diagnostics",
     ]);
     expect(settingsCommandPages(() => true).map(({ id, label }) => ({ id, label }))).toEqual(
       octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label })),
@@ -319,21 +321,21 @@ describe("octantSettingsRegistry", () => {
       "resource-refresh",
       "reset-layout",
       "reset-window-bounds",
-      "save-diagnostics",
-      "export-diagnostics",
-      "journal-growth",
       "host-automatic-startup",
       "host-memory-limits",
       "host-lifecycle",
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
-    expect(section("host")?.keywords).toMatch(/diagnostics/);
-    expect(ids("general")?.slice(-7)).toEqual([
-      "user-profile",
-      "hide-account-identities",
-      "your-instructions",
-      "orchestration-instructions",
+    expect(ids("diagnostics")).toEqual([
+      "data-map",
+      "save-diagnostics",
+      "export-diagnostics",
+      "journal-growth",
+    ]);
+    expect(ids("general")?.slice(-2)).toEqual(["user-profile", "hide-account-identities"]);
+    expect(ids("notifications")).toEqual([
       "desktop-notifications",
+      "desktop-notifications-in-app",
       "host-phone-notifications",
       "host-automation-notifications",
     ]);
@@ -424,18 +426,19 @@ describe("octantSettingsRegistry", () => {
     expect(ids("data")).toEqual([
       "data-folder",
       "data-folder-previous",
-      "data-map",
       "host-backup",
-      "browser-accounts",
-      "browser-profiles",
-      "browser-upload-permissions",
-      "browser-download-permissions",
-      "browser-session-permissions",
-      "persistent-browser-owner",
-      "browser-flows",
-      "browser-extensions",
       "thread-retention",
       "todo-list-host",
+    ]);
+    expect(ids("browser")).toEqual([
+      "browser-extensions",
+      "browser-profiles",
+      "browser-accounts",
+      "browser-session-permissions",
+      "browser-download-permissions",
+      "browser-upload-permissions",
+      "persistent-browser-owner",
+      "browser-flows",
     ]);
     expect(section("data")?.keywords).toMatch(/backup/);
     expect(section("data")?.keywords).toMatch(/retention/);
@@ -445,6 +448,8 @@ describe("octantSettingsRegistry", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
     expect(page?.label).toBe("Chat & Work");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
+      ["your-instructions", "host"],
+      ["orchestration-instructions", "host"],
       ["stream-replies", "app"],
       ["chat-default-model", "app"],
       ["chat-fallback-model", "app"],
@@ -792,7 +797,7 @@ describe("octantSettingsRegistry", () => {
     const telemetry = searchSettings(available, capabilities, "telemetry").map((result) =>
       result.kind === "setting" ? `${result.sectionId}/${result.settingId}` : result.sectionId,
     );
-    expect(telemetry).toContain("data/data-map");
+    expect(telemetry).toContain("diagnostics/data-map");
     // "connector" also reaches Browser extensions through the word "extension",
     // and Access's Servers through "server", so the Skills page is among the
     // first answers rather than always the first.
@@ -860,12 +865,18 @@ const UNLISTED_SETTING_ROWS = new Set([
   "sync-join-read",
   "sync-leave-replica",
   "sync-restore",
+  // The public entrance's choices, found through its switch's row.
+  "hub-public-funnel",
+  "hub-public-standby",
+  // The code field inside Pair a device, found through that row.
+  "remote-pairing-code",
+  // Remote access's way into the shut-down dialog, which the command palette
+  // also offers by name.
+  "prepare-shutdown",
   // Sub-controls inside Phone notifications (indexed under host-phone-notifications).
   "host-push-development",
   "host-push-apple",
   "host-push-google",
-  // The in-app notice switch inside Desktop notifications.
-  "desktop-notifications-in-app",
 ]);
 
 /**

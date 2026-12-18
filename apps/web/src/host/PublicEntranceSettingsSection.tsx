@@ -24,13 +24,14 @@ import HubWebhooksSection, { readWebhooks } from "./HubWebhooksSection";
 import { readVisitors } from "./VisitorLinks";
 
 /**
- * Settings › Public entrance: this computer's one narrow door to the
- * internet, and the visitor links, webhooks and device relay behind it. It
- * reads the same loopback hub status as the hub settings and loads as its own
- * chunk with those screens, since the main one has no room for them.
+ * The Public entrance section of Settings › Remote access: this computer's
+ * one narrow door to the internet, and the visitor links, webhooks and device
+ * relay behind it, which appear once the door is open. It reads the same
+ * loopback hub status as the hub settings and loads as its own chunk with
+ * those screens, since the main one has no room for them.
  *
- * Settings search lists every control here on every computer, so a control
- * this computer or window cannot use keeps its row and says why.
+ * A window that cannot administer the entrance keeps the switch's row and
+ * says why, so Settings search still lands on it.
  */
 export interface PublicEntranceSettingsSectionProps {
   /** A Nightly client window: Octant sets the entrance up, so no bridge is given. */
@@ -156,12 +157,18 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
   // A failed first read leaves no status; the rows still show, saying why.
   const status = loaded.status;
   if (present && status === undefined && loaded.error === undefined) {
-    return <SettingsState kind="loading">Reading the public entrance…</SettingsState>;
+    return (
+      <SettingsSection title="Public entrance">
+        <SettingsState kind="loading">Reading the public entrance…</SettingsState>
+      </SettingsSection>
+    );
   }
   const local = status?.local === true;
   const shown = status !== undefined && (local || status.hubOn || status.member);
   const entrance = shown ? status.entrance : undefined;
-  const services = shown && (!local || entrance?.enabled === true);
+  // What the entrance offers appears once it is open. An older hub that does
+  // not report the entrance keeps its services, having no switch to gate them.
+  const services = shown && (entrance === undefined ? !local : entrance.enabled);
   const unavailable =
     local && !entrance?.enabled
       ? "Turn on Public entrance on this computer first."
@@ -174,7 +181,16 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
             : shown
               ? "This computer has not reported it."
               : "This computer does not report standalone access, so check its version and previous settings.";
-  const focused = (settingId: string) => props.focusedSetting === settingId;
+  // A link to a row that is not drawn (a service while the entrance is
+  // closed, a choice this window cannot make) lands on the entrance's switch.
+  const notDrawn = [
+    ...(services ? [] : ["hub-visitor-links", "hub-webhook-endpoints", "hub-device-relay"]),
+    ...(entrance === undefined ? ["hub-public-funnel", "hub-public-standby"] : []),
+  ];
+  const focusedHere = notDrawn.includes(props.focusedSetting ?? "")
+    ? "hub-public-entrance"
+    : props.focusedSetting;
+  const focused = (settingId: string) => focusedHere === settingId;
   const clock = props.now === undefined ? {} : { now: props.now };
 
   return (
@@ -193,26 +209,12 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
               settingId="hub-public-entrance"
               toggle
             />
-            <UnavailableRow
-              focused={focused("hub-public-funnel")}
-              label="Tailscale Funnel"
-              reason={unavailable}
-              settingId="hub-public-funnel"
-              toggle
-            />
-            <UnavailableRow
-              focused={focused("hub-public-standby")}
-              label="Serve the public entrance"
-              reason={unavailable}
-              settingId="hub-public-standby"
-              toggle
-            />
           </div>
         </SettingsSection>
       ) : (
         <HubPublicEntranceSection
           busy={action.busy}
-          focusedSetting={props.focusedSetting}
+          focusedSetting={focusedHere}
           local={local}
           namedStandby={status?.namedStandby === true}
           onEntrance={(on) =>
@@ -269,14 +271,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
             {...clock}
           />
         </SettingAnchor>
-      ) : (
-        <UnavailableSection
-          focused={focused("hub-visitor-links")}
-          label="Visitor links"
-          reason={unavailable}
-          settingId="hub-visitor-links"
-        />
-      )}
+      ) : null}
       {services && readWebhooks(status.webhooks) !== undefined ? (
         <SettingAnchor focused={focused("hub-webhook-endpoints")} settingId="hub-webhook-endpoints">
           <HubWebhooksSection
@@ -289,14 +284,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
             {...clock}
           />
         </SettingAnchor>
-      ) : (
-        <UnavailableSection
-          focused={focused("hub-webhook-endpoints")}
-          label="Webhook endpoints"
-          reason={unavailable}
-          settingId="hub-webhook-endpoints"
-        />
-      )}
+      ) : null}
       {services && readRelay(status.relay) !== undefined ? (
         <SettingAnchor focused={focused("hub-device-relay")} settingId="hub-device-relay">
           <HubDeviceRelaySection
@@ -312,14 +300,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
             request={stableRequest}
           />
         </SettingAnchor>
-      ) : (
-        <UnavailableSection
-          focused={focused("hub-device-relay")}
-          label="Device relay"
-          reason={unavailable}
-          settingId="hub-device-relay"
-        />
-      )}
+      ) : null}
     </section>
   );
 }
@@ -363,15 +344,5 @@ function UnavailableRow(props: {
         />
       ) : null}
     </SettingRow>
-  );
-}
-
-function UnavailableSection(props: Parameters<typeof UnavailableRow>[0]) {
-  return (
-    <SettingsSection title={props.label}>
-      <div className="setgroup">
-        <UnavailableRow {...props} />
-      </div>
-    </SettingsSection>
   );
 }

@@ -2688,8 +2688,8 @@ The kit is `settings/primitives.tsx`; contents are in
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Pages of four sections or more (General,
   Providers & Models, Octant Harness, Compaction, Code, Computer use, Integrations,
-  Permissions, Limits, Data & storage, Sync, Host; the list is
-  `SETTINGS_OUTLINE_PAGES`) carry
+  Permissions, Limits, Data & storage, Browser, Sync, Remote access, This
+  computer, Diagnostics; the list is `SETTINGS_OUTLINE_PAGES`) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
   wash, the section in view marked as the page scrolls. Only whole links
   appear. **More** holds the rest and marks the current section when
@@ -2700,7 +2700,12 @@ The kit is `settings/primitives.tsx`; contents are in
   secondary description under it), an optional one-line note, then one
   group: `--oct-radius-md`, `--oct-settings-card-fill` (ink 2%), one hairline
   outline inside the box, `overflow: visible` (the first and last rows round
-  themselves). Rows are divided by a hairline inset 16px.
+  themselves). Rows are divided by a hairline inset 16px. What a section says
+  about itself (an empty list, a load, the answer to an action, a line of
+  reference) and a fold between two row lists are cards of the same kind,
+  padded 12 by 16px, never loose text on the page ground; a section's
+  description and a row's sentence run the card's full width. A row offers
+  **More** only where it has more to say than its sentence.
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A compact row is
