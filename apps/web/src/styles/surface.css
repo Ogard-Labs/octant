@@ -1966,10 +1966,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-status {
-  container: home-status / inline-size;
   display: flex;
-  column-gap: var(--oct-space-2);
+  column-gap: var(--oct-space-6);
   flex-wrap: wrap;
+  overflow-x: clip;
   min-height: 20px;
   margin: 0 0 var(--oct-space-3);
   color: var(--oct-fg-2);
@@ -1978,14 +1978,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-status__separator {
-  margin-inline-end: var(--oct-space-2);
+  display: inline-block;
+  width: var(--oct-space-6);
+  margin-inline-start: calc(-1 * var(--oct-space-6));
   color: var(--oct-meta);
-}
-
-@container home-status (width < 456px) {
-  .home-status__separator {
-    display: none;
-  }
+  text-align: center;
 }
 
 /* Known counts read inline in strong ink without a fixed 2ch leading gap after

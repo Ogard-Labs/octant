@@ -449,7 +449,9 @@ counts as holding none.
   actions can move below the title when space is tight. An update to the time
   keeps the header's height.
 - **Status line.** Only the grid has a summary under its header, "2 threads
-  need you · 3 working · 5 open pull requests". Counts wrap on narrow pages.
+  need you · 3 working · 5 open pull requests". Counts wrap whole on narrow
+  pages, and a line never starts with a separator, so a wrapped line reads as
+  the unwrapped one does.
   The first two match the foot of New thread. The pull request count appears
   where GitHub is on and a snapshot can supply a count. An unchecked or
   stale empty snapshot supplies no count. A placeholder bar holds the space
