@@ -58,8 +58,24 @@ describe("CodeTestPane", () => {
         scope={scope}
       />,
     );
-    expect(screen.getByText("Runs in notes-app")).toBeVisible();
+    expect(screen.getByText("Runs bun run test in notes-app.")).toBeVisible();
     expect(screen.queryByText(/Working directory/)).toBeNull();
+  });
+
+  it("offers Run in the tools' one empty state until a run exists", () => {
+    render(
+      <CodeTestPane
+        client={codeClient()}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[testDefinition]}
+        executionPolicy="full-access"
+        scope={scope}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("No test run yet");
+    expect(screen.queryByText("Not run")).toBeNull();
+    expect(screen.getByRole("button", { name: "Run Web tests" })).toBeVisible();
   });
 
   it("shows a running state immediately after approval, before the host answers", async () => {
@@ -197,7 +213,7 @@ describe("CodeTestPane", () => {
       />,
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent("No structured tests are available.");
+    expect(screen.getByRole("status")).toHaveTextContent("No tests to run");
     expect(screen.queryByRole("button", { name: /Run/ })).not.toBeInTheDocument();
   });
 

@@ -12,6 +12,8 @@ import { useDockBarControls } from "../shell/dockBarControls";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { FlaskConical, Play } from "../ui/icons";
 
 type TestResult = Extract<CodeOperationResult, { readonly kind: "repository-test-state" }>;
 
@@ -188,11 +190,57 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   };
 
   const statusLabel = activeRunLabel(activeRun) ?? resultLabel(result);
+  // Before any run the pane is the tools' one empty state, with Run as its
+  // action: a "Not run" strip over a card at the top left the rest of the
+  // pane empty, unlike every other tool with nothing to show yet.
+  const idle =
+    selected !== undefined &&
+    props.definitions.length === 1 &&
+    props.executionPolicy !== "plan" &&
+    activeRun === undefined &&
+    result === undefined &&
+    failure === undefined;
   // Where a bar or the single row hosts it, the state of the run stands there
   // beside the tool's name instead of in a header of its own.
-  const hosted = useDockBarControls([
-    { kind: "text", id: "status", text: statusLabel, live: true },
-  ]);
+  const hosted = useDockBarControls(
+    idle || props.definitions.length === 0
+      ? []
+      : [{ kind: "text", id: "status", text: statusLabel, live: true }],
+  );
+  if (idle || props.definitions.length === 0) {
+    return (
+      <section aria-label="Repository tests" className="code-delivery-pane code-test-pane">
+        <h2 className="visually-hidden">Repository tests</h2>
+        {selected === undefined ? (
+          <OctantEmpty
+            detail="This checkout names no test command to run."
+            icon={<FlaskConical aria-hidden="true" size={16} />}
+            layout="line"
+            title="No tests to run"
+          />
+        ) : (
+          <OctantEmpty
+            action={
+              <OctantButton
+                aria-label={`Run ${selected.name}`}
+                onClick={() => void run()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                <Play aria-hidden="true" size={16} />
+                Run
+              </OctantButton>
+            }
+            detail={`Runs ${selected.argv.join(" ")} in ${runFolder(selected.cwd, props.folderName)}.`}
+            icon={<FlaskConical aria-hidden="true" size={16} />}
+            layout="line"
+            title="No test run yet"
+          />
+        )}
+      </section>
+    );
+  }
   return (
     <section aria-label="Repository tests" className="code-delivery-pane code-test-pane">
       {hosted !== undefined ? (
@@ -205,9 +253,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           <p>{statusLabel}</p>
         </header>
       )}
-      {props.definitions.length === 0 ? (
-        <p role="status">No structured tests are available.</p>
-      ) : null}
       {props.definitions.length > 1 ? (
         <label className="code-delivery-pane__field">
           Test definition
@@ -308,11 +353,13 @@ export function CodeTestPane(props: CodeTestPaneProps) {
  * the checkout's top, so a test there read "Working directory: ." (2026-12-17).
  */
 export function runsIn(cwd: string, folderName: string | undefined): string {
+  return `Runs in ${runFolder(cwd, folderName)}`;
+}
+
+function runFolder(cwd: string, folderName: string | undefined): string {
   const inner = cwd.replace(/^\.\/?/, "").replace(/\/$/, "");
-  if (inner.length === 0) {
-    return folderName === undefined ? "Runs in the checkout's top folder" : `Runs in ${folderName}`;
-  }
-  return folderName === undefined ? `Runs in ${inner}` : `Runs in ${folderName}/${inner}`;
+  if (inner.length === 0) return folderName ?? "the checkout's top folder";
+  return folderName === undefined ? inner : `${folderName}/${inner}`;
 }
 
 /**
