@@ -18,7 +18,14 @@ type GrowthState =
   | { readonly kind: "ready"; readonly growth: JournalGrowth }
   | { readonly kind: "error" };
 
-export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExportClient }) {
+export function JournalGrowthTable({
+  client,
+  focused = false,
+}: {
+  readonly client: DiagnosticsExportClient;
+  /** A Settings search or deep link landed on it. */
+  readonly focused?: boolean;
+}) {
   const [state, setState] = useState<GrowthState>({ kind: "loading" });
 
   useEffect(() => {
@@ -38,14 +45,14 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
 
   if (state.kind === "loading") {
     return (
-      <JournalGrowthFold state="Reading…">
+      <JournalGrowthFold focused={focused} state="Reading…">
         <p className="journal-growth__note">Reading journal growth…</p>
       </JournalGrowthFold>
     );
   }
   if (state.kind === "error") {
     return (
-      <JournalGrowthFold state="Could not be read">
+      <JournalGrowthFold focused={focused} state="Could not be read">
         <OctantAlert layout="row" tone="warning">
           Journal growth could not be read.
         </OctantAlert>
@@ -68,13 +75,14 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
   const totals = `Journal head ${formatCount(growth.journalHead)} · ${formatBytes(growth.databaseBytes)} database`;
   if (growth.kinds.length === 0) {
     return (
-      <JournalGrowthFold state={totals}>
+      <JournalGrowthFold focused={focused} state={totals}>
         <p className="journal-growth__note">No journal events in the last 14 days.</p>
       </JournalGrowthFold>
     );
   }
   return (
     <JournalGrowthFold
+      focused={focused}
       state={`${formatCount(recent)} ${recent === 1 ? "event" : "events"} in ${String(growth.kinds.length)} ${growth.kinds.length === 1 ? "kind" : "kinds"} · ${totals}`}
     >
       <table className="journal-growth__table">
@@ -115,9 +123,18 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
   );
 }
 
-function JournalGrowthFold(props: { readonly state: string; readonly children: ReactNode }) {
+function JournalGrowthFold(props: {
+  readonly state: string;
+  readonly focused: boolean;
+  readonly children: ReactNode;
+}) {
   return (
-    <SettingsFold settingId="journal-growth" state={props.state} title="Journal growth">
+    <SettingsFold
+      focused={props.focused}
+      settingId="journal-growth"
+      state={props.state}
+      title="Journal growth"
+    >
       {props.children}
     </SettingsFold>
   );

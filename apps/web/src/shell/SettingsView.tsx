@@ -4419,16 +4419,10 @@ function DiagnosticsReportsSection({
         >
           <DiagnosticsExportControl client={diagnosticsExportClient} />
         </SettingRow>
-        <SettingRow
-          description="Events per kind over the last 14 days."
-          more="Counts only. Read when Settings opens."
+        <JournalGrowthTable
+          client={diagnosticsExportClient}
           focused={focusedSetting === settingId("journal-growth")}
-          label="Journal growth"
-          scope="host"
-          settingId="journal-growth"
-        >
-          <JournalGrowthTable client={diagnosticsExportClient} />
-        </SettingRow>
+        />
       </div>
     </SettingsSection>
   );
