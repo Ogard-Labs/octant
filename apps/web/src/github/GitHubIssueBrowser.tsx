@@ -938,8 +938,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
     );
 
   // With no rows left the reader is cleared, so it never shows an issue the
-  // list no longer holds.
+  // list no longer holds. A narrow page shows the list column then, with its
+  // search, tabs and empty state: still following the cleared selection, it
+  // hid the list for an empty reader and left the page blank under its header.
   const listEmptied = listReady && rows.length === 0 && !busy;
+  const reading = listEmptied ? undefined : selected;
   return (
     <section
       aria-label="GitHub issues"
@@ -948,12 +951,12 @@ function IssueReader(props: GitHubIssueBrowserProps) {
         if (target === listPane.current) position.current.list = listPane.current.scrollTop;
         if (target === readingPane.current) position.current.detail = readingPane.current.scrollTop;
       }}
-      data-detail={selected === undefined ? "none" : "open"}
+      data-detail={reading === undefined ? "none" : "open"}
       data-empty={scope !== undefined && !browsing ? "true" : undefined}
     >
       <div className="pr-page__frame">
         <header className="pr-page__list-head github-issue-browser__bar">
-          {selected === undefined ? null : (
+          {reading === undefined ? null : (
             <OctantButton
               aria-label="Back to issues"
               className="github-issue-browser__back"
@@ -1027,6 +1030,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                 <div className="pr-page__list-actions">
                   <WorkListSortMenu
                     label="Sort issues"
+                    word="Sort"
                     onValueChange={setSort}
                     options={sortOptions}
                     value={sort}
@@ -1070,7 +1074,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             listHasRows={listReady && rows.length > 0}
             onRetry={() => setDetailEpoch((epoch) => epoch + 1)}
             {...(props.onStartThread === undefined ? {} : { onStartThread: props.onStartThread })}
-            {...(selected === undefined || listEmptied ? {} : { selected })}
+            {...(reading === undefined ? {} : { selected: reading })}
           />
         </div>
       </div>
@@ -1277,8 +1281,9 @@ function IssueDetailPane(props: {
               {label}
             </span>
             <span className="oct-meta">
-              {`${selected.owner}/${selected.name} · `}
-              <span data-forge-state={forgeState}>#{issue.number}</span>
+              {/* The number keeps the meta ink, as in the list: the state
+                  chip before it already says the state. */}
+              {`${selected.owner}/${selected.name} · #${String(issue.number)}`}
             </span>
             {startThread === undefined ? null : (
               <OctantButton

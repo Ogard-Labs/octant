@@ -21,9 +21,13 @@ export function loadedAgoCopy(at: number, now: number): string {
 
 /**
  * The one notice an issue list shows when it cannot be read, the same on
- * GitHub and Linear: the warning mark at the start, a heading, the reason, a
- * line saying how old the rows under it are when there are any, and Retry in
- * the outline look every Retry beside a failure wears.
+ * GitHub and Linear: the warning mark at the start, a heading, the reason and
+ * Retry in the outline look every Retry beside a failure wears. Over rows from
+ * an earlier read it is two lines across the whole column instead: the heading
+ * after the mark with Retry at its end (the reason is its tooltip and is read
+ * aloud), then how old the rows are on a line of its own.
+ * Laid out as the card, its words stood in the column's narrow middle beside
+ * the mark's own column and wrapped to four lines above the rows.
  */
 export function IssueListNotice(props: {
   readonly message: string;
@@ -38,30 +42,40 @@ export function IssueListNotice(props: {
   // A failure is announced at once; a notice over rows that are still listed
   // is a polite status.
   const role = props.role ?? "alert";
+  const title = props.title ?? "Issues unavailable";
+  const retry = (
+    <OctantButton disabled={props.busy} onClick={props.onRetry} type="button" variant="outline">
+      <RefreshCw aria-hidden="true" size={16} />
+      <span>Retry</span>
+    </OctantButton>
+  );
+  if (props.loadedAt !== undefined) {
+    return (
+      <div
+        aria-label={title}
+        className="issue-list-notice issue-list-notice--over-rows"
+        role={role}
+      >
+        <p className="issue-list-notice__reason">
+          <TriangleAlert aria-hidden="true" size={16} />
+          <span title={props.message}>
+            {title}
+            <span className="sr-only">. {props.message}</span>
+          </span>
+          {retry}
+        </p>
+        <p className="issue-list-notice__age">{loadedAgoCopy(props.loadedAt, now.getTime())}</p>
+      </div>
+    );
+  }
   return (
     <OctantEmpty
-      action={
-        <OctantButton disabled={props.busy} onClick={props.onRetry} type="button" variant="outline">
-          <RefreshCw aria-hidden="true" size={16} />
-          <span>Retry</span>
-        </OctantButton>
-      }
+      action={retry}
       className="shell-state outline-0 issue-list-notice"
       icon={<TriangleAlert aria-hidden="true" size={16} />}
-      message={
-        props.loadedAt === undefined ? (
-          props.message
-        ) : (
-          <>
-            {props.message}
-            <span className="issue-list-notice__age">
-              {loadedAgoCopy(props.loadedAt, now.getTime())}
-            </span>
-          </>
-        )
-      }
+      message={props.message}
       role={role}
-      title={props.title ?? "Issues unavailable"}
+      title={title}
     />
   );
 }

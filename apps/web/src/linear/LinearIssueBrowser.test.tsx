@@ -81,6 +81,8 @@ describe("Linear issue browser", () => {
     const article = await screen.findByRole("article", { name: "ENG-12" });
     expect(within(article).getByText("Read-only description.")).toBeVisible();
     expect(within(article).getByText("In Progress")).toBeVisible();
+    // The chip says the state; the identifier beside it keeps the list's ink.
+    expect(within(article).getByText("ENG-12")).not.toHaveAttribute("data-forge-state");
     const link = within(article).getByRole("link", { name: "Open in Linear" });
     expect(link).toHaveAttribute("href", row.url);
     expect(link).toHaveAttribute("target", "_blank");

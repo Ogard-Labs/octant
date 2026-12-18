@@ -2154,11 +2154,16 @@ an empty Linear workspace dropped the whole column while empty Issues kept it,
 and both drew a second empty state in the reader. A list that cannot be read
 shows one notice in the list column: the warning mark at the start, a heading
 ("Issues unavailable"), one sentence and one Retry, the same on GitHub and
-Linear. Over rows from an earlier read it adds "Showing what was loaded 12
-minutes ago" on its own line, so old rows are not taken for current, and its
-Retry is the outline button every Retry beside a failure wears. A Linear row
-shows its workflow state as a chip and its identifier in the one meta ink;
-green for three states and purple for one said little.
+Linear. Over rows from an earlier read it is two lines across the whole list
+column, with no indent under its mark: the heading after the mark with Retry
+at its end (the reason is its tooltip and is read aloud with it), then
+"Showing what was loaded 12 minutes ago" on a line of its own, so old rows are
+not taken for current; in a column under 250px the heading, sentence and age
+wrapped to four lines under a 36px indent. Its Retry is the outline button
+every Retry beside a failure wears. A Linear row, and the reader's header,
+show the workflow state as a chip and the identifier in the one meta ink;
+green for three states and purple for one said little, and the reader once
+still coloured it.
 While the list carries that notice, the reader does not repeat it, and a list
 left with no rows clears the reader to its empty state. Every attention chip
 on a pull request row carries a glyph, Conflicts included.

@@ -667,9 +667,9 @@ function IssueDetail(props: {
               <Icon aria-hidden="true" size={16} />
               {detail.state.name}
             </span>
-            <span className="oct-meta" data-forge-state={forgeState}>
-              {detail.identifier}
-            </span>
+            {/* The identifier keeps the meta ink, as in the list: the state
+                chip before it already says the state. */}
+            <span className="oct-meta">{detail.identifier}</span>
             {props.onStartThread === undefined ? null : (
               <OctantButton
                 aria-label="Start a Code thread"

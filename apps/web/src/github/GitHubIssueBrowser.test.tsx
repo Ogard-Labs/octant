@@ -863,6 +863,41 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.queryByText("Select an issue to read it")).not.toBeInTheDocument();
   });
 
+  it("goes back to the list column and its empty state when the list empties under a chosen issue", async () => {
+    let empty = false;
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories")
+        return { kind: "recent-repositories", rows: [repositoryRow(1)] };
+      if (request.kind === "issue")
+        return { kind: "unavailable", capability: "issues-read", reason: "unavailable" };
+      if (request.kind === "issues" && empty)
+        return {
+          kind: "issues",
+          page: {
+            rows: [],
+            sort: "updated-desc",
+            hasNextPage: false,
+            freshness: { status: "fresh" },
+          },
+        };
+      if (request.kind === "issues") return issuesPageOne;
+      throw new Error(`unexpected ${request.kind}`);
+    });
+    render(<GitHubIssueBrowser client={client} />);
+    fireEvent.click(await screen.findByText("Login timeout"));
+    const page = screen.getByRole("region", { name: "GitHub issues" });
+    expect(page).toHaveAttribute("data-detail", "open");
+
+    empty = true;
+    const refresh = screen.getByRole("button", { name: "Refresh issues" });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    fireEvent.click(refresh);
+    expect(await screen.findByText("No open issues")).toBeInTheDocument();
+    // A narrow page shows one column: the cleared reader no longer hides the list.
+    expect(page).toHaveAttribute("data-detail", "none");
+    expect(screen.queryByRole("button", { name: "Back to issues" })).toBeNull();
+  });
+
   it("marks the current issue with fill and text emphasis in increased contrast", () => {
     const stylesheet = readFileSync(
       resolve(import.meta.dirname, "../styles/work-list.css"),
@@ -941,11 +976,13 @@ describe("GitHubIssueBrowser", () => {
         );
         expect(within(row).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
         fireEvent.click(row);
-        const article = await screen.findByRole("article", {
-          name: `Issue #${closedRows.find((issue) => issue.title === title)?.number}`,
-        });
+        const number = closedRows.find((issue) => issue.title === title)?.number;
+        const article = await screen.findByRole("article", { name: `Issue #${number}` });
         expect(within(article).getByText(words, { exact: true })).toBeVisible();
-        expect(within(article).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
+        // The reader's chip says the state; its number keeps the meta ink.
+        const where = within(article).getByText(new RegExp(`· #${String(number)}$`));
+        expect(where).not.toHaveAttribute("data-forge-state");
+        expect(where.querySelector("[data-forge-state]")).toBeNull();
       }
 
       const glyph = (title: string) =>
