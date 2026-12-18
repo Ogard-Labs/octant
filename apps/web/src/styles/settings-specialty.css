@@ -598,3 +598,36 @@
   > .callout__body {
   flex-basis: 0;
 }
+
+/* Add backend's description is two sentences: beside a select, a field and a
+   button it was squeezed into a 290px column over five lines. The controls
+   take a line of their own under it, the address field the free width. */
+.settings-view .setrow[data-setting-id="web-search-add"] > .setrow-control {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  justify-self: stretch;
+  margin-top: var(--oct-space-2);
+}
+
+.settings-view .setrow[data-setting-id="web-search-add"] .settings-view__text-input {
+  flex: 1 1 12rem;
+}
+
+/* The item reference field and its Check button sit apart, as a field and
+   its button do everywhere else. */
+.settings-view .setrow[data-setting-id="secret-store-check"] > .setrow-control {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* Monthly cap: a short amount field with Set cap beside it. The field took the
+   control column's whole width and pushed Set cap under it. */
+.settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions > input {
+  width: 8rem;
+}

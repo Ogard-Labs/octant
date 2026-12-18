@@ -52,6 +52,14 @@
   table-layout: fixed;
 }
 
+/* The card's hairline above the table is drawn on the table, which already
+   sits at the row inset: the kit's own inset would put it 16px further in
+   than the row lines under it. */
+.settings-view .settings-card-section--open > .setgroup > .model-roles-table {
+  background-position: 0 0;
+  background-size: 100% 1px;
+}
+
 .model-roles-table thead th {
   padding: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2) 0;
   color: var(--oct-meta);
@@ -60,10 +68,11 @@
   text-align: start;
 }
 
-/* Half the row for the role, so its line of meaning is not wrapped into a
-   narrow column; where the choice came from sits under its models. */
+/* Most of the row for the role, so its line of meaning is not wrapped into a
+   narrow column; a model chooser needs only its name. Where the choice came
+   from sits under its models. */
 .model-roles-table thead th:first-child {
-  width: 50%;
+  width: 60%;
 }
 
 .model-roles-table thead th:last-child {

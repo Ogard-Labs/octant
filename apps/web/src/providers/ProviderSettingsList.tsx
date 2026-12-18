@@ -2514,7 +2514,7 @@ function authenticationGuidance(
   }
   switch (instance.driverKind) {
     case "codex":
-      return "Run codex login in your terminal, then check the connection again.";
+      return "Sign in to Codex, then check the connection again.";
     case "opencode":
       return instance.configuration.serverUrl === undefined
         ? `Authenticate with OpenCode by running ${formatOpenCodeAuthCommand(instance.configuration.binaryPath, "login")}, then check the connection. Install or update Octant’s copy in Providers and Models.`

@@ -462,7 +462,6 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                       ),
                     )
                   }
-                  size="sm"
                   variant="default"
                 >
                   Use {readableModelId(suggestedModel.model.displayName)} as the Builder
