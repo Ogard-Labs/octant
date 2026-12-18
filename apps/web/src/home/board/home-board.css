@@ -280,6 +280,13 @@
   white-space: normal;
 }
 
+/* The sentence's first line stands where a one-line sentence is centred in
+   its 40px slot, so a sentence that wraps (Usage's) starts on the same line as
+   its neighbours' instead of 10px above them. */
+.home-tile__slot.home-tile__sentence > .home-tile__quiet {
+  padding-block: max(0px, calc((40px - 1lh) / 2));
+}
+
 .home-tile__quiet {
   overflow: hidden;
   color: var(--oct-meta);
