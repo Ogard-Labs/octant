@@ -190,6 +190,22 @@ jobs:
           image=$(ls out/Octant-*-darwin-arm64.dmg)
           gh release upload "${GITHUB_REF_NAME}" "$image" --clobber
 
+      # Companion Debian package for Octant on Linux; not handed to the feed
+      # step, which remains the AppImage self-update channel.
+      - name: Package and publish Linux Debian package
+        if: ${{ !matrix.apple_signing }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCTANT_PACKAGE_FLAVOR: stable
+          OCTANT_RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          OCTANT_PACKAGE_TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          bun scripts/package-linux-deb.ts
+          gh release upload "${GITHUB_REF_NAME}" "out/Octant-${VERSION}-${TARGET}.deb" --clobber
+
       # What this Octant's host offers an Octant Nightly window, so a Nightly
       # build can be checked against the published Octant before it ships.
       # One row attaches it; the document does not depend on the platform.
