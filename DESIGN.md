@@ -2458,8 +2458,12 @@ The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-
 
 The tool tabs stand 32px high and never cut a word: each shows its whole
 name, up to 216px, or its icon alone with the name as tooltip and accessible
-name. When the names do not fit they turn to icons together, and when the
-icons do not fit the rest fold into a **…** menu. Pane content tabs use the same height, maximum
+name. When the names do not fit the idle tabs turn to icons together while the
+open tool keeps its name, and the idle tabs that do not fit beside it fold into
+a **…** menu; a tool chosen from that menu takes a slot of its own after the
+tabs that stay, which never move. A strip of icons alone had to be hovered to
+tell Tasks, Agents and Artifacts apart, and a chosen tool that replaced the last
+icon changed the strip under the pointer. Pane content tabs use the same height, maximum
 width, leading 16px mark and left-aligned text. In a crowded pane the current
 tab keeps up to 152px of minimum space while its neighbours can narrow to
 88px. The strip scrolls to keep the selected tab in view. The selected mark

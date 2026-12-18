@@ -183,7 +183,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
 
 function tabFace(fit: SidePanelTabFit, selected: boolean): "name" | "icon" {
   if (fit.kind === "names") return "name";
-  return fit.kind === "icons" && fit.named && selected ? "name" : "icon";
+  return fit.named && selected ? "name" : "icon";
 }
 
 /**

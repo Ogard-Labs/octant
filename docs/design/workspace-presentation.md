@@ -1234,10 +1234,15 @@ every other tool one tab named for the tool. A pull request opened as a content 
 Code thread in view. The side panel bar holds 32px tool tabs. A tool tab never
 cuts a word: it shows its whole name, up to 216px, or its icon alone, with the
 name as its tooltip and accessible name. When the names no longer fit the bar,
-the tabs turn to icons together; the selected tool keeps its name while that
-still fits. When even the icons do not fit, the tabs that do not fit fold into
-a **…** button ("N more open tools") whose menu lists each folded tool by icon
-and name, and the selected tool always stays in the strip. An idle tab is
+the idle tabs turn to icons together and the selected tool keeps its name;
+the idle tabs that do not fit beside it fold into a **…** button ("N more open
+tools") whose menu lists each folded tool by icon and name. The number of tabs
+that stay is worked out for the widest name, so it does not change with the
+selection, and a tool chosen from the menu takes one slot of its own after
+them instead of the last icon's: an icon-only strip had to be hovered to tell
+Tasks, Agents and Artifacts apart, and the swapped last icon changed the strip
+under the pointer. Only where fewer than three icons would stay beside the name
+does the selected tool turn to its icon as well. An idle tab is
 transparent. The active one has a quiet fill, a hairline and a medium label.
 The close appears on selection, hover or focus without moving the label; an
 icon-only tab closes from its context menu. A tighter inset below 320px leaves

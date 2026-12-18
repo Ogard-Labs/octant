@@ -23,16 +23,25 @@ describe("the side panel's tool tabs", () => {
     expect(fit).toEqual({ kind: "icons", named: true });
   });
 
-  it("turn the open tool to its icon as well before any tab leaves the strip", () => {
+  it("turn the open tool to its icon as well where too few tabs would stay beside its name", () => {
     expect(fitSidePanelTabs({ available: 180, labelWidths: FIVE_TOOLS, selectedIndex: 2 })).toEqual(
       { kind: "icons", named: false },
     );
   });
 
-  it("move the tabs that still do not fit into one menu", () => {
+  it("move the tabs that still do not fit into one menu, keeping a slot for an open tool from it", () => {
     expect(fitSidePanelTabs({ available: 120, labelWidths: FIVE_TOOLS, selectedIndex: 0 })).toEqual(
-      { kind: "overflow", shown: 2 },
+      { kind: "overflow", shown: 1, named: false },
     );
+  });
+
+  it("keep the open tool's name and fold the idle tabs that do not fit beside it", () => {
+    const tenTools = [...FIVE_TOOLS, ...FIVE_TOOLS];
+    const fits = [0, 4, 7].map((selectedIndex) =>
+      fitSidePanelTabs({ available: 400, labelWidths: tenTools, selectedIndex }),
+    );
+    // The same number of tabs stays whichever tool is open.
+    expect(fits).toEqual([0, 4, 7].map(() => ({ kind: "overflow", shown: 6, named: true })));
   });
 
   it("show names before the bar has been measured", () => {
@@ -41,10 +50,11 @@ describe("the side panel's tool tabs", () => {
     });
   });
 
-  it("keep the open tool in the strip when the tabs after the first few fold", () => {
+  it("give an open tool from the menu a slot of its own after the first tabs, which stay", () => {
     const tabs = ["a", "b", "c", "d", "e"].map((id) => ({ id }));
     const { visible, folded } = shownSidePanelTabs(tabs, "e", 2);
-    expect(visible.map((tab) => tab.id)).toEqual(["a", "e"]);
-    expect(folded.map((tab) => tab.id)).toEqual(["b", "c", "d"]);
+    expect(visible.map((tab) => tab.id)).toEqual(["a", "b", "e"]);
+    expect(folded.map((tab) => tab.id)).toEqual(["c", "d"]);
+    expect(shownSidePanelTabs(tabs, "b", 2).visible.map((tab) => tab.id)).toEqual(["a", "b"]);
   });
 });
