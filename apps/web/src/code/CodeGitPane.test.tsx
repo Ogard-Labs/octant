@@ -38,6 +38,44 @@ describe("CodeGitPane", () => {
     );
   });
 
+  it("shows the chosen file's lines under the list, the first changed file until one is chosen", async () => {
+    const diff = [
+      "diff --git a/src/changed.ts b/src/changed.ts",
+      "--- a/src/changed.ts",
+      "+++ b/src/changed.ts",
+      "@@ -1 +1 @@",
+      "-const answer = 41;",
+      "+const answer = 42;",
+      "diff --git a/src/staged.ts b/src/staged.ts",
+      "--- a/src/staged.ts",
+      "+++ b/src/staged.ts",
+      "@@ -1 +1,2 @@",
+      " export {};",
+      "+export const staged = true;",
+      "",
+    ].join("\n");
+    const user = userEvent.setup();
+    render(
+      <CodeGitPane
+        client={codeClient({ evidence: diff })}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={gitObservation}
+        scope={scope}
+      />,
+    );
+
+    const first = await screen.findByRole("region", { name: "Changes in src/changed.ts" });
+    expect(first).toHaveTextContent("const answer = 42;");
+    await user.click(screen.getByRole("button", { name: "Show the changes in src/staged.ts" }));
+    const second = await screen.findByRole("region", { name: "Changes in src/staged.ts" });
+    expect(second).toHaveTextContent("export const staged = true;");
+    expect(
+      screen.getByRole("button", { name: "Show the changes in src/staged.ts" }),
+    ).toHaveAttribute("aria-current", "true");
+  });
+
   it("says the folder is clean instead of offering commits of nothing", () => {
     render(
       <CodeGitPane
@@ -93,7 +131,9 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    expect(screen.queryByRole("button", { name: /stage|commit|push/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^(stage|unstage|commit|push)/i }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
     rerender(
@@ -456,7 +496,7 @@ describe("CodeGitPane", () => {
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/stage requested.*refresh/i);
+    expect(await screen.findByText(/stage requested.*refresh/i)).toHaveAttribute("role", "status");
     expect(screen.queryByText(/stage completed/i)).not.toBeInTheDocument();
   });
 
@@ -481,7 +521,9 @@ describe("CodeGitPane", () => {
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();
     expect(client.executeOperation).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: /stage|commit|push/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^(stage|unstage|commit|push)/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides the repository picker for a single repository and switches repositories when several are reachable", async () => {

@@ -1648,8 +1648,12 @@ leaves out every file. **Discard changes** sits on a tracked file's row and
 asks before it discards. Above the list, under the header, the commit message
 has a small **Suggest** that drafts one, then **Commit** (primary, naming how
 many files go in) and **Push** (outline, naming the remote), both the ordinary
-28px buttons. The list takes the rest of the pane: with the message under it, a
-short list left most of the pane empty below the form. A clean checkout shows
+28px buttons. Under the list (which keeps at most two fifths of the room) the
+chosen file's lines fill the pane to its foot, drawn by Review's diff view from
+the diff the same Git observation carries: choosing a row's name shows that
+file, and until one is chosen the first file with lines to show (a file Git does
+not track has none, and says so in one line). Two rows over an empty pane left
+the person nothing to read before committing (2026-12-18). A clean checkout shows
 one line, "Nothing to commit", in place of the list and the message. Under Plan
 the rows show their state only; nothing stages, discards or pulls.
 

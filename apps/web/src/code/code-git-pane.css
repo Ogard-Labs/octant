@@ -114,6 +114,10 @@
 
 .code-git-pane__files {
   min-height: 0;
+  /* The list keeps up to two fifths of the room; the chosen file's diff below
+     takes the rest to the pane's foot. */
+  max-height: 40%;
+  flex: none;
   margin: 0;
   padding: var(--oct-space-1) 0;
   overflow: auto;
@@ -126,6 +130,35 @@
 
 .code-git-pane__file:hover {
   background: var(--oct-wash-hover);
+}
+
+.code-git-pane__file:has(> [aria-current="true"]) {
+  background: var(--oct-selection);
+}
+
+/* The path is the row's button: it shows that file's diff below. */
+button.code-git-pane__path {
+  height: auto;
+  justify-content: flex-start;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+}
+
+/* The chosen file's lines, drawn by Review's diff view, scroll inside the
+   room under the list; the pane stood empty there below two rows. */
+.code-git-pane__diff {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: auto;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.code-git-pane__diff > .surface-empty {
+  flex: 1 1 auto;
+  align-content: center;
 }
 
 .code-git-pane__path {

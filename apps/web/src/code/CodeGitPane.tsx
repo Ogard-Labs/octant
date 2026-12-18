@@ -18,6 +18,7 @@ import { ArrowDown, GitBranch, RefreshCw, RotateCcw, Sparkles } from "../ui/icon
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
+import { CodeGitFileDiff } from "./CodeGitFileDiff";
 import type { CodeRepositoryOption } from "./threadRepositories";
 
 const LazyCodeSubmodulesSection = lazy(() =>
@@ -51,7 +52,9 @@ function isFullyStaged(entry: { readonly index: string; readonly worktree: strin
 }
 
 export interface CodeGitPaneProps {
-  readonly client: Pick<CodeClient, "executeOperation">;
+  /** Reading the observation's diff draws the chosen file's lines under the list. */
+  readonly client: Pick<CodeClient, "executeOperation"> &
+    Partial<Pick<CodeClient, "operationContent">>;
   readonly createGitOperationId: () => CodeGitOperationId;
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -87,6 +90,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   const [discarding, setDiscarding] = useState<StatusEntry>();
   const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [shownPath, setShownPath] = useState<string>();
   const staged = props.observation.status.filter(isStaged);
   const head = props.observation.head;
   const remote = props.observation.upstream?.remote ?? props.observation.remotes[0]?.name;
@@ -252,6 +256,14 @@ export function CodeGitPane(props: CodeGitPaneProps) {
     });
   };
   const status = props.observation.status;
+  const untracked = (entry: StatusEntry) => entry.index === "?" || entry.worktree === "?";
+  // The pane shows one file's lines under the list: the one chosen, else the
+  // first with lines to show (a file Git does not track has none).
+  const shown =
+    status.find((entry) => String(entry.path) === shownPath) ??
+    status.find((entry) => !untracked(entry)) ??
+    status[0];
+  const readDiff = props.client.operationContent;
   const everyIncluded = status.length > 0 && status.every(isFullyStaged);
   const discardPaths =
     discarding === undefined || discarding.index === "?" || discarding.worktree === "?"
@@ -468,10 +480,29 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       }
                     />
                   )}
-                  <span className="code-git-pane__path" title={entry.path}>
-                    <span className="code-git-pane__name">{name}</span>
-                    {folder === "" ? null : <span className="code-git-pane__folder">{folder}</span>}
-                  </span>
+                  {readDiff === undefined ? (
+                    <span className="code-git-pane__path" title={entry.path}>
+                      <span className="code-git-pane__name">{name}</span>
+                      {folder === "" ? null : (
+                        <span className="code-git-pane__folder">{folder}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <OctantButton
+                      aria-current={entry === shown}
+                      aria-label={`Show the changes in ${entry.path}`}
+                      className="code-git-pane__path"
+                      onClick={() => setShownPath(String(entry.path))}
+                      title={entry.path}
+                      type="button"
+                      variant="bare"
+                    >
+                      <span className="code-git-pane__name">{name}</span>
+                      {folder === "" ? null : (
+                        <span className="code-git-pane__folder">{folder}</span>
+                      )}
+                    </OctantButton>
+                  )}
                   <span className="code-git-pane__state">
                     {partly ? `${word}, partly included` : word}
                   </span>
@@ -493,6 +524,17 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               );
             })}
           </ul>
+          {readDiff === undefined || shown === undefined ? null : (
+            <CodeGitFileDiff
+              evidence={props.observation.diff}
+              name={String(shown.path).slice(String(shown.path).lastIndexOf("/") + 1)}
+              operationId={props.observation.operationId}
+              path={String(shown.path)}
+              read={readDiff}
+              threadId={props.scope.threadId}
+              untracked={untracked(shown)}
+            />
+          )}
         </div>
       )}
       {/* Discarding removes work no commit can bring back, so it asks once
