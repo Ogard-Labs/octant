@@ -3740,17 +3740,19 @@
   display: none;
 }
 
-/* Where the Canvas is wide enough to share (a full tab beside the sidebar at
-   1200 wide and more), the open drawer takes its own room and the document,
-   boards included, reflows into the rest instead of sliding under it. A
-   narrower Canvas, such as the dock's, keeps the drawer laid over it. */
-@container canvas-workspace-body (min-width: 760px) {
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar,
+   the window 900 wide included), the open drawer takes its own room, 360px
+   narrowing to 300px, and the document, boards included, reflows into the
+   rest instead of sliding under it. A narrower Canvas, such as the dock's,
+   keeps the drawer laid over it. */
+@container canvas-workspace-body (min-width: 600px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
-    margin-right: 360px;
+    margin-right: clamp(300px, 40cqi, 360px);
   }
 
   .canvas-workspace-tab__drawer {
+    width: clamp(300px, 40cqi, 360px);
     box-shadow: none;
     border-left-color: var(--oct-border);
   }

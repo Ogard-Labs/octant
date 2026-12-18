@@ -1624,10 +1624,12 @@ belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
-The comments drawer takes its own 360px at the Canvas's right edge when the
-Canvas is at least 760px wide (a full tab beside the sidebar at 1200 wide and
-more): the document and its boards reflow into the rest. A narrower Canvas,
-such as the dock's, keeps the drawer laid over it. The drawer's one action,
+The comments drawer takes its own room at the Canvas's right edge when the
+Canvas is at least 600px wide (a full tab beside the sidebar, the window 900
+wide included): 360px, narrowing to 300px as the Canvas does, and the
+document and its boards reflow into the rest. At 760px the drawer covered
+most of a 900-wide window's board, so the board now keeps the left of the tab.
+A narrower Canvas, such as the dock's, keeps the drawer laid over it. The drawer's one action,
 Comment, is a solid button of its own width at the end of the comment box's
 row, held back while the box is empty. The version popover lists each version
 as a menu row: its name in the ordinary face, its number, "Current" and any
