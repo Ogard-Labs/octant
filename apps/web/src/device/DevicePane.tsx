@@ -210,6 +210,7 @@ export function DevicePane(props: DevicePaneProps) {
     >
       <DeviceToolbar
         controls={{
+          device: view.kind !== "checking" && view.kind !== "setup" && view.kind !== "pick",
           hardware,
           back: props.platform === "android",
           screenshot: live !== undefined && canAct && !props.busy,

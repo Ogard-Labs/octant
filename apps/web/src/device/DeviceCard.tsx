@@ -16,11 +16,17 @@ export function DeviceCard(props: {
   readonly marks?: ReactNode;
   readonly children?: ReactNode;
   readonly actions?: ReactNode;
+  /**
+   * "start" puts the mark, title and answers on the body's start edge: a
+   * checklist reads down its left edge, and a centred title over it stood
+   * apart from the list it heads.
+   */
+  readonly align?: "start";
 }) {
   const headingId = useId();
   const Icon = props.icon;
   return (
-    <section aria-labelledby={headingId} className="device-card">
+    <section aria-labelledby={headingId} className="device-card" data-align={props.align}>
       {Icon === undefined ? null : (
         <span aria-hidden="true" className="device-card__mark">
           <Icon size={16} />

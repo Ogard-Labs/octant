@@ -31,6 +31,12 @@ export type DeviceDot = "running" | "busy" | "lost" | "idle";
  * control the host cannot perform is left out rather than shown disabled.
  */
 export interface DeviceToolbarControls {
+  /**
+   * A device is running, starting or chosen. Without one (being checked, set
+   * up or picked) the bar names the tool and its state alone: Back, Home,
+   * Screenshot, Lock and More beside "Not set up" offered nothing to press.
+   */
+  readonly device: boolean;
   /** Home, Lock, Back: the device's own buttons, sent through the input queue. */
   readonly hardware: boolean;
   readonly back: boolean;
@@ -69,7 +75,7 @@ export function DeviceToolbar(props: {
   readonly onMenu: (item: DeviceMenuItem) => void;
 }) {
   const { controls } = props;
-  const menu = deviceMenuItems(props);
+  const menu = controls.device ? deviceMenuItems(props) : [];
   // A tile's bar, the single row or the bottom panel's bar hosts the controls
   // when there is one; the toolbar below is for a pane that stands on its own.
   const switchable =
@@ -119,7 +125,7 @@ export function DeviceToolbar(props: {
       onSelect: showApproval,
     });
   }
-  if (controls.back)
+  if (controls.device && controls.back)
     items.push({
       kind: "button",
       id: "back",
@@ -128,26 +134,27 @@ export function DeviceToolbar(props: {
       disabled: !controls.hardware,
       onSelect: () => props.onKey("back"),
     });
-  items.push(
-    {
-      kind: "button",
-      id: "home",
-      label: "Home",
-      icon: House,
-      disabled: !controls.hardware,
-      onSelect: () => props.onKey("home"),
-    },
-    {
-      kind: "button",
-      id: "screenshot",
-      label: "Screenshot",
-      title: "Screenshot (saved to evidence)",
-      icon: Camera,
-      disabled: !controls.screenshot,
-      onSelect: props.onScreenshot,
-    },
-  );
-  if (props.wide)
+  if (controls.device)
+    items.push(
+      {
+        kind: "button",
+        id: "home",
+        label: "Home",
+        icon: House,
+        disabled: !controls.hardware,
+        onSelect: () => props.onKey("home"),
+      },
+      {
+        kind: "button",
+        id: "screenshot",
+        label: "Screenshot",
+        title: "Screenshot (saved to evidence)",
+        icon: Camera,
+        disabled: !controls.screenshot,
+        onSelect: props.onScreenshot,
+      },
+    );
+  if (controls.device && props.wide)
     items.push({
       kind: "button",
       id: "lock",
@@ -199,7 +206,7 @@ export function DeviceToolbar(props: {
           View only
         </OctantButton>
       )}
-      {controls.back ? (
+      {controls.device && controls.back ? (
         <ToolbarButton
           disabled={!controls.hardware}
           icon={<ChevronLeft aria-hidden="true" size={16} />}
@@ -207,20 +214,24 @@ export function DeviceToolbar(props: {
           onClick={() => props.onKey("back")}
         />
       ) : null}
-      <ToolbarButton
-        disabled={!controls.hardware}
-        icon={<House aria-hidden="true" size={16} />}
-        label="Home"
-        onClick={() => props.onKey("home")}
-      />
-      <ToolbarButton
-        disabled={!controls.screenshot}
-        icon={<Camera aria-hidden="true" size={16} />}
-        label="Screenshot"
-        onClick={props.onScreenshot}
-        title="Screenshot (saved to evidence)"
-      />
-      {props.wide ? (
+      {controls.device ? (
+        <>
+          <ToolbarButton
+            disabled={!controls.hardware}
+            icon={<House aria-hidden="true" size={16} />}
+            label="Home"
+            onClick={() => props.onKey("home")}
+          />
+          <ToolbarButton
+            disabled={!controls.screenshot}
+            icon={<Camera aria-hidden="true" size={16} />}
+            label="Screenshot"
+            onClick={props.onScreenshot}
+            title="Screenshot (saved to evidence)"
+          />
+        </>
+      ) : null}
+      {controls.device && props.wide ? (
         <ToolbarButton
           disabled={!controls.hardware}
           icon={<Lock aria-hidden="true" size={16} />}

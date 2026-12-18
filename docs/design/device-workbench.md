@@ -18,7 +18,13 @@ states; closing the tab does not shut down the destination. The setup,
 choose-a-device and desktop setup states of the iOS Simulator, Android
 emulator and Desktop panes are one shared card (title and marks in its head,
 the checklist or choices in its body, its buttons in its foot) centred in the
-pane, with **Check again** a secondary button. When Apple
+pane, with **Check again** a secondary button with the retry glyph, as every
+tool's state draws it. A setup checklist's card reads down one start edge: its
+mark, title and **Check again** line up with the checks, since a centred title
+over a left-aligned list stood apart from it. Until a device is starting,
+running or chosen (while the pane checks, sets up or offers the picker) its bar
+names the tool and its state alone: Back, Home, Screenshot, Lock and More beside
+"Not set up" offered nothing to press. When Apple
 discovery fails, the failure may carry an optional, additive `step` (`xcode`,
 `licence`, `runtime`, or `project`) naming the probe that failed — Xcode
 selection, `xcodebuild -license check`, Simulator listing, or project listing —

@@ -1,4 +1,4 @@
-import { Check, CircleDashed, CircleX } from "../ui/icons";
+import { Check, CircleDashed, CircleX, RefreshCw } from "../ui/icons";
 import { InfoTip } from "../shell/PaneBar";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -21,6 +21,7 @@ export function DeviceSetup(props: {
   const computer = thisComputerName(useHostPlatform());
   return (
     <DeviceCard
+      align="start"
       actions={
         props.onCheckAgain === undefined ? undefined : (
           <OctantButton
@@ -29,6 +30,8 @@ export function DeviceSetup(props: {
             type="button"
             variant="secondary"
           >
+            {/* The same Check again as every tool's state: the retry glyph, then the words. */}
+            <RefreshCw aria-hidden="true" size={16} />
             {props.checking ? "Checking…" : "Check again"}
           </OctantButton>
         )

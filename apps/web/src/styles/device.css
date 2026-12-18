@@ -476,6 +476,17 @@
   text-align: start;
 }
 
+/* A checklist's card reads down one start edge: the mark, the title and Check
+   again line up with the checks under them. */
+.device-card[data-align="start"] {
+  justify-items: start;
+  text-align: start;
+}
+
+.device-card[data-align="start"] :is(.device-card__head, .device-card__actions) {
+  justify-content: flex-start;
+}
+
 /* The diagnostics sheet floats over the stage, so it keeps a float's ground
    and shadow; the state cards above are the shared in-page card. */
 .device-card--sheet {
