@@ -904,6 +904,34 @@ describe("ProjectSidebarSection archive", () => {
     expect(onRestore).toHaveBeenCalledWith(archivedProject.id);
     expect(onArchive).not.toHaveBeenCalled();
   });
+
+  it("leaves threads in no Project out of the Archived view and says when it has nothing", () => {
+    window.localStorage.setItem(
+      "octant.code.project-view-preferences.v1",
+      JSON.stringify({ filters: { lifecycle: "archived" } }),
+    );
+
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[chatProjectA]}
+        threads={[
+          { threadId: "loose", title: "Loose thread", updatedAt: "2026-08-23T10:00:00.000Z" },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText("Loose thread")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No archived Projects.");
+  });
 });
 
 describe("ProjectSidebarSection threads filed in no Project", () => {
@@ -2825,7 +2853,7 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    expect(await screen.findByRole("menuitem", { name: "Lifecycle" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Projects" })).toBeVisible();
     // The items load when the menu first opens; keyboard focus still lands in it.
     await waitFor(() => expect(document.activeElement?.closest("[role='menu']")).not.toBeNull());
     expect(screen.getByRole("menuitemcheckbox", { name: "Show empty Projects" })).toBeVisible();
@@ -2986,7 +3014,7 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    const lifecycle = await screen.findByRole("menuitem", { name: "Lifecycle" });
+    const lifecycle = await screen.findByRole("menuitem", { name: "Projects" });
     await waitFor(() => expect(lifecycle).toHaveFocus());
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
     await waitFor(() =>

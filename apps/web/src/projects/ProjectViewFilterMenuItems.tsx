@@ -119,7 +119,7 @@ export function ProjectViewFilterMenuItems(props: {
               </OctantMenuCheckboxItem>
             )}
             <FilterRadioSubmenu
-              label="Lifecycle"
+              label="Projects"
               onValueChange={(value) => {
                 const option = PROJECT_VIEW_LIFECYCLE_OPTIONS.find(
                   (candidate) => candidate.id === value,

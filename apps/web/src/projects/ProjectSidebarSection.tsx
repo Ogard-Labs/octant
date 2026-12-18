@@ -306,6 +306,8 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
+const ARCHIVED_PROJECTS_EMPTY_MESSAGE =
+  "No archived Projects. Archived threads are in Account, Archive.";
 
 /** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
 const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
@@ -680,9 +682,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     const visibleIds = new Set<string>(visibleProjects.map((project) => project.id));
     const knownIds = new Set<string>(projects.map((project) => project.id));
     // A scratch or unlisted Project belongs only to All Projects, under No Project.
+    // Lifecycle is a Project's, so the archived view leaves those threads out:
+    // they showed under Active and Archived alike and read as archived threads.
     const threads = filtered?.filter((thread) =>
       thread.projectId === undefined || !knownIds.has(thread.projectId)
-        ? allProjectsView
+        ? allProjectsView && currentFilters.lifecycle !== "archived"
         : visibleIds.has(thread.projectId),
     );
     return { threads, visibleProjects };
@@ -788,6 +792,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const viewingArchivedProjects = currentFilters?.lifecycle === "archived";
   const showFilteredThreadsEmpty =
     filteringThreads && threadsReady && !hasVisibleThreads && !viewingArchivedProjects;
+  const showArchivedProjectsEmpty =
+    viewingArchivedProjects && threadsReady && !hasVisibleThreads && visibleProjects.length === 0;
 
   useEffect(() => {
     setArrangement(readThreadArrangement(undefined, globalThis, activityMode));
@@ -1355,9 +1361,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   tone="success"
                 />
               ) : null}
-              {showFilteredThreadsEmpty ? (
+              {showFilteredThreadsEmpty || showArchivedProjectsEmpty ? (
                 <p className="project-nav__empty" role="status">
-                  {FILTERED_THREADS_EMPTY_MESSAGE}
+                  {showArchivedProjectsEmpty
+                    ? ARCHIVED_PROJECTS_EMPTY_MESSAGE
+                    : FILTERED_THREADS_EMPTY_MESSAGE}
                 </p>
               ) : null}
               {showFilteredThreadsEmpty ? null : foldersView &&
