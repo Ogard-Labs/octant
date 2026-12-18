@@ -18,7 +18,7 @@
 
 /* With nothing selected, Close is the only button: this line says why and what to do. */
 .prepare-shutdown .prepare-shutdown__hint {
-  margin: 0;
+  margin: var(--oct-space-3) 0 0;
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-sm);
 }
