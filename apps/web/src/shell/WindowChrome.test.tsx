@@ -47,6 +47,10 @@ const threadRowInfoCardStyles = readFileSync(
   resolve(process.cwd(), "src/styles/thread-row-info-card.css"),
   "utf8",
 );
+const modelPickerStyles = readFileSync(
+  resolve(process.cwd(), "src/providers/composer-model-picker.css"),
+  "utf8",
+);
 /*
  * Comments are stripped before matching. `cssRule` reads a rule's prelude as
  * "everything since the last brace", so a comment written above a rule became
@@ -63,6 +67,7 @@ const styles = [
   projectStyles,
   projectMemoryStyles,
   threadRowInfoCardStyles,
+  modelPickerStyles,
 ]
   .join("\n")
   .replace(/\/\*[\s\S]*?\*\//g, "");

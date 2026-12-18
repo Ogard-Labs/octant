@@ -1830,12 +1830,11 @@ size, three models take 174px, or 224px with effort. A list past five models,
 grouped catalogues, runtime notes and benchmark advice use the full frame,
 with the single-model exceptions below. Each extra setting takes another
 row until the frame reaches its height limit.
-A single model without model settings or a benchmark hint uses a 128px frame,
-or 140px when the rail includes **Provider settings** so all four controls fit.
-Allow 192px or 15rem, whichever is larger, when the runtime has a note.
-Long notes scroll within half the pane to leave the model reachable. Keep
-the frame stable when searching hides the note or a larger catalog filters
-down to one match. Both dimensions yield to the window. The list and the
+A single model without benchmark advice is as tall as its rows, with or
+without a runtime note, up to the full frame: a fixed floor left blank space
+under the model and down the rail whenever the note was shorter than the floor
+allowed for. Long notes scroll within half the pane to leave the model
+reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window. The list and the
 rail scroll independently. Searching and browsing providers keep the same
 frame. Selecting a model can change the space its settings need.
 The popup opens 4px above its trigger
