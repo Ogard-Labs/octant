@@ -1,7 +1,8 @@
-import { createContext, useContext, useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type { UsageDashboardResponse, UsageQueryFilter } from "@octant/contracts";
 import type { UsageDashboardClient } from "@octant/client-runtime";
 import { compactTokenCount } from "../context/contextInspectorModel";
+import { ThreadUsageClientContext } from "./threadUsageClient";
 import { useUsageDashboardController } from "./useUsageDashboardController";
 
 /**
@@ -34,11 +35,6 @@ export type ThreadUsedReading =
       readonly outputTokens: number;
       readonly requests: number;
     };
-
-const ThreadUsageClientContext = createContext<UsageDashboardClient | undefined>(undefined);
-
-/** The usage client a thread pane reads its figures with. */
-export const ThreadUsageClientProvider = ThreadUsageClientContext.Provider;
 
 export function threadUsageFilter(subjectType: string, subjectId: string): UsageQueryFilter {
   return { subjectAggregateType: subjectType, subjectAggregateId: subjectId } as UsageQueryFilter;

@@ -9,12 +9,8 @@ import {
   ComposerContextMeterProvider,
 } from "../context/composerContextMeterScope";
 import { ThreadUsagePanel } from "./ThreadUsagePanel";
-import {
-  ThreadUsageClientProvider,
-  ThreadUsedFact,
-  threadUsedReading,
-  threadUsedText,
-} from "./threadUsageReading";
+import { ThreadUsageClientProvider } from "./threadUsageClient";
+import { ThreadUsedFact, threadUsedReading, threadUsedText } from "./threadUsageReading";
 
 function dashboard(
   input: number,

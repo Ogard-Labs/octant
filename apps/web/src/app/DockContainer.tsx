@@ -1,5 +1,5 @@
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
-import { ThreadUsageClientProvider } from "../usage/threadUsageReading";
+import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";

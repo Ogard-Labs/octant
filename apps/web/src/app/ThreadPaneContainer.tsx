@@ -1,5 +1,5 @@
 import { VideoClientContext } from "../video/ThreadVideoClips";
-import { ThreadUsageClientProvider } from "../usage/threadUsageReading";
+import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
