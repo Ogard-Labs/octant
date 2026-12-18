@@ -2380,7 +2380,9 @@ the restatement and a case in `floatContrastContract.test.ts`. The command palet
 take the same tokens: a palette row is the 13/400 menu option, its group labels
 the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
-what it will do. The composer's typeaheads (`/`, `@`, `#`) are floats like
+what it will do. The palette's footer shows the keys that move (↑ ↓) and close
+(Esc): a line naming where its commands came from told a person nothing they
+could act on. The composer's typeaheads (`/`, `@`, `#`) are floats like
 every other menu: the float fill, `--oct-radius-lg`, `--octant-shadow-pop`, as
 wide as the box and 4px from it, above the box, or below it when the box
 stands in the upper half of the window (New thread), settled when the list
