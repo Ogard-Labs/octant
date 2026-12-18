@@ -1304,8 +1304,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   flex-direction: column;
 }
 
-.turn-agent > .turn-header[data-outcome="completed"],
-.turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"] {
+/* An empty one (its details only in the tooltip) adds no space. */
+.turn-agent > .turn-header[data-outcome="completed"]:not(:empty),
+.turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"]:not(:empty) {
   order: 1;
   margin: var(--oct-space-2) 0 0;
 }
@@ -1975,11 +1976,19 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
    top of it. Added to the transcript's 20px, the two reserved rows put 56px
    between a message and its reply and 68px between turns, and a short thread
    read as scattered lines. Only a row that ends its turn gives the space up, so
-   nothing that follows it is ever covered. */
+   nothing that follows it is ever covered. An older reply's row gives all of
+   its 28px up in Code, so its last line stands the one 32px turn gap (the
+   window's 20px and the next message's 12px) above the next message. */
 .turn-user > .turn-message-meta:last-child,
 .turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,
 .turn-agent > .turn-actions:last-child:not([data-latest="true"]) {
   margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+.turn-agent
+  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
+  > .turn-actions:not([data-latest="true"]) {
+  margin-bottom: calc((var(--oct-space-6) + var(--oct-space-1)) * -1);
 }
 
 @media (hover: none) {

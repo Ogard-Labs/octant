@@ -6,14 +6,15 @@
    into an offer to expand it. Expanded, it grows with its content up to
    about the thread viewport, and scrolls only after the person focuses it. */
 
-/* Inside a reply the list sits between the steps and the text, so it keeps the
-   same space below it as above; the text otherwise touched the card's edge. */
+/* Inside a reply the list sits between the steps and the text: the text
+   starts 24px under the card, a paragraph's break, not 12px that read as
+   the card's own caption. */
 
 .thread-canvas-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
-  margin-block: var(--oct-space-3);
+  margin-block: var(--oct-space-3) var(--oct-space-6);
 }
 
 .thread-canvas {
