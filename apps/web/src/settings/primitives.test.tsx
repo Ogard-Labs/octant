@@ -9,6 +9,7 @@ import {
   SettingsCompactRow,
   SettingsDisclosure,
   SettingsFactList,
+  SettingsFold,
   SettingsOutlineRegistration,
   SettingsOutputWell,
   SettingsSkeletonRows,
@@ -383,6 +384,38 @@ describe("SettingGroup", () => {
     expect(group).toBeInTheDocument();
     expect(screen.getByText("Visual workspace preferences.")).toBeInTheDocument();
     expect(within(group).getByRole("slider", { name: "Sidebar width" })).toBeInTheDocument();
+  });
+});
+
+describe("SettingsFold", () => {
+  it("is one row that opens what it holds in place and keeps a draft through closing", async () => {
+    const user = userEvent.setup();
+    render(
+      <SettingsFold state="2 rules" title="Advanced cleanup">
+        <input aria-label="Draft" defaultValue="unfinished" />
+      </SettingsFold>,
+    );
+    const input = screen.getByLabelText("Draft");
+    expect(input).not.toBeVisible();
+    expect(screen.getByText("2 rules")).toBeVisible();
+    await user.click(screen.getByText("Advanced cleanup"));
+    expect(input).toBeVisible();
+    await user.type(input, " text");
+    await user.click(screen.getByText("Advanced cleanup"));
+    await user.click(screen.getByText("Advanced cleanup"));
+    expect(screen.getByLabelText("Draft")).toHaveValue("unfinished text");
+  });
+
+  it("opens for a deep link that lands on a row inside", () => {
+    render(
+      <SettingsFold title="Advanced cleanup">
+        <SettingRow settingId="example" label="Example" scope="app" focused>
+          <input aria-label="Example" />
+        </SettingRow>
+      </SettingsFold>,
+    );
+    expect(screen.getByLabelText("Example")).toBeVisible();
+    expect(screen.getByLabelText("Example")).toHaveFocus();
   });
 });
 

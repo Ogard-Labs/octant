@@ -686,9 +686,11 @@ Cobalt blue by default under Colour style; neutral primary ink under Mono and
 Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before leaving
 Settings. An error or a scan finding under a provider's name is its own 12px
-line in the name's column. A row's "more" (a custom font stack, network details, what an update
+line in the name's column. A row's "more" (network details, what an update
 check sends) sits behind one `.settings-disclosure` recipe: a 12px summary with
-the app's chevron, never the browser's marker. Loading and status lines are one
+the app's chevron, never the browser's marker. Rows or a field that wait until
+asked for (a custom font stack, Advanced cleanup) sit in the one fold described
+under "Optional Settings details". Loading and status lines are one
 quiet sentence; only an error keeps a box. Essential labels and explanatory
 text are at least 12px at the default interface scale. Every control uses the
 owned Octant/shadcn adapter, inherits the interface typography projection, and
@@ -716,6 +718,17 @@ Keep common preferences and host health visible. Use the shared
 `SettingsDisclosure` for optional inventories or specialist controls; it keeps
 its contents mounted so closing it does not discard an unfinished field.
 A deep-linked setting reveals its enclosing details before receiving focus.
+
+A fold is one row. `SettingsFold` is the fold of a Settings page: closed it is an
+ordinary row of its group, 44px tall, with the chevron at the row's start and
+the title in the row's ink and weight, and what it holds may be named at the
+row's end in the meta ink. Open, its content follows inside the same group under
+a hairline with no fill of its own; rows inside keep the group's 16px inset and
+anything else is padded to it, so a field in a fold ends on the content edge
+with the controls above it. A fold that stands alone is a one-row group, never a
+card of its own. Five fold looks (a filled pill when open, a chevron on the
+right, a 74px card for one line, an indented chevron line, a bold category
+head) read as five different controls, so they became one.
 Text keeps interface typography visible, with editor and terminal fonts
 in named disclosures. Appearance's header carries **Reset theme**, which, like
 theme import and export on the same page, acts on the whole theme: the look,

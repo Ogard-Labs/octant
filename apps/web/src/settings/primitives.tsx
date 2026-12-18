@@ -627,6 +627,61 @@ export function SettingsOutputWell(props: {
   );
 }
 
+/**
+ * The one fold of Settings. Closed it is an ordinary row of its group: the
+ * chevron at the row's start and the title in the row's ink and weight, one
+ * line at 44px. Open, what it holds follows in the same group under a
+ * hairline, with no fill of its own. Rows inside keep the group's inset, so
+ * their controls end on the content edge; anything else is padded to it. A
+ * fold that stands alone is a one-row group: put it in its own `.setgroup`.
+ * It stays a native disclosure, so find-in-page and a deep link open it, and
+ * it keeps its contents mounted, so closing it keeps an unfinished field.
+ */
+export function SettingsFold(props: {
+  readonly title: string;
+  /** What the closed fold holds or says, in the meta ink at the row's end. */
+  readonly state?: ReactNode;
+  readonly children: ReactNode;
+  /** Opens on mount, for a deep link that lands on a control inside. */
+  readonly defaultOpen?: boolean;
+  readonly settingId?: string;
+  readonly focused?: boolean;
+  readonly className?: string;
+}) {
+  const details = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const initialized = useRef(false);
+  useEffect(() => {
+    const element = details.current;
+    if (element === null) return;
+    if (!initialized.current) {
+      initialized.current = true;
+      if (props.defaultOpen === true) element.open = true;
+    }
+    if (props.focused === true) element.open = true;
+  }, [props.defaultOpen, props.focused]);
+  useRevealedFocus(summary, props.focused === true);
+  return (
+    <OctantCollapsible
+      ref={details}
+      data-setting-id={props.settingId}
+      chevron="start"
+      chevronSize={16}
+      className={["setfold", props.className].filter(Boolean).join(" ")}
+      summaryClassName="setfold__head"
+      summaryProps={{ ref: summary }}
+      summary={
+        <>
+          <span className="setfold__title">{props.title}</span>
+          {props.state === undefined ? null : <span className="setfold__state">{props.state}</span>}
+        </>
+      }
+    >
+      <div className="setfold__body">{props.children}</div>
+    </OctantCollapsible>
+  );
+}
+
 /** Optional details keep their controls mounted so closing them preserves drafts. */
 export function SettingsDisclosure(props: {
   readonly title: string;

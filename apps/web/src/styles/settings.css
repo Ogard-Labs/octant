@@ -1578,6 +1578,66 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   padding-block: 4px 8px;
 }
 
+/* The one fold (`SettingsFold`). Closed, it is an ordinary row of its group:
+   the chevron at the row's start, the title in the row's ink and weight, one
+   line at 44px. Open, what it holds follows under a hairline with no fill of
+   its own. Five looks before it (a filled pill, a trailing chevron, a 74px
+   card for one line, an indented chevron line, a bold category head) made one
+   control read as five different ones. */
+.setfold > .setfold__head {
+  min-height: 44px;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  color: var(--octant-text-primary);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
+}
+
+.setfold > .setfold__head > svg {
+  color: var(--octant-text-muted);
+}
+
+.setfold > .setfold__head:hover > svg {
+  color: var(--octant-text-primary);
+}
+
+.setfold__title {
+  min-width: 0;
+}
+
+.setfold__state {
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  text-align: end;
+}
+
+/* The hairline under the head, and between the rows it holds, at the rows'
+   inset. Rows keep their own padding; anything else takes the same inset, so
+   a field in a fold ends on the content edge with the controls above it. */
+.setfold__body,
+.setfold__body > .setgroup > * + *,
+.setfold__body > .setrow + .setrow {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
+}
+
+/* A row list inside the fold is the group's own rows: no second card. */
+.settings-view .setfold__body > .setgroup {
+  background-color: transparent;
+  outline: 0;
+}
+
+.setfold__body:not(:has(> :is(.setrow, .setgroup))) {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
 .settings-collection-scroll {
   max-height: 360px;
   overflow-y: auto;
@@ -2647,15 +2707,6 @@ textarea.settings-view__text-input {
   flex: 0 0 auto;
   color: var(--muted-foreground);
   font-size: var(--oct-text-xs);
-}
-
-.settings-font-picker__custom {
-  padding: 0 0 var(--oct-space-2);
-}
-
-.settings-font-picker__custom > input {
-  max-width: 100%;
-  margin-top: var(--oct-space-2);
 }
 
 /* Rides the `.textarea` recipe. Theme JSON is code, so the face is mono and
@@ -4558,10 +4609,6 @@ html[data-octant-increased-contrast="true"]
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
-}
-
-.settings-view .setgroup > .settings-view__theme-group > .settings-disclosure--inline {
-  padding-inline: var(--oct-space-4);
 }
 
 /* ── Providers on the kit ───────────────────────────────────────────────

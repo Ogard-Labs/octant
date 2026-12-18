@@ -17,7 +17,7 @@ import {
 import { BACKGROUND_FETCH_DEFAULT_SECONDS } from "@octant/domain/code-checkout-fetch-policy";
 import { DEFAULT_BRANCH_PREFIX, isValidBranchPrefix } from "@octant/domain/code-worktree-naming";
 import { useEffect, useRef, useState } from "react";
-import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -970,107 +970,109 @@ function WorktreeSettingsControls(
                 />
               </SettingRow>
             ) : null}
-          </div>
-
-          <SettingsDisclosure
-            defaultOpen={
-              advancedFocused ||
-              settledOn ||
-              cleanup?.whenUnchanged === true ||
-              cleanup?.ignoredFiles === "remove"
-            }
-            description="Settled threads, unchanged worktrees, and how ignored files are handled."
-            title="Advanced cleanup"
-            variant="inline"
-          >
-            <div className="setgroup">
-              <SettingRow
-                description="Remove clean worktrees after their thread settles, keeping branches and thread history."
-                more="Set 0 days to remove them at the next cleanup pass. You can restore any cleaned-up worktree from its thread or below."
-                focused={props.focusedSetting === "code-worktree-cleanup-settled"}
-                label="Clean up settled worktrees"
-                scope="app"
-                settingId="code-worktree-cleanup-settled"
-              >
-                <OctantSwitch
-                  checked={settledOn}
-                  disabled={readOnlyInherited}
-                  label="Clean up settled worktrees"
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      const initial = parseSettledDays(settledDays) ?? DEFAULT_SETTLED_DAYS;
-                      void save(withCleanup({ settledDays: initial }));
-                      return;
-                    }
-                    if (projectKey !== undefined && worktrees.cleanup?.settledDays !== undefined) {
-                      void save(withCleanup({ settledDays: null }));
-                      return;
-                    }
-                    void save(withCleanup({}, ["settledDays"]));
-                  }}
-                />
-              </SettingRow>
-              {settledOn ? (
+            <SettingsFold
+              defaultOpen={
+                advancedFocused ||
+                settledOn ||
+                cleanup?.whenUnchanged === true ||
+                cleanup?.ignoredFiles === "remove"
+              }
+              title="Advanced cleanup"
+            >
+              <div className="setgroup">
                 <SettingRow
-                  description="Days after a thread settles before its folder is removed, or 0 for the next cleanup pass."
-                  focused={props.focusedSetting === "code-worktree-cleanup-settled-days"}
-                  label="Days after settling"
+                  description="Remove clean worktrees after their thread settles, keeping branches and thread history."
+                  more="Set 0 days to remove them at the next cleanup pass. You can restore any cleaned-up worktree from its thread or below."
+                  focused={props.focusedSetting === "code-worktree-cleanup-settled"}
+                  label="Clean up settled worktrees"
                   scope="app"
-                  settingId="code-worktree-cleanup-settled-days"
+                  settingId="code-worktree-cleanup-settled"
                 >
-                  <OctantInput
-                    aria-label="Days after settling"
-                    className="settings-view__text-input"
+                  <OctantSwitch
+                    checked={settledOn}
                     disabled={readOnlyInherited}
-                    id="code-worktree-cleanup-settled-days"
-                    inputMode="numeric"
-                    onBlur={commitSettledDays}
-                    onChange={(event) => setSettledDays(event.currentTarget.value)}
-                    type="text"
-                    value={settledDays}
+                    label="Clean up settled worktrees"
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        const initial = parseSettledDays(settledDays) ?? DEFAULT_SETTLED_DAYS;
+                        void save(withCleanup({ settledDays: initial }));
+                        return;
+                      }
+                      if (
+                        projectKey !== undefined &&
+                        worktrees.cleanup?.settledDays !== undefined
+                      ) {
+                        void save(withCleanup({ settledDays: null }));
+                        return;
+                      }
+                      void save(withCleanup({}, ["settledDays"]));
+                    }}
                   />
                 </SettingRow>
-              ) : null}
-              <SettingRow
-                description="Remove clean worktrees that have no commits beyond the commit they started from."
-                more="Waits an hour after the last activity and skips threads with running turns, terminals, or queued messages."
-                focused={props.focusedSetting === "code-worktree-cleanup-unchanged"}
-                label="Clean up unchanged worktrees"
-                scope="app"
-                settingId="code-worktree-cleanup-unchanged"
-              >
-                <OctantSwitch
-                  checked={cleanup?.whenUnchanged === true}
-                  disabled={readOnlyInherited}
+                {settledOn ? (
+                  <SettingRow
+                    description="Days after a thread settles before its folder is removed, or 0 for the next cleanup pass."
+                    focused={props.focusedSetting === "code-worktree-cleanup-settled-days"}
+                    label="Days after settling"
+                    scope="app"
+                    settingId="code-worktree-cleanup-settled-days"
+                  >
+                    <OctantInput
+                      aria-label="Days after settling"
+                      className="settings-view__text-input"
+                      disabled={readOnlyInherited}
+                      id="code-worktree-cleanup-settled-days"
+                      inputMode="numeric"
+                      onBlur={commitSettledDays}
+                      onChange={(event) => setSettledDays(event.currentTarget.value)}
+                      type="text"
+                      value={settledDays}
+                    />
+                  </SettingRow>
+                ) : null}
+                <SettingRow
+                  description="Remove clean worktrees that have no commits beyond the commit they started from."
+                  more="Waits an hour after the last activity and skips threads with running turns, terminals, or queued messages."
+                  focused={props.focusedSetting === "code-worktree-cleanup-unchanged"}
                   label="Clean up unchanged worktrees"
-                  onCheckedChange={(checked) => void save(withCleanup({ whenUnchanged: checked }))}
-                />
-              </SettingRow>
-              <SettingRow
-                description="Keeps uncommitted edits and untracked files, while choosing whether ignored files are kept or removed."
-                more="Removing ignored files deletes .env and build caches such as node_modules during automatic and archive cleanup while still refusing any uncommitted edit or untracked file."
-                focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
-                label="Ignored files on automatic cleanup"
-                scope="app"
-                settingId="code-worktree-cleanup-ignored-files"
-              >
-                <OctantSelectField
-                  aria-label="Ignored files on automatic cleanup"
-                  className="settings-view__select window-no-drag"
-                  disabled={readOnlyInherited}
-                  onValueChange={(value) => {
-                    const option = IGNORED_FILES_OPTIONS.find(
-                      (candidate) => candidate.id === value,
-                    );
-                    if (option === undefined || option.id === ignoredFilesOf(cleanup)) return;
-                    void save(withCleanup({ ignoredFiles: option.id }));
-                  }}
-                  options={IGNORED_FILES_OPTIONS}
-                  value={ignoredFilesOf(cleanup)}
-                />
-              </SettingRow>
-            </div>
-          </SettingsDisclosure>
+                  scope="app"
+                  settingId="code-worktree-cleanup-unchanged"
+                >
+                  <OctantSwitch
+                    checked={cleanup?.whenUnchanged === true}
+                    disabled={readOnlyInherited}
+                    label="Clean up unchanged worktrees"
+                    onCheckedChange={(checked) =>
+                      void save(withCleanup({ whenUnchanged: checked }))
+                    }
+                  />
+                </SettingRow>
+                <SettingRow
+                  description="Keeps uncommitted edits and untracked files, while choosing whether ignored files are kept or removed."
+                  more="Removing ignored files deletes .env and build caches such as node_modules during automatic and archive cleanup while still refusing any uncommitted edit or untracked file."
+                  focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
+                  label="Ignored files on automatic cleanup"
+                  scope="app"
+                  settingId="code-worktree-cleanup-ignored-files"
+                >
+                  <OctantSelectField
+                    aria-label="Ignored files on automatic cleanup"
+                    className="settings-view__select window-no-drag"
+                    disabled={readOnlyInherited}
+                    onValueChange={(value) => {
+                      const option = IGNORED_FILES_OPTIONS.find(
+                        (candidate) => candidate.id === value,
+                      );
+                      if (option === undefined || option.id === ignoredFilesOf(cleanup)) return;
+                      void save(withCleanup({ ignoredFiles: option.id }));
+                    }}
+                    options={IGNORED_FILES_OPTIONS}
+                    value={ignoredFilesOf(cleanup)}
+                  />
+                </SettingRow>
+              </div>
+            </SettingsFold>
+          </div>
 
           {runCleanupNow === undefined ? null : (
             <div className="setgroup">

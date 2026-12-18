@@ -25,7 +25,12 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
+import {
+  SettingRow,
+  SettingsDisclosure,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
 import { AppearancePreview } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
@@ -826,17 +831,13 @@ function TypographyControl(props: {
           value={props.value.family}
         />
       </SettingRow>
-      <SettingsDisclosure
-        className="settings-font-picker__custom"
-        title="Custom font stack"
-        variant="inline"
-      >
+      <SettingsFold className="settings-font-picker__custom" title="Custom font stack">
         <OctantInput
           aria-label={`${props.familyLabel} custom stack`}
           onChange={(event) => props.onChange({ family: event.currentTarget.value })}
           value={props.value.family}
         />
-      </SettingsDisclosure>
+      </SettingsFold>
       <SettingRow
         label="Font size"
         scope="app"
