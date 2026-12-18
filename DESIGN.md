@@ -1130,8 +1130,12 @@ One indicator, declared once in `octant.css`: a 2px inset outline
 control's radius, on `:focus-visible` while focus moves by keyboard
 (`data-octant-input`). A checked box or a switch that is on, filled with the
 accent, inverts it to `--oct-focus-edge-on-accent`; the solid-ink primary
-button takes the page colour as its edge. A pointer-focused field shows its caret and a
-border at 30% ink. A container that only holds the keyboard (menu, dialog,
+button takes the page colour as its edge. A focused text field or text area
+draws no 2px edge, however focus arrived: it shows its caret and its own edge
+stepped up (ink 30% under the pointer, the input edge by keyboard, the same
+weight). _Why:_ a dialog opened by keys drew a 2px edge round its first field
+while the same dialog opened by the pointer only stepped the field's edge, two
+focus looks for one field. A container that only holds the keyboard (menu, dialog,
 listbox, preview card) shows no edge; its item does. The composer frame draws
 no edge. Focusing the prompt strengthens the writing surface's own inset line. Recipes paint no ring or halo; feature CSS never suppresses, recolours
 or doubles it; `--octant-focus-ring` is never the indicator.
@@ -1929,8 +1933,8 @@ is costly to render mounts only while open.
   example was hard to read at rest; a search field in the secondary ink and an
   empty chooser in the reading ink read as values already typed.
 - **States.** Hover steps the fill and the hairline up once; focus keeps the
-  resting wash and the placeholder's ink and takes the input edge (keyboard,
-  with the focus edge) or ink 30% (pointer). A focused field once took the
+  resting wash and the placeholder's ink and takes the input edge (keyboard)
+  or ink 30% (pointer), with no 2px focus edge round it. A focused field once took the
   control fill, and a dialog's first field read as a heavier grey block than
   the fields under it. Invalid keeps the danger border; disabled 0.75. Glass:
   the fill is translucent ink, so nothing changes.

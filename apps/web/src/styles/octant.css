@@ -632,7 +632,12 @@ svg :focus-visible {
 }
 
 /* A container that takes focus only to hold the keyboard shows no edge of its
-   own; the item inside it that the user is on shows one. */
+   own; the item inside it that the user is on shows one. A text field shows
+   its caret and its own edge stepped up instead (the input edge in
+   components.css), however focus arrived: New to-do opened by keys drew the
+   2px edge round its field while New plan, opened by the pointer, only
+   stepped its edge, two focus looks for one field. */
+.oct-field:is(input, textarea):focus-visible,
 .octant-menu__positioner:focus-visible,
 .octant-dialog__popup:focus-visible,
 .octant-sheet__popup:focus-visible,
@@ -1321,11 +1326,6 @@ html {
 .field label {
   font-size: var(--oct-text-sm);
   color: var(--oct-muted);
-}
-.field-hint {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
 }
 .field-error {
   font-size: var(--oct-text-xs);
