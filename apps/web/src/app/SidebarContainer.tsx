@@ -266,7 +266,7 @@ export interface SidebarContainerProps {
  */
 export const SidebarContainer = memo(function SidebarContainer(props: SidebarContainerProps) {
   const [archive, setArchive] = useState<ThreadVideoArchiveDownload>();
-  // A row's Share a copy asks before it makes anything, as the thread's own
+  // A row's Share as link asks before it makes anything, as the thread's own
   // menu does: it made the private Canvas at once.
   const [sharing, setSharing] = useState<{
     readonly mode: OctantMode;
@@ -854,7 +854,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const { mode, threadId } = sharing;
     setSharing(undefined);
     actions.setWindowNotice({
-      title: "Share a copy",
+      title: "Share as link",
       detail: "Preparing a private snapshot…",
     });
     void prepareThreadLink(prepare, mode, threadId, (card) => {
@@ -864,14 +864,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         title: card.title,
         projectId: card.scope.workspace.projectId,
       });
-    }).then((detail) => actions.setWindowNotice({ title: "Share a copy", detail }));
+    }).then((detail) => actions.setWindowNotice({ title: "Share as link", detail }));
   };
 
   return (
     <>
       {sharing === undefined ? null : (
         <OctantConfirmDialog
-          title="Share a copy"
+          title="Share as link"
           confirmLabel="Make a private copy"
           onCancel={() => setSharing(undefined)}
           onConfirm={shareConfirmed}

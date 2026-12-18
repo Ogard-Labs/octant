@@ -1703,7 +1703,7 @@ function RemoteThreadPane<T extends RemoteThread>(props: RemoteThreadPaneProps<T
                 .finally(() => setSharing(false));
             }}
           >
-            {sharing ? "Preparing snapshot…" : "Share a copy"}
+            {sharing ? "Preparing snapshot…" : "Share as link"}
           </OctantButton>
         ) : null}
         {shareNotice ? (

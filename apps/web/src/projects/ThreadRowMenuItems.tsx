@@ -442,10 +442,10 @@ export function ThreadRowMenu(props: {
                     <OctantContextMenuItem
                       className="thread-row-context-menu__item"
                       key="share"
-                      label="Share a copy…"
+                      label="Share as link…"
                       onClick={() => props.actions.onShareThread?.(String(props.thread.threadId))}
                     >
-                      <MenuContent icon={Share2}>Share a copy…</MenuContent>
+                      <MenuContent icon={Share2}>Share as link…</MenuContent>
                     </OctantContextMenuItem>
                   ),
                   props.actions.onExportThread === undefined ? null : (

@@ -2794,7 +2794,7 @@ describe("App", () => {
     expect(result).not.toBeInTheDocument();
   });
 
-  it("asks before a sidebar thread's Share a copy makes its private copy", async () => {
+  it("asks before a sidebar thread's Share as link makes its private copy", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -2827,15 +2827,15 @@ describe("App", () => {
         keys: "[MouseRight]",
       });
       await user.hover(await screen.findByRole("menuitem", { name: "More" }));
-      fireEvent.click(await screen.findByRole("menuitem", { name: "Share a copy…" }));
-      return await screen.findByRole("dialog", { name: "Share a copy" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Share as link…" }));
+      return await screen.findByRole("dialog", { name: "Share as link" });
     };
 
     const asked = await openShare();
     expect(within(asked).getByText(/Nothing leaves this computer/)).toBeVisible();
     expect(snapshotRequests()).toHaveLength(0);
     await user.click(within(asked).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Share a copy" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Share as link" })).toBeNull());
     expect(snapshotRequests()).toHaveLength(0);
 
     const again = await openShare();
