@@ -469,7 +469,11 @@ call and the Project's root, never tool results or outside content) and
 memory's (a thread's title and the person's own messages, secrets redacted as
 today) and the second opinion's (the decision's ask, why and options and at
 most 3,000 characters of the reply before it, secrets removed; never files,
-tool output or web pages; one request per decision). Rationale for "off until
+tool output or web pages; one request per decision). Each row's line names
+where the content goes ("What the Judge reviews goes to Team key."), or for
+the second opinion while it is off that nothing is sent, and what is sent
+waits behind the row's More, because the whole account ran four or five
+lines beside a select. Rationale for "off until
 chosen": a second opinion from the thread's own model would only agree with
 itself, and sending a decision's text to a provider the person did not pick is
 not a default to make for them, so unlike the other two jobs it starts at

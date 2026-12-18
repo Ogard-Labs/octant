@@ -274,8 +274,8 @@ describe("Automatic model calls", () => {
         providerSnapshot={snapshot}
       />,
     );
-    expect(await screen.findByText(/It goes to Team key\./)).toBeVisible();
-    expect(screen.getByText(/It goes to Local\./)).toBeVisible();
+    expect(await screen.findByText(/goes to Team key\./)).toBeVisible();
+    expect(screen.getByText(/goes to Local\./)).toBeVisible();
     expect(screen.getByText(/never moves a job to another account by itself/)).toBeVisible();
   });
 
@@ -313,8 +313,10 @@ describe("Automatic model calls", () => {
     });
     await vi.waitFor(() => expect(field).toBeEnabled());
     expect(field).toHaveTextContent("Off");
-    expect(screen.getByText(/at most 3,000 characters/)).toBeVisible();
     expect(screen.getByText(/While it is off, nothing is sent\./)).toBeVisible();
+    // What it would send waits behind the row's More.
+    await userEvent.setup().click(screen.getByLabelText("More about Second opinion on decisions"));
+    expect(screen.getByText(/at most 3,000 characters/)).toBeVisible();
     await chooseSelectFieldOption(userEvent.setup(), field, "Team key (API key) · Key mini");
     expect(change).toHaveBeenCalledWith({
       kind: "change-person-memory-settings",

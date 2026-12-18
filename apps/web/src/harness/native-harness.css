@@ -43,6 +43,12 @@
   container: model-roles / inline-size;
 }
 
+/* Suggest all ends on the role choosers' edge under it, the row inset, rather
+   than 16px further out on the group's own edge. */
+.settings-view .native-harness-panel .settings-section-head__actions {
+  margin-inline-end: var(--oct-space-4);
+}
+
 /* Inset like the Settings kit's own hairlines, so the rows line up with the
    offer above them and the disclosures below. */
 .model-roles-table {
@@ -288,6 +294,32 @@
   margin-inline-start: 0;
 }
 
+/* A role's chooser looks as a Settings row's does (the shared select's look,
+   no provider mark or letter badge, the muted chevron): the table is not a
+   row, so the rows' rule did not reach it and its 'A' read as a provider. */
+.settings-view .model-roles-table .composer-model-picker__trigger-glyph {
+  display: none;
+}
+
+.settings-view .model-roles-table .composer-model-picker__trigger {
+  padding-inline: var(--oct-space-2);
+}
+
+.settings-view .model-roles-table .composer-model-picker__trigger:not(:disabled) {
+  height: var(--oct-settings-control-height);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
+}
+
+.settings-view .model-roles-table .composer-model-picker__trigger:not(:disabled):hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
+}
+
+.settings-view .model-roles-table .composer-model-picker__chevron {
+  color: var(--muted-foreground);
+}
+
 @media (max-width: 640px) {
   .model-role__rank {
     flex-basis: 100%;
@@ -317,6 +349,13 @@
 
 .native-harness-jobs {
   padding-inline: var(--oct-space-4);
+}
+
+/* The fold already holds the row inset, so a table inside it (Other roles)
+   keeps the roles above it on the same edges instead of 16px further in. */
+.native-harness-jobs .model-roles-table {
+  width: 100%;
+  margin-inline: 0;
 }
 
 .native-harness-job {
