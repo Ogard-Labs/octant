@@ -130,11 +130,13 @@ document frame holding the recipe's title and section headings that wait for
 content (the recipe's words are written into the frame as text, never as
 markup), and every other role as an info callout naming the
 block kind it waits for, never a data block with invented values. The create
-request keeps its ordinary scope and authority checks. In a Chat thread,
-**Show canvas** opens the Create Canvas panel as a dialog over the thread: the
-recipes as cards, a labelled title and description, the thread's Canvases the
-transcript does not place, then Cancel and one acting button. It was pushed
-into the conversation's column as a form. When the Create Canvas
+request keeps its ordinary scope and authority checks. In a Chat thread's
+menu, **Show canvas** opens the thread's newest Canvas when it has one; a
+thread without one offers **New canvas…** instead, which opens the Create
+Canvas panel as a dialog over the thread: the recipes as cards, a labelled
+title and description, the thread's Canvases the transcript does not place,
+then Cancel and one acting button. It was pushed into the conversation's
+column as a form. When the Create Canvas
 panel belongs to a thread, the person may also ask that thread's agent to fill
 it in: after the Canvas exists, the renderer sends an ordinary turn on the
 thread with the new Canvas attached as whole-canvas context, so the agent

@@ -80,8 +80,9 @@ export interface ChatThreadActionsMenuProps {
   };
   /** Present only when this window has a canvas surface to disclose. */
   readonly canvas?: {
-    readonly open: boolean;
-    readonly onToggle: () => void;
+    /** Whether the thread already has a Canvas, which the item then shows. */
+    readonly existing: boolean;
+    readonly onSelect: () => void;
   };
 }
 
@@ -321,9 +322,10 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       : [
           {
             icon: <PanelsTopLeft aria-hidden="true" size={16} />,
-            // The label carries the panel's state because a menu item cannot
-            // wear the disclosure's aria-expanded the standalone button had.
-            label: props.canvas.open ? "Hide canvas" : "Show canvas",
+            // The item names what it does: a thread with a Canvas shows it,
+            // and only a thread without one starts a new one. "Show canvas"
+            // once opened the New Canvas dialog on a thread that had one.
+            label: props.canvas.existing ? "Show canvas" : "New canvas…",
             value: "canvas",
           },
         ]),
@@ -340,7 +342,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         else if (value === "hand-off") setConfirming("hand-off");
         else if (value === "move-to-project") setMoveOpen(true);
         else if (value === "move-to-account") setAccountMoveOpen(true);
-        else if (value === "canvas") props.canvas?.onToggle();
+        else if (value === "canvas") props.canvas?.onSelect();
       }}
       trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
       triggerClassName="shell-icon-button"
