@@ -1675,8 +1675,13 @@ float follows [Translucency](#translucency).
   a trigger another adapter renders.
 - **Anatomy.** Variants `default` and `solid` (both the strong ink with the page
   colour on it: the one primary button; the accent fills no button), `secondary` (control fill), `outline` (rests on
-  `--octant-outline-rest` with the border), `ghost`, `destructive` (danger at
-  10%, 20% hover, 25% pressed), `link`, `bare`, `rail`, `chip` (24px, border,
+  `--octant-outline-rest` with the border), `ghost`, `destructive` (the
+  outline button's ground and edge with its label and glyph in the danger ink;
+  the danger colour mixed into the ground at 10% when pointed at or focused,
+  20% pressed, the label then taking a quarter of the strong ink as a
+  destructive menu row does; never a fill at rest: a pink fill in a confirm and on a
+  Settings row beside a menu's red text read as two danger styles, so every
+  danger answer now matches the destructive menu row), `link`, `bare`, `rail`, `chip` (24px, border,
   muted ink). Sizes `xs` 20, `sm` 24, `default` 28, `lg` 32, `icon-xs` 20,
   `icon-sm` 24, `icon` 28. `OctantIconButton` takes a required `label` and is
   the 28px ghost icon.
@@ -1817,7 +1822,9 @@ is costly to render mounts only while open.
   `onConfirm`; built on `OctantDialog`.
 - **Tokens.** Title 17/600; body 14px secondary at 1.5; answers in one row at
   the trailing edge, 8px apart, 16px under the body: Cancel (outline) then the
-  confirm answer (default or `destructive`), both 28px.
+  confirm answer (default or `destructive`), both 28px. A `destructive`
+  answer is the outline button with its label in the danger ink, the one
+  danger look shared with Settings rows and destructive menu rows.
 - **States.** `pending` disables both and ignores Escape and the scrim.
 - **Accessibility.** Labelled by its title, described by its body; focus starts
   on Cancel and returns to the opener. Git confirmations say **Keep changes** and
@@ -2400,7 +2407,10 @@ items under them stay plain rows ([OctantMenu](#octantmenu)).
 **Destructive row.** A row that discards, archives or deletes is set
 `destructive`: label and icon in the danger ink at rest and when highlighted,
 and the same hover fill as every row, never a red fill (maintainer request,
-2026-11-16). It changes how the row looks and nothing it does.
+2026-11-16). It changes how the row looks and nothing it does. A destructive
+button outside a menu (a confirm's answer, a Settings row's Remove…) is the
+same look on the outline button: danger ink on the ordinary ground, so the app
+has one danger style.
 
 **Native menus.** Every menu, dropdown, select and right-click menu is
 Octant's own, in the desktop app as in a browser and on the phone, so a row

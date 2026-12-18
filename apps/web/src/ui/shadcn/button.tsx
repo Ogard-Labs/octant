@@ -44,8 +44,15 @@ const buttonVariants = cva(
           "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         solid:
           "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
+        // The one danger look: the outline button's ground and edge with the
+        // label and glyph in the danger ink, the colour mixed into the ground
+        // only while pointed at (10%) or pressed (20%), where the label takes
+        // a quarter of the strong ink, as a destructive menu row does, to stay
+        // 4.5:1 on the tinted ground. A pink fill at rest in a confirm and on
+        // a Settings row beside red text in a menu read as two danger styles
+        // (review, 2026-12-18).
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25",
+          "border-border bg-[var(--octant-outline-rest,var(--background))] text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,var(--background)))] hover:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] active:bg-[color-mix(in_srgb,var(--destructive)_20%,var(--octant-outline-rest,var(--background)))] active:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] focus-visible:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,var(--background)))] focus-visible:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] aria-expanded:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,var(--background)))] aria-expanded:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         // Held back, outline and secondary take the primary's quiet wash: a
         // white outlined Add with full ink read as ready beside a dialog's
         // grey held-back Add (review, 2026-12-18).
