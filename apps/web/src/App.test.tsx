@@ -2273,8 +2273,8 @@ describe("App", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
 
     expect(await screen.findByRole("heading", { name: "Archive" })).toBeVisible();
-    expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
     expect(await screen.findByText("Retired chat")).toBeVisible();
+    expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
     expect(screen.getByText("Chat")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/chat/search?q="),
