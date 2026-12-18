@@ -312,8 +312,16 @@
   margin-inline-end: -4px;
 }
 
-/* New to-do over any page: its title, then the add line. */
+/* New to-do over any page: its title, then the add line under its label,
+   as New plan labels its fields. */
 .todo-quick-add-dialog {
   display: grid;
   gap: var(--oct-space-3);
+}
+
+.todo-quick-add__field {
+  display: grid;
+  gap: var(--oct-space-1);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
 }

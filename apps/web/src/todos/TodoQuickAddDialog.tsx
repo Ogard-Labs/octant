@@ -49,6 +49,7 @@ export function TodoQuickAddDialog(props: {
       </h2>
       <TodoQuickAdd
         inputRef={input}
+        label="To-do"
         onAdded={props.onClose}
         onCancel={props.onClose}
         onChange={async (command) => {
