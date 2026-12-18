@@ -2569,7 +2569,10 @@ Catalogue reads stay on the existing GitHub catalogue read
 optional server-composed search, and an issue returns a bounded detail. The
 browser renders the body and comments as markdown with the shared renderer (raw
 HTML is skipped, images are named and never fetched); the issue's own address is
-shown as text and is never followed from inside a Code thread.
+one **Open on GitHub** link in its byline, opened in the system browser and never
+inside a Code thread. When GitHub rate-limits every repository the page reads, it
+says so once, with the wait in minutes ("Try again in 15 minutes"), and lists no
+empty result under the notice.
 
 Create-from-issue is implemented. The composer `Create from…` popup is one
 fixed 420 by 400 frame with provider tabs (GitHub, Linear, Terminal), a search

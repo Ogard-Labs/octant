@@ -442,7 +442,11 @@ describe("GitHubIssueBrowser", () => {
     fireEvent.click(screen.getByRole("button", { name: /Issue 1/ }));
     const detail = await screen.findByRole("article", { name: "Issue #1" });
     expect(detail).toHaveTextContent("Body of issue 1.");
-    expect(detail).toHaveTextContent("https://github.com/octant/repo-1/issues/1");
+    expect(within(detail).getByRole("link", { name: "Open on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/octant/repo-1/issues/1",
+    );
+    expect(detail).not.toHaveTextContent("https://github.com/octant/repo-1/issues/1");
     expect(detail).toHaveTextContent("Please check");
     expect(detail.querySelector("pre.github-issue-browser__body-text")).toBeNull();
   });
@@ -612,7 +616,7 @@ describe("GitHubIssueBrowser", () => {
 
     await user.click(screen.getByRole("button", { name: "Load more issues" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not load more issues. Wait before loading more issues. Retry after 20 seconds.",
+      "Could not load more issues. Wait before loading more issues. Try again in a minute.",
     );
     expect(screen.getByRole("button", { name: /Issue 1/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Third page row/ })).not.toBeInTheDocument();
@@ -777,8 +781,35 @@ describe("GitHubIssueBrowser", () => {
     await selectFirstRepository();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Wait before reading issues again. Retry after 45 seconds.",
+      "Wait before reading issues again. Try again in a minute.",
     );
+  });
+
+  it("says once, in minutes, that GitHub is rate limiting every repository and lists nothing under it", async () => {
+    const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
+      if (request.kind === "recent-repositories") {
+        return {
+          kind: "recent-repositories",
+          rows: [repositoryRow(1), repositoryRow(2), repositoryRow(3)],
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues") {
+        return {
+          kind: "unavailable",
+          capability: "issues-read",
+          reason: "rate-limited",
+          retryAfterSeconds: 900,
+        } satisfies GithubCatalogueReadResponse;
+      }
+      throw new Error(`unexpected ${request.kind}`);
+    });
+    render(<GitHubIssueBrowser client={makeClient(readCatalogue)} />);
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("GitHub reported a rate limit. Try again in 15 minutes.");
+    expect(notice).not.toHaveTextContent("octant/repo-1");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText("No issues match")).not.toBeInTheDocument();
   });
 
   it("marks the current issue with fill and text emphasis in increased contrast", () => {
@@ -946,7 +977,7 @@ describe("GitHubIssueBrowser", () => {
         },
       );
       render(<GitHubIssueBrowser client={makeClient(readCatalogue)} storage={memoryStorage()} />);
-      await screen.findByText("No issues match.");
+      await screen.findByText("No issues match");
 
       await user.click(screen.getByRole("button", { name: "Closed" }));
       await user.click(screen.getByRole("button", { name: "Completed" }));
@@ -958,7 +989,7 @@ describe("GitHubIssueBrowser", () => {
           );
         }
       });
-      expect(await screen.findByText("No issues match.")).toBeVisible();
+      expect(await screen.findByText("No issues match")).toBeVisible();
     });
   });
 
