@@ -32,6 +32,32 @@ describe("OpenInApplicationSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(["finder", "vscode"]);
   });
 
+  it("steps the arrows over a saved app that is not detected here", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <OpenInApplicationSettings
+        applications={["zed", "vscode", "finder"]}
+        hostBridge={
+          {
+            listOpenInApplications: async () => [
+              { id: "vscode", label: "VS Code", available: true },
+              { id: "finder", label: "Finder", available: true },
+              { id: "zed", label: "Zed", available: false },
+            ],
+          } as never
+        }
+        onChange={onChange}
+      />,
+    );
+
+    // VS Code is the first row a person sees, so it cannot go up; Finder is the last.
+    expect(await screen.findByRole("button", { name: "Move VS Code up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Finder down" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Move Finder up" }));
+    expect(onChange).toHaveBeenLastCalledWith(["zed", "finder", "vscode"]);
+  });
+
   it("writes back an application a later release added when the person changes the list", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
