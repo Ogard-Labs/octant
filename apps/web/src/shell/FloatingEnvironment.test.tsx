@@ -7,7 +7,7 @@ import {
   nativeSurfaceEnvironmentCardRect,
   rectClearOfEnvironmentCard,
 } from "../browser/useNativeBrowserSurface";
-import { setEnvironmentCardHost } from "./environmentCardHost";
+import { PANE_TOOL_OPENED_EVENT, setEnvironmentCardHost } from "./environmentCardHost";
 import { EnvironmentCard } from "../environment/EnvironmentGroup";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { PaneDockToolsContext } from "./PaneDockTools";
@@ -243,6 +243,60 @@ describe("the floating Environment card", () => {
       second.unmount();
     } finally {
       host.remove();
+    }
+  });
+
+  it("gives way to a tool opened in the pane it covers, and stays beside one it does not cover", () => {
+    const resized = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(readonly changed: () => void) {}
+        observe() {
+          resized.add(this.changed);
+        }
+        disconnect() {
+          resized.delete(this.changed);
+        }
+      },
+    );
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    const width = vi.spyOn(pane, "getBoundingClientRect");
+    function resize(px: number) {
+      width.mockReturnValue(new DOMRect(0, 0, px, 600));
+      act(() => {
+        for (const changed of resized) changed();
+      });
+    }
+    resize(1100);
+    act(() => setEnvironmentCardHost(host));
+    try {
+      const onClose = vi.fn();
+      render(
+        <FloatingEnvironment onClose={onClose}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "column");
+      act(() => {
+        window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
+      });
+      expect(onClose).not.toHaveBeenCalled();
+      resize(640);
+      expect(card).toHaveAttribute("data-placement", "thread");
+      act(() => {
+        window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
+      });
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+      pane.remove();
     }
   });
 

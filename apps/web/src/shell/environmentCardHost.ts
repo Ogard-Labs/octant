@@ -10,6 +10,13 @@ import { useSyncExternalStore } from "react";
  * (a pane or a dock rendered by itself) the card stays where the dock draws it.
  */
 let shellHost: HTMLElement | null = null;
+
+/**
+ * Sent when one of the card's rows opens a tool in the thread's own pane (Git,
+ * a pull request). A card that covers that pane gives way, or the tool opens
+ * unseen under it.
+ */
+export const PANE_TOOL_OPENED_EVENT = "octant-pane-tool-opened";
 let threadHost: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 
