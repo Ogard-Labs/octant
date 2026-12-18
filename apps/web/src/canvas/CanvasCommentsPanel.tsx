@@ -738,10 +738,10 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             value={body}
           />
           <OctantButton
+            className="canvas-comments__submit"
             disabled={working || body.trim() === ""}
             size="sm"
             type="submit"
-            variant="secondary"
           >
             Comment
           </OctantButton>

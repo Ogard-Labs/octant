@@ -865,10 +865,11 @@ edge routed backward, below the screens), draws each screen as wide as its
 declared device allows — the same caps the design board uses — and keeps
 every screen's aspect from its intrinsic size, so the layout needs no measured
 value and the board, the artifact SVG, and the exports draw the same picture.
-On the board each screen's frame takes the height the layout gave it, so an
-edge, routed from the layout's boxes, starts and ends on the frames' sides at
-every zoom; a phone frame drawn at its content's height ended far above the
-arrow meant to join it. A board's zoom row is named icon buttons (Zoom out,
+On the board a design screen's frame takes the height the layout gave it. A
+mockup screen's frame is as tall as its content (at least 10rem, at most the
+layout's height) and sits centred on the layout box's mid-height, where the
+edges, routed from the layout's boxes, join it at every zoom: a phone frame
+the full device height stood four fifths empty under a search field. A board's zoom row is named icon buttons (Zoom out,
 Zoom in) either side of the zoom it reads, then Fit.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
@@ -1610,6 +1611,15 @@ comment service does not check anchors against a version, because comments
 belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
+
+The comments drawer takes its own 360px at the Canvas's right edge when the
+Canvas is at least 760px wide (a full tab beside the sidebar at 1200 wide and
+more): the document and its boards reflow into the rest. A narrower Canvas,
+such as the dock's, keeps the drawer laid over it. The drawer's one action,
+Comment, is a solid button of its own width at the end of the comment box's
+row, held back while the box is empty. The version popover lists each version
+as a menu row: its name in the ordinary face, its number, "Current" and any
+checkpoint in the meta ink under it, washed on the version shown.
 
 In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under

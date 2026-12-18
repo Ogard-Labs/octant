@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type RefObject,
@@ -409,11 +410,11 @@ export function FlowBoard(props: FlowBoardProps) {
               onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
               onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
               role={editable ? "button" : undefined}
-              // The frame takes the height the layout gave the screen, so the
-              // edges, routed from the layout's boxes, meet the frame's sides.
-              // Drawn at its content's height, a phone frame ended far above
-              // the arrow meant to join it.
-              style={{ gridTemplateRows: `${String(screen.height)}px auto` }}
+              // The layout's box sets where the edges join: its mid-height. A
+              // design frame fills the box; a mockup frame is as tall as its
+              // content and centred on that mid-height, so the arrow still
+              // meets its side without four fifths of an empty phone below.
+              style={{ "--canvas-flow-screen-h": `${String(screen.height)}px` } as CSSProperties}
               tabIndex={editable ? 0 : undefined}
             >
               {screen.source === "mockup" ? (
