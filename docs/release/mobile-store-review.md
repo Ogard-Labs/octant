@@ -61,7 +61,10 @@ the paired computer can send directly or use a linked sender or hub with
 permission. A delegated sender receives the phone token and checked message.
 Apple APNs or Google FCM receives the token, alert title and body, kind and
 computer identifier. The message can include a thread identifier and mode.
-Thread names are off by default. Review live status separately, including
+Thread names are off by default. In the
+[local recipient pilot](../design/mobile-maturity.md#local-recipient-pilot),
+confirm generic text, absence of thread identifiers and mode, and direct
+delivery only. The pilot excludes live status. Review live status separately, including
 computer names and task details, if the build offers it.
 
 Check opt-out with the computer disconnected. The phone clears local alerts

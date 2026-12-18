@@ -985,6 +985,60 @@ is selected.
   `PUT /api/remote/auth/push-token` carrying `notificationPublicKey` is refused
   with 400.
 
+#### Local recipient pilot
+
+The privacy boundary is one approved local pairing. The pilot must never
+notify another pairing, even on a host with previous registrations or a hub
+grant. APNs and FCM still receive the token, host ID, fixed kind and transport
+metadata. Pilot alerts use **Octant** and **A paired computer has an update**.
+They carry no thread ID or mode, so taps use the paired computer or a fixed
+list. Live status and both directions of forwarding are blocked. A delegated
+token cannot prove a local pairing. Ordinary alerts also use generic text by
+default, retaining their route and allowing checked labels only with thread
+names explicitly enabled.
+
+Operator procedure for a single trusted host profile:
+
+1. Verify the installed **host** includes this control. Older hosts ignore it.
+   Keep Phone notifications off, check for existing hub or linked-sender
+   grants and stop the host before changing the pilot file. A local sender
+   switch alone does not disable delegation in ordinary mode.
+2. With separate pairing and configuration approval, confirm the intended
+   phones in person. Privately match each pairing to the current host and
+   its active, unexpired row in `remote_device_projection` in the profile's
+   `octant.sqlite3` (read only). Cross-check device label, pairing time and
+   last connection. Require a user-approved pairing, and stop on ambiguity.
+   Pass only the corresponding `device_id` values directly into the file.
+   Keep IDs, labels, credentials and tokens out of command history, chat,
+   screenshots and logs. Re-pairing requires a new selection.
+3. In the same private data directory as the sender settings, atomically
+   install `remote/push-audience.json` as an owner-only regular file (0600 on
+   macOS). Use `{"mode":"pilot","deviceIds":["<approved pairing UUID>"]}`,
+   replacing the example with one or more distinct pairing UUIDs. The policy
+   loads at host startup. A malformed or empty pilot, a symlink, or insecure
+   Unix file permissions block delivery. A missing file or `{"mode":"on"}`
+   restores normal scope. Neither grants permission or enables the sender.
+4. Restart with the switch still off. The authenticated local desktop
+   `push-sender-status` reply reports the stored switch, Apple environment,
+   credential presence and `readiness` (audience, pilot size and selected
+   registration counts by platform, plus count of last failed outcomes).
+   Require `pilot`, the expected size, production APNs for TestFlight and
+   both credentials for a two-platform pilot. Null registration counts mean
+   the receiver list is unavailable. Counts prove neither opt-in nor receipt.
+5. Get separate approval before enabling the sender. Normal activity can
+   send immediately to already registered pilot phones. With each phone's
+   permission, verify registration counts, then separately authorize one
+   test per device. Confirm a generic lock screen, safe tap, no other
+   recipients, and local removal after an offline opt-out reconnects.
+   Watch the last outcomes in Phone notifications. Provider acceptance is
+   insufficient without device confirmation.
+6. On unexpected recipients, content, delivery failures or withdrawal
+   failures, turn the sender off immediately and stop the host. Atomically
+   replace the policy with `{"mode":"off"}`, restart and verify both the
+   stored switch and the audience are off. In-flight requests may finish.
+   Keep the file in place. Removing it can restore prior grants. Obtain
+   fresh approval before widening the audience or restarting delivery.
+
 #### Phone rules
 
 - The phone offers to turn notifications on for a computer only while its build

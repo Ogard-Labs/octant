@@ -10,6 +10,7 @@
 // never journaled, logged, or returned: status says `stored` or `not-stored`,
 // and the journal records `host.push-sender-changed@1`.
 
+import { loadPushAudience, permitsPush, type PushAudience } from "./pushAudience";
 import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -107,10 +108,12 @@ export class PushSenderService {
   readonly #clock: () => string;
   readonly #hostActorId: string;
   readonly #onCredentialChanged: (() => void) | undefined;
+  readonly audience: PushAudience;
   #setting: PushSenderSetting;
   #storedPlatforms: { ios: boolean; android: boolean } = { ios: false, android: false };
 
   constructor(options: PushSenderServiceOptions) {
+    this.audience = loadPushAudience(options.dataDirectory);
     this.#directory = join(options.dataDirectory, "remote");
     this.#path = join(options.dataDirectory, PUSH_SENDER_SETTING_FILE);
     this.#credentials = options.credentials;
@@ -132,7 +135,12 @@ export class PushSenderService {
   }
 
   enabled(): boolean {
-    return this.#setting.enabled;
+    return this.#setting.enabled && (this.audience.mode === "on" || this.audience.mode === "pilot");
+  }
+
+  // A forwarded token has no verifiable local pairing, even when this host is a hub.
+  allowsForwarding(): boolean {
+    return this.audience.mode === "on" && this.enabled();
   }
 
   environment(): HubDirectPushEnvironment {
@@ -164,8 +172,14 @@ export class PushSenderService {
    * Otherwise this host sends directly only when switched on and holding at
    * least one platform credential.
    */
-  async pushStatusForPhone(spokePushGranted: boolean): Promise<RemotePushStatusV1> {
-    if (spokePushGranted) {
+  async pushStatusForPhone(
+    spokePushGranted: boolean,
+    deviceId?: string,
+  ): Promise<RemotePushStatusV1> {
+    // A peer can ask us to send for a spoke, but cannot prove a local pairing.
+    if (this.audience.mode !== "on" && (!deviceId || !permitsPush(this.audience, deviceId)))
+      return { status: "unavailable", reason: "off" };
+    if (spokePushGranted && this.audience.mode === "on") {
       return { status: "available" };
     }
     if (!this.#setting.enabled) {

@@ -276,6 +276,7 @@ const PRIVATE_LISTENER_HOST_IDENTITY_ARTIFACTS = [
   join("remote", "private-listener-tls-key.pem"),
   join("remote", "push-registrations.json"),
   join("remote", "push-sender-setting.json"),
+  join("remote", "push-audience.json"),
   // Legacy gateway setting file, removed alongside current data if present.
   join("remote", "push-gateway-setting.json"),
   // Which secret stores the person linked. It names no item and holds no

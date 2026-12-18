@@ -245,7 +245,7 @@ describe("push deliveries and live-status token route policy", () => {
     expect(testSent).toBe(false);
   });
 
-  it("tests only the signed-in device's own registration even when the body names another device", async () => {
+  it.each([true, false])("tests the signed-in device only (pilot: %s)", async (selected) => {
     const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
     const deviceId = "22222222-2222-4222-8222-222222222222";
     const sessionId = "device_session_id_0123456789abcdefghij";
@@ -275,6 +275,7 @@ describe("push deliveries and live-status token route policy", () => {
       proofService,
       signNegotiationMetadata: (payload) =>
         createHash("sha256").update(payload, "utf8").digest("hex"),
+      pushAudience: { mode: "pilot", deviceIds: new Set([selected ? deviceId : "other"]) },
       sendPushTest: async (input) => {
         tested.push(input);
         return { outcome: "delivered" };
@@ -327,6 +328,11 @@ describe("push deliveries and live-status token route policy", () => {
     // The ids come from the authenticated principal alone; a body naming
     // another device is never read for them.
     const naming = await post(JSON.stringify({ deviceId: "other" }), "other");
+    if (!selected) {
+      expect(naming.status).toBe(403);
+      expect(tested).toEqual([]);
+      return;
+    }
     expect(naming.status).toBe(200);
     expect(tested).toEqual([{ hostId, deviceId }]);
 

@@ -448,6 +448,25 @@ export function buildLiveStatusPushMessage(input: LiveStatusBuildInput): Checked
   return brand({ type: "live-status", liveStatus });
 }
 
+/** Keep pilot taps on the paired computer or a fixed list. No thread link or reply action. */
+export function genericPushAlert(
+  message: CheckedPushMessageV2,
+  hideThread: boolean,
+): CheckedPushMessageV2 {
+  if (message.type !== "alert") return message;
+  const { threadId, mode, ...alert } = message.alert;
+  return brand({
+    type: "alert",
+    alert: {
+      ...alert,
+      ...REMOTE_PUSH_PLACEHOLDER_ALERT,
+      ...(!hideThread && threadId !== undefined
+        ? { threadId, ...(mode === undefined ? {} : { mode }) }
+        : {}),
+    },
+  });
+}
+
 function fallbackAlertTitleForKind(kind: RemotePushAlertKind): string {
   switch (kind) {
     case "test":

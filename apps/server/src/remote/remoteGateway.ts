@@ -235,8 +235,11 @@ export interface RemoteGatewayServices {
    */
   readonly pushTokenStore?: PushNotificationTokenStore;
   readonly pushThreadMode?: RemoteHttpAuthenticationOptions["pushThreadMode"];
+  readonly pushAudience?: import("../push/pushAudience").PushAudience;
   /** Answers whether this host can deliver push notifications (`GET /api/remote/auth/push-token`). */
-  readonly pushStatus?: () => Promise<import("@octant/contracts").RemotePushStatusV1>;
+  readonly pushStatus?: (
+    deviceId: string,
+  ) => Promise<import("@octant/contracts").RemotePushStatusV1>;
   readonly sendPushTest?: (input: {
     readonly hostId: import("@octant/contracts").StableHostId;
     readonly deviceId: string;
@@ -1091,6 +1094,7 @@ function assembleServices(
       options.signing.signHostPayload(payload),
     credentialSelfService,
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
+    ...(options.pushAudience === undefined ? {} : { pushAudience: options.pushAudience }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
     ...(options.pushThreadMode ? { pushThreadMode: options.pushThreadMode } : {}),
     ...(options.sendPushTest === undefined ? {} : { sendPushTest: options.sendPushTest }),
