@@ -16,6 +16,7 @@ import { createHeadlessBuilds, headlessBuildFeedFor } from "../shield/headlessBu
 import { MemberInstallService, MemberServerWork } from "../shield/memberInstall";
 import { createMemberInstallRouteHandler } from "../shield/memberInstallRoutes";
 import { MemberUpkeepService } from "../shield/memberUpkeep";
+import { SshHostSessionService } from "../shield/sshHostSessionService";
 import {
   identifyInstalledComputer,
   hubMemberAt,
@@ -1182,10 +1183,20 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     now: Date.now,
   });
+  const sshHostSessions = new SshHostSessionService({
+    servers: () => deps.shieldServerStore.servers(),
+    connection: deps.serverConnection,
+    builds: headlessBuilds,
+    keys: deps.serverSshKeys,
+    work: memberServerWork,
+    uuid: randomUUID,
+    now: Date.now,
+  });
   const memberInstallRoutes = createMemberInstallRouteHandler({
     windowAuthorityStore,
     service: memberInstalls,
     upkeep: memberUpkeep,
+    sshSessions: sshHostSessions,
   });
   // Read every half minute; a new level shows only once it has held.
   const memberLoad = new MemberLoad({
@@ -3563,6 +3574,7 @@ export function wireRemote(deps: RemoteDependencies) {
     hostControlRoutes,
     hostUpdateService,
     hostAutoUpdateScheduler,
+    sshHostSessions,
     desktopHostUpdateRoutes,
     personQuitRoutes,
     supportBundleRoutes,

@@ -4097,6 +4097,7 @@ export function startOctantServer(
       hostControlRoutes,
       hostUpdateService,
       hostAutoUpdateScheduler,
+      sshHostSessions,
       desktopHostUpdateRoutes,
       personQuitRoutes,
       supportBundleRoutes,
@@ -4655,6 +4656,7 @@ export function startOctantServer(
         Effect.promise(async () => {
           hostResourceBudget.dispose();
           hostAutoUpdateScheduler?.dispose();
+          await sshHostSessions.dispose();
           hostUpdateService.dispose();
           let shutdownFailure: unknown;
           try {

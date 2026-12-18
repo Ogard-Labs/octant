@@ -329,3 +329,4 @@ export * from "./subagentModelTag";
 
 export * from "./repoLessonPolicy";
 export * from "./threadFolderPolicy";
+export * from "./sshHostSessionPolicy";

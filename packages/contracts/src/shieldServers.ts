@@ -679,6 +679,83 @@ export const MemberRemovalProgress = Schema.Struct({
 });
 export type MemberRemovalProgress = typeof MemberRemovalProgress.Type;
 
+export const SshHostSessionMode = Schema.Literals(["temporary", "reuse"]);
+export type SshHostSessionMode = typeof SshHostSessionMode.Type;
+
+export const SshHostSessionOwnership = Schema.Literals(["temporary-ssh", "pre-existing"]);
+export type SshHostSessionOwnership = typeof SshHostSessionOwnership.Type;
+
+export const SshHostSessionExisting = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("none") }),
+  Schema.Struct({
+    kind: Schema.Literal("running-compatible"),
+    hostId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    version: MemberInstallVersion,
+    owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+    listenPort: MemberInstallPort,
+    fingerprint: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("installed-stopped"),
+    version: MemberInstallVersion,
+    owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+    storeVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("incompatible"),
+    version: MemberInstallVersion,
+    reason: Schema.String.check(Schema.isMaxLength(512)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("other-user-owned"),
+    reason: Schema.String.check(Schema.isMaxLength(512)),
+  }),
+]);
+export type SshHostSessionExisting = typeof SshHostSessionExisting.Type;
+
+export const SshHostSessionPlan = Schema.Struct({
+  planId: AggregateId,
+  serverId: AggregateId,
+  alias: ShieldServerAlias,
+  user: ShieldServerUser,
+  remoteUser: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+  system: Schema.String.check(Schema.isMaxLength(128)),
+  target: MemberInstallTarget,
+  existing: SshHostSessionExisting,
+  availableBuild: Schema.optional(
+    Schema.Struct({
+      version: MemberInstallVersion,
+      ring: MemberInstallReleaseRing,
+      signature: Schema.Literal("verified"),
+    }),
+  ),
+  recommendedAction: Schema.Literals([
+    "reuse-running",
+    "start-temporary",
+    "adopt-persistent",
+    "refused",
+  ]),
+  consequences: Schema.String.check(Schema.isMaxLength(1_024)),
+});
+export type SshHostSessionPlan = typeof SshHostSessionPlan.Type;
+
+export const SshHostSessionView = Schema.Struct({
+  sessionId: AggregateId,
+  serverId: AggregateId,
+  alias: ShieldServerAlias,
+  ownership: SshHostSessionOwnership,
+  state: Schema.Literals(["starting", "connected", "draining-idle", "closed"]),
+  remotePort: MemberInstallPort,
+  localPort: Schema.optional(MemberInstallPort),
+  localEndpoint: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  hostId: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
+  version: MemberInstallVersion,
+  attachedClients: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  activeTurns: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  idleShutdownAt: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+});
+export type SshHostSessionView = typeof SshHostSessionView.Type;
+
 export const MemberInstallCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("prepare-member-install"),
@@ -728,6 +805,35 @@ export const MemberInstallCommand = Schema.Union([
     kind: Schema.Literal("leave-member-build-download"),
     downloadId: AggregateId,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("inspect-ssh-host-session"),
+    serverId: AggregateId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("open-ssh-host-session"),
+    planId: AggregateId,
+    mode: SshHostSessionMode,
+    expectedHostId: Schema.optional(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    ),
+    expectedFingerprint: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
+    idleTimeoutMinutes: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("read-ssh-host-session"),
+    sshSessionId: AggregateId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("disconnect-ssh-host-session"),
+    sshSessionId: AggregateId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("adopt-ssh-host-session"),
+    serverId: AggregateId,
+    confirmAdopt: Schema.Literal(true),
+  }),
 ]);
 export type MemberInstallCommand = typeof MemberInstallCommand.Type;
 
@@ -752,6 +858,12 @@ export const MemberInstallRefusalReason = Schema.Literals([
   "update-not-found",
   "removal-not-found",
   "download-not-found",
+  "identity-mismatch",
+  "incompatible-existing",
+  "other-user-owned",
+  "existing-running",
+  "no-running-host",
+  "session-not-found",
 ]);
 export type MemberInstallRefusalReason = typeof MemberInstallRefusalReason.Type;
 
@@ -787,6 +899,14 @@ export const MemberInstallResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("member-build-download"),
     download: MemberBuildDownload,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ssh-host-session-plan"),
+    plan: SshHostSessionPlan,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ssh-host-session"),
+    session: SshHostSessionView,
   }),
   Schema.Struct({
     kind: Schema.Literal("member-install-refused"),
