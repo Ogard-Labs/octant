@@ -5,10 +5,27 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeLocalUsageHistoryResponse, type LocalUsageHistoryResponse } from "@octant/contracts";
 import { ProviderUsageHistoryWorkspace } from "./ProviderUsageHistoryWorkspace";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 
 /** The view opens on cost, so a token assertion asks for tokens first. */
 async function showTokens(): Promise<void> {
-  fireEvent.click(await screen.findByRole("button", { name: "Tokens" }));
+  await chooseMeasure("Tokens");
+}
+
+async function chooseMeasure(name: string): Promise<void> {
+  await chooseSelectFieldOption(
+    userEvent.setup(),
+    await screen.findByRole("combobox", { name: "Usage measure" }),
+    name,
+  );
+}
+
+async function choosePeriod(name: string): Promise<void> {
+  await chooseSelectFieldOption(
+    userEvent.setup(),
+    await screen.findByRole("combobox", { name: "Usage period" }),
+    name,
+  );
 }
 
 function history(): LocalUsageHistoryResponse {
@@ -340,7 +357,7 @@ describe("Local provider usage history", () => {
     const rows = within(list).getAllByRole("listitem");
     await waitFor(() => expect(rows[0]).toHaveTextContent("63% of cost · 1.2K tokens"));
     expect(rows[1]).toHaveTextContent("Share unavailable · 1.2K tokens");
-    await userEvent.click(screen.getByRole("button", { name: "Tokens" }));
+    await chooseMeasure("Tokens");
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("100% of tokens · $0.79");
   });
 
@@ -525,7 +542,7 @@ describe("Local provider usage history", () => {
     const load = vi.fn().mockResolvedValue(history());
     render(<ProviderUsageHistoryWorkspace client={{ load }} />);
     await showTokens();
-    fireEvent.click(screen.getByRole("button", { name: "7 days" }));
+    await choosePeriod("Last 7 days");
     expect(await screen.findByRole("heading", { name: "1.2K" })).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Refresh provider history" })).toBeEnabled(),
@@ -536,8 +553,8 @@ describe("Local provider usage history", () => {
       await screen.findByText("Refresh failed. Last successful readings are shown."),
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: "1.2K" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Tokens" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("combobox", { name: "Usage measure" })).toHaveTextContent("Tokens");
+    expect(screen.getByRole("combobox", { name: "Usage period" })).toHaveTextContent("Last 7 days");
     fireEvent.click(screen.getByRole("button", { name: "Refresh provider history" }));
     await waitFor(() =>
       expect(
@@ -617,7 +634,7 @@ describe("Local provider usage history", () => {
     await showTokens();
     expect(await screen.findByRole("heading", { name: "1.2K" })).toBeVisible();
     expect(screen.getByRole("table", { name: "Usage by model" })).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Cost" }));
+    await chooseMeasure("Cost");
     expect(screen.getByRole("heading", { name: "$1.25" })).toBeVisible();
     expect(screen.getByText(/1 request without pricing/)).toBeVisible();
     expect(screen.getByText(/API-equivalent estimate/)).toBeVisible();
@@ -634,7 +651,7 @@ describe("Local provider usage history", () => {
     });
     const load = vi.fn().mockReturnValueOnce(first).mockResolvedValue(history());
     render(<ProviderUsageHistoryWorkspace client={{ load }} />);
-    await userEvent.click(screen.getByRole("button", { name: "7 days" }));
+    await choosePeriod("Last 7 days");
     await showTokens();
     expect(await screen.findByRole("heading", { name: "1.2K" })).toBeVisible();
     const obsolete = history();
@@ -673,7 +690,7 @@ describe("Local provider usage history", () => {
     );
     await showTokens();
     await screen.findByRole("heading", { name: "1.2K" });
-    await userEvent.click(screen.getByRole("button", { name: "Cost" }));
+    await chooseMeasure("Cost");
     expect(screen.getByRole("heading", { name: "Unavailable" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "$0.00" })).not.toBeInTheDocument();
   });
@@ -697,17 +714,25 @@ describe("Local provider usage history", () => {
       />,
     );
     await screen.findByRole("heading", { name: "$1.25" });
-    expect(screen.getByRole("group", { name: "Usage period" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Usage period" })).toBeVisible();
     expect(screen.queryByText("Live limits body")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Limits" }));
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Usage measure" }),
+      "Limits",
+    );
     expect(screen.getByText("Live limits body")).toBeVisible();
-    expect(screen.queryByRole("group", { name: "Usage period" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Usage period" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "$1.25" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Cost" }));
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Usage measure" }),
+      "Cost",
+    );
     expect(await screen.findByRole("heading", { name: "$1.25" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Usage period" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Usage period" })).toBeVisible();
   });
 });
 
