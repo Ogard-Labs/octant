@@ -2080,8 +2080,10 @@ Projects list shows each Work or Code Project's thread count at the trailing
 edge in place of "Available"; only a state that needs the person (Archived,
 Relink required, Unverified) is a word. Issues open on the current Project's
 GitHub repository when the Project has one and the host has used it. The
-Agents page's header holds one switch, Active work, Runs and Graph (Graph only
-in a wide window), and opens on [Active work](#active-work). Runs and Graph
+Agents page's header holds one switch, Active work, Runs and Graph, at every
+width: in a narrow window Active work is written "Active" (its spoken name
+stays) and the graph scrolls in its pane, since a switch that dropped Graph
+at 900 wide gave no hint where it went. It opens on [Active work](#active-work). Runs and Graph
 share one toolbar row: search, one Filter menu (Status and Mode as two
 labelled groups), and a "…" menu that holds Save as Canvas. A run's Open thread shows while the pointer or focus is on its row and
 always on touch, keeping its space; pressing the row still opens the run's
