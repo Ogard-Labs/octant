@@ -502,12 +502,15 @@
 }
 
 /* A preview is the artifact's own page, usually white. In dark it is dimmed
-   to a mid grey under the card's title ink, so a white page is never the
-   brightest thing on the page, and it fills the card's top edge to edge as
+   to half its brightness, under the card's title ink, so a white page is never
+   the brightest thing on the page, and it fills the card's top edge to edge as
    it does in light: set in an inset well it read as a second frame only the
-   dark theme had. Its drawing keeps its own colours, only dimmed. */
-:root[data-octant-theme-mode="dark"] .artifact-card__preview-svg {
-  filter: brightness(0.6);
+   dark theme had. Its drawing keeps its own colours, only dimmed, so a photo
+   still reads as a photo. Dark is every theme that is not light, as the
+   stylesheet's dark variant reads it: keyed to the dark attribute alone, the
+   dimming never ran where the window follows the system. */
+html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
+  filter: brightness(0.5);
 }
 
 .artifact-card__body {

@@ -1802,8 +1802,9 @@ person's tags as quiet chips under them. Adding a tag, **Export…** and
 **Versions…** wait in the card's menu, in its corner, which shows when the card
 is pointed at or focused. The preview fills the card's top edge to edge in
 both themes and leaves out the title the host's picture opens with, since the
-card names the artifact right under it. In dark it is dimmed to a mid grey
-under the card's title ink, so an artifact's white page is never the brightest
+card names the artifact right under it. In dark, whether the app or the
+system chose it, it is dimmed to half its brightness, under the card's title
+ink, so an artifact's white page is never the brightest
 thing on the page, and its drawing keeps its own colours (an inset dark well
 read as a second frame only the dark theme had). A card keeps room for two title lines
 whatever its title, so the facts under the titles of one row stand level, and
