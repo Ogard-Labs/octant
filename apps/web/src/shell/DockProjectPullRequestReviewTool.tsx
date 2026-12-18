@@ -1,5 +1,6 @@
 import { pullRequestRowStateMark } from "../code/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
 import type {
@@ -671,7 +672,27 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     const nothingCached = gitlab
       ? "No detail is read for this merge request yet."
       : "No authorized detail is cached for this pull request yet.";
-    if (page) return quiet(nothingCached);
+    // On the page the reading pane has nothing else in it, so this is the
+    // pane's one empty state, centred, in words a person reads: a bare
+    // sentence at its top left read as a fault.
+    if (page) {
+      return (
+        <OctantEmpty
+          detail={
+            gitlab
+              ? "Its description, changes and checks show here once GitLab has sent them."
+              : "Its description, changes and checks show here once GitHub has sent them."
+          }
+          icon={<GitPullRequest size={20} />}
+          layout="line"
+          title={
+            gitlab
+              ? "Nothing read yet for this merge request"
+              : "Nothing read yet for this pull request"
+          }
+        />
+      );
+    }
     return <OctantEmpty message={nothingCached} state="neutral" title="Review" />;
   }
 

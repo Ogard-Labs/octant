@@ -1077,9 +1077,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-project-pull-requests__search input {
   height: 30px;
   padding-right: 32px;
-  border-color: var(--input);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
 }
 
 .code-project-pull-requests__search-clear {
