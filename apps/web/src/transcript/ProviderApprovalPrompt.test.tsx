@@ -78,7 +78,7 @@ describe("provider approval prompt", () => {
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Deny", "outline"],
-      ["Remember for this Project", "secondary"],
+      ["Remember for this Project", "outline"],
       ["Allow once", "solid"],
     ]);
     // Every answer is a full button, never the compact tag size, and none is
@@ -307,7 +307,7 @@ describe("provider approval prompt", () => {
     ]);
     expect(screen.getByRole("button", { name: "Allow for this session" })).toHaveAttribute(
       "data-variant",
-      "secondary",
+      "outline",
     );
     await user.tab();
     expect(answers[0]).toHaveFocus();

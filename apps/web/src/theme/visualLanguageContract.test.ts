@@ -923,6 +923,12 @@ describe("the public-block visual language", () => {
     expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
       "min-width: 72px",
     );
+    // One button family (maintainer decision, 2026-12-18): the way out and
+    // every further choice wear the one outline button, and only the answer
+    // that proceeds is the solid ink.
+    expect(readFileSync(join(webRoot, "ui/base/AskAnswer.tsx"), "utf8")).toContain(
+      'variant={tone === "proceed" ? "solid" : "outline"}',
+    );
     // Keep the one-call and denial controls paired on a narrow card.
     expect(cards).toMatch(
       /@container decision [^{]+\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,

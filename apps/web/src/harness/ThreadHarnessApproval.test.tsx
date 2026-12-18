@@ -107,7 +107,7 @@ describe("the agent's approval card in a thread", () => {
       ),
     ).toEqual([
       ["Deny", "outline"],
-      ["Allow for this session", "secondary"],
+      ["Allow for this session", "outline"],
       ["Allow once", "solid"],
     ]);
   });

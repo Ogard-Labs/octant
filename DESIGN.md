@@ -2313,10 +2313,10 @@ is costly to render mounts only while open.
   The foot holds `where` and `actions`, followed by any `error`. A card with
   its own form or section uses `AskCardHead`, `AskCardQuestion` and
   `AskCardError`. Each registers its root with `AskStack` through `useAskPlace`.
-- **Answers.** `AskAnswer` uses an outline for `way-out`, a secondary fill for
-  `quiet` and solid ink for `proceed`. A provider or harness tool approval
+- **Answers.** `AskAnswer` uses the outline button for `way-out` and `quiet`
+  and solid ink for `proceed`. A provider or harness tool approval
   reads Deny, any further choices, then Allow once if offered. Remember for
-  this Project and Allow for this session always stay secondary. A level
+  this Project and Allow for this session always stay outlined. A level
   change reads Keep working or Keep planning, then Switch to Plan or Approve
   plan. Decline with a reason opens an `OctantTextarea` under the call and
   leaves Back and Deny in the foot. Enter adds a line in that field.
@@ -3051,11 +3051,14 @@ pass or redesign leaves these rules intact. If the lock in
   and 16px from the bottom. Only show context the request carries, such as a
   child's run, connection and folder, a worker's name with Open worker, a
   sign-in's privacy line with Keep for, or who receives a secret answer.
-- **Answers.** Use full buttons at least 28px tall, 8px apart. Deny has an
-  outline and stands at the start on a permission without other context.
-  Give longer-lived grants a quiet secondary fill and name the scope, even
-  when no one-call answer exists. Only a one-call grant gets the solid ink
-  for a tool call. Deny and Allow once are each at least 72px wide. When
+- **Answers.** One button family: full buttons at least 28px tall, 8px
+  apart, one shape. Deny and every longer-lived grant take the one outline
+  button, and the one answer that proceeds is the solid ink (maintainer
+  decision, 2026-12-18: an outlined Deny, a grey grant and a black Allow once
+  were three looks on one card, and the grey grant lost its fill on the dark
+  card). Deny stands at the start on a permission without other context.
+  Name a longer-lived grant's scope, even when no one-call answer exists.
+  Only a one-call grant gets the solid ink for a tool call. Deny and Allow once are each at least 72px wide. When
   space is tight, pair them on the first row and give each longer choice
   its own row below. Let long labels wrap. Keep reading and Tab order stable
   at every width, with the way out first, further choices in their original
