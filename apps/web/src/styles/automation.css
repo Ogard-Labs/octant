@@ -859,3 +859,14 @@
   line-height: var(--oct-leading-code);
   white-space: pre;
 }
+
+/* Held on Workflows: the space stays and the switch keeps its place; hidden
+   this way the button is out of the tab order and the accessibility tree. */
+.automation-center__new {
+  display: contents;
+}
+
+.automation-center__new[data-held] {
+  display: inline-flex;
+  visibility: hidden;
+}

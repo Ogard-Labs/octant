@@ -386,7 +386,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   </OctantToggleGroupItem>
                 </OctantToggleGroup>
               )}
-              {showingWorkflows ? null : (
+              {/* On Workflows the menu keeps its place, unseen and out of
+                  reach, so the switch beside it does not move between tabs. */}
+              <span
+                className="automation-center__new"
+                {...(showingWorkflows
+                  ? { "aria-hidden": true, "data-held": "true", inert: true }
+                  : {})}
+              >
                 <OctantMenu
                   items={[
                     {
@@ -421,7 +428,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   triggerLabel="New automation"
                   value=""
                 />
-              )}
+              </span>
             </>
           }
           title="Automations"
