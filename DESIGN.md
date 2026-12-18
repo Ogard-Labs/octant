@@ -2558,6 +2558,11 @@ narrowest pane's width.
     percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.
+  - Chat offers **Model options** only when there is something to choose:
+    Settings define a model pool or the thread already uses one. Without
+    either it opened onto a single disabled switch. The unlabelled Web
+    research button keeps only its own cell's width, so the model pill
+    follows it at the row's ordinary gap.
 - **Plan usage pills** (start screens): the [plan usage
   strip](docs/design/start-screen.md#plan-usage-line) sits centered beneath the
   composer (and beneath suggestion chips when shown) as quiet hairline pills

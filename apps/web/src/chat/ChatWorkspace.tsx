@@ -2795,26 +2795,34 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                       }
                     : {}),
                 })}
-            poolControl={
-              <ComposerPoolControl
-                model={composerPoolModel}
-                onApply={async (pool) =>
-                  await enqueueThreadCommand(async (previous) => {
-                    const result = await props.controller.execute({
-                      kind: "select-chat-multi-model-pool",
-                      threadId: view.thread.id,
-                      expectedVersion: queuedVersion(previous),
-                      pool,
-                    });
-                    return {
-                      value: result?.kind === "thread-updated",
-                      base: baseFromResult(result),
-                    };
-                  }).catch(() => false)
-                }
-                pool={view.thread.multiModelPool}
-              />
-            }
+            // With fewer than two models to route across and no pool on, the
+            // control had nothing to choose: Model options opened onto one
+            // disabled button, so it is not offered.
+            {...(composerPoolModel.kind === "unavailable" &&
+            view.thread.multiModelPool === undefined
+              ? {}
+              : {
+                  poolControl: (
+                    <ComposerPoolControl
+                      model={composerPoolModel}
+                      onApply={async (pool) =>
+                        await enqueueThreadCommand(async (previous) => {
+                          const result = await props.controller.execute({
+                            kind: "select-chat-multi-model-pool",
+                            threadId: view.thread.id,
+                            expectedVersion: queuedVersion(previous),
+                            pool,
+                          });
+                          return {
+                            value: result?.kind === "thread-updated",
+                            base: baseFromResult(result),
+                          };
+                        }).catch(() => false)
+                      }
+                      pool={view.thread.multiModelPool}
+                    />
+                  ),
+                })}
             // A message already on its way is crossing the boundary: drawn
             // under it, the line still said "your next message".
             {...(pendingHandoff === undefined || !providerState.selectionReady || messageCrossing

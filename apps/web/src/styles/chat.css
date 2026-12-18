@@ -774,9 +774,12 @@
 }
 
 /* The row is one line: web research is an icon, and its routing choice takes
-   its own width, not the line's free space. */
+   its own width, not the line's free space. The width is held only while the
+   choice shows: with research off it left a 68px gap before the model. */
 .chat-composer__research {
   flex: 0 1 auto;
+}
+.chat-composer__research:has(label) {
   min-width: 96px;
 }
 /* The routing choice ends in an ellipsis, but keeps enough to be read before
@@ -972,7 +975,7 @@
   .chat-composer__selectors {
     min-width: 0;
   }
-  .chat-composer__research {
+  .chat-composer__research:has(label) {
     min-width: 96px;
   }
   .chat-composer__research label {
