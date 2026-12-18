@@ -1671,7 +1671,8 @@ host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
 bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
-beside the thread rather than in a tab. Its list is the library's List table
+beside the thread rather than in a tab. A Chat Canvas outside every
+Project opens there too: its tab names the Project as `null`. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past
 its 480px minimum never squeezes the name to make room for them. Below 360px the
