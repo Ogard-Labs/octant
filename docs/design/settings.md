@@ -781,9 +781,12 @@ on the content edge like every other row's. It differs from a fold on purpose:
 a fold shows a few more rows of the setting above it, a drill-in a whole set
 (a font, its size, its spacing) that would crowd the page if it stood open.
 Text keeps interface typography visible, with editor and terminal fonts
-in named disclosures. Appearance's header carries **Reset theme**, which, like
-theme import and export on the same page, acts on the whole theme: the look,
-the background and the fonts. Host data inventory lives under Stored data. Installed
+in named disclosures. **Reset theme** is the last row of Appearance's Color
+scheme group, an outline button at the row's end, and it acts, like theme import
+and export on the same page, on the whole theme: the look, the background and
+the fonts. It discards a person's choices, so a theme that differs from the
+defaults asks first in a destructive confirm. In the page header it stood
+beside the title as if it reset the page. Host data inventory lives under Stored data. Installed
 skills and collision diagnostics scroll within a bounded collection while
 search, counts, and Show all remain outside that scroller.
 

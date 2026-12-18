@@ -487,7 +487,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   diagnostics: "Reports to send with a problem, versions, and where each file lives.",
   "secret-stores": "Use a password manager for API keys.",
   sync: "Where artifact versions go when sync is on.",
-  appearance: "Theme, colours, and how the window looks.",
+  appearance: "Theme, colors, and how the window looks.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   code: "What new Code threads start with, and where files open.",
@@ -564,7 +564,6 @@ export function SettingsView(props: SettingsViewProps) {
     setHarnessEndpoint(undefined);
     setCatalogEntry(undefined);
   }, []);
-  const resetAppearanceButton = useRef<HTMLButtonElement>(null);
   const [outline, setOutline] = useState<ReadonlyArray<SettingsOutlineEntry>>([]);
   const registerSection = useCallback((entry: SettingsOutlineEntry) => {
     setOutline((current) =>
@@ -641,12 +640,6 @@ export function SettingsView(props: SettingsViewProps) {
       setSelectedProviderHostId(String(LOCAL_HOST_ID));
     }
   }, [focusedSettingId]);
-  useEffect(() => {
-    if (route.activeSection !== "appearance") return;
-    if (focusedSettingId !== settingId("reset-appearance")) return;
-    resetAppearanceButton.current?.focus();
-  }, [route.activeSection, focusedSettingId, themeController === undefined]);
-
   useEffect(() => {
     const sectionChanged = previousSection.current !== route.activeSection;
     previousSection.current = route.activeSection;
@@ -902,20 +895,6 @@ export function SettingsView(props: SettingsViewProps) {
                     </p>
                   ) : null}
                 </div>
-                {!hasQuery &&
-                route.activeSection === "appearance" &&
-                themeController !== undefined ? (
-                  <OctantButton
-                    className="settings-view__header-action"
-                    onClick={() => themeController.reset()}
-                    ref={resetAppearanceButton}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Reset theme
-                  </OctantButton>
-                ) : null}
               </header>
               {/* Links, not headings: the page already has its h1 and one h2 per
                   section, and this row only moves the reader between them. */}

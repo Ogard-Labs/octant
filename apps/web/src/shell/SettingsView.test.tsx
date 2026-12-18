@@ -2177,7 +2177,7 @@ describe("SettingsView", () => {
         .map((heading) => heading.textContent);
     navigateTo("Appearance");
     expect(headings()).toEqual([
-      "Colour scheme",
+      "Color scheme",
       "Window",
       "Fonts",
       "Accessibility",
