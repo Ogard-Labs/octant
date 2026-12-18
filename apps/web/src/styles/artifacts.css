@@ -80,6 +80,15 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+
+  /* Where the page names itself in its own title right below, the bar leaves
+     the name to it and keeps the version and the tools: in the 360px sheet
+     the name was cut to "Why does the sidebar j…" over the whole title. */
+  .dock-canvas-tool:has(.canvas-view__header h1)
+    .dock-artifacts__selection:has(> .dock-artifacts__tools)
+    > .pane-bar__title {
+    display: none;
+  }
 }
 
 .dock-artifacts__bar {

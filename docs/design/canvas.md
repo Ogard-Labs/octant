@@ -3053,7 +3053,9 @@ agent co-editing cues without widening frame isolation.
   narrow for the artifact's name, version and tools on one row, Comments and
   Share show only their icons, each with its name as a tooltip, and a long
   name gives way first, whole in its tooltip, so the board starts under one
-  bar. Studio
+  bar. Below 480px, where the page shows its own title right under the bar,
+  the bar drops the name and keeps the version and the tools on one row (a
+  cut name over the whole title said it twice, 2026-12-18). Studio
   provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
   click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
   distance guides, inline text editing, floating tool bar (Select `V`, Hand `H`,
