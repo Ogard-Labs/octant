@@ -715,7 +715,9 @@ repeatable `project` key before the host's cap
 Typing on abandons the request in flight. Each thread is one row, and the
 whole row is one target. The Project mark and name share the first line
 with the state or, in its absence, the age. The title gets up to two lines
-at full width. Mark the matching words in the title and in up to two
+at full width. Mark the matching words in the Project's name (the window
+finds them there, since a thread found by its Project alone otherwise showed
+no mark and did not say why it was listed), in the title and in up to two
 excerpts, each with its source named (`Tool output`, `Canvas`, `Imported`),
 and "+N more matches" for the rest of the host's answer. A line above the rows
 counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
