@@ -293,7 +293,13 @@ See [Workspace: Project hooks](workspace.md#project-hooks).
 The rest of the thread view is one set of recipes in `octant.css` and the
 reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
 them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows. A row that shows only on hover (the time and Copy under a
+between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
+what it holds, so the cards that ask above the composer keep their own height
+above a transcript of any length: sized from its content, a long transcript
+squeezed the permission card to its heading, 98px of 178 in the running app
+and one word in the packaged one. The rule is on the shared frame because a
+mode's own rule for the same element won only where its stylesheet loaded
+later. A row that shows only on hover (the time and Copy under a
 message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
