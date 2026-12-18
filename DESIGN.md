@@ -2779,11 +2779,12 @@ The kit is `settings/primitives.tsx`; contents are in
   Code, Computer use, Integrations, Permissions, Limits, Data & storage,
   Browser, Remote access, This computer, Diagnostics; the list is
   `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carry
-  a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
-  wash, the section in view marked as the page scrolls. Only whole links
-  appear. **More** holds the rest and marks the current section when
-  it is in the menu. The row adapts to text and window size. Its slot is a fixed
-  28px on those pages, so chips arriving as sections mount move nothing. Other
+  a row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
+  wash, the section in view marked as the page scrolls. Every link shows,
+  and the row wraps onto a second line where the rows' controls end; it never
+  scrolls sideways (a **More** menu hid links whose chips still ran past the
+  column). Its slot keeps at least 28px on those pages, so chips arriving as
+  sections mount do not push the page down. Other
   pages, and any page whose sections change with a sub-tab or a first step
   (Sync shows one section until a store is chosen), have no row; Skills &
   Extensions' view chips stand in the same slot, so its row starts on the

@@ -18,14 +18,14 @@ The loading outline and the loaded page share the same columns. The rail
 reserves native window controls when present. It keeps **Back to app** and
 its Escape hint below the scrolling navigation.
 
-On long pages the **On this page** row keeps as many complete section links
-as fit on one line, ending where the rows' controls end so **More** never sits
-past them. **More** opens the remaining links in page order and
-disappears when they all fit. The row adjusts to the available width and
-text size. It marks the current section as the page scrolls, marking **More**
-and the matching menu item while that section is in the menu. Both paths
-open any folded section before scrolling to it. Escape closes the menu and
-returns focus to **More**.
+On long pages the **On this page** row shows every section link in page
+order and wraps onto a second line where the rows' controls end; it never
+scrolls sideways and hides no link behind a menu. A **More** menu kept the
+row to one line, but the links it hid still ran past the column (Limits
+measured 1632px against a 1216px edge) and a person had to open it to see
+what the page holds. The row keeps one line's height before late sections
+mount. It marks the current section as the page scrolls, and a link opens
+any folded section before scrolling to it.
 
 At the narrow breakpoint the current section stays open. Search remains in
 the header, and **Settings sections** opens the list in a drawer. In a Mac

@@ -304,11 +304,12 @@
   flex: 0 0 auto;
 }
 
-/* Late sections keep the same slot. Chips beyond More stay measurable at
-   their natural width without taking part in keyboard navigation. The chips
-   end where the rows' controls end, so More never sits past them. */
+/* Late sections keep at least the one line's slot. Every chip shows: the row
+   wraps onto a second line where the column ends, the rows' controls' edge,
+   rather than hiding chips behind More while their boxes ran sideways past
+   the column (Limits measured 1632 against a 1216 edge). */
 .settings-view__outline {
-  height: 28px;
+  min-height: 28px;
   min-width: 0;
   padding-inline-end: var(--oct-space-4);
 }
@@ -327,11 +328,6 @@
 .settings-view__outline li {
   display: flex;
   flex: 0 0 auto;
-}
-
-.settings-view__outline li[inert] {
-  order: 1;
-  visibility: hidden;
 }
 
 .settings-view__outline-link {
@@ -357,8 +353,7 @@
   background: var(--oct-wash-pressed);
 }
 
-.settings-view__outline-link[aria-current="location"],
-.settings-view__outline-link[aria-expanded="true"] {
+.settings-view__outline-link[aria-current="location"] {
   background: var(--oct-fill-2);
   color: var(--octant-text-primary);
 }

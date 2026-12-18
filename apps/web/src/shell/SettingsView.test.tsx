@@ -3337,74 +3337,24 @@ describe("SettingsView", () => {
     expect(screen.getByRole("navigation", { name: "On this page" })).toBeInTheDocument();
   });
 
-  it("moves whole section links into More and keeps them reachable by keyboard as the page resizes", async () => {
+  it("shows every section link on the On this page row and hides none behind a menu", async () => {
     const user = userEvent.setup();
-    const resize = new Map<Element, () => void>();
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(readonly changed: () => void) {}
-        observe(node: Element) {
-          resize.set(node, this.changed);
-        }
-        disconnect() {}
-        unobserve() {}
-      },
-    );
-    try {
-      renderSettings();
-      const outline = within(screen.getByRole("navigation", { name: "On this page" }));
-      const list = outline.getByRole("list");
-      const links = outline.getAllByRole("link");
-      const files = outline.getByRole("link", { name: "Files" });
-      const target = document.getElementById(files.getAttribute("href")?.slice(1) ?? "");
-      if (!target) throw new Error("Missing Files section");
-      target.scrollIntoView = vi.fn();
-      const width = vi.spyOn(list, "getBoundingClientRect");
-      const gap = 4;
-      const chip = 96;
-      const trigger = 64;
-      list.style.columnGap = `${gap}px`;
-      for (const item of list.children) {
-        vi.spyOn(item, "getBoundingClientRect").mockReturnValue(
-          new DOMRect(0, 0, item.querySelector("button") ? trigger : chip, 24),
-        );
-      }
-      // Leave exactly enough room for More before Files.
-      const visible = links.indexOf(files);
-      files.focus();
-      width.mockReturnValue(new DOMRect(0, 0, visible * (chip + gap) + trigger, 28));
-      act(() => resize.get(list)?.());
-      expect(outline.getAllByRole("link")).toEqual(links.slice(0, visible));
-      const more = outline.getByRole("button", { name: "More sections" });
-      expect(more).toHaveFocus();
-      await user.keyboard("{ArrowDown}");
-      const menu = within(await screen.findByRole("menu", { name: "More sections" }));
-      expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(
-        links.slice(visible).map((link) => link.textContent),
-      );
-      const item = menu.getByRole("menuitem", { name: "Files" });
-      expect(item).toHaveAttribute("href", `#${target.id}`);
-      await waitFor(() => expect(item).toHaveFocus());
-      await user.keyboard("{Enter}");
-      expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
-      await waitFor(() => expect(more).toHaveFocus());
-      await user.keyboard("{Enter}{Escape}");
-      await waitFor(() => expect(more).toHaveFocus());
-      expect(more).toHaveAttribute("aria-expanded", "false");
-
-      // Resizing an open menu must not leave focus on a vanished control.
-      await user.keyboard("{ArrowUp}");
-      await waitFor(() => expect(screen.getByRole("menuitem", { name: "Threads" })).toHaveFocus());
-      width.mockReturnValue(new DOMRect(0, 0, links.length * (chip + gap) - gap, 28));
-      act(() => resize.get(list)?.());
-      await waitFor(() => expect(screen.queryByRole("menu", { name: "More sections" })).toBeNull());
-      expect(outline.queryByRole("button", { name: "More sections" })).toBeNull();
-      expect(outline.getAllByRole("link")).toEqual(links);
-      expect(outline.getByRole("link", { name: "Threads" })).toHaveFocus();
-    } finally {
-      vi.unstubAllGlobals();
+    renderSettings({ initialDeepLink: { section: "limits" } });
+    const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+    const links = outline.getAllByRole("link");
+    expect(links.length).toBeGreaterThanOrEqual(7);
+    expect(outline.queryByRole("button", { name: "More sections" })).toBeNull();
+    for (const link of links) {
+      expect(link.closest("[inert], [aria-hidden='true']")).toBeNull();
     }
+    const last = links.at(-1);
+    if (last === undefined) throw new Error("Missing section links");
+    const target = document.getElementById(last.getAttribute("href")?.slice(1) ?? "");
+    if (!target) throw new Error("Missing the last section");
+    target.scrollIntoView = vi.fn();
+    last.focus();
+    await user.keyboard("{Enter}");
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
   it("keeps search in view, focuses it from Cmd+F, and opens the top result with Enter", async () => {
