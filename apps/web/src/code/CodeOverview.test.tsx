@@ -817,6 +817,40 @@ describe("CodeOverview", () => {
     expect(screen.queryByText(/does not grant authority/)).not.toBeInTheDocument();
   });
 
+  it("reads a finished, unread thread as its sidebar row does, not as the board's wait", async () => {
+    const value = controller();
+    value.navigation = [
+      {
+        ...navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
+        unread: true,
+      },
+    ];
+    value.client = {
+      queryBoard: vi.fn(async () =>
+        boardView([
+          boardCard({
+            threadId: ids.thread as never,
+            title: "Controller foundation",
+            status: "waiting",
+            statusReason: "delivery-waiting",
+            executing: false,
+          }),
+        ]),
+      ),
+    } as never;
+    render(
+      <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
+    );
+
+    // The sidebar's row says Finished; the page once said New activity and
+    // Waiting, and counted the thread as waiting.
+    expect(await screen.findByText("1 thread")).toBeVisible();
+    const row = screen.getByText("Controller foundation").closest("article");
+    expect(row).toHaveTextContent("Finished");
+    expect(row).not.toHaveTextContent("Waiting");
+    expect(row).not.toHaveTextContent("New activity");
+  });
+
   it("counts waiting threads among the rows it shows, not every card the board holds", async () => {
     const value = controller();
     value.navigation = [];

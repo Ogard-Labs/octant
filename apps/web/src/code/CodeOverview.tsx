@@ -30,6 +30,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
 import { threadRowAwaitsWord } from "../projects/threadRowAsk";
+import { threadRowState } from "../projects/threadRowState";
+import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
@@ -602,8 +604,9 @@ function CodeProjectThreadRow(props: {
   const pinned = row.thread?.pinned === true;
   const age = threadAge(row.card);
   const detail = [...detailThreadFacts(row.card, row.thread)];
+  // A finished turn the person has not read says Finished in the status, as
+  // the sidebar's row does; a tag saying New activity beside it said it twice.
   const tags = [
-    ...(row.thread?.unread === true ? ["New activity"] : []),
     ...((row.thread?.followUp ?? row.card?.followUp) === true ? ["Follow-up"] : []),
     ...(pinned ? ["Pinned"] : []),
   ];
@@ -695,9 +698,12 @@ function CodeProjectThreadRow(props: {
 }
 
 /**
- * The board's derived status outranks the navigation lifecycle because it is
- * projected from more evidence; the lifecycle stands in only when the board
- * has no card for the thread. Both are server-reported, never invented here.
+ * A thread the navigation carries reads as its sidebar row does
+ * (`threadRowState`), so one thread has one word in both places; the Board's
+ * card spoke of its lane instead, and a finished, unread turn read Waiting
+ * here beside Finished in the sidebar. With no state to show, the row says
+ * the card's lane (In progress, Done) but never its wait. A card whose thread
+ * the navigation does not carry keeps the board's reading. Every fact is server-reported, never invented.
  */
 function ThreadStateMark({ row }: { readonly row: ThreadRowModel }) {
   const state = threadState(row);
@@ -719,6 +725,25 @@ function threadState({ card, thread }: ThreadRowModel):
       readonly wait?: "request" | "dependency";
     }
   | undefined {
+  if (thread !== undefined) {
+    const state = sidebarRowState(thread);
+    if (state !== undefined) {
+      return {
+        label: state.status === "unread" ? "Finished" : state.word,
+        tone: SIDEBAR_TONE[state.tone],
+        ...(state.status === "attention"
+          ? { wait: "request" as const }
+          : state.status === "waiting"
+            ? { wait: "dependency" as const }
+            : {}),
+      };
+    }
+    // Nothing live to say: the card's lane still says where the work stands,
+    // but not a wait, which is the thread's own state and the row's above.
+    return card === undefined || card.status === "waiting"
+      ? undefined
+      : { label: boardStatusLabel(card.status), tone: boardStatusTone(card.status) };
+  }
   if (card?.status === "waiting") {
     switch (card.statusReason) {
       case "awaiting-input":
@@ -727,9 +752,7 @@ function threadState({ card, thread }: ThreadRowModel):
           label:
             card.statusReason === "decision-pending"
               ? threadRowAwaitsWord("user-input")
-              : thread?.awaitingInput
-                ? threadRowAwaitsWord(thread.awaitingKind)
-                : "Needs you",
+              : "Needs you",
           tone: "attention",
           wait: "request",
         };
@@ -744,16 +767,42 @@ function threadState({ card, thread }: ThreadRowModel):
   if (card !== undefined) {
     return { label: boardStatusLabel(card.status), tone: boardStatusTone(card.status) };
   }
-  if (thread?.awaitingInput) {
-    return { label: threadRowAwaitsWord(thread.awaitingKind), tone: "attention", wait: "request" };
-  }
-  if (thread !== undefined) {
-    return {
-      label: lifecycleSummary(thread.lifecycle),
-      tone: lifecycleTone(thread.lifecycle),
-    };
-  }
   return undefined;
+}
+
+const SIDEBAR_TONE = {
+  progress: "active",
+  held: "attention",
+  negative: "danger",
+  neutral: "quiet",
+  positive: "ready",
+} as const satisfies Record<string, ThreadStateTone>;
+
+/** The state the sidebar's row for this thread shows, from the same facts. */
+function sidebarRowState(thread: CodeThreadNavigationItem) {
+  const activity = codeThreadActivity(thread);
+  const rest = threadRest(
+    {
+      activity,
+      ...(thread.executing === undefined ? {} : { executing: thread.executing }),
+      ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+      ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+    },
+    { now: new Date(), awaitingInput: thread.awaitingInput === true },
+  );
+  return threadRowState({
+    activity,
+    unread: thread.unread === true,
+    woke: rest.woke === true,
+    followUp: thread.followUp === true,
+    startedAt: thread.turnStartedAt,
+    waitingSince: thread.waitingSince,
+    awaitingKind: thread.awaitingKind,
+    limited: thread.limited,
+    failed: thread.latestTurnFailed === true,
+    shelf: rest.shelf,
+    updatedAt: thread.updatedAt,
+  }).state;
 }
 
 interface ThreadFact {
@@ -887,18 +936,6 @@ function boardStatusTone(status: CodeBoardCard["status"]): ThreadStateTone {
       return "attention";
     case "done":
       return "done";
-  }
-}
-
-function lifecycleTone(lifecycle: CodeThreadNavigationItem["lifecycle"]): ThreadStateTone {
-  switch (lifecycle) {
-    case "waiting":
-      return "attention";
-    case "interrupted":
-      return "danger";
-    case "active":
-    case "archived":
-      return "quiet";
   }
 }
 

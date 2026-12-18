@@ -426,9 +426,14 @@ files after the main folder's, each file by its own name with its folder's
 full path beside the size (in Code, each extra folder is a tree of its own beneath the checkout's, headed by its last component, and its files open in the editor), and the Overview's folder list adds each extra
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
 in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
-row of one line: the title, then the New activity, Follow-up and Pinned tags,
+row of one line: the title, then the Follow-up and Pinned tags,
 then the status as a small dot and a word in
-a column of its own (semantic tokens under Colour: `--oct-success` for ready,
+a column of its own. A thread the sidebar lists reads exactly as its sidebar
+row does (`threadRowState`), with a finished turn not yet read saying
+**Finished**, so one thread never has two words: the page once read the
+Board's lane and said Waiting beside the sidebar's Finished. With no state to
+show, the row says the Board's lane (In progress, Done) but never its wait; a
+card the sidebar does not list keeps the Board's reading (semantic tokens under Colour: `--oct-success` for ready,
 `--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
 `--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
 falling back to neutral ink in Mono). A request reads **Input** for an
