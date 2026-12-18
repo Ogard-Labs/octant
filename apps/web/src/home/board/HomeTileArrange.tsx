@@ -155,7 +155,7 @@ export function HomeTileArrangeEnd(props: {
               aria-label={`Size of ${props.name}: ${SIZE_NAMES[props.size]}`}
               render={<OctantButton className="home-tile__size" size="xs" variant="ghost" />}
             >
-              {SIZE_NAMES[props.size]}
+              <span className="home-tile__size-name">{SIZE_NAMES[props.size]}</span>
               <ChevronDown aria-hidden="true" size={12} />
             </OctantMenuTrigger>
             <OctantMenuPortal>

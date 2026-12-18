@@ -164,7 +164,7 @@ export function CompactSessionConfirm(props: {
       summary and the most recent messages. The full history stays in this thread. This sends the
       conversation to {destination} and uses tokens.
       {props.executor.kind === "runtime"
-        ? ` ${executorName(props.executor, props.names)} writes the summary; Octant can't show it.`
+        ? ` ${executorName(props.executor, props.names)} writes the summary, which is not shown here.`
         : null}
     </OctantConfirmDialog>
   );

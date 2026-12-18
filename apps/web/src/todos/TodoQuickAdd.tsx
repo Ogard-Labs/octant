@@ -81,12 +81,16 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   }
 
   const chips = draft.tags.length + draft.projects.length;
+  // On the page, Add is the field's own end, edged like the field: held back
+  // as the solid primary it faded to a pale patch in light and all but
+  // vanished in dark. A dialog's footer keeps the solid primary.
   const submit = (
     <OctantButton
       className="todo-quick-add__submit"
       disabled={busy || draft.title === ""}
       onClick={() => void add()}
       type="button"
+      variant={props.onCancel === undefined ? "outline" : "default"}
     >
       Add
     </OctantButton>

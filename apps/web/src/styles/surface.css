@@ -2017,7 +2017,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: 16px;
 }
 
-/* A tile is the in-page card (`.octant-card`); this lays it out. */
+/* A tile is the in-page card (`.octant-card`). */
 .home-tile {
   display: grid;
   overflow: hidden;
@@ -2059,7 +2059,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   grid-auto-rows: 40px;
   margin: 0;
-  padding: 4px 0;
+  padding: 0 0 var(--oct-space-2);
   list-style: none;
 }
 

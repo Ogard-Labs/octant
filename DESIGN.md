@@ -2302,7 +2302,8 @@ and shortcut inside it steps up together. The shared menu row does this on
 `data-highlighted` (`.oct-menu-option`), a listbox option under the pointer or
 when its picker marks it active, and a feature row or field
 that paints the control hover fill itself restates the same three in that rule;
-a focused text field's placeholder takes the text ink the same way. A
+a focused text field's placeholder steps up to the secondary ink, never the
+text ink, which made an example read as typed. A
 row's state words (a thread's "Working") are meta, not accent. _Why:_ in the
 renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
 light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and

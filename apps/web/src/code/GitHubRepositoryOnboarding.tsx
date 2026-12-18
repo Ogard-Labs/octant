@@ -1106,7 +1106,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                     onClick={() => setUseHostManagedFolder((value) => !value)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                   >
                     {useHostManagedFolder ? "Choose custom folder" : "Use default folder"}
                   </OctantButton>

@@ -1395,5 +1395,5 @@ function authorityCopy(type: ProjectSummary["type"]): string {
   if (type === "chat")
     return "A virtual organization with approved memory. No automatic access to this computer.";
   if (type === "work") return "Stays inside the Project's folders.";
-  return "New Code work starts approval-gated.";
+  return "New Code work asks before it changes files or runs commands.";
 }

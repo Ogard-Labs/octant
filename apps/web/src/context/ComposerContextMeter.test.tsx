@@ -1218,7 +1218,7 @@ describe("Compact session", () => {
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent(
-      "The earlier conversation is replaced by a summary. From the next message the model sees the summary and the most recent messages. The full history stays in this thread. This sends the conversation to Codex at home · GPT Test and uses tokens. Codex writes the summary; Octant can't show it.",
+      "The earlier conversation is replaced by a summary. From the next message the model sees the summary and the most recent messages. The full history stays in this thread. This sends the conversation to Codex at home · GPT Test and uses tokens. Codex writes the summary, which is not shown here.",
     );
     expect(controller.compact).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole("button", { name: "Compact" }));
@@ -1245,7 +1245,7 @@ describe("Compact session", () => {
 
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent("to Codex at home · GPT Test and uses tokens.");
-    expect(confirm).not.toHaveTextContent("can't show it");
+    expect(confirm).not.toHaveTextContent("not shown here");
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Compact this session?" })).not.toBeInTheDocument();
   });

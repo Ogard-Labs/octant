@@ -21,6 +21,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
+import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { Search, Trash2, X } from "../../ui/icons";
 import { HEAD_GLYPHS } from "./HomeTile";
@@ -294,7 +295,9 @@ function YoursSection(props: {
                 <span className="home-gallery__name">{widget.title}</span>
                 <span className="home-gallery__plugin">{subtitle}</span>
                 {props.placed.has(widget.id) ? (
-                  <span className="home-gallery__placed">On Home</span>
+                  <OctantStatusChip className="home-gallery__placed" tone="neutral">
+                    On Home
+                  </OctantStatusChip>
                 ) : (
                   <OctantButton
                     aria-label={`Add ${widget.title}`}
@@ -532,7 +535,9 @@ function GallerySection(props: {
                   <span className="home-gallery__plugin">{widget.pluginName}</span>
                 ) : null}
                 {props.placed.has(widget.id) ? (
-                  <span className="home-gallery__placed">On Home</span>
+                  <OctantStatusChip className="home-gallery__placed" tone="neutral">
+                    On Home
+                  </OctantStatusChip>
                 ) : (
                   <OctantButton
                     aria-label={`Add ${name}`}
