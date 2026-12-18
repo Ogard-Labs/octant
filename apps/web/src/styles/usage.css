@@ -1080,3 +1080,58 @@ p.provider-limits__warning {
   background: var(--oct-accent);
   border-radius: var(--oct-radius-pill);
 }
+
+/* Inside Settings a table, and the Activity chart over its table, sits on the
+   grey group ground like every other Settings card, with the card's 16px
+   inset; a section label over it loses its rule, as Settings labels have none. */
+.settings-view
+  .settings-usage-stack
+  :is(
+    .surface-section > .oct-section-label,
+    .surface-section__head,
+    .usage-dashboard__section-header
+  ) {
+  border-bottom: 0;
+}
+
+.settings-view
+  .settings-usage-stack
+  :is(.usage-dashboard__table-card, .usage-thread-metrics-scroll, .usage-table-scroll) {
+  padding: var(--oct-space-1) var(--oct-space-2);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* The Threads table measures its own box to choose its narrow layout, so its
+   inset is in the cells rather than in that box. */
+.settings-view .settings-usage-stack .usage-thread-metrics-scroll {
+  padding-inline: 0;
+}
+
+.settings-view .settings-usage-stack .usage-thread-metrics tr > :first-child {
+  padding-inline-start: var(--oct-space-4);
+}
+
+.settings-view .settings-usage-stack .usage-thread-metrics tr > :last-child {
+  padding-inline-end: var(--oct-space-4);
+}
+
+@container (max-width: 52rem) {
+  .settings-view .settings-usage-stack .usage-thread-metrics tbody tr {
+    padding-inline: var(--oct-space-4);
+  }
+
+  .settings-view .settings-usage-stack .usage-thread-metrics tr > :is(:first-child, :last-child) {
+    padding-inline: 0;
+  }
+}
+
+.settings-view .settings-usage-stack .usage-dashboard__table-card > .usage-activity-chart {
+  padding-inline: var(--oct-space-2);
+}
+
+.settings-view .settings-usage-stack .usage-table tbody tr:last-child > * {
+  border-bottom: 0;
+}

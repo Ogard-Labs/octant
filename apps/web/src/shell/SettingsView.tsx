@@ -4168,9 +4168,18 @@ function UsageSettingsSection(props: {
   readonly settings: ShellSettings;
   readonly onSettingsChange: SettingsViewProps["onSettingsChange"];
 }) {
+  // The preferences decide what happens when spending meets a limit, so they
+  // sit under Spending (under Requests where this host has no Spending), and a
+  // search that lands on one opens that tab.
+  const preferencesSource = props.historyClient === undefined ? "octant" : "provider";
   const [source, setSource] = useState<"provider" | "octant" | "diagnostics" | "benchmarks">(
-    props.historyClient === undefined ? "octant" : "provider",
+    preferencesSource,
   );
+  const focusedPreference =
+    props.focusedSetting !== undefined && USAGE_PREFERENCE_IDS.has(String(props.focusedSetting));
+  useEffect(() => {
+    if (focusedPreference) setSource(preferencesSource);
+  }, [focusedPreference, preferencesSource]);
   // Diagnostics reads the same host as Octant records, so it is always offered.
   const sourceControl = (
     <OctantToggleGroup<"provider" | "octant" | "diagnostics" | "benchmarks">
@@ -4234,60 +4243,70 @@ function UsageSettingsSection(props: {
           {props.limits}
         </>
       )}
-      <SettingsSection ariaLabel="Usage preferences" title="Preferences">
-        <div className="setgroup">
-          <SettingRow
-            description="Show the spend ceiling row on threads and Projects."
-            more="A ceiling that is set always shows."
-            focused={props.focusedSetting === settingId("spend-ceiling-shown")}
-            label="Show spend ceiling"
-            scope="app"
-            settingId="spend-ceiling-shown"
-          >
-            <OctantSwitch
-              checked={props.settings.spendCeilingShown}
-              describedBy="spend-ceiling-shown-description"
+      {source !== preferencesSource ? null : (
+        <SettingsSection ariaLabel="Usage preferences" title="Preferences">
+          <div className="setgroup">
+            <SettingRow
+              description="Show the spend ceiling row on threads and Projects."
+              more="A ceiling that is set always shows."
+              focused={props.focusedSetting === settingId("spend-ceiling-shown")}
               label="Show spend ceiling"
-              onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
-            />
-          </SettingRow>
-          <SettingRow
-            description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
-            focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
-            label="Resume at reset by default"
-            more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
-            scope="host"
-            settingId="usage-limit-resume-by-default"
-          >
-            <OctantSwitch
-              checked={props.settings.usageLimitResumeAtResetByDefault === true}
+              scope="app"
+              settingId="spend-ceiling-shown"
+            >
+              <OctantSwitch
+                checked={props.settings.spendCeilingShown}
+                describedBy="spend-ceiling-shown-description"
+                label="Show spend ceiling"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ spendCeilingShown: checked })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
+              focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
               label="Resume at reset by default"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
-              }
-            />
-          </SettingRow>
-          <SettingRow
-            description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
-            focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
-            label="Snooze until reset by default"
-            more="Whoever started the turn. It starts nothing."
-            scope="host"
-            settingId="usage-limit-snooze-by-default"
-          >
-            <OctantSwitch
-              checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+              more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
+              scope="host"
+              settingId="usage-limit-resume-by-default"
+            >
+              <OctantSwitch
+                checked={props.settings.usageLimitResumeAtResetByDefault === true}
+                label="Resume at reset by default"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
+              focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
               label="Snooze until reset by default"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
-              }
-            />
-          </SettingRow>
-        </div>
-      </SettingsSection>
+              more="Whoever started the turn. It starts nothing."
+              scope="host"
+              settingId="usage-limit-snooze-by-default"
+            >
+              <OctantSwitch
+                checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+                label="Snooze until reset by default"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
+                }
+              />
+            </SettingRow>
+          </div>
+        </SettingsSection>
+      )}
     </div>
   );
 }
+
+const USAGE_PREFERENCE_IDS: ReadonlySet<string> = new Set([
+  "spend-ceiling-shown",
+  "usage-limit-resume-by-default",
+  "usage-limit-snooze-by-default",
+]);
 
 /** Layout resets and the diagnostics bundle, at the end of the Host page. */
 function MaintenanceSection({

@@ -2361,6 +2361,36 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ spendCeilingShown: true });
   });
 
+  it("shows the Usage preferences under Spending and not under the other tabs", async () => {
+    const user = userEvent.setup();
+    const usageClient = {
+      // Requests stays loading: the test reads only what sits beside it.
+      query: vi.fn(() => new Promise(() => {})),
+      export: vi.fn(),
+      reset: vi.fn(),
+      retain: vi.fn(),
+    };
+    const localUsageHistoryClient = {
+      load: vi.fn(async () => {
+        throw new Error("history unavailable in this test");
+      }),
+    };
+    renderSettings({
+      usageClient: usageClient as never,
+      localUsageHistoryClient: localUsageHistoryClient as never,
+    });
+    navigateTo("Usage");
+
+    expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+    // Each tab draws the tabs in its own toolbar, so they are found afresh.
+    const tab = (name: string) =>
+      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
+    await user.click(tab("Requests"));
+    expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
+    await user.click(tab("Spending"));
+    expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+  });
+
   it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {
     const threadId = "66000000-0000-4000-8000-0000000000d1";
     const report = buildTurnDiagnosticsReport(

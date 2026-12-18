@@ -16,11 +16,9 @@
   overflow-wrap: anywhere;
 }
 
+/* The shared toolbar row; the page's own gap spaces it from what follows. */
 .turn-diagnostics__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
+  margin: 0;
 }
 
 .turn-diagnostics__models :is(th, td):not(:first-child) {

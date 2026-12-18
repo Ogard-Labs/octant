@@ -1320,7 +1320,16 @@ Turn costs distinguish estimates from provider reports.
 **Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
 Settings › Usage leads with Spending and places Usage preferences in a
-**Preferences** section below it. History leads with the total and provider
+**Preferences** section below it, shown under Spending alone (under Requests
+where the host has no Spending), since they govern what happens when spending
+meets a limit; a search that lands on one opens Spending. Every tab shares one
+toolbar row: the tabs at the start, that tab's filters after them, its own
+tools and refresh last at the end; Turn health names its time zone on the read
+line under its filters. The tabs stay a segmented control, because they switch
+the view rather than jump to a section as page chips do. Inside Settings each
+table, and the Activity chart over its table, sits on the grey group ground
+with the card's 16px inset, and the section labels above them carry no rule,
+as Settings labels have none. History leads with the total and provider
 list beside a daily chart. A period with no recorded request says so once, as
 one quiet line (**No usage in this period**) in place of the total, Totals and
 the breakdown, with Source coverage kept below it; it led with a 36px

@@ -97,7 +97,7 @@ describe("usage thread rows", () => {
     render(<UsageDashboard client={client} />);
 
     const table = await screen.findByRole("table", { name: "Usage by thread" });
-    expect(screen.getByText("Composer → + → Thread info → Turn details")).toBeVisible();
+    expect(screen.queryByText(/Turn details/)).not.toBeInTheDocument();
     expect(within(table).getByRole("cell", { name: "100,000 input tokens" })).toHaveTextContent(
       "100k",
     );

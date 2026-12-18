@@ -202,7 +202,10 @@ export function ProviderUsageHistoryWorkspace(props: {
   );
   return (
     <section className="provider-history" aria-label="Local provider usage history">
-      <header className="provider-history__header">
+      <header
+        className="provider-history__header"
+        {...(props.embedded === true ? { "data-embedded": "true" } : {})}
+      >
         <div className="provider-history__heading">
           {props.embedded === true ? null : props.onBack === undefined ? null : (
             <OctantButton
@@ -218,8 +221,14 @@ export function ProviderUsageHistoryWorkspace(props: {
           {props.sourceControl}
           {activeView === "limits" ? null : (
             <>
-              {/* Refresh rides with the source it reads: at the end of the toggles
-                  it wrapped onto a row of its own in a 760px window. */}
+              {/* Inside Settings every Usage tab shares one toolbar: the tabs at
+                  the start and refresh last at the end. Standalone, refresh
+                  rides with the source it reads: at the end of the toggles it
+                  wrapped onto a row of its own in a 760px window. */}
+              {props.embedded === true ? <span className="surface-toolbar__spacer" /> : null}
+              <UsageInfoMark label="About this history">
+                {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
+              </UsageInfoMark>
               <OctantButton
                 aria-label="Refresh provider history"
                 disabled={busy}
@@ -229,9 +238,6 @@ export function ProviderUsageHistoryWorkspace(props: {
               >
                 <RefreshCw aria-hidden="true" size={16} />
               </OctantButton>
-              <UsageInfoMark label="About this history">
-                {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
-              </UsageInfoMark>
             </>
           )}
         </div>

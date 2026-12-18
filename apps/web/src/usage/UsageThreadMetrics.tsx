@@ -47,11 +47,7 @@ export function UsageThreadMetrics(props: {
     <SurfaceSection
       className="usage-dashboard__section usage-thread-section"
       label="Threads"
-      note={
-        reading.listedTurnsOnly
-          ? "These figures cover only the turns listed."
-          : "Composer → + → Thread info → Turn details"
-      }
+      {...(reading.listedTurnsOnly ? { note: "These figures cover only the turns listed." } : {})}
     >
       <div className="usage-thread-metrics-scroll">
         <table
