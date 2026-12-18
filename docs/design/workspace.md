@@ -2094,7 +2094,8 @@ gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
 grid ends on a full row. Describe with Octant opens a dialog, "Describe an automation": one field
 for what to automate in the person's own words, the suggestion chips under it,
-the draft's schedule and work once Octant has read them, and Cancel and the
+the draft's schedule and work once Octant has read them (the schedule alone
+when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
 when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
 (Status, Group, Sort, Mode and Show completed). Every Filter button reads

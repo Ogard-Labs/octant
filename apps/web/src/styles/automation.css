@@ -376,6 +376,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
+  /* A fixed top, so the dialog grows downward when Octant's reading appears
+     under the chips; centred, it jumped up as it grew. */
+  align-self: flex-start;
+  margin-top: max(0px, calc(50vh - 208px));
 }
 
 .routine-composer .octant-dialog__actions {

@@ -41,7 +41,7 @@ describe("asking for a routine in your own words", () => {
     expect(onConfirm.mock.calls[0]?.[0]).toMatchObject({ needsSchedule: false });
   });
 
-  it("says so, and still carries the work, when it cannot read a schedule", async () => {
+  it("says so without repeating the sentence back when it cannot read a schedule", async () => {
     const user = userEvent.setup();
     composer();
 
@@ -51,9 +51,7 @@ describe("asking for a routine in your own words", () => {
     );
 
     expect(screen.getByText(/Could not read a schedule/)).toBeVisible();
-    expect(
-      screen.getByText("Keep an eye on the deploy queue", { selector: draftWork }),
-    ).toBeVisible();
+    expect(document.querySelector(draftWork)).toBeNull();
     expect(screen.getByRole("button", { name: "Review and add a schedule" })).toBeVisible();
   });
 
