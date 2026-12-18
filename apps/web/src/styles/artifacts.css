@@ -59,10 +59,11 @@
 }
 
 /* In a narrow side panel the name, version and tools keep one row under the
-   panel's tabs: Comments and Share show only their icons (each names itself
-   in a tooltip), and a long name gives way before the tools take a row of
-   their own, whole in its tooltip. Three stacked bars pushed the canvas down
-   to a third of the sheet. */
+   panel's tabs: Comments and Share wait in the "…" menu there
+   (CanvasWorkspaceTab), Directions keeps its word, and a long name gives way
+   before the tools take a row of their own, whole in its tooltip. Three
+   stacked bars pushed the canvas down to a third of the sheet, and the three
+   tools as bare icons said nothing. */
 .pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
   container-type: inline-size;
 }
@@ -70,15 +71,6 @@
 @container (max-width: 30rem) {
   .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
     flex-basis: 0;
-  }
-
-  .dock-artifacts__tools .canvas-workspace-tab__tool-word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   /* Where the page names itself in its own title right below, the bar leaves

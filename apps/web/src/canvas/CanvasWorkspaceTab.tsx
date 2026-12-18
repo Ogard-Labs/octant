@@ -378,6 +378,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // the queue keeps identities it has seen and would refuse a reused one.
   const unconfirmedChoiceSends = useRef(new Map<string, string>());
   const closeCommentsButton = useRef<HTMLButtonElement | null>(null);
+  // In a side panel 30rem wide or less (the narrow window's sheet) the tools
+  // keep one row by sending Comments and Share to the "…" menu, so Directions
+  // keeps its word. All three as bare icons said nothing, Directions least of
+  // all. A width not measured yet counts as room enough.
+  const [toolsFold, setToolsFold] = useState(false);
+  const measureTab = useCallback((element: HTMLDivElement | null) => {
+    if (element === null || typeof ResizeObserver === "undefined") return undefined;
+    const read = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const width = element.getBoundingClientRect().width;
+      setToolsFold(width > 0 && width <= 30 * rem);
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const loadCanvas = useCallback(
     async (versionId?: string): Promise<CanvasLoadResult> => {
@@ -1970,7 +1987,29 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 },
               ]),
         ];
+  const foldsTools = toolsFold && props.renderArtifactHeader !== undefined;
   const overflowItems = [
+    ...(foldsTools && commentsAvailable
+      ? [
+          {
+            label:
+              openThreads.length === 0
+                ? "Comments"
+                : `Comments, ${String(openThreads.length)} open`,
+            value: "comments",
+          },
+        ]
+      : []),
+    ...(foldsTools && shareItem !== undefined
+      ? [
+          {
+            label: "Share…",
+            value: "share",
+            ...(shareItem.disabled === true ? { disabled: true } : {}),
+            ...(shareItem.description === undefined ? {} : { description: shareItem.description }),
+          },
+        ]
+      : []),
     ...(props.client?.revise !== undefined && reviseBase !== null && reviseBase.mode === "chat"
       ? [
           {
@@ -2600,9 +2639,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {kindTools}
       <span className="canvas-workspace-tab__spacer" />
-      {/* A narrow side panel shows these two as their icons (artifacts.css), so
-          each carries its name as a tooltip as well. */}
-      {commentsAvailable ? (
+      {commentsAvailable && !foldsTools ? (
         <OctantTooltip label="Comments" side="bottom">
           <OctantButton
             aria-expanded={commentsOpen}
@@ -2622,7 +2659,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           </OctantButton>
         </OctantTooltip>
       ) : null}
-      {shareItem === undefined ? null : (
+      {shareItem === undefined || foldsTools ? null : (
         // A held Share says why in its own title, so only the ready one has the chip.
         <OctantTooltip disabled={shareItem.description !== undefined} label="Share" side="bottom">
           <OctantButton
@@ -2647,6 +2684,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           align="end"
           items={overflowItems}
           onValueChange={(value) => {
+            if (value === "comments") {
+              if (commentsOpen) closeComments();
+              else openCommentsOn(undefined);
+              return;
+            }
+            if (value === "share") {
+              setExportTargetId(undefined);
+              setDialog("share");
+              return;
+            }
             if (
               value === "save-html" ||
               value === "copy-html" ||
@@ -2734,6 +2781,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           : "canvas-workspace-tab"
       }
       data-studio={isStudioDocument ? "true" : undefined}
+      ref={measureTab}
     >
       {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker, toolbarControls)}
       <input
