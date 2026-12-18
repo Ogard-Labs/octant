@@ -311,7 +311,11 @@ Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label.
 Linked threads and compact Automatic actions switches with accessible
 explanations follow; the switches stand under a hairline with 16px above
-their heading, since they are settings and not another fact. A fresh read is said once, by the page header's
+their heading, since they are settings and not another fact. Description,
+the comment count and Automatic actions are sibling sections and wear one
+head: 15px at the strong weight in the reading ink, with no glyph before the
+count; at three sizes, two weights and an icon on one, they read as three
+kinds of thing. A fresh read is said once, by the page header's
 "Updated" line; the column adds a freshness line only for a failed or missing
 read, and in the side panel, which has no such header. There
 is no Request reviewers action because the host offers no such command.

@@ -953,14 +953,23 @@
 
 /* The Description disclosure: the link variant's zero padding (the ghost
    variant fills while expanded), that folds the prose away. It is the
-   section's heading, so it reads 15px/600 in the link variant's own reading
-   ink and outranks every heading inside the description. */
+   section's heading, so it outranks every heading inside the description. */
 .pr-detail__disclosure {
   height: 28px;
   padding-inline: 0;
   margin-block-end: var(--oct-space-1);
-  font-size: var(--oct-text-base);
+}
+
+/* The reader's sibling sections, the comment count, Automatic actions and
+   Description, share one head: the page section heading's 15px/600 in the
+   reading ink. Description at 16px over a 13px grey "2 comments" and
+   "Automatic actions" read as two kinds of section. */
+.pr-detail .pr-detail__section-head,
+.pr-detail .pr-detail__status .code-pr-review__switches > header > h2 {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-label);
 }
 
 .pr-detail__disclosure[aria-expanded="true"] svg {
@@ -1262,11 +1271,12 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Placed past the group's label column: the count is its own label. */
+/* The count is its section's head, from the column's start as the other
+   heads stand. */
 .pr-detail .pr-detail__group > p.pr-detail__comments {
   display: flex;
   grid-row: 1;
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   align-items: center;
   gap: var(--oct-space-2);
   margin: 0;

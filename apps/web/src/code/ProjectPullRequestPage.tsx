@@ -892,9 +892,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 
               {props.stackSection}
 
-              {/* The count names the section, so it is said once. */}
+              {/* The count names the section, so it is said once, as its head:
+                  the same head as Automatic actions and Description. */}
               <section aria-label="Comments" className="pr-detail__group">
-                <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />
                 <p className="pr-detail__comments">
                   <OctantButton
                     variant="link"
@@ -903,11 +903,13 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     onClick={() => setTab("timeline")}
                     type="button"
                   >
-                    {detail.comments.length === 0
-                      ? "No comments"
-                      : detail.comments.length === 1
-                        ? "1 comment"
-                        : `${detail.comments.length} comments`}
+                    <span className="pr-detail__section-head">
+                      {detail.comments.length === 0
+                        ? "No comments"
+                        : detail.comments.length === 1
+                          ? "1 comment"
+                          : `${detail.comments.length} comments`}
+                    </span>
                   </OctantButton>
                   {stale("comments") ? staleTag("comments") : null}
                 </p>
@@ -1002,7 +1004,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       variant="link"
                     >
                       <ChevronRight aria-hidden="true" size={12} />
-                      Description
+                      <span className="pr-detail__section-head">Description</span>
                     </OctantButton>
                     <div id={descriptionId}>
                       {descriptionOpen ? (
