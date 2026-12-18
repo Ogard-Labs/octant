@@ -951,7 +951,12 @@ power mark at 16 for a menu row (20 and up only), and the pull request at 24
 for the rail (16 and 20 only). The first four draw a line a little off their
 neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
 would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
-shapes brings it to the 1.5px of the rail's other glyphs. Either reads closer to the family than a drawing made by hand did: five such
+shapes brings it to the 1.5px of the rail's other glyphs. The Issues place's
+mark at 24 is two family drawings in one box: the radio button's 24px ring (its
+1.5px line) with the small circle's dot at half its size in the centre, and at
+three quarters while the place is selected; the family's own ring-with-a-dot
+glyphs (Record, the filled radio button) hold a 12-unit disc that read as a
+record button among the rail's outline glyphs (review, 2026-12-18). Either reads closer to the family than a drawing made by hand did: five such
 drawings stood here first and looked foreign beside the family's (maintainer
 decision, 2026-12-08). A new fitted drawing is a design decision, and the
 icon contract test names each one. Nothing is drawn by hand: a meaning the

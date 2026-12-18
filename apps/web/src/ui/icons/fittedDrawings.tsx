@@ -13,9 +13,11 @@ import {
   BranchRequest20Filled,
   BranchRequest20Regular,
 } from "@fluentui/react-icons/headless/svg/branch-request";
+import { CircleSmall24Filled } from "@fluentui/react-icons/headless/svg/circle-small";
 import { Key16Regular } from "@fluentui/react-icons/headless/svg/key";
 import { PanelBottom20Regular } from "@fluentui/react-icons/headless/svg/panel-bottom";
 import { Power20Regular } from "@fluentui/react-icons/headless/svg/power";
+import { RadioButton24Regular } from "@fluentui/react-icons/headless/svg/radio-button";
 import { WindowConsole20Regular } from "@fluentui/react-icons/headless/svg/window-console";
 import type { DrawingProps, IconDrawing } from "./makeIcon";
 
@@ -76,3 +78,32 @@ export const PanelBottom16Fitted = /* @__PURE__ */ fitted(
   PanelBottom20Regular,
   16,
 );
+
+/**
+ * The open issue's mark at the rail's size: the family's 24px ring (a 1.5px
+ * line, the rail's weight) with the family's small dot at the centre. The
+ * family has no ring with a small dot at 24: Record and the filled radio
+ * button both put a 12-unit disc inside it, which on the rail read as a record
+ * button beside the outline glyphs. The dot is drawn at half its size (a
+ * 4-unit disc) at rest and whole when the place is selected.
+ */
+function issue(displayName: string, dot: number) {
+  const Issue = forwardRef<SVGSVGElement, Omit<DrawingProps, "ref">>(
+    function IssueDrawing(props, ref) {
+      const at = (24 - dot) / 2;
+      return (
+        <svg {...props} ref={ref} height={24} viewBox="0 0 24 24" width={24}>
+          <RadioButton24Regular />
+          <g transform={`translate(${String(at)} ${String(at)}) scale(${String(dot / 24)})`}>
+            <CircleSmall24Filled />
+          </g>
+        </svg>
+      );
+    },
+  );
+  Issue.displayName = displayName;
+  return Issue;
+}
+
+export const Issue24Fitted = /* @__PURE__ */ issue("Issue24Fitted", 12);
+export const Issue24FittedFilled = /* @__PURE__ */ issue("Issue24FittedFilled", 18);
