@@ -11,7 +11,15 @@ import {
   type OctantChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { isApplePlatform, isDesktopApp } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -20,7 +28,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingsDisclosure } from "../settings/primitives";
+import { SettingsDisclosure, SettingsOutlineRegistration } from "../settings/primitives";
 import { useKeybindings, type KeybindingController } from "./useKeybindings";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -177,14 +185,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
       {groups.map((group) => {
         const headingId = `keybinding-settings-${group.area.toLowerCase()}`;
         return (
-          <section
-            aria-labelledby={headingId}
-            className="keybinding-settings__group"
-            key={group.area}
-          >
-            <h3 className="oct-section-label" id={headingId}>
-              {group.area}
-            </h3>
+          <KeybindingGroup area={group.area} headingId={headingId} key={group.area}>
             <ul className="keybinding-settings__list">
               {group.actions.map((action) => {
                 const chord = controller.keybindings.bindings.get(action.id);
@@ -248,7 +249,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                 );
               })}
             </ul>
-          </section>
+          </KeybindingGroup>
         );
       })}
       {controller.keybindings.rejected.map((rejection) => {
@@ -330,5 +331,30 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
         ) : null}
       </OctantDialogPresence>
     </div>
+  );
+}
+
+/**
+ * One area's shortcuts. Inside Settings the area joins the page's "On this
+ * page" row, so a long list is one click from Terminal or Review.
+ */
+function KeybindingGroup(props: {
+  readonly area: KeybindingArea;
+  readonly headingId: string;
+  readonly children: ReactNode;
+}) {
+  const register = useContext(SettingsOutlineRegistration);
+  const element = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (register === undefined || element.current === null) return;
+    return register({ id: props.headingId, title: props.area, element: element.current });
+  }, [register, props.headingId, props.area]);
+  return (
+    <section aria-labelledby={props.headingId} className="keybinding-settings__group" ref={element}>
+      <h3 className="oct-section-label" id={props.headingId}>
+        {props.area}
+      </h3>
+      {props.children}
+    </section>
   );
 }

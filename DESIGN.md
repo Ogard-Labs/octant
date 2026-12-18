@@ -2710,16 +2710,19 @@ The kit is `settings/primitives.tsx`; contents are in
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Pages of four sections or more (General,
-  Providers & Models, Octant Harness, Compaction, Code, Computer use, Integrations,
-  Permissions, Limits, Data & storage, Browser, Remote access, This
-  computer, Diagnostics; the list is `SETTINGS_OUTLINE_PAGES`) carry
+  Appearance, Keybindings, Providers & Models, Octant Harness, Compaction,
+  Code, Computer use, Integrations, Permissions, Limits, Data & storage,
+  Browser, Remote access, This computer, Diagnostics; the list is
+  `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
   wash, the section in view marked as the page scrolls. Only whole links
   appear. **More** holds the rest and marks the current section when
   it is in the menu. The row adapts to text and window size. Its slot is a fixed
   28px on those pages, so chips arriving as sections mount move nothing. Other
   pages, and any page whose sections change with a sub-tab or a first step
-  (Sync shows one section until a store is chosen), have no row.
+  (Sync shows one section until a store is chosen), have no row; Skills &
+  Extensions' view chips stand in the same slot, so its row starts on the
+  same line.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
   secondary description under it), an optional one-line note, then one
   group: `--oct-radius-md`, `--oct-settings-card-fill` (ink 2%), one hairline

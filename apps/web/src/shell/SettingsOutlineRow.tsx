@@ -19,6 +19,8 @@ import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/
  */
 export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "general",
+  "appearance",
+  "keybindings",
   "providers",
   "harness",
   "compaction",

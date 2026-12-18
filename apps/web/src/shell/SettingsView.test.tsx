@@ -911,6 +911,14 @@ describe("SettingsView", () => {
     navigateTo("Keybindings");
 
     expect(screen.getByRole("heading", { level: 1, name: "Keybindings" })).toBeInTheDocument();
+    // The title names the shortcuts; their areas are the page's section links.
+    expect(screen.queryByRole("heading", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(expect.arrayContaining(["Shell", "Composer", "Terminal", "Typing in the composer"]));
     expect(
       screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
     ).toBeVisible();
@@ -3324,9 +3332,9 @@ describe("SettingsView", () => {
 
     navigateTo("Chat & Work");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
-    // Appearance kept three sections when Background and Text left it.
+    // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");
-    expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "On this page" })).toBeInTheDocument();
   });
 
   it("moves whole section links into More and keeps them reachable by keyboard as the page resizes", async () => {

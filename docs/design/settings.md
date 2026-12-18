@@ -634,10 +634,13 @@ content that is not a row. A setting's form that a row opens on demand (an
 endpoint for speech or transcription, a custom image source, an agent grant, a
 cloud machine) opens in a dialog with its fields in one column and its acting
 button last, so the page keeps its rows. Keybindings have their own
-destination: a search field leads the list and filters it by what a shortcut
+destination, whose shortcut card has no heading of its own (the page title
+names it) and whose areas (Shell, Composer, Code, Review, Terminal) are the
+page's **On this page** links: a search field leads the list and filters it by what a shortcut
 does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
 (Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓); and raw
-JSON stays behind an advanced disclosure. Below the shortcuts, a Composer section
+JSON stays behind an advanced disclosure. Below the shortcuts, a **Typing in the
+composer** section (named apart from the shortcuts' Composer area)
 holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Enter by
 default, kept on this device only), which says which key sends a prompt, and
 **Markdown as you type** (on by default, kept on this device only: lists
