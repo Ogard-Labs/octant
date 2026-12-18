@@ -202,7 +202,10 @@ export function ProviderUsageHistoryWorkspace(props: {
   );
   return (
     <section className="provider-history" aria-label="Local provider usage history">
-      <header className="provider-history__header">
+      <header
+        className="provider-history__header"
+        {...(props.embedded === true ? { "data-embedded": "true" } : {})}
+      >
         <div className="provider-history__heading">
           {props.embedded === true ? null : props.onBack === undefined ? null : (
             <OctantButton
@@ -218,8 +221,14 @@ export function ProviderUsageHistoryWorkspace(props: {
           {props.sourceControl}
           {activeView === "limits" ? null : (
             <>
-              {/* Refresh rides with the source it reads: at the end of the toggles
-                  it wrapped onto a row of its own in a 760px window. */}
+              {/* Inside Settings every Usage tab shares one toolbar: the tabs at
+                  the start and refresh last at the end. Standalone, refresh
+                  rides with the source it reads: at the end of the toggles it
+                  wrapped onto a row of its own in a 760px window. */}
+              {props.embedded === true ? <span className="surface-toolbar__spacer" /> : null}
+              <UsageInfoMark label="About this history">
+                {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
+              </UsageInfoMark>
               <OctantButton
                 aria-label="Refresh provider history"
                 disabled={busy}
@@ -229,9 +238,6 @@ export function ProviderUsageHistoryWorkspace(props: {
               >
                 <RefreshCw aria-hidden="true" size={16} />
               </OctantButton>
-              <UsageInfoMark label="About this history">
-                {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
-              </UsageInfoMark>
             </>
           )}
         </div>
@@ -534,37 +540,24 @@ export function ProviderUsageHistoryWorkspace(props: {
               </HistoryBlock>
             </>
           )}
-          {data === undefined ? null : (
+          {data === undefined ? null : props.embedded === true ? (
+            // In Settings the fold is a folded section like every other: a
+            // grey row naming what it holds, not loose text under the cards.
+            <SettingsSection
+              collapse={{
+                summary: `${String(data.coverage.length)} ${
+                  data.coverage.length === 1 ? "source" : "sources"
+                }`,
+              }}
+              title="Source coverage"
+            >
+              <div className="settings-panel__body provider-history__coverage">
+                <SourceCoverage data={data} />
+              </div>
+            </SettingsSection>
+          ) : (
             <OctantCollapsible className="provider-history__coverage" summary="Source coverage">
-              <ul>
-                {data.coverage.map((source) => (
-                  <li
-                    key={`${historyProviderName(source.sourceKind)}/${source.sourceInstallationId}`}
-                  >
-                    <strong>{historyProviderName(source.sourceKind)}</strong>
-                    <span>
-                      {source.status} · {source.detail}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {(data.cost.pricingReferences?.length ?? 0) === 0 ? null : (
-                <ul>
-                  {data.cost.pricingReferences?.map((reference) => (
-                    <li key={`${reference.source}/${reference.revision}`}>
-                      <a href={reference.source} target="_blank" rel="noreferrer">
-                        {reference.source.replace(/^https:\/\//, "").split("/")[0]} · rates{" "}
-                        {reference.revision}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p>
-                API estimates use the recorded standard rates. Cache savings compare priced input
-                with the same input uncached; negative savings mean cache-write overhead.
-              </p>
-              <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
+              <SourceCoverage data={data} />
             </OctantCollapsible>
           )}
         </div>
@@ -718,6 +711,42 @@ function pauseImport(signal: AbortSignal): Promise<void> {
     signal.addEventListener("abort", finish, { once: true });
     if (signal.aborted) finish();
   });
+}
+
+/** Where the period's numbers come from, and the rates behind its estimates. */
+function SourceCoverage(props: { readonly data: LocalUsageHistoryResponse }) {
+  const data = props.data;
+  return (
+    <>
+      <ul>
+        {data.coverage.map((source) => (
+          <li key={`${historyProviderName(source.sourceKind)}/${source.sourceInstallationId}`}>
+            <strong>{historyProviderName(source.sourceKind)}</strong>
+            <span>
+              {source.status} · {source.detail}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {(data.cost.pricingReferences?.length ?? 0) === 0 ? null : (
+        <ul>
+          {data.cost.pricingReferences?.map((reference) => (
+            <li key={`${reference.source}/${reference.revision}`}>
+              <a href={reference.source} target="_blank" rel="noreferrer">
+                {reference.source.replace(/^https:\/\//, "").split("/")[0]} · rates{" "}
+                {reference.revision}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>
+        API estimates use the recorded standard rates. Cache savings compare priced input with the
+        same input uncached; negative savings mean cache-write overhead.
+      </p>
+      <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
+    </>
+  );
 }
 
 /**

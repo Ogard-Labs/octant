@@ -1197,20 +1197,6 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
           {props.trail}
           <TranscriptOutputLimitNote restoreKey={props.restoreKey} />
         </div>
-        {awayFromEnd ? (
-          <div className="transcript-jump-anchor">
-            <OctantButton
-              aria-label="Jump to latest"
-              className="transcript-jump"
-              onClick={jumpToLatest}
-              size="icon"
-              title="Jump to latest"
-              variant="outline"
-            >
-              <ArrowDown aria-hidden="true" />
-            </OctantButton>
-          </div>
-        ) : null}
         <ResultSourceNotice
           missing={missingResultRow !== undefined}
           loadRow={props.loadResultRow}
@@ -1219,6 +1205,22 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
           {liveMessage}
         </div>
       </div>
+      {/* Beside the frame, not in it: the frame's edge fade and clip would
+          dim and cut the control in the gap above the composer. */}
+      {awayFromEnd ? (
+        <div className="transcript-jump-anchor">
+          <OctantButton
+            aria-label="Jump to latest"
+            className="transcript-jump"
+            onClick={jumpToLatest}
+            size="icon"
+            title="Jump to latest"
+            variant="outline"
+          >
+            <ArrowDown aria-hidden="true" />
+          </OctantButton>
+        </div>
+      ) : null}
     </RevealHiddenStepsContext.Provider>
   );
 }

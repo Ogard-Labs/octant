@@ -221,7 +221,7 @@ describe("outside content notice", () => {
     expect(rows[2]?.querySelector(".outside-content-sources__meta")).toBeNull();
 
     expect(dialog).toHaveAccessibleDescription(
-      "Content Octant didn't write can try to steer the agent, for example into running a command, pushing code or sending data somewhere. Below Full access, Octant's own tools ask before an action that can't be undone. Turn on Strict to have the provider's own requests come to you instead of its reviewer.",
+      "Content Octant didn't write can try to steer the agent. Unless this thread has Full access, Octant's own tools ask before anything that can't be undone.",
     );
     expect(dialog).toHaveTextContent(
       "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",

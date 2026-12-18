@@ -44,8 +44,16 @@ export function ZenBar(props: ZenBarProps) {
 
   return (
     <div className="zen-bar window-no-drag" role="toolbar" aria-label="Navigator Bar">
-      <BarControl deferrable icon={MessagesSquare} label="Threads" onClick={props.onOpenThreads} />
-      <BarControl deferrable icon={Plus} label="Add" onClick={props.onOpenAdd} />
+      {/* The empty desk's sentence names Threads and Add, so those two carry
+          their names on the bar; the rest stay glyphs with tooltips. */}
+      <BarControl
+        deferrable
+        icon={MessagesSquare}
+        label="Threads"
+        onClick={props.onOpenThreads}
+        showLabel
+      />
+      <BarControl deferrable icon={Plus} label="Add" onClick={props.onOpenAdd} showLabel />
       <BarControl deferrable icon={Sparkles} label="Navigator" onClick={props.onOpenNavigator} />
       <BarControl deferrable icon={Palette} label="Appearance" onClick={props.onOpenAppearance} />
       <span className="zen-bar-sep" aria-hidden="true" />
@@ -64,24 +72,34 @@ function BarControl(props: {
   readonly label: string;
   readonly onClick?: (() => void) | undefined;
   readonly deferrable?: boolean;
+  /** Shows the name beside the glyph, for a control a sentence elsewhere names. */
+  readonly showLabel?: boolean;
 }) {
   const Icon = props.icon;
+  const named = props.showLabel === true;
   const deferred = props.deferrable === true && props.onClick === undefined;
   return (
     <OctantTooltip label={props.label} side="top">
       <OctantButton
         {...(deferred ? { "aria-disabled": true } : {})}
         aria-label={props.label}
-        className={deferred ? "zen-bar__button zen-bar__button--deferred" : "zen-bar__button"}
+        className={[
+          "zen-bar__button",
+          deferred ? "zen-bar__button--deferred" : "",
+          named ? "zen-bar__button--named" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         onClick={(event) => {
           event.preventDefault();
           props.onClick?.();
         }}
-        size="icon"
+        size={named ? "sm" : "icon"}
         type="button"
         variant="ghost"
       >
         <Icon aria-hidden="true" size={16} />
+        {named ? <span aria-hidden="true">{props.label}</span> : null}
       </OctantButton>
     </OctantTooltip>
   );

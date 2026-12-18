@@ -221,7 +221,7 @@ export function HostResourceSettings({
     },
     {
       key: "cpuTargetPercent",
-      label: "CPU limit for new work (%)",
+      label: "CPU limit for new work",
       description:
         "With Automatic limits on, Octant starts new work only while CPU use is under this share.",
       more: "Work already running is not capped.",
@@ -230,7 +230,7 @@ export function HostResourceSettings({
     },
     {
       key: "memoryReservePercent",
-      label: "Memory reserve (%)",
+      label: "Memory reserve",
       description:
         "Reserves this share of available RAM where measured, with at least 1 GiB reserved.",
       more: "On macOS, kernel memory pressure controls admission and this share bounds the hardware estimate.",
@@ -385,7 +385,8 @@ export function HostResourceSettings({
         </SettingRow>
         {/* The readings are this row's own description, and the row sits in
             the card: under the card they read as loose lines beside a row
-            with no card of its own. */}
+            with no card of its own. The figures are one line; the last
+            reading and why new work waits open from More. */}
         <SettingRow
           label="Load readings"
           description={
@@ -394,29 +395,34 @@ export function HostResourceSettings({
               className="host-resources__readings"
               role="status"
             >
-              {loading ? (
-                "Reading this computer's load…"
-              ) : snapshot === undefined ? (
-                "Current load readings are unavailable."
-              ) : (
-                <>
-                  <span>
-                    {snapshot.cores} cores · {Math.round(snapshot.totalMemoryBytes / 2 ** 30)} GiB
-                    RAM · {snapshot.cpuPercent}% CPU ·{" "}
-                    {snapshot.availableMemoryBytes === undefined
-                      ? `Memory pressure: ${snapshot.memoryPressure ?? "unknown"}`
-                      : `${Math.round(snapshot.availableMemoryBytes / 2 ** 30)} GiB available`}
-                  </span>
-                  <span>
-                    Last reading: up to {snapshot.commands} command groups, {snapshot.workers} total
-                    test workers and {snapshot.agents} agents. {snapshot.activeCommands} commands
-                    running; {snapshot.queuedCommands} waiting.
-                  </span>
-                  <span>{REASONS[snapshot.reason]}</span>
-                </>
-              )}
+              {loading
+                ? "Reading this computer's load…"
+                : snapshot === undefined
+                  ? "Current load readings are unavailable."
+                  : [
+                      `${String(snapshot.cores)} cores`,
+                      `${String(Math.round(snapshot.totalMemoryBytes / 2 ** 30))} GiB RAM`,
+                      `${String(snapshot.cpuPercent)}% CPU`,
+                      snapshot.availableMemoryBytes === undefined
+                        ? `Memory pressure: ${snapshot.memoryPressure ?? "unknown"}`
+                        : `${String(Math.round(snapshot.availableMemoryBytes / 2 ** 30))} GiB available`,
+                    ].join(" · ")}
             </span>
           }
+          {...(loading || snapshot === undefined
+            ? {}
+            : {
+                more: (
+                  <>
+                    <p>
+                      Last reading: up to {snapshot.commands} command groups, {snapshot.workers}{" "}
+                      total test workers and {snapshot.agents} agents. {snapshot.activeCommands}{" "}
+                      commands running; {snapshot.queuedCommands} waiting.
+                    </p>
+                    <p>{REASONS[snapshot.reason]}</p>
+                  </>
+                ),
+              })}
           scope="host"
           settingId="resource-refresh"
           focused={focusedSetting === "resource-refresh"}

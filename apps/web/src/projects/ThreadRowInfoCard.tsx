@@ -68,16 +68,17 @@ function threadRowStates(thread: ChatThreadNavigationItem, live: boolean): Reado
   return states;
 }
 
+/** The card's age floors as the row's does, so the two never disagree by an hour beside each other. */
 function threadRowAge(updatedAt: string | undefined): string | undefined {
   if (updatedAt === undefined) return undefined;
   const date = new Date(updatedAt);
   if (Number.isNaN(date.getTime())) return undefined;
-  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
+  const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
+  const days = Math.floor(hours / 24);
   if (days < 365) return `${days}d ago`;
   return date.toLocaleDateString();
 }

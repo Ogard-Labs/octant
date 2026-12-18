@@ -69,9 +69,10 @@ describe("the Context group", () => {
     expect(screen.getByText("12K of 100K tokens")).toBeVisible();
   });
 
-  it("shows the used figure and no share or meter when the provider names no maximum", () => {
+  it("claims no current context when the provider names no maximum", () => {
     render(<Context fallback={{ limits: [], contextTokens: 5_000 }} />);
-    expect(screen.getByText("5K used")).toBeVisible();
+    expect(screen.queryByText("Current context")).toBeNull();
+    expect(screen.queryByText("5K used")).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
     expect(screen.queryByRole("meter")).toBeNull();
   });
@@ -94,5 +95,26 @@ describe("the Context group", () => {
     expect(screen.getByRole("button", { name: (name) => name.includes(figure) })).toBeVisible();
     expect(screen.getByText("34% used")).toBeVisible();
     expect(screen.getByText("68K of 200K tokens")).toBeVisible();
+  });
+
+  it("reads the same beside Git as beside the thread, and never another thread's", () => {
+    const fallback = { limits: [], contextTokens: 68_000, contextWindow: 200_000 };
+    const { unmount } = render(
+      <ComposerContextMeterProvider fallback={fallback} status="ready" subjectKey="code-thread:a">
+        <ComposerContextMeterGate enabled={false}>
+          <EnvironmentContextSection subjectKey="code-thread:a" />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+    expect(screen.getByText("34% used")).toBeVisible();
+    unmount();
+    render(
+      <ComposerContextMeterProvider fallback={fallback} status="ready" subjectKey="code-thread:a">
+        <ComposerContextMeterGate enabled={false}>
+          <EnvironmentContextSection subjectKey="code-thread:b" />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+    expect(screen.queryByText("34% used")).toBeNull();
   });
 });

@@ -240,7 +240,7 @@ describe("Octant's own limits in Settings", () => {
       screen.getByRole("spinbutton", { name: "Agent turns per workflow run" }),
     ).toHaveAttribute("max", "1000");
     expect(
-      screen.getByRole("spinbutton", { name: "Seconds a workflow script may run" }),
+      screen.getByRole("spinbutton", { name: "How long a workflow script may run, in seconds" }),
     ).toHaveAttribute("max", "600");
     await userEvent.setup().clear(steps);
     await userEvent.setup().type(steps, "300");

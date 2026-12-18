@@ -1935,8 +1935,10 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
   it("keeps a stable catalog frame and scrolls the rail and the list inside it", () => {
     // The path is a variable, as where the chosen row's test reads the
     // sheets: written inside `new URL`, reading the file threw in this suite.
-    const sheet = "../styles.css";
-    const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
+    const sheets = ["../styles.css", "./composer-model-picker.css"];
+    const css = sheets
+      .map((sheet) => readFileSync(new URL(sheet, import.meta.url), "utf8"))
+      .join("\n");
     const rule = (selector: string) => {
       const at = css.indexOf(`\n${selector} {`);
       return at === -1 ? "" : css.slice(at, css.indexOf("}", at));

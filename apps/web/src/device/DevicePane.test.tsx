@@ -107,7 +107,9 @@ describe("DevicePane", () => {
     expect(screen.getByRole("toolbar")).toHaveTextContent("Not set up");
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText("Add one in Xcode › Settings › Components.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Home" })).toBeDisabled();
+    // With nothing set up the bar offers none of the device's buttons.
+    expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(onAction).toHaveBeenCalledWith({ kind: "check-again" });
   });

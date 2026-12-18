@@ -121,6 +121,15 @@ export function useShownThreadHarnessRead(): ThreadHarnessRead | undefined {
 }
 
 /**
+ * Whether the lead's own approval or question stands above the composer, read
+ * without counting as shown, so the thread can say its turn waits on the person.
+ */
+export function useThreadHarnessAsksPerson(): boolean {
+  const view = useContext(ThreadHarnessReadContext)?.view;
+  return leadApproval(view) !== undefined || threadLeadQuestion(view) !== undefined;
+}
+
+/**
  * What a harness thread keeps inside its composer, none of which asks: the
  * notice after a restart interrupted a turn, the questionnaires already
  * answered, and notes for the running lead, which the person writes.

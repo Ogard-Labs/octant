@@ -282,9 +282,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
   }, [props.copyText, report]);
 
   const filtered = filter.mode !== undefined || filter.providerInstanceId !== undefined;
-  const actions = (
+  const tools = (
     <>
-      {props.sourceControl}
       <OctantButton
         aria-label="Copy diagnostics report as JSON"
         disabled={report === undefined || updating}
@@ -310,22 +309,37 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
   const body = (
     <TimeZoneContext.Provider value={timeZone}>
       {props.embedded === true ? (
-        <div className="turn-diagnostics__toolbar">
-          {actions}
-          <span className="usage-workspace__note">{zoneWords}</span>
+        // Every Usage tab shares one toolbar: the tabs at the start, the
+        // tab's own tools with refresh last at the end. The time zone rides
+        // on the read line below the filters.
+        <div className="surface-toolbar turn-diagnostics__toolbar">
+          {props.sourceControl}
+          <span className="surface-toolbar__spacer" />
+          {tools}
         </div>
       ) : (
         <SurfaceHeader
-          actions={actions}
+          actions={
+            <>
+              {props.sourceControl}
+              {tools}
+            </>
+          }
           {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
           detail={filtered ? `Filtered · ${zoneWords}` : `Every provider and mode · ${zoneWords}`}
           title="Turn health"
         />
       )}
 
-      <div aria-label="Diagnostics filters" className="usage-workspace__filters" role="group">
+      {/* One row of selects under the toolbar, each named by its value; labels
+          above full-width selects made a form of four filters. */}
+      <div
+        aria-label="Diagnostics filters"
+        className="usage-workspace__filters turn-diagnostics__filters"
+        role="group"
+      >
         <label className="usage-workspace__field">
-          <span>Range</span>
+          <span className="sr-only">Range</span>
           <OctantSelectField
             aria-label="Diagnostics range"
             onValueChange={(value) => {
@@ -337,7 +351,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span>Mode</span>
+          <span className="sr-only">Mode</span>
           <OctantSelectField
             aria-label="Filter diagnostics by mode"
             onValueChange={(value) =>
@@ -353,7 +367,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span>Provider</span>
+          <span className="sr-only">Provider</span>
           <OctantSelectField
             aria-label="Filter diagnostics by provider"
             onValueChange={(value) =>
@@ -370,13 +384,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span>Trend by</span>
+          <span className="sr-only">Trend by</span>
           <OctantSelectField
             aria-label="Diagnostics trend bucket"
             onValueChange={(value) => setBucket(value as TurnDiagnosticsBucketSize)}
             options={[
-              { id: "day", label: "Day" },
-              { id: "hour", label: "Hour" },
+              { id: "day", label: "By day" },
+              { id: "hour", label: "By hour" },
             ]}
             value={bucket}
           />
@@ -394,7 +408,9 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
                 ? "Report copied as JSON."
                 : copied === "failed"
                   ? "The report could not be copied."
-                  : `Read at ${formatWhen(state.report.generatedAt, timeZone)}.`}
+                  : props.embedded === true
+                    ? `Read at ${formatWhen(state.report.generatedAt, timeZone)} · ${zoneWords}.`
+                    : `Read at ${formatWhen(state.report.generatedAt, timeZone)}.`}
       </p>
 
       {state.status === "failure" ? (

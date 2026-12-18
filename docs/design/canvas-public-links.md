@@ -57,7 +57,11 @@ and records the actual actor on creation. It returns a Canvas create result.
 The renderer cannot supply content or a destination in this call.
 
 The host keeps the title and at most the newest 200 readable messages,
-in order with speaker labels. It excludes file, image, browser, tool,
+in order with speaker labels: each message is written as the speaker's word
+("You" or "Assistant") on a line of its own above it. In the app the renderer
+draws that word as a small label above the message; read as plain Markdown
+the line folded into the message's first sentence ("You Why does…"), and the
+stored text stays as it is so existing copies and public links are unchanged. It excludes file, image, browser, tool,
 artifact and provenance records. Code adds paths and excerpts of final
 turn captures, newest first, under **Changes**. Only the turn's own
 evidence can supply a diff. The host redacts the text before truncating

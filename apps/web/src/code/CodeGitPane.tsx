@@ -461,6 +461,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               </div>
               <OctantTextarea
                 id={messageId}
+                placeholder="Describe the change"
                 value={commitMessage}
                 onChange={(event) => setCommitMessage(event.target.value)}
               />

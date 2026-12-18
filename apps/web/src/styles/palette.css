@@ -23,8 +23,6 @@
   display: flex;
   flex-direction: column;
   padding: var(--oct-menu-inset);
-  margin: 0;
-  list-style: none;
 }
 
 /* A typeahead row is the shared menu row: the button recipe's own small size
@@ -89,6 +87,10 @@
 .command-palette {
   --octant-dialog-width: 560px;
 
+  /* The box stands where its full list would put it, so filtering shortens
+     the list under the field and the field never moves while typing. */
+  align-self: flex-start;
+  margin-top: max(0px, calc((100vh - 136px - min(54vh, 480px)) / 2));
   padding: 0;
   overflow: hidden;
 }
@@ -144,14 +146,14 @@
 
 .command-palette__footer-keys {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: none;
   align-items: center;
   gap: var(--oct-space-3);
 }
 
 .command-palette__close-hint {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: none;
   align-items: center;
   gap: var(--oct-space-1);
   color: var(--oct-meta);
@@ -180,7 +182,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
-  min-height: 180px;
   max-height: min(54vh, 480px);
   padding: 8px 12px 12px;
   overflow-y: auto;
@@ -235,8 +236,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   min-height: var(--oct-menu-row-h);
-  padding-block: 0;
-  padding-inline: var(--oct-menu-row-inset);
+  padding: 0 var(--oct-menu-row-inset);
   border: 0;
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-detail);
@@ -250,7 +250,7 @@
   background: var(--oct-fill-4);
 }
 
-/* The menu row's 16px icon column, kept on every row so the words stand on one edge. */
+/* The menu row's 16px icon column, on every row so words share an edge. */
 .command-palette__result-icon {
   display: inline-flex;
   flex: none;
@@ -271,9 +271,11 @@
   font-size: var(--oct-text-xs);
 }
 
+/* 16px clear of the grey word before it. */
 .command-palette__result-hint {
   display: flex;
   align-items: center;
+  margin-inline-start: var(--oct-space-2);
   visibility: hidden;
 }
 
@@ -292,12 +294,10 @@
   background-color: transparent;
 }
 
-/* New thread's Project list: two-line project rows with leading mark/icon,
-   name on line 1, location/path on line 2, and clean right-aligned shortcuts. */
+/* New thread's Project list: two-line rows, a mark, then name over path. */
 .new-thread-projects__row {
   min-height: var(--oct-menu-row-two-h);
-  padding-block: var(--oct-space-2);
-  padding-inline: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
   gap: var(--oct-space-3);
 }
 

@@ -181,10 +181,19 @@
   gap: 0;
 }
 
+/* The chip ends every row on one edge, so a pull request's chip and a
+   thread's stand in one column: a row's own menu, shown on hover, sits before
+   the chip rather than after it, and the chip keeps its words on one line
+   while the title gives way. */
 .home-tile__end {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
+  white-space: nowrap;
+}
+
+.home-tile__end > :not(.octant-status-chip) {
+  order: -1;
 }
 
 .home-tile__more {
@@ -269,6 +278,13 @@
   flex: 1 1 14rem;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* The sentence's first line stands where a one-line sentence is centred in
+   its 40px slot, so a sentence that wraps (Usage's) starts on the same line as
+   its neighbours' instead of 10px above them. */
+.home-tile__slot.home-tile__sentence > .home-tile__quiet {
+  padding-block: max(0px, calc((40px - 1lh) / 2));
 }
 
 .home-tile__quiet {
@@ -480,24 +496,6 @@
     align-items: flex-start;
   }
 
-  /* The review state can be longer than the visible part of the PR title. */
-  .home-overview [data-widget="pull-requests"] .home-tile__slot:has(> .home-tile__end:not(:empty)) {
-    padding-block: var(--oct-space-2);
-    row-gap: var(--oct-space-1);
-  }
-
-  .home-overview [data-widget="pull-requests"] .home-tile__face {
-    grid-column: 1 / -1;
-  }
-
-  .home-overview [data-widget="pull-requests"] .home-tile__end {
-    grid-column: 2 / -1;
-  }
-
-  .home-overview [data-widget="pull-requests"] .home-tile__end:empty {
-    display: none;
-  }
-
   /* Keep the answer row's place when a decision settles under the pointer. */
   .home-overview .pending-request__slot-text {
     grid-column: 2 / -1;
@@ -515,13 +513,20 @@
   padding-inline: 0;
 }
 
-.home-overview .activity-range-field,
-.home-overview .activity-range-field .activity-range-field__trigger {
+.home-overview .activity-range-field {
   width: 100%;
 }
 
+/* The timeframe is the tile's title and a menu: its chevron follows its words,
+   where Usage's and Today's follow theirs, not at the far edge of the column. */
+.home-overview .activity-range-field .activity-range-field__trigger {
+  width: auto;
+  max-width: 100%;
+}
+
 .home-overview .activity-range-field__trigger {
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: var(--oct-space-1);
   padding-inline: 0;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-base);
@@ -635,10 +640,16 @@
   white-space: nowrap;
 }
 
-/* In a fixed tile, two rows of facts share 128px below the heading. */
+/* In a fixed tile, two rows of facts share 128px below the heading and keep
+   12px clear of the tile's foot: the value's line is 22px here, so the last
+   note no longer ends against the edge. */
 .home-board__grid .home-figures[data-piece="counts"] {
   row-gap: var(--oct-space-1);
-  padding-block: var(--oct-space-1);
+  padding-block: var(--oct-space-1) var(--oct-space-3);
+}
+
+.home-board__grid .home-figures[data-piece="counts"] .home-figure__value {
+  height: 22px;
 }
 
 .home-board__grid .home-figure {

@@ -227,8 +227,12 @@ new thread").
 **The list of Projects.** The compose button, Cmd+N and the palette first open
 a list of Projects over the window, in the palette's shape (maintainer
 decision, 2026-12-05): a search field, then the mode's active Projects, each
-with its computer and folder ("Local · ~/Dev/Repos/octant"). The current
-Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
+with its computer and folder ("Local · ~/Dev/Repos/octant"). A folder path
+longer than 32 characters keeps its first and last folders with the middle
+folded at a folder boundary (`~/…/octant`), and the row's tooltip holds the whole path: cut
+at the row's edge, a long path lost the folder that named it. The list is as
+tall as its rows, so a short list leaves no empty band above the footer. The
+current Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
 **No project** is available in Chat, Work and Code where Git is optional.
 Each row shows only its direct shortcut. The footer shows Enter once to
 select the highlighted row and Escape to leave the list. Escape opens the draft directly, as does
@@ -394,7 +398,10 @@ and Code open the same board.
 - **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
   and New thread's foot line open Home. It is a reader page over the workspace,
   like the Inbox: it stays open across a mode switch, and **Back** returns to
-  the workspace it covers, where a draft's unsent words still are.
+  the workspace it covers, where a draft's unsent words still are. Home keeps
+  that arrow although it is the first page a window opens: it is the one-step
+  way back to the draft under it, and the other reader pages have it too.
+  Customize Home draws none, since **Done** leaves it.
 - **Focus.** Opened from New thread's foot line, or by the chord typed in its
   composer, Home's title takes focus, as a page heading does when a page
   opens; opened from the rail, focus stays on the rail. Back returns focus to
@@ -657,7 +664,7 @@ appears when the agent marked the decision urgent; it is the agent's claim and
 changes no order. **Add note** reveals a short text field. The note goes with
 the chosen option when sent, and Escape closes it. Number keys type into
 the field rather than pick. When the person has chosen a
-second-opinion model (Settings › Providers & Models › Automatic model calls,
+second-opinion model (Settings › Octant Harness › Automatic model calls,
 off by default), a decision also shows who asked and who reviewed: inside the
 recommended option's button, under its detail, a small muted line with the
 asking thread's provider mark and model and "· asking thread", and inside the
@@ -822,8 +829,14 @@ is empty.
 against the matching previous stretch. The timeframe selector heads the
 overview's activity list and stays in the page header for a saved grid.
 The overview puts successful runs first, with values aligned at the end of
-each row. Routine comparisons are available on hover and to screen readers.
-Missing, stale or partial readings keep visible explanations. The grid shows
+each row. Its timeframe menu is the list's title, its chevron after the words
+as Usage's and Today's follow theirs. Routine comparisons are available on
+hover and to screen readers. Missing, stale or partial readings keep visible
+explanations, except that once any count in the overview has a value, a
+missing one is its dash alone with the reason on hover: "no records for this
+period" above a count of 3 read as a contradiction. While the page shows pull
+requests read from GitHub, the counts drop the "GitHub is not connected" lead
+and keep what Octant recorded. The grid shows
 the context under each figure. Each caption is known before the read
 answers, so a count's place is named from the first frame and only its value
 arrives. The count opens a drill-down dialog listing the records (at most 25 a
@@ -1078,11 +1091,15 @@ thread. The heading returns to the workspace and its sidebar.
 ### Customize Home
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag widgets to reorder them or choose a size.", **Add a widget**
-and **Done**. **Reset** comes first while the board is the person's own. The instructions wrap
-below the title when space is tight. Focus goes to Done on the
+and **Done**. **Reset** comes first while the board is the person's own. The instructions
+stand under the title at every width, as every page's detail does. Focus goes to Done on the
 way in and back to Customize Home on the way out. Each tile's head then holds:
 
-- a **grip** before the glyph ("Arrange {name}"). A tile is dragged by it onto
+- a **grip** in the glyph's place ("Arrange {name}"), so the name does not
+  move when arranging starts. Every tile keeps one head, grip, name, the size's
+  word and menu, a rule, then Remove, whatever its width: a Small tile that
+  dropped the word and the rule to fit its name read as a second head form
+  beside the Wide ones, and without the glyph both fit. A tile is dragged by it onto
   the place of another; the tile picked up stays in its place at half strength
   and the tile it would take the place of carries the accent edge. The grip's
   menu makes the same moves from the keyboard (**Move earlier**, **Move
@@ -1100,7 +1117,9 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
 While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
 controls. **Add a widget** opens or closes the gallery beside its header
-control without requiring a trip to the bottom of the board. Every change is stored as the board at once, starting from
+control without requiring a trip to the bottom of the board. While it is
+open the board's column ends a gap before the gallery, so its tiles reflow
+beside it and none is under the panel. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
 yet. Reset writes `null` and brings back Octant's whole default board; it
 keeps This week's timeframe and source, which are not the board's. A board the
@@ -1460,8 +1479,10 @@ says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
 The readiness view puts provider, Project and model first in a compact list.
-Each ready answer has a check. Missing answers keep their **Needed** label
-and a link back to setup. On narrow screens details sit below each label.
+Each ready answer has a check. A missing answer's row ends in a secondary
+**Set up** button (named "Set up Provider" and so on) that opens its setup
+surface; the name stays plain row text, because an underlined name was a link
+style nothing else in the app used. On narrow screens details sit below each label.
 When all three are ready, **Choose a first message** offers three editable
 starting points for the selected workspace. Code can suggest reviewing recent
 changes when a connected repository is known. Choosing a suggestion previews
@@ -1496,7 +1517,11 @@ covers Browser, helper agents and person memory. Dismissing it leaves Computer
 use available. The separate **Updates** question follows the group. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
-The dialog holds one height across steps. A step opens at the top. On the
+The dialog is as tall as its step, up to the height the tallest step takes,
+and its top stays where that tallest step's would be, so the title and the
+rail never move and the footer follows the step: one height for every step
+left about 380px of empty dialog above the first step's footer. A step opens
+at the top. On the
 final view a fine divider above the footer signals more content below.
 No gradient covers the controls. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
@@ -1526,7 +1551,7 @@ dialog shortens the labels while keeping full accessible names. **Check again** 
 its description. **How providers work** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
 inset hairline. A short list uses the spare height for more space around
-each account. The dialog and footer stay in place as steps change. Setup
+each account. The dialog's top and its rail stay in place as steps change. Setup
 guidance, pending steps and neutral states draw their secondary text a
 little closer to the theme's primary text for legibility. Expanded rows
 share a rounded wash with their actions.

@@ -62,7 +62,7 @@ it("reviews the exact routine, folder, file contents, site and quotas before gra
     />,
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "New upload manifest…" }));
+  await user.click(await screen.findByRole("button", { name: "New upload permission…" }));
   await user.click(screen.getByRole("combobox", { name: "Upload automation" }));
   await user.click(await screen.findByRole("option", { name: "Send report" }));
   await user.click(screen.getByRole("combobox", { name: "Upload account profile" }));
@@ -89,10 +89,10 @@ it("reviews the exact routine, folder, file contents, site and quotas before gra
     maxBytes: permission.maxBytes,
     durationMinutes: 10080,
   });
-  await user.click(screen.getByRole("button", { name: "Grant upload manifest" }));
+  await user.click(screen.getByRole("button", { name: "Grant upload permission" }));
   await user.click(
     await screen.findByRole("button", { name: "Revoke upload permission for Send report" }),
   );
   expect(await screen.findByText(/Upload permission revoked/)).toBeVisible();
-  expect(await screen.findByText("No recurring upload permissions.")).toBeVisible();
+  expect(await screen.findByText("No recurring uploads.")).toBeVisible();
 });

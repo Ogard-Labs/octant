@@ -202,7 +202,8 @@ function projectFact(
     id: "project",
     label: "Project",
     ready: false,
-    detail: `No ${MODE_LABEL[mode]} folder yet. A thread starts in a Project.`,
+    // One line, as its neighbours are: two sentences wrapped the row to two.
+    detail: `No Project for a ${MODE_LABEL[mode]} thread yet.`,
   };
 }
 

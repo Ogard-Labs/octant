@@ -10,6 +10,8 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import "./composer-pool-control.css";
 
 export interface ComposerPoolControlProps {
   /** Settings-derived pool projection; the control can only narrow it. */
@@ -165,6 +167,14 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
     } as MultiModelPool);
   }
 
+  // The row's second line says what the switch does or why it cannot: the
+  // reason a pool is unavailable, the pool's size, or what turning it on asks.
+  const detail =
+    pool !== undefined
+      ? `${pool.candidates.length} models share the turns`
+      : (disabledReason ?? "Share the turns across models");
+  const switchDisabled = props.disabled === true || (disabledReason !== undefined && !active);
+
   return (
     <div className="composer-pool-control">
       <OctantPopover
@@ -176,8 +186,9 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
         trigger={
           <>
             <Layers aria-hidden="true" size={16} />
-            <span>
-              {pool === undefined ? "Use multiple models" : `Pool · ${pool.candidates.length}`}
+            <span className="composer-pool-control__text">
+              <span className="oct-menu-option">Use multiple models</span>
+              <span className="oct-menu-detail">{detail}</span>
             </span>
           </>
         }
@@ -314,6 +325,17 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
           </>
         )}
       </OctantPopover>
+      {/* On asks which models share the turns, since a pool of one is no
+          pool; off goes back to the thread's one model at once. */}
+      <OctantSwitch
+        checked={active}
+        disabled={switchDisabled || applying}
+        label="Multiple models"
+        onCheckedChange={(checked) => {
+          if (checked) handleOpenChange(true);
+          else void apply(undefined);
+        }}
+      />
       <span
         className="composer-pool-control__status composer-pool-control__visually-hidden"
         id={statusId}

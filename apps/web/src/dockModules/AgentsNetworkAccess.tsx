@@ -5,8 +5,9 @@ import { NativeHarnessEgressCard } from "../harness/NativeHarnessEgressCard";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { ChevronRight, Globe } from "../ui/icons";
+import { ChevronRight } from "../ui/icons";
 import "../agents/agent-hierarchy.css";
+import "../harness/native-harness.css";
 
 /**
  * What the row says about the thread's network rules without opening them.
@@ -36,6 +37,12 @@ export function AgentsNetworkAccess(props: {
   readonly client: Pick<NativeHarnessClient, "egress" | "egressCommand">;
   readonly threadId: string;
   readonly refreshIntervalMs?: number;
+  /**
+   * `row` is one label and value in the session card's facts, beside Model,
+   * Turns and Session usage; `alone` is the same row in a list of its own,
+   * for a thread with no coordination session.
+   */
+  readonly form?: "row" | "alone";
 }) {
   const [view, setView] = useState<ToolEgressThreadView | null>();
   const [open, setOpen] = useState(false);
@@ -80,22 +87,33 @@ export function AgentsNetworkAccess(props: {
     return null;
   }
   const summary = networkAccessSummary(view);
+  const fact = (
+    <>
+      <dt>Network access</dt>
+      <dd>
+        <OctantButton
+          aria-haspopup="dialog"
+          aria-label={`Network access: ${summary}`}
+          className="agents-network-access"
+          data-waiting={view.proposals.length > 0 ? "true" : undefined}
+          onClick={() => setOpen(true)}
+          ref={row}
+          type="button"
+          variant="ghost"
+        >
+          {summary}
+          <ChevronRight aria-hidden="true" size={12} />
+        </OctantButton>
+      </dd>
+    </>
+  );
   return (
     <>
-      <OctantButton
-        aria-haspopup="dialog"
-        className="agents-network-access"
-        data-waiting={view.proposals.length > 0 ? "true" : undefined}
-        onClick={() => setOpen(true)}
-        ref={row}
-        type="button"
-        variant="ghost"
-      >
-        <Globe aria-hidden="true" size={16} />
-        <span className="agents-network-access__label">Network access…</span>
-        <span className="agents-network-access__detail">{summary}</span>
-        <ChevronRight aria-hidden="true" size={16} />
-      </OctantButton>
+      {props.form === "alone" ? (
+        <dl className="native-harness-card__facts agents-network-access__alone">{fact}</dl>
+      ) : (
+        fact
+      )}
       <OctantDialog
         className="agents-network-access__dialog"
         label="Network access"

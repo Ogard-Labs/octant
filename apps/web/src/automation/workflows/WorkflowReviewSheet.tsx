@@ -549,9 +549,6 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
       label="Review workflow"
       onClose={props.onClose}
       open={props.open}
-      subtitle={
-        found === undefined ? undefined : <code>{`.octant/workflows/${found.name}.ts`}</code>
-      }
       title={found === undefined ? "Review workflow" : `Review ${found.name}`}
     >
       {props.read.status === "loading" ? (
@@ -705,6 +702,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             <div className="workflow-sheet__details-body">
               <section className="workflow-sheet__section">
                 <h3>Source</h3>
+                <p className="workflow-sheet__digest">{`.octant/workflows/${found.name}.ts`}</p>
                 <WorkflowCodeBlock label="Source" text={found.source} />
                 <p className="workflow-sheet__digest">
                   File digest <WorkflowDigest value={found.file.digest} />

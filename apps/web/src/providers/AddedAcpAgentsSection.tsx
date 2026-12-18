@@ -90,7 +90,7 @@ export function AddedAcpAgentsSection(props: AddedAcpAgentsSectionProps) {
         />
       ) : null}
       {agents.length === 0 && !adding ? (
-        <p className="provider-settings__hint">No agent added yet.</p>
+        <p className="settings-section-line">No agent added yet.</p>
       ) : null}
       <ul className="added-acp-agents" aria-label="Added ACP agents">
         {agents.map((agent) => (

@@ -59,11 +59,7 @@ describe("provider credential entry", () => {
     const key = screen.getByLabelText("API key");
 
     await user.type(key, "must-not-linger");
-    await chooseSelectFieldOption(
-      user,
-      authentication,
-      "No authentication (trusted loopback only)",
-    );
+    await chooseSelectFieldOption(user, authentication, "None (loopback only)");
     expect(key).toBeDisabled();
     expect(key).toHaveValue("");
     expect(document.body.textContent).not.toContain("must-not-linger");

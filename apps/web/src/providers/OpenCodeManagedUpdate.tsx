@@ -183,15 +183,17 @@ export function OpenCodeManagedUpdate(props: {
             );
           })}
         </div>
+        {/* The section's own sentence already says an update stays inside
+            Octant's location, so this line speaks only when something failed. */}
+        {(updateFailure ?? error) === undefined ? null : (
+          <p
+            className="settings-section-line"
+            role={updateFailure === undefined ? "status" : "alert"}
+          >
+            {updateFailure ?? error}
+          </p>
+        )}
       </SettingsSection>
-      <p
-        className="provider-settings__field-guidance"
-        role={updateFailure === undefined ? "status" : "alert"}
-      >
-        {updateFailure ??
-          error ??
-          "An update writes only inside Octant's managed location. Agreeing to use that copy does not replace any other OpenCode install."}
-      </p>
     </section>
   );
 }

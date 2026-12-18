@@ -82,8 +82,25 @@ describe("ProviderDiscoverySection", () => {
     const emptySnapshot = { ...baseSnapshot, candidates: [] };
     render(<ProviderDiscoverySection {...defaultProps} snapshot={emptySnapshot} />);
     expect(screen.getByText(/No providers found on this computer/)).toBeDefined();
-    expect(screen.getByText(/Use Add provider/)).toBeDefined();
+    expect(screen.getByText(/Add one with Add provider/)).toBeDefined();
     expect(screen.queryByText(/under Advanced/)).toBeNull();
+  });
+
+  it("does not say nothing was found while a provider is already set up", () => {
+    const configuredInstance = {
+      id: "00000000-0000-4000-8000-000000000903",
+      driverKind: "codex",
+      configuration: { kind: "codex-cli", binaryPath: "/usr/local/bin/codex" },
+    } as unknown as ProviderInstance;
+    render(
+      <ProviderDiscoverySection
+        {...defaultProps}
+        instances={[configuredInstance]}
+        snapshot={{ ...baseSnapshot, candidates: [] }}
+      />,
+    );
+    expect(screen.getByText(/Nothing else found on this computer/)).toBeDefined();
+    expect(screen.queryByText(/No providers found/)).toBeNull();
   });
 
   it("filters out already-configured candidates", () => {

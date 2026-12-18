@@ -226,6 +226,7 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { useThreadHarnessAsksPerson } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
@@ -1406,6 +1407,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  const harnessAsks = useThreadHarnessAsksPerson();
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Code thread" className="code-thread-workspace">
@@ -1472,6 +1474,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     props.controller.turnStatus === "sending" ||
     props.controller.turnStatus === "running" ||
     (props.controller.turnStatus === "waiting" && !parkedTurn && !releasedStop);
+  // A card above the composer holds the turn on the person's answer.
+  const waitingOnPerson = busy && (props.controller.providerRequests.length > 0 || harnessAsks);
   const queueFollowUp =
     busy ||
     compactionSend === "queues" ||
@@ -3318,6 +3322,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   })
                                 }
                                 running={message.status === "incomplete"}
+                                waitingOnPerson={waitingOnPerson}
                                 settled={
                                   message.status === "completed" ||
                                   message.status === "failed" ||
@@ -3362,7 +3367,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   />
                                 </MarkdownFileActionsContext.Provider>
                               ) : (
-                                <p>{busy ? "Thinking…" : ""}</p>
+                                <p className="oct-activity-line">
+                                  {!busy ? "" : waitingOnPerson ? "Waiting for you" : "Thinking…"}
+                                </p>
                               )}
                               {message.assistantTruncated === true ? (
                                 <p className="turn-activity__truncated">
@@ -3934,6 +3941,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     messages.findLast((message) => message.role === "assistant") ?? { text: "" },
                   )}
                   connectionLost={connectionLost}
+                  foldUnderCard={props.controller.providerRequests.length > 0 || harnessAsks}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   sendNow={sendQueuedNow}

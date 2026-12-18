@@ -169,14 +169,14 @@ describe("CodeWorkspaceTab repository tests", () => {
     expect(client.readTestStatus).toHaveBeenCalledWith(ids.thread, ids.checkout);
   });
 
-  it("stays at Not run when the host holds no result for the checkout", async () => {
+  it("stays at No test run yet when the host holds no result for the checkout", async () => {
     const client = codeClient();
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
     expect(
       await screen.findByRole("button", { name: "Run Web tests" }, { timeout: 5000 }),
     ).toBeVisible();
-    expect(screen.getByText("Not run")).toBeVisible();
+    expect(screen.getByText("No test run yet")).toBeVisible();
   });
 
   it("does not read the checkout for a tab that is not the Tests surface", () => {

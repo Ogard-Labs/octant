@@ -5,10 +5,6 @@
  * imported last (see App.tsx), and every value is derived from the semantic
  * `--octant-*` tokens defined in styles.css and packages/theme.
  *
- * How to tune the whole app from here:
- * - Materials: adjust `--octant-glass-*` and `--octant-shadow-*` in styles.css.
- * - Chips/cards: adjust `.octant-chip` / `.octant-card` once; consumers inherit.
- *
  * Interactive primitives (buttons, inputs, selects, menus, dialogs, tabs,
  * switches, tooltips) live in apps/web/src/ui/base and consume the same
  * tokens. Do not restyle primitives inside feature stylesheets.
@@ -162,9 +158,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
   --accent: var(--octant-float-hover);
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
-  /* A dark float is a step lighter than the sheet, and the quiet meta ink
-     reads 3.6:1 on it, so what a float holds takes the secondary ink for meta,
-     one step under its rows. */
+  /* Muted read 3.6:1 on a dark float: meta takes the secondary ink. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
@@ -222,6 +216,9 @@ html[data-octant-increased-contrast="true"] .octant-card {
   box-shadow: var(--octant-shadow-dialog);
   outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
+}
+.octant-dialog__popup p {
+  text-wrap: wrap;
 }
 
 /* Desktop windows cannot blur text behind a menu. Even the dense fill
@@ -434,9 +431,11 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
   background: var(--octant-control-pressed);
 }
 
-/* Shared recessed native field paint (`ui/shadcn/field-paint.ts`): quiet ink
-   wash and faint hairline at rest, crisp step on hover, strong input edge on
-   keyboard focus. */
+/* Shared field paint (`ui/shadcn/field-paint.ts`). A light float's meta is
+   7:1; its placeholder keeps the page's muted ink, a hint. */
+html[data-octant-theme-mode="light"] {
+  --oct-field-hint: var(--octant-text-muted);
+}
 .oct-field {
   border-color: var(--oct-hairline);
   background: var(--oct-fill-4);
@@ -447,7 +446,6 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
 }
 .oct-field:focus-visible {
   border-color: var(--input);
-  background: var(--accent);
 }
 
 /* Input and secret ask cards use deeper recessed fields with crisp accent
@@ -1225,14 +1223,6 @@ html[data-octant-increased-contrast="true"] .folder-picker {
     opacity: 1;
     pointer-events: auto;
   }
-
-  /* The control sits at the turn's top-right corner, which is where a
-     right-aligned message bubble ends: at 390px it covered the last word of
-     the first line. The person's turn keeps a 32px column for it, the same
-     reserve the assistant's turn header already holds. */
-  .turn-user > .turn-action-menu {
-    padding-inline-end: 32px;
-  }
 }
 
 html[data-octant-increased-contrast="true"] .turn-action-menu__more {
@@ -1312,8 +1302,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   flex-direction: column;
 }
 
-.turn-agent > .turn-header[data-outcome="completed"],
-.turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"] {
+/* An empty one (its details only in the tooltip) adds no space. */
+.turn-agent > .turn-header[data-outcome="completed"]:not(:empty),
+.turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"]:not(:empty) {
   order: 1;
   margin: var(--oct-space-2) 0 0;
 }
@@ -1983,11 +1974,19 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
    top of it. Added to the transcript's 20px, the two reserved rows put 56px
    between a message and its reply and 68px between turns, and a short thread
    read as scattered lines. Only a row that ends its turn gives the space up, so
-   nothing that follows it is ever covered. */
+   nothing that follows it is ever covered. An older reply's row gives all of
+   its 28px up in Code, so its last line stands the one 32px turn gap (the
+   window's 20px and the next message's 12px) above the next message. */
 .turn-user > .turn-message-meta:last-child,
 .turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,
 .turn-agent > .turn-actions:last-child:not([data-latest="true"]) {
   margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+.turn-agent
+  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
+  > .turn-actions:not([data-latest="true"]) {
+  margin-bottom: calc((var(--oct-space-6) + var(--oct-space-1)) * -1);
 }
 
 @media (hover: none) {

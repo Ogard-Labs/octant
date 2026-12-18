@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ProjectId } from "@octant/contracts/projects";
-import { homeRelativePath } from "../lib/homeRelativePath";
+import { shortFolderPath } from "../lib/homeRelativePath";
+
+// Shared with the Projects page, which names a Project's folder the same way.
+export { shortFolderPath } from "../lib/homeRelativePath";
 import { isApplePlatform } from "../platform";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -194,7 +197,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
             row.kind === "project"
               ? row.project.folder === ""
                 ? row.project.location
-                : `${row.project.location} · ${homeRelativePath(row.project.folder)}`
+                : `${row.project.location} · ${shortFolderPath(row.project.folder)}`
               : "";
           const detail =
             row.kind === "no-project"

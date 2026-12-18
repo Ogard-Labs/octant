@@ -46,10 +46,13 @@ const buttonVariants = cva(
           "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25",
+        // Held back, outline and secondary take the primary's quiet wash: a
+        // white outlined Add with full ink read as ready beside a dialog's
+        // grey held-back Add (review, 2026-12-18).
         outline:
-          "border-border bg-[var(--octant-outline-rest,var(--background))] hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+          "border-border bg-[var(--octant-outline-rest,var(--background))] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-secondary text-secondary-foreground disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground",
         link: "h-auto p-0 text-foreground underline-offset-4 hover:underline",

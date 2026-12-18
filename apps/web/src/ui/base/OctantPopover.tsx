@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { buttonVariants } from "../shadcn/button";
 import { cn } from "../shadcn/utils";
 import {
@@ -20,6 +20,13 @@ export interface OctantPopoverProps {
   /** Keeps a tall picker on its preferred axis instead of falling back to a side rail. */
   readonly collisionAvoidance?: ComponentProps<typeof PopoverPositioner>["collisionAvoidance"];
   readonly description?: string;
+  /**
+   * Where focus starts when the popup opens: its first control (the default),
+   * or the popup itself, for a panel of filters whose first control is a
+   * choice the person has not made, so opening it draws no ring on a chip.
+   * Tab then moves into the panel from its start.
+   */
+  readonly initialFocus?: "first-control" | "popup";
   /**
    * Keeps the popup's content mounted while it is closed, for a popup whose
    * fields hold unsaved input that closing must not discard.
@@ -80,6 +87,7 @@ export interface OctantPopoverProps {
 /** Product-facing popover adapter over the owned shadcn/Base UI recipe. */
 export function OctantPopover(props: OctantPopoverProps) {
   const { onOpenChange } = props;
+  const popup = useRef<HTMLDivElement>(null);
   // Base UI's Popover calls this with a second, internal event-details
   // argument; a stable wrapper keeps the adapter's `(open: boolean) => void`
   // contract honest without giving Base UI a new function identity on every
@@ -173,6 +181,8 @@ export function OctantPopover(props: OctantPopoverProps) {
           <PopoverPopup
             className={props.className}
             finalFocus={props.modal ? trigger : undefined}
+            {...(props.initialFocus === "popup" ? { initialFocus: popup } : {})}
+            ref={popup}
             {...(props.titledBy === undefined ? {} : { "aria-labelledby": props.titledBy })}
           >
             {props.titledBy !== undefined || props.title === undefined ? null : (

@@ -188,6 +188,7 @@ import {
   type SettingsNativeCapabilities,
   type SettingsSectionEntry,
   filterSectionsForNavigator,
+  sectionsNamedByQuery,
   findSection,
   findSetting,
   isSettingAvailable,
@@ -299,6 +300,8 @@ import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";
 import "../styles/extension-library.css";
+import "../settings/system-settings.css";
+import "../settings/computers-settings.css";
 
 // The paired browser's sections are loaded from here too: they are made of this
 // view's own parts, and a second lazy entry over the same parts splits them
@@ -725,6 +728,7 @@ export function SettingsView(props: SettingsViewProps) {
         route.openSection(sectionId);
         setNavigationOpen(false);
       }}
+      leading={sectionsNamedByQuery(navSections, props.search).map((section) => section.id)}
       sections={navItems}
     />
   );
@@ -1186,7 +1190,7 @@ function ActiveSectionContent({
         <div className="settings-section-stack" id="settings-chat-work">
           <SettingsSection
             description="What every agent reads first, in Chat, Work and Code."
-            title="Your instructions"
+            title="Instructions"
           >
             <div className="setgroup">
               <OctantInstructionsSettings
@@ -1459,9 +1463,9 @@ function ActiveSectionContent({
                       providerController={remote.providerController}
                     />
                     <p className="oct-meta" hidden={harnessEndpointOpen}>
-                      Automatic model calls, stalled turns, and provider channel settings are
-                      changed on {selectedRemoteProviderHost.displayName}. Each computer keeps its
-                      own sign-ins and API keys.
+                      Stalled turns and provider channel settings are changed on{" "}
+                      {selectedRemoteProviderHost.displayName}. Each computer keeps its own sign-ins
+                      and API keys.
                     </p>
                   </>
                 )}
@@ -1527,18 +1531,6 @@ function ActiveSectionContent({
                         })}
                   />
                 )}
-              </div>
-              <div hidden={harnessEndpointOpen} id="settings-automatic-models">
-                <AutomaticModelSettings
-                  codeSettings={props.codeController?.bootstrap?.settings}
-                  onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
-                  onOpenModelEndpoints={openModelEndpoints}
-                  onThreadTitlesChange={(threadTitles) => props.onSettingsChange({ threadTitles })}
-                  personMemoryClient={props.personMemoryClient}
-                  providerSnapshot={props.providerController.snapshot}
-                  threadTitles={props.settings.threadTitles}
-                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
-                />
               </div>
               <div hidden={harnessEndpointOpen} id="settings-stalled-turns">
                 <SettingsSection title="Stalled turns">
@@ -1678,17 +1670,20 @@ function ActiveSectionContent({
                   value={props.settings.providerCredentialPassThrough}
                 />
               </div>
-              <ProviderCatalogSection
-                discoveryController={props.discoveryController}
-                {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                {...(props.hostBridge?.selectRuntimeBinary === undefined
-                  ? {}
-                  : { selectRuntimeBinary: props.hostBridge.selectRuntimeBinary })}
-                onDetailChange={onCatalogEntryChange}
-                onOpenModelEndpoints={openModelEndpoints}
-                onOpenProviders={scrollToProviders}
-                providerController={props.providerController}
-              />
+              {/* An endpoint's detail page stands alone, without the catalog under it. */}
+              <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
+                <ProviderCatalogSection
+                  discoveryController={props.discoveryController}
+                  {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                  {...(props.hostBridge?.selectRuntimeBinary === undefined
+                    ? {}
+                    : { selectRuntimeBinary: props.hostBridge.selectRuntimeBinary })}
+                  onDetailChange={onCatalogEntryChange}
+                  onOpenModelEndpoints={openModelEndpoints}
+                  onOpenProviders={scrollToProviders}
+                  providerController={props.providerController}
+                />
+              </div>
             </>
           )}
         </div>
@@ -1738,9 +1733,9 @@ function ActiveSectionContent({
               >
                 {() => (
                   <p className="oct-meta" hidden={harnessEndpointOpen}>
-                    Model roles, agent settings, and Navigator models are changed on{" "}
-                    {selectedRemoteProviderHost.displayName}. Its model endpoints are under
-                    Providers &amp; Models.
+                    Model roles, agent settings, Navigator models, and automatic model calls are
+                    changed on {selectedRemoteProviderHost.displayName}. Its model endpoints are
+                    under Providers &amp; Models.
                   </p>
                 )}
               </LazyRemoteComputerProviderScope>
@@ -1783,6 +1778,24 @@ function ActiveSectionContent({
                   settings={props.settings.navigatorAssistant}
                 />
               </div>
+              {/* The jobs Octant runs on a model by itself are more jobs a
+                  model does, so they sit with the roles. */}
+              {props.providerController === undefined ? null : (
+                <div hidden={harnessEndpointOpen} id="settings-automatic-models">
+                  <AutomaticModelSettings
+                    codeSettings={props.codeController?.bootstrap?.settings}
+                    onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
+                    onOpenModelEndpoints={openModelEndpoints}
+                    onThreadTitlesChange={(threadTitles) =>
+                      props.onSettingsChange({ threadTitles })
+                    }
+                    personMemoryClient={props.personMemoryClient}
+                    providerSnapshot={props.providerController.snapshot}
+                    threadTitles={props.settings.threadTitles}
+                    {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                  />
+                </div>
+              )}
             </>
           )}
         </div>
@@ -2121,36 +2134,6 @@ function ActiveSectionContent({
               })
             }
           />
-          <BrowserUploadsAndDownloadsSettings
-            focusedSetting={focusedSetting}
-            onSettingsChange={props.onSettingsChange}
-            settings={props.settings}
-          />
-          <SettingsSection title="Browser captures">
-            <div className="setgroup">
-              <SettingRow
-                atDefault={
-                  props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
-                }
-                defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
-                description="How many screenshots and recordings each thread keeps; lowering it deletes older ones for good."
-                more="The newest are kept. Raising the number again does not bring deleted captures back."
-                focused={focusedSetting === settingId("browser-captures-per-thread")}
-                label="Captures kept per thread"
-                scope="host"
-                settingId="browser-captures-per-thread"
-              >
-                <OctantNumberStepper
-                  field
-                  label="Captures kept per thread"
-                  max={MAX_BROWSER_CAPTURES_PER_THREAD}
-                  min={1}
-                  onChange={(value) => props.onSettingsChange({ browserCapturesPerThread: value })}
-                  value={props.settings.browserCapturesPerThread}
-                />
-              </SettingRow>
-            </div>
-          </SettingsSection>
           <SettingsSection title="Tool-call records">
             <div className="setgroup">
               <SettingRow
@@ -2314,10 +2297,38 @@ function ActiveSectionContent({
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             />
           )}
-          <SettingsSection
-            title="Background Browser ownership"
-            description="Keep this computer's native Browser running for newly reviewed thread permissions after its windows close."
-          >
+          <BrowserUploadsAndDownloadsSettings
+            focusedSetting={focusedSetting}
+            title="Uploads and downloads"
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
+          <SettingsSection title="Captures">
+            <div className="setgroup">
+              <SettingRow
+                atDefault={
+                  props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
+                }
+                defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
+                description="How many screenshots and recordings each thread keeps; lowering it deletes older ones for good."
+                more="The newest are kept. Raising the number again does not bring deleted captures back."
+                focused={focusedSetting === settingId("browser-captures-per-thread")}
+                label="Captures kept per thread"
+                scope="host"
+                settingId="browser-captures-per-thread"
+              >
+                <OctantNumberStepper
+                  field
+                  label="Captures kept per thread"
+                  max={MAX_BROWSER_CAPTURES_PER_THREAD}
+                  min={1}
+                  onChange={(value) => props.onSettingsChange({ browserCapturesPerThread: value })}
+                  value={props.settings.browserCapturesPerThread}
+                />
+              </SettingRow>
+            </div>
+          </SettingsSection>
+          <SettingsSection title="Background">
             <div className="setgroup">
               <SettingRow
                 label="Keep Browser available without windows"
@@ -2325,7 +2336,7 @@ function ActiveSectionContent({
                 settingId="persistent-browser-owner"
                 focused={focusedSetting === settingId("persistent-browser-owner")}
                 description="Keeps the agent's Browser running after the last window closes."
-                more="It starts no thread, copies no sign-ins, and adds no permission. Turning it off or quitting Octant ends it."
+                more="Thread permissions reviewed after that keep working without a window. It starts no thread, copies no sign-ins, and adds no permission. Turning it off or quitting Octant ends it."
               >
                 <OctantSwitch
                   checked={props.settings.persistentBrowserOwner}
@@ -3204,20 +3215,25 @@ function NotificationsSection({
       {/* Push sender stays with the hub it belongs to; people look for it
           here, so this page names it and opens it. */}
       <SettingsSection title="Push for other computers">
-        <p className="settings-section-line">
-          A hub can send its other computers' phone notifications with this computer's keys. That
-          switch, Push sender, is on{" "}
-          <OctantButton
-            onClick={() =>
-              onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
-            }
-            type="button"
-            variant="link"
+        <div className="setgroup">
+          <SettingRow
+            description="Lets a hub send its other computers' phone notifications with this computer's keys."
+            label="Push sender"
+            scope="host"
+            settingId="notifications-push-sender"
           >
-            Remote access
-          </OctantButton>
-          .
-        </p>
+            <OctantButton
+              onClick={() =>
+                onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
+              }
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Open Remote access
+            </OctantButton>
+          </SettingRow>
+        </div>
       </SettingsSection>
       {props.automationNotificationClient === undefined ? (
         <SettingsSection title="Automation notifications">
@@ -3375,7 +3391,10 @@ function MarketplaceSection({ focusedSetting, props }: SectionProps) {
 function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetting">) {
   return (
     <section aria-label="Keybindings" className="settings-section-stack" id="settings-keybindings">
-      <SettingsSection title="Keyboard shortcuts">
+      {/* The page title names the shortcuts already, so their card has no
+          heading of its own; each area inside it is a link in the page's
+          "On this page" row. */}
+      <div className="settings-card-section settings-card-section--open">
         <div className="setgroup">
           <SettingRow
             description="Click a shortcut, then press the new keys."
@@ -3389,8 +3408,8 @@ function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetti
             <KeybindingSettings />
           </SettingRow>
         </div>
-      </SettingsSection>
-      <SettingsSection title="Composer">
+      </div>
+      <SettingsSection title="Typing in the composer">
         <div className="setgroup">
           <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />
           <MarkdownAsYouTypeSettings
@@ -3849,7 +3868,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
                 className="settings-view__range"
                 // A width saved by dragging the sidebar's edge is fractional, and
                 // the read-out showed all of it: "357.890625px".
-                format={(value) => `${String(Math.round(value))}px`}
+                format={(value) => `${String(Math.round(value))} px`}
                 max={420}
                 min={220}
                 onChange={(event) =>
@@ -4159,9 +4178,18 @@ function UsageSettingsSection(props: {
   readonly settings: ShellSettings;
   readonly onSettingsChange: SettingsViewProps["onSettingsChange"];
 }) {
+  // The preferences decide what happens when spending meets a limit, so they
+  // sit under Spending (under Requests where this host has no Spending), and a
+  // search that lands on one opens that tab.
+  const preferencesSource = props.historyClient === undefined ? "octant" : "provider";
   const [source, setSource] = useState<"provider" | "octant" | "diagnostics" | "benchmarks">(
-    props.historyClient === undefined ? "octant" : "provider",
+    preferencesSource,
   );
+  const focusedPreference =
+    props.focusedSetting !== undefined && USAGE_PREFERENCE_IDS.has(String(props.focusedSetting));
+  useEffect(() => {
+    if (focusedPreference) setSource(preferencesSource);
+  }, [focusedPreference, preferencesSource]);
   // Diagnostics reads the same host as Octant records, so it is always offered.
   const sourceControl = (
     <OctantToggleGroup<"provider" | "octant" | "diagnostics" | "benchmarks">
@@ -4225,60 +4253,70 @@ function UsageSettingsSection(props: {
           {props.limits}
         </>
       )}
-      <SettingsSection ariaLabel="Usage preferences" title="Preferences">
-        <div className="setgroup">
-          <SettingRow
-            description="Show the spend ceiling row on threads and Projects."
-            more="A ceiling that is set always shows."
-            focused={props.focusedSetting === settingId("spend-ceiling-shown")}
-            label="Show spend ceiling"
-            scope="app"
-            settingId="spend-ceiling-shown"
-          >
-            <OctantSwitch
-              checked={props.settings.spendCeilingShown}
-              describedBy="spend-ceiling-shown-description"
+      {source !== preferencesSource ? null : (
+        <SettingsSection ariaLabel="Usage preferences" title="Preferences">
+          <div className="setgroup">
+            <SettingRow
+              description="Show the spend ceiling row on threads and Projects."
+              more="A ceiling that is set always shows."
+              focused={props.focusedSetting === settingId("spend-ceiling-shown")}
               label="Show spend ceiling"
-              onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
-            />
-          </SettingRow>
-          <SettingRow
-            description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
-            focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
-            label="Resume at reset by default"
-            more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
-            scope="host"
-            settingId="usage-limit-resume-by-default"
-          >
-            <OctantSwitch
-              checked={props.settings.usageLimitResumeAtResetByDefault === true}
+              scope="app"
+              settingId="spend-ceiling-shown"
+            >
+              <OctantSwitch
+                checked={props.settings.spendCeilingShown}
+                describedBy="spend-ceiling-shown-description"
+                label="Show spend ceiling"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ spendCeilingShown: checked })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
+              focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
               label="Resume at reset by default"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
-              }
-            />
-          </SettingRow>
-          <SettingRow
-            description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
-            focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
-            label="Snooze until reset by default"
-            more="Whoever started the turn. It starts nothing."
-            scope="host"
-            settingId="usage-limit-snooze-by-default"
-          >
-            <OctantSwitch
-              checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+              more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
+              scope="host"
+              settingId="usage-limit-resume-by-default"
+            >
+              <OctantSwitch
+                checked={props.settings.usageLimitResumeAtResetByDefault === true}
+                label="Resume at reset by default"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
+              focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
               label="Snooze until reset by default"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
-              }
-            />
-          </SettingRow>
-        </div>
-      </SettingsSection>
+              more="Whoever started the turn. It starts nothing."
+              scope="host"
+              settingId="usage-limit-snooze-by-default"
+            >
+              <OctantSwitch
+                checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+                label="Snooze until reset by default"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
+                }
+              />
+            </SettingRow>
+          </div>
+        </SettingsSection>
+      )}
     </div>
   );
 }
+
+const USAGE_PREFERENCE_IDS: ReadonlySet<string> = new Set([
+  "spend-ceiling-shown",
+  "usage-limit-resume-by-default",
+  "usage-limit-snooze-by-default",
+]);
 
 /** Layout resets and the diagnostics bundle, at the end of the Host page. */
 function MaintenanceSection({

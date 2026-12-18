@@ -23,6 +23,12 @@
   flex-wrap: wrap;
   gap: var(--oct-space-3);
 }
+/* Inside Settings the tabs row is the page's one toolbar, as wide as the
+   column, so refresh lands at its end like the other Usage tabs. */
+.provider-history__header[data-embedded="true"] > .provider-history__heading {
+  flex: 1 1 100%;
+  gap: var(--oct-space-2);
+}
 .provider-history__heading h2 {
   margin: 0;
   font-size: var(--oct-text-base);

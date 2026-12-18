@@ -421,9 +421,21 @@ function HomeFiguresPiece(props: {
   const missing = props.figures.flatMap((figure) =>
     figure.kind === "count" && figure.value === "—" && figure.note ? [figure.note] : [],
   );
-  const shared = props.overview
-    ? missing.find((note, index) => missing.indexOf(note) !== index)
-    : undefined;
+  // Where any figure counts something, a note saying there are no records reads
+  // against that value: the missing figures then keep their dash alone, with
+  // the reason on hover and for assistive technology.
+  const anyValue = props.figures.some(
+    (figure) =>
+      figure.kind === "count" &&
+      figure.value !== undefined &&
+      figure.value !== "—" &&
+      figure.value !== "0",
+  );
+  const quietMissing = props.overview && anyValue;
+  const shared =
+    props.overview && !anyValue
+      ? missing.find((note, index) => missing.indexOf(note) !== index)
+      : undefined;
   const counts = props.figures.every((figure) => figure.kind === "count");
   return (
     <div
@@ -444,6 +456,7 @@ function HomeFiguresPiece(props: {
                 count={figure}
                 key={figure.figure}
                 overview={props.overview}
+                quietMissing={quietMissing}
                 sharedNoteId={
                   shared !== undefined && figure.value === "—" && figure.note === shared
                     ? noteId
@@ -474,11 +487,15 @@ function HomeFiguresPiece(props: {
 function HomeCount(props: {
   readonly count: HomeCountFact;
   readonly overview: boolean;
+  /** The overview shows other values, so a missing figure is its dash alone. */
+  readonly quietMissing?: boolean;
   readonly sharedNoteId: string | undefined;
 }) {
   const { count } = props;
   const caption = HOME_COUNT_CAPTIONS[count.figure];
-  const quietNote = props.overview && count.value !== "—" && count.shortNote === undefined;
+  const quietNote =
+    (props.overview && count.value !== "—" && count.shortNote === undefined) ||
+    (props.quietMissing === true && count.value === "—");
   const title = [
     caption,
     count.source,

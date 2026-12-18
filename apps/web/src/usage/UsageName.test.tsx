@@ -18,8 +18,8 @@ describe("usage identity labels", () => {
         <UsageName kind="chat-thread" id="t1" />
       </UsageNamesProvider>,
     );
-    expect(screen.getByText("Local provider")).toHaveAttribute("title", "p1");
-    expect(screen.getByText("Holiday plans")).toHaveAttribute("title", "t1");
+    expect(screen.getByText("Local provider")).toHaveAttribute("title", "Local provider\np1");
+    expect(screen.getByText("Holiday plans")).toHaveAttribute("title", "Holiday plans\nt1");
   });
   it("keeps unresolved subjects distinguishable without displaying a full UUID", () => {
     render(<UsageName kind="code-thread" id="12345678-1234-4123-8123-123456789012" />);

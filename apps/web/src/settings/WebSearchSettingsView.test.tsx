@@ -98,7 +98,7 @@ describe("Web search on Settings › Integrations", () => {
     ).toBeEnabled();
   });
 
-  it("adds a backend and saves the whole list and policy in one change", async () => {
+  it("saves a backend as it is added and the policy as it is chosen, with no Save of its own", async () => {
     const user = userEvent.setup();
     const host = client();
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
@@ -108,34 +108,37 @@ describe("Web search on Settings › Integrations", () => {
       "Mojeek",
     );
     expect(screen.queryByRole("textbox", { name: "Backend address" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByRole("group", { name: "3. Mojeek setting" })).toHaveTextContent("Not saved");
+
+    await waitFor(() => expect(host.setWebSearch).toHaveBeenCalledOnce());
+    expect(
+      host.setWebSearch.mock.calls[0]?.[0].settings.backends.map((entry) => entry.kind),
+    ).toEqual(["searxng", "brave", "mojeek"]);
+    expect(await screen.findByText("Mojeek added.")).toBeVisible();
+
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Data policy" }),
       "EU and ZDR",
     );
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(host.setWebSearch).toHaveBeenCalledOnce());
-    const request = host.setWebSearch.mock.calls[0]?.[0];
+    await waitFor(() => expect(host.setWebSearch).toHaveBeenCalledTimes(2));
+    const request = host.setWebSearch.mock.calls[1]?.[0];
     expect(request?.settings.policy).toBe("eu-and-zdr");
     expect(request?.settings.backends.map((entry) => entry.kind)).toEqual([
       "searxng",
       "brave",
       "mojeek",
     ]);
-    expect(await screen.findByText("Web search saved.")).toBeVisible();
   });
 
-  it("moves a backend ahead of another before saving", async () => {
+  it("saves a move as it is made", async () => {
     const user = userEvent.setup();
     const host = client();
     render(<WebSearchSettingsView client={host} />);
     const brave = await screen.findByRole("group", { name: "2. Brave Search setting" });
     await user.click(brave.querySelector("button[aria-expanded]") as HTMLElement);
     await user.click(screen.getByRole("button", { name: "Move 2. Brave Search up" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(
         host.setWebSearch.mock.calls[0]?.[0].settings.backends.map((entry) => entry.kind),
@@ -143,7 +146,7 @@ describe("Web search on Settings › Integrations", () => {
     );
   });
 
-  it("shows the host's refusal as it arrived and keeps the draft", async () => {
+  it("shows the host's refusal as it arrived and puts the saved choice back", async () => {
     const user = userEvent.setup();
     const host = client();
     host.setWebSearch.mockResolvedValueOnce({
@@ -157,13 +160,12 @@ describe("Web search on Settings › Integrations", () => {
       await screen.findByRole("combobox", { name: "Data policy" }),
       "Any",
     );
-    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText(
         "Staan has not published terms under which it keeps no record of queries.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Discard changes" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Data policy" })).toHaveTextContent("EU only");
   });
 
   it("names each entry's controls by position when two entries share a kind", async () => {
@@ -203,18 +205,20 @@ describe("Web search on Settings › Integrations", () => {
     expect(screen.getByLabelText("2. Brave Search API key")).toHaveValue("");
   });
 
-  it("asks for a new entry's key only once the list holding it is saved", async () => {
+  it("asks for a new entry's key once it is added and saved", async () => {
     const user = userEvent.setup();
-    render(<WebSearchSettingsView client={client()} newId={() => newId} />);
+    const host = client();
+    render(<WebSearchSettingsView client={host} newId={() => newId} />);
     await chooseSelectFieldOption(
       user,
       await screen.findByRole("combobox", { name: "Backend kind" }),
       "Exa",
     );
     await user.click(screen.getByRole("button", { name: "Add" }));
-    const exa = screen.getByRole("group", { name: "3. Exa setting" });
+    await waitFor(() => expect(host.setWebSearch).toHaveBeenCalledOnce());
+    const exa = await screen.findByRole("group", { name: "3. Exa setting" });
     await user.click(exa.querySelector("button[aria-expanded]") as HTMLElement);
-    expect(screen.getByLabelText("3. Exa API key")).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("3. Exa API key")).toBeEnabled());
   });
 
   it("says where web search is set when this window has no host to ask", () => {

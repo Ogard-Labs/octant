@@ -278,7 +278,13 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^OpenCode/ })).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /^Qwen Code/ })).toBeVisible();
+    // Providers not found on this computer are still offered, under the fold.
+    expect(
+      within(within(dialog).getByRole("radiogroup", { name: "More providers" })).getByRole(
+        "radio",
+        { name: /^Qwen Code/ },
+      ),
+    ).toBeInTheDocument();
     for (const elsewhere of [/^OpenAI-compatible/, /^Ollama/, /^Gemini Image/]) {
       expect(within(dialog).queryByRole("radio", { name: elsewhere })).not.toBeInTheDocument();
     }
@@ -638,7 +644,10 @@ describe("ProviderSettingsView", () => {
     expect(within(create).queryByLabelText(/binary|api key|credential/i)).not.toBeInTheDocument();
     expect(within(create).getByText(/doesn't install or start it/i)).toBeVisible();
     expect(within(create).getByLabelText("Ollama address")).toHaveValue("http://127.0.0.1:11434");
-    await user.click(within(create).getByRole("button", { name: "Check and add" }));
+    // The step's actions stand in the dialog's fixed footer, and still submit its form.
+    const add = screen.getByRole("button", { name: "Check and add" });
+    expect(add.closest("footer")).not.toBeNull();
+    await user.click(add);
     expect(props.onCreateOllama).toHaveBeenCalledWith("Ollama local", {
       kind: "ollama-native-http",
       baseUrl: "http://127.0.0.1:11434",
@@ -841,7 +850,7 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add account for Claude local" }));
 
     // The page stays where it is: the wizard opens over it.
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -975,7 +984,7 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
     await user.click(screen.getByRole("button", { name: "Add account for Codex local" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -993,7 +1002,11 @@ describe("ProviderSettingsView", () => {
     expect(command).toHaveAttribute("readonly");
     expect(command.tagName).toBe("TEXTAREA");
     expect((command as HTMLTextAreaElement).value).toContain("'/opt/homebrew/bin/codex' login");
-    expect(within(dialog).getByText("Step 4 of 5")).toBeVisible();
+    expect(
+      within(within(dialog).getByRole("list", { name: "Steps" }))
+        .getByText("Connect")
+        .closest("li"),
+    ).toHaveAttribute("aria-current", "step");
     expect(within(dialog).queryByText("Not checked yet.")).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Next" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Check connection" })).toBeEnabled();
@@ -3310,6 +3323,12 @@ describe("ProviderSettingsView", () => {
     );
     expect(props.onClearProviderCredential).toHaveBeenCalledWith(id);
     expect(await within(card).findByText("No key is saved for it yet.")).toBeVisible();
+    expect(
+      within(card).queryByRole("button", { name: "Clear stored API key for Private gateway" }),
+    ).toBeNull();
+    expect(
+      within(card).getByRole("button", { name: "Save HTTP settings for Private gateway" }),
+    ).toHaveFocus();
   });
 
   it("names a Linux host's credential store, not the Keychain, for a saved key", async () => {
@@ -3495,11 +3514,7 @@ describe("ProviderSettingsView", () => {
     const key = within(card).getByLabelText("API key for Private gateway");
 
     await user.type(key, "must-not-linger");
-    await chooseSelectFieldOption(
-      user,
-      authentication,
-      "No authentication (trusted loopback only)",
-    );
+    await chooseSelectFieldOption(user, authentication, "None (loopback only)");
     expect(key).toBeDisabled();
     expect(key).toHaveValue("");
 
@@ -3507,11 +3522,7 @@ describe("ProviderSettingsView", () => {
     expect(key).toBeEnabled();
     expect(key).toHaveValue("");
     await user.type(key, "stale-value");
-    await chooseSelectFieldOption(
-      user,
-      authentication,
-      "No authentication (trusted loopback only)",
-    );
+    await chooseSelectFieldOption(user, authentication, "None (loopback only)");
     key.setAttribute("value", "retained-value");
     (key as HTMLInputElement).value = "retained-value";
     await user.click(
@@ -5644,7 +5655,7 @@ describe("where Settings lists each provider kind", () => {
     const props = fixture({ instance: httpProvider(), observed: observation() });
     renderExpanded(<ModelEndpointSettingsView {...props} />);
 
-    await user.click(screen.getByRole("checkbox", { name: "Nothing is kept after the reply" }));
+    await user.click(screen.getByRole("switch", { name: "Nothing is kept after the reply" }));
     expect(props.onDataTagsChange).toHaveBeenCalledWith(id, ["zdr"]);
   });
 

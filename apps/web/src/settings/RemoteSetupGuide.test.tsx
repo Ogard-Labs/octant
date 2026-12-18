@@ -9,14 +9,13 @@ describe("remote setup", () => {
     const user = userEvent.setup();
     render(<RemoteSetupGuide canConfigureHost={true} onContinue={open} />);
     const guide = screen.getByRole("region", { name: "What do you want to do remotely?" });
-    expect(within(guide).queryByRole("button", { name: /Continue/ })).toBeNull();
-
-    await user.click(within(guide).getByRole("button", { name: "Control an Octant computer" }));
+    expect(within(guide).getByRole("radio", { name: "Control an Octant computer" })).toBeChecked();
     expect(guide).toHaveTextContent("Files, providers and the journal stay on that computer.");
+    expect(open).not.toHaveBeenCalled();
     await user.click(within(guide).getByRole("button", { name: "Continue to pairing" }));
     expect(open).toHaveBeenLastCalledWith("control-host");
 
-    await user.click(within(guide).getByRole("button", { name: "Run a command on a server" }));
+    await user.click(within(guide).getByRole("radio", { name: "Run a command on a server" }));
     expect(guide).toHaveTextContent("Registration does not test a connection.");
     expect(guide).toHaveTextContent("Never repeat a command whose result is uncertain.");
     await user.click(
@@ -24,7 +23,7 @@ describe("remote setup", () => {
     );
     expect(open).toHaveBeenLastCalledWith("server-command");
 
-    await user.click(within(guide).getByRole("button", { name: "Work in a server folder" }));
+    await user.click(within(guide).getByRole("radio", { name: "Work in a server folder" }));
     expect(guide).toHaveTextContent("Only files and commands run on the server.");
     expect(guide).toHaveTextContent("Saved actions, extra folders");
     expect(guide).toHaveTextContent("Octant Harness");
@@ -65,14 +64,14 @@ describe("remote setup", () => {
         focusedSetting="remote-setup-checks"
       />,
     );
-    expect(screen.getByRole("button", { name: "Control an Octant computer" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Control an Octant computer" })).toHaveFocus();
   });
 
   it("directs a client without host controls to the host instead of offering an inert continuation", async () => {
     const open = vi.fn();
     const user = userEvent.setup();
     render(<RemoteSetupGuide canConfigureHost={false} onContinue={open} />);
-    await user.click(screen.getByRole("button", { name: "Control an Octant computer" }));
+    await user.click(screen.getByRole("radio", { name: "Control an Octant computer" }));
 
     expect(
       screen.getByText(/Open Settings › Remote access in the Octant desktop app on that computer/),

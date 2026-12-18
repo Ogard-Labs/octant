@@ -253,13 +253,19 @@ export function DataFolderSettings(props: {
       <SettingsSection title="Data folder">
         <div className="setgroup">
           <SettingRow
-            description="Octant was started with this folder named for this launch, so Settings does not move it."
+            description={
+              <>
+                Octant was started with this folder named for this launch, so Settings does not move
+                it.
+                <DataFolderPath path={state.current} />
+              </>
+            }
             focused={props.focusedSetting === "data-folder"}
             label="Data folder"
             scope="app"
             settingId="data-folder"
           >
-            <DataFolderPath path={state.current} />
+            {null}
           </SettingRow>
         </div>
       </SettingsSection>
@@ -274,7 +280,14 @@ export function DataFolderSettings(props: {
       <div className="setgroup">
         <SettingRow
           description={
-            state.usual ? "Octant's usual folder on this computer." : "A folder you moved it to."
+            // The path is the row's own line, at the sentence's width: in the
+            // control column beside Move… it was cut in the middle at 250px.
+            <>
+              {state.usual
+                ? "Octant's usual folder on this computer."
+                : "A folder you moved it to."}
+              <DataFolderPath path={state.current} />
+            </>
           }
           focused={props.focusedSetting === "data-folder"}
           label="Data folder"
@@ -283,7 +296,6 @@ export function DataFolderSettings(props: {
           settingId="data-folder"
         >
           <div className="data-folder-settings">
-            <DataFolderPath path={state.current} />
             <OctantButton
               disabled={busy || move.pick === undefined}
               onClick={move.pick}

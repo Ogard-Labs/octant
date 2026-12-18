@@ -141,74 +141,75 @@ export function BrowserSessionGrantsSection(props: {
   };
 
   return (
-    <SettingsSection
-      title="Browser session permissions"
-      description="Allow a selected caller to use an existing sign-in on this computer for exact sites. An automation's or child's permission is kept across a restart until it expires, is revoked or its caller changes; a terminal's ends when Octant stops. File transfers and login or script permissions stay separate."
-    >
-      <SettingRow
-        label="Session permissions"
-        scope="host"
-        settingId="browser-session-permissions"
-        focused={props.focusedSetting === "browser-session-permissions"}
-        description={
-          props.profiles.length === 0
-            ? "No Browser profiles are available on this computer. Check Browser profiles above, then reopen this page to reload them."
-            : loaded && targets.length === 0
-              ? "No eligible automation or managed child in this Project. A caller needs current tool authority and a supported provider. Reviewing a permission starts nothing."
-              : "Choose the caller and profile explicitly, then review sites and expiry."
-        }
-      >
-        <div className="host-settings__controls">
-          <OctantButton
-            size="sm"
-            variant="secondary"
-            disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
-            onClick={() => {
-              setEditing(true);
-              setReview(undefined);
-              setError(undefined);
-            }}
-          >
-            New session permission…
-          </OctantButton>
-          <OctantButton
-            size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() => {
-              setError(undefined);
-              void refresh();
-            }}
-          >
-            Refresh permissions
-          </OctantButton>
-        </div>
-      </SettingRow>
-      {!loaded && error === undefined ? (
-        <SettingsState kind="loading">Loading session permissions…</SettingsState>
-      ) : null}
-      {loaded && grants.length === 0 ? (
-        <SettingsState kind="empty">No session permissions.</SettingsState>
-      ) : null}
-      {grants.map((grant) => (
+    <SettingsSection title="Session permissions">
+      <div className="setgroup">
         <SettingRow
-          settingId="browser-session-permissions"
-          key={grant.grantId}
-          label={`${grant.target.label} · ${grant.profileLabel}`}
-          description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Requires an open local window"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
+          label="Use a sign-in for exact sites"
           scope="host"
+          settingId="browser-session-permissions"
+          focused={props.focusedSetting === "browser-session-permissions"}
+          description="Lets an automation or managed child act as you on the sites you list, in a profile you choose."
+          more="An automation's or child's permission is kept across a restart until it expires, is revoked or its caller changes; a terminal's ends when Octant stops. File transfers and login or script permissions stay separate. Reviewing a permission starts nothing."
         >
-          <OctantButton
-            aria-label={`Revoke permission for ${grant.target.label}`}
-            size="sm"
-            variant="secondary"
-            disabled={pending}
-            onClick={() => void act({ kind: "revoke", grantId: grant.grantId })}
-          >
-            Revoke
-          </OctantButton>
+          <div className="host-settings__controls">
+            <OctantButton
+              size="sm"
+              variant="secondary"
+              disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
+              onClick={() => {
+                setEditing(true);
+                setReview(undefined);
+                setError(undefined);
+              }}
+            >
+              New session permission…
+            </OctantButton>
+            <OctantButton
+              aria-label="Refresh session permissions"
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setError(undefined);
+                void refresh();
+              }}
+            >
+              Refresh
+            </OctantButton>
+          </div>
         </SettingRow>
-      ))}
+        {!loaded && error === undefined ? (
+          <SettingsState kind="loading">Loading session permissions…</SettingsState>
+        ) : null}
+        {loaded && grants.length === 0 ? (
+          <SettingsState kind="empty">
+            {props.profiles.length === 0
+              ? "No session permissions. This computer has no Browser profile to grant one in."
+              : targets.length === 0
+                ? "No session permissions. No automation or managed child in this Project can take one yet."
+                : "No session permissions."}
+          </SettingsState>
+        ) : null}
+        {grants.map((grant) => (
+          <SettingRow
+            settingId="browser-session-permissions"
+            key={grant.grantId}
+            label={`${grant.target.label} · ${grant.profileLabel}`}
+            description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Requires an open local window"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
+            scope="host"
+          >
+            <OctantButton
+              aria-label={`Revoke permission for ${grant.target.label}`}
+              size="sm"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => void act({ kind: "revoke", grantId: grant.grantId })}
+            >
+              Revoke
+            </OctantButton>
+          </SettingRow>
+        ))}
+      </div>
       {notice === undefined ? null : <p role="status">{notice}</p>}
       {!editing && error !== undefined ? <OctantAlert tone="danger">{error}</OctantAlert> : null}
       <OctantDialogPresence>

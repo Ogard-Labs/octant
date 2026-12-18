@@ -82,6 +82,7 @@ import {
   useProjectSpendCeilingSet,
 } from "../usage/ProjectSpendCeilingSection";
 import { ProjectInstructionsSettings } from "../settings/OctantInstructionsSettings";
+import { SettingsPageScope } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
@@ -738,360 +739,371 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         </div>
         {/*
           The rows people use most (Memory, Instructions) come first and open;
-          everything else follows folded under one quieter heading. A dozen
+          everything else follows folded under one more heading. A dozen
           folded rows at one weight gave a reader nothing to start from.
         */}
-        <div aria-label="Project settings" className="project-overview__inspectors">
-          <ProjectOverviewGroup label="Context">
-            {props.projectClient === undefined ? null : (
-              <ProjectOverviewInspector
-                defaultOpen
-                key={`${String(props.project.id)}-memory`}
-                label="Memory"
-                summary="Approved context and audit history"
-              >
-                <ProjectMemorySection
-                  client={props.projectClient}
-                  {...(props.onMemoryChanged === undefined
-                    ? {}
-                    : { onChanged: props.onMemoryChanged })}
-                  project={props.project}
-                  projects={props.memoryProjects ?? []}
-                  {...(connectionStale ? { readOnly: true } : {})}
-                />
-              </ProjectOverviewInspector>
-            )}
-            {props.octantInstructionsClient === undefined ? null : (
-              <ProjectOverviewInspector
-                defaultOpen
-                key={`${String(props.project.id)}-instructions`}
-                label="Instructions"
-                summary="Your rules for work in this Project"
-              >
-                <ProjectInstructionsSettings
-                  client={props.octantInstructionsClient}
-                  projectId={String(props.project.id)}
-                  readOnly={archived || connectionStale}
-                />
-              </ProjectOverviewInspector>
-            )}
-          </ProjectOverviewGroup>
-          <ProjectOverviewGroup label="More settings" quiet>
-            {/* The Code overview draws Coordinator and workers here, first
+        {/* Every row here is the Project's own, so none repeats "Project"
+            beside its description. */}
+        <SettingsPageScope.Provider value="project">
+          <div aria-label="Project settings" className="project-overview__inspectors">
+            <ProjectOverviewGroup label="Context">
+              {props.projectClient === undefined ? null : (
+                <ProjectOverviewInspector
+                  defaultOpen
+                  key={`${String(props.project.id)}-memory`}
+                  label="Memory"
+                  summary="Approved context and audit history"
+                >
+                  <ProjectMemorySection
+                    client={props.projectClient}
+                    {...(props.onMemoryChanged === undefined
+                      ? {}
+                      : { onChanged: props.onMemoryChanged })}
+                    project={props.project}
+                    projects={props.memoryProjects ?? []}
+                    {...(connectionStale ? { readOnly: true } : {})}
+                  />
+                </ProjectOverviewInspector>
+              )}
+              {props.octantInstructionsClient === undefined ? null : (
+                <ProjectOverviewInspector
+                  defaultOpen
+                  key={`${String(props.project.id)}-instructions`}
+                  label="Instructions"
+                  summary="Your rules for work in this Project"
+                >
+                  <ProjectInstructionsSettings
+                    client={props.octantInstructionsClient}
+                    projectId={String(props.project.id)}
+                    readOnly={archived || connectionStale}
+                  />
+                </ProjectOverviewInspector>
+              )}
+            </ProjectOverviewGroup>
+            <ProjectOverviewGroup label="More settings">
+              {/* The Code overview draws Coordinator and workers here, first
                 under More settings; it opens itself while a proposal waits. */}
-            {props.project.type === "code" && props.codeOverview !== undefined ? (
-              <div className="project-overview__mode-rows" ref={setModeRows} />
-            ) : null}
-            {props.projectClient === undefined || props.project.type === "chat" ? null : (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-design-system`}
-                label="Design system"
-                summary="DESIGN.md: the look code, documents, and decks follow"
-              >
-                <ProjectDesignSystemSection
-                  client={props.projectClient}
-                  {...(props.onDesignSystemChange === undefined
-                    ? {}
-                    : {
-                        onChoose: async (choice: DesignSystemChoice | null) =>
-                          (await props.onDesignSystemChange?.(props.project.id, choice)) ?? false,
-                      })}
-                  disabled={archived || connectionStale}
-                  project={props.project}
-                />
-              </ProjectOverviewInspector>
-            )}
-            {props.linearClient === undefined || props.project.type === "chat" ? null : (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-linear-target`}
-                label="Linear"
-                summary={
-                  props.project.linearTarget === undefined
-                    ? "Bind a Linear team to scope issues and octant_linear reads"
-                    : props.project.linearTarget.projectName === undefined
-                      ? `${props.project.linearTarget.teamName} (${props.project.linearTarget.teamKey})`
-                      : `${props.project.linearTarget.teamName} (${props.project.linearTarget.teamKey}) · ${props.project.linearTarget.projectName}`
-                }
-              >
-                <Suspense fallback={null}>
-                  <LazyProjectLinearTargetSection
-                    disabled={archived || connectionStale}
-                    linearClient={props.linearClient}
-                    {...(props.onLinearTargetChange === undefined
+              {props.project.type === "code" && props.codeOverview !== undefined ? (
+                <div className="project-overview__mode-rows" ref={setModeRows} />
+              ) : null}
+              {props.projectClient === undefined || props.project.type === "chat" ? null : (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-design-system`}
+                  label="Design system"
+                  summary="DESIGN.md: the look code, documents, and decks follow"
+                >
+                  <ProjectDesignSystemSection
+                    client={props.projectClient}
+                    {...(props.onDesignSystemChange === undefined
                       ? {}
                       : {
-                          onChoose: async (target) =>
-                            (await props.onLinearTargetChange?.(props.project.id, target)) ?? false,
+                          onChoose: async (choice: DesignSystemChoice | null) =>
+                            (await props.onDesignSystemChange?.(props.project.id, choice)) ?? false,
                         })}
+                    disabled={archived || connectionStale}
                     project={props.project}
                   />
-                </Suspense>
-              </ProjectOverviewInspector>
-            )}
-            {props.onBrandKitChange === undefined ? null : (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-brand-kit`}
-                label="Brand kit"
-                summary={
-                  props.project.type === "chat"
-                    ? "Colours and fonts your designs can use"
-                    : "Colours and fonts for designs without a DESIGN.md"
-                }
-              >
-                <ProjectBrandKitSection
-                  disabled={archived || connectionStale}
-                  onChange={async (brandKit) =>
-                    (await props.onBrandKitChange?.(props.project.id, brandKit)) ?? false
+                </ProjectOverviewInspector>
+              )}
+              {props.linearClient === undefined || props.project.type === "chat" ? null : (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-linear-target`}
+                  label="Linear"
+                  summary={
+                    props.project.linearTarget === undefined
+                      ? "Bind a Linear team to scope issues and octant_linear reads"
+                      : props.project.linearTarget.projectName === undefined
+                        ? `${props.project.linearTarget.teamName} (${props.project.linearTarget.teamKey})`
+                        : `${props.project.linearTarget.teamName} (${props.project.linearTarget.teamKey}) · ${props.project.linearTarget.projectName}`
                   }
-                  project={props.project}
-                />
-              </ProjectOverviewInspector>
-            )}
-            {props.canvasInventory === undefined ? null : (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-canvases`}
-                label="Canvases"
-                summary="Boards and visual artifacts saved with this Project"
-              >
-                {props.canvasInventory}
-              </ProjectOverviewInspector>
-            )}
-            {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-providers`}
-                label="Provider access"
-                summary="Choose which providers and models this Project may use"
-              >
-                <ProjectProviderPolicySection
-                  disabled={archived || connectionStale}
-                  onChange={async (policy) =>
-                    (await props.onProviderPolicyChange?.(props.project.id, policy)) ?? false
-                  }
-                  project={props.project}
-                  providerInstances={props.providerInstances ?? []}
-                />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type !== "chat" && props.onNativeProvidersChange !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-native-providers`}
-                label="Trusted providers"
-                summary="Hooks, MCP servers, and plugins a provider may load"
-              >
-                <ProjectNativeProvidersSection
-                  disabled={archived || connectionStale}
-                  onChange={async (providers) =>
-                    (await props.onNativeProvidersChange?.(props.project.id, providers)) ?? false
-                  }
-                  project={props.project}
-                />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.onAgentMemoryWritesChange === undefined ? null : (
-              <AgentMemoryWritesSetting
-                disabled={archived || connectionStale}
-                enabled={props.project.agentMemoryWrites !== "disabled"}
-                onChange={(enabled) => props.onAgentMemoryWritesChange?.(props.project.id, enabled)}
-              />
-            )}
-            {props.project.type === "chat" ||
-            props.onCrossProjectThreadReadsChange === undefined ? null : (
-              <CrossProjectThreadReadsSetting
-                disabled={archived || connectionStale}
-                enabled={crossProjectThreadsOpen(props.project)}
-                onChange={(enabled) =>
-                  props.onCrossProjectThreadReadsChange?.(props.project.id, enabled)
-                }
-              />
-            )}
-            {props.onGenerationAskAgain === undefined
-              ? null
-              : (["image", "video"] as const).map((media) => {
-                  const choice =
-                    media === "image"
-                      ? props.project.imageGenerationChoice
-                      : props.project.videoGenerationChoice;
-                  return choice === undefined ? null : (
-                    <KeptGenerationChoice
-                      key={media}
+                >
+                  <Suspense fallback={null}>
+                    <LazyProjectLinearTargetSection
                       disabled={archived || connectionStale}
-                      media={media}
-                      modelId={String(choice.modelId)}
-                      onAskAgain={() => props.onGenerationAskAgain?.(props.project.id, media)}
+                      linearClient={props.linearClient}
+                      {...(props.onLinearTargetChange === undefined
+                        ? {}
+                        : {
+                            onChoose: async (target) =>
+                              (await props.onLinearTargetChange?.(props.project.id, target)) ??
+                              false,
+                          })}
+                      project={props.project}
                     />
-                  );
-                })}
-            {props.project.type === "work" && props.onWorkDeveloperToolsChange !== undefined ? (
-              <WorkDeveloperToolsSetting
-                disabled={archived || connectionStale}
-                enabled={props.project.developerTools?.enabled === true}
-                onChange={(enabled) =>
-                  props.onWorkDeveloperToolsChange?.(props.project.id, enabled)
-                }
-              />
-            ) : null}
-            {(props.project.type === "code" ||
-              (props.project.type === "work" && props.project.developerTools?.enabled === true)) &&
-            props.onActionsChange !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-actions`}
-                label="Actions"
-                summary="Run, Test, Dev and other named commands"
-              >
-                <ProjectActionsSection
-                  {...(projectTerminalClient === undefined
-                    ? {}
-                    : { client: projectTerminalClient })}
-                  disabled={archived || connectionStale}
-                  onChange={async (actions) =>
-                    (await props.onActionsChange?.(props.project.id, actions)) ?? false
+                  </Suspense>
+                </ProjectOverviewInspector>
+              )}
+              {props.onBrandKitChange === undefined ? null : (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-brand-kit`}
+                  label="Brand kit"
+                  summary={
+                    props.project.type === "chat"
+                      ? "Colours and fonts your designs can use"
+                      : "Colours and fonts for designs without a DESIGN.md"
                   }
-                  project={props.project}
-                />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type !== "chat" && props.onHooksChange !== undefined ? (
-              <ProjectOverviewInspector label="Hooks" summary="Checks and prompts for this Project">
-                <ProjectHooksSection
-                  key={String(props.project.id)}
-                  mode={props.project.type}
-                  {...(projectTerminalClient === undefined
-                    ? {}
-                    : {
-                        repository: {
-                          client: projectTerminalClient,
-                          projectId: props.project.id,
-                        },
-                      })}
-                  saved={props.project.hooks}
+                >
+                  <ProjectBrandKitSection
+                    disabled={archived || connectionStale}
+                    onChange={async (brandKit) =>
+                      (await props.onBrandKitChange?.(props.project.id, brandKit)) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              )}
+              {props.canvasInventory === undefined ? null : (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-canvases`}
+                  label="Canvases"
+                  summary="Boards and visual artifacts saved with this Project"
+                >
+                  {props.canvasInventory}
+                </ProjectOverviewInspector>
+              )}
+              {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-providers`}
+                  label="Provider access"
+                  summary="Choose which providers and models this Project may use"
+                >
+                  <ProjectProviderPolicySection
+                    disabled={archived || connectionStale}
+                    onChange={async (policy) =>
+                      (await props.onProviderPolicyChange?.(props.project.id, policy)) ?? false
+                    }
+                    project={props.project}
+                    providerInstances={props.providerInstances ?? []}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type !== "chat" && props.onNativeProvidersChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-native-providers`}
+                  label="Trusted providers"
+                  summary="Hooks, MCP servers, and plugins a provider may load"
+                >
+                  <ProjectNativeProvidersSection
+                    disabled={archived || connectionStale}
+                    onChange={async (providers) =>
+                      (await props.onNativeProvidersChange?.(props.project.id, providers)) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.onAgentMemoryWritesChange === undefined ? null : (
+                <AgentMemoryWritesSetting
                   disabled={archived || connectionStale}
-                  onSave={async (hooks) =>
-                    (await props.onHooksChange?.(props.project.id, hooks)) ?? false
+                  enabled={props.project.agentMemoryWrites !== "disabled"}
+                  onChange={(enabled) =>
+                    props.onAgentMemoryWritesChange?.(props.project.id, enabled)
                   }
                 />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type !== "chat" && props.onPermissionModeChange !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-mode`}
-                label="Default mode"
-                summary="The mode this Project's new threads start in"
-              >
-                <ProjectPermissionModeSection
-                  {...(props.onOpenSandboxRestrictions === undefined
-                    ? {}
-                    : { onOpenSandboxRestrictions: props.onOpenSandboxRestrictions })}
+              )}
+              {props.project.type === "chat" ||
+              props.onCrossProjectThreadReadsChange === undefined ? null : (
+                <CrossProjectThreadReadsSetting
                   disabled={archived || connectionStale}
-                  onChange={async (mode, strict) =>
-                    (await props.onPermissionModeChange?.(
-                      props.project.id,
-                      mode,
-                      strict ?? "keep",
-                    )) ?? false
+                  enabled={crossProjectThreadsOpen(props.project)}
+                  onChange={(enabled) =>
+                    props.onCrossProjectThreadReadsChange?.(props.project.id, enabled)
                   }
-                  project={props.project}
                 />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type !== "chat" && props.onAutoReviewerChange !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-auto-reviewer`}
-                label="Auto reviewer"
-                summary="Who approves this Project's actions at Auto"
-              >
-                <ProjectAutoReviewerSection
+              )}
+              {props.onGenerationAskAgain === undefined
+                ? null
+                : (["image", "video"] as const).map((media) => {
+                    const choice =
+                      media === "image"
+                        ? props.project.imageGenerationChoice
+                        : props.project.videoGenerationChoice;
+                    return choice === undefined ? null : (
+                      <KeptGenerationChoice
+                        key={media}
+                        disabled={archived || connectionStale}
+                        media={media}
+                        modelId={String(choice.modelId)}
+                        onAskAgain={() => props.onGenerationAskAgain?.(props.project.id, media)}
+                      />
+                    );
+                  })}
+              {props.project.type === "work" && props.onWorkDeveloperToolsChange !== undefined ? (
+                <WorkDeveloperToolsSetting
                   disabled={archived || connectionStale}
-                  onChange={async (reviewer) =>
-                    (await props.onAutoReviewerChange?.(props.project.id, reviewer)) ?? false
+                  enabled={props.project.developerTools?.enabled === true}
+                  onChange={(enabled) =>
+                    props.onWorkDeveloperToolsChange?.(props.project.id, enabled)
                   }
-                  project={props.project}
                 />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type === "code" && props.pullRequestReviewClient !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-pr-reviewer`}
-                label="Pull request reviewer"
-                summary="Optional second-model review on pushed pull request heads"
-              >
-                <ProjectPullRequestReviewerSection
-                  client={props.pullRequestReviewClient}
+              ) : null}
+              {(props.project.type === "code" ||
+                (props.project.type === "work" &&
+                  props.project.developerTools?.enabled === true)) &&
+              props.onActionsChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-actions`}
+                  label="Actions"
+                  summary="Run, Test, Dev and other named commands"
+                >
+                  <ProjectActionsSection
+                    {...(projectTerminalClient === undefined
+                      ? {}
+                      : { client: projectTerminalClient })}
+                    disabled={archived || connectionStale}
+                    onChange={async (actions) =>
+                      (await props.onActionsChange?.(props.project.id, actions)) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type !== "chat" && props.onHooksChange !== undefined ? (
+                <ProjectOverviewInspector
+                  label="Hooks"
+                  summary="Checks and prompts for this Project"
+                >
+                  <ProjectHooksSection
+                    key={String(props.project.id)}
+                    mode={props.project.type}
+                    {...(projectTerminalClient === undefined
+                      ? {}
+                      : {
+                          repository: {
+                            client: projectTerminalClient,
+                            projectId: props.project.id,
+                          },
+                        })}
+                    saved={props.project.hooks}
+                    disabled={archived || connectionStale}
+                    onSave={async (hooks) =>
+                      (await props.onHooksChange?.(props.project.id, hooks)) ?? false
+                    }
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type !== "chat" && props.onPermissionModeChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-mode`}
+                  label="Default mode"
+                  summary="The mode this Project's new threads start in"
+                >
+                  <ProjectPermissionModeSection
+                    {...(props.onOpenSandboxRestrictions === undefined
+                      ? {}
+                      : { onOpenSandboxRestrictions: props.onOpenSandboxRestrictions })}
+                    disabled={archived || connectionStale}
+                    onChange={async (mode, strict) =>
+                      (await props.onPermissionModeChange?.(
+                        props.project.id,
+                        mode,
+                        strict ?? "keep",
+                      )) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type !== "chat" && props.onAutoReviewerChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-auto-reviewer`}
+                  label="Auto reviewer"
+                  summary="Who approves this Project's actions at Auto"
+                >
+                  <ProjectAutoReviewerSection
+                    disabled={archived || connectionStale}
+                    onChange={async (reviewer) =>
+                      (await props.onAutoReviewerChange?.(props.project.id, reviewer)) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type === "code" && props.pullRequestReviewClient !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-pr-reviewer`}
+                  label="Pull request reviewer"
+                  summary="Optional second-model review on pushed pull request heads"
+                >
+                  <ProjectPullRequestReviewerSection
+                    client={props.pullRequestReviewClient}
+                    disabled={archived || connectionStale}
+                    projectId={props.project.id}
+                    providerSnapshot={props.providerSnapshot}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type === "code" && props.onOwnToolchainChange !== undefined ? (
+                <OwnToolchainSetting
                   disabled={archived || connectionStale}
-                  projectId={props.project.id}
-                  providerSnapshot={props.providerSnapshot}
+                  enabled={props.project.ownToolchain === "enabled"}
+                  onChange={(enabled) => props.onOwnToolchainChange?.(props.project.id, enabled)}
                 />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type === "code" && props.onOwnToolchainChange !== undefined ? (
-              <OwnToolchainSetting
-                disabled={archived || connectionStale}
-                enabled={props.project.ownToolchain === "enabled"}
-                onChange={(enabled) => props.onOwnToolchainChange?.(props.project.id, enabled)}
-              />
-            ) : null}
-            {props.project.type === "code" && props.onCodeIssueUpdatesChange !== undefined ? (
-              <LinkedIssueSettings
-                agentsMayUpdate={props.project.agentsMayUpdateIssues !== false}
-                disabled={archived || connectionStale}
-                keepCurrent={props.project.keepLinkedIssuesCurrent === true}
-                onChange={(change) => props.onCodeIssueUpdatesChange?.(props.project.id, change)}
-              />
-            ) : null}
-            {(props.project.type === "code" || props.project.type === "work") &&
-            props.onDesktopRecipeChange !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-desktop-recipe`}
-                label="Disposable desktop"
-                summary="The Linux desktop this Project's threads can start"
-              >
-                <ProjectDesktopRecipeSection
-                  {...(desktopPaneClient === undefined ? {} : { client: desktopPaneClient })}
+              ) : null}
+              {props.project.type === "code" && props.onCodeIssueUpdatesChange !== undefined ? (
+                <LinkedIssueSettings
+                  agentsMayUpdate={props.project.agentsMayUpdateIssues !== false}
                   disabled={archived || connectionStale}
-                  externalUrlHost={props.hostBridge}
-                  onChange={async (recipe, key) =>
-                    (await props.onDesktopRecipeChange?.(props.project.id, recipe, key)) ?? false
-                  }
-                  project={props.project}
+                  keepCurrent={props.project.keepLinkedIssuesCurrent === true}
+                  onChange={(change) => props.onCodeIssueUpdatesChange?.(props.project.id, change)}
                 />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.project.type === "work" &&
-            props.project.origin !== "default-folder" &&
-            props.onWorkStatusFileChange !== undefined ? (
-              <WorkStatusFileSetting
-                disabled={archived || connectionStale}
-                enabled={props.project.statusFile === "enabled"}
-                onChange={(enabled) => props.onWorkStatusFileChange?.(props.project.id, enabled)}
-              />
-            ) : null}
-            {props.project.type !== "chat" && props.modelRoles !== undefined ? (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-models`}
-                label="Models"
-                summary="Models this Project's coordinators and agents use"
-              >
-                <ProjectModelRolesSection
-                  {...props.modelRoles}
+              ) : null}
+              {(props.project.type === "code" || props.project.type === "work") &&
+              props.onDesktopRecipeChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-desktop-recipe`}
+                  label="Disposable desktop"
+                  summary="The Linux desktop this Project's threads can start"
+                >
+                  <ProjectDesktopRecipeSection
+                    {...(desktopPaneClient === undefined ? {} : { client: desktopPaneClient })}
+                    disabled={archived || connectionStale}
+                    externalUrlHost={props.hostBridge}
+                    onChange={async (recipe, key) =>
+                      (await props.onDesktopRecipeChange?.(props.project.id, recipe, key)) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type === "work" &&
+              props.project.origin !== "default-folder" &&
+              props.onWorkStatusFileChange !== undefined ? (
+                <WorkStatusFileSetting
                   disabled={archived || connectionStale}
-                  projectId={String(props.project.id)}
+                  enabled={props.project.statusFile === "enabled"}
+                  onChange={(enabled) => props.onWorkStatusFileChange?.(props.project.id, enabled)}
                 />
-              </ProjectOverviewInspector>
-            ) : null}
-            {props.spendCeilingClient === undefined ||
-            (props.spendCeilingShown !== true && !projectCeilingSet) ? null : (
-              <ProjectOverviewInspector
-                key={`${String(props.project.id)}-ceiling`}
-                label="Spend ceiling"
-                summary="Optional limits on tokens, turns, run time, and money"
-              >
-                <ProjectSpendCeilingSection
-                  client={props.spendCeilingClient}
-                  projectId={String(props.project.id)}
-                />
-              </ProjectOverviewInspector>
-            )}
-          </ProjectOverviewGroup>
-        </div>
+              ) : null}
+              {props.project.type !== "chat" && props.modelRoles !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-models`}
+                  label="Models"
+                  summary="Models this Project's coordinators and agents use"
+                >
+                  <ProjectModelRolesSection
+                    {...props.modelRoles}
+                    disabled={archived || connectionStale}
+                    projectId={String(props.project.id)}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.spendCeilingClient === undefined ||
+              (props.spendCeilingShown !== true && !projectCeilingSet) ? null : (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-ceiling`}
+                  label="Spend ceiling"
+                  summary="Optional limits on tokens, turns, run time, and money"
+                >
+                  <ProjectSpendCeilingSection
+                    client={props.spendCeilingClient}
+                    projectId={String(props.project.id)}
+                  />
+                </ProjectOverviewInspector>
+              )}
+            </ProjectOverviewGroup>
+          </div>
+        </SettingsPageScope.Provider>
       </section>
     </section>
   );
@@ -1365,20 +1377,11 @@ function WorkDeveloperToolsSetting(props: {
 }
 
 /** A titled card of setting rows; drawn only when one of its rows is. */
-function ProjectOverviewGroup(props: {
-  readonly children: ReactNode;
-  readonly label: string;
-  /** The heading over the rows people open less often, set in the meta ink. */
-  readonly quiet?: boolean;
-}) {
+function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly label: string }) {
   const headingId = useId();
   if (Children.toArray(props.children).length === 0) return null;
   return (
-    <section
-      aria-labelledby={headingId}
-      className="project-overview__group"
-      {...(props.quiet === true ? { "data-quiet": "true" } : {})}
-    >
+    <section aria-labelledby={headingId} className="project-overview__group">
       <h2 className="oct-section-label project-overview__section-label" id={headingId}>
         {props.label}
       </h2>

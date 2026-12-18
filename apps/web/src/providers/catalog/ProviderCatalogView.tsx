@@ -19,7 +19,7 @@ import {
   bundledProviderDriverCatalog,
   type ProviderDriverCatalogListing,
 } from "@octant/plugin-host/provider-drivers";
-import { Check, ChevronLeft, ChevronRight } from "../../ui/icons";
+import { ArrowLeft, Check, ChevronRight } from "../../ui/icons";
 import {
   useEffect,
   useId,
@@ -32,7 +32,7 @@ import {
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { SettingsSection } from "../../settings/primitives";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
 import { ProviderGlyph } from "../ProviderGlyph";
 import { PROVIDER_LOGOS } from "../providerLogoPaths";
 import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
@@ -404,7 +404,6 @@ function ProviderCatalogDetail(
 ) {
   const { entry } = props;
   const { state } = entry;
-  const driverKind = entry.driverKind;
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -436,24 +435,22 @@ function ProviderCatalogDetail(
       ref={root}
       role="region"
     >
-      <OctantButton
-        aria-label="Back to Provider catalog"
-        className="endpoint-detail__back window-no-drag"
-        onClick={props.onBack}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        <ChevronLeft aria-hidden="true" size={16} />
-        Provider catalog
-      </OctantButton>
-      <header className="endpoint-detail__head">
-        <CatalogMark driverKind={driverKind} name={entry.name} />
-        <div className="endpoint-detail__title">
-          <h1 className="endpoint-detail__name" id={headingId} ref={heading} tabIndex={-1}>
+      {/* Back sits on the title's row, as the shared page header's does, so
+          the title stands where every Settings page's does. */}
+      <header className="settings-view__header endpoint-detail__head">
+        <OctantIconButton
+          className="endpoint-detail__back"
+          label="Back to Provider catalog"
+          onClick={props.onBack}
+          type="button"
+        >
+          <ArrowLeft aria-hidden="true" size={16} />
+        </OctantIconButton>
+        <div className="settings-view__header-text">
+          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
             {entry.name}
           </h1>
-          <p className="endpoint-detail__state">
+          <p className="settings-view__description endpoint-detail__state">
             <CatalogState status={status} />
             <span>· {kindLabel(state, entry.driverKind)}</span>
           </p>

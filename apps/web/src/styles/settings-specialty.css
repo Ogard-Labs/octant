@@ -19,10 +19,17 @@
   color: var(--octant-text-primary);
 }
 
-/* A status line should explain the next action without becoming another card. */
+/* A status line should explain the next action without becoming another card.
+   A section line is not capped: it is drawn as its section's card, and a
+   one-line empty group is as wide as the groups beside it. */
+.settings-view .settings-section-line {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
 .settings-view .provider-settings__hint,
 .settings-view .provider-settings__field-guidance,
-.settings-view .settings-section-line,
 .settings-view .settings-section-note,
 .settings-view .image-generation-settings > .settings-state,
 .settings-view .agent-run-settings-panel__message,
@@ -586,14 +593,23 @@
 }
 
 /* A model choice names an account and a model. At the common control width
-   it was cut ("The thread's provid…", "Octant Fixture M…") while its row had
-   room, so on these rows the chooser grows to twice the column and the
-   label keeps the rest. */
+   it was cut ("The thread's provid…", "Octant Fixture M…"), so every model
+   chooser in Settings has one wider width, 288px: sized to its text, each
+   ended at its own x (196, 280). Its value starts at the left, as a
+   select's does; spread across the trigger it sat in the middle. */
 .settings-view .setrow[data-setting-id^="automatic-model-"] .settings-view__select,
-.settings-view .setrow[data-setting-id$="-model"] .composer-model-picker {
-  width: auto;
-  min-width: var(--oct-settings-control);
-  max-width: calc(2 * var(--oct-settings-control));
+.settings-view :is(.setrow-control, .model-role) .composer-model-picker,
+.settings-view .model-role > [data-slot="select-trigger"],
+.settings-view .model-role > .contents > [data-slot="select-trigger"],
+.settings-view .model-role [data-slot="select-trigger"].model-role__held {
+  width: calc(1.6 * var(--oct-settings-control));
+  max-width: 100%;
+}
+
+.settings-view :is(.setrow-control, .model-role) .composer-model-picker__trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: start;
 }
 
 /* A long notice row keeps its icon beside the sentence: with the body's own
@@ -618,6 +634,12 @@
 
 .settings-view .setrow[data-setting-id="web-search-add"] .settings-view__text-input {
   flex: 1 1 12rem;
+}
+
+/* Branch prefix is a short text value, drawn at the control column's width
+   like the selects under it. */
+.settings-view .setrow[data-setting-id="code-worktree-branch-prefix"] .settings-view__text-input {
+  width: var(--oct-settings-control);
 }
 
 /* The item reference field and its Check button sit apart, as a field and
@@ -650,4 +672,19 @@
   margin: var(--oct-space-1) calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-4));
   padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
   background: var(--octant-float);
+  border-top: 1px solid transparent;
+}
+
+/* A form whose body scrolls shows a hairline over its answers, saying the
+   rows go on beneath; a row cut by the bar looked broken. The popup is the
+   scroller, so its scroll state says when; a short form has no line. A scroll
+   timeline on the bar never drew it. */
+.settings-form-dialog {
+  container-type: scroll-state;
+}
+
+@container scroll-state(scrollable: y) {
+  .settings-form-dialog .octant-dialog__actions {
+    border-top-color: var(--oct-hairline);
+  }
 }

@@ -222,14 +222,23 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
     readonly ariaLabel: string;
     readonly candidate: NativeHarnessSlotCandidate | undefined;
     readonly unselected: string;
+    readonly describedBy?: string;
     readonly onSelect: (candidate: NativeHarnessSlotCandidate) => void;
   }) => {
     if (groups.length === 0 || readOnly) {
-      // With nothing to choose from, a saved choice still reads as itself.
+      // With nothing to choose from, a saved choice still reads as itself, in
+      // the same bordered select as every other choice, held: a loose "Off"
+      // beside the selects read as a different kind of row.
+      const shown = input.candidate === undefined ? input.unselected : nameOf(input.candidate);
       return (
-        <span className="model-role__chosen">
-          {input.candidate === undefined ? input.unselected : nameOf(input.candidate)}
-        </span>
+        <OctantSelectField
+          aria-label={input.ariaLabel}
+          {...(input.describedBy === undefined ? {} : { "aria-describedby": input.describedBy })}
+          className="settings-view__select model-role__held"
+          disabled
+          options={[{ id: "shown", label: shown }]}
+          value="shown"
+        />
       );
     }
     return (
@@ -307,6 +316,10 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
   };
 
   const headingId = `model-role-${role.id}`;
+  const heldReason =
+    role.id === "vision" && groups.length === 0 && props.groups.length > 0
+      ? "No ready model says it accepts images."
+      : undefined;
   const models = (
     <>
       {candidates.length === 0 ? (
@@ -315,11 +328,14 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
             ariaLabel: `${role.label} model`,
             candidate: undefined,
             unselected: emptyRoleLabel(role.id),
+            ...(heldReason === undefined ? {} : { describedBy: `${headingId}-held` }),
             onSelect: (candidate) => place(0, candidate),
           })}
-          {role.id === "vision" && groups.length === 0 && props.groups.length > 0 ? (
-            <span className="oct-meta">No ready model says it accepts images.</span>
-          ) : null}
+          {heldReason === undefined ? null : (
+            <span className="oct-meta model-role__held-reason" id={`${headingId}-held`}>
+              {heldReason}
+            </span>
+          )}
         </div>
       ) : (
         <ol aria-label={`${role.label} models`} className="model-role__chips">

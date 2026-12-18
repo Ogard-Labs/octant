@@ -199,7 +199,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .project-overview__card-title {
   margin: 0;
-  color: var(--oct-muted);
+  color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
@@ -240,14 +240,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A path here is read, not copied: the ordinary face, cut in the middle by
    the row's text, with the whole path in its tooltip. */
+/* A folder's path wraps in the narrow card rather than being cut: cut in
+   the middle it hid the part of the path that told two folders apart. */
 .project-folders__path {
   min-width: 0;
-  overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .project-folders__note {
@@ -849,10 +849,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: 2px;
 }
 
+/* A row's name is the heading over what it opens, so it is set heavier than
+   the rows inside (Active memory, Project instructions). */
 .project-overview[data-project-type] .project-overview-inspector__label {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   line-height: var(--oct-leading-snug);
 }
 
@@ -1145,4 +1147,26 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
+}
+
+/* A section's label leads its rows in the page's ink, as strong as the row
+   names under it: a grey Context over a black Memory read lighter than the
+   rows it holds. Every section, More settings and the Repository card's
+   title included, takes this one heading style. */
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__sessions > .code-project-overview__section-header h2,
+    .project-overview__section-label
+  ) {
+  color: var(--oct-fg);
+}
+
+/* The instructions row's name keeps one line: its column takes the name's
+   width and the sentence beside it the rest. At 900 wide a shared column
+   broke "Project instructions" over two lines. Its label and field stand on
+   the column's edge with every other section's: a Settings row's 20px inset
+   put them 20px inside it. */
+.project-overview[data-project-type] .octant-instructions-row > .setrow {
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding-inline: 0;
 }

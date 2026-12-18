@@ -137,7 +137,7 @@ describe("ThreadUsagePanel", () => {
       />,
     );
     expect(
-      await screen.findByRole("button", { name: /^Total this thread .* tokens$/ }),
+      await screen.findByRole("button", { name: /^This thread, all requests .* tokens$/ }),
     ).toBeVisible();
     unmount();
 
@@ -163,7 +163,9 @@ describe("ThreadUsagePanel", () => {
         subjectType="chat-thread"
       />,
     );
-    const button = await screen.findByRole("button", { name: "Total this thread Incomplete" });
+    const button = await screen.findByRole("button", {
+      name: "This thread, all requests Incomplete",
+    });
     await userEvent.click(button);
     expect(screen.getByText(/Only part of this thread/)).toBeVisible();
   });
@@ -330,7 +332,7 @@ describe("ThreadUsagePanel", () => {
       />
     );
     const { rerender } = renderElement(element("73000000-0000-4000-8000-000000000001"));
-    await userEvent.click(screen.getByRole("button", { name: /^Total this thread/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^This thread, all requests/ }));
     await userEvent.click(await screen.findByRole("button", { name: /^Spend ceiling/ }));
     await userEvent.type(await screen.findByLabelText("Token spend ceiling"), "123");
     rerender(element("73000000-0000-4000-8000-000000000002"));
@@ -606,5 +608,5 @@ async function openSpendCeiling(): Promise<void> {
 /** Usage is a closed Environment row until the reader opens it. */
 async function renderOpen(element: ReactElement): Promise<void> {
   renderElement(element);
-  await userEvent.click(screen.getByRole("button", { name: /^Total this thread/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^This thread, all requests/ }));
 }

@@ -151,7 +151,13 @@ export function ThreadBoardListView<
               cards={column.cards}
               className="issuelist"
               renderCard={(card) =>
-                props.renderCard(card, { layout: "list", statusPresentation: "visible" })
+                props.renderCard(card, {
+                  layout: "list",
+                  // As in a lane: under a status heading the card's own word
+                  // only repeated it ("Waiting" over a card saying Waiting).
+                  statusPresentation:
+                    "kind" in column && column.kind === "status" ? "screen-reader" : "visible",
+                })
               }
             />
           )}

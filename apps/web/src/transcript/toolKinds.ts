@@ -144,6 +144,14 @@ function argumentOf(kind: ToolKind, summary: string): string | undefined {
   return undefined;
 }
 
+/**
+ * What a call was asked to do, read from the raw JSON arguments a provider
+ * journaled as its summary; absent when the summary is not such arguments.
+ */
+export function callArgument(toolName: string, summary: string): string | undefined {
+  return argumentOf(toolKind(toolName), summary);
+}
+
 /** The mark a call carries in a row: the file's name, the command's first line, or the query. */
 export function toolPreview(kind: ToolKind, summary: string | undefined): string | undefined {
   const argument = summary === undefined ? undefined : argumentOf(kind, summary);

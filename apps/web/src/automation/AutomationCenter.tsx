@@ -386,7 +386,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   </OctantToggleGroupItem>
                 </OctantToggleGroup>
               )}
-              {showingWorkflows ? null : (
+              {/* On Workflows the menu keeps its place, unseen and out of
+                  reach, so the switch beside it does not move between tabs. */}
+              <span
+                className="automation-center__new"
+                {...(showingWorkflows
+                  ? { "aria-hidden": true, "data-held": "true", inert: true }
+                  : {})}
+              >
                 <OctantMenu
                   items={[
                     {
@@ -421,7 +428,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   triggerLabel="New automation"
                   value=""
                 />
-              )}
+              </span>
             </>
           }
           title="Automations"
@@ -479,7 +486,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
                 !hasActiveFilters ? (
-                  <SurfaceSection label="Suggested automations">
+                  <SurfaceSection label="Suggested automations" rule={false}>
                     <div className="automation-center__suggestion-grid">
                       {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
                         <OctantButton
@@ -493,6 +500,17 @@ export function AutomationCenter(props: AutomationCenterProps) {
                           <span>{suggestion.request}</span>
                         </OctantButton>
                       ))}
+                      {/* The last card is the person's own: it opens the same
+                          dialog empty, and fills the grid's last row. */}
+                      <OctantButton
+                        className="automation-center__suggestion"
+                        onClick={() => setDescribeRequest("")}
+                        type="button"
+                        variant="bare"
+                      >
+                        <strong>Write your own</strong>
+                        <span>Say what to do and when, in your own words</span>
+                      </OctantButton>
                     </div>
                   </SurfaceSection>
                 ) : null}

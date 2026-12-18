@@ -69,6 +69,8 @@ export interface SidebarActivityThread extends ChatThreadNavigationItem {
 export interface SidebarActivityGroup {
   readonly id: string;
   readonly label: string;
+  /** Set on a group of one Project's threads: its heading draws the Project's mark. */
+  readonly project?: { readonly id?: string };
   readonly threads: ReadonlyArray<SidebarActivityThread>;
 }
 
@@ -393,6 +395,50 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
   return {
     groups: threads.length === 0 ? [] : [{ id: "threads", label: "Threads", threads }],
     working: [...view.working, ...watches],
+  };
+}
+
+/**
+ * Status as one run, grouped under its Projects: the Project is said once in a
+ * small heading instead of on every row, and a thread in no Project is a group
+ * like any other. Each group keeps the order Status gave its rows and stands
+ * where its first row stood, so the Project holding what waits on the person
+ * still leads. With one Project there is nothing to tell apart, so the run
+ * stays as it is.
+ */
+export function groupSidebarThreadsByProject(
+  view: SidebarActivityView,
+  projects: ReadonlyArray<SidebarActivityProject>,
+): SidebarActivityView {
+  // A thread whose Project the list does not show (a scratch folder's) is
+  // named as in no Project, so it joins that one group.
+  const listed = new Set(projects.map((project) => project.id));
+  const groups = new Map<
+    string,
+    { label: string; projectId?: string; threads: SidebarActivityThread[] }
+  >();
+  for (const thread of view.groups.flatMap((group) => group.threads)) {
+    const projectId =
+      thread.projectId !== undefined && listed.has(thread.projectId) ? thread.projectId : undefined;
+    const key = projectId ?? "";
+    const group = groups.get(key);
+    if (group !== undefined) group.threads.push(thread);
+    else
+      groups.set(key, {
+        label: thread.projectName,
+        ...(projectId === undefined ? {} : { projectId }),
+        threads: [thread],
+      });
+  }
+  if (groups.size <= 1) return view;
+  return {
+    groups: [...groups].map(([key, group]) => ({
+      id: `project:${key}`,
+      label: group.label,
+      project: group.projectId === undefined ? {} : { id: group.projectId },
+      threads: group.threads,
+    })),
+    working: view.working,
   };
 }
 

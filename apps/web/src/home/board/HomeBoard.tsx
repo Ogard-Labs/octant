@@ -260,13 +260,17 @@ export function HomeBoard(props: HomeBoardProps) {
           groupNotices === true &&
           pullRequests?.status === "unavailable" &&
           pullRequests.action !== undefined;
+        // Pull requests the page shows were read from GitHub, so This week
+        // does not say GitHub is not connected beside them: its figures keep
+        // what Octant recorded and drop the lead that contradicted the list.
+        const githubShown = pullRequests?.status === "ready" && pullRequests.rows.length > 0;
         const emptyAction = emptyOverviewAction(readings, props);
         // The first placed tile that needs GitHub offers setup. The status
         // line also reads pull requests, even on a board with only checks.
         let offeredSetup = false;
         function tileReading(read: HomeWidgetRead): HomeWidgetReading {
           const reading = readings.get(read) ?? LOADING;
-          if (githubNotice && read === "activity" && reading.status === "ready") {
+          if ((githubNotice || githubShown) && read === "activity" && reading.status === "ready") {
             return reading.figures === undefined
               ? reading
               : { ...reading, figures: reading.figures.map(withoutGithubNotice) };

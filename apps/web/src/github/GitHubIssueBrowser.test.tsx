@@ -309,10 +309,13 @@ describe("GitHubIssueBrowser", () => {
     expect(article).toBeVisible();
     expect(await screen.findByText(/Offline/)).toBeVisible();
     expect(screen.getByText("Login timeout")).toBeVisible();
-    expect(article).toHaveTextContent("Results may be stale");
+    // The list says the refresh failed, with the one Retry; the reader does
+    // not say it a second time.
+    expect(article).not.toHaveTextContent("Results may be stale");
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
     offline = false;
-    fireEvent.click(within(article).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(article).not.toHaveTextContent("Results may be stale"));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(/Offline/)).toBeNull());
     expect(article).toHaveTextContent("Body of issue 1.");
   });
 
@@ -977,7 +980,7 @@ describe("GitHubIssueBrowser", () => {
         },
       );
       render(<GitHubIssueBrowser client={makeClient(readCatalogue)} storage={memoryStorage()} />);
-      await screen.findByText("No issues match");
+      await screen.findByText("No open issues");
 
       await user.click(screen.getByRole("button", { name: "Closed" }));
       await user.click(screen.getByRole("button", { name: "Completed" }));

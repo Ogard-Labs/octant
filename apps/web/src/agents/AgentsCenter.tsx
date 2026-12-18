@@ -67,7 +67,7 @@ export interface AgentsCenterProps {
     readonly projectId: ProjectId;
   }) => void;
   readonly onClose?: () => void;
-  /** The one action from an empty page: start a thread, where agents begin. */
+  /** Unused by the page: an empty Runs or Graph says when agents appear rather than offering Start a thread. */
   readonly onStartThread?: () => void;
   readonly narrow?: boolean;
   readonly projectNames?: ReadonlyMap<string, string>;
@@ -94,6 +94,8 @@ type AgentsCenterView = "active" | "list" | "graph";
 interface ViewChoice {
   readonly value: AgentsCenterView;
   readonly label: string;
+  /** Said in a narrow window, where the three choices must fit beside the title. */
+  readonly shortLabel?: string;
 }
 
 const RUN_VIEWS: ReadonlyArray<ViewChoice> = [
@@ -102,7 +104,7 @@ const RUN_VIEWS: ReadonlyArray<ViewChoice> = [
 ];
 
 const ACTIVE_WORK_VIEWS: ReadonlyArray<ViewChoice> = [
-  { value: "active", label: "Active work" },
+  { value: "active", label: "Active work", shortLabel: "Active" },
   { value: "list", label: "Runs" },
   { value: "graph", label: "Graph" },
 ];
@@ -119,7 +121,9 @@ export function AgentsCenter(props: AgentsCenterProps) {
   const [view, setView] = useState<AgentsCenterView>(
     props.activeWork === undefined ? "list" : "active",
   );
-  const showGraph = props.narrow !== true && view === "graph";
+  // A narrow window keeps Graph: it scrolls in its pane, and a switch that
+  // lost a choice at 900 wide gave no hint where it went.
+  const showGraph = view === "graph";
   const [savingCanvas, setSavingCanvas] = useState(false);
 
   const saveGraphAsCanvas = useCallback(async () => {
@@ -169,11 +173,10 @@ export function AgentsCenter(props: AgentsCenterProps) {
             : {
                 actions: (
                   <AgentsCenterViewToggle
+                    narrow={props.narrow === true}
                     onViewChange={setView}
                     view={view}
-                    views={
-                      props.narrow === true ? ACTIVE_WORK_VIEWS.slice(0, 2) : ACTIVE_WORK_VIEWS
-                    }
+                    views={ACTIVE_WORK_VIEWS}
                   />
                 ),
               })}
@@ -220,9 +223,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
                 <AgentsCenterToolbar
                   controller={controller}
                   savingCanvas={savingCanvas}
-                  {...(props.narrow === true || props.activeWork !== undefined
-                    ? {}
-                    : { onViewChange: setView, view })}
+                  {...(props.activeWork !== undefined ? {} : { onViewChange: setView, view })}
                   {...(showGraph && controller.visibleItems.length > 0
                     ? { onSaveCanvas: () => void saveGraphAsCanvas() }
                     : {})}
@@ -250,7 +251,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
                   controls={controls}
                   graph={showGraph}
                   onOpenThread={props.onOpenThread}
-                  onStartThread={props.onStartThread}
                   projectNames={props.projectNames ?? new Map()}
                   providerLabels={props.providerLabels ?? new Map()}
                   onSelect={(runId) => controller.select(runId)}
@@ -359,6 +359,7 @@ function AgentsCenterToolbar(props: {
 }
 
 function AgentsCenterViewToggle(props: {
+  readonly narrow?: boolean;
   readonly view: AgentsCenterView;
   readonly views: ReadonlyArray<ViewChoice>;
   readonly onViewChange: (view: AgentsCenterView) => void;
@@ -375,11 +376,14 @@ function AgentsCenterViewToggle(props: {
     >
       {props.views.map((filter) => (
         <OctantToggleGroupItem
+          {...(props.narrow === true && filter.shortLabel !== undefined
+            ? { "aria-label": filter.label }
+            : {})}
           className="agents-center__filter segment"
           key={filter.value}
           value={filter.value}
         >
-          {filter.label}
+          {props.narrow === true ? (filter.shortLabel ?? filter.label) : filter.label}
         </OctantToggleGroupItem>
       ))}
     </OctantToggleGroup>
@@ -403,7 +407,6 @@ function AgentsCenterListBody(props: {
   /** The Graph tab is showing, so an empty page says what the graph would draw. */
   readonly graph?: boolean;
   readonly onOpenThread?: AgentsCenterProps["onOpenThread"];
-  readonly onStartThread?: (() => void) | undefined;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly providerLabels: ReadonlyMap<string, string>;
   readonly onSelect: (runId: string) => void;
@@ -453,26 +456,13 @@ function AgentsCenterListBody(props: {
                 </OctantButton>
               ),
             }
-          : props.onStartThread === undefined
-            ? {}
-            : {
-                action: (
-                  <OctantButton
-                    onClick={props.onStartThread}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Start a thread
-                  </OctantButton>
-                ),
-              })}
+          : {})}
         detail={
           hasActiveFilters
             ? "Clear or adjust the active filters to see other runs."
             : props.graph === true
               ? "The graph draws each agent under the thread that started it."
-              : "Agents a thread starts for part of its work list here."
+              : "Agents appear here when a thread hands off part of its work."
         }
         icon={<Bot size={20} />}
         title={

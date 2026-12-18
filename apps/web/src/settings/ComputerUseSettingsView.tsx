@@ -149,31 +149,29 @@ export function ComputerUseSettingsView(props: {
             focused={props.focusedSetting === "computer-use-update-check"}
             settingId="computer-use-update-check"
             label="Update check"
-            description="Checks again without waiting for the daily check."
-            scope="host"
-          >
-            <div className="settings-view__actions">
-              <OctantButton
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={busy || !supported || bridge?.checkComputerUseUpdates === undefined}
-                onClick={() => void run(bridge?.checkComputerUseUpdates)}
-              >
-                Check for updates
-              </OctantButton>
+            description={
+              // The answer reads under the row's name, with the row's width,
+              // and the threads still running say why an update waits.
               <span role="status">
                 {status === undefined ? "Checking driver…" : updateLabels[status.update]}
+                {status?.activeSessions
+                  ? ` · ${status.activeSessions} computer-use thread${status.activeSessions === 1 ? "" : "s"} active`
+                  : ""}
               </span>
-            </div>
+            }
+            scope="host"
+          >
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy || !supported || bridge?.checkComputerUseUpdates === undefined}
+              onClick={() => void run(bridge?.checkComputerUseUpdates)}
+            >
+              Check for updates
+            </OctantButton>
           </SettingRow>
         </div>
-        {status?.activeSessions ? (
-          <p className="provider-settings__field-guidance">
-            {status.activeSessions} computer-use thread{status.activeSessions === 1 ? "" : "s"}{" "}
-            active.
-          </p>
-        ) : null}
       </SettingsSection>
       <SettingsSection
         collapse={{

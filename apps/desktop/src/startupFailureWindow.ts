@@ -12,9 +12,11 @@
  * intercepts.
  */
 
+import type { StartupFailureByHand } from "./startupFailureCopy";
+
 /** Navigating here is the Quit button; the window intercepts it and loads nothing. */
 export const STARTUP_FAILURE_QUIT_URL = "octant-startup-failure://quit";
-/** Navigating here is the failure's second way forward, shown before Quit. */
+/** Navigating here is the failure's second way forward, the solid button after Quit. */
 export const STARTUP_FAILURE_ALTERNATIVE_URL = "octant-startup-failure://alternative";
 /** Navigating here is a notice's Close button; it closes that window only. */
 export const NOTICE_CLOSE_URL = "octant-startup-failure://close";
@@ -27,22 +29,54 @@ const escapeHtml = (text: string): string =>
     .replaceAll('"', "&quot;");
 
 /**
+ * The app's fold chevron, drawn here because the page loads nothing: it points
+ * at the fold's words and turns down when the fold is open, where the native
+ * disclosure triangle was another control's mark.
+ */
+const CHEVRON =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/**
  * The page: a heading, the reason in its own scrolling block, and its button,
  * with an optional second way forward before it. The window cannot be
  * resized, so the reason is bounded: however long it is, the heading and the
  * buttons stay in view.
+ *
+ * Buttons are outlined, as a dialog's Cancel is, except the one `primary`
+ * names: the way forward, drawn solid and placed last, at the trailing edge.
+ * A fix the person can make themselves (`byHand`) is folded under the buttons,
+ * so a shell command never sits in the running text.
  */
 export function startupFailureDocument(input: {
   readonly title: string;
   readonly message: string;
   readonly action?: { readonly label: string; readonly url: string };
   readonly alternative?: { readonly label: string; readonly url: string };
+  readonly primary?: "action" | "alternative";
+  readonly byHand?: { readonly text: string; readonly command: string };
 }): string {
   const action = input.action ?? { label: "Quit", url: STARTUP_FAILURE_QUIT_URL };
-  const alternative =
+  const link = (
+    button: { readonly label: string; readonly url: string },
+    primary: boolean,
+    focus: boolean,
+  ) =>
+    `<a class="action${primary ? " primary" : ""}" href="${button.url}"${focus ? " autofocus" : ""}>${escapeHtml(button.label)}</a>`;
+  const actionLink = link(action, input.primary === "action", true);
+  const alternativeLink =
     input.alternative === undefined
+      ? undefined
+      : link(input.alternative, input.primary === "alternative", false);
+  const buttons =
+    alternativeLink === undefined
+      ? [actionLink]
+      : input.primary === "alternative"
+        ? [actionLink, alternativeLink]
+        : [alternativeLink, actionLink];
+  const byHand =
+    input.byHand === undefined
       ? ""
-      : `<a class="action" href="${input.alternative.url}">${escapeHtml(input.alternative.label)}</a>\n`;
+      : `<details>\n<summary>${CHEVRON}Fix it by hand</summary>\n<p>${escapeHtml(input.byHand.text)}</p>\n<code>${escapeHtml(input.byHand.command)}</code>\n</details>\n`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -55,15 +89,29 @@ export function startupFailureDocument(input: {
   h1 { font-size: 15px; margin: 0 0 10px; }
   .reason { margin: 0 0 12px; max-height: 120px; overflow-y: auto; white-space: pre-wrap;
     overflow-wrap: anywhere; user-select: text; }
-  a.action { display: inline-block; padding: 5px 16px; border: 1px solid currentColor;
-    border-radius: 6px; color: inherit; text-decoration: none; margin-right: 8px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  a.action { display: inline-block; padding: 5px 14px; border: 1px solid;
+    border-color: color-mix(in srgb, CanvasText 22%, transparent); border-radius: 8px;
+    color: inherit; font-weight: 500; text-decoration: none; }
+  a.action.primary { border-color: CanvasText; background: CanvasText; color: Canvas; }
+  details { margin-top: 12px; color: color-mix(in srgb, CanvasText 64%, transparent); }
+  summary { display: flex; align-items: center; gap: 4px; width: max-content; font-size: 12px;
+    list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary svg { flex: none; transition: transform 150ms; }
+  details[open] summary svg { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { summary svg { transition: none; } }
+  details p { margin: 6px 0; }
+  code { display: block; padding: 4px 8px; border-radius: 6px; color: CanvasText;
+    background: color-mix(in srgb, CanvasText 6%, transparent);
+    font: 12px/1.45 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; user-select: all; }
 </style>
 </head>
 <body>
 <h1>${escapeHtml(input.title)}</h1>
 <div class="reason">${escapeHtml(input.message)}</div>
-${alternative}<a class="action" href="${action.url}" autofocus>${escapeHtml(action.label)}</a>
-</body>
+<div class="actions">${buttons.join("\n")}</div>
+${byHand}</body>
 </html>`;
 }
 
@@ -107,6 +155,8 @@ export async function showStartupFailureWindow(options: {
   readonly quit: () => void;
   /** A second way forward beside Quit; it runs once unless it answers with a refusal. */
   readonly alternative?: StartupFailureAlternative;
+  /** A fix the person can make themselves, folded under the buttons. */
+  readonly byHand?: StartupFailureByHand;
   /** Receives the window as soon as it exists, so a quit can remove it. */
   readonly onCreated?: (window: StartupFailureWindow) => void;
 }): Promise<void> {
@@ -125,7 +175,9 @@ export async function showStartupFailureWindow(options: {
                 label: options.alternative.label,
                 url: STARTUP_FAILURE_ALTERNATIVE_URL,
               },
+              primary: "alternative" as const,
             }),
+        ...(options.byHand === undefined ? {} : { byHand: options.byHand }),
       }),
     );
   let alternativeTaken = false;

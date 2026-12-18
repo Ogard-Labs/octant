@@ -262,6 +262,36 @@ describe("This week on Home", () => {
     expect(screen.getByText(reason)).toBeVisible();
   });
 
+  it("leaves a missing figure its dash alone once another figure counts something", async () => {
+    const source = reads((query) =>
+      query.kind === "read" && query.card === "runs"
+        ? view({ source: "octant", count: 3, records: [] })
+        : view({ source: "octant", count: 0, records: [], fallback: "no-github-connection" }),
+    );
+    const { container } = render(
+      <HomePage
+        counts={{ needYou: 0, working: 0 }}
+        customization={{ order: [], visibility: [] }}
+        onClose={() => undefined}
+        onCustomizationChange={() => undefined}
+        pullRequestsPart={false}
+        sources={{
+          ...BASE,
+          activity: {
+            read: source.read,
+            choice: DEFAULT_HOME_ACTIVITY,
+            onOpenThread: () => undefined,
+            weekStartsOn: 1,
+          },
+        }}
+      />,
+    );
+    const runs = await figure("Successful runs");
+    await waitFor(() => expect(runs).toHaveTextContent("3"));
+    await waitFor(() => expect(container.querySelector(".home-figures__note")).toBeNull());
+    expect(container.querySelector(".home-figure__note")).toBeNull();
+  });
+
   it("does not call a connected account's unread activity not connected", async () => {
     const source = reads(() =>
       view({ status: "unavailable", reason: "not-connected", records: [] }),

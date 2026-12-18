@@ -109,7 +109,9 @@
   min-height: 0;
   flex: 1 1 0;
   flex-direction: column;
-  overflow: hidden;
+  /* Lets Jump to latest stand in the composer's 24px margin below. */
+  overflow: clip;
+  overflow-clip-margin: var(--oct-space-6);
 }
 
 /* The scroll frame and its padding are the system's `.transcript-scroll`;
@@ -247,29 +249,55 @@
   white-space: nowrap;
 }
 
+/* A finished reply's More actions stands at the end of its foot row, beside
+   the time: at the turn's top corner it lay over the reply's first line. */
+.turn-action-menu:has(> .turn-actions, > .turn-agent > .turn-actions:last-child)
+  > .turn-action-menu__more {
+  top: auto;
+  bottom: 0;
+}
+
+.turn-action-menu:has(> .turn-agent > .turn-actions:last-child:not([data-latest="true"]))
+  > .turn-action-menu__more {
+  bottom: calc(var(--oct-space-5) * -1);
+}
+
+.turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
+  > .turn-actions:not([data-latest="true"])
+  + .turn-action-menu__more {
+  bottom: calc((var(--oct-space-6) + var(--oct-space-1)) * -1);
+}
+
+/* The person's hover row gives its space up when it ends the turn, as
+   components.css means it to; the menu's own control comes after it, so the
+   rule there missed and a stopped turn stood 50px under its message. The row
+   keeps room at its end for More actions, which stands on it after copy, link
+   and time: at the turn's top corner it lay inside the bubble. */
+.turn-user .turn-message-meta:has(+ .turn-action-menu__more) {
+  margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+:is(
+  .turn-user .turn-message-meta:has(+ .turn-action-menu__more),
+  .turn-action-menu > .turn-user > .turn-message-meta:last-child
+) {
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-1));
+}
+
+:is(
+  .turn-user .turn-message-meta + *,
+  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > *
+).turn-action-menu__more {
+  top: auto;
+  bottom: calc(var(--oct-space-5) * -1);
+}
+
 /* A Chat row is one whole turn: the person's message, then each attempt.
    The pieces sit 20px apart, the same distance the window keeps between
    rows in every mode, so a message and its reply read at one rhythm. */
 .chat-transcript__turn .turn-action-menu {
   display: grid;
   gap: 20px;
-}
-
-/* A reply that opens with a Canvas card starts the card below the turn's
-   More actions control. On the card's top edge the control sat under the
-   card's header, could not be clicked and covered the card's own buttons. */
-.chat-transcript__turn
-  .turn-agent:has(> .turn-header[data-outcome="completed"]:first-child + .thread-canvas-list) {
-  padding-block-start: var(--oct-space-8);
-}
-
-.chat-workspace__export {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-inline-start: auto;
 }
 
 .chat-workspace__export-status {
@@ -439,6 +467,7 @@
    control at its end, then the code at the detail size on a surface set into
    the page. Chat, Work, and Code render the same object. */
 .code-block {
+  container-type: inline-size;
   overflow: hidden;
   margin: 0;
   border: 1px solid var(--oct-border);
@@ -495,6 +524,15 @@
   border-radius: 0;
   font-size: inherit;
   white-space: pre;
+}
+
+/* Under 680px a long line wraps rather than scrolling sideways: beside a side
+   panel the column cut the first line mid-word behind a sideways bar. */
+@container (width < 680px) {
+  .code-block__pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 .chat-transcript__quoteable {
@@ -706,17 +744,6 @@
   font-size: var(--oct-text-xs);
 }
 
-.thread-work-shelf input {
-  min-width: 120px;
-  min-height: 24px;
-  padding: var(--oct-space-1) var(--oct-space-1);
-  color: var(--oct-fg);
-  background: var(--octant-control);
-  border: 1px solid var(--input);
-  border-radius: 4px;
-  font: inherit;
-}
-
 .thread-work-shelf__history {
   padding: var(--oct-space-2) 0 0;
   border-top: 1px solid var(--oct-border);
@@ -734,12 +761,6 @@
    notice cards, and send control are the system's (`.composer`,
    `.thread-composer`, `.composer-notices`); this block only pads the pieces
    the system does not know about. */
-.chat-composer {
-  /* The frame owns the composer's ring and lift. Adding a shadow here drew a
-     second, solid outline a step brighter than the hairline, so the box read
-     as two stacked borders. */
-}
-
 .chat-composer__bar {
   min-width: 0;
 }
@@ -802,80 +823,9 @@
 /* The row controls' look is the system's `.composer-row` treatment
    (octant.css); nothing to restate here. */
 
-/* Declared model options and the pool control live behind one trigger, so the
-   composer row shows a single control instead of one select per option. */
-.chat-composer__model-options {
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-
-/* The active dot is positioned against the trigger's own corner. */
-.chat-composer__model-options > button {
-  position: relative;
-}
-
-/* A non-default option choice must be visible while the panel is closed;
-   the trigger icon alone cannot say the model is running off its defaults. */
-.chat-composer__model-options-dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-accent-fg);
-}
-
-/* Opens upward: the composer sits at the window's bottom edge, so a panel
-   growing downward would clip. Mirrors the model picker's anchoring, now via
-   OctantPopover's side="top" align="start"; only the inner layout and width
-   are this surface's own. */
-.chat-composer__model-options-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  width: max-content;
-  min-width: 200px;
-  max-width: min(320px, calc(100vw - 32px));
-}
-
-/* One row per option: its name, then the choice at the row's end. The panel
-   grows to fit a row (up to its max width) rather than wrap the choice. */
-.chat-composer__model-option {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  white-space: nowrap;
-}
-
-.chat-composer__model-option > span {
-  flex: 1;
-  color: var(--oct-muted);
-}
-
-/* The pool control is a size container, which has no width of its own: in a
-   row sized by its content it collapsed to nothing and its button spilled out
-   of the panel. Here it is sized by its button. */
-.chat-composer__model-option > .composer-pool-control {
-  container-type: normal;
-}
-
 .chat-composer__actions {
   flex: 0 0 auto;
   margin-left: auto;
-}
-
-.chat-composer__visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
 }
 
 /* Selection lists are ULs so assistive technology counts them; the chips
@@ -974,21 +924,6 @@
     justify-content: flex-start;
   }
 
-  .chat-composer__selectors label,
-  .chat-composer__research label {
-    flex: 0 1 auto;
-  }
-
-  .chat-composer__selectors {
-    min-width: 0;
-  }
-  .chat-composer__research:has(label) {
-    min-width: 96px;
-  }
-  .chat-composer__research label {
-    min-width: 64px;
-  }
-
   .chat-composer__selectors [role="combobox"],
   .chat-composer__research [role="combobox"] {
     width: auto;
@@ -996,9 +931,7 @@
   }
 }
 
-html[data-octant-increased-contrast="true"] .chat-workspace__header,
-html[data-octant-increased-contrast="true"] .thread-work-shelf,
-html[data-octant-increased-contrast="true"] .thread-work-shelf input {
+html[data-octant-increased-contrast="true"] .thread-work-shelf {
   border-color: var(--octant-border-strong);
 }
 
@@ -1274,26 +1207,47 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   background: var(--oct-surface);
 }
 
-/* Jump to latest floats at the foot of a following transcript the reader has
-   scrolled away from, above the composer's edge fade. It is the shared outline
-   icon button at the end of the foot, whose opaque face nothing reads through,
-   so it covers as little of the transcript as it can. */
+/* Jump to latest stands in the gap between the transcript and the composer,
+   centred on the column, 8px above the composer: the frame's sibling, so it
+   never lies on a line of text. Hung from the frame's padded foot, it sat on
+   the text, and rose to mid-pane over a held queue. Chat's frame reaches
+   under a glass composer by the overlap. A card or queue under the transcript
+   takes the gap, so the control keeps to the frame's foot. */
 .transcript-jump-anchor {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 3;
+  flex: none;
   height: 0;
 }
 
 .transcript-jump {
   position: absolute;
-  bottom: var(--oct-space-3);
-  right: var(--oct-space-3);
+  bottom: calc(var(--oct-composer-overlap, 0px) - var(--oct-space-4));
+  left: 50%;
+  translate: -50%;
+}
+
+/* While it shows, the frame's text is gone before the control's top edge. */
+.transcript-scroll:has(+ .transcript-jump-anchor) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--oct-space-3),
+    var(--oct-fg) calc(100% - var(--oct-space-8) - var(--oct-composer-overlap, 0px)),
+    transparent calc(100% - var(--oct-space-4) - var(--oct-composer-overlap, 0px))
+  );
+}
+
+:is(.transcript-jump-anchor, .chat-workspace__conversation):has(~ :not(:empty) ~ .thread-composer)
+  .transcript-jump {
+  bottom: var(--oct-space-1);
 }
 
 /* The turn rail stands in the gutter left of the thread column, centred on
    the frame. Its anchor is sticky at half the frame's height and has no height
-   itself, so it moves no row and leaves the virtualizer's margin alone. */
+   itself, so it moves no row and leaves the virtualizer's margin alone. The
+   rail shows while the pointer is in its band of the gutter or focus is on it:
+   drawn at rest, unlabelled marks floated beside every turn. */
 .transcript-outline-anchor {
   position: sticky;
   top: 50%;
@@ -1303,8 +1257,14 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 
 .transcript-outline {
   position: absolute;
-  left: var(--oct-space-3);
+  padding: var(--oct-space-3);
+  opacity: 0;
   transform: translateY(-50%);
+  transition: opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline:is(:hover, :focus-within) {
+  opacity: 1;
 }
 
 .transcript-outline__marks {
@@ -1373,7 +1333,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 /* The preview card stands 8px right of the rail, centred on its mark. */
 .transcript-outline__card {
   position: absolute;
-  left: calc(100% + var(--oct-space-2));
+  left: calc(100% - var(--oct-space-1));
   width: max-content;
   max-width: 320px;
   padding: var(--oct-space-3);
@@ -1406,6 +1366,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .transcript-outline,
   .transcript-outline__mark::before {
     transition: none;
   }

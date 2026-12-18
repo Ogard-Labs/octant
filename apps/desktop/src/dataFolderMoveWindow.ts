@@ -114,7 +114,9 @@ export async function runDataFolderMoveWindow(options: {
             title: TITLE,
             message,
             action,
-            ...(action.url === OPEN_URL ? { alternative: { label: "Quit", url: QUIT_URL } } : {}),
+            ...(action.url === OPEN_URL
+              ? { alternative: { label: "Quit", url: QUIT_URL }, primary: "action" as const }
+              : {}),
           }),
         ),
       )

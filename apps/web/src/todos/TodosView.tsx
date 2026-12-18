@@ -377,18 +377,8 @@ export function TodosView(props: TodosPageProps) {
           </p>
         ) : view === undefined ? null : pageIsEmpty ? (
           <OctantEmpty
-            // The one action goes to the add field above: the empty list had
-            // no way in of its own, and the field's small Add was easy to miss.
-            action={
-              <OctantButton
-                onClick={() => quickAddField.current?.focus()}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Write a to-do
-              </OctantButton>
-            }
+            // No button: the add field directly above is the way in, and a
+            // second control for the same thing read as two ways to do it.
             detail="Hand a to-do to an agent when you are ready."
             icon={<SquareCheck size={20} />}
             layout="line"

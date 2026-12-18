@@ -151,7 +151,7 @@ export function AgentSignInApproval(props: {
             onClick={() => void answer(() => signIns.approve(requestId, grantId))}
             size="sm"
             type="button"
-            variant="secondary"
+            variant="default"
           >
             Approve
           </OctantButton>
@@ -161,12 +161,12 @@ export function AgentSignInApproval(props: {
           onClick={() => void answer(() => signIns.deny(requestId))}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Deny
         </OctantButton>
         {canApprove ? (
-          <OctantButton onClick={props.onNewGrant} size="sm" type="button" variant="ghost">
+          <OctantButton onClick={props.onNewGrant} size="sm" type="button" variant="secondary">
             New grant…
           </OctantButton>
         ) : null}

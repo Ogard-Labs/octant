@@ -32,7 +32,7 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
   }
 }
 
-type Arrangement = "Status" | "Project tree" | "Activity feed";
+type Arrangement = "By status" | "Project tree" | "Activity feed";
 
 // Pre-load the lazy filter menu chunk so CI transform contention cannot trip
 // findByRole's 1s default timeout on the first menu open.
@@ -905,17 +905,20 @@ describe("ProjectSidebarSection archive", () => {
     expect(onArchive).not.toHaveBeenCalled();
   });
 
-  it("leaves threads in no Project out of the Archived view and says when it has nothing", () => {
+  it("leaves threads in no Project out of the Archived view and says when it has nothing", async () => {
     window.localStorage.setItem(
       "octant.code.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived" } }),
     );
+    const user = userEvent.setup();
+    const onOpenArchive = vi.fn();
 
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
         availabilityByProject={new Map()}
         onArchive={vi.fn()}
+        onOpenArchive={onOpenArchive}
         onMove={vi.fn()}
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
@@ -930,7 +933,14 @@ describe("ProjectSidebarSection archive", () => {
     );
 
     expect(screen.queryByText("Loose thread")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("No archived Projects.");
+    expect(screen.getByText("Archived Projects")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("No archived Projects");
+    await user.click(screen.getByRole("button", { name: "Open Archive" }));
+    expect(onOpenArchive).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Show active Projects" }));
+    expect(screen.getByText("Loose thread")).toBeVisible();
+    expect(screen.queryByText("Archived Projects")).not.toBeInTheDocument();
   });
 });
 
@@ -1071,7 +1081,7 @@ describe("ProjectSidebarSection activity view", () => {
         </SidebarThreadDragContext.Provider>,
       );
       // Status is the arrangement the sidebar opens on.
-      await expectArrangement(userEvent.setup(), "Status", true);
+      await expectArrangement(userEvent.setup(), "By status", true);
       const row = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
 
       fireEvent.pointerDown(row, { button: 0, pointerId: 1 });
@@ -1663,7 +1673,7 @@ describe("ProjectSidebarSection activity view", () => {
         />,
       );
 
-      await expectArrangement(userEvent.setup(), "Status", true);
+      await expectArrangement(userEvent.setup(), "By status", true);
       await expectArrangement(userEvent.setup(), "Project tree", false);
       expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
 
@@ -1832,8 +1842,13 @@ describe("ProjectSidebarSection activity view", () => {
       expect(active).toHaveFocus();
       fireEvent.keyDown(active, { key: "ArrowUp" });
       expect(shelf).toHaveFocus();
+      // Two Projects' rows are grouped under their Project, so the list
+      // starts at the first Project's heading.
       fireEvent.keyDown(shelf, { key: "Home" });
-      expect(screen.getByRole("button", { name: /Approve the migration/ })).toHaveFocus();
+      expect(screen.getByRole("heading", { name: new RegExp(`^${chatProjectA.name}`) })).toBe(
+        container.querySelector(".activity-nav__group h2"),
+      );
+      expect(container.querySelector(".activity-nav__fold")).toHaveFocus();
 
       rerender(section(true, DEFAULT_SIDEBAR_ROW_LAYOUTS));
       expect(titleLines(/Approve the migration/)).toBe("one-line");
@@ -4091,7 +4106,7 @@ describe("ProjectSidebarSection row property visibility", () => {
 
     expect(treeRow.querySelector('[data-line="top"]')).toHaveTextContent("Planning");
     expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
-    for (const arrangement of ["Status", "Activity feed"] as const) {
+    for (const arrangement of ["By status", "Activity feed"] as const) {
       await chooseArrangement(user, arrangement);
       const row = screen.getByRole("button", { name: /Planning/ });
       // Every listed thread is in one Project on one computer, so the title
@@ -4639,11 +4654,19 @@ describe("ProjectSidebarSection selecting several threads", () => {
           : (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
       )
       .filter((label) => label !== "");
-    expect(order).toEqual(["Pin", "|", "Mark as unread", "Settle", "Snooze", "|", "Archive"]);
+    expect(order).toEqual([
+      "Pin to sidebar",
+      "|",
+      "Mark as unread",
+      "Settle",
+      "Snooze",
+      "|",
+      "Archive",
+    ]);
     expect(within(menu).getByRole("menuitem", { name: "Archive" })).toHaveAttribute(
       "data-destructive",
     );
-    expect(within(menu).getByRole("menuitem", { name: "Pin" })).not.toHaveAttribute(
+    expect(within(menu).getByRole("menuitem", { name: "Pin to sidebar" })).not.toHaveAttribute(
       "data-destructive",
     );
   });

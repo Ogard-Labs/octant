@@ -95,7 +95,10 @@ interface LimitRow {
   readonly description: string;
   /** What else a person may need before changing it, behind the row's More. */
   readonly more?: string;
+  /** The unit shown after the field; the title does not repeat it. */
   readonly suffix?: string;
+  /** The unit in words, for the field's spoken name ("in minutes"). */
+  readonly unit?: string;
   readonly defaultValue: number;
   readonly min?: number;
   readonly max: number;
@@ -229,9 +232,10 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "pullRequestWatchDays",
           id: "pull-request-watch-days",
-          label: "Days a pull-request watch lasts",
+          label: "How long a pull-request watch lasts",
           description: "A watch ends this many days after it began.",
           suffix: "days",
+          unit: "days",
           defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
           max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_DAYS_SETTING,
         },
@@ -252,54 +256,59 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "browserWaitLimitMinutes",
           id: "browser-wait-limit",
-          label: "Longest Browser wait, in minutes",
+          label: "Longest Browser wait",
           description:
             "Under Strict, how long an agent's Browser may wait for a page to show something.",
           more: "Outside Strict there is no wait limit. A Claude Code thread still ends any one tool call after eleven minutes.",
           suffix: "min",
+          unit: "minutes",
           defaultValue: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
           max: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
         },
         {
           key: "followUpLatenessLimitHours",
           id: "follow-up-lateness-limit",
-          label: "Latest a follow-up still runs, in hours",
+          label: "Latest a follow-up still runs",
           description:
             "How many hours late a follow-up still runs when this computer was asleep or its thread was busy.",
           more: "A follow-up later than that is recorded as missed.",
           suffix: "hr",
+          unit: "hours",
           defaultValue: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
           max: MAX_FOLLOW_UP_LATENESS_LIMIT_HOURS_SETTING,
         },
         {
           key: "toolingCommandConfirmMinutes",
           id: "tooling-command-confirm",
-          label: "Time to run a shown provider command, in minutes",
+          label: "Time to run a shown provider command",
           description:
             "How long Run this command once stays available after Skills & Extensions shows a Claude Code or Codex command.",
           more: "A secret held for the command is deleted when the time runs out.",
           suffix: "min",
+          unit: "minutes",
           defaultValue: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
           max: MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING,
         },
         {
           key: "childRunWaitLimitSeconds",
           id: "child-run-wait-limit",
-          label: "Longest wait for an agent, in seconds",
+          label: "Longest wait for an agent",
           description:
             "How long a thread may wait for an agent in one call before it hears the agent is still working.",
           suffix: "s",
+          unit: "seconds",
           defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
           max: MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
         },
         {
           key: "siblingThreadWaitLimitSeconds",
           id: "sibling-thread-wait-limit",
-          label: "Longest wait for another thread, in seconds",
+          label: "Longest wait for another thread",
           description:
             "How long a thread may wait for another thread in one call before it hears that thread is still working.",
           more: "The agent's own provider may end a tool call sooner; Claude Code, for one, ends a call after about eleven minutes whatever this says.",
           suffix: "s",
+          unit: "seconds",
           defaultValue: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
           max: MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
         },
@@ -338,10 +347,11 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "workflowScriptSeconds",
           id: "workflow-script-seconds",
-          label: "Seconds a workflow script may run",
+          label: "How long a workflow script may run",
           description:
             "A workflow script that takes longer than this is stopped, and its run fails.",
           suffix: "s",
+          unit: "seconds",
           defaultValue: DEFAULT_WORKFLOW_SCRIPT_SECONDS,
           max: MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
         },
@@ -393,7 +403,11 @@ export function OctantLimitsSettings(props: {
             {section.rows.map((row) => (
               <SettingRow
                 atDefault={props.settings[row.key] === row.defaultValue}
-                defaultValue={String(row.defaultValue)}
+                defaultValue={
+                  row.suffix === undefined
+                    ? String(row.defaultValue)
+                    : `${String(row.defaultValue)} ${row.suffix}`
+                }
                 description={row.description}
                 focused={props.focusedSetting === settingId(row.id)}
                 key={row.key}
@@ -404,7 +418,7 @@ export function OctantLimitsSettings(props: {
               >
                 <OctantNumberStepper
                   field
-                  label={row.label}
+                  label={row.unit === undefined ? row.label : `${row.label}, in ${row.unit}`}
                   max={row.max}
                   min={row.min ?? 1}
                   onChange={(value) => props.onSettingsChange(limitPatch(row.key, value))}

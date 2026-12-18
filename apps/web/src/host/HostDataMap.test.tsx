@@ -118,14 +118,14 @@ describe("HostDataMapView", () => {
 
     expect(screen.getByText("Data map")).toBeInTheDocument();
     expect(screen.getByText("Local provider usage history")).toBeVisible();
-    expect(
-      screen.getByText("/Users/ada/Library/Application Support/Octant/local-usage-cache.sqlite3"),
-    ).toBeVisible();
+    // A path reads from the data folder down, whole in its tooltip.
+    expect(screen.getByText("Octant/local-usage-cache.sqlite3")).toHaveAttribute(
+      "title",
+      "/Users/ada/Library/Application Support/Octant/local-usage-cache.sqlite3",
+    );
     expect(screen.getByText(localHostDisplayName())).toBeInTheDocument();
     expect(screen.getByText("Desktop app")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("/Users/ada/Library/Application Support/Octant/octant.sqlite3").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Octant/octant.sqlite3").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/app\.octant\.provider-credentials/).length).toBeGreaterThan(0);
     expect(screen.getByText("Notes")).toBeInTheDocument();
     expect(screen.getByText("Provider calls")).toBeInTheDocument();

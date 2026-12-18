@@ -1048,6 +1048,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    across from it. */
 .sidebar__head-mode {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   min-height: var(--oct-rail-face-h);
   align-items: center;
@@ -1058,70 +1059,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   );
 }
 
-/* Separate targets share the same trailing axis as Search and Add folder. */
-.sidebar__head-create {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.sidebar__new-thread--row {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
-  min-height: 30px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding-inline: var(--oct-nav-inset);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  cursor: default;
-  text-align: left;
-}
-
-.sidebar__new-thread--row > svg {
-  flex: none;
-  color: var(--oct-fg-2);
-}
-
-.sidebar__new-thread--row:hover,
-.sidebar__new-thread--row:focus-visible {
-  background: var(--oct-wash-hover);
-  color: var(--oct-fg-strong);
-}
-
-.sidebar__new-thread--row:hover > svg,
-.sidebar__new-thread--row:focus-visible > svg {
-  color: var(--oct-fg);
-}
-
-.sidebar__new-thread--row:active {
-  background: var(--oct-wash-pressed);
-}
-
-.sidebar__new-thread-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar__head-mode:has([data-code-toolbar]) {
-  flex-wrap: wrap;
-}
-
-.sidebar__head-mode > .sidebar__primary-actions[data-code-toolbar] {
+.sidebar__head-mode > .sidebar__primary-actions {
   flex: 1 1 auto;
   justify-content: flex-end;
   min-width: 0;
 }
 
-.sidebar__head-mode [data-code-toolbar] .sidebar__search-toggle {
+.sidebar__head-mode .sidebar__primary-actions .sidebar__search-toggle {
   display: inline-flex;
   flex: 0 1 auto;
   width: auto;
@@ -4353,37 +4297,6 @@ form > .attachment-strip.work-composer-adapter__attachments {
   text-align: end;
 }
 
-.whats-new__dialog {
-  --octant-dialog-width: 520px;
-  display: grid;
-  gap: 12px;
-}
-
-.whats-new__version {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
-}
-
-.whats-new__body {
-  margin: 0;
-  max-height: min(50vh, 28rem);
-  overflow: auto;
-  font-family: var(--oct-font-body);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-  white-space: pre-line;
-}
-
-.whats-new__body > p {
-  margin: 0 0 var(--oct-space-3);
-}
-
-.whats-new__empty {
-  margin: 0;
-  color: var(--octant-text-secondary);
-}
-
 /* The aperture on a wash of the theme's own ink and accent. The accent is a
    tint here, never a fill, so the band reads as depth rather than a banner. */
 .aperture-art {
@@ -4484,65 +4397,6 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 .whats-new-card__body > button {
   margin-top: var(--oct-space-1);
   margin-left: calc(-1 * var(--oct-space-2));
-}
-
-/* An announcement is a poster, not a form: the picture runs to the dialog's
-   edges at its top, and the words and the two answers are centred under it.
-   With the picture inset and the text ranged left it read as a settings
-   dialog that happened to hold an image. */
-.whats-new-announcement {
-  --octant-dialog-width: 440px;
-  display: grid;
-  justify-items: center;
-  gap: var(--oct-space-3);
-  overflow: hidden;
-  padding: 0 0 var(--oct-space-6);
-  text-align: center;
-}
-
-.whats-new-announcement__art,
-.whats-new-announcement__picture {
-  width: 100%;
-  height: 200px;
-  margin-bottom: var(--oct-space-2);
-}
-
-/* The mark is the picture when a release bundles none, so it is drawn at a
-   picture's size, not an icon's. */
-.whats-new-announcement__art > .aperture-art__mark {
-  width: 56px;
-  height: 56px;
-}
-
-.whats-new-announcement > :is(h2, p, .whats-new-announcement__actions) {
-  padding-inline: var(--oct-space-6);
-}
-
-.whats-new-announcement__picture {
-  display: block;
-  object-fit: cover;
-}
-
-.whats-new-announcement__body {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-sm);
-  line-height: 1.45;
-}
-
-.whats-new-announcement__position {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-  font-variant-numeric: tabular-nums;
-}
-
-.whats-new-announcement__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
 }
 
 .code-home__project-setup {

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { NewThreadProjectList, type NewThreadProjectChoice } from "./NewThreadProjectList";
+import {
+  NewThreadProjectList,
+  shortFolderPath,
+  type NewThreadProjectChoice,
+} from "./NewThreadProjectList";
 
 afterEach(cleanup);
 
@@ -48,6 +52,7 @@ describe("NewThreadProjectList", () => {
     const current = screen.getByRole("option", { name: /octant/ });
     expect(current).toHaveTextContent("Current");
     expect(current).toHaveTextContent("Local · ~/Code/octant");
+    expect(current).toHaveAttribute("title", "/Users/ada/Code/octant");
     expect(current).not.toHaveTextContent("Enter");
     expect(screen.getByText("Select")).toBeVisible();
     await waitFor(() =>
@@ -124,5 +129,15 @@ describe("NewThreadProjectList", () => {
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
     expect(onPick).not.toHaveBeenCalled();
+  });
+});
+
+describe("shortFolderPath", () => {
+  it("folds a long folder's middle at a folder boundary and keeps a short one whole", () => {
+    expect(shortFolderPath("/Users/ada/Dev/Repos/octant")).toBe("~/Dev/Repos/octant");
+    expect(shortFolderPath("/Users/ada/Dev/Repos/clients/northwind/octant")).toBe("~/…/octant");
+    expect(shortFolderPath("/Volumes/Data/Builds/run-1/qa/repository")).toBe(
+      "/Volumes/…/repository",
+    );
   });
 });

@@ -26,7 +26,7 @@ describe("octantSettingsRegistry", () => {
       query,
     );
     expect(results).toContainEqual(
-      expect.objectContaining({ kind: "setting", sectionId: "providers", settingId }),
+      expect.objectContaining({ kind: "setting", sectionId: "harness", settingId }),
     );
     if (settingId === "automatic-model-thread-title") {
       expect(results).not.toContainEqual(
@@ -359,12 +359,7 @@ describe("octantSettingsRegistry", () => {
       "public-link-service",
       "public-link-setup",
       "browser-site-approvals",
-      "browser-agent-downloads",
-      "browser-captures-per-thread",
       "tool-call-records",
-      "browser-transfer-file-limit",
-      "browser-held-download-limit",
-      "browser-upload-file-count-limit",
       "tool-approvals",
       "network-limits",
       "safe-networks",
@@ -419,6 +414,7 @@ describe("octantSettingsRegistry", () => {
       "secret-store-google-cli-email",
       "secret-store-google-cli-reference",
       "secret-store-google-cli-scopes",
+      "credential-commands",
       "thread-secrets-active",
       "thread-secrets-remembered",
     ]);
@@ -440,6 +436,11 @@ describe("octantSettingsRegistry", () => {
       "browser-session-permissions",
       "browser-download-permissions",
       "browser-upload-permissions",
+      "browser-agent-downloads",
+      "browser-transfer-file-limit",
+      "browser-held-download-limit",
+      "browser-upload-file-count-limit",
+      "browser-captures-per-thread",
       "persistent-browser-owner",
       "browser-flows",
     ]);
@@ -586,11 +587,6 @@ describe("octantSettingsRegistry", () => {
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
       "model-endpoints",
-      "automatic-model-thread-title",
-      "automatic-model-thread-title-model",
-      "automatic-model-judge",
-      "automatic-model-memory",
-      "automatic-model-decision-review",
       "stalled-turn-limit",
       "full-access-stalled-turn-limit",
       "provider-tool-call-pause-limit",
@@ -705,6 +701,11 @@ describe("octantSettingsRegistry", () => {
       "playbook-count",
       "playbook-result-bytes",
       "default-model",
+      "automatic-model-thread-title",
+      "automatic-model-thread-title-model",
+      "automatic-model-judge",
+      "automatic-model-memory",
+      "automatic-model-decision-review",
     ]);
     expect(harness?.keywords).toMatch(/posture/);
     expect(
@@ -852,6 +853,13 @@ const UNLISTED_SETTING_ROWS = new Set([
   "thread-retention-mode",
   "thread-retention-window",
   "thread-retention-purge",
+  // The remote listener's fields: search lands on the Remote listener row
+  // under them, and its link on the first of them.
+  "remote-listener-hostname",
+  "remote-listener-port",
+  "remote-listener-certificate",
+  "remote-listener-certificate-pem",
+  "remote-listener-key-pem",
   // The Google Cloud account's action row: search lands on the account's own row above it.
   "secret-store-google-cli-review",
   "app-background-characters-reset",
@@ -888,6 +896,8 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
+  // Notifications' way to the hub's Push sender switch: search lands on the switch itself.
+  "notifications-push-sender",
 ]);
 
 /**
@@ -939,6 +949,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "endpoint-*-key": "model-endpoints",
   "endpoint-*-name": "model-endpoints",
   "endpoint-*-remove": "model-endpoints",
+  "endpoint-*-use": "model-endpoints",
+  "endpoint-*-data-*": "model-endpoints",
   "harness-slot-*": "model-roles",
   "open-in-*": "open-in-applications",
   "managed-tool-*": "managed-tools-automatic-updates",

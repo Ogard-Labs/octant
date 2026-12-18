@@ -49,6 +49,7 @@ import { FederatedHostsLifecyclePanel } from "./FederatedHostsLifecyclePanel";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostDataMap } from "@octant/contracts/host-data-map";
 import { HostDataMapView } from "./HostDataMap";
+import { HostValueRows } from "./HostValueRows";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
 
@@ -335,6 +336,10 @@ export function HostSettingsSection({
     );
   }
 
+  // A command to type waits behind More: in the row's sentence it was mono
+  // inside running text.
+  const lifecycleSentences = splitCommandSentences(lifecycleReasons(status.lifecycle));
+
   return (
     <section
       aria-label="This computer"
@@ -353,13 +358,15 @@ export function HostSettingsSection({
         description="Octant's background service on this computer."
         title="Service"
       >
-        <SettingsFactList
-          facts={[
-            { label: "Runs as", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
-            { label: "Octant version", value: status.versions.server },
-            { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
-          ]}
-        />
+        <div className="setgroup">
+          <HostValueRows
+            rows={[
+              { label: "Runs as", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
+              { label: "Octant version", value: status.versions.server },
+              { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
+            ]}
+          />
+        </div>
       </SettingsSection>
       <SettingsSection title="Service policy">
         <div className="setgroup">
@@ -412,14 +419,20 @@ export function HostSettingsSection({
             description={
               <>
                 Stop or restart Octant's background service on the chosen computer.
-                {lifecycleReasons(status.lifecycle).map((reason) => (
-                  <Fragment key={reason}>
-                    {" "}
-                    <CommandWords text={reason} />
-                  </Fragment>
+                {lifecycleSentences.plain.map((sentence) => (
+                  <Fragment key={sentence}> {sentence}</Fragment>
                 ))}
               </>
             }
+            {...(lifecycleSentences.commands.length === 0
+              ? {}
+              : {
+                  more: lifecycleSentences.commands.map((sentence) => (
+                    <Fragment key={sentence}>
+                      <CommandWords text={sentence} />{" "}
+                    </Fragment>
+                  )),
+                })}
             label="Background service"
             scope="host"
             settingId="host-lifecycle"
@@ -696,6 +709,19 @@ const WINDOW_OPTIONS: ReadonlyArray<{ readonly value: string; readonly window: R
     { value: "365", window: { kind: "duration-days", days: 365 } },
   ];
 
+/** The select value that stands for a window, also one saved outside the listed lengths. */
+function retentionWindowValue(window: RetentionWindow): string {
+  return window.kind === "forever" ? "forever" : String(window.days);
+}
+
+/** Whether two scopes name the same computer, Project or thread. */
+function sameRetentionScope(left: RetentionScope, right: RetentionScope): boolean {
+  if (left.kind === "host") return right.kind === "host";
+  if (left.kind === "project")
+    return right.kind === "project" && left.projectId === right.projectId;
+  return right.kind === "thread" && left.mode === right.mode && left.threadId === right.threadId;
+}
+
 export interface PrivacyTarget {
   readonly id: string;
   readonly title: string;
@@ -782,7 +808,11 @@ function ThreadRetentionPanel({
   const [threadId, setThreadId] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
   const [projectId, setProjectId] = useState("");
-  const [windowValue, setWindowValue] = useState("forever");
+  // The window being saved, shown for its scope until the answer arrives.
+  const [savingWindow, setSavingWindow] = useState<{
+    readonly scope: RetentionScope;
+    readonly value: string;
+  }>();
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<SetThreadRetentionOutcome | PurgeThreadsOutcome>();
@@ -825,9 +855,37 @@ function ThreadRetentionPanel({
       : { kind: "thread", mode, threadId: selected.id as never };
   };
 
-  const selectedWindow =
-    WINDOW_OPTIONS.find((option) => option.value === windowValue)?.window ??
-    ({ kind: "forever" } as const);
+  // The select shows the window saved for the chosen scope, so what it shows is
+  // what is in force and any other choice is a change to save. Started at
+  // "Keep forever" whatever was saved, it could not clear a saved window:
+  // choosing the choice already shown changes nothing. This computer keeps
+  // threads forever until a window is saved for it; a Project or thread with no
+  // window of its own shows none.
+  const selectedScope = scope();
+  const savedWindow = (() => {
+    if (state === undefined || selectedScope === undefined) return undefined;
+    const entry = state.windows.find((candidate) =>
+      sameRetentionScope(candidate.scope, selectedScope),
+    );
+    if (entry !== undefined) return retentionWindowValue(entry.window);
+    return selectedScope.kind === "host" ? "forever" : undefined;
+  })();
+  const shownWindow =
+    savingWindow !== undefined &&
+    selectedScope !== undefined &&
+    sameRetentionScope(savingWindow.scope, selectedScope)
+      ? savingWindow.value
+      : (savedWindow ?? "");
+  const windowChoices = [
+    { id: "forever", label: "Keep forever" },
+    { id: "7", label: "7 days" },
+    { id: "30", label: "30 days" },
+    { id: "90", label: "90 days" },
+    { id: "365", label: "365 days" },
+  ];
+  // A window saved at another length stays readable as the choice in force.
+  if (savedWindow !== undefined && !windowChoices.some((choice) => choice.id === savedWindow))
+    windowChoices.push({ id: savedWindow, label: `${savedWindow} days` });
 
   return (
     <SettingsSection
@@ -932,57 +990,42 @@ function ThreadRetentionPanel({
           scope="host"
           settingId="thread-retention-window"
         >
-          {/* The button stands under the select, not beside it, so the
-              sentence keeps the row's width instead of a narrow column. */}
-          <div className="host-settings__controls host-settings__controls--stacked">
-            <OctantSelectField
-              className="settings-view__select"
-              id="thread-retention-window"
-              onValueChange={(value) => setWindowValue(value)}
-              options={[
-                { id: "forever", label: "Keep forever" },
-                { id: "7", label: "7 days" },
-                { id: "30", label: "30 days" },
-                { id: "90", label: "90 days" },
-                { id: "365", label: "365 days" },
-              ]}
-              value={windowValue}
-            />
-            <OctantButton
-              disabled={busy || scope() === undefined}
-              onClick={() => {
-                const next = scope();
-                if (next === undefined) return;
-                setBusy(true);
-                void client
-                  .setThreadRetention({ scope: next, window: selectedWindow })
-                  .then((result) => {
-                    setOutcome(result);
-                    setPurgeFailure(undefined);
-                    // Success is the state snapshot; only a refusal carries `kind`.
-                    if (!("kind" in result)) setState(result);
-                  })
-                  .finally(() => setBusy(false));
-              }}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Set retention window
-            </OctantButton>
-          </div>
+          {/* Choosing a window sets it for the chosen scope at once, as every
+              other select on the page does; a separate Set button stacked under
+              the select pushed the row's sentence down. */}
+          <OctantSelectField
+            className="settings-view__select"
+            disabled={busy || selectedScope === undefined}
+            id="thread-retention-window"
+            onValueChange={(value) => {
+              const window = WINDOW_OPTIONS.find((option) => option.value === value)?.window;
+              if (selectedScope === undefined || window === undefined) return;
+              setSavingWindow({ scope: selectedScope, value });
+              setBusy(true);
+              void client
+                .setThreadRetention({ scope: selectedScope, window })
+                .then((result) => {
+                  setOutcome(result);
+                  setPurgeFailure(undefined);
+                  // Success is the state snapshot; only a refusal carries `kind`.
+                  if (!("kind" in result)) setState(result);
+                })
+                .finally(() => {
+                  setSavingWindow(undefined);
+                  setBusy(false);
+                });
+            }}
+            options={windowChoices}
+            placeholder={state !== undefined && selectedScope !== undefined ? "Not set" : ""}
+            value={shownWindow}
+          />
         </SettingRow>
       </div>
       <div className="setgroup">
         <SettingRow
           description={
             <>
-              {/* What a purge deletes and keeps stays in view beside Purge:
-                  it is what the tick box agrees to, so it is never folded away. */}
-              This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-              worktrees and initialized submodule commits inside them. It will keep{" "}
-              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
-              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
+              Permanently erases the chosen threads and their history.
               <label className="host-settings__purge-confirm">
                 <OctantCheckbox
                   checked={confirmPurge}
@@ -992,7 +1035,18 @@ function ThreadRetentionPanel({
               </label>
             </>
           }
+          // What a purge deletes and keeps is one fold away, under the sentence
+          // the tick box agrees to: in view it ran to five lines.
+          more={
+            <>
+              It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+              worktrees and initialized submodule commits inside them. It keeps{" "}
+              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
+              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
+            </>
+          }
           label="Purge thread history"
+          moreLabel="What a purge removes"
           scope="host"
           settingId="thread-retention-purge"
         >
@@ -1170,11 +1224,8 @@ function readinessFacts(
     },
     {
       label: "Events read back",
-      value: (
-        <Identifier>
-          {`${status.readiness.replay.journalHead} recorded, ${status.readiness.replay.projections} applied`}
-        </Identifier>
-      ),
+      // Counts in words, in the card's one face; the code face is for ids.
+      value: `${status.readiness.replay.journalHead} recorded, ${status.readiness.replay.projections} applied`,
     },
     { label: "Connected windows", value: status.readiness.clientsConnected },
     { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
@@ -1218,6 +1269,17 @@ function lifecycleReasons(lifecycle: HostControlStatus["lifecycle"]): ReadonlyAr
  * A host sentence that names a command between backticks: the command is
  * something to type, so it takes the code face, and the backticks go.
  */
+function splitCommandSentences(reasons: ReadonlyArray<string>): {
+  readonly plain: ReadonlyArray<string>;
+  readonly commands: ReadonlyArray<string>;
+} {
+  const sentences = reasons.flatMap((reason) => reason.split(/(?<=\.)\s+/));
+  return {
+    plain: sentences.filter((sentence) => !sentence.includes("`")),
+    commands: sentences.filter((sentence) => sentence.includes("`")),
+  };
+}
+
 function CommandWords({ text }: { readonly text: string }) {
   return (
     <>

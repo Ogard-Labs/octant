@@ -137,15 +137,11 @@ export function ReviewOutsideContentDialog(
         <p className="outside-content-dialog__desc" id={descriptionId}>
           {/* Each claim is the host's rule: below Full access the taint gate
               (`resolveThreadElevation`) asks before Octant's own irreversible
-              tools run, and only under Strict is the provider's own reviewer
-              withdrawn on a marked thread (`harnessAutoReviewEffective`), so
-              its requests reach the person. A provider's tools that it runs
-              without asking are never gated, so the dialog does not say they
-              all ask. */}
-          Content Octant didn&apos;t write can try to steer the agent, for example into running a
-          command, pushing code or sending data somewhere. Below Full access, Octant&apos;s own
-          tools ask before an action that can&apos;t be undone. Turn on Strict to have the
-          provider&apos;s own requests come to you instead of its reviewer.
+              tools run. A provider's tools that it runs without asking are
+              never gated, so the dialog does not say they all ask. What Strict
+              adds is said where Strict is switched on, in Settings. */}
+          Content Octant didn&apos;t write can try to steer the agent. Unless this thread has Full
+          access, Octant&apos;s own tools ask before anything that can&apos;t be undone.
         </p>
         {props.busy ? (
           <p className="outside-content-review__reason" role="status">

@@ -796,7 +796,7 @@ describe("SettingsView", () => {
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Your instructions", "Chat defaults", "Work defaults", "Replies"]);
+    ).toEqual(["Instructions", "Chat defaults", "Work defaults", "Replies"]);
   });
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
@@ -911,6 +911,14 @@ describe("SettingsView", () => {
     navigateTo("Keybindings");
 
     expect(screen.getByRole("heading", { level: 1, name: "Keybindings" })).toBeInTheDocument();
+    // The title names the shortcuts; their areas are the page's section links.
+    expect(screen.queryByRole("heading", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(expect.arrayContaining(["Shell", "Composer", "Terminal", "Typing in the composer"]));
     expect(
       screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
     ).toBeVisible();
@@ -1086,7 +1094,7 @@ describe("SettingsView", () => {
         memberInstall: async () => ({ kind: "member-computers", members: [] }),
       } as never,
     });
-    await user.click(screen.getByRole("button", { name: "Work in a server folder" }));
+    await user.click(screen.getByRole("radio", { name: "Work in a server folder" }));
     await user.click(screen.getByRole("button", { name: "Continue to server Projects" }));
 
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
@@ -2361,6 +2369,36 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ spendCeilingShown: true });
   });
 
+  it("shows the Usage preferences under Spending and not under the other tabs", async () => {
+    const user = userEvent.setup();
+    const usageClient = {
+      // Requests stays loading: the test reads only what sits beside it.
+      query: vi.fn(() => new Promise(() => {})),
+      export: vi.fn(),
+      reset: vi.fn(),
+      retain: vi.fn(),
+    };
+    const localUsageHistoryClient = {
+      load: vi.fn(async () => {
+        throw new Error("history unavailable in this test");
+      }),
+    };
+    renderSettings({
+      usageClient: usageClient as never,
+      localUsageHistoryClient: localUsageHistoryClient as never,
+    });
+    navigateTo("Usage");
+
+    expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+    // Each tab draws the tabs in its own toolbar, so they are found afresh.
+    const tab = (name: string) =>
+      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
+    await user.click(tab("Requests"));
+    expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
+    await user.click(tab("Spending"));
+    expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+  });
+
   it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {
     const threadId = "66000000-0000-4000-8000-0000000000d1";
     const report = buildTurnDiagnosticsReport(
@@ -2784,10 +2822,8 @@ describe("SettingsView", () => {
   it("offers the agent-downloads switch, off by default, beside the other Browser settings", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
-    expect(
-      screen.getByRole("heading", { name: "Browser uploads and downloads" }),
-    ).toBeInTheDocument();
+    navigateTo("Browser");
+    expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
     expect(
@@ -2800,8 +2836,8 @@ describe("SettingsView", () => {
   it("keeps 200 Browser captures a thread until the person chooses another number", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
-    expect(screen.getByRole("heading", { name: "Browser captures" })).toBeInTheDocument();
+    navigateTo("Browser");
+    expect(screen.getByRole("heading", { name: "Captures" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Captures kept per thread" })).toHaveValue(200);
     const captures = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
     const typing = userEvent.setup();
@@ -2853,7 +2889,7 @@ describe("SettingsView", () => {
   it("lets the person change the largest file and the downloads kept waiting from their defaults", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
+    navigateTo("Browser");
     const user = userEvent.setup();
     const largest = screen.getByRole("combobox", { name: "Largest file" });
     expect(largest).toHaveTextContent("25 MB");
@@ -2870,7 +2906,7 @@ describe("SettingsView", () => {
   it("lets the person change how many files one upload may send from the default five", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
+    navigateTo("Browser");
     const user = userEvent.setup();
     const files = screen.getByRole("combobox", { name: "Files per upload" });
     expect(files).toHaveTextContent("5 files");
@@ -2897,7 +2933,7 @@ describe("SettingsView", () => {
       onSettingsChange,
       settings: { ...defaultShellSettings(), rememberedBrowserTransfers: [upload, download] },
     });
-    navigateTo("Permissions");
+    navigateTo("Browser");
     expect(
       screen.getByText(
         "Agents upload files from /projects/brief to this site on Private pages without asking.",
@@ -3164,7 +3200,7 @@ describe("SettingsView", () => {
 
     // Dragging the sidebar's edge saves a fractional width, and the row used to
     // print all of it.
-    expect(screen.getByText("358px")).toBeVisible();
+    expect(screen.getByText("358 px")).toBeVisible();
     expect(screen.queryByText(/357\.89/)).toBeNull();
   });
 
@@ -3296,9 +3332,9 @@ describe("SettingsView", () => {
 
     navigateTo("Chat & Work");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
-    // Appearance kept three sections when Background and Text left it.
+    // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");
-    expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "On this page" })).toBeInTheDocument();
   });
 
   it("moves whole section links into More and keeps them reachable by keyboard as the page resizes", async () => {

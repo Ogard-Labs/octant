@@ -96,7 +96,18 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
           <SettingsSection title="Speech to text">
             <div className="setgroup">
               <SettingRow
-                description="Where your speech is turned into text."
+                description={
+                  <>
+                    Where your speech is turned into text.{" "}
+                    <TranscriptionStatus
+                      current={props.settings.transcription}
+                      instances={instances}
+                      local={local}
+                      localChosen={props.settings.transcriptionEngine !== undefined}
+                      noChoices={choices.length === 0}
+                    />
+                  </>
+                }
                 focused={props.focusedSetting === settingId("transcription")}
                 label="Transcribe with"
                 scope="app"
@@ -319,51 +330,76 @@ function languageName(tag: string): string {
 }
 
 /** What the on-device engine would do now, said for the person choosing it. */
-function LocalEngineState(props: {
-  readonly local: LocalEngine;
-  readonly fallback: string | undefined;
-}) {
-  const status = props.local.status;
-  let sentence: string;
-  let action: string | undefined;
+/** What Apple Speech says now, and the one action it offers, if any. */
+function localEngineState(
+  local: LocalEngine,
+  fallback: string | undefined,
+): { readonly sentence: string; readonly action?: string } {
+  const status = local.status;
   switch (status?.status) {
     case undefined:
-      sentence = props.fallback ?? "Checking Apple Speech on this Mac…";
-      break;
+      return { sentence: fallback ?? "Checking Apple Speech on this Mac…" };
     case "ready":
-      sentence = `Dictation is turned into text on this Mac in ${languageName(status.language)}; no recording leaves it. Paired phones and browsers cannot dictate, and agents cannot transcribe recordings, while this is chosen.`;
-      break;
+      return {
+        sentence: `Dictation is turned into text on this Mac in ${languageName(status.language)}; no recording leaves it. Paired phones and browsers cannot dictate, and agents cannot transcribe recordings, while this is chosen.`,
+      };
     case "not-downloaded":
-      sentence = `Apple's speech model for ${languageName(status.language)} is not on this Mac yet. macOS downloads it from Apple when you ask; no audio is sent.`;
-      action = "Download model";
-      break;
+      return {
+        sentence: `Apple's speech model for ${languageName(status.language)} is not on this Mac yet. macOS downloads it from Apple when you ask; no audio is sent.`,
+        action: "Download model",
+      };
     case "downloading":
-      sentence = `Downloading Apple's speech model for ${languageName(status.language)}… ${String(Math.round(status.fraction * 100))}%`;
-      break;
+      return {
+        sentence: `Downloading Apple's speech model for ${languageName(status.language)}… ${String(Math.round(status.fraction * 100))}%`,
+      };
     case "download-failed":
-      sentence = `Apple's speech model for ${languageName(status.language)} could not be downloaded. Check the connection and free space on this Mac.`;
-      action = "Try again";
-      break;
+      return {
+        sentence: `Apple's speech model for ${languageName(status.language)} could not be downloaded. Check the connection and free space on this Mac.`,
+        action: "Try again",
+      };
     default:
-      sentence =
-        (status === undefined ? undefined : localSpeechProblem(status)) ??
-        "Apple Speech did not answer on this Mac.";
+      return {
+        sentence:
+          (status === undefined ? undefined : localSpeechProblem(status)) ??
+          "Apple Speech did not answer on this Mac.",
+      };
   }
-  return (
-    <>
-      <p className="provider-settings__field-guidance" role="status">
-        {sentence}
-      </p>
-      {action === undefined ? null : (
-        <div className="settings-view__actions">
-          <OctantButton onClick={props.local.download} size="sm" type="button" variant="secondary">
-            {action}
-          </OctantButton>
-        </div>
-      )}
-    </>
-  );
 }
+
+/**
+ * The paired-device refusal is the only host answer worth repeating while the
+ * engine has not reported; before it answers, the status holds a placeholder.
+ */
+function useLocalFallback(): string | undefined {
+  const speech = useSpeechCapability();
+  return speech.status.transcription.status === "unavailable" &&
+    speech.status.transcription.reason === LOCAL_SPEECH_PAIRED_REASON
+    ? speech.status.transcription.reason
+    : undefined;
+}
+
+/**
+ * What the chosen transcription does, as the row's sentence: under the select
+ * it stacked the row and pushed the select off the trailing edge.
+ */
+function TranscriptionStatus(props: {
+  readonly current: SpeechEndpointRef | undefined;
+  readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
+  readonly noChoices: boolean;
+  readonly local: LocalEngine;
+  readonly localChosen: boolean;
+}) {
+  const fallback = useLocalFallback();
+  const sentence = props.localChosen
+    ? localEngineState(props.local, fallback).sentence
+    : `${describeResolution("transcription", resolveSpeechEndpoint(props.current, props.instances))}${
+        props.noChoices && props.current === undefined
+          ? " No endpoint lists a transcription model yet; you can still enter one by name."
+          : ""
+      }`;
+  return <span role="status">{sentence}</span>;
+}
+
 const OTHER = "other";
 const SAVED = "saved";
 
@@ -398,7 +434,6 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
             String(choice.instanceId) === String(current.providerInstanceId) &&
             String(choice.modelId) === String(current.modelId),
         );
-  const speech = useSpeechCapability();
   const options: Array<{ readonly id: string; readonly label: string }> = [
     { id: OFF, label: "Off" },
     ...(props.localOffered ? [{ id: LOCAL, label: "Apple Speech on this Mac" }] : []),
@@ -424,10 +459,11 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
         : currentIndex === -1
           ? SAVED
           : `choice-${currentIndex}`;
-  const resolution = resolveSpeechEndpoint(current, props.instances);
+  const fallback = useLocalFallback();
+  const action = props.localChosen ? localEngineState(props.local, fallback).action : undefined;
 
   return (
-    <div className="voice-settings__choice">
+    <div className="voice-settings__transcribe">
       <OctantSelectField
         aria-label="Transcribe with"
         className="settings-view__select window-no-drag"
@@ -468,25 +504,10 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
         }}
         open={otherOpen}
       />
-      {props.localChosen ? (
-        <LocalEngineState
-          fallback={
-            // Only the host's own answer is worth repeating here; before it
-            // answers the status holds a placeholder, not a fact.
-            speech.status.transcription.status === "unavailable" &&
-            speech.status.transcription.reason === LOCAL_SPEECH_PAIRED_REASON
-              ? speech.status.transcription.reason
-              : undefined
-          }
-          local={props.local}
-        />
-      ) : (
-        <p className="provider-settings__field-guidance" role="status">
-          {describeResolution("transcription", resolution)}
-          {props.choices.length === 0 && current === undefined
-            ? " No endpoint lists a transcription model yet; you can still enter one by name."
-            : ""}
-        </p>
+      {action === undefined ? null : (
+        <OctantButton onClick={props.local.download} size="sm" type="button" variant="secondary">
+          {action}
+        </OctantButton>
       )}
     </div>
   );

@@ -115,6 +115,11 @@ export interface SurfaceSectionProps {
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
   readonly className?: string;
+  /**
+   * The hairline under the label, on by default for a section of rows; a
+   * section of cards passes `false`, since the cards' edges already divide it.
+   */
+  readonly rule?: boolean;
 }
 
 /** A labelled group with the shared hairline rule under its label. */
@@ -122,6 +127,7 @@ export function SurfaceSection(props: SurfaceSectionProps) {
   return (
     <section
       aria-label={props.label}
+      {...(props.rule === false ? { "data-rule": "none" } : {})}
       className={
         props.className === undefined ? "surface-section" : `surface-section ${props.className}`
       }

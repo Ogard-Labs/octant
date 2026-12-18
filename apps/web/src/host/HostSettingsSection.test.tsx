@@ -61,6 +61,7 @@ interface ClientOverrides {
   readonly purgeThreads?: () => Promise<PurgeThreadsOutcome>;
   readonly setMemoryLimits?: HostControlClient["setMemoryLimits"];
   readonly exportHost?: HostControlClient["exportHost"];
+  readonly setThreadRetention?: HostControlClient["setThreadRetention"];
 }
 
 function makeClient(overrides: ClientOverrides = {}): HostControlClient {
@@ -116,7 +117,20 @@ function makeClient(overrides: ClientOverrides = {}): HostControlClient {
       overrides.setMemoryLimits ??
       (async (request) => ({ kind: "saved", limits: request.limits as never })),
     readThreadRetention: async () => ({ windows: [], tombstones: [] }),
-    setThreadRetention: async () => ({ windows: [], tombstones: [] }),
+    // The host answers with its saved windows, the one just set among them.
+    setThreadRetention:
+      overrides.setThreadRetention ??
+      (async (request) => ({
+        windows: [
+          {
+            scope: request.scope,
+            window: request.window,
+            updatedAt: "2026-08-19T12:00:00.000Z" as never,
+            version: 1 as never,
+          },
+        ],
+        tombstones: [],
+      })),
     purgeThreads:
       overrides.purgeThreads ??
       (async () => ({
@@ -430,11 +444,76 @@ describe("HostSettingsSection", () => {
     expect(screen.getByRole("option", { name: "Code" })).toBeVisible();
     await user.click(screen.getByRole("option", { name: "Chat" }));
 
+    // The window applies to a chosen target, so it waits for one.
+    expect(screen.getByLabelText("Retention window")).toBeDisabled();
+    await chooseSelectFieldOption(user, scope, "This computer");
     const window = screen.getByLabelText("Retention window");
     await chooseSelectFieldOption(user, window, "7 days");
     expect(window).toHaveTextContent("7 days");
     await chooseSelectFieldOption(user, window, "30 days");
     expect(window).toHaveTextContent("30 days");
+  });
+
+  it("shows the window saved for the chosen scope, and can return it to forever", async () => {
+    const user = userEvent.setup();
+    const saved = {
+      windows: [
+        {
+          scope: { kind: "host" as const },
+          window: { kind: "duration-days" as const, days: 30 as never },
+          updatedAt: "2026-08-19T12:00:00.000Z" as never,
+          version: 1 as never,
+        },
+        {
+          scope: { kind: "thread" as const, mode: "work" as const, threadId: "thread-1" as never },
+          window: { kind: "duration-days" as const, days: 14 as never },
+          updatedAt: "2026-08-19T12:00:00.000Z" as never,
+          version: 1 as never,
+        },
+      ],
+      tombstones: [],
+    };
+    const setThreadRetention = vi.fn<HostControlClient["setThreadRetention"]>(async () => ({
+      windows: [],
+      tombstones: [],
+    }));
+    render(
+      <HostDataSettingsSection
+        client={{
+          ...makeClient({ setThreadRetention }),
+          readThreadRetention: async () => saved,
+        }}
+        threads={[
+          { id: "thread-1", title: "Dive plan", mode: "work" },
+          { id: "thread-2", title: "Dive log", mode: "work" },
+        ]}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    const window = screen.getByLabelText("Retention window");
+    await waitFor(() => expect(window).toHaveTextContent("30 days"));
+
+    // A thread's own window is shown, also at a length the list does not offer;
+    // a thread without one shows no choice, so any choice is a change to save.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Mode"), "Work");
+    await user.click(screen.getByRole("button", { name: "Dive plan (work)" }));
+    expect(window).toHaveTextContent("14 days");
+    await user.clear(screen.getByLabelText("Find a thread"));
+    await user.click(screen.getByRole("button", { name: "Dive log (work)" }));
+    expect(window).toHaveTextContent("Not set");
+
+    // Back on this computer the saved window can be cleared in one choice.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "This computer");
+    expect(window).toHaveTextContent("30 days");
+    await chooseSelectFieldOption(user, window, "Keep forever");
+    await waitFor(() =>
+      expect(setThreadRetention).toHaveBeenCalledWith({
+        scope: { kind: "host" },
+        window: { kind: "forever" },
+      }),
+    );
+    await waitFor(() => expect(window).toHaveTextContent("Keep forever"));
   });
 
   it("sends a stop request and renders the accepted outcome", async () => {
@@ -776,6 +855,8 @@ describe("HostSettingsSection", () => {
         </CodeDebugWindowStoreContext.Provider>,
       );
       await screen.findByText("Thread retention");
+      // What a purge removes is one fold away from the sentence the tick box agrees to.
+      await user.click(screen.getByLabelText("What a purge removes"));
       expect(screen.getByText(/initialized submodule commits inside them/i)).toBeVisible();
       await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
       await user.click(screen.getByRole("button", { name: "Purge" }));
@@ -861,12 +942,17 @@ describe("HostSettingsSection", () => {
     },
   );
 
-  it("states an export refusal in words and lets a titled thread be chosen", async () => {
+  it("states an export refusal in words and sets a chosen thread's retention window on choice", async () => {
     const user = userEvent.setup();
+    const setThreadRetention = vi.fn<HostControlClient["setThreadRetention"]>(async () => ({
+      windows: [],
+      tombstones: [],
+    }));
     render(
       <HostDataSettingsSection
         client={makeClient({
           exportHost: async () => ({ kind: "refused", reason: "local-owner-only" }),
+          setThreadRetention,
         })}
         threads={[
           { id: "thread-1", title: "Dive plan", mode: "work" },
@@ -883,11 +969,18 @@ describe("HostSettingsSection", () => {
     await user.click(screen.getByLabelText("Mode"));
     await user.click(await screen.findByRole("option", { name: "Work" }));
     await user.type(screen.getByLabelText("Find a thread"), "dive");
-    expect(screen.getByRole("button", { name: "Set retention window" })).toBeDisabled();
+    expect(screen.getByLabelText("Retention window")).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Dive plan (work)" }));
     expect(screen.getByLabelText("Find a thread")).toHaveValue("Dive plan");
-    expect(screen.getByRole("button", { name: "Set retention window" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Dive notes (chat)" })).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Retention window"));
+    await user.click(await screen.findByRole("option", { name: "30 days" }));
+    await waitFor(() =>
+      expect(setThreadRetention).toHaveBeenCalledWith({
+        scope: { kind: "thread", mode: "work", threadId: "thread-1" },
+        window: { kind: "duration-days", days: 30 },
+      }),
+    );
   });
 
   it("downloads the assembled payload and shows Saved after the click path", async () => {

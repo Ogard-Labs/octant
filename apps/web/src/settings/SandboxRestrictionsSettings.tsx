@@ -232,6 +232,33 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 onValueChange={setScopeId}
               />
             </SettingRow>
+            {/* What Strict does here now is one notice, the last row of the
+                group it is about: two or three info lines in a card of their
+                own read as a second notice style (review, 2026-12-18). */}
+            {snapshot === undefined ? null : (
+              <OctantAlert layout="row">
+                <span>
+                  {snapshot.legacyStrict === true ? "Legacy sandbox is" : "Strict is"}{" "}
+                  {snapshot.strict === true ? "on" : "off"} · {snapshot.strictSource ?? "default"}.
+                  Saved protections apply when Strict is on; required approvals remain.
+                </span>
+                {snapshot.enrollmentEnabled === false ? (
+                  <span>
+                    {" "}
+                    New policy enrollment is unavailable on this computer. Review Advanced
+                    protections and limitations; saved restrictions remain enforced.
+                  </span>
+                ) : null}
+                {snapshot.running ? (
+                  <span>
+                    {" "}
+                    Running work keeps its admitted policy. Stop the affected turn or terminal and
+                    start a new run to apply changes; changing settings cannot alter a running
+                    process.
+                  </span>
+                ) : null}
+              </OctantAlert>
+            )}
           </div>
           {snapshot === undefined ? (
             <SettingsState kind={loadFailed ? "error" : "loading"}>
@@ -242,29 +269,6 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
             </SettingsState>
           ) : (
             <>
-              {/* The notices are rows of one grey group, in the page's
-                  rhythm: drawn as boxes stacked 2px apart they touched the
-                  card above and each other (review, 2026-12-18). */}
-              <div className="setgroup">
-                {snapshot.enrollmentEnabled === false ? (
-                  <OctantAlert layout="row">
-                    New policy enrollment is unavailable on this computer. Review Advanced
-                    protections and limitations; saved restrictions remain enforced.
-                  </OctantAlert>
-                ) : null}
-                <OctantAlert layout="row">
-                  {snapshot.legacyStrict === true ? "Legacy sandbox is" : "Strict is"}{" "}
-                  {snapshot.strict === true ? "on" : "off"} · {snapshot.strictSource ?? "default"}.
-                  Saved protections apply when Strict is on; required approvals remain.
-                </OctantAlert>
-                {snapshot.running ? (
-                  <OctantAlert layout="row">
-                    Running work keeps its admitted policy. Stop the affected turn or terminal and
-                    start a new run to apply changes; changing settings cannot alter a running
-                    process.
-                  </OctantAlert>
-                ) : null}
-              </div>
               <div className="setgroup">
                 <SettingRow
                   settingId="sandbox-policy-summary"
@@ -466,31 +470,14 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   description="Allow an exact address and port through the proxy while blocking other ambient local services."
                   more="The service's effects are a separate authority."
                 >
-                  <div className="settings-section-stack">
-                    {(draft.localServices ?? []).map((service) => {
-                      const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;
-                      return (
-                        <SettingsCompactRow key={endpoint} label={endpoint}>
-                          <OctantButton
-                            variant="ghost"
-                            disabled={busy}
-                            aria-label={`Remove local service ${endpoint}`}
-                            onClick={() =>
-                              updateDraft({
-                                ...draft,
-                                localServices: draft.localServices?.filter(
-                                  (entry) => entry !== service,
-                                ),
-                              })
-                            }
-                          >
-                            Remove
-                          </OctantButton>
-                        </SettingsCompactRow>
-                      );
-                    })}
-                    <label htmlFor={serviceId}>Local service address and port</label>
+                  {/* The address field and Add end the row like every other
+                      control; the endpoints already let through are rows of
+                      their own under it, each with Remove. */}
+                  <div className="sandbox-local-services__add">
                     <div className="settings-view__actions">
+                      <label className="sr-only" htmlFor={serviceId}>
+                        Local service address and port
+                      </label>
                       <OctantInput
                         id={serviceId}
                         ref={serviceInput}
@@ -507,14 +494,16 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                         }
                       />
                       <OctantButton
+                        aria-label="Add local service"
                         disabled={
                           busy ||
                           !snapshot.capabilities.blockedHostServices ||
                           serviceAddress.trim() === ""
                         }
                         onClick={addService}
+                        variant="secondary"
                       >
-                        Add local service
+                        Add
                       </OctantButton>
                     </div>
                     {serviceProblem === undefined ? null : (
@@ -524,6 +513,28 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     )}
                   </div>
                 </SettingRow>
+                {(draft.localServices ?? []).map((service) => {
+                  const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;
+                  return (
+                    <SettingsCompactRow key={endpoint} label={endpoint}>
+                      <OctantButton
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={`Remove local service ${endpoint}`}
+                        onClick={() =>
+                          updateDraft({
+                            ...draft,
+                            localServices: draft.localServices?.filter(
+                              (entry) => entry !== service,
+                            ),
+                          })
+                        }
+                      >
+                        Remove
+                      </OctantButton>
+                    </SettingsCompactRow>
+                  );
+                })}
                 <SettingRow
                   settingId="sandbox-policy-credentials"
                   scope={

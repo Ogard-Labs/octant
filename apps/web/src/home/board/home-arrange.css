@@ -39,15 +39,50 @@
   gap: var(--oct-space-1);
 }
 
-/* On a narrow tile the grip already leads the head, so the glyph steps aside
-   while arranging and the name keeps the room ("Working now" was cut). The
-   size word steps aside too and the chevron opens the same menu: with the
-   word, a Small tile still cut "Working now", "Recent work" and "New issues". */
+/* Every tile keeps one head while arranging: grip, name, the size's word and
+   its menu, a rule, then Remove. The grip stands where the glyph stood, so the
+   name does not move when arranging starts. A Small tile once dropped the word
+   and the rule to leave its name room, which read as a second head form beside
+   the Wide tiles; without the glyph both fit on every tile. */
+.home-tile[draggable="true"] .home-tile__glyph {
+  display: none;
+}
+
 @container home-tile (width < max(23rem, 28em)) {
-  .home-tile[draggable="true"] .home-tile__glyph,
-  .home-tile__size-name {
-    display: none;
+  .home-tile[draggable="true"] > .home-tile__head {
+    gap: var(--oct-space-1);
   }
+
+  .home-tile__resize {
+    padding-inline-end: var(--oct-space-1);
+  }
+
+  /* The size's word keeps a 4px inset here, which leaves "Working now" its
+     98px beside it on a 254px tile. */
+  .home-tile__size {
+    padding-inline: var(--oct-space-1);
+  }
+}
+
+/* The instruction stands under the title, as every page's detail does, and
+   the title keeps the row the header gives it, as on Home itself. */
+.home-page--arranging .surface-header {
+  align-items: flex-start;
+}
+
+.home-page--arranging .surface-header .surface-header__copy {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.home-page--arranging .oct-page-title {
+  line-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
+}
+
+.home-page--arranging .surface-header__actions {
+  min-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
 }
 
 /* The tile picked up stays in its place, quietly, until it is dropped; the
@@ -86,6 +121,13 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   max-width: calc(100% - var(--oct-space-6));
   /* Clear of the page's foot, so the last row does not meet the window's edge. */
   max-height: calc(100cqh - 100% - var(--oct-space-8));
+}
+
+/* While the gallery is open the board steps aside for it, so no tile's
+   Remove or body is under the panel: the board's column ends a gap before the
+   gallery's edge and its tiles reflow into the room left. */
+.home-page:has(.home-gallery) > .surface__body > .surface__inner {
+  padding-inline-end: calc(min(308px, 100vw - 20px) + var(--oct-space-3));
 }
 
 .home-gallery {

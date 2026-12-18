@@ -76,6 +76,7 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["automation/AutomationCenter.tsx", "an empty state's mark"],
   ["automation/workflows/WorkflowsView.tsx", "an empty state's mark"],
   ["code/CodeProjectPullRequests.tsx", "an empty state's mark"],
+  ["composer/SavedDraftsDialog.tsx", "an empty state's mark"],
   ["extensions/LibraryView.tsx", "an empty state's mark, and an item's mark in its tile"],
   ["gallery/patterns.tsx", "the gallery's empty states"],
   ["github/GitHubIssueBrowser.tsx", "an empty state's mark"],
@@ -88,7 +89,6 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
   ["todos/TodosView.tsx", "an empty state's mark"],
   ["shell/DraftThreadWorkspace.tsx", "the new coordinator's page mark"],
-  ["settings/harness/ModelEndpointDetail.tsx", "a page header's endpoint mark"],
   ["zen/ZenAppearancePanel.tsx", "the pictures in a background preset's thumbnail"],
 ]);
 
@@ -119,6 +119,8 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
  * it here and in DESIGN.md Icons.
  */
 const FITTED_DRAWINGS = [
+  "Issue24Fitted",
+  "Issue24FittedFilled",
   "Key12Fitted",
   "PanelBottom16Fitted",
   "Power16Fitted",

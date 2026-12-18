@@ -22,3 +22,16 @@
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-sm);
 }
+
+/* Each mode's threads stand under the mode's name, in the meta ink of a
+   group label, so no row repeats it. */
+.prepare-shutdown .prepare-shutdown__group {
+  margin: var(--oct-space-3) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.prepare-shutdown .prepare-shutdown__group + .move-thread__list {
+  margin-top: var(--oct-space-1);
+}

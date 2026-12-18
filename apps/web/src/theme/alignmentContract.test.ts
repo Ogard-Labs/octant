@@ -73,10 +73,12 @@ describe("the shell's edges and gaps", () => {
     const title = rule(shell, ".sidebar__head-mode > .mode-trigger .mode-switcher__context");
     expect(title).toMatch(/color:\s*var\(--oct-fg-strong\)/);
     expect(title).toMatch(/font-size:\s*var\(--oct-text-lg\)/);
-    // Row 2 is a full-width borderless 30px New thread action row.
-    const createRow = rule(shell, ".sidebar__new-thread--row");
-    expect(createRow).toMatch(/height:\s*30px/);
-    expect(createRow).toMatch(/font-size:\s*var\(--oct-text-detail\)/);
+    // Work and Code share one head row: the labelled Search, then the
+    // creating icons at its end.
+    expect(
+      rule(shell, ".sidebar__head-mode .sidebar__primary-actions .sidebar__search-toggle"),
+    ).toMatch(/font-size:\s*var\(--oct-text-detail\)/);
+    expect(shell).not.toContain(".sidebar__new-thread--row");
     expect(rule(shell, ".sidebar__head-scope")).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
     // The search field expands inside its row when toggled.
     const search = rule(shell, ".sidebar-search");

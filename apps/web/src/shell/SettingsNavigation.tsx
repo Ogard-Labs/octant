@@ -45,6 +45,11 @@ export interface SettingsNavigationProps {
   readonly sections: ReadonlyArray<SettingsNavigationItem>;
   readonly activeSection: SettingsSectionId;
   readonly onSelect: (sectionId: SettingsSectionId) => void;
+  /**
+   * Pages a search names outright. They lead their group, and their groups
+   * lead the rail, so the page a person typed the name of is listed first.
+   */
+  readonly leading?: ReadonlyArray<SettingsSectionId>;
 }
 
 /* Six groups, each one question a person brings to Settings. General is who
@@ -130,7 +135,12 @@ const SETTINGS_PAGE_ORDER = new Map(
  * the active section is marked with `aria-current` so screen readers and
  * styling can identify it.
  */
-export function SettingsNavigation({ sections, activeSection, onSelect }: SettingsNavigationProps) {
+export function SettingsNavigation({
+  sections,
+  activeSection,
+  onSelect,
+  leading = [],
+}: SettingsNavigationProps) {
   const navigation = useRef<HTMLElement>(null);
   // A section at the end of the list (Usage, opened from the account menu)
   // otherwise opens with its highlighted row below the fold, leaving the
@@ -141,13 +151,17 @@ export function SettingsNavigation({ sections, activeSection, onSelect }: Settin
       ?.scrollIntoView?.({ block: "nearest" });
   }, [activeSection]);
   if (sections.length === 0) return null;
+  const leadingGroups = new Set(leading.map((id) => placeOf[id]?.group));
   return (
     <nav aria-label="Settings sections" className="settings-navigation" ref={navigation}>
-      {SETTINGS_GROUPS.map((group) => {
+      {SETTINGS_GROUPS.toSorted(
+        (left, right) => Number(!leadingGroups.has(left)) - Number(!leadingGroups.has(right)),
+      ).map((group) => {
         const groupedSections = sections
           .filter((section) => placeOf[section.id]?.group === group)
           .toSorted(
             (left, right) =>
+              Number(!leading.includes(left.id)) - Number(!leading.includes(right.id)) ||
               (SETTINGS_PAGE_ORDER.get(left.id) ?? 0) - (SETTINGS_PAGE_ORDER.get(right.id) ?? 0),
           );
         if (groupedSections.length === 0) return null;

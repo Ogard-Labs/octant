@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import { decodeJournalGrowth } from "@octant/contracts/diagnostics";
@@ -40,17 +40,45 @@ describe("JournalGrowthTable", () => {
     );
     render(<JournalGrowthTable client={clientReading(readJournalGrowth)} />);
 
-    expect(await screen.findByText(/Journal head 123,456 · 5\.0 MB database/)).toBeInTheDocument();
+    const summary = await screen.findByText(
+      "10 events in 2 kinds · Journal head 123,456 · 5.0 MB database",
+    );
+    fireEvent.click(summary);
     const rows = screen.getAllByRole("row");
-    expect(within(rows[1] as HTMLElement).getByText("chat-thread")).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText("Chat thread")).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByText("9")).toBeInTheDocument();
-    expect(within(rows[2] as HTMLElement).getByText("automation")).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText("Automation")).toBeInTheDocument();
     // The sparkline is decorative; each day's count is in the accessible tree.
     expect(
       within(rows[1] as HTMLElement).getByText(/2026-10-03: 4, 2026-10-04: 0/),
     ).toHaveTextContent(/2026-10-15: 2, 2026-10-16: 3$/);
     expect(screen.getByText(/2026-10-03 to 2026-10-16/)).toBeInTheDocument();
     expect(readJournalGrowth).toHaveBeenCalledOnce();
+  });
+
+  it("leaves out the 14-day lines when most kinds draw the same shape", async () => {
+    const spike = Array.from({ length: 14 }, (_, index) => (index === 13 ? 1 : 0));
+    render(
+      <JournalGrowthTable
+        client={clientReading(async () =>
+          decodeJournalGrowth({
+            generatedAt: "2026-10-16T09:30:00.000Z",
+            days,
+            kinds: [
+              { kind: "code-thread", counts: spike.map((count) => count * 5), total: 5 },
+              { kind: "artifact-mirror", counts: spike, total: 1 },
+            ],
+            journalHead: 6,
+            databaseBytes: 1_024 * 1_024,
+          }),
+        )}
+      />,
+    );
+    fireEvent.click(await screen.findByText(/6 events in 2 kinds/));
+    expect(screen.queryByRole("columnheader", { name: "14 days" })).toBeNull();
+    expect(screen.getByRole("rowheader", { name: /Code thread/ })).toHaveTextContent(
+      /2026-10-16: 5$/,
+    );
   });
 
   it("says so when the host cannot read the journal", async () => {

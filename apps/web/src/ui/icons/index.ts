@@ -6,6 +6,8 @@
 // The sizes the family lacks are in ./fittedDrawings. See DESIGN.md Icons.
 import { makeIcon } from "./makeIcon";
 import {
+  Issue24Fitted,
+  Issue24FittedFilled,
   Key12Fitted,
   PanelBottom16Fitted,
   Power16Fitted,
@@ -342,8 +344,6 @@ import {
   Record16Regular,
   Record20Filled,
   Record20Regular,
-  Record24Filled,
-  Record24Regular,
 } from "@fluentui/react-icons/headless/svg/record";
 import { Rename16Regular } from "@fluentui/react-icons/headless/svg/rename";
 import { Rocket16Regular } from "@fluentui/react-icons/headless/svg/rocket";
@@ -1047,14 +1047,15 @@ export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
   20: WindowConsole20Regular,
 });
 /**
- * GitHub's issue mark, a ring around a dot, drawn at the rail's sizes: the
- * open issue's glyph, which the Issues list draws at 16 as CircleDot. The
- * empty radio ring it used before read as a status dot on the rail.
+ * The issue mark, a ring around a dot: the open issue's glyph, which the
+ * Issues list draws at 16 as CircleDot. On the rail it is a thin ring with a
+ * small dot (./fittedDrawings): the empty radio ring read as a status dot, and
+ * the family's record mark as a record button among outline glyphs.
  */
 export const Issue = /* @__PURE__ */ makeIcon(
   "issue",
-  { 16: RadioButton16Filled, 20: Record20Regular, 24: Record24Regular },
-  { 20: Record20Filled, 24: Record24Filled },
+  { 16: RadioButton16Filled, 20: Record20Regular, 24: Issue24Fitted },
+  { 20: Record20Filled, 24: Issue24FittedFilled },
 );
 export const Ticket = /* @__PURE__ */ makeIcon(
   "ticket",

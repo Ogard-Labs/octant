@@ -117,7 +117,13 @@ function uniqueFrameId(block: CanvasDesignBlock, base: string): string {
   }
 }
 
-function computeFitView(
+/** The smallest zoom the Studio reaches, by fitting or by zooming out. */
+const MIN_STUDIO_ZOOM = 0.15;
+
+/** Height kept free under the frame for the floating tool bar. */
+const FLOATING_BAR_ROOM = 56;
+
+export function computeFitView(
   viewport: { readonly width: number; readonly height: number } | undefined,
   frameDims: { readonly width: number; readonly height: number },
   frameOffsetX = 0,
@@ -125,21 +131,25 @@ function computeFitView(
   if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) {
     return { zoom: 0.6, pan: { x: 48, y: 36 } };
   }
-  // The frame is fitted to the pane's width, not its height: fitting a desktop
-  // frame into a side pane by height left the page a small sheet at 28%, its
-  // text unreadable. Below 50% a frame is shown at 50% from its left edge and
-  // the person pans; a tall frame starts at its top.
+  // The whole frame is fitted into the pane, so on first open nothing runs
+  // past its edges at any width: a frame held at a 50% floor ran past a side
+  // pane and past a narrow window. A frame much taller than the pane (a long
+  // page) is fitted to the width alone and starts at its top, so its text
+  // stays readable and the person pans down it.
   const padX = 32;
   const padY = 24;
   const availW = Math.max(120, viewport.width - padX * 2);
-  const rawZoom = Math.min(1, availW / frameDims.width);
-  const zoom = Math.max(0.5, Math.min(1, Math.round(rawZoom * 100) / 100));
+  const availH = Math.max(120, viewport.height - padY * 2 - FLOATING_BAR_ROOM);
+  const widthFit = availW / frameDims.width;
+  const heightFit = availH / frameDims.height;
+  const rawZoom = heightFit < widthFit * 0.6 ? widthFit : Math.min(widthFit, heightFit);
+  const zoom = Math.max(MIN_STUDIO_ZOOM, Math.min(1, Math.floor(rawZoom * 100) / 100));
   const scaledW = frameDims.width * zoom;
   const scaledH = frameDims.height * zoom;
   const x = Math.round(
     (scaledW <= viewport.width ? (viewport.width - scaledW) / 2 : padX) - frameOffsetX * zoom,
   );
-  const y = Math.round(Math.max(padY, (viewport.height - scaledH) / 2));
+  const y = Math.round(Math.max(padY, (viewport.height - FLOATING_BAR_ROOM - scaledH) / 2));
   return { zoom, pan: { x, y } };
 }
 
@@ -366,7 +376,14 @@ export function DesignStudio({
   const viewportSizeRef = useRef<{ readonly width: number; readonly height: number } | undefined>(
     undefined,
   );
-  const didAutoFitRef = useRef(false);
+  // The view the Studio last fitted on its own. While the person has not
+  // panned or zoomed away from it, a resized pane (a dock turning into a
+  // sheet in a narrow window) is fitted again, so the frame keeps inside it.
+  const autoFitRef = useRef<
+    { readonly zoom: number; readonly pan: { readonly x: number; readonly y: number } } | undefined
+  >(undefined);
+  const viewRef = useRef({ zoom, pan });
+  viewRef.current = { zoom, pan };
 
   const effectiveResolvedFonts = useMemo<
     ReadonlyArray<CanvasDesignFontFaceResolution> | undefined
@@ -401,14 +418,24 @@ export function DesignStudio({
   const handleViewportSize = useCallback(
     (size: { readonly width: number; readonly height: number }) => {
       viewportSizeRef.current = size;
-      if (!didAutoFitRef.current) {
-        didAutoFitRef.current = true;
-        const fitted = computeFitView(size, activeFrameDims);
-        setZoom(fitted.zoom);
-        setPan(fitted.pan);
-      }
+      const lastFit = autoFitRef.current;
+      const view = viewRef.current;
+      const untouched =
+        lastFit === undefined ||
+        (lastFit.zoom === view.zoom &&
+          lastFit.pan.x === view.pan.x &&
+          lastFit.pan.y === view.pan.y);
+      if (!untouched) return;
+      const fitted = computeFitView(
+        size,
+        activeFrameDims,
+        lastFit === undefined ? 0 : frameStageOffsetX(block, activeFrameId),
+      );
+      autoFitRef.current = fitted;
+      setZoom(fitted.zoom);
+      setPan(fitted.pan);
     },
-    [activeFrameDims],
+    [activeFrameDims, activeFrameId, block],
   );
 
   const normalizedFrameHtml = useMemo(
@@ -866,6 +893,7 @@ export function DesignStudio({
       activeFrameDims,
       frameStageOffsetX(block, activeFrameId),
     );
+    autoFitRef.current = fitted;
     setZoom(fitted.zoom);
     setPan(fitted.pan);
   }, [activeFrameDims, activeFrameId, block]);
@@ -984,7 +1012,7 @@ export function DesignStudio({
       else if (key === "=" || key === "+") {
         setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100));
       } else if (key === "-") {
-        setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100));
+        setZoom((z) => Math.max(MIN_STUDIO_ZOOM, Math.round((z - 0.1) * 100) / 100));
       } else if (
         !readOnly &&
         (event.key === "Backspace" || event.key === "Delete") &&
@@ -1139,7 +1167,9 @@ export function DesignStudio({
           <OctantTooltip label="Zoom out (-)" side="bottom">
             <OctantButton
               aria-label="Zoom out"
-              onClick={() => setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))}
+              onClick={() =>
+                setZoom((z) => Math.max(MIN_STUDIO_ZOOM, Math.round((z - 0.1) * 100) / 100))
+              }
               size="icon-sm"
               type="button"
               variant="ghost"

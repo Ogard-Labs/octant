@@ -141,8 +141,10 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
             authentication={saved.authentication}
             authenticationLabel={`Authentication for ${props.instance.displayName}`}
             credentialInput={credentialInput}
+            controlClassName="endpoint-connection__wide"
             credentialLabel={`API key for ${props.instance.displayName}`}
             credentialManagementAvailable={props.credentialManagementAvailable}
+            rowsFor={String(props.instance.id)}
           />
           <DirectEndpointSignIn
             baseUrl={props.instance.configuration.baseUrl}
@@ -191,7 +193,7 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
       >
         <OctantTextarea
           aria-label={`Manual model IDs for ${props.instance.displayName}`}
-          className="settings-view__text-input"
+          className="settings-view__text-input endpoint-connection__wide"
           defaultValue={props.instance.configuration.manualModelIds.join(", ")}
           name="manualModelIds"
           rows={2}
@@ -219,11 +221,13 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
           Save
         </OctantButton>
         {props.credentialManagementAvailable &&
+        props.credential.status === "stored" &&
         subscription === undefined &&
         directory === undefined ? (
           <OctantButton
-            disabled={props.disabled || props.credential.status !== "stored"}
-            onClick={() => {
+            disabled={props.disabled}
+            onClick={(event) => {
+              const save = submitButtonOf(event.currentTarget.form);
               const generation = props.credential.beginMutation();
               void props.onClearCredential(props.instance.id).then(
                 (cleared) => {
@@ -231,11 +235,13 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
                 },
                 () => props.credential.finishMutation(generation, false, "missing"),
               );
+              save?.focus();
             }}
+            aria-label={`Clear stored API key for ${props.instance.displayName}`}
             type="button"
             variant="destructive"
           >
-            Clear stored API key for {props.instance.displayName}
+            Clear stored API key
           </OctantButton>
         ) : null}
       </div>
@@ -378,8 +384,10 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
             authentication={saved.authentication}
             authenticationLabel={`Authentication for ${props.instance.displayName}`}
             credentialInput={credentialInput}
+            controlClassName="endpoint-connection__wide"
             credentialLabel={`API key for ${props.instance.displayName}`}
             credentialManagementAvailable={props.credentialManagementAvailable}
+            rowsFor={String(props.instance.id)}
             supportsApiKey
           />
           <DirectEndpointSignIn
@@ -433,7 +441,7 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
       >
         <OctantTextarea
           aria-label={`Manual model IDs for ${props.instance.displayName}`}
-          className="settings-view__text-input"
+          className="settings-view__text-input endpoint-connection__wide"
           defaultValue={props.instance.configuration.manualModelIds.join(", ")}
           name="manualModelIds"
           rows={2}
@@ -460,10 +468,13 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
         >
           Save
         </OctantButton>
-        {props.credentialManagementAvailable && directory === undefined ? (
+        {props.credentialManagementAvailable &&
+        props.credential.status === "stored" &&
+        directory === undefined ? (
           <OctantButton
-            disabled={props.disabled || props.credential.status !== "stored"}
-            onClick={() => {
+            disabled={props.disabled}
+            onClick={(event) => {
+              const save = submitButtonOf(event.currentTarget.form);
               const generation = props.credential.beginMutation();
               void props.onClearCredential(props.instance.id).then(
                 (cleared) => {
@@ -471,11 +482,13 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
                 },
                 () => props.credential.finishMutation(generation, false, "missing"),
               );
+              save?.focus();
             }}
+            aria-label={`Clear stored API key for ${props.instance.displayName}`}
             type="button"
             variant="destructive"
           >
-            Clear stored API key for {props.instance.displayName}
+            Clear stored API key
           </OctantButton>
         ) : null}
       </div>
@@ -652,10 +665,13 @@ export function FoundryConfigurationForm(props: FoundryConfigurationFormProps) {
         >
           Save
         </OctantButton>
-        {props.credentialManagementAvailable && saved.authentication === "api-key" ? (
+        {props.credentialManagementAvailable &&
+        props.credential.status === "stored" &&
+        saved.authentication === "api-key" ? (
           <OctantButton
-            disabled={props.disabled || props.credential.status !== "stored"}
-            onClick={() => {
+            disabled={props.disabled}
+            onClick={(event) => {
+              const save = submitButtonOf(event.currentTarget.form);
               const generation = props.credential.beginMutation();
               void props.onClearCredential(props.instance.id).then(
                 (cleared) => {
@@ -663,16 +679,28 @@ export function FoundryConfigurationForm(props: FoundryConfigurationFormProps) {
                 },
                 () => props.credential.finishMutation(generation, false, "missing"),
               );
+              save?.focus();
             }}
+            aria-label={`Clear stored API key for ${props.instance.displayName}`}
             type="button"
             variant="destructive"
           >
-            Clear stored API key for {props.instance.displayName}
+            Clear stored API key
           </OctantButton>
         ) : null}
       </div>
     </form>
   );
+}
+
+/**
+ * Clear stored API key shows only while a key is stored: held back, its
+ * destructive paint still read as an action on a key that is not there. It
+ * goes away once the key is cleared, so focus moves to the form's Save
+ * instead of falling back to the page.
+ */
+function submitButtonOf(form: HTMLFormElement | null): HTMLButtonElement | null {
+  return form?.querySelector<HTMLButtonElement>('button[type="submit"]') ?? null;
 }
 
 const KEYED_GUIDANCE = "Remote endpoints require HTTPS. HTTP is allowed only for loopback hosts.";
@@ -989,7 +1017,7 @@ function BaseUrlField(props: {
         <OctantInput
           aria-describedby={`endpoint-guidance-${props.instanceId}${changed ? ` ${noteId}` : ""}`}
           aria-label={props.ariaLabel}
-          className="settings-view__text-input"
+          className="settings-view__text-input endpoint-connection__wide"
           name="baseUrl"
           onChange={(event) => setValue(event.currentTarget.value)}
           required

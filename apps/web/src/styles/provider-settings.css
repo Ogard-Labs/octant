@@ -274,8 +274,30 @@
   white-space: nowrap;
 }
 
+/* What a scan found (or that it found nothing) is the section's one-line
+   group, like every other Settings empty state, not loose text under its
+   label. The slot keeps one height while scanning and after. */
+.settings-view .provider-discovery__status-slot {
+  height: auto;
+  min-height: 44px;
+  overflow: visible;
+}
+
+.settings-view .provider-discovery__status-slot > .settings-section-line {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* The rows are the group's own, so its inset hairline divides them. */
 .endpoint-row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 0;
 }
 
 .endpoint-row__link {
@@ -779,65 +801,33 @@
   gap: var(--oct-space-6);
 }
 
-.endpoint-detail__back {
-  justify-self: start;
-}
-
+/* Back is the shared header's icon control on the title's row, its glyph on
+   the column's edge; above the title it put the title 48px below every other
+   page's. */
 .endpoint-detail__head {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-4);
+  column-gap: var(--oct-space-2);
 }
 
-.endpoint-detail__head > .endpoint-mark {
-  width: 42px;
-  height: 42px;
+.endpoint-detail__back {
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-inline-start: -6px;
 }
 
-.endpoint-detail__title {
-  display: grid;
-  gap: var(--oct-space-1);
-  min-width: 0;
-}
-
-.endpoint-detail__name {
-  margin: 0;
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
-}
-
+/* The state line under the page title: the state's dot and word, then its
+   facts, in the description's ink. */
 .endpoint-detail__state {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-1);
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
 }
 
-.endpoint-detail__controls,
-.endpoint-detail__use,
 .endpoint-detail__rename {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
-}
-
-.endpoint-detail__use {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
-}
-
-.endpoint-detail__panel {
-  display: grid;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-3) 0;
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .endpoint-detail__note,
@@ -847,15 +837,58 @@
   font-size: var(--oct-text-xs);
 }
 
-.endpoint-models__status:empty {
-  display: none;
+/* An empty "Saved" keeps its live region but takes no room, so the name's
+   Save button ends on the column's edge like every other control. */
+.endpoint-detail__rename > .endpoint-detail__saved:empty {
+  position: absolute;
 }
 
-.endpoint-models {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+/* The address, its sign-in method and its key are long values: they take a
+   wider control than the 180px column so they read whole. */
+.endpoint-connection .setrow-control .endpoint-connection__wide {
+  width: 320px;
+  max-width: 100%;
+}
+
+/* A row label that names its field is a <label>, which the edit form's
+   field-label rule would draw in the secondary ink at the detail size. */
+.endpoint-connection .provider-card__edit label.setrow-label {
+  display: block;
+  color: var(--octant-text-primary);
+  font-size: var(--oct-type-row-label);
+}
+
+/* Connection is one group drawn from two forms (its name, then the rest), so
+   the rows inside them take the group's inset hairline here. */
+.endpoint-connection > .provider-card__edit {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.endpoint-connection .provider-card__edit > * + :is(.setrow, .provider-card__edit-actions),
+.endpoint-models > .endpoint-models__list > li + li,
+.endpoint-data__models > li + li {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset, 16px) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset, 16px)) 1px;
+}
+
+.endpoint-connection .provider-settings__field-guidance {
+  margin: 0;
+  padding: 0 var(--oct-space-4) var(--oct-space-3);
+}
+
+.endpoint-connection .provider-card__edit-actions {
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
+.endpoint-connection > .provider-card__edit > .provider-settings__alert {
+  margin: 0 var(--oct-space-4) var(--oct-space-3);
+}
+
+.endpoint-models__status:empty {
+  display: none;
 }
 
 .endpoint-models__tools {
@@ -863,11 +896,23 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
+.endpoint-models__status {
+  padding: var(--oct-space-3) var(--oct-space-4);
 }
 
 .endpoint-models__search {
   flex: 1 1 200px;
   min-width: 0;
+}
+
+.endpoint-models__none {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 .endpoint-models__list,
@@ -884,19 +929,18 @@
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   min-height: 44px;
-  padding: var(--oct-space-1) 0;
-  border-top: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-1) var(--oct-space-4);
 }
 
-/* Name, tags, the optional context-window box, then the shown switch. */
+/* Name, tags, the optional context-window box, then the shown switch: a row
+   of the group, at its height and inset. */
 .endpoint-model {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
-  min-height: 44px;
-  padding: var(--oct-space-1) 0;
-  border-top: 1px solid var(--oct-hairline);
+  min-height: 52px;
+  padding: var(--oct-space-2) var(--oct-space-4);
 }
 
 .endpoint-model > .provider-model-visibility__context-window {
@@ -931,39 +975,12 @@
   border-style: dashed;
 }
 
-.endpoint-data__choice {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--oct-space-1) var(--oct-space-3);
-  cursor: default;
-}
-
-.endpoint-data__choice > span {
-  display: grid;
-}
-
-.endpoint-data__label {
-  color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
-}
-
-.endpoint-data__detail {
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-}
-
 .endpoint-data__inline {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
-}
-
-.endpoint-detail__diagnostics {
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .provider-oauth-sign-in > p {
@@ -1023,15 +1040,6 @@
 
   .endpoint-flow__actions > [data-slot="button"] {
     flex: 1 1 auto;
-  }
-
-  .endpoint-detail__head {
-    grid-template-columns: 42px minmax(0, 1fr);
-  }
-
-  .endpoint-detail__controls {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
   }
 
   .endpoint-model,
@@ -1156,19 +1164,15 @@
   gap: var(--oct-space-2);
 }
 
-.provider-details__connection-trigger {
+/* Connection details and Runtime details are fold rows of the provider's
+   card, drawn as a folded section's row is: the 12px chevron on the text
+   edge, then the name at the row label's size and regular weight. As small
+   ghost chips they were a third fold style on the page. */
+.settings-collapse__toggle.provider-details__fold-toggle {
   justify-self: start;
-  min-height: 28px;
-  padding-inline: 0;
-  font-size: var(--oct-text-xs);
-}
-
-.provider-details__connection-trigger svg {
-  transition: transform var(--oct-motion-fast) ease;
-}
-
-.provider-details__connection-trigger[aria-expanded="true"] svg {
-  transform: rotate(90deg);
+  min-height: 36px;
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
 }
 
 .provider-details__connection-body {
@@ -1314,11 +1318,6 @@
   gap: var(--oct-space-2);
   padding-top: var(--oct-space-3);
   border-top: 1px solid var(--oct-hairline);
-}
-
-/* The button's resting fill is its edge, so it starts at the text edge. */
-.provider-details__runtime-toggle {
-  justify-self: start;
 }
 
 .provider-details__runtime-body {

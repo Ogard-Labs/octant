@@ -224,8 +224,18 @@ describe("AutomationCenter default surface", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Every weekday morning/ }));
     expect(screen.getByLabelText("What do you want automated?")).toHaveValue(
-      "Every weekday at 9:00, summarise what changed in this Project overnight",
+      "Every weekday at 9:00, summarize what changed in this Project overnight",
     );
+  });
+
+  it("ends the suggestions with a card that opens the dialog for the person's own words", async () => {
+    const client = fakeClient({
+      list: vi.fn(async () => ({ kind: "automation-list" as const, items: [] })),
+    });
+    renderCenter({ client });
+
+    await userEvent.click(await screen.findByRole("button", { name: /Write your own/ }));
+    expect(screen.getByLabelText("What do you want automated?")).toHaveValue("");
   });
 });
 
@@ -781,10 +791,10 @@ describe("AutomationCenter creation and editing", () => {
 
     const form = await screen.findByRole("form", { name: "New automation" });
     expect(within(form).getByLabelText("Name")).toHaveValue(
-      "Summarise what changed in this Project overnight",
+      "Summarize what changed in this Project overnight",
     );
     expect(within(form).getByLabelText("Task for each run")).toHaveValue(
-      "summarise what changed in this Project overnight",
+      "summarize what changed in this Project overnight",
     );
     expect(within(form).getByLabelText("Schedule")).toHaveTextContent("Weekly on chosen days");
     expect(within(form).getByRole("checkbox", { name: "Mon" })).toBeChecked();

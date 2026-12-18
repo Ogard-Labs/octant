@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { credentialStoreName, hostCredentialStore, useHostPlatform } from "../platform";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { SettingRow } from "../settings/primitives";
 import type { TransientProviderCredential } from "./useProviderController";
 
 export function ClaudeCreateAuthenticationFields(props: {
@@ -85,6 +86,12 @@ interface HttpCredentialFieldsProps {
   readonly credentialManagementAvailable: boolean;
   readonly supportsApiKey?: boolean;
   readonly fixedAuthentication?: boolean;
+  /**
+   * Draws the two fields as Settings rows of the endpoint with this id, label
+   * beside the control, for an endpoint's Connection group. Without it they
+   * stand as labelled fields, as a create form lays them out.
+   */
+  readonly rowsFor?: string;
 }
 
 export function HttpCredentialFields(props: HttpCredentialFieldsProps) {
@@ -99,53 +106,80 @@ export function HttpCredentialFields(props: HttpCredentialFieldsProps) {
     : !props.supportsApiKey && authentication === "api-key"
       ? "bearer"
       : authentication;
+  const authenticationControl = (
+    <OctantSelectField
+      aria-label={props.authenticationLabel}
+      className={`settings-view__select ${props.controlClassName ?? ""}`}
+      disabled={fixed}
+      name="authentication"
+      onValueChange={(value) => {
+        const next = value as "api-key" | "bearer" | "none";
+        if (next === "none" && props.credentialInput.current !== null) {
+          props.credentialInput.current.value = "";
+        }
+        setAuthentication(next);
+      }}
+      options={[
+        ...(props.supportsApiKey
+          ? [
+              {
+                id: "api-key",
+                label: `API key (${fixed ? "api-key header" : "x-api-key header"})`,
+              },
+            ]
+          : []),
+        ...(fixed
+          ? []
+          : [
+              { id: "bearer", label: "Bearer API key" },
+              { id: "none", label: "None (loopback only)" },
+            ]),
+      ]}
+      value={effectiveAuthentication}
+    />
+  );
+  const credentialControl = (
+    <OctantInput
+      aria-label={props.credentialLabel}
+      autoComplete="new-password"
+      className={`settings-view__text-input ${props.controlClassName ?? ""}`}
+      disabled={!props.credentialManagementAvailable || effectiveAuthentication === "none"}
+      name="credential"
+      ref={props.credentialInput}
+      spellCheck={false}
+      type="password"
+    />
+  );
+  if (props.rowsFor !== undefined) {
+    return (
+      <>
+        <SettingRow
+          label="Authentication"
+          scope="host"
+          settingId={`provider-${props.rowsFor}-authentication`}
+        >
+          {authenticationControl}
+        </SettingRow>
+        <SettingRow
+          description="Leave it blank to keep the saved key."
+          label="API key"
+          scope="host"
+          settingId={`provider-${props.rowsFor}-api-key`}
+        >
+          {credentialControl}
+        </SettingRow>
+      </>
+    );
+  }
   return (
     <>
       <label>
         <span>Authentication</span>
-        <OctantSelectField
-          aria-label={props.authenticationLabel}
-          className={`settings-view__select ${props.controlClassName ?? ""}`}
-          disabled={fixed}
-          name="authentication"
-          onValueChange={(value) => {
-            const next = value as "api-key" | "bearer" | "none";
-            if (next === "none" && props.credentialInput.current !== null) {
-              props.credentialInput.current.value = "";
-            }
-            setAuthentication(next);
-          }}
-          options={[
-            ...(props.supportsApiKey
-              ? [
-                  {
-                    id: "api-key",
-                    label: `API key (${fixed ? "api-key header" : "x-api-key header"})`,
-                  },
-                ]
-              : []),
-            ...(fixed
-              ? []
-              : [
-                  { id: "bearer", label: "Bearer API key" },
-                  { id: "none", label: "No authentication (trusted loopback only)" },
-                ]),
-          ]}
-          value={effectiveAuthentication}
-        />
+        {authenticationControl}
       </label>
       <label>
         <span>API key (leave blank to preserve)</span>
-        <OctantInput
-          aria-label={props.credentialLabel}
-          autoComplete="new-password"
-          className={`settings-view__text-input ${props.controlClassName ?? ""}`}
-          disabled={!props.credentialManagementAvailable || effectiveAuthentication === "none"}
-          name="credential"
-          ref={props.credentialInput}
-          spellCheck={false}
-          type="password"
-        />
+        {credentialControl}
       </label>
     </>
   );

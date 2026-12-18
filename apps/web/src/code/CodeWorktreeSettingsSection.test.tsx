@@ -20,13 +20,19 @@ const projects = [
   { id: "10000000-0000-4000-8000-000000000002", name: "Docs" },
 ] as const;
 
+async function openLocation(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  await user.click(screen.getByRole("button", { name: "Change worktree location" }));
+  return screen.getByRole("textbox", { name: "Worktree location" });
+}
+
 describe("CodeWorktreeSettingsSection", () => {
   it("shows defaults and saves custom location, start-from-remote, naming, and cleanup choices", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
 
-    expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveValue("");
+    expect(screen.getByText("Beside each repository")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Worktree location" })).toBeNull();
     expect(screen.getByRole("switch", { name: "Start from remote" })).toBeChecked();
     expect(screen.getByRole("textbox", { name: "Branch prefix" })).toHaveValue("octant/");
     expect(
@@ -35,13 +41,17 @@ describe("CodeWorktreeSettingsSection", () => {
     expect(screen.getByRole("switch", { name: "Clean up merged worktrees" })).not.toBeChecked();
     expect(screen.getByRole("switch", { name: "Clean up after inactivity" })).not.toBeChecked();
 
-    const location = screen.getByRole("textbox", { name: "Worktree location" });
+    const location = await openLocation(user);
     await user.type(location, "/Volumes/Data/Worktrees");
     await user.tab();
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({
         worktrees: { location: "/Volumes/Data/Worktrees", cleanup: {} },
       }),
+    );
+    expect(screen.getByText("/Volumes/Data/Worktrees")).toHaveAttribute(
+      "title",
+      "/Volumes/Data/Worktrees",
     );
 
     await user.click(screen.getByRole("switch", { name: "Start from remote" }));
@@ -117,7 +127,7 @@ describe("CodeWorktreeSettingsSection", () => {
       screen.getByRole("combobox", { name: "Applies to" }),
       "Octant",
     );
-    expect(screen.getByRole("textbox", { name: "Worktree location" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Change worktree location" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Use its own settings" }));
     expect(update).toHaveBeenLastCalledWith(
@@ -147,7 +157,7 @@ describe("CodeWorktreeSettingsSection", () => {
       />,
     );
 
-    const location = screen.getByRole("textbox", { name: "Worktree location" });
+    const location = await openLocation(user);
     expect(location).toBeEnabled();
     await user.type(location, "~/octant-worktrees");
     await user.tab();
@@ -179,11 +189,14 @@ describe("CodeWorktreeSettingsSection", () => {
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
 
-    const location = screen.getByRole("textbox", { name: "Worktree location" });
+    const location = await openLocation(user);
     await user.type(location, "relative/worktrees");
     await user.tab();
     expect(update).not.toHaveBeenCalled();
     expect(screen.getByText(/Use an absolute folder path/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveValue(
+      "relative/worktrees",
+    );
 
     const prefix = screen.getByRole("textbox", { name: "Branch prefix" });
     await user.clear(prefix);
@@ -253,7 +266,7 @@ describe("CodeWorktreeSettingsSection", () => {
       "Octant (custom)",
     );
 
-    const location = screen.getByRole("textbox", { name: "Worktree location" });
+    const location = await openLocation(user);
     await user.clear(location);
     await user.tab();
     expect(update).toHaveBeenLastCalledWith(
@@ -301,7 +314,7 @@ describe("CodeWorktreeSettingsSection", () => {
       />,
     );
     expect(screen.getByRole("switch", { name: "Clean up after inactivity" })).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveValue("");
+    expect(screen.getByText("Beside each repository")).toBeVisible();
 
     await user.click(screen.getByRole("switch", { name: "Clean up merged worktrees" }));
     expect(update).toHaveBeenLastCalledWith(
@@ -365,6 +378,7 @@ describe("CodeWorktreeSettingsSection", () => {
 
     expect(screen.getByRole("button", { name: "Run cleanup now" })).toBeDisabled();
 
+    await openLocation(user);
     await user.click(screen.getByRole("button", { name: "Browse…" }));
     expect(pickLocation).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenLastCalledWith(

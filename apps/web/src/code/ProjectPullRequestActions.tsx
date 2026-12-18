@@ -60,6 +60,12 @@ export interface ProjectPullRequestActionsProps {
    */
   readonly layout?: "dock" | "timeline";
   /**
+   * Told when the forge refuses the person's actions for this Project, with
+   * the sentence the pane shows, and told again (undefined) once they read.
+   * The page holds its merge button back with the same reason.
+   */
+  readonly onActionsOff?: (reason: string | undefined) => void;
+  /**
    * Line comments the person drafted for GitHub in the diff. Those on the head
    * being read go out with the review; those on an older head are listed as
    * outdated and never sent.
@@ -96,7 +102,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
   const [reviewNote, setReviewNote] = useState("");
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const readSequence = useRef(0);
-  const { loadContext } = props;
+  const { loadContext, onActionsOff } = props;
   const closed = props.pullRequestState === "closed";
   const merged = props.pullRequestState === "merged";
   const gitlab = props.forge === "gitlab";
@@ -112,9 +118,12 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
       if (next.status === "read") {
         setContext(next);
         setLoadFailure(undefined);
+        onActionsOff?.(undefined);
       } else {
         setContext(undefined);
-        setLoadFailure(contextFailureCopy(next, props.forge));
+        const reason = contextFailureCopy(next, props.forge);
+        setLoadFailure(reason);
+        onActionsOff?.(next.status === "refused" ? reason : undefined);
       }
     } catch (error) {
       setContext(undefined);
@@ -122,7 +131,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
         isUnauthorized(error) ? DESKTOP_ONLY : "Labels and review threads could not be read.",
       );
     }
-  }, [loadContext, props.forge]);
+  }, [loadContext, onActionsOff, props.forge]);
 
   useEffect(() => {
     void reload();

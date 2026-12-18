@@ -14,6 +14,7 @@ import {
 } from "@octant/domain";
 import { useEffect, useId, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -596,7 +597,12 @@ function AccessFields({
           value={expiresAt ? "current" : "never"}
           options={[
             ...(expiresAt
-              ? [{ id: "current", label: "Until " + new Date(expiresAt).toLocaleString() }]
+              ? [
+                  {
+                    id: "current",
+                    label: "Until " + absoluteTimeFormatter.format(new Date(expiresAt)),
+                  },
+                ]
               : []),
             { id: "never", label: "No fixed expiry" },
             { id: "day", label: "24 hours" },
@@ -634,7 +640,7 @@ function AccessFields({
       {saved?.access && (
         <span className="connections-map__node-meta">
           {saved.lastUsedAt
-            ? "Last used " + new Date(saved.lastUsedAt).toLocaleString()
+            ? "Last used " + absoluteTimeFormatter.format(new Date(saved.lastUsedAt))
             : "No recorded use under this approval."}
         </span>
       )}
@@ -757,7 +763,7 @@ export function SavedComputerLinks({
                       (access.offerPullRequests.level === "act" ? "read and act" : "read")
                     : undefined,
                   access.expiresAt
-                    ? "Until " + new Date(access.expiresAt).toLocaleString()
+                    ? "Until " + absoluteTimeFormatter.format(new Date(access.expiresAt))
                     : access.inactivityDays
                       ? undefined
                       : "No expiry",
@@ -765,7 +771,7 @@ export function SavedComputerLinks({
                     ? "Expires after " + inactivityLabel(access.inactivityDays)
                     : undefined,
                   link.lastUsedAt
-                    ? "Last used " + new Date(link.lastUsedAt).toLocaleString()
+                    ? "Last used " + absoluteTimeFormatter.format(new Date(link.lastUsedAt))
                     : "No recorded use under this approval",
                 ]
                   .filter(Boolean)

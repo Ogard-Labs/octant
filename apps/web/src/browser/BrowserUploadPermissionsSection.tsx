@@ -118,7 +118,9 @@ export function BrowserUploadPermissionsSection(props: {
       if (result.kind === "upload-permission-granted") {
         setReview(undefined);
         setEditing(false);
-        setNotice("Upload manifest granted. It grants no account access and starts no automation.");
+        setNotice(
+          "Upload permission granted. It grants no account access and starts no automation.",
+        );
       }
       if (result.kind === "upload-permission-revoked")
         setNotice(
@@ -156,76 +158,77 @@ export function BrowserUploadPermissionsSection(props: {
   };
   return (
     <SettingsSection title="Recurring uploads">
-      <SettingRow
-        label="Upload manifests"
-        scope="host"
-        settingId="browser-upload-permissions"
-        focused={props.focusedSetting === "browser-upload-permissions"}
-        description="Permit exact file contents from an approved folder for one automation, profile and HTTPS site."
-        more="Account access stays separate."
-      >
-        <div className="host-settings__controls">
-          <OctantButton
-            size="sm"
-            variant="secondary"
-            disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
-            onClick={() => {
-              setEditing(true);
-              setReview(undefined);
-              setError(undefined);
-            }}
-          >
-            New upload manifest…
-          </OctantButton>
-          <OctantButton
-            size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() => {
-              setError(undefined);
-              void refresh();
-            }}
-          >
-            Refresh upload permissions
-          </OctantButton>
-        </div>
-      </SettingRow>
-      {!loaded && error === undefined ? (
-        <SettingsState kind="loading">Loading upload permissions…</SettingsState>
-      ) : null}
-      {loaded && targets.length === 0 ? (
-        <SettingsState kind="empty">
-          No eligible local Work or Code automation in this Project. Reviewing a manifest starts
-          nothing.
-        </SettingsState>
-      ) : null}
-      {loaded && permissions.length === 0 ? (
-        <SettingsState kind="empty">No recurring upload permissions.</SettingsState>
-      ) : null}
-      {permissions.map(({ permission, remainingFiles, remainingBytes }) => (
+      <div className="setgroup">
         <SettingRow
-          key={permission.permissionId}
-          settingId="browser-upload-permissions"
-          label={`${permission.target.label} · ${permission.folder.label}`}
+          label="Files an automation uploads"
           scope="host"
-          description={`${permission.origin} · ${remainingFiles} file uses and ${mebibytes(remainingBytes)} remaining · Expires ${new Date(permission.expiresAt).toLocaleString()}`}
+          settingId="browser-upload-permissions"
+          focused={props.focusedSetting === "browser-upload-permissions"}
+          description="Lets one local automation send exact files from a folder you approve to one HTTPS site."
+          more="Each permission names the files by their contents, the profile, the site and how many uses it has until it expires. Account access stays separate. Reviewing a permission starts nothing."
         >
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className="break-all">
-              {permission.files.map((file) => String(file.path)).join(", ")}
-            </p>
+          <div className="host-settings__controls">
             <OctantButton
               size="sm"
               variant="secondary"
-              disabled={pending}
-              aria-label={`Revoke upload permission for ${permission.target.label}`}
-              onClick={() => void act({ kind: "revoke", permissionId: permission.permissionId })}
+              disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
+              onClick={() => {
+                setEditing(true);
+                setReview(undefined);
+                setError(undefined);
+              }}
             >
-              Revoke upload permission
+              New upload permission…
+            </OctantButton>
+            <OctantButton
+              aria-label="Refresh upload permissions"
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setError(undefined);
+                void refresh();
+              }}
+            >
+              Refresh
             </OctantButton>
           </div>
         </SettingRow>
-      ))}
+        {!loaded && error === undefined ? (
+          <SettingsState kind="loading">Loading upload permissions…</SettingsState>
+        ) : null}
+        {loaded && permissions.length === 0 ? (
+          <SettingsState kind="empty">
+            {targets.length === 0
+              ? "No recurring uploads. No local Work or Code automation in this Project can take one yet."
+              : "No recurring uploads."}
+          </SettingsState>
+        ) : null}
+        {permissions.map(({ permission, remainingFiles, remainingBytes }) => (
+          <SettingRow
+            key={permission.permissionId}
+            settingId="browser-upload-permissions"
+            label={`${permission.target.label} · ${permission.folder.label}`}
+            scope="host"
+            description={`${permission.origin} · ${remainingFiles} file uses and ${mebibytes(remainingBytes)} remaining · Expires ${new Date(permission.expiresAt).toLocaleString()}`}
+          >
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="break-all">
+                {permission.files.map((file) => String(file.path)).join(", ")}
+              </p>
+              <OctantButton
+                size="sm"
+                variant="secondary"
+                disabled={pending}
+                aria-label={`Revoke upload permission for ${permission.target.label}`}
+                onClick={() => void act({ kind: "revoke", permissionId: permission.permissionId })}
+              >
+                Revoke upload permission
+              </OctantButton>
+            </div>
+          </SettingRow>
+        ))}
+      </div>
       {notice === undefined ? null : <p role="status">{notice}</p>}
       {!editing && error !== undefined ? <OctantAlert tone="danger">{error}</OctantAlert> : null}
       <OctantDialogPresence>
@@ -233,9 +236,11 @@ export function BrowserUploadPermissionsSection(props: {
           <OctantConfirmDialog
             children="Review one automation’s exact files and limits before granting upload permission."
             title={
-              review === undefined ? "Review recurring upload files" : "Grant this upload manifest?"
+              review === undefined
+                ? "Review recurring upload files"
+                : "Grant this upload permission?"
             }
-            confirmLabel={review === undefined ? "Review files" : "Grant upload manifest"}
+            confirmLabel={review === undefined ? "Review files" : "Grant upload permission"}
             pending={pending}
             confirmDisabled={
               review === undefined &&
@@ -411,7 +416,7 @@ export function BrowserUploadPermissionsSection(props: {
                 <p>
                   Each admitted file consumes quota, including a later cancellation. Permission ends
                   on revocation, changed automation authority or an Octant restart. Revoking closes
-                  an affected page but cannot recall data already given to the site. This manifest
+                  an affected page but cannot recall data already given to the site. This permission
                   grants no account access, downloads or other files.
                 </p>
                 {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}

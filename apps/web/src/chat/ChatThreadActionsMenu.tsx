@@ -13,7 +13,7 @@ import {
   Share2,
   UserRoundCog,
 } from "../ui/icons";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   prepareThreadSnapshot,
@@ -28,7 +28,9 @@ import {
   threadHandOffMessage,
 } from "../thread/threadHandOff";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { buildChatMarkdownExport } from "./chatMarkdownExport";
@@ -347,6 +349,8 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
       triggerClassName="shell-icon-button"
       triggerLabel="Thread actions"
+      // A lone "…" says nothing until pressed, in Side Chat's header above all.
+      triggerTooltip="Thread actions"
       // Every item acts; none is a persistent choice, so each is announced
       // as a menu item, not a radio button.
       selectionMode="action"
@@ -377,21 +381,20 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           choose Export, then Public link, in the Canvas to share it.
         </OctantConfirmDialog>
       ) : null}
-      {confirming === "hand-off" ? (
+      {confirming === "hand-off" && !inProject && props.moveToProject !== undefined ? (
+        <HandOffNeedsProject
+          onCancel={closeConfirmation}
+          onMove={() => {
+            closeConfirmation();
+            setMoveOpen(true);
+          }}
+        />
+      ) : confirming === "hand-off" ? (
         <OctantConfirmDialog
           title="Hand off this conversation"
           confirmLabel={handingOff ? "Writing…" : "Write hand-off"}
           pending={handingOff}
           confirmDisabled={!inProject}
-          {...(!inProject && props.moveToProject !== undefined
-            ? {
-                alternateLabel: "Move to Project…",
-                onAlternate: () => {
-                  closeConfirmation();
-                  setMoveOpen(true);
-                },
-              }
-            : {})}
           {...(refusal === undefined
             ? {}
             : { details: <OctantAlert tone="danger">{refusal}</OctantAlert> })}
@@ -438,6 +441,50 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Hand off for a conversation outside a Project: the one step that leads on is
+ * moving it into one, so focus starts there rather than on Cancel, and Write
+ * hand-off stays visible but held back until the move is made.
+ */
+function HandOffNeedsProject(props: {
+  readonly onCancel: () => void;
+  readonly onMove: () => void;
+}) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const move = useRef<HTMLButtonElement>(null);
+  return (
+    <OctantDialog
+      open
+      className="octant-confirmation"
+      label="Hand off this conversation"
+      labelledBy={titleId}
+      describedBy={descriptionId}
+      initialFocus={move}
+      onClose={props.onCancel}
+    >
+      <h2 className="octant-confirmation__title" id={titleId}>
+        Hand off this conversation
+      </h2>
+      <p className="octant-confirmation__description" id={descriptionId}>
+        A hand-off document is kept in the conversation&apos;s Project. Move the conversation into a
+        Project first.
+      </p>
+      <div className="octant-dialog__actions">
+        <OctantButton onClick={props.onCancel} type="button" variant="outline">
+          Cancel
+        </OctantButton>
+        <OctantButton ref={move} onClick={props.onMove} type="button" variant="outline">
+          Move to Project…
+        </OctantButton>
+        <OctantButton disabled type="button">
+          Write hand-off
+        </OctantButton>
+      </div>
+    </OctantDialog>
   );
 }
 

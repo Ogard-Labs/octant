@@ -33,7 +33,7 @@ import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
-import { formatDay } from "./usageHistoryPresentation";
+import { compactTokens, formatDay } from "./usageHistoryPresentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface UsageDashboardProps {
@@ -310,20 +310,22 @@ export function UsageDashboard(props: UsageDashboardProps) {
       ) : null}
 
       <div className="usage-totals" role="group" aria-label="Summary totals">
-        <UsageTotal label="Total requests" value={data.totals.totalRequests} />
+        {/* How exact the requests are rides under the count it qualifies; on a
+            line of its own it read as a stray note under all three totals. */}
+        <UsageTotal label="Total requests" value={data.totals.totalRequests}>
+          <UsageQualityLine
+            counts={[
+              [data.totals.exactCount, "exact"],
+              [data.totals.estimatedCount, "estimated"],
+              [data.totals.reconciledCount, "reconciled"],
+              [data.totals.staleCount, "stale"],
+              [data.totals.unavailableCount, "unavailable"],
+            ]}
+          />
+        </UsageTotal>
         <UsageTotal label="Input tokens" value={data.totals.totalInputTokens} />
         <UsageTotal label="Output tokens" value={data.totals.totalOutputTokens} />
       </div>
-
-      <UsageQualityLine
-        counts={[
-          [data.totals.exactCount, "exact"],
-          [data.totals.estimatedCount, "estimated"],
-          [data.totals.reconciledCount, "reconciled"],
-          [data.totals.staleCount, "stale"],
-          [data.totals.unavailableCount, "unavailable"],
-        ]}
-      />
 
       {data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? null : (
         <UsageThreadMetrics
@@ -374,56 +376,62 @@ export function UsageDashboard(props: UsageDashboardProps) {
 
           {data.byProvider.length > 0 ? (
             <SurfaceSection className="usage-dashboard__section" label="By provider">
-              <table
-                className="usage-dashboard__table usage-dashboard__table--two-labels"
-                aria-label="Usage by provider"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">Provider</th>
-                    <th scope="col">Model</th>
-                    <th scope="col">Requests</th>
-                    <th scope="col">Input tokens</th>
-                    <th scope="col">Output tokens</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.byProvider.map((row) => (
-                    <tr key={`${row.providerInstanceId}/${row.modelId}`}>
-                      <td>
-                        <UsageName kind="provider" id={row.providerInstanceId} />
-                      </td>
-                      <td>{row.modelId}</td>
-                      <td>{row.requestCount}</td>
-                      <td>{formatNumber(row.totalInputTokens)}</td>
-                      <td>{formatNumber(row.totalOutputTokens)}</td>
+              <div className="usage-dashboard__table-card">
+                <table
+                  className="usage-dashboard__table usage-dashboard__table--two-labels"
+                  aria-label="Usage by provider"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Provider</th>
+                      <th scope="col">Model</th>
+                      <th scope="col">Requests</th>
+                      <th scope="col">Input tokens</th>
+                      <th scope="col">Output tokens</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.byProvider.map((row) => (
+                      <tr key={`${row.providerInstanceId}/${row.modelId}`}>
+                        <td>
+                          <UsageName kind="provider" id={row.providerInstanceId} />
+                        </td>
+                        <td className="usage-dashboard__subject" title={row.modelId}>
+                          {row.modelId}
+                        </td>
+                        <td>{row.requestCount}</td>
+                        <td>{formatNumber(row.totalInputTokens)}</td>
+                        <td>{formatNumber(row.totalOutputTokens)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </SurfaceSection>
           ) : null}
 
           {data.byCategory.length > 0 ? (
             <SurfaceSection className="usage-dashboard__section" label="By category">
-              <table className="usage-dashboard__table" aria-label="Usage by category">
-                <thead>
-                  <tr>
-                    <th scope="col">Category</th>
-                    <th scope="col">Planned tokens</th>
-                    <th scope="col">Entries</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.byCategory.map((row) => (
-                    <tr key={row.category}>
-                      <td>{row.category}</td>
-                      <td>{formatNumber(row.plannedTokens)}</td>
-                      <td>{row.entryCount}</td>
+              <div className="usage-dashboard__table-card">
+                <table className="usage-dashboard__table" aria-label="Usage by category">
+                  <thead>
+                    <tr>
+                      <th scope="col">Category</th>
+                      <th scope="col">Planned tokens</th>
+                      <th scope="col">Entries</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.byCategory.map((row) => (
+                      <tr key={row.category}>
+                        <td>{row.category}</td>
+                        <td>{formatNumber(row.plannedTokens)}</td>
+                        <td>{row.entryCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </SurfaceSection>
           ) : null}
         </>
@@ -906,30 +914,32 @@ function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySecti
           <OctantToggleGroupItem value="cumulative">Cumulative</OctantToggleGroupItem>
         </OctantToggleGroup>
       </div>
-      <ActivityChart series={series} view={view} />
-      <table
-        aria-label={`${view} activity`}
-        className={`usage-dashboard__table${isNarrow ? " usage-dashboard__table--narrow" : ""}`}
-      >
-        <thead>
-          <tr>
-            <th scope="col">{view === "weekly" ? "Week of" : "Date"}</th>
-            <th scope="col">Input tokens</th>
-            <th scope="col">Output tokens</th>
-            <th scope="col">Requests</th>
-          </tr>
-        </thead>
-        <tbody>
-          {series.map((point) => (
-            <tr key={point.label}>
-              <td>{formatDay(point.label)}</td>
-              <td>{formatNumber(point.input)}</td>
-              <td>{formatNumber(point.output)}</td>
-              <td>{point.requests}</td>
+      <div className="usage-dashboard__table-card">
+        <ActivityChart series={series} view={view} />
+        <table
+          aria-label={`${view} activity`}
+          className={`usage-dashboard__table${isNarrow ? " usage-dashboard__table--narrow" : ""}`}
+        >
+          <thead>
+            <tr>
+              <th scope="col">{view === "weekly" ? "Week of" : "Date"}</th>
+              <th scope="col">Input tokens</th>
+              <th scope="col">Output tokens</th>
+              <th scope="col">Requests</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {series.map((point) => (
+              <tr key={point.label}>
+                <td>{formatDay(point.label)}</td>
+                <td>{formatNumber(point.input)}</td>
+                <td>{formatNumber(point.output)}</td>
+                <td>{point.requests}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -941,33 +951,35 @@ function TopConsumersSection({
 }) {
   return (
     <SurfaceSection className="usage-dashboard__section" label="Top consumers">
-      <table
-        className="usage-dashboard__table usage-dashboard__table--two-labels"
-        aria-label="Top usage consumers"
-      >
-        <thead>
-          <tr>
-            <th scope="col">Kind</th>
-            <th scope="col">Subject</th>
-            <th scope="col">Requests</th>
-            <th scope="col">Input tokens</th>
-            <th scope="col">Output tokens</th>
-          </tr>
-        </thead>
-        <tbody>
-          {consumers.map((consumer) => (
-            <tr key={`${consumer.subjectType}/${consumer.subjectId}`}>
-              <td>{usageKindLabel(consumer.subjectType)}</td>
-              <td>
-                <UsageName kind={consumer.subjectType} id={consumer.subjectId} />
-              </td>
-              <td>{consumer.requestCount}</td>
-              <td>{formatNumber(consumer.inputTokens)}</td>
-              <td>{formatNumber(consumer.outputTokens)}</td>
+      <div className="usage-dashboard__table-card">
+        <table
+          className="usage-dashboard__table usage-dashboard__table--two-labels"
+          aria-label="Top usage consumers"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Kind</th>
+              <th scope="col">Subject</th>
+              <th scope="col">Requests</th>
+              <th scope="col">Input tokens</th>
+              <th scope="col">Output tokens</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {consumers.map((consumer) => (
+              <tr key={`${consumer.subjectType}/${consumer.subjectId}`}>
+                <td>{usageKindLabel(consumer.subjectType)}</td>
+                <td className="usage-dashboard__subject">
+                  <UsageName kind={consumer.subjectType} id={consumer.subjectId} />
+                </td>
+                <td>{consumer.requestCount}</td>
+                <td>{formatNumber(consumer.inputTokens)}</td>
+                <td>{formatNumber(consumer.outputTokens)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </SurfaceSection>
   );
 }
@@ -1089,13 +1101,18 @@ function confirmMessageFor(action: ConfirmDialogProps["action"]): string {
   return "Purge usage records older than 30 days? This cannot be undone.";
 }
 
-function UsageTotal(props: { readonly label: string; readonly value: number | undefined }) {
+function UsageTotal(props: {
+  readonly label: string;
+  readonly value: number | undefined;
+  readonly children?: ReactNode;
+}) {
   return (
     <div className="usage-total">
       <span className="usage-total__value">
         {props.value === undefined ? "Unavailable" : formatNumber(props.value)}
       </span>
       <span className="oct-meta">{props.label}</span>
+      {props.children}
     </div>
   );
 }
@@ -1117,11 +1134,9 @@ function OperationalMetric(props: {
   );
 }
 
+/** Every count on the Usage pages in one form: 950, 3.1K, 55.2K, 1.2M. */
 function formatNumber(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 10_000) return `${(value / 1_000).toFixed(0)}K`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
-  return String(value);
+  return compactTokens(value);
 }
 
 function dateInputValue(timestamp: string | undefined): string {

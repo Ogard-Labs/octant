@@ -365,13 +365,15 @@ describe("SettingsView provider computer switching", () => {
       expect(screen.queryByRole("heading", { name: "Stalled turns" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Provider channels" })).not.toBeInTheDocument();
       expect(
-        screen.getByText(/Automatic model calls, stalled turns, and provider channel settings/),
+        screen.getByText(/Stalled turns and provider channel settings are changed on/),
       ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Octant Harness" }));
       expect(await screen.findByText("Octant Harness on devbox01.")).toBeInTheDocument();
       expect(
-        screen.getByText(/Model roles, agent settings, and Navigator models are changed on/),
+        screen.getByText(
+          /Model roles, agent settings, Navigator models, and automatic model calls are changed on/,
+        ),
       ).toBeInTheDocument();
       expect(sent.map((url) => url.pathname)).toContain("/api/providers/discovery/scan");
     } finally {

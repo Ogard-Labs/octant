@@ -67,10 +67,10 @@ export function RoutineComposer(props: RoutineComposerProps) {
         What do you want automated?
       </label>
       <OctantTextarea
-        className="routine-composer__input textarea"
+        className="routine-composer__input"
         id="routine-composer-request"
         onChange={(event) => read(event.target.value)}
-        placeholder="Every weekday at 9:00, summarise what changed overnight"
+        placeholder="Every weekday at 9:00, summarize what changed overnight"
         ref={input}
         rows={2}
         value={request}
@@ -98,7 +98,11 @@ export function RoutineComposer(props: RoutineComposerProps) {
               ? draft.scheduleSummary
               : routineScheduleLabel(draft.trigger, { timeZone: props.timeZone })}
           </p>
-          <p className="routine-composer__draft-work">{draft.prompt}</p>
+          {/* With no schedule read, the work is the sentence as typed, and
+              saying it back under the field only repeated it. */}
+          {draft.needsSchedule === true ? null : (
+            <p className="routine-composer__draft-work">{draft.prompt}</p>
+          )}
         </div>
       )}
       <div className="octant-dialog__actions">

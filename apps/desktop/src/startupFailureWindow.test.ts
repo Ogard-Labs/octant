@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { quitAfterStartupFailure } from "./quitShutdown";
+import { HostRuntimePathError } from "@octant/host-runtime/paths";
+import { desktopStartupFailureByHand, formatDesktopStartupFailure } from "./startupFailureCopy";
 import { showStartupFailure } from "./startupFailureElectron";
 import {
   NOTICE_CLOSE_URL,
@@ -221,12 +223,53 @@ describe("the window that shows a failed start", () => {
       quit,
       alternative: { label: "Use Nightly's own data", run: alternative },
     });
-    expect(decodeURIComponent(fake.calls[0] ?? "")).toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
+    expect(fake.calls[0] ?? "").toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
 
     expect(fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL)).toHaveBeenCalledOnce();
     fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL);
     expect(alternative).toHaveBeenCalledOnce();
     expect(quit).not.toHaveBeenCalled();
+  });
+
+  it("draws the way forward solid after an outlined Quit, with the fix by hand folded under them", async () => {
+    const fake = fakeWindow();
+    await showStartupFailureWindow({
+      ready: async () => undefined,
+      quitRequested: () => false,
+      createWindow: () => fake.window,
+      title: "Octant could not start",
+      message: "Its permissions are different now.",
+      quit: vi.fn(),
+      alternative: { label: "Make it private", run: vi.fn() },
+      byHand: { text: "In Terminal, run:", command: "chmod 700 '/Users/o'\\''neil/Octant'" },
+    });
+    const html = fake.calls[0] ?? "";
+
+    const quit = html.indexOf(`<a class="action" href="${STARTUP_FAILURE_QUIT_URL}" autofocus>`);
+    const forward = html.indexOf(
+      `<a class="action primary" href="${STARTUP_FAILURE_ALTERNATIVE_URL}">Make it private</a>`,
+    );
+    expect(quit).toBeGreaterThan(-1);
+    expect(forward).toBeGreaterThan(quit);
+    const fold = html.search(
+      /<summary><svg aria-hidden="true"[^>]*>.*?<\/svg>Fix it by hand<\/summary>/,
+    );
+    expect(fold).toBeGreaterThan(forward);
+    // The app's chevron stands for the native triangle, which the page hides.
+    expect(html).toContain("summary::-webkit-details-marker { display: none; }");
+    expect(html).toContain("<code>chmod 700 '/Users/o'\\''neil/Octant'</code>");
+    expect(html.indexOf("chmod")).toBeGreaterThan(fold);
+  });
+
+  it("writes a data folder in the home folder from ~ in its words and keeps the whole path in the manual fix", () => {
+    const folder = "/Users/someone/Library/Application Support/Octant";
+    const refusal = new HostRuntimePathError("unsafe-mode", "too open", folder);
+    const message = formatDesktopStartupFailure(refusal, "darwin", "/Users/someone");
+    expect(message).toContain("Octant keeps your data in ~/Library/Application Support/Octant and");
+    expect(message).not.toContain("/Users/someone");
+    expect(desktopStartupFailureByHand(refusal)?.command).toBe(`chmod 700 '${folder}'`);
+    // A folder outside the home folder is written whole.
+    expect(formatDesktopStartupFailure(refusal, "darwin", "/Users/another")).toContain(folder);
   });
 
   it("says why a refused second way forward did nothing, and lets it be pressed again", async () => {
@@ -264,7 +307,7 @@ describe("the window that shows a failed start", () => {
     fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL);
 
     expect(quit).not.toHaveBeenCalled();
-    expect(decodeURIComponent(fake.calls[0] ?? "")).not.toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
+    expect(fake.calls[0] ?? "").not.toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
   });
 
   it("ends the app when the window is closed", async () => {

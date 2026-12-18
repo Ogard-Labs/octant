@@ -8,7 +8,7 @@ import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ChevronLeft, EnvironmentCard, Pin, PinOff, X } from "../ui/icons";
-import { useEnvironmentCardHost } from "./environmentCardHost";
+import { PANE_TOOL_OPENED_EVENT, useEnvironmentCardHost } from "./environmentCardHost";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { environmentWidths } from "./rightUtilityDockModel";
@@ -120,6 +120,12 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       if (target?.isConnected) target.focus({ preventScroll: true });
     });
   }
+  const onClose = props.onClose;
+  useEffect(() => {
+    if (placement !== "thread") return;
+    window.addEventListener(PANE_TOOL_OPENED_EVENT, onClose);
+    return () => window.removeEventListener(PANE_TOOL_OPENED_EVENT, onClose);
+  }, [placement, onClose]);
   const pending = panels?.pendingCount ?? (host?.dataset.waiting === "true" ? 1 : 0);
   useEffect(() => {
     if (card === null) return;

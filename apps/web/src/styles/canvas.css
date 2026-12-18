@@ -11,15 +11,38 @@
 
 /* Prose keeps a reading measure: a conversation saved as a Canvas ran its
    lines the full 1025px of a wide tab. Boards, tables, decks and designs keep
-   the width they are given. */
+   the width they are given, and a callout spans the width of what it sits
+   among, so a note under a table ends where the table does. */
 .canvas-view__body
   > .canvas-block:is(
     [data-block-kind="heading"],
     [data-block-kind="rich-text"],
-    [data-block-kind="callout"],
     [data-block-kind="link"]
   ) {
   max-width: 46rem;
+}
+
+/* A document of prose alone, such as a saved conversation, is one column
+   centred in its tab, title included, rather than a column at the left edge
+   beside an empty half. */
+.canvas-view:not(.canvas-view--thread, .canvas-view--studio):not(
+    :has(
+      > .canvas-view__body
+        > :not(
+          .canvas-block:is(
+            [data-block-kind="heading"],
+            [data-block-kind="rich-text"],
+            [data-block-kind="callout"],
+            [data-block-kind="link"],
+            [data-block-kind="divider"],
+            [data-block-kind="citation"]
+          )
+        )
+    )
+  )
+  > :is(.canvas-view__header, .canvas-view__body) {
+  max-width: 46rem;
+  margin-inline: auto;
 }
 
 /* The page an agent's preview is screenshotted from: the workspace backdrop
@@ -53,6 +76,19 @@
 
 .canvas-block__rich-text {
   margin: var(--oct-space-1) 0;
+}
+
+/* A saved conversation names each speaker on a small line of its own above
+   the message, never run into its first sentence. */
+.canvas-transcript-message + .canvas-transcript-message {
+  margin-top: var(--oct-space-5);
+}
+
+.canvas-transcript-message__speaker {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* The system callout is a flex row of icon and body; this aside holds a bare
@@ -1784,6 +1820,9 @@
   max-width: 100%;
 }
 
+/* Filter, grouping and Columns are one row of the shared field at one size:
+   a plain "› Columns" link and a smaller select beside the filter read as
+   three kinds of control. */
 .canvas-block__table-toolbar {
   display: flex;
   align-items: flex-start;
@@ -1800,12 +1839,17 @@
 
 .canvas-block__table-columns {
   position: relative;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-sm);
 }
 
-.canvas-block__table-columns summary {
+.canvas-block__table-columns-summary {
+  height: round(2rem, 2px);
+  padding-inline: var(--oct-space-2);
   cursor: default;
+}
+
+.canvas-block__table-columns-summary > svg {
+  color: var(--oct-muted);
 }
 
 .canvas-block__table-columns ul {
@@ -1851,7 +1895,7 @@
   width: auto;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-sm);
 }
 
 /* A pin toggle sits at the end of its column's row in the Columns list; it is
@@ -2385,6 +2429,27 @@
   align-items: center;
 }
 
+.canvas-board__zoom-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+}
+
+.canvas-board__zoom-group > button {
+  border-radius: 0;
+}
+
+.canvas-board__zoom-group > button:first-child {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+
+.canvas-board__zoom-group > button:last-child {
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
 .canvas-board__zoom {
   min-width: 4ch;
   font-size: var(--oct-text-xs);
@@ -2598,6 +2663,22 @@
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
   margin-right: auto;
+}
+
+/* A name shows once: a deck or page that is the whole Canvas leaves out a
+   title that only repeats the document's name above it, keeping its count
+   and actions; a page header with nothing else in it goes with it. */
+.canvas-block[data-title-repeats="true"]
+  > .canvas-deck
+  > .canvas-deck__header
+  > .canvas-deck__title,
+.canvas-block[data-title-repeats="true"] .canvas-design__header .canvas-design__title {
+  display: none;
+}
+
+.canvas-block[data-title-repeats="true"]
+  .canvas-design__header:not(:has(button, .canvas-design__meta)) {
+  display: none;
 }
 
 .canvas-deck__list {
@@ -3661,17 +3742,19 @@
   display: none;
 }
 
-/* Where the Canvas is wide enough to share (a full tab beside the sidebar at
-   1200 wide and more), the open drawer takes its own room and the document,
-   boards included, reflows into the rest instead of sliding under it. A
-   narrower Canvas, such as the dock's, keeps the drawer laid over it. */
-@container canvas-workspace-body (min-width: 760px) {
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar,
+   the window 900 wide included), the open drawer takes its own room, 360px
+   narrowing to 300px, and the document, boards included, reflows into the
+   rest instead of sliding under it. A narrower Canvas, such as the dock's,
+   keeps the drawer laid over it. */
+@container canvas-workspace-body (min-width: 600px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
-    margin-right: 360px;
+    margin-right: clamp(300px, 40cqi, 360px);
   }
 
   .canvas-workspace-tab__drawer {
+    width: clamp(300px, 40cqi, 360px);
     box-shadow: none;
     border-left-color: var(--oct-border);
   }

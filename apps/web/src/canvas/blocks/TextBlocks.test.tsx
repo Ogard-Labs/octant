@@ -26,6 +26,39 @@ describe("TextBlocks", () => {
     expect(hrefs).toEqual(["https://example.com/"]);
   });
 
+  it("draws each speaker of a saved conversation as a label above the message", () => {
+    const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      blockId: decodeCanvasBlockId("thread-1"),
+      text: "You\nWhy does the sidebar jump?\n\nAssistant\nThe list is **remounted**.\n\nYou\nThanks.",
+    };
+    const { container } = render(<TextBlocks block={block} />);
+    const messages = Array.from(container.querySelectorAll(".canvas-transcript-message"));
+    expect(
+      messages.map((message) => [
+        message.querySelector(".canvas-transcript-message__speaker")?.textContent,
+        message.querySelector(".chat-rich-text")?.textContent,
+      ]),
+    ).toEqual([
+      ["You", "Why does the sidebar jump?"],
+      ["Assistant", "The list is remounted."],
+      ["You", "Thanks."],
+    ]);
+  });
+
+  it("leaves a block that only opens with a speaker's word as ordinary text", () => {
+    const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      blockId: decodeCanvasBlockId("notes"),
+      text: "You\nshould read this first.",
+    };
+    const { container } = render(<TextBlocks block={block} />);
+    expect(container.querySelector(".canvas-transcript-message")).toBeNull();
+    expect(container.textContent).toContain("should read this first.");
+  });
+
   it("renders enabled task checkboxes when editable and disabled ones when read-only", () => {
     const updated: CanvasBlock[] = [];
     const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {

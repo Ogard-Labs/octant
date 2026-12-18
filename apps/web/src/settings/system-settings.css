@@ -1,0 +1,21 @@
+/* Diagnostics: rules only this Settings page uses, loaded with Settings
+   rather than at start-up. */
+
+/* A place in the data map is read, not copied: the ordinary face on one line,
+   from the data folder down, the whole path in its tooltip. */
+#settings-diagnostics .settings-fact-list__row > dd {
+  min-width: 0;
+}
+
+#settings-diagnostics .host-data-map__place {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Journal growth closed is its line of totals; the chevron opens the table. */
+.journal-growth__toggle {
+  min-height: 28px;
+  color: var(--oct-meta);
+}

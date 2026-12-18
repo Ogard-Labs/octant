@@ -78,6 +78,11 @@ import {
 export interface TurnActivityRowsProps {
   readonly activity: TurnActivity;
   readonly running: boolean;
+  /**
+   * The turn is held on a card that asks the person. Its unfinished calls
+   * wait with it, so they show the waiting mark and no running clock.
+   */
+  readonly waitingOnPerson?: boolean;
   readonly liveCommand?: RunningCommand | undefined;
   /**
    * When true, runs of completed actions can fold. Pending work and diffs
@@ -549,10 +554,14 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           findOpen={findOpen}
           row={row}
           turnStartedAt={
-            running && row.kind === "tool" && row.id === props.liveCommand?.id
+            running &&
+            props.waitingOnPerson !== true &&
+            row.kind === "tool" &&
+            row.id === props.liveCommand?.id
               ? props.liveCommand.turnStartedAt
               : undefined
           }
+          waitingOnPerson={running && props.waitingOnPerson === true}
           settled={settled && !running}
           onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
@@ -964,9 +973,16 @@ function ActivityDisclosure(props: {
   readonly onLoadRecords?: () => void;
   readonly findOpen?: boolean;
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
+  readonly waitingOnPerson?: boolean;
 }) {
   const { row } = props;
-  const stateIcon = outcomeIcon(row, props.settled);
+  // A call held on the person's answer waits with the turn: the clock mark,
+  // not a spinner beside a running timer.
+  const heldOnPerson =
+    props.waitingOnPerson === true &&
+    row.kind === "tool" &&
+    (row.state === "started" || row.state === "running");
+  const stateIcon = heldOnPerson ? Clock : outcomeIcon(row, props.settled);
   const KindIcon = rowKindIcon(row);
   const preview =
     row.kind === "tool" && !(stoppedTool(row) && row.argument === undefined)
@@ -982,14 +998,24 @@ function ActivityDisclosure(props: {
       className="turn-activity__disclosure"
       data-kind={row.kind}
       data-state={
-        unfinishedTool(row, props.settled) ? "unfinished" : stoppedTool(row) ? "stopped" : row.state
+        heldOnPerson
+          ? "waiting"
+          : unfinishedTool(row, props.settled)
+            ? "unfinished"
+            : stoppedTool(row)
+              ? "stopped"
+              : row.state
       }
       onToggle={props.onToggle}
       open={props.open}
     >
       <summary
         aria-expanded={props.open}
-        aria-label={disclosureName(row, props.settled)}
+        aria-label={
+          heldOnPerson && row.kind === "tool"
+            ? `${toolDisplayName(row.toolName)}, waiting for you`
+            : disclosureName(row, props.settled)
+        }
         onKeyDown={props.onKeyDown}
         role="button"
       >
@@ -1020,7 +1046,7 @@ function ActivityDisclosure(props: {
             nothing beside it moves. The word is for assistive technology. */}
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">
-            {outcomeLabel(row, props.settled)}
+            {heldOnPerson ? "waiting for you" : outcomeLabel(row, props.settled)}
           </span>
           <StatusMark icon={stateIcon} />
         </span>

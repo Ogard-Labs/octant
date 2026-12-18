@@ -72,7 +72,7 @@ export function HubPublicEntranceSection(props: {
     <SettingsSection title="Public entrance">
       <div className="setgroup">
         <SettingRow
-          description="Open one narrow door to the internet for visitor links, webhooks, and your own devices away from home."
+          description="One narrow door to the internet for visitor links, webhooks and your devices away."
           focused={focusedSetting === "hub-public-entrance"}
           label="Public entrance"
           more="It answers only those routes, never pairing, administration, or anything between your computers. Visitor links, webhooks, and the device relay each stay off until you turn them on. Pausing remote access closes it. Off by default."

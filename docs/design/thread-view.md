@@ -303,7 +303,14 @@ later. A row that shows only on hover (the time and Copy under a
 message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
-reply before it (maintainer request, 2026-11-30). The frame fades the first and last
+reply before it (maintainer request, 2026-11-30). An older reply's row gives
+all of its 28px up, so a reply's last line stands one 32px turn gap (the
+window's 20px and the next message's 12px) above the next message; a reply's
+empty completed header adds nothing. A message's and a reply's More actions
+stands at the end of that foot row, after Copy, the link and the time, outside
+the bubble at every width: at the turn's top corner it lay inside the bubble,
+and above a reply that opened with a Canvas card it floated on a line of its
+own. A Canvas card in a reply keeps 24px above the text that follows it. The frame fades the first and last
 12px. Where a translucent composer follows directly, the lower fade continues
 across the 24px gap and 64px under the prompt. Only 18% of the ink reaches
 the glass edge, so even unblurred text stays faint. An equal increase in bottom
@@ -374,11 +381,19 @@ then mono one step below the reply on the application ground, in the Files edito
 colours: the block draws plain, and colours once the editor's engine has
 loaded, which it does on the first fenced block with a language and never with
 the window; a language the editor does not know, or an engine that fails to
-load, stays plain. Tool summaries have 4px above and 12px below the group.
+load, stays plain. A block narrower than 680px wraps its long lines instead
+of scrolling sideways: beside a side panel the column cut the first line
+mid-word behind a sideways bar. Tool summaries have 4px above and 12px below the group.
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
-alone, with no line between them (a hairline under every row made a turn's
+alone. While a card above the composer holds the turn on the person, an
+unfinished call shows the clock mark with no running clock, and a Code turn
+with no reply yet reads "Waiting for you" in the meta ink where it reads
+"Thinking…"; a spinner and a ticking timer said the call was running while it
+waited for the answer. A call that failed or was stopped still names what it
+ran ("bash ls -la"), as it did while running. Rows have no line between them
+(a hairline under every row made a turn's
 steps read as a table); at
 the default Reply detail (below) a settled turn folds consecutive successful
 calls behind "N tool calls". An approval Octant Shield
@@ -709,10 +724,14 @@ into the messages it was forked from, at the fork point, and up the thread it
 came from, so a fork reads as one conversation. Coming back to a thread puts
 the reader back on the row they left when its loaded messages still start where
 they did, and at the end otherwise. While a reader is scrolled away from the
-end of a following transcript, **Jump to latest** floats at the end of the
-transcript's foot, just above the composer: a small outline icon button with a
-down arrow, named and titled "Jump to latest", whose opaque face nothing reads
-through, so it covers as little of the transcript as it can. It
+end of a following transcript, **Jump to latest** stands in the gap between
+the transcript and the composer, centred on the thread column, its bottom edge
+8px above the composer's top edge: a small outline icon button with a down
+arrow, named and titled "Jump to latest". The transcript's text fades out
+before the button's top edge while it shows, so it lies on no line of text;
+when a card or a held queue stands between the transcript and the composer,
+the button keeps to the transcript's foot above it. Floating inside the
+transcript, it sat on the text, and over a held queue it rose to mid-pane. It
 returns to the end, resumes following, and goes away once the reader is back at
 the end.
 
@@ -765,7 +784,10 @@ opens a turn; in Chat every turn row is one, a delivered report included. The
 rail is for finding a turn again in a long thread, so it shows only when at
 least two turns are loaded, the transcript is taller than its frame, and the
 gutter is at least 48px wide: the rail stands 12px in from the frame's edge and
-keeps 12px clear of the text. In a narrower pane, and on the phone, it would
+keeps 12px clear of the text. It is drawn only while the pointer is over its
+band of the gutter or focus is on it, and each mark's card first names the
+turn ("Turn 3 of 12"): drawn at rest, unlabelled marks floated beside every
+turn. In a narrower pane, and on the phone, it would
 crowd or lie over the start of every line, and it is left out. Turns on pages not yet
 loaded have no mark until Load earlier brings them in.
 
@@ -873,17 +895,17 @@ title line, and recorded timestamps full-width underneath. Directly below
 the sources, a note explains that clearing confirms review without undoing
 what the model read and that new outside content marks the thread again.
 
-The full-width warning follows and remains the dialog's accessible description.
-"Content Octant didn't write can try to steer the agent, for example
-into running a command, pushing code or sending data somewhere. Below Full
-access, Octant's own tools ask before an action that can't be undone. Turn on
-Strict to have the provider's own requests come to you instead of its
-reviewer." The taint gate asks for Octant's
-irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)), and
-only under Strict is the provider's own reviewer withdrawn on a marked thread
-([Approvals](approvals.md#guardrail-levels-and-strict)). A provider's tool
-that runs without asking is never gated, so the warning does not say the
-provider's tools all ask.
+The full-width warning follows, at the note's size and ink, and remains the
+dialog's accessible description: "Content Octant didn't write can try to steer
+the agent. Unless this thread has Full access, Octant's own tools ask before
+anything that can't be undone." The taint gate asks for Octant's
+irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)). A
+provider's tool that runs without asking is never gated, so the warning does
+not say the provider's tools all ask. What Strict adds (the provider's own
+reviewer withdrawn on a marked thread,
+[Approvals](approvals.md#guardrail-levels-and-strict)) is said where Strict is
+switched on: two paragraphs in two sizes, with a third rule named in terms the
+dialog never explained, read as fine print.
 
 The standard 28px dialog action row sits directly on the dialog surface
 with an outlined way out and solid **Clear mark**.
@@ -1318,8 +1340,14 @@ account face and the account menu's Plan usage group, on a start screen as the [
 centred under the composer, as a ring round each account's logo in the
 [model picker's rail](#model-picker), and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
-context window and **Total this thread**, the cumulative tokens recorded for this
-thread. The plan meter uses the start
+context window and **This thread, all requests**, the cumulative tokens recorded for this
+thread. Three figures read usage, and each label says what it counts, because
+they count different things and read as contradictions under one name: the
+context popover's **Input, all turns** and **Output, all turns** sum the
+provider's turn reports; Environment's total sums every request the usage
+ledger recorded for the thread, across sessions; the Agents card's **Session
+usage** is the coordination session's own requests. All three use one compact
+form (`55.2K`). The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
@@ -1811,12 +1839,11 @@ size, three models take 174px, or 224px with effort. A list past five models,
 grouped catalogues, runtime notes and benchmark advice use the full frame,
 with the single-model exceptions below. Each extra setting takes another
 row until the frame reaches its height limit.
-A single model without model settings or a benchmark hint uses a 128px frame,
-or 140px when the rail includes **Provider settings** so all four controls fit.
-Allow 192px or 15rem, whichever is larger, when the runtime has a note.
-Long notes scroll within half the pane to leave the model reachable. Keep
-the frame stable when searching hides the note or a larger catalog filters
-down to one match. Both dimensions yield to the window. The list and the
+A single model without benchmark advice is as tall as its rows, with or
+without a runtime note, up to the full frame: a fixed floor left blank space
+under the model and down the rail whenever the note was shorter than the floor
+allowed for. Long notes scroll within half the pane to leave the model
+reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window. The list and the
 rail scroll independently. Searching and browsing providers keep the same
 frame. Selecting a model can change the space its settings need.
 The popup opens 4px above its trigger
@@ -1922,8 +1949,10 @@ First run describes each mode in the same words.
 
 The context meter is a compact composer control, not a dock tab: a 14px
 circular gauge with a full track and a 2px round-capped arc filled clockwise
-from twelve o'clock by the used share, paired with the rounded tabular
-percentage (`21%`) whenever a window share is known. While healthy (`< 80%`)
+from twelve o'clock by the used share. The ring stands alone in every thread:
+the rounded percentage is in its tooltip and accessible name, never beside it,
+since a `0%` beside the ring in threads with a known window and a bare ring in
+the rest read as two different controls. While healthy (`< 80%`)
 the ring stays calm monochrome meta ink; warning alerts step it to the strong ink,
 and from 80% used or exhausted it turns danger red. It
 opens an opaque 320px popover: a header with the used and
@@ -2069,7 +2098,15 @@ messages the move controls appear on
 hover and keyboard focus, and stay visible on touch. Edit turns the bubble
 into a field in place with **Save message** and **Cancel edit**.
 
-The count precedes the bubbles. A held queue leads with the held count,
+The count precedes the bubbles and ends at their trailing edge, so the line
+and the messages under it share one edge. While a card that asks stands above
+the composer (a provider's question or a tool approval, in Code and in Chat), an unheld queue folds to that one line with **Show**,
+which opens the bubbles in place (and **Hide** folds them again); with the
+card's note and the composer, four stacked blocks left the card cramped at the
+foot of the thread. A held queue never folds. With nothing asking above it,
+the queue stands one turn's space under the last reply, as a person's message
+would: the transcript's foot alone, without the composer's own top margin,
+which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
 then the host's reason and recovery instructions beside **Resume queue**.
 A queue held because the person stopped the turn is not a fault: one quiet
 line in the meta ink reads "1 message waiting", then "Nothing is sent until

@@ -1191,8 +1191,11 @@ html {
 .callout p {
   margin: 0;
 }
+/* The words take the room beside the icon and wrap there: at their whole
+   width as a basis, a long sentence in a narrow column dropped onto a line of
+   its own under the icon. */
 .callout__body {
-  flex: 1 1 auto;
+  flex: 1 1 16ch;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1504,7 +1507,12 @@ input.switch:checked::after {
   border-color: var(--oct-accent);
 }
 /* Preserve the saved position without the active accent. The switch or
-   its enclosing menu item already applies the shared disabled opacity. */
+   its enclosing menu item already applies the shared disabled opacity.
+   A window that is not in front draws an on switch the same way: with the
+   accent stepped back to the light control, on was a pale track under the
+   off switch's dark knob, and off (with its strong edge) read heavier than
+   on in light, and brighter than on in dark. */
+html[data-octant-window-inactive="true"] .octant-switch[data-checked],
 .octant-switch[data-slot="switch"][data-checked][data-disabled] {
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
@@ -2499,11 +2507,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   display: grid;
   gap: var(--oct-space-2);
   z-index: var(--oct-z-toast);
-  /* Leave the rail clear and stop above the centred quit hint. Padding
-     keeps the scroller from cutting off the notices' shadows. */
-  width: min(calc(420px + 2 * var(--oct-space-3)), calc(100vw - 2 * var(--oct-rail-w)));
+  /* Leave the rail clear and stop above the centred quit hint. The padding
+     is the shadow's whole reach, so the scroller never cuts it square. */
+  width: min(calc(420px + 2 * var(--oct-space-12)), calc(100vw - 2 * var(--oct-rail-w)));
   max-height: max(6rem, calc(50dvh - var(--oct-titlebar-h) - 2.5rem));
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-12) 4rem;
   margin-top: calc(-1 * var(--oct-space-3));
   overflow-y: auto;
   overscroll-behavior: contain;

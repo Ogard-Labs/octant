@@ -379,6 +379,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     profile: props.settings?.userProfile ?? defaultShellSettings().userProfile,
     ...(props.settingsShortcut === undefined ? {} : { settingsShortcut: props.settingsShortcut }),
     secondaryActions,
+    customizeInMore: moreActions.length > 0,
   };
   const railAccount = (
     <RailAccount {...accountProps} usagePresentation={props.settings.sidebarUsagePresentation} />
@@ -437,11 +438,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // The list's own header names the threads, so it stands over them: in the
   // head beside a rail, and under the destination rows when the rail is
   // folded into the sidebar (at 900 it sat over Inbox, To-dos and the rest).
-  // While a search shows its results the rows are hidden, and the header
-  // keeps its place in the head, which the search never takes.
+  // While a search shows its results the rows are hidden, and so is the
+  // header: search reads every thread whatever the view, so a view's name and
+  // its filters over the results said something the results did not do. Its
+  // slot stays mounted, so the list keeps its tools for when search ends.
   const scopeOverRows = besideRail === null && !searching;
   const scopeRow = (
-    <div className="sidebar__head-row sidebar__head-scope">
+    <div className="sidebar__head-row sidebar__head-scope" hidden={searching}>
       <div className="sidebar__head-scope-slot" data-octant-sidebar-scope ref={setScopeSlot} />
     </div>
   );
@@ -497,14 +500,11 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     navigationId={newThreadId}
                     onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
                     onNewThread={newThread}
-                    presentation={codeReady ? "toolbar" : "row"}
+                    presentation="toolbar"
                   />
                 );
               const primaryActions = (
-                <span
-                  className="sidebar__primary-actions"
-                  data-code-toolbar={codeReady || undefined}
-                >
+                <span className="sidebar__primary-actions">
                   {search === undefined || search.query !== "" ? null : (
                     <OctantTooltip
                       label={searchAction}
@@ -539,7 +539,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         ) : (
                           <Search aria-hidden="true" size={16} />
                         )}
-                        {codeReady && !searchVisible ? <span>Search</span> : null}
+                        {/* Home joins the head when no rail stands beside it, and the
+                            word would push the head onto a second row there. */}
+                        {searchVisible ||
+                        (props.home !== undefined && besideRail === null) ? null : (
+                          <span>Search</span>
+                        )}
                       </OctantIconButton>
                     </OctantTooltip>
                   )}
@@ -552,7 +557,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       onClick={props.home.onOpen}
                     />
                   )}
-                  {codeReady ? create : null}
+                  {create}
                 </span>
               );
               return (
@@ -569,14 +574,11 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       />
                       {primaryActions}
                     </div>
-                  ) : (codeReady && create !== null) ||
+                  ) : create !== null ||
                     search?.query === "" ||
                     (props.home !== undefined && besideRail === null) ? (
                     <div className="sidebar__head-mode">{primaryActions}</div>
                   ) : null}
-                  {codeReady || create === null ? null : (
-                    <div className="sidebar__head-create">{create}</div>
-                  )}
                   {searchVisible && search !== undefined ? (
                     <div className="sidebar__head-row" data-search-open="true">
                       <SidebarSearchField

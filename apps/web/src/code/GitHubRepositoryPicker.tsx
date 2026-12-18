@@ -68,6 +68,8 @@ export interface GitHubRepositoryPickerProps {
   readonly onSelectMany?: (repositories: ReadonlyArray<GithubRepositoryRow>) => void;
   /** Shows `@login` / `host` hints on rows when browsing across multiple profiles. */
   readonly showProfileMeta?: boolean;
+  /** Opens GitHub's Settings page, offered beside Retry when GitHub is not connected. */
+  readonly onOpenSettings?: () => void;
 }
 
 type CatalogueState =
@@ -626,6 +628,16 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
     selectedKeys === undefined
       ? options.length
       : options.filter((row) => !selectedKeys.has(repoSelectionKey(row))).length;
+  const retry = (
+    <OctantButton
+      onClick={() => void loadPage(trimmedQuery)}
+      size="sm"
+      type="button"
+      variant="outline"
+    >
+      Retry
+    </OctantButton>
+  );
 
   return (
     <div className="github-picker">
@@ -739,29 +751,36 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
 
         {catalogue.kind === "error" ? (
           <>
-            <OctantAlert tone="warning">{catalogue.message}</OctantAlert>
-            <OctantButton
-              onClick={() => void loadPage(trimmedQuery)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Retry
-            </OctantButton>
+            <OctantAlert action={retry} tone="warning">
+              {catalogue.message}
+            </OctantAlert>
           </>
         ) : null}
 
         {catalogue.kind === "unavailable" ? (
           <>
-            <OctantAlert tone="warning">{describeUnavailable(catalogue)}</OctantAlert>
-            <OctantButton
-              onClick={() => void loadPage(trimmedQuery)}
-              size="sm"
-              type="button"
-              variant="secondary"
+            <OctantAlert
+              action={
+                catalogue.reason === "unauthorized" && props.onOpenSettings !== undefined ? (
+                  <>
+                    {retry}
+                    <OctantButton
+                      onClick={props.onOpenSettings}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Open GitHub settings
+                    </OctantButton>
+                  </>
+                ) : (
+                  retry
+                )
+              }
+              tone="warning"
             >
-              Retry
-            </OctantButton>
+              {describeUnavailable(catalogue)}
+            </OctantAlert>
           </>
         ) : null}
 

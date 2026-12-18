@@ -433,17 +433,21 @@
 }
 
 /* ── Sections and rows ─────────────────────────────────────────────────
-   The same hairline grammar Settings uses: a label, a rule, rows. */
+   The same hairline grammar Settings uses: a label, a rule, rows. A section
+   of cards (`rule={false}`) leaves the rule out: the cards' own edges divide
+   it from the label. */
 
 .surface-section {
   display: grid;
-  gap: 0;
   margin: 0 0 var(--oct-space-6);
+}
+
+.surface-section:not([data-rule="none"]) > :where(:first-child) {
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .surface-section > .oct-section-label {
   padding: var(--oct-space-3) 0 8px;
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 /* A section label may carry the ghost actions that act on the whole section
@@ -456,12 +460,10 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: 4px 0 2px;
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .surface-section__head > .oct-section-label {
   padding: 0;
-  border-bottom: 0;
 }
 
 .surface-section__actions {
@@ -648,8 +650,10 @@
    row lower under a title row, so the question and the composer stand at one
    height in every case. Measured in Code before the rule: both rose by a row
    when a Project was chosen. Keyed on the surface kind alone, it later pushed a
-   draft that stands alone (every New task now) a row down instead. */
-.workspace-pane[data-surface-kind="draft-thread"]:has(> .workspace-pane__header) .welcome {
+   draft that stands alone (every New task now) a row down instead; keyed on any
+   header, a lone draft's row of tools put the question 42px lower after the New
+   thread list than after a mode switch. */
+.workspace-pane[data-surface-kind="draft-thread"][data-header="true"] .welcome {
   padding-top: calc(var(--oct-welcome-top) + var(--oct-pane-header-h));
 }
 

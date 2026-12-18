@@ -65,6 +65,7 @@ export const WORKFLOW_SHEET_RENDERERS = [
     id: "workflow-reauthorize-sheet",
     render: () => (
       <WorkflowReauthorizeSheet
+        offered={OFFERED}
         onClose={noop}
         onReauthorize={async () => ({ status: "lost" })}
         open

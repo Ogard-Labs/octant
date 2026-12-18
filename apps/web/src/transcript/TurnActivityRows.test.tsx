@@ -157,6 +157,23 @@ describe("TurnActivityRows", () => {
     expect(screen.getByRole("button", { name: "Browser, unfinished" })).toBeInTheDocument();
   });
 
+  it("shows a call held on the person's answer as waiting, with no spinner or running clock", () => {
+    const { container } = render(
+      <TurnActivityRows
+        activity={{
+          rows: [{ kind: "tool", id: "ls", toolName: "bash", state: "running" }],
+          reasoning: "",
+        }}
+        liveCommand={{ id: "ls", turnStartedAt: new Date(Date.now() - 6_000).toISOString() }}
+        running
+        waitingOnPerson
+      />,
+    );
+    expect(screen.getByRole("button", { name: "bash, waiting for you" })).toBeInTheDocument();
+    expect(container.querySelector(".octant-spinner")).toBeNull();
+    expect(container.querySelector(".turn-activity__duration")).toBeNull();
+  });
+
   it("reads a call that Stop ended as stopped, shut, and not as a failure", () => {
     render(
       <TurnActivityRows

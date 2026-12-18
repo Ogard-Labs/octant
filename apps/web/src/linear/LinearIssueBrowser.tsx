@@ -468,7 +468,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
               <OctantEmpty
                 layout="line"
                 {...(filtered
-                  ? { title: "No issues match" }
+                  ? { icon: <Ticket size={20} />, title: "No issues match" }
                   : {
                       detail: "Issues created in this Linear workspace are listed here.",
                       icon: <Ticket size={20} />,

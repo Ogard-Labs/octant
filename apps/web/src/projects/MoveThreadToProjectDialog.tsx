@@ -66,6 +66,8 @@ export interface MoveThreadToProjectDialogProps {
     when?: "after-turn" | "stop-now",
   ) => Promise<MoveThreadOutcome>;
   readonly onClose: () => void;
+  /** Opens Create Project in this thread's mode: the step a dialog with no other Project offers. */
+  readonly onCreateProject?: () => void;
 }
 
 const CODE_SAME_FOLDER =
@@ -210,8 +212,9 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         <h1 id={titleId}>Move to Project</h1>
       </div>
       <p id={descriptionId}>
-        &ldquo;{props.threadTitle}&rdquo; keeps its history and its access level, and stays a{" "}
-        {props.mode === "work" ? "Work thread" : "Code thread"}.{" "}
+        {/* A title's own closing stop inside the quotes read as two sentences. */}
+        &ldquo;{props.threadTitle.replace(/[.。]+$/u, "")}&rdquo; keeps its history and its access
+        level, and stays a {props.mode === "work" ? "Work thread" : "Code thread"}.{" "}
         {props.mode === "work"
           ? "It can move to another Work Project whose folder is the same as, or contains, its folder."
           : "It can move to another Code Project with the same repository folder."}
@@ -301,7 +304,13 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         <OctantButton disabled={busy} onClick={dismiss} type="button" variant="outline">
           {pending === undefined ? "Cancel" : "Cancel move"}
         </OctantButton>
-        {candidates.length === 0 ? null : (
+        {candidates.length === 0 ? (
+          props.onCreateProject === undefined ? null : (
+            <OctantButton disabled={busy} onClick={props.onCreateProject} type="button">
+              Create Project
+            </OctantButton>
+          )
+        ) : (
           <OctantButton
             disabled={busy || pending !== undefined || selected === undefined}
             onClick={() => {

@@ -154,6 +154,15 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
                 : { onAddCodeFolders: props.onAddCodeFolders })}
               mode={props.mode}
               onClose={props.onCloseCreate}
+              {...(capabilities?.onOpenSettings === undefined
+                ? {}
+                : {
+                    onOpenGithubSettings: () =>
+                      capabilities.onOpenSettings?.({
+                        section: "github",
+                        setting: "github-connection",
+                      }),
+                  })}
               onCreate={props.onCreateProject}
               onCreated={props.onCreatedProject}
             />

@@ -10,12 +10,13 @@ import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { Check } from "../ui/icons";
 
 export interface CanvasCreationContext {
   readonly hostId: HostId;
@@ -49,6 +50,8 @@ export interface CreateCanvasDraftProps {
   readonly onAskAgentToFill?: (request: CanvasRecipeFillRequest) => Promise<boolean>;
   /** Present when the draft stands in a dialog: its quiet answer, before Create. */
   readonly onCancel?: () => void;
+  /** A quiet action at the start of the footer, such as Import HTML…. */
+  readonly leadingAction?: ReactNode;
 }
 
 const BLANK = "blank";
@@ -60,6 +63,7 @@ export function CreateCanvasDraft({
   recipes = [],
   onAskAgentToFill,
   onCancel,
+  leadingAction,
 }: CreateCanvasDraftProps) {
   const fieldId = useId();
   const [title, setTitle] = useState("");
@@ -151,7 +155,6 @@ export function CreateCanvasDraft({
         Title
       </label>
       <OctantInput
-        className="input"
         data-testid="title-input"
         id={`${fieldId}-title`}
         placeholder={recipe?.title ?? "Untitled canvas"}
@@ -164,7 +167,6 @@ export function CreateCanvasDraft({
             Description
           </label>
           <OctantTextarea
-            className="textarea"
             data-testid="prompt-input"
             id={`${fieldId}-description`}
             placeholder="What should it hold? (optional)"
@@ -191,7 +193,6 @@ export function CreateCanvasDraft({
                 What should it cover?
               </label>
               <OctantTextarea
-                className="textarea"
                 data-testid="fill-notes-input"
                 id={`${fieldId}-notes`}
                 placeholder="Optional"
@@ -212,6 +213,9 @@ export function CreateCanvasDraft({
         </div>
       ) : null}
       <div className="octant-dialog__actions canvas-create__actions">
+        {leadingAction === undefined ? null : (
+          <span className="canvas-create__leading">{leadingAction}</span>
+        )}
         {onCancel === undefined ? null : (
           <OctantButton onClick={onCancel} size="sm" type="button" variant="outline">
             Cancel
@@ -229,16 +233,18 @@ interface StartFromOption {
   readonly value: string;
   readonly title: string;
   readonly description: string;
-  readonly skeleton: CanvasDocumentRecipe["skeleton"] | readonly [];
 }
 
 /**
  * Where a new Canvas starts: blank, or one of the host's recipes.
  *
- * A radio group with one tab stop. Arrow keys, Home, and End move the choice
- * and the focus together, as a native radio group does. Each option's name is
- * its title and its description the one-line summary, so a screen reader
- * hears what a recipe holds without the visual preview.
+ * A compact list of names, the chosen one checked and its one-line summary
+ * under the list, so every recipe shows at once without a box that scrolls
+ * inside the dialog. A radio group with one tab stop: arrow keys, Home and End
+ * move the choice and the focus together, as a native radio group does. Each
+ * option's name is its title and its description the one-line summary, so a
+ * screen reader hears what a recipe holds for every option, not only the
+ * chosen one.
  */
 function StartFromChooser(props: {
   readonly recipes: ReadonlyArray<CanvasDocumentRecipe>;
@@ -248,14 +254,14 @@ function StartFromChooser(props: {
   const labelId = useId();
   const descriptionPrefix = useId();
   const options: ReadonlyArray<StartFromOption> = [
-    { value: BLANK, title: "Blank", description: "An empty Canvas with its title.", skeleton: [] },
+    { value: BLANK, title: "Blank", description: "An empty Canvas with its title." },
     ...props.recipes.map((recipe) => ({
       value: String(recipe.id),
       title: recipe.title,
       description: recipe.summary ?? recipe.whenToUse,
-      skeleton: recipe.skeleton,
     })),
   ];
+  const chosen = options.find((option) => option.value === props.value) ?? options[0];
 
   return (
     <div className="canvas-start-from">
@@ -276,34 +282,23 @@ function StartFromChooser(props: {
               aria-label={option.title}
               className="canvas-start-from__option"
               key={option.value}
+              title={option.title}
               value={option.value}
             >
-              <SkeletonPreview skeleton={option.skeleton} />
-              <span className="canvas-start-from__text">
-                <span className="canvas-start-from__title">{option.title}</span>
-                <span className="canvas-start-from__summary" id={descriptionId}>
-                  {option.description}
-                </span>
+              <Check aria-hidden="true" className="canvas-start-from__check" size={16} />
+              <span className="canvas-start-from__title">{option.title}</span>
+              <span className="sr-only" id={descriptionId}>
+                {option.description}
               </span>
             </OctantRadioGroupItem>
           );
         })}
       </OctantRadioGroup>
+      {chosen === undefined ? null : (
+        <p aria-hidden="true" className="canvas-start-from__summary">
+          {chosen.description}
+        </p>
+      )}
     </div>
-  );
-}
-
-/** A miniature of a recipe's sections; a heading draws as a short, darker bar. */
-function SkeletonPreview(props: { readonly skeleton: StartFromOption["skeleton"] }) {
-  return (
-    <span aria-hidden="true" className="canvas-start-from__preview">
-      {props.skeleton.map((block, index) => (
-        <span
-          className="canvas-start-from__preview-row"
-          data-kind={block.kind === "heading" ? "heading" : "block"}
-          key={`${String(index)}-${block.kind}`}
-        />
-      ))}
-    </span>
   );
 }

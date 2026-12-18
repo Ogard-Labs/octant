@@ -348,7 +348,7 @@ export function LibraryView(props: LibraryViewProps) {
 
   return (
     <SettingsSection
-      className="extensions-settings__section"
+      className="extensions-settings__section library-section"
       description="Connectors, plugins, skills and MCP servers in one place. Nothing here is fetched to show it."
       title="Library"
     >

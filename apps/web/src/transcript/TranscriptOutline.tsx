@@ -202,15 +202,20 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
       </ol>
       {shown === undefined ? null : (
         // Describes the mark that has it; the mark carries the accessible name,
-        // so the card itself is not read again as page content.
+        // so the card itself is not read again as page content. The turn's
+        // number heads the card for the eye and is the mark's name already.
         <div
           aria-hidden="true"
           className="octant-preview-card transcript-outline__card"
-          id={cardId}
           style={{ top: shown.top }}
         >
-          <p className="transcript-outline__prompt">{prompt === "" ? "Your message" : prompt}</p>
-          {reply === "" ? null : <p className="transcript-outline__reply">{reply}</p>}
+          <p className="oct-activity-line">
+            Turn {String(shown.mark + 1)} of {String(props.count)}
+          </p>
+          <div id={cardId}>
+            <p className="transcript-outline__prompt">{prompt === "" ? "Your message" : prompt}</p>
+            {reply === "" ? null : <p className="transcript-outline__reply">{reply}</p>}
+          </div>
         </div>
       )}
     </nav>

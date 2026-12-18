@@ -724,7 +724,7 @@ function GrantForm(props: {
           value={name}
         />
       </OctantField>
-      <fieldset className="settings-form-dialog__choices">
+      <fieldset className="settings-form-dialog__choices agent-grant-form">
         <legend>Projects it may work in</legend>
         {[...props.projectNames].map(([projectId, projectName]) => (
           <label className="host-settings__controls" key={projectId}>

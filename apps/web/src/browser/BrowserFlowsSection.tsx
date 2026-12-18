@@ -79,54 +79,54 @@ export function BrowserFlowsSection(props: BrowserFlowsSectionProps) {
   return (
     <SettingsSection
       description="Checks an agent recorded in a Project and can replay by name. A flow holds fixed steps, never a script, and no page text."
-      title="Browser flows"
+      title="Flows"
     >
-      {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
-      {loaded.kind === "unavailable" ? (
-        <SettingsState kind="empty">{loaded.message}</SettingsState>
-      ) : null}
-      {loaded.kind === "ready" && loaded.flows.length === 0 ? (
-        <SettingsState kind="empty">
-          No saved flows. Ask an agent to save a Browser check as a flow.
-        </SettingsState>
-      ) : null}
-      {loaded.kind === "ready" && loaded.flows.length > 0 ? (
-        <div className="setgroup">
-          {loaded.flows.map((flow, index) => (
-            <SettingRow
-              description={`${flow.projectLabel} · ${flow.stepCount} ${
-                flow.stepCount === 1 ? "step" : "steps"
-              }${flow.firstAddress === undefined ? "" : ` · starts at ${flow.firstAddress}`}`}
-              focused={props.focusedSetting === "browser-flows" && index === 0}
-              key={`${flow.projectId}:${flow.name}`}
-              label={flow.name}
-              scope="host"
-              settingId="browser-flows"
-            >
-              <div className="host-settings__controls">
-                <OctantButton
-                  aria-label={`Run flow ${flow.name}`}
-                  onClick={() => setRunning(flow)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Run…
-                </OctantButton>
-                <OctantButton
-                  aria-label={`Delete flow ${flow.name}`}
-                  onClick={() => setConfirming(flow)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Delete…
-                </OctantButton>
-              </div>
-            </SettingRow>
-          ))}
-        </div>
-      ) : null}
+      <div className="setgroup">
+        {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
+        {loaded.kind === "unavailable" ? (
+          <SettingsState kind="empty">{loaded.message}</SettingsState>
+        ) : null}
+        {loaded.kind === "ready" && loaded.flows.length === 0 ? (
+          <SettingsState kind="empty">
+            No saved flows. Ask an agent to save a Browser check as a flow.
+          </SettingsState>
+        ) : null}
+        {loaded.kind === "ready"
+          ? loaded.flows.map((flow, index) => (
+              <SettingRow
+                description={`${flow.projectLabel} · ${flow.stepCount} ${
+                  flow.stepCount === 1 ? "step" : "steps"
+                }${flow.firstAddress === undefined ? "" : ` · starts at ${flow.firstAddress}`}`}
+                focused={props.focusedSetting === "browser-flows" && index === 0}
+                key={`${flow.projectId}:${flow.name}`}
+                label={flow.name}
+                scope="host"
+                settingId="browser-flows"
+              >
+                <div className="host-settings__controls">
+                  <OctantButton
+                    aria-label={`Run flow ${flow.name}`}
+                    onClick={() => setRunning(flow)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Run…
+                  </OctantButton>
+                  <OctantButton
+                    aria-label={`Delete flow ${flow.name}`}
+                    onClick={() => setConfirming(flow)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Delete…
+                  </OctantButton>
+                </div>
+              </SettingRow>
+            ))
+          : null}
+      </div>
       {notice === undefined ? null : <SettingsState kind="empty">{notice}</SettingsState>}
       <OctantDialogPresence>
         {running === undefined ? null : (

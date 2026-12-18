@@ -367,8 +367,10 @@ where it was or narrows it:
   Measured on a journal of 2,000 settled launches (37,162 rows, about 24,000 of
   them decision batches), startup went from 2.7 s to 0.25 s.
 - _Where the lists show._ A Code thread's Agents tab shows one **Network
-  access…** row once its commands run through these rules, or once the thread
-  holds a rule or a proposal. The row says in one line how many hosts wait for
+  access** fact once its commands run through these rules, or once the thread
+  holds a rule or a proposal: a label beside the coordination card's Model,
+  Turns and Session usage, in their form, since a row of its own read as a
+  second kind of entry among them. Its value says in one line how many hosts wait for
   an answer or are allowed, and opens a dialog that holds the rules, the
   proposals and the learn-mode switch, labelled **Ask about blocked hosts**.
   The rules belong to the thread, so they live behind the row rather than in

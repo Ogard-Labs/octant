@@ -4,7 +4,7 @@ import type { AutomationScheduledTrigger } from "@octant/contracts/automation";
  * Reading a plain-English request into a routine draft.
  *
  * This is deliberately a *draft*. It never creates anything: it turns "every
- * weekday at 9am, summarise open pull requests" into a filled-in form the
+ * weekday at 9am, summarize open pull requests" into a filled-in form the
  * person confirms, and says plainly which parts it could not read. A parser
  * that quietly guessed a schedule would be scheduling work nobody agreed to.
  *
@@ -41,7 +41,7 @@ export interface RoutineRequestSuggestion {
 export const ROUTINE_REQUEST_SUGGESTIONS: ReadonlyArray<RoutineRequestSuggestion> = [
   {
     label: "Every weekday morning",
-    request: "Every weekday at 9:00, summarise what changed in this Project overnight",
+    request: "Every weekday at 9:00, summarize what changed in this Project overnight",
   },
   { label: "Every hour", request: "Every hour, check whether the test suite still passes" },
   { label: "Daily digest", request: "Every day at 17:00, write a digest of today's threads" },

@@ -609,6 +609,12 @@ describe("the side panel", () => {
       expect(onClose).toHaveBeenCalled();
     });
 
+    it("offers the sheet's Close as the one close while it holds a single tool", () => {
+      render(<SidePanel initial={opened("files")} narrow onClose={vi.fn()} />);
+      expect(screen.getByRole("button", { name: "Close side panel" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Close Files" })).toBeNull();
+    });
+
     it("drags no tab, and moves one only from its menu", async () => {
       const user = userEvent.setup();
       render(<SidePanel initial={opened("files", "review")} narrow />);

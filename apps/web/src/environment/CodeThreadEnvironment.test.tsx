@@ -724,7 +724,9 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
     const folder = screen.getByRole("button", { name: /^Working folder/ });
-    const branch = screen.getByText("feature/issue-204").closest(".environment-row");
+    const branch = screen
+      .getByText("feature/issue-204", { ignore: ".environment-summary > p" })
+      .closest(".environment-row");
     expect(folder).toHaveTextContent("Main folder");
     // The branch row names the checkout the branch is on, not a folder.
     expect(branch).toHaveTextContent("Main checkout");
@@ -1334,7 +1336,7 @@ describe("CodeThreadEnvironment", () => {
         </CodeThreadEnvironment>,
       );
       await openEnvironment();
-      await screen.findByText("No uncommitted changes");
+      await screen.findByText("No uncommitted changes", { ignore: ".environment-summary > p" });
       expect(screen.queryByRole("button", { name: "Commit or push" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Create pull request" })).not.toBeInTheDocument();
       clean.unmount();

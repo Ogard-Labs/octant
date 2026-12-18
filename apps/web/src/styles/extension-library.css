@@ -13,6 +13,20 @@
   border-radius: var(--oct-radius-md);
 }
 
+/* The page's first chip already reads Library, so the section's heading is
+   kept only for screen readers and the chip row it names. */
+.library-section > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .library__search {
   position: relative;
   display: flex;
@@ -126,30 +140,10 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* A wide card sets its lists in two columns, which halves the height of a
-   long one. The source is dropped from the line to make room; the detail
-   still names it. */
+/* The card keeps one column at every width, as every other Settings list
+   does, with each item's state at the end of its own row. */
 .library {
   container-type: inline-size;
-}
-
-@container (min-width: 640px) {
-  .library__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--oct-space-6);
-  }
-
-  .library__list > li:nth-child(2) > .library__row {
-    border-top: 0;
-  }
-
-  .library__row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-
-  .library__row-source {
-    display: none;
-  }
 }
 
 .library__row .library__mark {
@@ -160,11 +154,13 @@
 }
 
 /* The name is the row's one button and opens the detail. Rendered bare so it
-   keeps no resting chip fill inside Settings and lifts quietly on hover. */
+   keeps no resting chip fill inside Settings and lifts quietly on hover. The
+   negative start margin takes its track 8px narrower than the button, so the
+   cap gives that back: at 100% every name was cut by its last letters. */
 .library__open {
   justify-content: flex-start;
   min-width: 0;
-  max-width: 100%;
+  max-width: calc(100% + var(--oct-space-2));
   height: var(--oct-rail-button-h);
   padding: 0 var(--oct-space-2);
   margin-inline-start: calc(-1 * var(--oct-space-2));
@@ -527,10 +523,17 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   }
 }
 
+/* The view chips stand where every other long page has its "On this page"
+   row: the same 28px slot 12px under the header, and 24px above the first
+   section. The page head has no row of its own here, so the strip rises into
+   that place. */
 .extensions-settings__switch {
   display: flex;
+  height: 28px;
+  align-items: center;
   justify-content: flex-start;
-  margin-bottom: var(--oct-space-3);
+  margin-top: calc(-1 * var(--oct-space-3));
+  margin-bottom: 0;
 }
 
 .extensions-settings__switch .settings-view__outline-link[data-pressed] {

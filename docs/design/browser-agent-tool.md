@@ -520,7 +520,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
 - A symbolic link is refused, at the file and anywhere between the workspace
   and the file: the file's canonical path must be the path named.
 - At most 5 files, each at most 25 MB. Both are Settings defaults the person
-  can change (Settings › Permissions › Browser uploads and downloads): Largest
+  can change (Settings › Browser › Uploads and downloads): Largest
   file, 1 MB to 1 GB (the ceiling is fixed because a save reads the whole held
   file into memory and journaled receipts bound their size by it), and Files
   per upload, 1 to 50 (maintainer decision, 2026-11-13; the ceiling is fixed
@@ -548,7 +548,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
   site's signed-in session differs by profile. It
   is journaled in the shell settings like a remembered site, lifts no path or
   size check, and is listed, with its profile, with a Forget control in
-  Settings › Permissions › Browser uploads and downloads. It grows through
+  Settings › Browser › Uploads and downloads. It grows through
   the approval answer of a window of this computer or of a device the host's
   own person paired at Full, whose shell-settings change names that device; a
   device below Full, a restricted device and a hub-introduced device answer for
@@ -575,7 +575,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
 
 ### Recurring upload manifests
 
-Settings › Data & storage › Recurring uploads lets a local person review a
+Settings › Browser › Recurring uploads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
 approved Project folder. Main and extra folders use their current host-issued
@@ -663,8 +663,8 @@ window.
   The runtime keeps a held file in a private temporary folder of the host (never
   the workspace) and cancels it as soon as more than 25 MB has arrived. At
   most 5 files are held per browsing context, the oldest discarded first. Both
-  caps are Settings defaults the person can change (Settings › Permissions ›
-  Browser uploads and downloads: Largest file, 1 MB to 1 GB, shared with
+  caps are Settings defaults the person can change (Settings › Browser ›
+  Uploads and downloads: Largest file, 1 MB to 1 GB, shared with
   uploads; Downloads kept waiting, 1 to 50). The server sends the current
   limits to the runtime with each action that may hold. A download a page
   starts on its own between actions is cancelled as it is with the switch off.
@@ -1256,7 +1256,7 @@ other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
 
-Settings › Data & storage › Recurring downloads lets a local person review a
+Settings › Browser › Recurring downloads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact requesting-page HTTPS
 origin and complete allowed source-origin set. Account access remains a

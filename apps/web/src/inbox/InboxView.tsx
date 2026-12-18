@@ -125,6 +125,10 @@ export function InboxView(props: InboxViewProps) {
       ? "Needs you"
       : tab;
   const githubUnseen = "page" in github ? unseenGithubSummary(github.page, seenKeys) : undefined;
+  const githubUnseenCount =
+    "page" in github
+      ? github.page.items.filter((item) => !seenKeys.has(assignedWorkSeenKey(item))).length
+      : 0;
   const linearUnseen =
     "page" in linear ? unseenAssignedItemCount([], linear.page.rows, seenKeys) : 0;
 
@@ -339,10 +343,11 @@ export function InboxView(props: InboxViewProps) {
               Needs you <span className="oct-meta">{counts.all}</span>
             </OctantTabsTab>
             {loadGithub === undefined ? null : (
-              <InboxSourceTab label="GitHub" unseen={githubUnseen} />
+              <InboxSourceTab count={githubUnseenCount} label="GitHub" unseen={githubUnseen} />
             )}
             {loadLinear === undefined ? null : (
               <InboxSourceTab
+                count={linearUnseen}
                 label="Linear"
                 unseen={
                   linearUnseen === 0
@@ -353,18 +358,21 @@ export function InboxView(props: InboxViewProps) {
             )}
           </OctantTabsList>
           {activeTab !== "Needs you" ? null : (
-            <OctantIconButton
+            <OctantButton
               aria-expanded={filtersOpen}
-              className="work-list__icon-button"
-              label="Inbox filters"
+              aria-label="Inbox filters"
+              className="inbox-page__filter"
               onClick={() => setFiltersOpen(!filtersOpen)}
+              size="sm"
               type="button"
+              variant="ghost"
             >
               <Filter aria-hidden="true" size={16} />
+              <span>Filter</span>
               {filter === "all" ? null : (
                 <OctantStatusDot small tone="accent" className="work-list__active-dot" />
               )}
-            </OctantIconButton>
+            </OctantButton>
           )}
         </div>
         <InboxCard
@@ -729,17 +737,23 @@ function unseenGithubSummary(
   return `${unseen.length} unseen · ${reasons.join(" · ")}`;
 }
 
-function InboxSourceTab(props: { readonly label: string; readonly unseen: string | undefined }) {
+/**
+ * A source's tab counts its unseen rows, as Needs you counts its own: a count
+ * on one tab and a dot on the next read as two kinds of news.
+ */
+function InboxSourceTab(props: {
+  readonly label: string;
+  readonly count: number;
+  readonly unseen: string | undefined;
+}) {
   return (
     <OctantTooltip disabled={props.unseen === undefined} label={props.unseen}>
       <OctantTabsTab data-unseen={props.unseen !== undefined || undefined} value={props.label}>
-        {props.label}
-        {props.unseen === undefined ? null : (
-          <>
-            <span className="sr-only">{props.unseen}</span>
-            <span aria-hidden="true" className="inbox-view__unseen" />
-          </>
-        )}
+        {props.label}{" "}
+        <span aria-hidden="true" className="oct-meta">
+          {props.count}
+        </span>
+        {props.unseen === undefined ? null : <span className="sr-only">{props.unseen}</span>}
       </OctantTabsTab>
     </OctantTooltip>
   );

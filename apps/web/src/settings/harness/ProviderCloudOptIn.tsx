@@ -48,29 +48,28 @@ export function ProviderCloudOptIn(props: {
     setBusy(false);
   };
   return (
-    <SettingsSection title="Provider cloud sessions">
-      <SettingRow
-        settingId={`endpoint-${String(props.instanceId)}-cloud-sessions`}
-        label="Allow cloud sessions"
-        scope="host"
-        description="Enable this provider's remote sandbox for separately reviewed Code tasks; this does not start a task."
-      >
-        <OctantSwitch
-          checked={profile?.enabled === true}
-          disabled={busy || (profile?.supported !== true && profile?.enabled !== true)}
-          disabledReason={
-            busy
-              ? "Reading the saved setting."
-              : "This endpoint does not currently offer cloud sessions; check its connection and supported API identity."
-          }
-          label="Allow cloud sessions for this endpoint"
-          onCheckedChange={(enabled) => void save(enabled)}
-        />
-      </SettingRow>
-      <p className="settings-note">
-        Only text you review is sent. Remote commands have no local approval callbacks or tools on
-        this computer; provider model and sandbox charges apply.
-      </p>
+    <SettingsSection title="Cloud sessions">
+      <div className="setgroup">
+        <SettingRow
+          settingId={`endpoint-${String(props.instanceId)}-cloud-sessions`}
+          label="Allow cloud sessions"
+          scope="host"
+          description="Enable this provider's remote sandbox for separately reviewed Code tasks; this does not start a task."
+          more="Only text you review is sent. Remote commands have no local approval callbacks or tools on this computer; provider model and sandbox charges apply."
+        >
+          <OctantSwitch
+            checked={profile?.enabled === true}
+            disabled={busy || (profile?.supported !== true && profile?.enabled !== true)}
+            disabledReason={
+              busy
+                ? "Reading the saved setting."
+                : "This endpoint does not currently offer cloud sessions; check its connection and supported API identity."
+            }
+            label="Allow cloud sessions for this endpoint"
+            onCheckedChange={(enabled) => void save(enabled)}
+          />
+        </SettingRow>
+      </div>
       {message === "" ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
     </SettingsSection>
   );

@@ -594,40 +594,30 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overscroll-behavior: contain;
 }
 
-/* Navigator draws to its own edges: its head and its conversation set their
-   insets, so the thread is the dialog's body and not a well inside it. */
-.navigator-popover {
-  --octant-dialog-width: 480px;
-  --octant-dialog-height: 640px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-/* With a conversation the dialog holds its full height from the first
-   message on. Sized by its content it opened short and grew a step with
-   every reply. A notice alone stays as tall as the notice. */
-.navigator-popover:has(.navigator-panel__conversation) {
-  height: min(var(--octant-dialog-height), calc(100vh - 48px));
-}
-
 /* Thread utilities are complete work surfaces rather than cards inside the
    dock body. They own their scrolling and need the full measured rectangle —
    especially Browser, whose native view is positioned from this geometry. */
 .right-utility-dock__tool {
+  position: relative;
   min-width: 0;
   min-height: 0;
   height: 100%;
 }
 
-/* The dock's own state (a new task whose tools open later, a tool the pane
-   cannot show) is a pane's state: one mark and line in the dock's middle. It
-   was drawn at the dock's top-left, the one state not centred. */
-.right-utility-dock__tool[data-dock-state="true"] {
-  display: flex;
-  flex-direction: column;
+/* Every tool's state, the dock's own included, stands on one line: its title
+   on the panel's middle, whatever header the tool draws above it (the 40px
+   are the mark, its gap and half the title). Centred in what each header
+   left, the titles stood from y=417 to y=506 from one tool to the next. */
+.right-utility-dock__tool
+  :is(.surface-empty, .shell-state:not(.shell-state--page, [data-state="loading"])) {
+  position: absolute;
+  inset: max(0px, calc(50% - 40px)) 0 auto;
+  padding-block: 0;
+}
+
+/* The shared card state holds its title 24px further down. */
+.right-utility-dock__tool .shell-state:not(.shell-state--page, [data-state="loading"]) {
+  top: max(0px, calc(50% - 64px));
 }
 
 /* Browser has its own address and page rows below the tool selection. */
@@ -1774,21 +1764,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: 0;
 }
 
-/* A terminal is a screen set into the dock, not the dock itself. Run edge to
-   edge, its cells' ground met the glass sheet as a hard black slab with no
-   frame; inset and rounded it reads as a plate, with one gap all round. Flush
-   under the side panel's bar (from when the bar was a filled band), its own
-   top border stood one row under the bar's rule and read as a doubled line. */
-.right-utility-dock__tool:has(.code-terminal-pane) {
-  padding: var(--oct-space-2);
-}
-
-.right-utility-dock__tool .code-terminal-pane {
-  overflow: hidden;
-  border: 1px solid var(--octant-border-soft);
-  border-radius: var(--oct-radius-md);
-}
-
 /* A dialog stands on the floating layer and every popup stands above it, so
    a popup opened from inside a dialog is never behind it: in the narrow dock
    sheet the Canvas version history and More menu once opened behind the sheet,
@@ -2048,8 +2023,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
    the tile area, and a sheet sized to its content gave them no height at all
    (a 78px dialog holding only the tab strip). A Canvas had the same need, so
    the document scrolls inside itself and its comments drawer stays put. */
+/* The panel's own ground runs to the sheet's edge: one frame, not a float rim
+   around a page-coloured body. */
 .octant-dialog__popup:has(> .right-utility-dock__surface) {
   height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
 }
 
 /* A Canvas pins its own rule: the general one above gives every sheet this
@@ -2127,13 +2106,6 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-2);
-}
-
-/* With nothing to list the state stands in the pane's middle, as every tool's
-   does (the shared state centres itself with auto margins). */
-.dock-artifacts__body:has(> .surface-empty) {
-  display: grid;
-  align-content: center;
 }
 
 .dock-artifacts__note {

@@ -204,14 +204,23 @@ class Box {
   }
 
   #substitute(value: string, seen: ReadonlySet<string>): string {
-    return value.replace(/var\((--[\w-]+)(?:\s*,\s*([^()]*))?\)/g, (_, name: string, fallback) => {
-      try {
-        return this.get(name, seen);
-      } catch (error) {
-        if (typeof fallback === "string") return fallback.trim();
-        throw error;
-      }
-    });
+    // Innermost first, until none is left, so a fallback may itself be a var().
+    let current = value;
+    for (;;) {
+      const next = current.replace(
+        /var\((--[\w-]+)(?:\s*,\s*([^()]*))?\)/g,
+        (_, name: string, fallback) => {
+          try {
+            return this.get(name, seen);
+          } catch (error) {
+            if (typeof fallback === "string") return fallback.trim();
+            throw error;
+          }
+        },
+      );
+      if (next === current) return next;
+      current = next;
+    }
   }
 
   /** The element's own `color`, or the one it inherits. */
@@ -297,7 +306,13 @@ function root(
     declarations(styles, ":root", { first: true }),
     declarations(bridge, ":root", { first: true }),
     declarations(shadcn, ":root"),
-    ...(scheme === "light" ? [declarations(styles, LIGHT), declarations(shadcn, LIGHT)] : []),
+    ...(scheme === "light"
+      ? [
+          declarations(styles, LIGHT),
+          declarations(shadcn, LIGHT),
+          declarations(components, LIGHT, { optional: true }),
+        ]
+      : []),
     declarations(styles, DESKTOP),
   ];
   for (const layer of layers) for (const [name, value] of layer) own.set(name, value);
@@ -471,19 +486,23 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("keeps a focused text field's placeholder readable", () => {
-    expect(fieldPaint).toContain("focus-visible:bg-accent");
+  it("keeps a text field's placeholder a readable hint on its wash, focused or not: 4.5:1 to about 5:1, and lighter than typed text", () => {
+    // Focus keeps the resting wash and the resting placeholder ink, so one
+    // measurement on the wash covers both, in a float and on the page.
+    expect(fieldPaint).not.toMatch(/focus-visible:bg-|focus-visible:placeholder:/);
+    const ink = utility(fieldPaint, "placeholder:text-") ?? "var(--oct-fg-faint)";
     const menu = float(scheme);
-    const field = menu.child(
-      new Map([
-        ["background", "var(--accent)"],
-        [
-          "color",
-          utility(fieldPaint, "focus-visible:placeholder:text-") ?? "var(--muted-foreground)",
-        ],
-      ]),
-    );
-    expect(score(field, [field, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    for (const ground of [menu, root(scheme)]) {
+      const field = ground.child(declarations(components, ".oct-field"));
+      const placeholder = field.child(new Map([["color", ink]]));
+      const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
+      const layers = ground === menu ? [field, menu] : [field];
+      const placeholderScore = score(placeholder, layers, page());
+      expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
+      // Darker than this, a placeholder read as a value already typed.
+      expect(placeholderScore).toBeLessThanOrEqual(5.3);
+      expect(score(typed, layers, page())).toBeGreaterThan(placeholderScore * 1.5);
+    }
   });
 
   it("keeps the value on a pointed-at or open Where row readable", () => {

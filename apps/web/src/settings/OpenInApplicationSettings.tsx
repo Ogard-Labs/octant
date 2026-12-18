@@ -1,5 +1,5 @@
 import { knownOpenInApplications, type OpenInApplicationId } from "@octant/contracts/shell";
-import { ArrowDown, ArrowUp } from "../ui/icons";
+import { ChevronDown, ChevronUp, GripVertical } from "../ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -16,6 +16,9 @@ export interface OpenInApplicationSettingsProps {
 export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps) {
   const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>([]);
   const [error, setError] = useState<string>();
+  const [dragging, setDragging] = useState<OpenInApplicationId>();
+  const [dropTarget, setDropTarget] = useState<OpenInApplicationId>();
+  const [announcement, setAnnouncement] = useState("");
   const listApplications = props.hostBridge?.listOpenInApplications;
 
   useEffect(() => {
@@ -51,6 +54,27 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
     return [...enabled, ...disabled];
   }, [catalogue, shown]);
 
+  /**
+   * Puts one enabled app at another's place, by drag or by its arrows, and
+   * says where it landed: a drag shows the new place, a screen reader hears
+   * nothing otherwise. The rows lead to the same order the arrows wrote.
+   */
+  const moveTo = (id: OpenInApplicationId, target: number) => {
+    const from = shown.indexOf(id);
+    if (from < 0 || target < 0 || target >= shown.length || target === from) return;
+    const next = shown.filter((value) => value !== id);
+    next.splice(target, 0, id);
+    props.onChange([...next, ...unknown]);
+    const label = rows.find((entry) => entry.id === id)?.label ?? id;
+    setAnnouncement(`${label} moved to position ${target + 1} of ${shown.length}.`);
+  };
+  /** The enabled app whose row the pointer is over during a drag. */
+  const rowUnder = (target: EventTarget): OpenInApplicationId | undefined => {
+    if (!(target instanceof Element)) return undefined;
+    const settingId = target.closest("[data-setting-id]")?.getAttribute("data-setting-id");
+    return shown.find((id) => settingId === `open-in-${id}`);
+  };
+
   if (listApplications === undefined) {
     return (
       <SettingsSection
@@ -71,43 +95,95 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
       ) : rows.length === 0 ? (
         <SettingsState kind="loading">Looking for installed applications…</SettingsState>
       ) : (
-        <div className="setgroup">
+        <div
+          className="setgroup"
+          onDragLeave={() => setDropTarget(undefined)}
+          onDragOver={(event) => {
+            if (dragging === undefined) return;
+            const over = rowUnder(event.target);
+            if (over === undefined) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setDropTarget(over);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const over = rowUnder(event.target);
+            if (dragging !== undefined && over !== undefined) {
+              moveTo(dragging, shown.indexOf(over));
+            }
+            setDragging(undefined);
+            setDropTarget(undefined);
+          }}
+        >
           {rows.map((entry) => {
             const enabledIndex = shown.indexOf(entry.id);
-            const enabled = enabledIndex >= 0;
+            // An app that is not installed reads off, whatever the saved
+            // order holds, so it offers no way to move it either.
+            const enabled = enabledIndex >= 0 && entry.available;
             return (
               <SettingRow
+                accessibleLabel={entry.label}
                 description={entry.available ? "Installed" : "Not detected"}
                 key={entry.id}
-                label={entry.label}
+                label={
+                  <span
+                    className="open-in-settings__name"
+                    data-dragging={dragging === entry.id ? "true" : undefined}
+                    data-drop-target={dropTarget === entry.id ? "true" : undefined}
+                  >
+                    {/* The handle is for the pointer; the arrows are the keyboard
+                        way. A disabled app keeps the handle's room, so names
+                        stay on one edge. */}
+                    <span
+                      aria-hidden="true"
+                      className="open-in-settings__grip"
+                      data-hidden={enabled ? undefined : "true"}
+                      draggable={enabled}
+                      onDragEnd={() => {
+                        setDragging(undefined);
+                        setDropTarget(undefined);
+                      }}
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", entry.label);
+                        setDragging(entry.id);
+                      }}
+                      title={enabled ? "Drag to move" : undefined}
+                    >
+                      <GripVertical size={16} />
+                    </span>
+                    {entry.label}
+                  </span>
+                }
                 scope="app"
                 settingId={`open-in-${entry.id}`}
               >
                 <div className="open-in-settings__controls">
-                  <OctantButton
-                    aria-label={`Move ${entry.label} up`}
-                    disabled={!enabled || enabledIndex === 0}
-                    onClick={() => props.onChange([...move(shown, enabledIndex, -1), ...unknown])}
-                    size="icon"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ArrowUp aria-hidden="true" size={16} />
-                  </OctantButton>
-                  <OctantButton
-                    aria-label={`Move ${entry.label} down`}
-                    disabled={!enabled || enabledIndex === shown.length - 1}
-                    onClick={() => props.onChange([...move(shown, enabledIndex, 1), ...unknown])}
-                    size="icon"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ArrowDown aria-hidden="true" size={16} />
-                  </OctantButton>
-                  {/* An app that is not installed reads off, whatever the
-                      saved order holds: drawn on, it claimed to be in the list. */}
+                  <span className="open-in-settings__move">
+                    <OctantButton
+                      aria-label={`Move ${entry.label} up`}
+                      disabled={!enabled || enabledIndex === 0}
+                      onClick={() => moveTo(entry.id, enabledIndex - 1)}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <ChevronUp aria-hidden="true" size={16} />
+                    </OctantButton>
+                    <OctantButton
+                      aria-label={`Move ${entry.label} down`}
+                      disabled={!enabled || enabledIndex === shown.length - 1}
+                      onClick={() => moveTo(entry.id, enabledIndex + 1)}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <ChevronDown aria-hidden="true" size={16} />
+                    </OctantButton>
+                  </span>
                   <OctantSwitch
-                    checked={enabled && entry.available}
+                    checked={enabled}
                     disabled={!entry.available}
                     label={entry.label}
                     onCheckedChange={(checked) => {
@@ -123,22 +199,9 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
           })}
         </div>
       )}
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
     </SettingsSection>
   );
-}
-
-function move(
-  values: ReadonlyArray<OpenInApplicationId>,
-  index: number,
-  offset: -1 | 1,
-): ReadonlyArray<OpenInApplicationId> {
-  const target = index + offset;
-  if (index < 0 || target < 0 || target >= values.length) return values;
-  const next = [...values];
-  const current = next[index];
-  const replacement = next[target];
-  if (current === undefined || replacement === undefined) return values;
-  next[index] = replacement;
-  next[target] = current;
-  return next;
 }

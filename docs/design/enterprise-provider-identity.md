@@ -421,8 +421,8 @@ Rules slice 2 resolved, each the most conservative reading of decision 2:
   `deviceCodeSignIn: true` when the person turned the sign-in on; absent is
   off, the contract refuses `false` so off has one spelling, and provider
   policy refuses the opt-in on an API-key instance. Settings shows it as
-  "Allow sign-in with a code from this host's terminal" under Name and
-  address, off by default. It is not part of the binding: turning it on or off
+  "Allow sign-in with a code from this host's terminal" under Connection,
+  off by default. It is not part of the binding: turning it on or off
   keeps the grant, because it governs how a sign-in begins and a grant is the
   same whichever flow made it. Sign out ends a grant.
 - **Where a device code begins.** Host-local sign-in uses

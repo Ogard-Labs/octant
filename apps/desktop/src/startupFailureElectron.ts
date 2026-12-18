@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { writeDiagnostic } from "./diagnosticLog";
+import type { StartupFailureByHand } from "./startupFailureCopy";
 import {
   createNotices,
   showStartupFailureWindow,
@@ -93,6 +94,7 @@ export async function showStartupFailure(options: {
   readonly quit: () => void;
   readonly quitRequested: () => boolean;
   readonly alternative?: StartupFailureAlternative;
+  readonly byHand?: StartupFailureByHand;
 }): Promise<void> {
   await showStartupFailureWindow({
     ready: () => app.whenReady(),
@@ -128,6 +130,8 @@ export async function showStartupFailureAndQuit(options: {
   readonly message: string;
   /** A second way forward; `run` decides whether and how the app ends. */
   readonly alternative?: StartupFailureAlternative;
+  /** A fix the person can make themselves, folded under the buttons. */
+  readonly byHand?: StartupFailureByHand;
 }): Promise<void> {
   if (nightlyFailureShown) return;
   nightlyFailureShown = true;

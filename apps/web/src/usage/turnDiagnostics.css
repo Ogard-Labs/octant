@@ -16,11 +16,20 @@
   overflow-wrap: anywhere;
 }
 
+/* The shared toolbar row; the page's own gap spaces it from what follows. */
 .turn-diagnostics__toolbar {
+  margin: 0;
+}
+
+/* The filters are one row of equal selects, from the Settings select width
+   up to the column's edge, that wraps when narrow. */
+.usage-workspace__filters.turn-diagnostics__filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
+}
+
+.turn-diagnostics__filters > .usage-workspace__field {
+  flex: 1 1 160px;
 }
 
 .turn-diagnostics__models :is(th, td):not(:first-child) {
@@ -98,7 +107,23 @@
 .diagnostics-dashboard__metrics {
   container-type: inline-size;
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
+}
+
+/* More turn metrics is a fold row in a grey group, a card's step under the
+   tiles, so it reads as the Settings folds do and not as a loose line. */
+.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details {
+  padding-inline: var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details > summary {
+  min-height: 52px;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
 }
 
 .diagnostics-dashboard__kpis {

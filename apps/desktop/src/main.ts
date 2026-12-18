@@ -337,6 +337,7 @@ import { createRuntimeBinaryPicker } from "./runtimeBinaryPicker";
 import { createBrowserProofSaver } from "./browserProofSaver";
 import { createSupportBundleSaver } from "./supportBundleSaver";
 import { buildRecoverySupportBundle } from "./recoverySupportBundle";
+import { desktopStartupFailureByHand } from "./startupFailureCopy";
 import {
   createSingleFlight,
   assertAutomaticHostStartupEnabled,
@@ -6739,11 +6740,13 @@ async function handleFatalStartup(error: unknown): Promise<void> {
         quit: control.quit,
         log: logQuitProblem,
       });
+      const byHand = desktopStartupFailureByHand(error);
       return showStartupFailure({
         title: "Octant could not start",
         message,
         ...control,
         ...(repair === undefined ? {} : { alternative: repair }),
+        ...(byHand === undefined ? {} : { byHand }),
       });
     },
     shutDown: () =>

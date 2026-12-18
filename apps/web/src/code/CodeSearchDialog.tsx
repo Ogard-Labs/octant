@@ -255,7 +255,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                 "No match yet. Octant stopped before searching the whole repository."
               : "No match in this checkout."
             : `${matches.length} match${matches.length === 1 ? "" : "es"}${
-                truncated ? ", and Octant stopped before searching the whole repository." : "."
+                truncated ? ", and Octant stopped before searching the whole repository." : ""
               }`;
 
   const label = scope === "path" ? "Go to file" : "Find in repository";
@@ -370,13 +370,6 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               ))}
             </OctantListbox>
           </div>
-          <footer className="command-palette__footer">
-            <p className="command-palette__scope" role="note">
-              {scope === "path"
-                ? "File names in the repository bound to this thread."
-                : "Text inside the files of the repository bound to this thread."}
-            </p>
-          </footer>
         </OctantDialog>
       )}
     </OctantDialogPresence>

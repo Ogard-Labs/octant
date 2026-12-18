@@ -29,6 +29,7 @@ import {
   type SidebarRowProperties,
 } from "@octant/contracts/shell";
 import {
+  Archive,
   Box,
   Briefcase,
   Bug,
@@ -54,6 +55,7 @@ import {
   SquarePen,
   Star,
   Terminal,
+  X,
   type IconComponent,
 } from "../ui/icons";
 import {
@@ -72,7 +74,9 @@ import {
   projectColorMenuValue,
 } from "./ProjectTile";
 import { ProjectIcon } from "./ProjectIcon";
+import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -142,6 +146,7 @@ import {
   writeFoldedStatusGroups,
   buildSidebarStatusView,
   flattenSidebarStatusView,
+  groupSidebarThreadsByProject,
   readThreadArrangement,
   resolveThreadArrangement,
   writeThreadArrangement,
@@ -306,8 +311,6 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
-const ARCHIVED_PROJECTS_EMPTY_MESSAGE =
-  "No archived Projects. Archived threads are in Account, Archive.";
 
 /** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
 const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
@@ -373,6 +376,8 @@ export interface ProjectSidebarSectionProps {
   ) => void;
   readonly onRestore: (projectId: ProjectId) => void;
   readonly onAddProject?: () => void;
+  /** Account › Archive, where archived threads are listed; the archived Projects view links to it. */
+  readonly onOpenArchive?: () => void;
   readonly addProjectLabel?: "chat-project" | "folder";
   readonly onProjectOpen: (project: ProjectSummary) => void;
   readonly onSelectThread?: (threadId: string) => void;
@@ -764,6 +769,10 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       ? []
       : groupProjectsForView(projectRows, viewGrouping, props.projectViewEnvironments);
   const statusHeadings = props.statusHeadings === true;
+  // Status as one run in the default row says each Project once, in a heading
+  // over its rows. A row layout the person saved keeps the flat run and the
+  // Project wherever that layout put it.
+  const groupByProject = feedLayout !== undefined && arrangement === "status" && !statusHeadings;
   const activity = useMemo(() => {
     if (arrangement === "projects") return { groups: [], working: [] };
     const projects = visibleProjects.map((project) => ({
@@ -772,7 +781,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     }));
     if (arrangement === "status") {
       const status = buildSidebarStatusView({ projects, unfiledLabel, threads: threads ?? [] });
-      return statusHeadings ? status : flattenSidebarStatusView(status);
+      if (statusHeadings) return status;
+      const flat = flattenSidebarStatusView(status);
+      return groupByProject ? groupSidebarThreadsByProject(flat, projects) : flat;
     }
     return buildSidebarActivityView({
       ...(props.now === undefined ? {} : { now: props.now }),
@@ -780,9 +791,19 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       unfiledLabel,
       threads: threads ?? [],
     });
-  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings, minute]);
+  }, [
+    arrangement,
+    threads,
+    props.now,
+    visibleProjects,
+    unfiledLabel,
+    statusHeadings,
+    groupByProject,
+    minute,
+  ]);
+  const projectHeadings = activity.groups.some((group) => group.project !== undefined);
   // Only the upper list goes flat. The pinned groups keep their counts and folds.
-  const listHeadings = arrangement !== "status" || statusHeadings;
+  const listHeadings = arrangement !== "status" || statusHeadings || projectHeadings;
   const hasVisibleThreads =
     (threadsByProject !== undefined &&
       (unfiled.length > 0 ||
@@ -1222,14 +1243,29 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     </div>
   ) : projectViewsAvailable && !projectsSectionVisible ? (
     <div className="project-nav__toolbar project-nav__quiet-head">
+      {/* The archived list says so in its heading, not only in the filter's
+          dot, and the way back is one click beside it. */}
       <span className="oct-nav-group sidebar-section">
-        {
-          { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
-            arrangement
-          ]
-        }
+        {viewingArchivedProjects
+          ? "Archived Projects"
+          : { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
+              arrangement
+            ]}
       </span>
       <div className="project-section__header-actions">
+        {viewingArchivedProjects && currentFilters !== undefined ? (
+          <OctantButton
+            aria-label="Show active Projects"
+            className="project-section__add"
+            onClick={() => persistProjectViewFilters({ ...currentFilters, lifecycle: "active" })}
+            size="icon-sm"
+            title="Show active Projects"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" size={16} />
+          </OctantButton>
+        ) : null}
         {projectViewFilterMenu}
         {props.onAddProject === undefined ? null : (
           <OctantButton
@@ -1361,12 +1397,32 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   tone="success"
                 />
               ) : null}
-              {showFilteredThreadsEmpty || showArchivedProjectsEmpty ? (
+              {showFilteredThreadsEmpty ? (
                 <p className="project-nav__empty" role="status">
-                  {showArchivedProjectsEmpty
-                    ? ARCHIVED_PROJECTS_EMPTY_MESSAGE
-                    : FILTERED_THREADS_EMPTY_MESSAGE}
+                  {FILTERED_THREADS_EMPTY_MESSAGE}
                 </p>
+              ) : null}
+              {showArchivedProjectsEmpty ? (
+                <OctantEmpty
+                  layout="line"
+                  title="No archived Projects"
+                  detail="Archived threads are in Archive."
+                  {...(props.onOpenArchive === undefined
+                    ? {}
+                    : {
+                        action: (
+                          <OctantButton
+                            onClick={props.onOpenArchive}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            <Archive aria-hidden="true" size={16} />
+                            Open Archive
+                          </OctantButton>
+                        ),
+                      })}
+                />
               ) : null}
               {showFilteredThreadsEmpty ? null : foldersView &&
                 props.threadFolders !== undefined &&
@@ -1486,7 +1542,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                     emptyActivity()
                   ) : (
                     <SidebarRowLayoutContext.Provider
-                      value={feedLayout ?? resolvedRowLayouts.activity}
+                      value={
+                        projectHeadings && feedLayout !== undefined
+                          ? { ...feedLayout, oneProject: true }
+                          : (feedLayout ?? resolvedRowLayouts.activity)
+                      }
                     >
                       <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
                         <ActivityThreadList
@@ -2104,7 +2164,9 @@ function sortProjects(
 }
 
 const THREAD_ARRANGEMENT_OPTIONS = [
-  { id: "status", label: "Status", Icon: ListChecks },
+  // "By status", not "Status": the list's heading and the filter's own
+  // thread states also say status, and the three read as one thing.
+  { id: "status", label: "By status", Icon: ListChecks },
   { id: "projects", label: "Project tree", Icon: FolderTree },
   { id: "activity", label: "Activity feed", Icon: History },
 ] as const;
@@ -2300,6 +2362,12 @@ function ActivityThreadList(props: {
                   type="button"
                   variant="link"
                 >
+                  {group.project === undefined ? null : (
+                    <ProjectMark
+                      name={group.label}
+                      {...(group.project.id === undefined ? {} : { projectId: group.project.id })}
+                    />
+                  )}
                   <span>{group.label}</span>{" "}
                   <span className="activity-nav__fold-count">{group.threads.length}</span>
                   <ChevronRight aria-hidden="true" size={12} />

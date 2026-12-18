@@ -70,6 +70,8 @@ export interface ProjectCreateDialogProps {
     folders: ReadonlyArray<ReceiptedFolder>,
     initializeGit: boolean,
   ) => Promise<ReadonlyArray<FolderAddOutcome>>;
+  /** Opens GitHub's Settings page; offered where GitHub is not connected. */
+  readonly onOpenGithubSettings?: () => void;
 }
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
@@ -444,12 +446,13 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         </p>
         <OctantButton
           aria-describedby="project-folder-label"
-          className="project-dialog__folder"
+          className="project-dialog__folder oct-field rounded-lg"
           data-chosen={folder === undefined ? "false" : "true"}
           disabled={choosing || submitting}
           onClick={() => void chooseFolder()}
           type="button"
-          variant="outline"
+          // Drawn as the shared field, not a button: it holds a value.
+          variant="bare"
         >
           <FolderOpen aria-hidden="true" size={16} />
           <span className="project-dialog__folder-name">
@@ -493,12 +496,13 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         </p>
         <div className="project-dialog__actions project-dialog__actions--leading">
           <OctantButton
-            className="project-dialog__folder"
+            className="project-dialog__folder oct-field rounded-lg"
             data-chosen="false"
             disabled={browsing === "create"}
             onClick={() => setBrowsing("create")}
             type="button"
-            variant="outline"
+            // Drawn as the shared field, not a button: it holds a value.
+            variant="bare"
           >
             <FolderOpen aria-hidden="true" size={16} />
             <span className="project-dialog__folder-name">
@@ -689,6 +693,14 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
                 : { initialRepository: props.initialGithubRepository })}
               onBulkActiveChange={setBulkActive}
               onDone={props.onClose}
+              {...(props.onOpenGithubSettings === undefined
+                ? {}
+                : {
+                    onOpenSettings: () => {
+                      props.onClose();
+                      props.onOpenGithubSettings?.();
+                    },
+                  })}
               onProjectCreated={(projectId, projectName, options) => {
                 if (options === undefined) {
                   props.onCreated(decodeProjectId(projectId), "code", projectName);

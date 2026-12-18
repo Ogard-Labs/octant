@@ -4,7 +4,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { Folder, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
-import { homeRelativePath } from "../lib/homeRelativePath";
+import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -17,7 +17,10 @@ type ProjectModeFilter = "all" | ProjectSummary["type"];
 
 export interface ProjectsDirectoryProps {
   readonly availabilityByProject?: ReadonlyMap<ProjectId, ProjectAvailability>;
-  /** Threads per Project, where the window knows them; a Project absent here shows no count. */
+  /**
+   * Threads per Project, where the window knows them. Given, a Project absent
+   * here holds none and shows 0; not given, the column shows no counts.
+   */
   readonly threadCountByProject?: ReadonlyMap<string, number>;
   readonly onAddProject?: () => void;
   readonly onCloneRepositories?: () => void;
@@ -177,7 +180,10 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
             {visibleProjects.map((project) => {
               const selected = String(project.id) === String(props.selectedProjectId);
               const status = projectStatus(project, props.availabilityByProject?.get(project.id));
-              const count = props.threadCountByProject?.get(String(project.id));
+              const count =
+                props.threadCountByProject === undefined
+                  ? undefined
+                  : (props.threadCountByProject.get(String(project.id)) ?? 0);
               const rowId = `projects-row-${String(project.id)}`;
               const root = project.type === "chat" ? undefined : project.binding.canonicalRoot;
               // Where the Project lives, and a state only when it needs the
@@ -215,7 +221,10 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                           <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
                             {root === undefined ? null : (
                               <span className="projects-table__path" title={root}>
-                                {homeRelativePath(root)}
+                                {/* The short form names the folder; the tooltip
+                                    and a screen reader keep the whole path. */}
+                                <span aria-hidden="true">{shortFolderPath(root)}</span>
+                                <span className="sr-only">{homeRelativePath(root)}</span>
                               </span>
                             )}
                             {root === undefined || status === "Available" ? null : " · "}

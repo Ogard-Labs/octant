@@ -16,6 +16,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { GoogleCliAccountSettings } from "./GoogleCliAccountSettings";
 import { ThreadSecretsSettings } from "./ThreadSecretsSettings";
+import "../styles/secret-stores.css";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 
 /** What each state of the tool means for the person, in plain words. */

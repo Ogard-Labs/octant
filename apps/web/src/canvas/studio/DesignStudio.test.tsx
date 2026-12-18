@@ -3,7 +3,7 @@ import { decodeCanvasBlock, type CanvasDesignBlock } from "@octant/contracts/can
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesignBlock } from "../blocks/DesignBlock";
 import type { DesignFontRuntime } from "../blocks/designDocument";
-import { DesignStudio } from "./DesignStudio";
+import { computeFitView, DesignStudio } from "./DesignStudio";
 
 function studioFixture(): CanvasDesignBlock {
   const block = decodeCanvasBlock({
@@ -1699,5 +1699,23 @@ describe("DesignStudio", () => {
     expect(screen.getByTestId("design-studio-artboard")).toHaveAttribute("data-tool", "select");
     fireEvent.keyDown(window, { key: "c" });
     expect(screen.getByTestId("design-studio-artboard")).toHaveAttribute("data-tool", "select");
+  });
+});
+
+describe("computeFitView", () => {
+  it("keeps a desktop frame inside a narrow pane on first open", () => {
+    const pane = { width: 420, height: 640 };
+    const { zoom, pan } = computeFitView(pane, { width: 1200, height: 900 });
+    expect(pan.x).toBeGreaterThanOrEqual(0);
+    expect(pan.x + 1200 * zoom).toBeLessThanOrEqual(pane.width);
+    expect(pan.y + 900 * zoom).toBeLessThanOrEqual(pane.height);
+  });
+
+  it("fits a long page to the width and starts at its top", () => {
+    const pane = { width: 800, height: 600 };
+    const { zoom, pan } = computeFitView(pane, { width: 1200, height: 6000 });
+    expect(pan.x + 1200 * zoom).toBeLessThanOrEqual(pane.width);
+    expect(zoom).toBeGreaterThan(0.5);
+    expect(pan.y).toBe(24);
   });
 });

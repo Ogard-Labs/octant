@@ -36,7 +36,7 @@ export interface HomePageProps {
   readonly pullRequestsPart: boolean;
   /**
    * Back to the workspace Home covers, where New thread's unsent text still
-   * is; focus goes back there too.
+   * is; focus goes back there too. Customize Home draws no Back: Done leaves it.
    */
   readonly onClose: () => void;
 }
@@ -221,7 +221,6 @@ export function HomePage(props: HomePageProps) {
                 </>
               }
               detail="Drag widgets to reorder them or choose a size."
-              onBack={props.onClose}
               title="Customize Home"
               titleRef={titleRef}
             />

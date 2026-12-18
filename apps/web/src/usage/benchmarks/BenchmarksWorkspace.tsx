@@ -511,23 +511,20 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
   const exportSuite = (suite: BenchmarkSuite) =>
     (props.saveFile ?? downloadText)(exportFileName(suite), exportSuiteJson(suite));
 
-  const actions = (
-    <>
-      {props.sourceControl}
-      <OctantButton
-        aria-label="Refresh benchmarks"
-        onClick={() => {
-          void reload();
-          setHistoryRefresh((tick) => tick + 1);
-          if (selectedRunId !== undefined) void readRun(selectedRunId);
-        }}
-        size="icon"
-        type="button"
-        variant="ghost"
-      >
-        <RefreshCw aria-hidden="true" size={16} />
-      </OctantButton>
-    </>
+  const refresh = (
+    <OctantButton
+      aria-label="Refresh benchmarks"
+      onClick={() => {
+        void reload();
+        setHistoryRefresh((tick) => tick + 1);
+        if (selectedRunId !== undefined) void readRun(selectedRunId);
+      }}
+      size="icon"
+      type="button"
+      variant="ghost"
+    >
+      <RefreshCw aria-hidden="true" size={16} />
+    </OctantButton>
   );
 
   const lastRunOf = (suite: BenchmarkSuite): BenchmarkRunSummary | undefined =>
@@ -536,10 +533,19 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
   const body = (
     <>
       {props.embedded === true ? (
-        <div className="turn-diagnostics__toolbar">{actions}</div>
+        <div className="surface-toolbar turn-diagnostics__toolbar">
+          {props.sourceControl}
+          <span className="surface-toolbar__spacer" />
+          {refresh}
+        </div>
       ) : (
         <SurfaceHeader
-          actions={actions}
+          actions={
+            <>
+              {props.sourceControl}
+              {refresh}
+            </>
+          }
           {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
           detail="Same prompts, different models"
           title="Benchmarks"

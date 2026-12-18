@@ -76,6 +76,9 @@
 
 .usage-total {
   display: grid;
+  /* Every total keeps its label under its figure when Total requests also
+     carries how exact it is. */
+  align-content: start;
   min-width: 0;
   gap: 2px;
 }
@@ -311,6 +314,19 @@
   > :not(:first-child),
 .usage-dashboard__table--two-labels tr > :nth-child(n + 3) {
   text-align: end;
+}
+
+/* A subject or model takes the widest column and one line; the whole name is
+   its tooltip, so a long thread title no longer wraps the row to three lines. */
+.usage-dashboard__table--two-labels th:nth-child(2) {
+  width: 34%;
+}
+
+.usage-dashboard__table td.usage-dashboard__subject {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .usage-dashboard__table tbody tr {
@@ -1079,4 +1095,89 @@ p.provider-limits__warning {
 .provider-limits__window meter::-moz-meter-bar {
   background: var(--oct-accent);
   border-radius: var(--oct-radius-pill);
+}
+
+/* Inside Settings a table, and the Activity chart over its table, sits on the
+   grey group ground like every other Settings card, with the card's 16px
+   inset; a section label over it loses its rule, as Settings labels have none. */
+.settings-view
+  .settings-usage-stack
+  :is(
+    .surface-section > .oct-section-label,
+    .surface-section__head,
+    .usage-dashboard__section-header
+  ) {
+  border-bottom: 0;
+}
+
+.settings-view
+  .settings-usage-stack
+  :is(.usage-dashboard__table-card, .usage-thread-metrics-scroll, .usage-table-scroll) {
+  padding: var(--oct-space-1) var(--oct-space-2);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* The Threads table measures its own box to choose its narrow layout, so its
+   inset is in the cells rather than in that box. */
+.settings-view .settings-usage-stack .usage-thread-metrics-scroll {
+  padding-inline: 0;
+}
+
+.settings-view .settings-usage-stack .usage-thread-metrics tr > :first-child {
+  padding-inline-start: var(--oct-space-4);
+}
+
+.settings-view .settings-usage-stack .usage-thread-metrics tr > :last-child {
+  padding-inline-end: var(--oct-space-4);
+}
+
+@container (max-width: 52rem) {
+  .settings-view .settings-usage-stack .usage-thread-metrics tbody tr {
+    padding-inline: var(--oct-space-4);
+  }
+
+  .settings-view .settings-usage-stack .usage-thread-metrics tr > :is(:first-child, :last-child) {
+    padding-inline: 0;
+  }
+}
+
+.settings-view .settings-usage-stack .usage-dashboard__table-card > .usage-activity-chart {
+  padding-inline: var(--oct-space-2);
+}
+
+.settings-view .settings-usage-stack .usage-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* Operational details and Delete usage data's two rows sit in a grey group
+   like every other Settings card: the fold as the group's one row, its
+   chevron on the 16px inset and its name at the row label's size, and the
+   delete actions as the rows of theirs. On the page ground they read as
+   loose lines between the tables. */
+.settings-view
+  .settings-usage-stack
+  :is(.usage-dashboard__operational-details, .usage-dashboard__controls .surface-list) {
+  padding-inline: var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* Closed, the fold is one 52px row: the grid's gap opened a track under it. */
+.settings-view .settings-usage-stack .usage-dashboard__operational-details {
+  gap: 0;
+}
+
+.settings-view .settings-usage-stack .usage-dashboard__operational-details > summary {
+  min-height: 52px;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+}
+
+.settings-view .settings-usage-stack .usage-dashboard__controls .surface-row:last-child {
+  border-bottom: 0;
 }

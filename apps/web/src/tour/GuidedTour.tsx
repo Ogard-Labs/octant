@@ -9,7 +9,7 @@ import {
   readGuidedTourRecord,
   subscribeGuidedTour,
 } from "./guidedTourState";
-import { ANSWER_SURFACES, resolveSteps } from "./guidedTourSteps";
+import { ANSWER_SURFACES, resolveSteps, surfaceShowing } from "./guidedTourSteps";
 
 // Seen once per install, so the card stays out of the first bundle; the offer
 // above it is all the window needs at start.
@@ -56,7 +56,7 @@ export const GuidedTour = memo(function GuidedTour(props: GuidedTourProps) {
     if (!owed || open || blocked || offerBlocked) return;
     const offer = () => {
       if (readGuidedTourRecord() !== "due") return;
-      if (document.querySelector(ANSWER_SURFACES) !== null) return;
+      if (surfaceShowing(ANSWER_SURFACES)) return;
       if (resolveSteps().length === 0) return;
       openGuidedTour();
     };

@@ -76,6 +76,18 @@ describe("move dialog Project icons", () => {
 });
 
 describe("moving a Work or Code thread to another Project", () => {
+  it("offers Create Project when no other Project of the thread's kind exists", async () => {
+    const onCreateProject = vi.fn();
+    open({
+      currentProjectId: "p-code",
+      mode: "code",
+      onCreateProject,
+    });
+    expect(screen.getByText(/There is no other Code Project/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    expect(onCreateProject).toHaveBeenCalledOnce();
+  });
+
   it("offers the Projects of its own kind whose folder is the thread's folder or contains it", async () => {
     const { onMove, onClose } = open();
 

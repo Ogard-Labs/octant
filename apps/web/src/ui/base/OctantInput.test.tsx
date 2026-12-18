@@ -7,7 +7,11 @@ describe("OctantInput", () => {
     render(<OctantInput aria-label="Name" />);
     const field = screen.getByRole("textbox", { name: "Name" });
     expect(field.className).toContain("oct-field");
-    expect(field.className).toContain("placeholder:text-(--oct-fg-faint)");
+    // The muted ink reads at least 4.5:1 on the wash; the faint ink did not.
+    expect(field.className).toContain(
+      "placeholder:text-(--oct-field-hint,var(--octant-text-muted))",
+    );
+    expect(field.className).not.toContain("placeholder:text-(--oct-fg-faint)");
   });
 
   it("uses secondary ink to identify an available search field", () => {

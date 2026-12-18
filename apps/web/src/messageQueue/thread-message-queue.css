@@ -25,7 +25,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.thread-message-queue ol:empty {
+/* Folded while a card asks above the composer: the state line alone. */
+.thread-message-queue ol:is(:empty, [hidden]) {
   display: none;
 }
 .thread-message-queue li {
@@ -125,6 +126,13 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* The line that names the queue ends where its bubbles end, so the heading
+   and the messages under it share one edge rather than reading as two
+   columns. A held queue is a card of its own and keeps its text at the start. */
+.thread-message-queue__state:not([data-held="true"]) p {
+  flex: 0 1 auto;
+  text-align: end;
+}
 .thread-message-queue__state strong {
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
@@ -143,4 +151,13 @@
 /* A message steered into a running turn says so above its bubble. */
 .turn-user__steered {
   margin: 0;
+}
+
+/* With nothing asking above it, the queue stands one turn's space under the
+   last reply: the transcript's 32px foot (20px between rows and 12px more
+   above a person's message), not that plus the composer's 24px, which left
+   56px between a stopped turn's time and the messages it held. */
+.ask-stack.thread-pending-requests:empty
+  + .composer.thread-composer:has(> .composer-frame > .thread-message-queue) {
+  margin-top: 0;
 }

@@ -133,10 +133,15 @@ block kind it waits for, never a data block with invented values. The create
 request keeps its ordinary scope and authority checks. In a Chat thread's
 menu, **Show canvas** opens the thread's newest Canvas when it has one; a
 thread without one offers **New canvas…** instead, which opens the Create
-Canvas panel as a dialog over the thread: the recipes as cards, a labelled
-title and description, the thread's Canvases the transcript does not place,
-then Cancel and one acting button. It was pushed into the conversation's
-column as a form. When the Create Canvas
+Canvas panel as a dialog over the thread: the recipes as a compact list of
+names in columns, the chosen one checked with its one-line summary under the
+list, a labelled title and description in the shared field, the thread's
+Canvases the transcript does not place, then a footer with **Import HTML…** as
+a quiet button at its start and Cancel and one acting button at its end. It
+was pushed into the conversation's column as a form; the recipes were cards
+with miniatures in a box that scrolled inside the dialog and cut cards in
+half, so every name now shows at once and the summary is read for the chosen
+one (each option still carries its summary for a screen reader). When the Create Canvas
 panel belongs to a thread, the person may also ask that thread's agent to fill
 it in: after the Canvas exists, the renderer sends an ordinary turn on the
 thread with the new Canvas attached as whole-canvas context, so the agent
@@ -964,7 +969,13 @@ artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
 The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks. Present fills the
+it shows — and **Present** walks the set across blocks. A name shows once: a
+deck or design whose title is the Canvas's name, or that name less its last
+word ("Launch review" in "Launch review deck"), leaves its own title out of
+its header and keeps its count and actions under the Canvas's title; the
+deck's header, the card's header and a bold line above the page had named one
+thing three times. Present opens with focus on the stage, which holds the
+arrow keys, so the focus never lands on Notes as the slides move. Present fills the
 window: a bar with the title, the slide count, previous, next, fullscreen and
 Stop presenting, then a stage holding the largest 16:9 slide the window
 allows. A mockup slide draws the variant the deck names and a design slide its
@@ -1612,10 +1623,12 @@ belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
-The comments drawer takes its own 360px at the Canvas's right edge when the
-Canvas is at least 760px wide (a full tab beside the sidebar at 1200 wide and
-more): the document and its boards reflow into the rest. A narrower Canvas,
-such as the dock's, keeps the drawer laid over it. The drawer's one action,
+The comments drawer takes its own room at the Canvas's right edge when the
+Canvas is at least 600px wide (a full tab beside the sidebar, the window 900
+wide included): 360px, narrowing to 300px as the Canvas does, and the
+document and its boards reflow into the rest. At 760px the drawer covered
+most of a 900-wide window's board, so the board now keeps the left of the tab.
+A narrower Canvas, such as the dock's, keeps the drawer laid over it. The drawer's one action,
 Comment, is a solid button of its own width at the end of the comment box's
 row, held back while the box is empty. The version popover lists each version
 as a menu row: its name in the ordinary face, its number, "Current" and any
@@ -1623,7 +1636,10 @@ checkpoint in the meta ink under it, washed on the version shown.
 
 In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
-it, with six tools of which exactly one is chosen. **Select** is the Canvas as
+it, with six tools of which exactly one is chosen. A Design Studio document
+shows no rail and no gutter: the Studio's floating bar is its one tool bar
+(a second column of the same tools beside it read as a duplicate and pushed
+the artboard past a narrow pane), and its Comments button opens the drawer. **Select** is the Canvas as
 it is without the rail. **Hand** drags the document to scroll it. **Comment**
 opens the comments drawer on the part a person clicks: the nearest node, edge,
 or table row around the pointer that the drawer's anchor picker offers (so a
@@ -1732,9 +1748,12 @@ no Project matches none of them.
 In Grid a card is one surface: the preview, the title and its facts, and the
 person's tags as quiet chips under them. Adding a tag, **Export…** and
 **Versions…** wait in the card's menu, in its corner, which shows when the card
-is pointed at or focused. In dark the preview stands in a dimmed well behind a
-hairline frame, so an artifact's white page does not glare out of the grid;
-its drawing is not recoloured.
+is pointed at or focused. The preview fills the card's top edge to edge in
+both themes; in dark it is dimmed, so an artifact's white page does not glare
+out of the grid, and its drawing is not recoloured (an inset dark well read as
+a second frame only the dark theme had). A card keeps room for two title lines
+whatever its title, so the facts under the titles of one row stand level, and
+on a narrow card the edited age takes its own line rather than breaking.
 
 **Tags** are the person's own filing on top of provenance: a short label a
 person puts on a Canvas from the library to find it again. A tag is a
@@ -2736,9 +2755,10 @@ through the person's address; widening that is a later decision.
 ## HTML import
 
 A person can bring a single HTML page they already have, such as a page an AI
-assistant made for them, into a new Canvas. **Import HTML…** sits under the
-Create Canvas form wherever a person can create a Canvas (today the Chat
-thread's Canvas tools), and takes a file the person chooses or markup they
+assistant made for them, into a new Canvas. **Import HTML…** sits at the start of the
+Create Canvas form's footer wherever a person can create a Canvas (today the
+Chat thread's Canvas tools); pressed, the import form takes the create form's
+place until its Cancel, and it takes a file the person chooses or markup they
 paste. The artifact library's **Copy into Canvas** runs the same import on a
 Claude page's kept snapshot ([Artifact library and tags](#artifact-library-and-tags)). It opens a new Canvas in the same thread and Project a create there
 would, and nothing else: the page is the whole document, one `design` block.
@@ -2970,8 +2990,13 @@ agent co-editing cues without widening frame isolation.
   or store. When an Artifact's sole block is a static visual `design` block
   (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
-  (fitted to the pane's width, never below 50%, the frame's top in view, with
-  Layers and Inspector starting collapsed as floating
+  (the whole frame fitted into the pane on first open and again when the pane
+  is resized while the person has not panned or zoomed, so it never runs past
+  the pane at any width; a frame much taller than the pane is fitted to the
+  width and starts at its top; zoom reaches down to 15%, and each frame's
+  caption (its name and size, in the ordinary face) stays at the app's
+  caption size at every zoom, where scaled with the canvas it fell to about
+  6px; with Layers and Inspector starting collapsed as floating
   drawers in narrow side docks and expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
   **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean

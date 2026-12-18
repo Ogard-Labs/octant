@@ -34,6 +34,23 @@ describe("the thread environment panel", () => {
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
   });
 
+  it("leads with the branch, whether the checkout has changes and the thread's pull requests", async () => {
+    render(
+      <>
+        <div data-octant-environment-dock />
+        <ThreadEnvironmentPanel
+          open
+          summary={{ identity, branch: "feature/name", changes: "clean", pullRequests: 0 }}
+        />
+      </>,
+    );
+    const region = await screen.findByRole("region", { name: "Environment details" });
+    const lead = region.querySelector(".environment-summary");
+    expect(lead).toHaveTextContent("feature/nameNo uncommitted changes · No pull request");
+    // Drawn for the eye: the summary sentence already says it to assistive technology.
+    expect(lead).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("leaves the name Environment to the card that holds it, with no heading or caption of its own", async () => {
     render(
       <>

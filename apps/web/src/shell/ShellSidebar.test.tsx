@@ -464,6 +464,38 @@ describe("ShellSidebar", () => {
     expect(newThread).toHaveBeenCalledOnce();
   });
 
+  it("draws Search as its icon where Home joins the head, so the head stays one row", () => {
+    const head = (railBeside: boolean) =>
+      render(
+        <ShellSidebar
+          codeNavigation={{ actions: { "new-code-thread": vi.fn() } }}
+          home={{ active: false, onOpen: vi.fn() }}
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={null}
+          railBeside={railBeside}
+          settings={defaultShellSettings()}
+          threadSearch={{
+            query: "",
+            onQueryChange: vi.fn(),
+            contentStatus: "idle",
+            onOpen: vi.fn(),
+            onShowAll: vi.fn(),
+          }}
+          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
+        />,
+      );
+    const folded = head(false);
+    const search = screen.getByRole("button", { name: "Search threads" });
+    expect(search.parentElement).toContainElement(screen.getByRole("button", { name: "Home" }));
+    expect(search).not.toHaveTextContent("Search");
+    folded.unmount();
+
+    head(true);
+    expect(screen.getByRole("button", { name: "Search threads" })).toHaveTextContent("Search");
+  });
+
   it("omits disabled modes instead of rendering unavailable controls", () => {
     render(
       <ShellSidebar
@@ -529,7 +561,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("heads the list with the mode switch, then puts the search and New chat in a row and the list's view control in the next", () => {
+  it("heads the list in Work as in Code: the mode switch, then Search and New chat in the same row, and the list's view control in the next", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const selectMode = vi.fn();
@@ -571,6 +603,7 @@ describe("ShellSidebar", () => {
     const create = bandButton("New chat");
     expect(chrome).toContainElement(searchToggle);
     expect(chrome).toContainElement(create);
+    expect(searchToggle).toHaveTextContent("Search");
     expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
     // Clicking the Search toggle expands the inline search row directly under the mode row.
     fireEvent.click(searchToggle);
@@ -590,18 +623,14 @@ describe("ShellSidebar", () => {
     expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
     expect(first).toContainElement(search);
     expect(second).toContainElement(listView);
-    // Row 1 pairs the mode switch on the left with Search on the right;
-    // Row 2 is the full-width borderless New chat action row directly beneath it.
+    // One row holds the mode switch, Search and New chat, where Code holds
+    // its switch, Search and New thread: no row of its own for New chat.
     const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
     const modeRow = container.querySelector(".sidebar__head-mode");
-    const createRow = container.querySelector(".sidebar__head-create");
     expect(modeRow).toContainElement(modeSwitch);
     expect(modeRow).toContainElement(screen.getByRole("button", { name: "Close search" }));
-    expect(modeRow).not.toContainElement(create);
-    expect(createRow).toContainElement(create);
-    expect(create).toHaveClass("sidebar__new-thread--row");
+    expect(modeRow).toContainElement(create);
     expect(chrome?.firstElementChild).toBe(modeRow);
-    expect(modeRow?.nextElementSibling).toBe(createRow);
     expect(first).not.toContainElement(modeSwitch);
     expect(second).not.toContainElement(modeSwitch);
     fireEvent.click(within(modeSwitch).getByRole("button", { name: "Code" }));
@@ -909,8 +938,9 @@ describe("ShellSidebar", () => {
           search={vi.fn(async () => NO_HITS)}
         />,
       );
-      // The list's own control stands over the threads, and in the head's
-      // scope row while results show, which the search never takes.
+      // The list's own control stands over the threads. While results show it
+      // is hidden with the list, since search reads every thread whatever the
+      // view, and it is back once the search ends.
       const view = () => screen.getByRole("button", { name: "Thread list view" });
       expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
       expect(view()).toBeVisible();
@@ -921,7 +951,7 @@ describe("ShellSidebar", () => {
       expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
 
       await user.type(field, "plan");
-      expect(view()).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Thread list view" })).toBeNull();
       expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
 
       // Cleared, the field keeps the keyboard and stays open; pressing Escape
@@ -1291,6 +1321,10 @@ describe("ShellSidebar", () => {
       section: "appearance",
       setting: "sidebar-destinations",
     });
+    // The account menu does not offer it a second time.
+    await user.click(screen.getByRole("button", { name: /^Account menu/ }));
+    expect(await screen.findByRole("menuitem", { name: "Settings" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Customize sidebar" })).toBeNull();
   });
 
   it("keeps the More row off and the destinations in the account menu when it is turned off", async () => {

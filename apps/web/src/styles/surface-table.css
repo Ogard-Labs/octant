@@ -11,19 +11,9 @@
    heights, two label sizes, and one row whose label stood 9px right of its
    head because it kept the button recipe's padding (measured 2026-11-25). */
 
-:is(
-  .agents-table,
-  .artifact-table,
-  .automation-center__groups,
-  .projects-table,
-  .gallery-page-table
-) {
-  overflow: hidden;
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
+/* The table stands on the page's own ground with plain rules, as the Linear
+   list and the thread lists do: a white box with its own border made the one
+   table look unlike every other list (review, 2026-12-18). */
 
 .surface-table__head,
 .surface-table__row {
@@ -38,7 +28,6 @@
 .surface-table__head {
   min-height: var(--oct-space-8);
   border-bottom-color: var(--oct-hairline);
-  background: color-mix(in oklab, var(--octant-text-strong) 2.5%, transparent);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
@@ -71,8 +60,7 @@
   background: var(--oct-wash-hover);
 }
 
-/* Selected rows use the borderless wash fill rather than a left inset bar,
-   which clipped the rounded top-left corner of the first row. */
+/* Selected rows use the borderless wash fill rather than a left inset bar. */
 .surface-table__row[data-selected="true"] {
   background: var(--oct-wash-selected);
 }

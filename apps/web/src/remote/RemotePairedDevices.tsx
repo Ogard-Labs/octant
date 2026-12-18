@@ -204,7 +204,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                   onClick={() => setRenaming(undefined)}
                   size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                 >
                   Cancel
                 </OctantButton>
@@ -249,7 +249,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                   }
                   size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                 >
                   Rename
                 </OctantButton>
@@ -300,7 +300,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             onClick={() => void refresh()}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             Refresh
           </OctantButton>
@@ -326,7 +326,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             onClick={() => setConfirmingSignOut(true)}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             Sign out all other devices
           </OctantButton>
@@ -336,7 +336,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             onClick={() => setConfirmingPause(true)}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             Pause remote access
           </OctantButton>

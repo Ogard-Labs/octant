@@ -48,10 +48,11 @@ describe("AutomationNotificationSettings", () => {
     const user = userEvent.setup();
     const client = makeClient();
     render(<AutomationNotificationSettings client={client} />);
-    expect(await screen.findByRole("button", { name: /Enable notifications/i })).toBeTruthy();
+    const toggle = await screen.findByRole("switch", { name: "Automation notifications" });
+    expect(toggle).not.toBeChecked();
     expect(screen.getByText(/Push notifications are not set up on this computer/i)).toBeTruthy();
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(1);
-    await user.click(screen.getByRole("button", { name: /Enable notifications/i }));
+    await user.click(toggle);
     expect(client.update).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true, expectedVersion: 0 }),
     );

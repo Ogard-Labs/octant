@@ -370,6 +370,10 @@ Web search opens Settings › Integrations, in the Tools group
   with the reason);
 - Add backend, which asks for the kind, then the address, key, region, and
   statements the kind takes;
+- no Save of its own: each change (the policy, a switch, a statement, a move,
+  a removal, an added backend) is saved as it is made, as every other Settings
+  row is, and a refusal puts the saved list back with the host's reason. A lone
+  Save under Add backend did not say what it saved;
 - a line saying the policy covers only these backends, while a provider's own
   search and a vendor runtime's own web tools run as they do on their own,
   with a link to the research route in Settings › Chat & Work.

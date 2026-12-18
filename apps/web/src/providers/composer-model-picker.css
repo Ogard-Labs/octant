@@ -264,3 +264,131 @@
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
 }
+
+/* Chat's Model options: the declared model options and the pool control live
+   behind one trigger in the composer row, so the row shows a single control
+   instead of one select per option. Loaded with the picker, not at start. */
+.chat-composer__model-options {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+/* The active dot is positioned against the trigger's own corner. */
+.chat-composer__model-options > button {
+  position: relative;
+}
+
+/* A non-default option choice must be visible while the panel is closed;
+   the trigger icon alone cannot say the model is running off its defaults. */
+.chat-composer__model-options-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-accent-fg);
+}
+
+/* A menu: its rows stand on the menu's inset, as the Approvals menu's do,
+   and it opens upward from the composer. */
+.chat-composer__model-options-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--oct-menu-inset);
+}
+
+/* One row per declared option: its name, then the choice at the row's end. */
+.chat-composer__model-option {
+  display: flex;
+  min-height: var(--oct-menu-row-h);
+  align-items: center;
+  gap: var(--oct-space-3);
+  padding-inline: var(--oct-menu-row-inset);
+  white-space: nowrap;
+}
+
+.chat-composer__model-option > span {
+  flex: 1;
+  color: var(--oct-muted);
+}
+
+/* The approval pill beside the model pill wears the model pill's resting fill
+   (and its hover and open step), so two neighbouring pickers read as one
+   kind of control. Full access keeps its own warning fill. */
+.composer-row .code-composer-choice__trigger:not([data-mode="full-access"]) {
+  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
+  color: var(--oct-fg);
+}
+
+.composer-row
+  .code-composer-choice__trigger:not([data-mode="full-access"]):is(
+    :hover:not(:disabled),
+    [aria-expanded="true"]
+  ) {
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+}
+
+/* One stable frame fits five models, the reveal action, seven reasoning
+   choices and the tier. Both axes yield to the space the window leaves. */
+.composer-model-picker__menu {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(456px, calc(100vw - 24px));
+  height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
+  padding: 0;
+  overflow: hidden;
+}
+
+/* One model: the frame is as tall as its rows, so nothing runs empty under
+   the model or down the rail. A fixed floor left 50px blank under a single
+   model whenever the runtime's note was shorter than the floor allowed for. */
+.composer-model-picker__menu:is(
+  .composer-model-picker__menu--single,
+  .composer-model-picker__menu--single-with-note
+):not(:has(> .composer-model-picker__benchmark-hint)) {
+  height: auto;
+  max-height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
+}
+
+/* Search, list insets and a 32px target with a 2px gap per model. At
+   normal sizes three models take 174px, or 224px with the effort strip.
+   Benchmark advice keeps the full frame. */
+.composer-model-picker__menu--rows-2 {
+  --picker-rows: 2;
+}
+.composer-model-picker__menu--rows-3 {
+  --picker-rows: 3;
+}
+.composer-model-picker__menu--rows-4 {
+  --picker-rows: 4;
+}
+.composer-model-picker__menu--rows-5 {
+  --picker-rows: 5;
+}
+.composer-model-picker__menu--rows-6 {
+  --picker-rows: 6;
+}
+.composer-model-picker__menu--short:not(:has(> .composer-model-picker__benchmark-hint)) {
+  max-height: calc(72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px));
+  &:has(> .composer-model-picker__settings) {
+    --picker-footer: max(50px, 3.5 * var(--oct-type-row-label));
+  }
+}
+
+.composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.composer-model-picker__menu > * {
+  grid-column: 2;
+}
+
+.composer-model-picker__menu > .composer-model-picker__rail {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}

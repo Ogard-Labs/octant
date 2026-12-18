@@ -63,6 +63,7 @@ describe.each(placements)("a converted tool placed %s", (placement) => {
       placement,
       <DeviceToolbar
         controls={{
+          device: true,
           hardware: true,
           back: false,
           screenshot: true,
@@ -127,6 +128,7 @@ describe("a converted tool placed where nothing hosts it", () => {
 });
 
 const deviceControls = {
+  device: true,
   hardware: true,
   back: false,
   screenshot: true,

@@ -1770,7 +1770,9 @@ The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.
 
 - **Where it works.** A Project select lists the Work and Code Projects, and the
-  tabs Runs and Definitions share it. A request to open a run (from a Needs you
+  tabs Runs and Definitions share it. They are plain tabs over a hairline, like
+  the Inbox's, so the header's Automations and Workflows switch is the page's
+  one segmented control. A request to open a run (from a Needs you
   row or a step's thread) selects that run's Project and the run, once. On a
   narrow window the Runs tab shows one pane at a time, the list or the run.
   Opening a row there focuses **Back to runs**, which stays available while
@@ -1783,7 +1785,13 @@ workflow client over `/api/workflows`.
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host
   that answers `workflows-unavailable` shows "Workflows is not running yet".
-  With no files and no runs the page says there are no workflows yet.
+  With no files and no runs the page says there are no workflows yet, centred
+  in the room under the header like every empty page, and names "the Project's
+  workflows folder" rather than its path. It shows no tabs then, and the
+  Project select only when there is more than one Project. While the switch is
+  off that empty state says to turn Workflows on and carries Open Settings as
+  its one button, in place of the notice, which stands only over runs or files
+  (two calls to the same switch on one empty screen read as two faults).
 - **Runs.** The run title uses the same 15px medium type on a 21px line as a
   Board task at the default size. Show the workflow name below it only when
   the title differs. Each row shows the local start time and the last six characters of
@@ -1843,14 +1851,22 @@ workflow client over `/api/workflows`.
   the file."; places in the file, not a limit on how often each runs), each
   reviewed command with where it runs, what it reads from the environment and
   its time limit, and the run's agent-turn limit. The trigger, the level and
-  models to choose and any change since the last review follow. The source,
-  the file digest, the declaration and the facts sit under one **Details**
-  disclosure, folded when the sheet opens. A digest or revision id shows its
+  models to choose and any change since the last review follow. The sheet's
+  head is the workflow's name alone; the file's path, the source, the file
+  digest, the declaration and the facts sit under one **Details** disclosure,
+  folded when the sheet opens (a path in mono under the title asked a person
+  to read a file name first). Lists of what it may do and of changes are
+  bulleted, as in a message. A digest or revision id shows its
   first eight characters, the whole value in its tooltip. The Reauthorize
   sheet follows the same order: what the run was approved for as named fields
   (level, models, who it runs as, each fact), then one sentence per change
   since (a fact, the file, the level or the default model), with the sources
-  and declarations under **Details**. It re-reads the facts for
+  and declarations under **Details**. A model reads by the name the Project
+  offers it under, and only one no longer offered shows its id in the meta
+  ink; a fact that is a switch reads On or Off. Both sheets are as tall as
+  what they hold, up to the window, and scroll their body past that, so the
+  foot sits under the last section; a window 960px wide or narrower keeps the
+  sheet filling it. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it

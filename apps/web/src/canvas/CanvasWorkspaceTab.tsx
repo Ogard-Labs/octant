@@ -2719,7 +2719,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       )}
       <div
         className="canvas-workspace-tab__body"
-        data-tools={commentsAvailable ? "true" : "false"}
+        data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
         onBlur={(event) => {
           if (
             editSession.dirty &&
@@ -2746,7 +2746,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           editSession.handleKeyDown(event);
         }}
       >
-        {commentsAvailable ? <CanvasToolRail onToolChange={setTool} tool={activeTool} /> : null}
+        {/* The Studio's floating bar is a Studio document's one tool bar, its
+            Comment tool included; the rail would be a second column of the
+            same tools and push the artboard past a narrow pane. */}
+        {commentsAvailable && !isStudioDocument ? (
+          <CanvasToolRail onToolChange={setTool} tool={activeTool} />
+        ) : null}
         {selectedVersionId !== undefined &&
         tipVersionId !== "" &&
         String(selectedVersionId) !== tipVersionId ? (

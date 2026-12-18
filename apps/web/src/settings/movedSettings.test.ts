@@ -24,6 +24,13 @@ const PAGES_BEFORE_THE_REGROUPING: Readonly<
     "chat-restart-continuation",
   ],
   work: ["work-default-model", "work-default-access", "work-strict", "work-restart-continuation"],
+  providers: [
+    "automatic-model-thread-title",
+    "automatic-model-thread-title-model",
+    "automatic-model-judge",
+    "automatic-model-memory",
+    "automatic-model-decision-review",
+  ],
   "device-tools": ["managed-tools-automatic-updates", "managed-tools-update-check"],
   github: ["github-connection", "github-logout"],
   linear: ["linear-connection", "linear-projects", "linear-disconnect"],

@@ -5,7 +5,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
-const DEFAULT_FOLLOW_UP_PROMPT = "Check on this and summarise what has changed since.";
+const DEFAULT_FOLLOW_UP_PROMPT = "Check on this and summarize what has changed since.";
 
 type QuickPick = "hour" | "tomorrow" | "custom";
 export type Editing =

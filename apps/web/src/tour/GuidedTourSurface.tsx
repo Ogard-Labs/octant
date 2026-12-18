@@ -17,6 +17,7 @@ import {
   ANSWER_SURFACES,
   placeTourCard,
   resolveSteps,
+  surfaceShowing,
   TOUR_RING_PAD,
   type ResolvedStep,
   type TourPlacementRect,
@@ -48,13 +49,15 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * rail's buttons and the account row, which sit where a card beside the foot of
  * the sidebar would otherwise land, and the first words a fresh window shows
  * (the sidebar's "No threads yet" and the start screen's question), which the
- * first two cards covered.
+ * first two cards covered, and the composer, whose top row the Projects card
+ * covered at 900 wide.
  */
 const TEXT_TO_LEAVE_READABLE = [
   ".sidebar-rail",
   SIDEBAR_ACCOUNT_TRIGGER_SELECTOR,
   ".project-nav__empty",
   ".welcome__question",
+  ".composer",
 ];
 
 function textToLeaveReadable(target: HTMLElement): ReadonlyArray<TourPlacementRect> {
@@ -194,7 +197,7 @@ export function GuidedTourSurface() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : document.body;
-      if (document.querySelector(ANSWER_SURFACES) !== null) return;
+      if (surfaceShowing(ANSWER_SURFACES)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         closeGuidedTour();
@@ -214,7 +217,7 @@ export function GuidedTourSurface() {
   // A modal that opens over the tour (a permission prompt) takes the window.
   useEffect(() => {
     const check = () => {
-      if (document.querySelector(MODAL_SURFACES) !== null) closeGuidedTour();
+      if (surfaceShowing(MODAL_SURFACES)) closeGuidedTour();
     };
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true });
@@ -300,11 +303,11 @@ export function GuidedTourSurface() {
           </ol>
           <div className="guided-tour__actions">
             {previous === undefined ? null : (
-              <OctantButton onClick={back} size="sm" type="button" variant="ghost">
+              <OctantButton onClick={back} type="button" variant="ghost">
                 Back
               </OctantButton>
             )}
-            <OctantButton onClick={forward} ref={next} size="sm" type="button">
+            <OctantButton onClick={forward} ref={next} type="button">
               {isLast ? "Done" : "Next"}
             </OctantButton>
           </div>

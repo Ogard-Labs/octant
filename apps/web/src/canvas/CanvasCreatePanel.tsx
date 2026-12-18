@@ -13,6 +13,7 @@ import {
   type CanvasRecipeFillRequest,
 } from "./CreateCanvasDraft";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasHtmlImport } from "./CanvasHtmlImport";
 
 export interface CanvasCreatePanelProps {
@@ -35,6 +36,10 @@ export interface CanvasCreatePanelProps {
 export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   const [denial, setDenial] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<ReadonlyArray<CanvasDocumentRecipe>>([]);
+  // Import HTML… is a quiet button at the start of the create form's footer;
+  // pressed, the import form takes the create form's place until it is
+  // cancelled, so the dialog holds one form at a time.
+  const [importing, setImporting] = useState(false);
   const createdCard = useRef<CanvasThreadReferenceCard | null>(null);
   const client = props.client;
   const create = client.create;
@@ -68,7 +73,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     <section aria-label="Create Canvas" data-testid="canvas-create-panel">
       {/* Offer the create draft only where the client carries plain create,
           rather than a form every submit of which the host would refuse. */}
-      {create === undefined ? null : (
+      {create === undefined || importing ? null : (
         <CreateCanvasDraft
           context={props.context}
           recipes={recipes}
@@ -76,6 +81,21 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
             ? {}
             : { onAskAgentToFill: props.onAskAgentToFill })}
           {...(props.onCancel === undefined ? {} : { onCancel: props.onCancel })}
+          {...(importHtml === undefined
+            ? {}
+            : {
+                leadingAction: (
+                  <OctantButton
+                    data-testid="canvas-import-html-open"
+                    onClick={() => setImporting(true)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Import HTML…
+                  </OctantButton>
+                ),
+              })}
           onCreate={async (request) => {
             setDenial(null);
             const result = await create(request);
@@ -99,10 +119,11 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
           {denial}
         </OctantAlert>
       ) : null}
-      {importHtml === undefined ? null : (
+      {importHtml === undefined || (create !== undefined && !importing) ? null : (
         <CanvasHtmlImport
           context={props.context}
           onImport={importHtml}
+          {...(create === undefined ? {} : { startOpen: true, onClose: () => setImporting(false) })}
           {...(props.onImported === undefined ? {} : { onImported: props.onImported })}
         />
       )}

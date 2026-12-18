@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type PointerEvent,
 } from "react";
@@ -498,9 +499,14 @@ export function DesignArtboard({
     >
       <div
         className="design-studio__stage"
-        style={{
-          transform: `translate(${String(pan.x)}px, ${String(pan.y)}px) scale(${String(zoom)})`,
-        }}
+        style={
+          {
+            transform: `translate(${String(pan.x)}px, ${String(pan.y)}px) scale(${String(zoom)})`,
+            // The frame's caption undoes the zoom, so it reads at the app's
+            // caption size however far the canvas is zoomed out.
+            "--design-studio-zoom": String(zoom),
+          } as CSSProperties
+        }
       >
         {block.frames.map((frame) => {
           const isSelectedFrame = selection.frameId === String(frame.frameId);

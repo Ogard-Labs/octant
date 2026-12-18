@@ -62,6 +62,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -308,7 +309,13 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
 
         <div className="code-board__filters">
           <OctantPopover
+            // Under the Filters button at every width: shifted along the
+            // toolbar when it would leave the window, never flipped beside it.
+            align="start"
             className="code-board__filters-panel"
+            initialFocus="popup"
+            collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
+            side="bottom"
             onOpenChange={setFiltersOpen}
             open={filtersOpen}
             title="Filters"
@@ -480,11 +487,15 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             onOpenChange={setViewOpen}
             open={viewOpen}
             title="View"
-            trigger={<SlidersHorizontal aria-hidden="true" size={16} />}
+            trigger={
+              <>
+                <SlidersHorizontal aria-hidden="true" size={16} />
+                <span>View</span>
+              </>
+            }
             triggerClassName="code-board__view-toggle"
             triggerLabel="View"
-            triggerTooltip="View"
-            triggerVariant="ghost-icon"
+            triggerVariant="ghost"
           >
             <div className="code-board__view-row">
               <span className="code-board__view-label">Layout</span>
@@ -594,7 +605,10 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         renderCard={(card, presentation) => (
           <CodeBoardCardView
             card={card}
-            layout={presentation.layout}
+            // A narrow window lists the lanes one under another, and each card
+            // stays the lane's card: project, title, one line of status. The
+            // full row of facts is the List view's, chosen in View.
+            layout={props.isNarrow === true && layout !== "list" ? "card" : presentation.layout}
             statusPresentation={presentation.statusPresentation}
             unread={props.unreadThreadIds?.has(String(card.threadId)) === true}
             request={pending.forCard(card)}
@@ -911,6 +925,11 @@ function waitingReasonText(card: CodeBoardCard): string | undefined {
   if (card.recovery.kind === "recovering") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
+  // A finished thread waiting on the person's confirmation says so in the
+  // board's own words, whatever note the host keeps for it.
+  if (card.statusReason === "delivery-waiting") {
+    return codeBoardStatusReasonLabel(card.statusReason);
+  }
   if (card.blockingReason !== undefined) return card.blockingReason;
   return codeBoardStatusReasonLabel(card.statusReason);
 }
@@ -1010,9 +1029,11 @@ function cardFacts(
       ),
     });
   }
+  // The provider's name, not the model's id: the id stays on hover.
   facts.push({
     key: "provider-model",
-    text: providerLabel === undefined ? card.modelId : `${providerLabel} · ${card.modelId}`,
+    text: providerLabel ?? card.modelId,
+    title: card.modelId,
   });
   if (card.childAgents.active > 0 || card.childAgents.unacknowledgedResults > 0) {
     const parts: string[] = [];
@@ -1072,7 +1093,7 @@ function cardFacts(
   }
   facts.push({
     key: "delivery",
-    text: `${deliveryTargetLabel(card.outcomeKind)} · ${card.deliverySatisfaction}`,
+    text: `${deliveryTargetLabel(card.outcomeKind)}, ${DELIVERY_WORDS[card.deliverySatisfaction]}`,
   });
   if (card.followUp) {
     facts.push({
@@ -1089,7 +1110,7 @@ function cardFacts(
     (card.changedFiles.kind === "observed" && card.changedFiles.freshness === "stale") ||
     card.worktree.kind === "unavailable"
   ) {
-    facts.push({ key: "stale", text: "Stale metadata" });
+    facts.push({ key: "stale", text: "Details may be out of date" });
   }
   if (card.lastMeaningfulActivityAt !== null) {
     facts.push({
@@ -1163,7 +1184,7 @@ function cardDetailRows(
   if (card.lastMeaningfulActivityAt !== null) {
     rows.push({
       label: "Last activity",
-      value: new Date(String(card.lastMeaningfulActivityAt)).toLocaleString(),
+      value: absoluteTimeFormatter.format(new Date(String(card.lastMeaningfulActivityAt))),
     });
   }
   return rows;
@@ -1278,6 +1299,13 @@ function activeFilterSummary(filters: FilterState): string {
   if (filters.coordinatorThreadId !== "") active.push("one coordinator's workers");
   return active.length === 0 ? "No filters are active." : `Active filters: ${active.join("; ")}.`;
 }
+
+/** Where the thread's delivery stands, in words: Done is the person's to confirm. */
+const DELIVERY_WORDS: Readonly<Record<CodeBoardCard["deliverySatisfaction"], string>> = {
+  pending: "not finished",
+  waiting: "waiting for you to confirm",
+  done: "confirmed",
+};
 
 function deliveryTargetLabel(kind: CodeBoardCard["outcomeKind"]): string {
   switch (kind) {

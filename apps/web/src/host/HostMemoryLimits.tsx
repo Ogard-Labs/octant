@@ -132,6 +132,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
                 { id: "automatic", label: "Automatic" },
                 { id: "custom", label: "Custom" },
               ]}
+              triggerClassName="w-(--oct-settings-control)"
               value={mode}
             />
             {mode === "custom" ? (

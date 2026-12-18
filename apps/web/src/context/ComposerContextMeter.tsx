@@ -103,10 +103,8 @@ export function ComposerContextMeter() {
   // A window nothing named has no share to draw: the ring stays empty rather
   // than reading a guessed denominator as a full window.
   const reading = composerContextReading({ snapshot, fallback });
-  const hasShare = reading.kind === "window" || limit !== undefined;
   const percent = reading.kind === "window" ? reading.percent : (limit?.percent ?? 0);
   const usedPercent = Math.round(Math.max(0, Math.min(100, percent)) * 10) / 10;
-  const displayPercent = hasShare ? `${String(Math.round(usedPercent))}%` : undefined;
   const limitAlert =
     snapshot?.serviceLimits.quota === "exhausted"
       ? "exhausted"
@@ -169,23 +167,13 @@ export function ComposerContextMeter() {
         open={open}
         side="top"
         title={panelTitle}
-        trigger={
-          <>
-            <UsageRing alert={limitAlert !== undefined} usedPercent={usedPercent} />
-            {displayPercent === undefined ? null : (
-              <span aria-hidden="true" className="composer-context-meter__percent">
-                {displayPercent}
-              </span>
-            )}
-          </>
-        }
-        triggerClassName={
-          displayPercent === undefined
-            ? "composer-context-meter__button"
-            : "composer-context-meter__button composer-context-meter__button--labeled"
-        }
+        // The ring alone, in every thread: the share is in its name and its
+        // tooltip. A "0%" beside the ring in some threads and none in others
+        // made one control read as two.
+        trigger={<UsageRing alert={limitAlert !== undefined} usedPercent={usedPercent} />}
+        triggerClassName="composer-context-meter__button"
         triggerLabel={triggerLabel}
-        triggerVariant={displayPercent === undefined ? "ghost-icon" : "ghost"}
+        triggerVariant="ghost-icon"
       >
         {windowModel === undefined || snapshot === undefined ? (
           fallback === undefined ? (
@@ -581,15 +569,15 @@ function AutoCompactRoom(props: { readonly room: ReturnType<typeof autoCompactRo
 function ThreadTotals(props: { readonly fallback: ComposerContextUsageFallback }) {
   const { fallback } = props;
   return (
-    <dl aria-label="This thread" className="context-window-popover__facts">
+    <dl aria-label="This thread, all turns" className="context-window-popover__facts">
       <Fact
-        label="Input"
+        label="Input, all turns"
         value={
           fallback.inputTokens === undefined ? "Not reported" : formatTokens(fallback.inputTokens)
         }
       />
       <Fact
-        label="Output"
+        label="Output, all turns"
         value={
           fallback.outputTokens === undefined ? "Not reported" : formatTokens(fallback.outputTokens)
         }
@@ -1142,13 +1130,12 @@ function emptyMessage(status: string): string {
   return "Context is unavailable.";
 }
 
-const exactNumber = new Intl.NumberFormat("en");
-
-// The inspector's own shape ("41.2K"), in every locale: with the system
-// locale this read "4,1k of 1 mill." on a Norwegian Mac.
-
+// The inspector's own shape ("41.2K"), in every locale, as the Environment
+// panel writes the same totals: "55,200" here beside "55.2K" there read as two
+// different figures. With the system locale this read "4,1k of 1 mill." on a
+// Norwegian Mac.
 function formatTokens(tokens: number): string {
-  return exactNumber.format(tokens);
+  return compactTokens(tokens);
 }
 
 function formatPercent(percent: number): string {

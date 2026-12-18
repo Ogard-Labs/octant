@@ -147,7 +147,7 @@ accent; light mode uses clean paper surfaces with crisp dark ink.
 | Primary text           | `--octant-text-primary`      | `#e2e2e6` | `#27272a` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
 | Secondary text         | `--octant-text-secondary`    | `#a6a6ae` | `#52525b` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
 | Muted text             | `--octant-text-muted`        | `#82828a` | `#6b6b74` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
-| Faint text             | `--octant-text-faint`        | `#5c5c64` | `#9e9ea7` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Faint text             | `--octant-text-faint`        | `#5c5c64` | `#9e9ea7` | Disabled text; no contrast contract (a shared field's placeholder is a hint at 4.5–5.3∶1: the page's muted ink, in light floats too)                                |
 | Accent                 | `--octant-accent`            | `#1f6feb` | `#0169cc` | Checked switches, checked boxes, sliders, active scheme ring, unread marks; primary solid buttons take `--octant-text-strong`                                       |
 | Accent text            | `--octant-accent-text`       | `#58a6ff` | `#0169cc` | Accent as text, held to 4.5:1                                                                                                                                       |
 | Accent foreground      | `--octant-accent-foreground` | `#ffffff` | `#ffffff` | Text and checked switch thumb on the accent fill                                                                                                                    |
@@ -741,7 +741,10 @@ another window or app has the keyboard, as a Mac window does: the toolbar's ink
 `--oct-window-inactive-opacity` (0.55). The sidebar header and pane title rows
 use 0.86 so their secondary labels stay legible beside the thread list. They
 keep full opacity with increased contrast. The accent gives way to the neutral
-control (a checked box, accent text and glyphs). Rows, the thread and the
+control (a checked box, accent text and glyphs). A switch that is on fills
+with the secondary ink under a page-coloured knob, as a switch that is on and
+cannot be changed does: on the neutral control it was paler than an off
+switch, so off read as the stronger state in both themes. Rows, the thread and the
 composer keep their ink. The change is
 immediate in both directions and nothing moves. The desktop host says which
 window is in front, because a page's own focus leaves whenever a Browser page
@@ -948,7 +951,12 @@ power mark at 16 for a menu row (20 and up only), and the pull request at 24
 for the rail (16 and 20 only). The first four draw a line a little off their
 neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
 would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
-shapes brings it to the 1.5px of the rail's other glyphs. Either reads closer to the family than a drawing made by hand did: five such
+shapes brings it to the 1.5px of the rail's other glyphs. The Issues place's
+mark at 24 is two family drawings in one box: the radio button's 24px ring (its
+1.5px line) with the small circle's dot at half its size in the centre, and at
+three quarters while the place is selected; the family's own ring-with-a-dot
+glyphs (Record, the filled radio button) hold a 12-unit disc that read as a
+record button among the rail's outline glyphs (review, 2026-12-18). Either reads closer to the family than a drawing made by hand did: five such
 drawings stood here first and looked foreign beside the family's (maintainer
 decision, 2026-12-08). A new fitted drawing is a design decision, and the
 icon contract test names each one. Nothing is drawn by hand: a meaning the
@@ -1456,11 +1464,14 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row pairs the mode switch with Search and,
-when no rail stands beside it, Home. In Code, Search has a visible label
-when space permits. Separate **New coordinator** and **New thread** icon
-buttons end the row. In Chat and Work a full-width, borderless creation
-action sits below the switch. The mode dropdown keeps its label and chevron.
+the thread rows under them. The top row pairs the mode switch with Search,
+labelled when a rail stands beside the list, and, when none does, Home, with
+Search as its icon there: its word pushed the head onto a second row at 900. The
+**New thread** icon button (**New chat** in Work) ends the row, after
+**New coordinator** in Code. Work and Code have this one head, so Search and
+the new-thread control stand in the same places in both modes; a full-width
+New chat row under Work's switch put them in two places (review, 2026-12-18).
+The mode dropdown keeps its label and chevron.
 Search opens an inline field. While it is open the trigger gives way to
 Close search for an empty field, then Clear in the populated field. Escape
 on an empty field returns to the trigger. Results put Project and state
@@ -1583,7 +1594,11 @@ pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
 Status is one flat list by default; with Settings › Sidebar › Headings in the
 thread list on, a status group's heading ("Idle 6", "Active 7") is 13px in the
-secondary ink with its count in the muted ink, and keeps its fold. A thread's pane header is the
+secondary ink with its count in the muted ink, and keeps its fold. With
+Headings off and threads from more than one Project, the default row's list is
+grouped under each Project in the same heading, led by the Project's 16px mark,
+and its rows leave the Project out; a saved row layout keeps the flat run
+([Workspace](docs/design/workspace-presentation.md#sidebar)). A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a
@@ -1671,10 +1686,12 @@ float follows [Translucency](#translucency).
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
   `aria-invalid` danger border. Disabled is the shared 0.75 opacity
-  (`--oct-disabled-opacity`). The primary (`default`, `solid`) held back is
-  never the heaviest thing on the page: it also drops its ink fill for
-  `--oct-fill-2` with the secondary ink, quiet, its label still 3:1 or more and
-  the button still a shape on its ground, in light and dark. A held answer on a
+  (`--oct-disabled-opacity`). A held-back button is one look whatever its
+  rank: the primary (`default`, `solid`), `outline` and `secondary` drop their
+  fill and edge for `--oct-fill-2` with the secondary ink, quiet, its label
+  still 3:1 or more and the button still a shape on its ground, in light and
+  dark. A white outlined Add with full ink read as ready beside a dialog's grey
+  held-back Add, so the outline joined the primary's rule. A held answer on a
   card above the composer is the exception: it keeps the ink fill under the
   disabled opacity, because those cards' look is locked
   ([Cards above the composer](#cards-above-the-composer)). Glass: secondary and ghost fills
@@ -1896,11 +1913,16 @@ is costly to render mounts only while open.
 - **Purpose.** A single-line field.
 - **Tokens.** 28px, 8px inline padding, `--oct-radius-sm`, the field paint
   (`ui/shadcn/field-paint.ts`, the `oct-field` class): ink 4% with the
-  hairline at rest; 14px (15px under `md`); placeholder muted.
-- **States.** Hover steps the fill and the hairline up once; keyboard focus
-  takes the control hover fill with the input edge; pointer focus brightens the
-  border to ink 30%; invalid keeps the danger border; disabled 0.75. Glass: the
-  fill is translucent ink, so nothing changes.
+  hairline at rest; 14px (15px under `md`); placeholder in the muted ink
+  (`--octant-text-muted`), at least 4.5:1 on the wash on a page and in a float,
+  and well under the typed text. _Why:_ the faint ink measured 1.9:1 (dark)
+  and 2.4:1 (light) on the wash, so an example was hard to read at rest.
+- **States.** Hover steps the fill and the hairline up once; focus keeps the
+  resting wash and the placeholder's ink and takes the input edge (keyboard,
+  with the focus edge) or ink 30% (pointer). A focused field once took the
+  control fill, and a dialog's first field read as a heavier grey block than
+  the fields under it. Invalid keeps the danger border; disabled 0.75. Glass:
+  the fill is translucent ink, so nothing changes.
 - **Do** pass `unstyled` when the feature draws the frame (a toolbar search, a
   stepper's middle). **Don't** repaint a field from a feature stylesheet.
 
@@ -1925,7 +1947,7 @@ is costly to render mounts only while open.
 - **Purpose.** A dropdown of radio choices (default) or actions.
 - **Anatomy.** `items`, `actions`, `value`, `onValueChange`, `trigger`,
   `triggerLabel`, `triggerClassName`, `triggerDisabled`, `triggerTitle`,
-  `selectionMode`; compound Root, Trigger, Portal, Positioner, Popup, Group,
+  `selectionMode`, `align` (`start`, `end`), `alignOffset`; compound Root, Trigger, Portal, Positioner, Popup, Group,
   GroupLabel, Item, CheckboxItem, RadioGroup, RadioItem, ChoiceList,
   ChoiceItem, SwitchItem, Separator, Sub, SubPopup, SubTrigger. A
   `OctantMenuChoiceItem` (`label`, `description`, `value`, `disabled`) is one
@@ -1935,7 +1957,11 @@ is costly to render mounts only while open.
 - **Tokens.** At least 12rem wide, `--oct-radius-lg`, 4px padding, the float and
   `--octant-shadow-pop`, 4px below its trigger, at `--oct-z-popup`; at most
   `--oct-menu-max-w` (360px) wide and no taller than the room the window leaves
-  it, scrolling its rows past that; group label 24px in the navigation group
+  it, scrolling its rows past that; a menu from a row as wide as its pane opens
+  at the row's end, `alignOffset` in by the row's inset (the Environment
+  branch row's menu stands under its kind, not over the rows below the pane's
+  leading edge: aligned to the pane's own edge it left no room inside the
+  window's margin and turned back to the start); group label 24px in the navigation group
   role; separator one hairline with 4px around; check 14px at the row's end.
   A choice row is one line, 28px: the name, then its description in the menu
   detail on the same line, then the check on the chosen one, on three columns
@@ -1966,7 +1992,12 @@ is costly to render mounts only while open.
 - **Purpose.** A number with minus and plus. With `field` it is a plain
   right-aligned number field instead (the shared field, 28px, 88px wide, the
   unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
-  Settings row uses it.
+  Settings row uses it. In Settings a unit has a 32px slot after the field, so
+  fields with a unit end on one edge whatever the unit: sized to its unit, each
+  field ended at its own x. A field without a unit has no slot and ends on the
+  row's edge with the selects and switches, since an empty slot left a 40px hole
+  there. The row's title does not repeat the unit; the field's spoken name
+  carries it.
 - **Anatomy.** `label`, `value`, `min`, `max`, `step`, `suffix`, `onChange`.
 - **Tokens.** 28px with the field paint, `--oct-radius-sm`, one border; ghost
   end buttons with 16px glyphs; the middle input `unstyled`, 14px, centred, the
@@ -1983,10 +2014,14 @@ is costly to render mounts only while open.
   `triggerVariant` (`ghost`, `ghost-icon`, `outline`), `triggerTooltip`,
   `triggerAriaPressed`, `triggerDescribedBy`, `triggerDataAttributes`,
   `triggerDisabled`, `triggerClassName`, `title`, `titledBy`, `description`,
-  `side`, `align`, `sideOffset` (4), `collisionAvoidance`.
+  `side`, `align`, `sideOffset` (4), `collisionAvoidance`, `initialFocus`
+  (`first-control`, the default, or `popup`).
 - **Tokens.** `--oct-radius-lg`, 8px padding, 14px type, the float and
   `--octant-shadow-pop`, at `--oct-z-popup`.
-- **Accessibility.** `aria-expanded` (and `aria-pressed`) on the trigger;
+- **Accessibility.** Focus starts on the first control, or on the popup itself
+  for a panel whose first control is a choice not yet made (Board filters), so
+  opening it draws no ring on a chip; Tab then enters the panel from its start.
+  `aria-expanded` (and `aria-pressed`) on the trigger;
   labelled by `titledBy` or a hidden `title`; Escape closes and returns focus.
   Searchable pickers and popovers with controls stay renderer surfaces in the
   desktop app.
@@ -2197,7 +2232,9 @@ is costly to render mounts only while open.
 - **Tokens.** The callout wears the one in-page card (`octant-card`, see
   [OctantCard](#octantcard)): the card surface, `--oct-radius-lg`, one 1px
   hairline outline, shared depth and no blur; 8px by 12px padding, 8px by 12px
-  gaps, primary ink, title 500. The tone is one property, `--callout-tone`: the
+  gaps, primary ink, title 500. The words take the room beside the icon (a 16ch
+  basis) and wrap there, so a long sentence in a narrow column never drops
+  under its icon. The tone is one property, `--callout-tone`: the
   16px icon in the tone's ink and nothing else, with no dot behind it, so no
   tone tints the fill or the edge. A second part of the
   message (a reset time) is the secondary ink (`.callout__second`); the action is
@@ -2305,8 +2342,8 @@ and shortcut inside it steps up together. The shared menu row does this on
 `data-highlighted` (`.oct-menu-option`), a listbox option under the pointer or
 when its picker marks it active, and a feature row or field
 that paints the control hover fill itself restates the same three in that rule;
-a focused text field's placeholder steps up to the secondary ink, never the
-text ink, which made an example read as typed. A
+a text field's placeholder keeps the muted ink, never the text ink, which made
+an example read as typed. A
 row's state words (a thread's "Working") are meta, not accent. _Why:_ in the
 renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
 light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and
@@ -2452,8 +2489,17 @@ The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-
 
 The tool tabs stand 32px high and never cut a word: each shows its whole
 name, up to 216px, or its icon alone with the name as tooltip and accessible
-name. When the names do not fit they turn to icons together, and when the
-icons do not fit the rest fold into a **…** menu. Pane content tabs use the same height, maximum
+name. When the names do not fit the idle tabs turn to icons together while the
+open tool keeps its name, and the idle tabs that do not fit beside it fold into
+a **…** menu; a tool chosen from that menu takes a slot of its own after the
+tabs that stay, which never move. A strip of icons alone had to be hovered to
+tell Tasks, Agents and Artifacts apart, and a chosen tool that replaced the last
+icon changed the strip under the pointer. In the narrow window's sheet the open
+tool keeps its name beside as few as one icon, and a sheet that holds one tool
+draws no × on its tab, since the sheet's Close is the one way out; the sheet's
+body runs to its edge on the panel's own ground, one frame. Why: at 900 the
+sheet showed icons alone, two closes in one row and a float rim around a
+page-coloured body. Pane content tabs use the same height, maximum
 width, leading 16px mark and left-aligned text. In a crowded pane the current
 tab keeps up to 152px of minimum space while its neighbours can narrow to
 88px. The strip scrolls to keep the selected tab in view. The selected mark
@@ -2563,18 +2609,28 @@ narrowest pane's width.
     in place while typing. Show the action label there when it fits.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
-    labeled approval pill (icon, mode name, and chevron) anchor the left side;
+    labeled approval pill (icon, mode name, and chevron on the same resting
+    fill and hover step, since two neighbouring pickers in two looks read as
+    two kinds of control) anchor the left side;
     the neutral **Outside content** mark (the outside-content glyph in the
     meta ink, no border and no warning ink; elsewhere it is the 20px status
     chip, but in the composer row it wears the model pill's face: the cell
     height, the soft resting fill and the regular weight; only while the thread
-    holds outside content below Full access), the compact context gauge with rounded
-    percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
+    holds outside content below Full access), the compact context ring (its
+    rounded percentage in its tooltip and name, not beside it), voice, Stop,
+    and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.
   - Chat offers **Model options** only when there is something to choose:
     Settings define a model pool or the thread already uses one. Without
-    either it opened onto a single disabled switch. The unlabelled Web
+    either it opened onto a single disabled switch. It is a menu: each
+    declared option is a row with its choice at the end, and **Use multiple
+    models** is the Approvals menu's switch row (icon, name, one meta line
+    saying what it does or how many models share the turns, a switch at the
+    end). The row opens the pool's models; the switch turns the pool off at
+    once, or on by asking for them, since a pool of one is none. _Why:_ a grey
+    label beside an outlined button was the only control of its kind among
+    the composer's menus. The unlabelled Web
     research button keeps only its own cell's width, so the model pill
     follows it at the row's ordinary gap.
 - **Plan usage pills** (start screens): the [plan usage
@@ -2615,7 +2671,8 @@ Every list, board, reader and preference page is a `Surface`:
 Surface (measure 880px, or wide)
   SurfaceHeader   40px toolbar: Back · title · detail · actions
   surface-toolbar search · filters · view switch
-  SurfaceSection  section label over a hairline
+  SurfaceSection  section label over a hairline (rule={false}: a section of
+                  cards, whose edges already divide it, has none)
     surface-row   label + detail left, control right
   surface-table   a head naming the columns once, rows on its columns
   OctantEmpty layout="line"
@@ -2693,16 +2750,19 @@ The kit is `settings/primitives.tsx`; contents are in
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Pages of four sections or more (General,
-  Providers & Models, Octant Harness, Compaction, Code, Computer use, Integrations,
-  Permissions, Limits, Data & storage, Browser, Remote access, This
-  computer, Diagnostics; the list is `SETTINGS_OUTLINE_PAGES`) carry
+  Appearance, Keybindings, Providers & Models, Octant Harness, Compaction,
+  Code, Computer use, Integrations, Permissions, Limits, Data & storage,
+  Browser, Remote access, This computer, Diagnostics; the list is
+  `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
   wash, the section in view marked as the page scrolls. Only whole links
   appear. **More** holds the rest and marks the current section when
   it is in the menu. The row adapts to text and window size. Its slot is a fixed
   28px on those pages, so chips arriving as sections mount move nothing. Other
   pages, and any page whose sections change with a sub-tab or a first step
-  (Sync shows one section until a store is chosen), have no row.
+  (Sync shows one section until a store is chosen), have no row; Skills &
+  Extensions' view chips stand in the same slot, so its row starts on the
+  same line.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
   secondary description under it), an optional one-line note, then one
   group: `--oct-radius-md`, `--oct-settings-card-fill` (ink 2%), one hairline
@@ -2715,7 +2775,15 @@ The kit is `settings/primitives.tsx`; contents are in
   **More** only where it has more to say than its sentence.
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
-  (`--oct-text-detail`) on every page, a field, a select and a button alike. A compact row is
+  (`--oct-text-detail`) on every page, a field, a select and a button alike. A
+  select is bordered and 180px wide (`--oct-settings-control`), so a group's
+  selects share one left edge; sized to its text, "Off" was 58px beside 180px
+  selects. A model chooser, in the select's paint with its value at the left,
+  is 288px on every page, since a model's name does not fit 180 and sized to
+  its text each ended at its own x. A slider's track is 180px with its
+  readout in a fixed slot after it, so tracks end on one edge. A folded
+  section's title reads at the row label's size and regular weight, as every
+  other fold's does. A compact row is
   36px, one line. The detail is one sentence; what the row has to say beyond it
   (the mechanism, an exception, the rest of a safety condition) waits behind
   **More**, a quiet disclosure at the end of the sentence's last line (it
@@ -2725,8 +2793,9 @@ The kit is `settings/primitives.tsx`; contents are in
   edge, never a card that holds the button alone. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
-  keeps its width, hidden, so the sentence never rewraps. In narrow Appearance
-  rows the note reserves a line below the choices instead. A switch needs no
+  takes no room (kept at its width, an unseen note narrowed every sentence on
+  Limits and pushed More onto a line of its own). In narrow Appearance rows the
+  note reserves a line below the choices instead. A switch needs no
   default note. Its sentence says what on does.
 - **Per-account choices**: a rule that can differ per provider account
   (Compaction) keeps its default as the page's row and lists the accounts as
@@ -2765,16 +2834,19 @@ The kit is `settings/primitives.tsx`; contents are in
 
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
-answer filled last, both 28px). A dialog that draws to its edges sets its inset
+answer filled last, both 28px). A paragraph in a dialog fills the dialog's
+width (`text-wrap: wrap` over the page's `pretty`): balanced breaks left a
+short last line under a wider list or field and read as ragged. A dialog that draws to its edges sets its inset
 with one class. Every dialog stands on one ground and dims the page the same
 way:
 
 - **Ground.** The float (`--octant-float`), solid in the desktop app, with the
   strong hairline and the dialog shadow; no family paints its own.
 - **Fields.** One fill: the shared field (`oct-field`, ink 4% with the
-  hairline, a step up on hover, the control hover fill with the input edge on
-  keyboard focus). A white field with a border on a white dialog is not used;
-  a feature's raw input in a dialog takes `OctantInput` or the same paint.
+  hairline, a step up on hover, the input edge on focus over the same wash).
+  A white field with a border on a white dialog is not used; a feature's raw
+  input in a dialog takes `OctantInput` or the same paint, and a chooser that
+  is a button (a folder to pick) wears `oct-field` too.
 - **Backdrop.** Modal dialogs dim the page with the scrim, wherever they open
   (see [OctantDialog](#octantdialog)); a dialog over a dialog adds none.
 - **Held answer.** An acting answer that cannot be given yet is the quiet
@@ -2846,9 +2918,14 @@ way:
   sentence is a full-width line under the title in the meta ink. One left edge,
   the panel's 12px inset; no centred text block; a section heading is the
   section-label role; buttons are the standard secondary or ghost recipes.
-  A tool's empty or loading state is one line, left-aligned at the inset: a
-  16px spinner or icon and the title, with a meta-ink sentence under it.
-  `styles/panels.css` holds these rules and a contract test pins them.
+  A tool's empty state is the shared state centred across the panel: a 16px
+  mark, the title and a meta-ink sentence, with at most one button under them,
+  the title on the panel's middle line whatever header the tool draws above it,
+  so moving between tools never moves the line. Why: centred in what each
+  header left, the titles stood at a different height in every tool. A loading
+  line stays at the top inset, where the content it stands in for begins.
+  `styles/panels.css` and `styles/dock.css` hold these rules and a contract
+  test pins them.
 - Use Badge for status labels, Empty for empty states, Skeleton for loading; add
   no other toast package.
 
@@ -3118,7 +3195,10 @@ are the one borderless 28px chip (see Start screen).
 Artifacts, Automations, Projects) draws them as one table, `surface-table` in
 `styles/surface-table.css`, which those pages import so the window's first
 paint does not carry it. A 32px head in the Meta role names the columns once, and
-each row is a hairline rail on the head's own columns. The page sets
+each row is a hairline rail on the head's own columns. The table has no box,
+ground or border of its own: it stands on the page with plain rules, as the
+Linear list and the thread lists do, since a white bordered box made it the one
+list that looked unlike the others. The page sets
 `--surface-table-columns`: the name column takes the room and the trailing
 columns have fixed widths, so a status changing or a figure ticking changes a
 cell's words and never moves a column. Projects, whose rows hold two short
@@ -3231,8 +3311,8 @@ ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature drawn from rows, chips and lines over a faint dot grid
 in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
 the dialog-part role (15/600); one or two lines of detail; progress dots; a
-ghost Back (absent on the first step), a default Next (Done last) and a 24px
-Close. It is a non-modal dialog: focus starts on Next, Escape closes, Left and
+ghost Back (absent on the first step), a default Next (Done last), both at the
+default 28px step, and a 24px Close. It is a non-modal dialog: focus starts on Next, Escape closes, Left and
 Right step, Tab stays in the card, and it fades in over 150ms (none under
 reduced motion). Steps and offering rules are in
 [Workspace: Guided tour](docs/design/workspace-presentation.md#guided-tour).

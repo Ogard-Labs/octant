@@ -13,6 +13,8 @@
   min-width: 0;
 }
 
+/* The two paragraphs under the list are one size and one ink. */
+.outside-content-dialog__note,
 .outside-content-dialog__desc {
   margin: 0;
   color: var(--oct-muted);
@@ -106,8 +108,7 @@
   white-space: nowrap;
 }
 
-.outside-content-dialog .outside-content-sources__meta,
-.outside-content-dialog__note {
+.outside-content-dialog .outside-content-sources__meta {
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);

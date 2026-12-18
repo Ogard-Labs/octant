@@ -50,7 +50,6 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -700,116 +699,144 @@ export function RemoteAccessSettingsSection({
             {LISTENER_FAILURE_COPY[status.errorCode ?? ""] ?? "The remote listener failed."}
           </SettingsState>
         ) : null}
+        {/* The listener's fields are rows of one group, each control at the
+            trailing edge like every other Settings row; labels over full-width
+            fields read as a second form style (review, 2026-12-18). */}
         <div className="setgroup">
           <SettingRow
+            description="A private network or Tailscale name or address."
+            // A link to the listener lands on its first field.
             focused={focusedSetting === "remote-listener"}
+            htmlFor={hostnameId}
+            label="Hostname"
+            scope="host"
+            settingId="remote-listener-hostname"
+          >
+            <OctantInput
+              autoComplete="off"
+              className="settings-view__text-input"
+              id={hostnameId}
+              onChange={(event) => setDraft({ ...draft, hostname: event.target.value })}
+              placeholder="mac.tailnet.ts.net"
+              value={draft.hostname}
+            />
+          </SettingRow>
+          <SettingRow
+            description="The port paired devices connect to."
+            htmlFor={portId}
+            label="Port"
+            scope="host"
+            settingId="remote-listener-port"
+          >
+            <OctantInput
+              className="settings-view__text-input remote-listener__port"
+              id={portId}
+              inputMode="numeric"
+              onChange={(event) => setDraft({ ...draft, port: event.target.value })}
+              value={draft.port}
+            />
+          </SettingRow>
+          <SettingRow
+            description="Made by this computer, or your own that browsers trust."
+            htmlFor={certificateChoiceId}
+            label="Certificate"
+            scope="host"
+            settingId="remote-listener-certificate"
+          >
+            <OctantSelectField
+              className="settings-view__select"
+              id={certificateChoiceId}
+              onValueChange={(value) => {
+                if (value === "self-made" || value === "pasted") {
+                  setDraft({ ...draft, certificate: value });
+                }
+              }}
+              options={CERTIFICATE_OPTIONS}
+              value={certificateChoice}
+            />
+          </SettingRow>
+          {certificateChoice === "self-made" ? null : (
+            <>
+              <SettingRow
+                description="The certificate browsers trust, as PEM text."
+                htmlFor={certificateId}
+                label="Certificate (PEM)"
+                scope="host"
+                settingId="remote-listener-certificate-pem"
+              >
+                <OctantTextarea
+                  autoComplete="off"
+                  className="settings-view__text-input"
+                  id={certificateId}
+                  onChange={(event) => setDraft({ ...draft, certificatePem: event.target.value })}
+                  placeholder="-----BEGIN CERTIFICATE-----"
+                  rows={3}
+                  spellCheck={false}
+                  value={draft.certificatePem}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Its private key, as PEM text."
+                htmlFor={keyId}
+                label="Private key (PEM)"
+                scope="host"
+                settingId="remote-listener-key-pem"
+              >
+                <OctantTextarea
+                  autoComplete="off"
+                  className="settings-view__text-input"
+                  id={keyId}
+                  onChange={(event) => setDraft({ ...draft, privateKeyPem: event.target.value })}
+                  placeholder="-----BEGIN PRIVATE KEY-----"
+                  rows={3}
+                  spellCheck={false}
+                  value={draft.privateKeyPem}
+                />
+              </SettingRow>
+            </>
+          )}
+          {draft.hostname.trim() !== "" &&
+          draftExposure !== "lan-private" &&
+          draftExposure !== "tailscale" ? (
+            <OctantAlert layout="row" tone="warning">
+              {draftExposure === "loopback"
+                ? "A loopback address cannot be reached by another device."
+                : draftExposure === "public"
+                  ? "Octant does not listen on public addresses."
+                  : "Enter a private LAN or Tailscale address."}
+            </OctantAlert>
+          ) : null}
+          <SettingRow
             description="The address paired devices connect to."
             more="Use a private network or Tailscale address. A certificate made by this computer pairs the Octant apps through a pairing code; to pair a browser, use your own certificate that browsers trust. Loopback and public addresses are refused."
             label={status?.enabled === true ? "Move the listener" : "Enable the listener"}
             scope="host"
             settingId="remote-listener"
           >
-            <div className="settings-panel__stack">
-              <OctantField>
-                <OctantFieldLabel htmlFor={hostnameId}>Hostname</OctantFieldLabel>
-                <OctantInput
-                  autoComplete="off"
-                  id={hostnameId}
-                  onChange={(event) => setDraft({ ...draft, hostname: event.target.value })}
-                  placeholder="mac.tailnet.ts.net or 192.168.1.20"
-                  value={draft.hostname}
-                />
-              </OctantField>
-              <OctantField>
-                <OctantFieldLabel htmlFor={portId}>Port</OctantFieldLabel>
-                <OctantInput
-                  id={portId}
-                  inputMode="numeric"
-                  onChange={(event) => setDraft({ ...draft, port: event.target.value })}
-                  value={draft.port}
-                />
-              </OctantField>
-              <OctantField>
-                <OctantFieldLabel htmlFor={certificateChoiceId}>Certificate</OctantFieldLabel>
-                <OctantSelectField
-                  id={certificateChoiceId}
-                  onValueChange={(value) => {
-                    if (value === "self-made" || value === "pasted") {
-                      setDraft({ ...draft, certificate: value });
-                    }
-                  }}
-                  options={CERTIFICATE_OPTIONS}
-                  value={certificateChoice}
-                />
-              </OctantField>
-              {certificateChoice === "self-made" ? null : (
-                <>
-                  <OctantField>
-                    <OctantFieldLabel htmlFor={certificateId}>Certificate (PEM)</OctantFieldLabel>
-                    <OctantTextarea
-                      autoComplete="off"
-                      id={certificateId}
-                      onChange={(event) =>
-                        setDraft({ ...draft, certificatePem: event.target.value })
-                      }
-                      placeholder="-----BEGIN CERTIFICATE-----"
-                      rows={3}
-                      spellCheck={false}
-                      value={draft.certificatePem}
-                    />
-                  </OctantField>
-                  <OctantField>
-                    <OctantFieldLabel htmlFor={keyId}>Private key (PEM)</OctantFieldLabel>
-                    <OctantTextarea
-                      autoComplete="off"
-                      id={keyId}
-                      onChange={(event) =>
-                        setDraft({ ...draft, privateKeyPem: event.target.value })
-                      }
-                      placeholder="-----BEGIN PRIVATE KEY-----"
-                      rows={3}
-                      spellCheck={false}
-                      value={draft.privateKeyPem}
-                    />
-                  </OctantField>
-                </>
-              )}
-              {draft.hostname.trim() !== "" &&
-              draftExposure !== "lan-private" &&
-              draftExposure !== "tailscale" ? (
-                <OctantAlert className="settings-section-line" tone="warning">
-                  {draftExposure === "loopback"
-                    ? "A loopback address cannot be reached by another device."
-                    : draftExposure === "public"
-                      ? "Octant does not listen on public addresses."
-                      : "Enter a private LAN or Tailscale address."}
-                </OctantAlert>
-              ) : null}
-              <div className="host-settings__controls">
+            <div className="host-settings__controls">
+              <OctantButton
+                aria-expanded={confirming !== undefined}
+                aria-haspopup="dialog"
+                disabled={listenerBusy || !draftComplete || confirming !== undefined}
+                onClick={stageEnable}
+                ref={listenerOpener}
+                size="sm"
+                type="button"
+                variant={status?.enabled === true ? "secondary" : "default"}
+              >
+                {status?.enabled === true ? "Move listener…" : "Enable listener…"}
+              </OctantButton>
+              {status?.enabled === true ? (
                 <OctantButton
-                  aria-expanded={confirming !== undefined}
-                  aria-haspopup="dialog"
-                  disabled={listenerBusy || !draftComplete || confirming !== undefined}
-                  onClick={stageEnable}
-                  ref={listenerOpener}
+                  disabled={listenerBusy}
+                  onClick={() => void disableListener()}
                   size="sm"
                   type="button"
-                  variant="default"
+                  variant="secondary"
                 >
-                  {status?.enabled === true ? "Move listener…" : "Enable listener…"}
+                  Disable listener
                 </OctantButton>
-                {status?.enabled === true ? (
-                  <OctantButton
-                    disabled={listenerBusy}
-                    onClick={() => void disableListener()}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Disable listener
-                  </OctantButton>
-                ) : null}
-              </div>
+              ) : null}
             </div>
           </SettingRow>
         </div>
@@ -1144,7 +1171,7 @@ export function RemoteAccessSettingsSection({
                     onClick={() => setRenameDraft(undefined)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                   >
                     Cancel
                   </OctantButton>
@@ -1175,7 +1202,7 @@ export function RemoteAccessSettingsSection({
                     }
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                   >
                     Rename
                   </OctantButton>
@@ -1265,7 +1292,7 @@ export function RemoteAccessSettingsSection({
               : (node) => {
                   setPairingPromptName(node?.displayName);
                   const target = document.querySelector<HTMLElement>(
-                    '[data-setting-id="paired-computers-code"] textarea',
+                    '[data-setting-id="paired-computers-code"] input',
                   );
                   target?.focus();
                 }

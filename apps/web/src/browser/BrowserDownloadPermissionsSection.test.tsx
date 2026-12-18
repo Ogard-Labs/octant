@@ -64,7 +64,7 @@ it("reviews the exact routine, destination, complete source sites, file types an
     />,
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "New download manifest…" }));
+  await user.click(await screen.findByRole("button", { name: "New download permission…" }));
   await user.click(screen.getByRole("combobox", { name: "Download automation" }));
   await user.click(await screen.findByRole("option", { name: "Send report" }));
   await user.click(screen.getByRole("combobox", { name: "Download account profile" }));
@@ -106,10 +106,10 @@ it("reviews the exact routine, destination, complete source sites, file types an
     maxBytes: permission.maxBytes,
     durationMinutes: 10080,
   });
-  await user.click(screen.getByRole("button", { name: "Grant download manifest" }));
+  await user.click(screen.getByRole("button", { name: "Grant download permission" }));
   await user.click(
     await screen.findByRole("button", { name: "Revoke download permission for Send report" }),
   );
   expect(await screen.findByText(/Download permission revoked/)).toBeVisible();
-  expect(await screen.findByText("No recurring download permissions.")).toBeVisible();
+  expect(await screen.findByText("No recurring downloads.")).toBeVisible();
 });

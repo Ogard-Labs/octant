@@ -22,8 +22,10 @@ import {
   FolderInput,
   FolderPlus,
   Hash,
+  ListChecks,
   Mail,
   MailOpen,
+  PanelRight,
   Rename,
   Pin,
   PinOff,
@@ -140,19 +142,21 @@ export function ThreadRowMenu(props: {
           {props.actions.onPinInPane === undefined ? null : (
             <OctantContextMenuItem
               className="thread-row-context-menu__item"
-              label="Pin in pane"
+              label="Open beside"
               onClick={() => props.actions.onPinInPane?.(threadId)}
             >
-              <MenuContent icon={Pin}>Pin in pane</MenuContent>
+              <MenuContent icon={PanelRight}>Open beside</MenuContent>
             </OctantContextMenuItem>
           )}
           {props.actions.onPinThread === undefined ? null : (
             <OctantContextMenuItem
               className="thread-row-context-menu__item"
-              label={pinned ? "Unpin" : "Pin"}
+              label={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
               onClick={() => props.actions.onPinThread?.(threadId, !pinned)}
             >
-              <MenuContent icon={pinned ? PinOff : Pin}>{pinned ? "Unpin" : "Pin"}</MenuContent>
+              <MenuContent icon={pinned ? PinOff : Pin}>
+                {pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+              </MenuContent>
             </OctantContextMenuItem>
           )}
           {props.actions.onStartRenameThread === undefined ? null : (
@@ -274,7 +278,7 @@ export function ThreadRowMenu(props: {
                 label="Settle"
                 onClick={() => props.actions.onCompleteThread?.(threadId)}
               >
-                <MenuContent icon={Check}>Settle</MenuContent>
+                <MenuContent icon={ListChecks}>Settle</MenuContent>
               </OctantContextMenuItem>
             )}
             {snoozed ? (

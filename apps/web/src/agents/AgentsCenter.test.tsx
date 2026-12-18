@@ -85,7 +85,9 @@ describe("AgentsCenter", () => {
     await user.click(screen.getByRole("button", { name: "Graph" }));
     expect(screen.queryByText("No active work")).toBeNull();
     rerender(<AgentsCenter activeWork={activeWork} client={createClient()} narrow />);
-    expect(screen.queryByRole("button", { name: "Graph" })).toBeNull();
+    // Narrow, all three choices stay; Active work is written short.
+    expect(screen.getByRole("button", { name: "Graph" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Active work" })).toHaveTextContent(/^Active$/);
     await user.click(screen.getByRole("button", { name: "Active work" }));
     expect(screen.getByText("No active work")).toBeVisible();
   });
@@ -275,7 +277,9 @@ describe("AgentsCenter", () => {
     render(<AgentsCenter client={createClient({ center: vi.fn(async () => ({ items: [] })) })} />);
     const title = await screen.findByText("No agent runs yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(screen.getByText(/Agents a thread starts for part of its work/)).toBeVisible();
+    expect(
+      screen.getByText(/Agents appear here when a thread hands off part of its work/),
+    ).toBeVisible();
   });
 
   it("offers search and filters only once there are runs to filter", async () => {
@@ -611,10 +615,10 @@ describe("AgentsCenter", () => {
     expect(snapshotCanvas).toHaveBeenCalledWith(other.parentThreadId);
   });
 
-  it("keeps List only when Agents Center is narrow", async () => {
+  it("keeps Graph beside List when Agents Center is narrow", async () => {
     render(<AgentsCenter client={createClient()} narrow />);
     expect(await screen.findByRole("list", { name: "Agent runs" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Graph" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Graph" })).toBeInTheDocument();
   });
   it("graphs a grandchild under the run that launched it", async () => {
     const user = userEvent.setup();

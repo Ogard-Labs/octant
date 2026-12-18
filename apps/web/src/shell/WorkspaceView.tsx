@@ -257,6 +257,7 @@ import type { NewThreadFootProps } from "./NewThreadFoot";
 import type { OctantMode } from "@octant/contracts/modes";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
 import { threadHasBrowserSurface } from "./browserActivityReveal";
+import { PANE_TOOL_OPENED_EVENT } from "./environmentCardHost";
 import type { ThreadProviderIdentity } from "./navigationModel";
 
 const DraftThread = lazy(() =>
@@ -2078,6 +2079,10 @@ function renderCodeTab(
       />
     );
   }
+  const openInPane = (kind: "code-git" | "code-pr", title: string) => {
+    props.onOpenCodeSurface(kind, tab.threadId, title);
+    window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
+  };
   const openBeside = (id: CodeThreadId, title: string) => {
     if (project === undefined) return;
     if (props.isNarrow || props.onOpenCodeWorkerBeside === undefined)
@@ -2511,10 +2516,8 @@ function renderCodeTab(
                     ]
               }
               sourceClient={codeController.client}
-              onOpenGit={() => props.onOpenCodeSurface("code-git", tab.threadId, "Git")}
-              onCreatePullRequest={() =>
-                props.onOpenCodeSurface("code-pr", tab.threadId, "Pull request")
-              }
+              onOpenGit={() => openInPane("code-git", "Git")}
+              onCreatePullRequest={() => openInPane("code-pr", "Pull request")}
               onExecute={codeController.execute}
               {...(props.onOpenReview === undefined
                 ? {}

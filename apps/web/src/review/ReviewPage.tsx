@@ -67,7 +67,11 @@ export interface ReviewPageProps {
   readonly changeRevision: number;
   readonly now: number;
   readonly onClose: () => void;
-  /** The one action from an empty page: start a thread. Absent hides the button. */
+  /**
+   * Unused by the page: its empty state offers no button, since what waits
+   * for review comes from work already under way and every empty page
+   * offering Start a thread made the button mean nothing.
+   */
   readonly onStartThread?: () => void;
   readonly onOpen: (entry: ReviewEntry) => void;
   readonly onComplete: (entry: ReviewEntry) => Promise<ReviewActionOutcome>;
@@ -523,20 +527,6 @@ export function ReviewPage(props: ReviewPageProps) {
             detail="A thread that finishes its work waits here until you look it over."
             icon={<ClipboardCheck size={16} />}
             layout="line"
-            {...(props.onStartThread === undefined
-              ? {}
-              : {
-                  action: (
-                    <OctantButton
-                      onClick={props.onStartThread}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Start a thread
-                    </OctantButton>
-                  ),
-                })}
             title="Nothing waiting for review"
           />
         ) : (

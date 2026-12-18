@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
+import { shortDefaultFolderPath } from "./defaultFolderDisplay";
 
 const decodeDefaultFolder = Schema.decodeUnknownOption(DefaultFolder);
 
@@ -12,15 +12,6 @@ export interface DefaultFolderSettingsProps {
   readonly folder: string | undefined;
   /** Resolves to whether the host accepted the folder. */
   readonly onFolderChange: (folder: DefaultFolder) => Promise<boolean> | boolean | void;
-}
-
-/**
- * The folder always sits inside the home folder, and the home prefix is what
- * pushed its own name past the ellipsis ("/Users/sam/Documents/Oc…"). Shown
- * home-relative the part that differs fits; the full path stays in the title.
- */
-function homeRelativePath(folder: string): string {
-  return folder.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
 /**
@@ -41,16 +32,14 @@ export function DefaultFolderSettings(props: DefaultFolderSettingsProps) {
   if (!editing) {
     return (
       <div className="default-folder-settings">
-        {/* A path to read, not to copy: the ordinary face, cut in the middle
-            so the folder's own name stays, the whole path in its tooltip. */}
+        {/* A path to read, not to copy: the ordinary face, one short line that
+            keeps the folder's own name, the whole path in its tooltip. */}
         {props.folder === undefined ? (
           <span className="default-folder-settings__path">Not set</span>
         ) : (
-          <MiddleTruncatedText
-            className="default-folder-settings__path"
-            title={props.folder}
-            value={homeRelativePath(props.folder)}
-          />
+          <span className="default-folder-settings__path" title={props.folder}>
+            {shortDefaultFolderPath(props.folder)}
+          </span>
         )}
         <OctantButton onClick={() => setEditing(true)} size="sm" type="button" variant="secondary">
           Change

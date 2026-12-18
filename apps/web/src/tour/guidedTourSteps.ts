@@ -101,6 +101,18 @@ export function findTourTarget(step: GuidedTourStep): HTMLElement | undefined {
 export const ANSWER_SURFACES =
   '[role="dialog"]:not([data-octant-guided-tour]), [role="alertdialog"], [role="menu"], [role="listbox"]';
 
+/**
+ * Whether one of these surfaces is on screen. Popovers that stay mounted while
+ * closed (the start screen keeps two, hidden and sized to nothing) are not, or
+ * Take the tour closed its own card there the moment it opened.
+ */
+export function surfaceShowing(selector: string): boolean {
+  for (const element of document.querySelectorAll(selector)) {
+    if (isDrawn(element)) return true;
+  }
+  return false;
+}
+
 export interface ResolvedStep {
   readonly step: GuidedTourStep;
   /** Its place in the full list, so "from here on" survives a step dropping out. */

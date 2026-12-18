@@ -344,7 +344,8 @@ the pane header's **Conversation** switch is the way back. The folder is said
 once, in the Repository (Folders) card, in the ordinary face, cut in the middle
 with the whole path in its tooltip. The mark and the actions stand on the name's line, not
 midway down the name and the line under it. The one primary action is **New thread** in the
-neutral solid paint. While the page is the active surface, the Project's saved
+neutral solid paint. Its other page actions (Add memory, Add folder…) are
+the outline button, the page's one look for an action below the primary. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
 [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), so where they run ("Run in") stays
 reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
@@ -362,10 +363,23 @@ both stand open when the page opens. A row's open panel stands under it on the
 page, on the column's edges, with no box of its own, and says nothing the row
 already says: Memory's panel has no Memory heading. Every other setting row (design system,
 Linear, brand kit, canvases, provider access, actions, hooks, models, spend
-and the rest) follows folded under **More settings**, whose label is set at
-regular weight so the page leads with Context.
+and the rest) follows folded under **More settings**. Every section heading
+(Threads, Context, More settings and the Repository card's title) is one
+style, the section label at the strong weight in the page's ink: a lighter
+More settings and a grey Repository made three heading styles on one page.
+The Instructions row's label and field stand on the column's edge with the
+other sections, without a Settings row's inset. A row's name (Memory,
+Instructions) is set at the strong weight, heavier than the rows its panel
+holds (Active memory, Project instructions), so the panel reads as under it.
+Every row on the page is the Project's own, so none prints the Project scope
+badge Settings uses. The Repository card's paths take the short folder form
+the New thread Project list uses (home as `~`; a long path as its first
+folder, an ellipsis and the folder's own name), with the whole path in the
+tooltip and read out in full: written whole, a build folder took two lines of
+the 320px card, and the folder's own name still tells two folders apart.
 The main column has no cards. A section is its label (Threads, Context, More
-settings; the section label) over a hairline, then rows that each end on a
+settings; the section label, in the page's ink, so a heading never reads
+lighter than the rows under it) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. Until 2026-12-08 every section was a
@@ -742,7 +756,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -2054,21 +2068,30 @@ then the age. The unseen dot sits in a fixed slot at the row's trailing edge, so
 reading an item changes a colour and moves nothing. The assigned-work read
 lists open items only. A draft pull request carries the search result's draft
 flag (optional, so an older host still decodes) and wears the draft glyph in
-grey, named "Draft pull request"; merged and closed cannot occur.
+grey, named "Draft pull request"; merged and closed cannot occur. On the
+Inbox page the number stands on the title's line, as on Issues and Pull
+requests, with the unseen dot just before it, and each source tab counts its
+unseen rows as Needs you counts its own (a count on one tab and a dot on the
+next read as two kinds of news).
 
 ### List pages and empty states
 
 Running and Done today are sidebar lists and To review is a master-detail
 page with its own keys, so they keep their own layouts; they do not render the
-Inbox row. An empty list page ends in one action: Inbox, To review and Agents
-offer Start a thread; Artifacts, the Image generator and Agents describe in two
+Inbox row. An empty list page ends in at most one action, the page's own next
+step: Inbox offers Start a thread; To review and Agents' Runs and Graph offer
+none and say when something arrives ("Agents appear here when a thread hands
+off part of its work"), since every empty page offering Start a thread made
+the button mean nothing; Artifacts and the Image generator describe in two
 short lines what the page is for beside their existing add button. The
 Projects list shows each Work or Code Project's thread count at the trailing
 edge in place of "Available"; only a state that needs the person (Archived,
 Relink required, Unverified) is a word. Issues open on the current Project's
 GitHub repository when the Project has one and the host has used it. The
-Agents page's header holds one switch, Active work, Runs and Graph (Graph only
-in a wide window), and opens on [Active work](#active-work). Runs and Graph
+Agents page's header holds one switch, Active work, Runs and Graph, at every
+width: in a narrow window Active work is written "Active" (its spoken name
+stays) and the graph scrolls in its pane, since a switch that dropped Graph
+at 900 wide gave no hint where it went. It opens on [Active work](#active-work). Runs and Graph
 share one toolbar row: search, one Filter menu (Status and Mode as two
 labelled groups), and a "…" menu that holds Save as Canvas. A run's Open thread shows while the pointer or focus is on its row and
 always on touch, keeping its space; pressing the row still opens the run's
@@ -2077,9 +2100,12 @@ Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
 header; it opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
-gone. Describe with Octant opens a dialog, "Describe an automation": one field
+gone. An empty Automations page shows the suggested automations as cards, the
+last of them **Write your own**, which opens the same dialog empty, so the
+grid ends on a full row. Describe with Octant opens a dialog, "Describe an automation": one field
 for what to automate in the person's own words, the suggestion chips under it,
-the draft's schedule and work once Octant has read them, and Cancel and the
+the draft's schedule and work once Octant has read them (the schedule alone
+when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
 when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
 (Status, Group, Sort, Mode and Show completed). Every Filter button reads
@@ -2155,7 +2181,9 @@ each page (maintainer request, 2026-11-29).
 The Inbox opens on **Needs you** on the shared page measure, ending on the
 same right edge as To-dos; a question and its choices keep their own reading
 measure inside it. With nothing waiting it is a page with nothing on it: the
-`OctantEmpty` line centred under the tabs, with **Start a thread**.
+`OctantEmpty` line centred under the tabs, with **Start a thread**. With no
+other source connected, Needs you is the list's heading rather than a tab to
+pick (no fill, no hover), and the filter is a named **Filter** button.
 The title retains today's date and the waiting and urgent counts when
 anything waits. Refresh sits at the trailing edge when there are connected
 sources. Each connected source (**GitHub**, **Linear**) has a separate tab.

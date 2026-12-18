@@ -34,7 +34,7 @@ describe("ProjectsDirectory", () => {
     expect(within(directory).getByRole("button", { name: /Octant, Code Project/ })).toBeVisible();
   });
 
-  it("shows where each Project lives and how many threads it holds, naming only a state that needs the person", () => {
+  it("shows where each Project lives and how many threads it holds, 0 included, naming only a state that needs the person", () => {
     const project = {
       id: "20000000-0000-4000-8000-000000000003",
       name: "Harbor",
@@ -52,7 +52,7 @@ describe("ProjectsDirectory", () => {
       ...project,
       id: "20000000-0000-4000-8000-000000000004",
       name: "Moved",
-      binding: { canonicalRoot: "/opaque/moved" },
+      binding: { canonicalRoot: "/Volumes/Data/Builds/run-1/qa/moved" },
     } as unknown as ProjectSummary;
     render(
       <ProjectsDirectory
@@ -70,7 +70,12 @@ describe("ProjectsDirectory", () => {
     expect(screen.queryByText("Available")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Moved, Code Project, Relink required" }),
-    ).toHaveAccessibleDescription("/opaque/moved · Relink required");
+    ).toHaveAccessibleDescription(
+      "/Volumes/Data/Builds/run-1/qa/moved · Relink required 0 threads",
+    );
+    // A long folder shows its first and last folders, the whole path in its tooltip.
+    expect(screen.getByText("/Volumes/…/moved")).toBeVisible();
+    expect(screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved")).toBeInTheDocument();
   });
 
   it("leaves the page through the same Back to workspace control as the other destinations", async () => {

@@ -8,7 +8,8 @@ The Automation Center has a top-level switch, Automations and Workflows, in its
 header. Routines is everything below. Workflows is the page for scripted
 [Workflows](workflows.md#the-workflows-page): the switch is shown only where the
 shell supplies that page, and the "New automation" control belongs to Routines
-alone.
+alone: on Workflows it keeps its place unseen and out of reach, so the switch
+beside it stands still between the two tabs.
 
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
 definition that starts an ordinary Work or Code thread with a fixed task prompt

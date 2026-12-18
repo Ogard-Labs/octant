@@ -4,7 +4,7 @@ import type {
   CanvasCardStatus,
   CanvasThreadReferenceCard as Card,
 } from "@octant/contracts/canvas-cards";
-import { ChevronRight, FileStack, Maximize2, RotateCcw } from "../ui/icons";
+import { FileStack, Maximize2, RotateCcw } from "../ui/icons";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -170,9 +170,6 @@ export function CanvasThreadReferenceCard({
             <Maximize2 aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
-      )}
-      {onOpen === undefined ? null : (
-        <ChevronRight aria-hidden="true" className="canvas-ref__chevron" size={16} />
       )}
     </>
   );

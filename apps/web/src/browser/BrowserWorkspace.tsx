@@ -2562,7 +2562,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             )}
           </OctantIconButton>
         </div>
-        <div className="browser-workspace__field">
+        <div className="browser-workspace__field oct-field">
           {committedAddress === undefined ? null : (
             <span
               aria-label={addressSecurityLabel}
@@ -2938,8 +2938,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   </header>
                   <ul aria-label="Running servers" className="browser-workspace__servers">
                     {serverSuggestions.map((server) => {
-                      const kind = server.framework ?? server.processName;
-                      const name = server.workspaceLabel ?? kind;
+                      const name = serverName(server);
                       const address = serverAddressLabel(server.url);
                       return (
                         <li className="browser-workspace__server-row" key={server.listenerId}>
@@ -2960,10 +2959,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                               </span>
                               <span className="browser-workspace__server-text">
                                 <span className="browser-workspace__server-name">{name}</span>
-                                <span className="browser-workspace__server-meta">
-                                  {address}
-                                  {name === kind ? null : <span>{` · ${kind}`}</span>}
-                                </span>
+                                <span className="browser-workspace__server-meta">{address}</span>
                               </span>
                               {/* Every listed server answered the host's probe, so the
                                   dot marks it running rather than telling rows apart. */}
@@ -3224,6 +3220,16 @@ function openableServers(snapshot: LocalServerSnapshot): LocalServerSnapshot["cu
     seen.add(server.url);
     return true;
   });
+}
+
+/**
+ * A server by what runs it and where: "vite · web". Named by the folder alone,
+ * three servers of one checkout all read "server" and differed only by port.
+ */
+function serverName(server: LocalServerSnapshot["currentCheckout"][number]): string {
+  const kind = server.framework ?? server.processName;
+  const place = server.workspaceLabel ?? server.workingDirectory?.split(/[\\/]/).findLast(Boolean);
+  return place === undefined || place === kind ? kind : `${kind} · ${place}`;
 }
 
 function serverAddressLabel(value: string): string {

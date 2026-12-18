@@ -998,40 +998,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
         },
         {
-          id: settingId("automatic-model-thread-title"),
-          label: "Thread titles",
-          scope: "host",
-          keywords:
-            "automatic model calls thread title text generator name chat work code api key endpoint subscription chatgpt plan",
-        },
-        {
-          id: settingId("automatic-model-thread-title-model"),
-          label: "Thread title model",
-          scope: "host",
-          keywords: "automatic naming generator",
-        },
-        {
-          id: settingId("automatic-model-judge"),
-          label: "Octant Shield's Judge",
-          scope: "host",
-          keywords:
-            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
-        },
-        {
-          id: settingId("automatic-model-memory"),
-          label: "Memory distilling",
-          scope: "host",
-          keywords:
-            "automatic model calls memory distilling writes memory account api key provider smallest model background",
-        },
-        {
-          id: settingId("automatic-model-decision-review"),
-          label: "Second opinion on decisions",
-          scope: "host",
-          keywords:
-            "automatic model calls second opinion decisions review independent model account api key provider off needs you card disagree",
-        },
-        {
           id: settingId("stalled-turn-limit"),
           label: "Stalled-turn limit",
           scope: "host",
@@ -1187,7 +1153,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.harness,
       keywords:
-        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
+        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help automatic model calls thread titles judge memory distilling second opinion",
       settings: [
         {
           id: settingId("harness-computer"),
@@ -1264,6 +1230,40 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Default model",
           scope: "app",
           keywords: "navigator default model provider conversation",
+        },
+        {
+          id: settingId("automatic-model-thread-title"),
+          label: "Thread titles",
+          scope: "host",
+          keywords:
+            "automatic model calls thread title text generator name chat work code api key endpoint subscription chatgpt plan",
+        },
+        {
+          id: settingId("automatic-model-thread-title-model"),
+          label: "Thread title model",
+          scope: "host",
+          keywords: "automatic naming generator",
+        },
+        {
+          id: settingId("automatic-model-judge"),
+          label: "Octant Shield's Judge",
+          scope: "host",
+          keywords:
+            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
+        },
+        {
+          id: settingId("automatic-model-memory"),
+          label: "Memory distilling",
+          scope: "host",
+          keywords:
+            "automatic model calls memory distilling writes memory account api key provider smallest model background",
+        },
+        {
+          id: settingId("automatic-model-decision-review"),
+          label: "Second opinion on decisions",
+          scope: "host",
+          keywords:
+            "automatic model calls second opinion decisions review independent model account api key provider off needs you card disagree",
         },
       ],
     },
@@ -1743,43 +1743,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "remembered websites browser origin site approval allow always forget revoke open page permission",
         },
         {
-          id: settingId("browser-agent-downloads"),
-          label: "Let agents download files",
-          scope: "host",
-          keywords:
-            "browser downloads agents download files save workspace downloads folder allow block switch",
-        },
-        {
-          id: settingId("browser-captures-per-thread"),
-          label: "Browser captures kept per thread",
-          scope: "host",
-          keywords:
-            "browser captures screenshots recordings kept per thread limit retention storage",
-        },
-        {
           id: settingId("tool-call-records"),
           label: "Keep tool inputs and outputs",
           scope: "host",
           keywords:
             "tool calls records inputs outputs keep store inspect what an agent ran returned chat work purge privacy switch",
-        },
-        {
-          id: settingId("browser-transfer-file-limit"),
-          label: "Largest file",
-          scope: "host",
-          keywords: "browser upload download largest file size limit megabytes cap agents transfer",
-        },
-        {
-          id: settingId("browser-held-download-limit"),
-          label: "Downloads kept waiting",
-          scope: "host",
-          keywords: "browser downloads kept waiting held files limit count cap agents page",
-        },
-        {
-          id: settingId("browser-upload-file-count-limit"),
-          label: "Files per upload",
-          scope: "host",
-          keywords: "browser upload files per upload count limit cap agents send page how many",
         },
         {
           id: settingId("tool-approvals"),
@@ -1913,7 +1881,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("pull-request-watch-days"),
-          label: "Days a pull-request watch lasts",
+          label: "How long a pull-request watch lasts",
           scope: "host",
           keywords: "pull request watch days lifetime expire github",
         },
@@ -1997,7 +1965,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("workflow-script-seconds"),
-          label: "Seconds a workflow script may run",
+          label: "How long a workflow script may run",
           scope: "host",
           keywords: "workflows script seconds worker time limit",
         },
@@ -2153,6 +2121,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "google gcloud oauth scopes permissions access iam cloud platform readonly",
         },
         {
+          id: settingId("credential-commands"),
+          label: "Credential commands",
+          scope: "host",
+          keywords:
+            "credential commands new command binding 1password op fixed command code project recipient executable environment references approval",
+        },
+        {
           id: settingId("thread-secrets-active"),
           label: "Active secrets",
           scope: "host",
@@ -2219,7 +2194,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.browser,
       keywords:
-        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner",
+        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner captures screenshots recordings transfer limits",
       settings: [
         {
           id: settingId("browser-extensions"),
@@ -2260,6 +2235,38 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry",
+        },
+        {
+          id: settingId("browser-agent-downloads"),
+          label: "Let agents download files",
+          scope: "host",
+          keywords:
+            "browser downloads agents download files save workspace downloads folder allow block switch",
+        },
+        {
+          id: settingId("browser-transfer-file-limit"),
+          label: "Largest file",
+          scope: "host",
+          keywords: "browser upload download largest file size limit megabytes cap agents transfer",
+        },
+        {
+          id: settingId("browser-held-download-limit"),
+          label: "Downloads kept waiting",
+          scope: "host",
+          keywords: "browser downloads kept waiting held files limit count cap agents page",
+        },
+        {
+          id: settingId("browser-upload-file-count-limit"),
+          label: "Files per upload",
+          scope: "host",
+          keywords: "browser upload files per upload count limit cap agents send page how many",
+        },
+        {
+          id: settingId("browser-captures-per-thread"),
+          label: "Browser captures kept per thread",
+          scope: "host",
+          keywords:
+            "browser captures screenshots recordings kept per thread limit retention storage",
         },
         {
           id: settingId("persistent-browser-owner"),

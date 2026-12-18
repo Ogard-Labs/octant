@@ -1,3 +1,4 @@
+import "../styles/environment-details.css";
 import { Check, Copy, Folder, GitBranch, TriangleAlert } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -24,6 +25,8 @@ export interface ThreadEnvironmentSummaryFacts {
   readonly workingLocation?: string;
   readonly runningServerCount?: number;
   readonly runningServerCounts?: LocalServerGroupCounts;
+  /** Pull requests linked to this thread, where the thread reads them. */
+  readonly pullRequests?: number;
 }
 
 export interface ThreadEnvironmentPanelProps {
@@ -31,6 +34,12 @@ export interface ThreadEnvironmentPanelProps {
   readonly mode?: "chat" | "work" | "code";
   readonly open: boolean;
   readonly active?: boolean;
+  /**
+   * The thread this panel describes, as the context meter names its subject
+   * (`code-thread:<id>`). With it the Session rows stay the same when a surface
+   * without a composer, such as Git, stands in the thread's place.
+   */
+  readonly contextSubjectKey?: string;
   /**
    * The computer row: where the thread runs, and the one place it moves to
    * another of the person's computers.
@@ -125,6 +134,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           four plain groups below read in work order. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
+        <EnvironmentSummary summary={props.summary} />
         <div
           aria-label="Workspace"
           className="environment-card"
@@ -169,7 +179,11 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           {props.running}
           <EnvironmentSuggestedTasks />
           {props.children}
-          <EnvironmentContextSection />
+          <EnvironmentContextSection
+            {...(props.contextSubjectKey === undefined
+              ? {}
+              : { subjectKey: props.contextSubjectKey })}
+          />
           {props.context}
           <OutsideContentRow />
         </EnvironmentCard>
@@ -178,6 +192,36 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   );
   const isolated = <DockModuleBoundary>{content}</DockModuleBoundary>;
   return dockHost === null ? isolated : createPortal(isolated, dockHost);
+}
+
+/**
+ * What a person opens Environment to learn, ahead of the groups: the branch,
+ * then whether the checkout has changes and what pull requests the thread
+ * has, at the reading size. Twenty rows at one weight hid "No uncommitted
+ * changes" among rows such as "This computer". The sentence above already
+ * says it to assistive technology, so this is drawn for the eye alone.
+ */
+function EnvironmentSummary(props: { readonly summary: ThreadEnvironmentSummaryFacts }) {
+  const { branch, changes, pullRequests } = props.summary;
+  if (branch === undefined || changes === undefined) return null;
+  const state = [
+    changes === "dirty" ? "Uncommitted changes" : "No uncommitted changes",
+    ...(pullRequests === undefined
+      ? []
+      : [
+          pullRequests === 0
+            ? "No pull request"
+            : `${String(pullRequests)} ${pullRequests === 1 ? "pull request" : "pull requests"}`,
+        ]),
+  ].join(" · ");
+  return (
+    <div aria-hidden="true" className="environment-summary" data-changes={changes}>
+      <p className="environment-summary__branch" title={branch}>
+        {branch}
+      </p>
+      <p className="environment-summary__state">{state}</p>
+    </div>
+  );
 }
 
 /** A sibling of the project trigger so copying never opens Move to Project. */

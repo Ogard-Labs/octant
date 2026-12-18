@@ -1004,13 +1004,13 @@ describe("FirstRunOnboarding", () => {
     render(<Harness />);
 
     await openHandoff(user);
-    expect(screen.getByText("No Code folder yet. A thread starts in a Project.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project" }));
+    expect(screen.getByText("No Project for a Code thread yet.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Set up Project" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Close setup" }));
     expect(screen.getByRole("dialog", { name: "Welcome to Octant" })).toBeVisible();
-    expect(screen.getByText("No Code folder yet. A thread starts in a Project.")).toBeVisible();
+    expect(screen.getByText("No Project for a Code thread yet.")).toBeVisible();
   });
 
   it("pre-selects Auto, marked Recommended, where the provider has a reviewer, and records it on Continue", async () => {
@@ -1254,12 +1254,12 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.getByText("No provider is ready yet")).toBeVisible();
-    expect(screen.getByText("No Code folder yet. A thread starts in a Project.")).toBeVisible();
+    expect(screen.getByText("No Project for a Code thread yet.")).toBeVisible();
     expect(screen.getByText("No model this computer can use in Code yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project" }));
+    await user.click(screen.getByRole("button", { name: "Set up Project" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
-    await user.click(screen.getByRole("button", { name: "Model" }));
+    await user.click(screen.getByRole("button", { name: "Set up Model" }));
     expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
     expect(props.controller.complete).not.toHaveBeenCalled();
     expect(props.onStartThread).not.toHaveBeenCalled();

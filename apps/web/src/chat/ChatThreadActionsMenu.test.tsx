@@ -71,6 +71,13 @@ const projectView = {
 } as never;
 
 describe("handing off a Chat thread from its actions menu", () => {
+  it("names its lone ellipsis in a tooltip", async () => {
+    const user = userEvent.setup();
+    render(<ChatThreadActionsMenu view={projectView} />);
+    await user.hover(screen.getByRole("button", { name: "Thread actions" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Thread actions");
+  });
+
   it("says what the hand-off makes and writes nothing until confirmed", async () => {
     const user = userEvent.setup();
     const handOffThread = vi.fn(async () => ({ kind: "refused", reason: "turn-running" }) as const);
@@ -93,6 +100,25 @@ describe("handing off a Chat thread from its actions menu", () => {
     const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
     expect(within(dialog).getByText(/Move the conversation into a Project first/)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Write hand-off" })).toBeDisabled();
+  });
+
+  it("starts on Move to Project when a hand-off needs a Project first", async () => {
+    const user = userEvent.setup();
+    render(
+      <ChatThreadActionsMenu
+        handOffClient={{ handOffThread: vi.fn() }}
+        moveToProject={{ projects: [], onMove: vi.fn(async () => true) }}
+        view={view}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    const move = within(dialog).getByRole("button", { name: "Move to Project…" });
+    await vi.waitFor(() => expect(move).toHaveFocus());
+    expect(within(dialog).getByRole("button", { name: "Write hand-off" })).toBeDisabled();
+    await user.click(move);
+    expect(await screen.findByRole("dialog", { name: "Move to Project" })).toBeVisible();
   });
 
   it("shows why the host refused and hands nothing to the shell", async () => {

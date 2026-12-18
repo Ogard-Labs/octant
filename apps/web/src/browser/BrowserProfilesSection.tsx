@@ -133,13 +133,9 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
     <>
       <SettingsSection
         description="Sign-ins that Browser pages keep on this Mac. Private pages keep none."
-        title="Browser profiles"
+        title="Profiles"
       >
-        {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
-        {loaded.kind === "unavailable" ? (
-          <SettingsState kind="empty">{loaded.message}</SettingsState>
-        ) : null}
-        {loaded.kind !== "ready" ? null : (
+        <div className="setgroup">
           <SettingRow
             focused={props.focusedSetting === "browser-accounts"}
             label="Named account profiles"
@@ -148,19 +144,73 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
             scope="host"
             settingId="browser-accounts"
           >
-            <OctantButton
-              onClick={() => {
-                setNewName("");
-                setCreateError(undefined);
-              }}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              New account profile…
-            </OctantButton>
+            {loaded.kind !== "ready" ? null : (
+              <OctantButton
+                onClick={() => {
+                  setNewName("");
+                  setCreateError(undefined);
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                New account profile…
+              </OctantButton>
+            )}
           </SettingRow>
-        )}
+          {loaded.kind === "loading" ? (
+            <SettingsState kind="loading">Loading…</SettingsState>
+          ) : null}
+          {loaded.kind === "unavailable" ? (
+            <SettingsState kind="empty">{loaded.message}</SettingsState>
+          ) : null}
+          {loaded.kind === "ready"
+            ? loaded.profiles.map((summary, index) => (
+                <SettingRow
+                  description={
+                    summary.profile.kind !== "project"
+                      ? "Shared by every Project that chooses it."
+                      : "Shared by every page of this Project."
+                  }
+                  focused={props.focusedSetting === "browser-profiles" && index === 0}
+                  key={browserProfileKey(summary.profile)}
+                  label={`${summary.label} · ${formatProfileSize(summary.sizeBytes)}`}
+                  scope="host"
+                  settingId="browser-profiles"
+                >
+                  <div className="host-settings__controls">
+                    <OctantButton
+                      aria-label={`Import cookies into ${summary.label}`}
+                      onClick={() => setImportingInto(summary)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Import cookies…
+                    </OctantButton>
+                    <OctantButton
+                      aria-label={`Clear cookies in ${summary.label}`}
+                      onClick={() => setConfirming({ summary, scope: "cookies" })}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Clear cookies…
+                    </OctantButton>
+                    <OctantButton
+                      aria-label={`Sign out of ${summary.label}`}
+                      onClick={() => setConfirming({ summary, scope: "all" })}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Sign out…
+                    </OctantButton>
+                  </div>
+                </SettingRow>
+              ))
+            : null}
+        </div>
         <OctantDialogPresence>
           {newName === undefined ? null : (
             <OctantConfirmDialog
@@ -192,54 +242,6 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
             </OctantConfirmDialog>
           )}
         </OctantDialogPresence>
-        {loaded.kind === "ready" ? (
-          <div className="setgroup">
-            {loaded.profiles.map((summary, index) => (
-              <SettingRow
-                description={
-                  summary.profile.kind !== "project"
-                    ? "Shared by every Project that chooses it."
-                    : "Shared by every page of this Project."
-                }
-                focused={props.focusedSetting === "browser-profiles" && index === 0}
-                key={browserProfileKey(summary.profile)}
-                label={`${summary.label} · ${formatProfileSize(summary.sizeBytes)}`}
-                scope="host"
-                settingId="browser-profiles"
-              >
-                <div className="host-settings__controls">
-                  <OctantButton
-                    aria-label={`Import cookies into ${summary.label}`}
-                    onClick={() => setImportingInto(summary)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Import cookies…
-                  </OctantButton>
-                  <OctantButton
-                    aria-label={`Clear cookies in ${summary.label}`}
-                    onClick={() => setConfirming({ summary, scope: "cookies" })}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Clear cookies…
-                  </OctantButton>
-                  <OctantButton
-                    aria-label={`Sign out of ${summary.label}`}
-                    onClick={() => setConfirming({ summary, scope: "all" })}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Sign out…
-                  </OctantButton>
-                </div>
-              </SettingRow>
-            ))}
-          </div>
-        ) : null}
         {notice === undefined ? null : <SettingsState kind="empty">{notice}</SettingsState>}
         <OctantDialogPresence>
           {importingInto === undefined ? null : (

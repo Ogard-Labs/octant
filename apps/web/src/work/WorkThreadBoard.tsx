@@ -49,6 +49,7 @@ import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -213,6 +214,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
         <div className="code-board__filters">
           <OctantPopover
             className="code-board__filters-panel"
+            initialFocus="popup"
             onOpenChange={setFiltersOpen}
             open={filtersOpen}
             title="Filters"
@@ -583,6 +585,10 @@ function waitingReasonText(card: WorkBoardCard): string | undefined {
   if (card.recovery.kind === "recovering") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
+  // As on Code's board: a finished thread awaiting confirmation says so in the board's words.
+  if (card.statusReason === "delivery-waiting") {
+    return workBoardStatusReasonLabel(card.statusReason);
+  }
   if (card.blockingReason !== undefined) return card.blockingReason;
   return workBoardStatusReasonLabel(card.statusReason);
 }
@@ -731,7 +737,7 @@ function cardDetailRows(
   if (card.lastMeaningfulActivityAt !== null) {
     rows.push({
       label: "Last activity",
-      value: new Date(String(card.lastMeaningfulActivityAt)).toLocaleString(),
+      value: absoluteTimeFormatter.format(new Date(String(card.lastMeaningfulActivityAt))),
     });
   }
   return rows;
