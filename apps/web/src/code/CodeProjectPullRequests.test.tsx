@@ -704,8 +704,10 @@ describe("CodeProjectPullRequests", () => {
     expect(notice).toHaveTextContent("1 Project is not on GitHub");
     await user.click(within(notice).getByText("1 Project is not on GitHub"));
     expect(within(notice).getByText("Local notes")).toBeVisible();
-    // The header carries the title and the count; the toolbar only the search.
-    expect(within(screen.getByRole("banner")).getByText("1 pull request")).toBeVisible();
+    // The header carries the title; the count stands under it over the list,
+    // and the toolbar holds only the search.
+    expect(within(screen.getByRole("banner")).queryByText("1 pull request")).toBeNull();
+    expect(screen.getByText("1 pull request")).toHaveClass("pr-page__list-count");
   });
 
   it("orders the list by update time, least recent first, or by repository", async () => {

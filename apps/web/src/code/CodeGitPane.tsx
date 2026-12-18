@@ -267,11 +267,9 @@ export function CodeGitPane(props: CodeGitPaneProps) {
 
   return (
     <section aria-label="Git delivery" className="code-delivery-pane code-git-pane">
+      {/* The pane's tab already says Git: the head is the branch and its
+          actions, with no eyebrow or title saying it again. */}
       <header className="code-delivery-pane__toolbar">
-        <div>
-          <span>Git</span>
-          <h1>Checkout changes</h1>
-        </div>
         <div className="code-git-pane__toolbar-meta">
           {props.repositories !== undefined &&
           props.repositories.length > 1 &&
@@ -328,6 +326,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       {status.length === 0 ? (
         <OctantEmpty
           detail="The working folder matches the last commit."
+          icon={<GitBranch size={16} />}
           layout="line"
           title="Nothing to commit"
         />

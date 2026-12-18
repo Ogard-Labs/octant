@@ -1,5 +1,6 @@
-/* Inbox keeps the shared page grid with To-dos, with a shorter reading
-   measure for the question and choices inside it. */
+/* Inbox keeps the shared page grid with To-dos and ends on its right edge.
+   A 790px cap of its own stopped it at x=1140 in a 1440 window where To-dos
+   ran to 1412; the question and its choices keep their own reading measure. */
 .inbox-page {
   --oct-surface-measure: 980px;
 }
@@ -8,10 +9,6 @@
   .inbox-page {
     --oct-surface-measure: 1240px;
   }
-}
-
-.inbox-page .surface__inner {
-  max-width: 790px;
 }
 
 /* The Inbox starts on the page gutter, as Issues, Linear and Pull requests do,
@@ -23,6 +20,24 @@
 
 .inbox-page > .surface__body > .surface__inner {
   container: inbox-cards / inline-size;
+}
+
+/* An Inbox with nothing in it is a page with nothing on it: its one line
+   stands centred in the room under the tabs, as To-dos' does, not at the top
+   of an empty card. A tab that is not shown keeps its own display. */
+.inbox-page > .surface__body > .surface__inner:has(.inbox-card__body > .surface-empty),
+.inbox-page__cards:has(.inbox-card__body > .surface-empty),
+.inbox-page__cards > [role="tabpanel"]:not([hidden]):has(.inbox-card__body > .surface-empty),
+.inbox-card:has(> .inbox-card__body > .surface-empty),
+.inbox-card__body:has(> .surface-empty) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.inbox-card__body > .surface-empty {
+  flex: 1 1 auto;
+  align-content: center;
 }
 
 .inbox-page__toolbar {
