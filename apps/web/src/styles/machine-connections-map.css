@@ -39,8 +39,10 @@
   overflow: auto;
   max-height: 36rem;
   padding: var(--oct-space-3);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  /* The map is a Settings group: the group ground and hairline, not a white
+     card among the grey groups. */
+  background: var(--oct-settings-card-fill, var(--oct-surface));
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
   container-type: inline-size;
 }
@@ -206,8 +208,8 @@
   justify-content: space-between;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--oct-settings-card-fill, var(--oct-surface));
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
 }
 

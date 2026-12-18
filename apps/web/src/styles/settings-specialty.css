@@ -513,6 +513,18 @@
   box-shadow: inset 0 2px 0 var(--oct-fg-2);
 }
 
+/* Beside a handle on every row, the arrows read as a second way to drag. They
+   show for the row under the pointer or holding focus, so Tab still finds them. */
+@media (hover: hover) {
+  .settings-view .sidebar-destinations__move {
+    opacity: 0;
+  }
+
+  .settings-view .sidebar-destinations li:is(:hover, :focus-within) .sidebar-destinations__move {
+    opacity: 1;
+  }
+}
+
 /* A dialog's group of checkboxes reads as one field: its legend is set like a
    field label, and each choice is one line under it. */
 .settings-form-dialog__choices {

@@ -400,10 +400,10 @@ describe("HostSettingsSection", () => {
     await screen.findByText("Foreground run");
     expect(screen.getByRole("button", { name: "Restart service" })).toBeDisabled();
     expect(
-      screen.getByText(
-        "No service manager restarts this foreground run; stop it and start it again.",
-      ),
-    ).toBeInTheDocument();
+      screen
+        .getByText(/No service manager restarts this foreground run; stop it and start it again\./)
+        .closest("#host-lifecycle-description"),
+    ).not.toBeNull();
     expect(screen.getByText(/The service policy could not be read/)).toBeInTheDocument();
   });
 

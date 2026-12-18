@@ -2,6 +2,8 @@ export function MiddleTruncatedText(props: {
   readonly value: string;
   readonly className?: string;
   readonly ariaHidden?: boolean;
+  /** The tooltip, when the shown value is a shortened form of it. */
+  readonly title?: string;
 }) {
   const separator = props.value.lastIndexOf("/");
   const scheme = props.value.indexOf("://");
@@ -15,7 +17,7 @@ export function MiddleTruncatedText(props: {
           : `middle-truncated-text ${props.className}`
       }
       aria-hidden={props.ariaHidden}
-      title={props.value}
+      title={props.title ?? props.value}
     >
       {split < 0 || split === props.value.length ? (
         <span className="middle-truncated-text__head">{props.value}</span>

@@ -482,6 +482,13 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   diagnostics: "Reports to send with a problem, versions, and where each file lives.",
   "secret-stores": "Use a password manager for API keys.",
   sync: "Where artifact versions go when sync is on.",
+  appearance: "Theme, colours, and how the window looks.",
+  sidebar: "What the sidebar lists, and in what order.",
+  keybindings: "The keys for each command.",
+  code: "What new Code threads start with, and where files open.",
+  worktrees: "Where worktrees are made, and when Octant cleans them up.",
+  compaction: "How a long thread's history is summarized to make room.",
+  usage: "What your threads used, how turns went, and model benchmarks.",
 };
 
 const SIDEBAR_SECTION = (): SettingsSectionEntry => findSection(octantSettingsRegistry, "sidebar")!;
@@ -529,9 +536,9 @@ export function SettingsView(props: SettingsViewProps) {
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const navigationClose = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  // A model endpoint's detail sub-page, named in the narrow title bar.
+  // A model endpoint's detail sub-page, which brings its own heading.
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
-  // A Provider catalog entry's setup sub-page, named in the narrow title bar.
+  // A Provider catalog entry's setup sub-page, which brings its own heading.
   const [catalogEntry, setCatalogEntry] = useState<string>();
   const stackTransports = useHostFederationStack()?.transports;
   const federationTransports = props.hostFederationTransports ?? stackTransports;
@@ -790,6 +797,8 @@ export function SettingsView(props: SettingsViewProps) {
                   <span className="settings-view__mobile-label">Back to app</span>
                 </OctantButton>
               )}
+              {/* The bar says where the window is. The page's own 22px title
+                  names the page under it; the bar repeated that name. */}
               <span
                 className={
                   props.hostBridge?.applicationIdentity !== undefined
@@ -799,15 +808,13 @@ export function SettingsView(props: SettingsViewProps) {
               >
                 {props.hostBridge?.applicationIdentity !== undefined ? (
                   <>
-                    <span className="settings-view__mobile-section-name">
-                      {subPage ?? currentSectionLabel}
-                    </span>
+                    <span className="settings-view__mobile-section-name">Settings</span>
                     <ApplicationIdentity
                       productName={props.hostBridge.applicationIdentity.productName}
                     />
                   </>
                 ) : (
-                  (subPage ?? currentSectionLabel)
+                  "Settings"
                 )}
               </span>
               <span className="settings-view__saved window-no-drag">
@@ -1117,7 +1124,13 @@ function ActiveSectionContent({
     case "profile":
       return <GeneralSection focusedSetting={focusedSetting} props={props} />;
     case "notifications":
-      return <NotificationsSection focusedSetting={focusedSetting} props={props} />;
+      return (
+        <NotificationsSection
+          focusedSetting={focusedSetting}
+          onApplyDeepLink={onApplyDeepLink}
+          props={props}
+        />
+      );
     case "integrations":
     case "web-search":
     case "github":
@@ -3169,7 +3182,11 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
  * paired phone, and an automation's alerts. They ended General, which had
  * grown past 4,900px, after the thread rules a person sets once.
  */
-function NotificationsSection({ focusedSetting, props }: SectionProps) {
+function NotificationsSection({
+  focusedSetting,
+  onApplyDeepLink,
+  props,
+}: SectionProps & { readonly onApplyDeepLink: (link: SettingsDeepLink) => void }) {
   return (
     <section
       aria-label="Notifications"
@@ -3184,6 +3201,24 @@ function NotificationsSection({ focusedSetting, props }: SectionProps) {
         focusedSetting={focusedSetting}
         hub={hubAdministrationOf(props.hostBridge)}
       />
+      {/* Push sender stays with the hub it belongs to; people look for it
+          here, so this page names it and opens it. */}
+      <SettingsSection title="Push for other computers">
+        <p className="settings-section-line">
+          A hub can send its other computers' phone notifications with this computer's keys. That
+          switch, Push sender, is on{" "}
+          <OctantButton
+            onClick={() =>
+              onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
+            }
+            type="button"
+            variant="link"
+          >
+            Remote access
+          </OctantButton>
+          .
+        </p>
+      </SettingsSection>
       {props.automationNotificationClient === undefined ? (
         <SettingsSection title="Automation notifications">
           <p className="settings-section-line">

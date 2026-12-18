@@ -923,6 +923,7 @@ describe("SettingsView", () => {
 
     expect(screen.queryByRole("complementary", { name: "Settings sidebar" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    expect(screen.getAllByText("General", { exact: true })).toHaveLength(1);
     expect(screen.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
 
