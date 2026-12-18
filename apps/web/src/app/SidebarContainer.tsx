@@ -477,7 +477,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 result.kind === "person-memory"
                   ? {
                       title: "Leaves no trace",
-                      detail: `${title} leaves no trace in memory. Undo it in Settings › Memory.`,
+                      detail: `${
+                        title.trim() === "" ? "This thread" : `“${title.trim()}”`
+                      } leaves no trace in memory. Undo it in Settings › Memory.`,
                       tone: "success",
                     }
                   : couldNotDo(result.message),
