@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsDisclosure, SettingsState } from "./primitives";
+import { SettingRow, SettingsAddField, SettingsFold, SettingsState } from "./primitives";
 
 export interface PublicLinkSettingsProps {
   /** Absent where the host publishes no public link settings. */
@@ -137,27 +137,29 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
         scope="host"
         settingId="public-link-service"
       >
-        <OctantInput
-          disabled={busy}
-          id={urlId}
-          onChange={(event) => setServiceUrl(event.target.value)}
-          placeholder="https://your-share-service.example"
-          type="url"
-          value={serviceUrl}
-        />
-        <OctantButton
-          disabled={busy || !changedUrl}
-          onClick={() => void save(settings.enabled, serviceUrl)}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Save address
-        </OctantButton>
+        {/* The address and Save address are one line at the row's end. */}
+        <SettingsAddField>
+          <OctantInput
+            disabled={busy}
+            id={urlId}
+            onChange={(event) => setServiceUrl(event.target.value)}
+            placeholder="https://share.example"
+            type="url"
+            value={serviceUrl}
+          />
+          <OctantButton
+            disabled={busy || !changedUrl}
+            onClick={() => void save(settings.enabled, serviceUrl)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Save address
+          </OctantButton>
+        </SettingsAddField>
       </SettingRow>
-      <SettingsDisclosure
+      <SettingsFold
         title="Set up the self-hosted Canvas share service"
-        variant="inline"
         settingId="public-link-setup"
         focused={props.focusedSetting === "public-link-setup"}
       >
@@ -202,7 +204,7 @@ docker compose -f apps/share/compose.yaml up -d --build`}</code>
             opens but the design is missing, check DNS and HTTPS for the content domain.
           </li>
         </ol>
-      </SettingsDisclosure>
+      </SettingsFold>
       {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
     </>
   );

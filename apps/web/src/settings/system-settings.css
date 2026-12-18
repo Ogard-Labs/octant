@@ -19,3 +19,52 @@
   min-height: 28px;
   color: var(--oct-meta);
 }
+
+/* Permissions: rules only this Settings page uses. */
+
+/* Configure protections' second group is as wide as its longest choice,
+   "Follow Safe networks settings", so no select there is cut. */
+#settings-permissions .sandbox-policy {
+  --oct-settings-control: 240px;
+}
+
+#settings-permissions .sandbox-policy__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+#settings-permissions .sandbox-policy__denial {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+#settings-permissions .sandbox-policy__denial > p {
+  margin: 0;
+}
+
+/* A section's card and the group of fold rows under it are a card's step apart. */
+#settings-permissions .settings-panel__body + .setgroup {
+  margin-top: var(--oct-space-3);
+}
+
+/* What a list of servers or bound folders says, in a group of rows, is padded
+   to the rows' inset; inside a fold the fold pads it. */
+#settings-permissions .setgroup > .shield-servers__block {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+#settings-permissions .shield-servers__block > :is(.shield-servers__note, .shield-servers__empty),
+#settings-permissions .setfold__body > :is(.shield-servers__note, .shield-servers__empty) {
+  margin: 0;
+}
+
+/* Block a tool's line holds a field, a provider and Block; a tool's name is
+   short, so the field is narrower and the row's sentence keeps its width. */
+#settings-permissions .setrow[data-setting-id="blocked-tools-add"] {
+  --oct-settings-control: 140px;
+}

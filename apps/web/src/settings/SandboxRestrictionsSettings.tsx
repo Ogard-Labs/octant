@@ -13,12 +13,12 @@ import {
 } from "../code/useSandboxRestrictionsSnapshot";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantFieldError } from "../ui/base/OctantField";
 import {
   SettingsAddField,
+  SettingsFold,
   SettingsSection,
   SettingRow,
   SettingsCompactRow,
@@ -275,7 +275,9 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
             </SettingsState>
           ) : (
             <>
-              <div className="setgroup">
+              {/* The group's controls are as wide as its longest choice
+                  ("Follow Safe networks settings"), so no choice is cut. */}
+              <div className="setgroup sandbox-policy">
                 <SettingRow
                   settingId="sandbox-policy-summary"
                   scope={
@@ -559,12 +561,9 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     {snapshot.strict === true ? "Standard Strict rules" : "Saved for Strict"}
                   </span>
                 </SettingRow>
-              </div>
-              {/* The limitations, the save actions and the blocked actions are
-                  one card like the rows above; drawn on the page they sat
-                  loose at the section's edge (review, 2026-12-18). */}
-              <div className="settings-panel__body">
-                <OctantCollapsible summary="Advanced protections and limitations">
+                {/* The limitations are reference: one fold row, closed, the
+                    last setting row of the group like every Settings fold. */}
+                <SettingsFold title="Advanced protections and limitations">
                   {snapshot.limitations.map((limitation) => (
                     <p className="oct-meta" key={limitation}>
                       {limitation}
@@ -598,96 +597,123 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     Browser actions, external connectors and remote provider calls use their
                     separate permissions.
                   </p>
-                </OctantCollapsible>
-                {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
-                <div className="settings-view__actions">
-                  <OctantButton
-                    disabled={busy || snapshot.enrollmentEnabled === false}
-                    onClick={() =>
-                      void change({ kind: "set-policy", scope: snapshot.scope, policy: draft })
-                    }
-                  >
-                    {busy ? "Saving…" : "Save sandbox restrictions"}
-                  </OctantButton>
-                  <OctantButton
-                    disabled={busy || snapshot.source === "legacy"}
-                    variant="secondary"
-                    onClick={() => void change({ kind: "inherit-policy", scope: snapshot.scope })}
-                  >
-                    Use inherited policy
-                  </OctantButton>
-                  <OctantButton
-                    disabled={busy}
-                    variant="ghost"
-                    onClick={() => {
-                      clearDraft();
-                      setProblem(undefined);
-                      refresh();
-                    }}
-                  >
-                    Reload
-                  </OctantButton>
-                </div>
-                {snapshot.denials.length === 0 ? (
-                  <p className="oct-meta">No recently blocked actions</p>
-                ) : (
-                  snapshot.denials.map((denial) => (
-                    <div key={denial.id} className="settings-section-stack">
-                      <p>
-                        {denial.message} {denial.count > 1 ? `(${denial.count} attempts)` : ""}
+                </SettingsFold>
+                <SettingRow
+                  settingId="sandbox-policy-denials"
+                  scope={
+                    snapshot.scope.kind === "project"
+                      ? "project"
+                      : snapshot.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Recently blocked actions"
+                  description="What Strict refused lately, to allow or keep blocked."
+                >
+                  <span className="oct-meta">
+                    {snapshot.denials.length === 0 ? "None" : `${snapshot.denials.length} waiting`}
+                  </span>
+                </SettingRow>
+                {snapshot.denials.map((denial) => (
+                  <div key={denial.id} className="sandbox-policy__denial">
+                    <p>
+                      {denial.message} {denial.count > 1 ? `(${denial.count} attempts)` : ""}
+                    </p>
+                    <p className="oct-meta">{denial.remedy}</p>
+                    {denial.grantable ? (
+                      <p className="oct-meta">
+                        Grant {denial.operation} access to {denial.resource}. Saved for future runs;
+                        this does not enable Strict.
+                        {denial.localService === undefined
+                          ? null
+                          : " This permits the named service's effects as a separate authority; other ambient local services stay blocked."}
                       </p>
-                      <p className="oct-meta">{denial.remedy}</p>
+                    ) : null}
+                    <div className="settings-view__actions">
                       {denial.grantable ? (
-                        <p className="oct-meta">
-                          Grant {denial.operation} access to {denial.resource}. Saved for future
-                          runs; this does not enable Strict.
-                          {denial.localService === undefined
-                            ? null
-                            : " This permits the named service's effects as a separate authority; other ambient local services stay blocked."}
-                        </p>
+                        <>
+                          <OctantButton
+                            disabled={busy}
+                            onClick={() =>
+                              void change({
+                                kind: "grant-denial",
+                                denialId: denial.id,
+                                duration: "session",
+                              })
+                            }
+                          >
+                            Allow for this session
+                          </OctantButton>
+                          <OctantButton
+                            disabled={busy}
+                            variant="secondary"
+                            onClick={() =>
+                              void change({
+                                kind: "grant-denial",
+                                denialId: denial.id,
+                                duration: "project",
+                              })
+                            }
+                          >
+                            Remember for this Project
+                          </OctantButton>
+                        </>
                       ) : null}
-                      <div className="settings-view__actions">
-                        {denial.grantable ? (
-                          <>
-                            <OctantButton
-                              disabled={busy}
-                              onClick={() =>
-                                void change({
-                                  kind: "grant-denial",
-                                  denialId: denial.id,
-                                  duration: "session",
-                                })
-                              }
-                            >
-                              Allow for this session
-                            </OctantButton>
-                            <OctantButton
-                              disabled={busy}
-                              variant="secondary"
-                              onClick={() =>
-                                void change({
-                                  kind: "grant-denial",
-                                  denialId: denial.id,
-                                  duration: "project",
-                                })
-                              }
-                            >
-                              Remember for this Project
-                            </OctantButton>
-                          </>
-                        ) : null}
-                        <OctantButton
-                          disabled={busy}
-                          variant="ghost"
-                          onClick={() => void change({ kind: "keep-blocked", denialId: denial.id })}
-                        >
-                          Keep blocked
-                        </OctantButton>
-                      </div>
+                      <OctantButton
+                        disabled={busy}
+                        variant="ghost"
+                        onClick={() => void change({ kind: "keep-blocked", denialId: denial.id })}
+                      >
+                        Keep blocked
+                      </OctantButton>
                     </div>
-                  ))
-                )}
+                  </div>
+                ))}
+                {/* Saving acts on the whole draft above, so it is the group's
+                    last row, its buttons at the row's end like every control. */}
+                <SettingRow
+                  settingId="sandbox-policy-save"
+                  scope={
+                    snapshot.scope.kind === "project"
+                      ? "project"
+                      : snapshot.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Save these protections"
+                  description="They apply to new runs while Strict is on."
+                >
+                  <div className="sandbox-policy__actions">
+                    <OctantButton
+                      disabled={busy}
+                      variant="ghost"
+                      onClick={() => {
+                        clearDraft();
+                        setProblem(undefined);
+                        refresh();
+                      }}
+                    >
+                      Reload
+                    </OctantButton>
+                    <OctantButton
+                      disabled={busy || snapshot.source === "legacy"}
+                      variant="secondary"
+                      onClick={() => void change({ kind: "inherit-policy", scope: snapshot.scope })}
+                    >
+                      Use inherited policy
+                    </OctantButton>
+                    <OctantButton
+                      disabled={busy || snapshot.enrollmentEnabled === false}
+                      onClick={() =>
+                        void change({ kind: "set-policy", scope: snapshot.scope, policy: draft })
+                      }
+                    >
+                      {busy ? "Saving…" : "Save sandbox restrictions"}
+                    </OctantButton>
+                  </div>
+                </SettingRow>
               </div>
+              {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
             </>
           )}
         </>

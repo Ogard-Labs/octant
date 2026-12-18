@@ -217,6 +217,7 @@ import {
   ScopeIndicator,
   SettingRow,
   SettingsDisclosure,
+  SettingsFold,
   SettingsOutlineRegistration,
   SettingsPageScope,
   SettingsSection,
@@ -2112,28 +2113,6 @@ function ActiveSectionContent({
             projects={props.serverProjectsClient}
             servers={props.shieldServersClient}
           />
-          <RememberedBrowserOriginsPanel
-            origins={props.settings.rememberedBrowserOrigins}
-            profileSites={props.settings.rememberedBrowserProfileSites}
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-            {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            onForget={(origin) =>
-              props.onSettingsChange({
-                rememberedBrowserOrigins: props.settings.rememberedBrowserOrigins.filter(
-                  (entry) => entry !== origin,
-                ),
-              })
-            }
-            onForgetProfileSite={(site) =>
-              props.onSettingsChange({
-                rememberedBrowserProfileSites: props.settings.rememberedBrowserProfileSites.filter(
-                  (entry) =>
-                    entry.origin !== site.origin ||
-                    browserProfileKey(entry.profile) !== browserProfileKey(site.profile),
-                ),
-              })
-            }
-          />
           <SettingsSection title="Tool-call records">
             <div className="setgroup">
               <SettingRow
@@ -2165,13 +2144,42 @@ function ActiveSectionContent({
               </div>
             </SettingsSection>
           )}
-          {props.extensionClient === undefined ? null : (
-            <RememberedToolApprovalsPanel
-              client={props.extensionClient}
-              projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-              {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            />
-          )}
+          {/* What the person chose to always allow, as one group of fold
+              rows, each closed line saying how much is remembered. */}
+          <SettingsSection title="Remembered approvals">
+            <div className="setgroup">
+              <RememberedBrowserOriginsPanel
+                origins={props.settings.rememberedBrowserOrigins}
+                profileSites={props.settings.rememberedBrowserProfileSites}
+                projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+                {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                onForget={(origin) =>
+                  props.onSettingsChange({
+                    rememberedBrowserOrigins: props.settings.rememberedBrowserOrigins.filter(
+                      (entry) => entry !== origin,
+                    ),
+                  })
+                }
+                onForgetProfileSite={(site) =>
+                  props.onSettingsChange({
+                    rememberedBrowserProfileSites:
+                      props.settings.rememberedBrowserProfileSites.filter(
+                        (entry) =>
+                          entry.origin !== site.origin ||
+                          browserProfileKey(entry.profile) !== browserProfileKey(site.profile),
+                      ),
+                  })
+                }
+              />
+              {props.extensionClient === undefined ? null : (
+                <RememberedToolApprovalsPanel
+                  client={props.extensionClient}
+                  projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                />
+              )}
+            </div>
+          </SettingsSection>
         </div>
       );
     case "limits":
@@ -2405,22 +2413,25 @@ function RememberedBrowserOriginsPanel(props: {
       setForgetting(undefined);
     }
   };
+  const count = props.origins.length + props.profileSites.length;
   return (
-    <SettingsSection
-      collapse={{
-        // Sites the Browser may open without asking are authority, so any
-        // remembered one opens the section; the closed line still counts them.
-        open: props.origins.length + props.profileSites.length > 0,
-        summary:
-          props.origins.length + props.profileSites.length === 0
-            ? "None remembered"
-            : props.origins.length + props.profileSites.length === 1
-              ? "1 site always allowed"
-              : `${props.origins.length + props.profileSites.length} sites always allowed`,
-      }}
-      description="Granted by “Always allow” or “Allow all sites in this profile” on a Browser approval. Forget one and the next open asks again."
+    // Sites the Browser may open without asking are authority, so any
+    // remembered one opens the fold; the closed line still counts them.
+    <SettingsFold
+      defaultOpen={count > 0}
+      state={
+        count === 0
+          ? "None remembered"
+          : count === 1
+            ? "1 site always allowed"
+            : `${count} sites always allowed`
+      }
       title="Remembered websites"
     >
+      <p className="oct-meta">
+        Granted by “Always allow” or “Allow all sites in this profile” on a Browser approval. Forget
+        one and the next open asks again.
+      </p>
       {props.origins.length === 0 && props.profileSites.length === 0 ? (
         <SettingsState kind="empty">No remembered websites.</SettingsState>
       ) : (
@@ -2481,7 +2492,7 @@ function RememberedBrowserOriginsPanel(props: {
           ))}
         </div>
       )}
-    </SettingsSection>
+    </SettingsFold>
   );
 }
 

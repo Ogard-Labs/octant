@@ -2979,9 +2979,13 @@ describe("SettingsView", () => {
     });
     navigateTo("Permissions");
 
-    expect(screen.getByRole("heading", { name: "Remembered websites" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Remembered tool approvals" })).toBeVisible();
-    expect(await screen.findByRole("group", { name: "Octant" })).toHaveTextContent("read_file");
+    // Both are fold rows of one Remembered approvals group; one remembered
+    // approval opens its fold.
+    expect(screen.getByRole("heading", { name: "Remembered approvals" })).toBeInTheDocument();
+    expect(screen.getByText("Remembered websites")).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Octant" })).toBeVisible();
+    expect(screen.getByText("Remembered tool approvals")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Octant" })).toHaveTextContent("read_file");
   });
 
   it("leaves remembered tool approvals out for a client that is not a local window", () => {
@@ -2995,10 +2999,8 @@ describe("SettingsView", () => {
     renderSettings({ extensionClient: extensionClient as never });
     navigateTo("Permissions");
 
-    expect(screen.getByRole("heading", { name: "Remembered websites" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Remembered tool approvals" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Remembered websites")).toBeInTheDocument();
+    expect(screen.queryByText("Remembered tool approvals")).not.toBeInTheDocument();
     expect(extensionClient.listToolGrants).not.toHaveBeenCalled();
   });
 

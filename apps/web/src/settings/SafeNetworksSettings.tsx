@@ -13,7 +13,14 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsPanel, SettingsState, revealSettingsWithin } from "./primitives";
+import {
+  SettingRow,
+  SettingsFold,
+  SettingsPanel,
+  SettingsSection,
+  SettingsState,
+  revealSettingsWithin,
+} from "./primitives";
 
 export interface SafeNetworksSettingsProps {
   /** Absent where the host has no Safe networks route. */
@@ -574,138 +581,148 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
           <SettingsState kind="error">{limitsProblem}</SettingsState>
         )}
       </SettingsPanel>
-      <SettingsPanel description={SAFE_NETWORKS_INTRO} title="Safe networks">
-        <PlaceList
-          busy={busy}
-          label="Every Project"
-          onChange={(places) => {
-            setAccountDraft(places);
-            setProblem(undefined);
-          }}
-          onSave={() => void saveAccount(accountDraft)}
-          places={accountDraft}
-          problem={problemFor("account")}
-          saveLabel="Save every-Project list"
-          saved={view.account}
-        />
-      </SettingsPanel>
-      <SettingsPanel
-        collapse={{
-          summary: "Choose a Project to see or give it a list of its own",
-          open: ownList,
-        }}
-        description="A Project follows the every-Project list unless you give it a list of its own."
-        title="Project"
+      {/* The every-Project list, then one group of fold rows: a Project's
+          own list and what was refused, each closed line saying what it holds. */}
+      <SettingsSection
+        className="settings-panel"
+        description={SAFE_NETWORKS_INTRO}
+        title="Safe networks"
       >
-        <div className="host-settings__field">
-          <label htmlFor={pickerId}>Project</label>
-          <OctantSelectField
-            id={pickerId}
-            aria-label="Project"
-            onValueChange={chooseProject}
-            options={projectOptions}
-            value={projectId}
+        <div className="settings-panel__body">
+          <PlaceList
+            busy={busy}
+            label="Every Project"
+            onChange={(places) => {
+              setAccountDraft(places);
+              setProblem(undefined);
+            }}
+            onSave={() => void saveAccount(accountDraft)}
+            places={accountDraft}
+            problem={problemFor("account")}
+            saveLabel="Save every-Project list"
+            saved={view.account}
           />
         </div>
-        {projectId !== "" && readingProject ? (
-          <SettingsState kind="loading">Reading this Project's list…</SettingsState>
-        ) : null}
-        {projectView === undefined ? null : (
-          <>
-            <div className="safe-networks__status">
-              <p>
-                {ownList
-                  ? `${projectName} has its own list.`
-                  : `${projectName} follows the every-Project list.`}
-              </p>
-              {ownList ? (
-                <OctantButton
-                  disabled={busy}
-                  onClick={followEveryProject}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Follow every-Project list
-                </OctantButton>
-              ) : (
-                <OctantButton
-                  disabled={busy}
-                  onClick={() => setProjectDraft(accountDraft)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Use its own list
-                </OctantButton>
-              )}
-            </div>
-            {projectDraft === null ? null : (
-              <PlaceList
-                busy={busy}
-                label={projectName}
-                onChange={(places) => {
-                  setProjectDraft(places);
-                  setProblem(undefined);
-                }}
-                onSave={() => void saveProject(projectDraft)}
-                places={projectDraft}
-                problem={problemFor("project")}
-                saveLabel="Save Project list"
-                saved={projectView.override ?? []}
+        <div className="setgroup">
+          <SettingsFold
+            defaultOpen={ownList}
+            state="Choose a Project to see or give it a list of its own"
+            title="Project"
+          >
+            <p className="oct-meta">
+              A Project follows the every-Project list unless you give it a list of its own.
+            </p>
+            <div className="host-settings__field">
+              <label htmlFor={pickerId}>Project</label>
+              <OctantSelectField
+                id={pickerId}
+                aria-label="Project"
+                onValueChange={chooseProject}
+                options={projectOptions}
+                value={projectId}
               />
+            </div>
+            {projectId !== "" && readingProject ? (
+              <SettingsState kind="loading">Reading this Project's list…</SettingsState>
+            ) : null}
+            {projectView === undefined ? null : (
+              <>
+                <div className="safe-networks__status">
+                  <p>
+                    {ownList
+                      ? `${projectName} has its own list.`
+                      : `${projectName} follows the every-Project list.`}
+                  </p>
+                  {ownList ? (
+                    <OctantButton
+                      disabled={busy}
+                      onClick={followEveryProject}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Follow every-Project list
+                    </OctantButton>
+                  ) : (
+                    <OctantButton
+                      disabled={busy}
+                      onClick={() => setProjectDraft(accountDraft)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Use its own list
+                    </OctantButton>
+                  )}
+                </div>
+                {projectDraft === null ? null : (
+                  <PlaceList
+                    busy={busy}
+                    label={projectName}
+                    onChange={(places) => {
+                      setProjectDraft(places);
+                      setProblem(undefined);
+                    }}
+                    onSave={() => void saveProject(projectDraft)}
+                    places={projectDraft}
+                    problem={problemFor("project")}
+                    saveLabel="Save Project list"
+                    saved={projectView.override ?? []}
+                  />
+                )}
+              </>
             )}
-          </>
-        )}
-      </SettingsPanel>
-      <SettingsPanel
-        collapse={{
-          // A refusal is waiting for a decision, so it is never folded away.
-          open: view.refused.length > 0,
-          summary:
-            view.refused.length === 0
-              ? "Nothing has been refused lately"
-              : `${view.refused.length} refused, waiting for a decision`,
-        }}
-        description={
-          projectView !== undefined
-            ? `Trusting a host adds it to ${projectName}'s own list.`
-            : "Trusting a host adds it to the every-Project list."
-        }
-        title="Recently refused"
-      >
-        {readingProject ? (
-          <SettingsState kind="loading">Reading recent refusals…</SettingsState>
-        ) : view.refused.length === 0 ? (
-          <SettingsState kind="empty">Nothing has been refused lately.</SettingsState>
-        ) : (
-          <ul className="safe-networks__refusals">
-            {view.refused.map((refusal) => {
-              const target = refusal.port >= 1 ? `${refusal.host}:${refusal.port}` : refusal.host;
-              return (
-                <li className="safe-networks__refusal" key={`${refusal.runtime}:${target}`}>
-                  <span className="safe-networks__value">{target}</span>
-                  <span className="safe-networks__detail">
-                    {RUNTIME_LABELS[refusal.runtime]} ·{" "}
-                    {refusal.requests === 1 ? "1 request" : `${refusal.requests} requests`} ·{" "}
-                    {relativeTimeLabel(refusal.lastRefusedAt)}
-                  </span>
-                  <OctantButton
-                    aria-label={`Trust ${target}`}
-                    disabled={busy}
-                    onClick={() => trust(refusal)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Trust
-                  </OctantButton>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </SettingsPanel>
+          </SettingsFold>
+          <SettingsFold
+            // A refusal is waiting for a decision, so it is never folded away.
+            defaultOpen={view.refused.length > 0}
+            state={
+              view.refused.length === 0
+                ? "Nothing has been refused lately"
+                : `${view.refused.length} refused, waiting for a decision`
+            }
+            title="Recently refused"
+          >
+            <p className="oct-meta">
+              {projectView !== undefined
+                ? `Trusting a host adds it to ${projectName}'s own list.`
+                : "Trusting a host adds it to the every-Project list."}
+            </p>
+            {readingProject ? (
+              <SettingsState kind="loading">Reading recent refusals…</SettingsState>
+            ) : view.refused.length === 0 ? (
+              <SettingsState kind="empty">Nothing has been refused lately.</SettingsState>
+            ) : (
+              <ul className="safe-networks__refusals">
+                {view.refused.map((refusal) => {
+                  const target =
+                    refusal.port >= 1 ? `${refusal.host}:${refusal.port}` : refusal.host;
+                  return (
+                    <li className="safe-networks__refusal" key={`${refusal.runtime}:${target}`}>
+                      <span className="safe-networks__value">{target}</span>
+                      <span className="safe-networks__detail">
+                        {RUNTIME_LABELS[refusal.runtime]} ·{" "}
+                        {refusal.requests === 1 ? "1 request" : `${refusal.requests} requests`} ·{" "}
+                        {relativeTimeLabel(refusal.lastRefusedAt)}
+                      </span>
+                      <OctantButton
+                        aria-label={`Trust ${target}`}
+                        disabled={busy}
+                        onClick={() => trust(refusal)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Trust
+                      </OctantButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </SettingsFold>
+        </div>
+      </SettingsSection>
     </div>
   );
 }

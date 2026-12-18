@@ -11,7 +11,14 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { SettingRow, SettingsCompactRow, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsCompactRow,
+  SettingsFold,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 export interface ProtectedFilesSettingsProps {
   /** Absent where the host publishes no protected list, such as a paired device. */
@@ -39,6 +46,29 @@ const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   "provider-sign-in": "Each runtime still reads its own sign-in.",
   none: "No agent channel replaces these.",
 };
+
+/**
+ * A path outside the home folder (Octant's own data folder, say) is read, not
+ * copied, so it shows its last two folders; the whole path is its tooltip.
+ */
+function ProtectedPath(props: { readonly path: string }) {
+  const parts = props.path.split("/").filter((part) => part !== "");
+  if (!props.path.startsWith("/") || parts.length <= 3) return <>{props.path}</>;
+  return <span title={props.path}>…/{parts.slice(-2).join("/")}</span>;
+}
+
+function ProtectedPaths(props: { readonly paths: ReadonlyArray<string> }) {
+  return (
+    <>
+      {props.paths.map((path, index) => (
+        <span key={path}>
+          {index === 0 ? null : ", "}
+          <ProtectedPath path={path} />
+        </span>
+      ))}
+    </>
+  );
+}
 
 /**
  * Settings › Permissions › Protected files. The built-in groups are on by
@@ -98,6 +128,15 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
     }
   }
 
+  const addPath = () => {
+    const path = draft.trim();
+    if (path === "") return;
+    void send({ kind: "add-protected-path", path }).then((added) => {
+      if (added) setDraft("");
+    });
+  };
+  const removedGroups = settings?.builtIns.filter((group) => group.removed) ?? [];
+  const protectedGroups = settings?.builtIns.filter((group) => !group.removed) ?? [];
   const body =
     client === undefined ? (
       <SettingsState kind="empty">
@@ -111,61 +150,35 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
       </SettingsState>
     ) : (
       <>
+        {/* One group: a group no longer protected leads, because it is a
+            decision; the built-in groups still protected are one fold row,
+            each a row whose sentence is every path it guards, never cut. */}
         <div className="setgroup">
-          {/* A group that is no longer protected is a decision, so it leads. */}
-          {[...settings.builtIns]
-            .sort((a, b) => Number(b.removed) - Number(a.removed))
-            .map((group, index) => (
-              <SettingsCompactRow
-                attention={group.removed}
-                detail={
-                  <>
-                    <span className="protected-files__paths">{group.paths.join(", ")}</span>
-                    <span>
-                      {group.removed ? "Agents can read these now." : CHANNEL_HINT[group.channel]}
-                    </span>
-                  </>
-                }
-                focused={props.focusedSetting === "protected-files" && index === 0}
+          {removedGroups.map((group) => (
+            <BuiltInRow
+              busy={busy}
+              group={group}
+              key={group.id}
+              onRemove={setConfirming}
+              send={send}
+            />
+          ))}
+          <SettingsFold
+            focused={props.focusedSetting === "protected-files"}
+            settingId="protected-files"
+            state={`${protectedGroups.length} protected`}
+            title="Built-in protections"
+          >
+            {protectedGroups.map((group) => (
+              <BuiltInRow
+                busy={busy}
+                group={group}
                 key={group.id}
-                label={group.removed ? `${group.label} (not protected)` : group.label}
-                meta={
-                  // The paths are what is guarded, so they read on the closed
-                  // row, cut to one line; the pointer's tooltip and the detail
-                  // hold the full list, and a screen reader reads all of it.
-                  <span title={group.paths.join(", ")}>
-                    {group.removed ? "Not protected" : "Protected"} · {group.paths.join(", ")}
-                  </span>
-                }
-                settingId="protected-files"
-              >
-                {group.removed ? (
-                  <OctantButton
-                    disabled={busy}
-                    onClick={() =>
-                      void send({ kind: "restore-built-in-protected-files", id: group.id })
-                    }
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Protect again
-                  </OctantButton>
-                ) : (
-                  <OctantButton
-                    disabled={busy}
-                    onClick={() => setConfirming(group)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Remove
-                  </OctantButton>
-                )}
-              </SettingsCompactRow>
+                onRemove={setConfirming}
+                send={send}
+              />
             ))}
-        </div>
-        <div className="setgroup">
+          </SettingsFold>
           {settings.added.map((path) => (
             <SettingsCompactRow
               key={path}
@@ -192,32 +205,27 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
             scope="host"
             settingId="protected-files-add"
           >
-            <form
-              className="protected-files__add"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                const path = draft.trim();
-                if (path === "") return;
-                void send({ kind: "add-protected-path", path }).then((added) => {
-                  if (added) setDraft("");
-                });
-              }}
-            >
+            {/* No form element: the add line has to be the control slot's
+                own child to keep its one line at the row's end. */}
+            <SettingsAddField>
               <OctantInput
                 aria-label="Path to protect"
-                className="settings-view__text-input"
                 disabled={busy}
                 id={inputId}
                 onChange={(event) => setDraft(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  addPath();
+                }}
                 placeholder="~/secrets"
                 type="text"
                 value={draft}
               />
-              <OctantButton disabled={busy || draft.trim() === ""} type="submit">
+              <OctantButton disabled={busy || draft.trim() === ""} onClick={addPath} type="button">
                 Add
               </OctantButton>
-            </form>
+            </SettingsAddField>
           </SettingRow>
         </div>
         <div className="settings-feedback-slot" aria-live="polite">
@@ -260,5 +268,48 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
         )}
       </OctantDialogPresence>
     </SettingsSection>
+  );
+}
+
+/** One built-in group: its name, every path it guards and what replaces them, and its one action. */
+function BuiltInRow(props: {
+  readonly group: BuiltInProtectedFiles;
+  readonly busy: boolean;
+  readonly onRemove: (group: BuiltInProtectedFiles) => void;
+  readonly send: (change: ProtectedFilesChange) => Promise<boolean>;
+}) {
+  const { group } = props;
+  return (
+    <SettingRow
+      description={<ProtectedPaths paths={group.paths} />}
+      label={group.removed ? `${group.label} (not protected)` : group.label}
+      more={group.removed ? "Agents can read these now." : CHANNEL_HINT[group.channel]}
+      scope="host"
+      settingId={`protected-files-${group.id}`}
+    >
+      {group.removed ? (
+        <OctantButton
+          disabled={props.busy}
+          onClick={() =>
+            void props.send({ kind: "restore-built-in-protected-files", id: group.id })
+          }
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Protect again
+        </OctantButton>
+      ) : (
+        <OctantButton
+          disabled={props.busy}
+          onClick={() => props.onRemove(group)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Remove
+        </OctantButton>
+      )}
+    </SettingRow>
   );
 }

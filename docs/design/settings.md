@@ -297,10 +297,20 @@ that opens to its table, each kind named in words ("Code thread", not
 same shape, which says nothing the totals do not. Together this took
 Diagnostics from over 6,000 pixels to about 2,000.
 
-On Permissions, Computer use and Diagnostics a folded section is a row in a
+On Computer use and Diagnostics a folded section is a row in a
 grey group: its name in the row's ink and weight, what it holds ("None
 remembered", "No cloud machines") at the row's end, and consecutive folded rows
-a card's step apart. A bold heading on the page ground with its summary beside
+a card's step apart. On Permissions every fold is the one fold row
+(`SettingsFold`) at the end of its section's group, closed until opened unless
+what it holds waits for a decision: Advanced protections and limitations,
+Built-in protections, a Project's own Safe networks list and Recently refused,
+Add a server, What each profile allows and a Project's own servers, Machines in
+your cloud account and Bind a folder on a server, the share service's setup,
+and Remembered websites and Remembered tool approvals under one **Remembered
+approvals** heading. Four fold looks on one page (pill names, the browser's
+own disclosure, single-row cards and an indented chevron line) read as four
+controls, and closing what is rarely opened took the page from 3,824 to about
+3,300 pixels at 1440 wide. A bold heading on the page ground with its summary beside
 it was a third section style on pages whose other sections are groups. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
@@ -1044,25 +1054,30 @@ read protected files such as SSH and cloud keys. Secret values are redacted
 from what Octant records." It
 offers Cancel (focused) and Use Full access, and is not shown again for that
 scope. **Protected files** opens Settings › Permissions, above Remembered
-websites: one row per built-in group (SSH private keys, cloud credentials,
-and so on) whose description lists the paths it covers on this host and the
-channel that replaces them (its closed line cuts the paths to one line, the full
-list in its tooltip and detail, so a long path never widens the page), with a secondary **Remove** button; a removed group
-reads "(not protected)" and offers **Protect again**. Remove opens
+websites: the built-in groups still protected are one **Built-in protections**
+fold row whose closed line counts them ("11 protected"); open, each group (SSH
+private keys, cloud credentials, and so on) is a row whose sentence lists every
+path it covers on this host, wrapped and never cut, with the channel that
+replaces them behind its More and a secondary **Remove** button. A path outside
+the home folder, such as Octant's own data folder, shows its last two folders
+("…/data/remote") with the whole path in its tooltip, because a build folder's
+absolute path ran the row's width for one fact. A removed group leads the
+group outside the fold, reads "(not protected)" and offers **Protect again**. Remove opens
 `OctantConfirmDialog` in the destructive role ("Stop protecting …?", Cancel
 focused, **Remove protection**), because every agent can then read those
 files; the host journals the confirmed removal. Paths the person added follow
-as rows with Remove (no confirmation), then one "Protect another path" row with
-a text field and an **Add** button; a refused path is said in the section's
+as rows with Remove (no confirmation), then one "Protect another path" row whose
+field and **Add** end the row (`SettingsAddField`); a refused path is said in the section's
 feedback line. A device the host's own person paired edits the section as a
 local window does (maintainer decision, 2026-11-12), from Permissions in the
 paired browser's Computer settings; any other paired device sees none of it.
 **Blocked tools** follows Protected files in Settings › Permissions: one row
 per blocked tool, its name with the provider and "Blocked" as meta and an
-**Unblock** button, then a "Block a tool" row with a provider select (Claude
-Code, Codex, OpenCode, Pi), a text field taking the provider's own tool name
-or `server__tool` for a tool of one of its MCP servers, and a **Block**
-button. The list starts empty and applies with or without Strict, at every
+**Unblock** button, then a "Block a tool" row whose add line ends the row
+(`SettingsAddField`): a text field taking the provider's own tool name or
+`server__tool` for a tool of one of its MCP servers, a provider select (Claude
+Code, Codex, OpenCode, Pi) and a **Block** button, the field at 140px so the
+row's sentence keeps its width beside three controls. The list starts empty and applies with or without Strict, at every
 level, from the next launch of that provider. A name the provider cannot
 block (Codex blocks only shell, view_image, web_search and MCP server tools)
 is refused in the section's feedback line, and the draft stays. A paired
@@ -1084,7 +1099,12 @@ Its rows sit in the section's card (`.setgroup`), like every other Settings
 page: Applies to in one card whose last row is one notice (the Strict line,
 then enrollment and running-work notes when they apply), since a card of
 stacked info lines read as a second notice style; Effective protection through
-Personal files and credentials in the next. The panel shows effective Strict state and source, full folder paths, supported
+Personal files and credentials in the next, whose controls are 240px wide so
+"Follow Safe networks settings" is never cut, ending on the Advanced
+protections and limitations fold row, a **Recently blocked actions** row that
+says "None" or how many wait (each then follows with its Allow, Remember and
+Keep blocked answers), and a **Save these protections** row with Reload, Use
+inherited policy and Save sandbox restrictions at its end. The panel shows effective Strict state and source, full folder paths, supported
 read/write grants and recorded Safe networks settings. Private caches, scratch,
 toolchain reads, provider authentication and host-owned control channels appear
 separately in expanded details. Unsupported requirements and enrollment limits

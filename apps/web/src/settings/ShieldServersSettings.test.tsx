@@ -56,6 +56,12 @@ function projectView(projectId: string, override: ShieldServersView["servers"] |
 }
 
 async function chooseProject(user: ReturnType<typeof userEvent.setup>, name: string) {
+  // A Project's list is a fold row, closed until the person opens it.
+  const fold = (await screen.findByText("Project", { selector: ".setfold__title" })).closest(
+    "details",
+  );
+  const summary = fold?.querySelector("summary");
+  if (fold?.open === false && summary instanceof HTMLElement) await user.click(summary);
   await chooseSelectFieldOption(
     user,
     await screen.findByRole("combobox", { name: "Project" }),

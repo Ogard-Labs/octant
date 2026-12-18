@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   SettingGroup,
   SettingsCompactRow,
-  SettingsSection,
+  SettingsFold,
   SettingsState,
 } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -120,26 +120,32 @@ export function RememberedToolApprovalsPanel(props: {
 
   const grantCount = loaded.kind === "ready" ? loaded.grants.length : 0;
   return (
-    <SettingsSection
-      // What a person allowed is authority: it opens whenever there is any, or
-      // when it could not be read; the closed line still says how many.
-      collapse={{
-        open: grantCount > 0 || loaded.kind === "failed" || notice !== undefined,
-        summary:
-          loaded.kind === "loading"
-            ? "Reading…"
-            : loaded.kind === "failed"
-              ? "Could not be read"
-              : grantCount === 0
-                ? "None remembered"
-                : grantCount === 1
-                  ? "1 approval remembered"
-                  : `${grantCount} approvals remembered`,
-      }}
+    // A fold row: the page puts it in its group of remembered approvals.
+    <SettingsFold
       className="remembered-tool-approvals"
-      description="Tools and servers you chose to always allow, in a Project or for Chat outside a Project. Revoking one makes Octant ask again the next time it runs."
+      // What a person allowed is authority: once the list is read the fold
+      // opens when there is any, or when it could not be read.
+      defaultOpen={
+        (loaded.kind === "ready" && loaded.grants.length > 0) || loaded.kind === "failed"
+      }
+      key={loaded.kind === "loading" ? "loading" : "read"}
+      state={
+        loaded.kind === "loading"
+          ? "Reading…"
+          : loaded.kind === "failed"
+            ? "Could not be read"
+            : grantCount === 0
+              ? "None remembered"
+              : grantCount === 1
+                ? "1 approval remembered"
+                : `${grantCount} approvals remembered`
+      }
       title="Remembered tool approvals"
     >
+      <p className="oct-meta">
+        Tools and servers you chose to always allow, in a Project or for Chat outside a Project.
+        Revoking one makes Octant ask again the next time it runs.
+      </p>
       {notice === undefined ? null : (
         <SettingsState kind={notice.kind}>{notice.text}</SettingsState>
       )}
@@ -202,6 +208,6 @@ export function RememberedToolApprovalsPanel(props: {
           </SettingGroup>
         ))
       )}
-    </SettingsSection>
+    </SettingsFold>
   );
 }

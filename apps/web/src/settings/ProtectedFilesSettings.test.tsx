@@ -44,22 +44,39 @@ function client(initial: ProtectedFilesSnapshot, answer?: () => ProtectedFilesRe
 }
 
 describe("ProtectedFilesSettings", () => {
-  it("lists the protected groups and says no agent reaches them at any level", async () => {
+  it("folds the protected groups into one row that opens to every path each guards", async () => {
     const { fake } = client(snapshot());
     const user = userEvent.setup();
     render(<ProtectedFilesSettings client={fake} />);
-    expect(await screen.findByText("SSH private keys")).toBeVisible();
-    // A closed row already says it is protected and which paths it guards.
-    expect(screen.getAllByText(/^Protected ·/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/~\/\.ssh\/id_\* \(not \.pub\)/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "SSH private keys" }));
-    expect(screen.getByRole("button", { name: "SSH private keys" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    // The detail holds the full list again, beside the closed row's cut line.
-    expect(screen.getAllByText(/~\/\.ssh\/id_\* \(not \.pub\)/)).toHaveLength(2);
+    const fold = await screen.findByText("Built-in protections");
+    // Closed, the row still says how much is protected.
+    expect(screen.getByText("2 protected")).toBeVisible();
+    expect(screen.getByText("SSH private keys")).not.toBeVisible();
+    await user.click(fold);
+    expect(screen.getByText("SSH private keys")).toBeVisible();
+    // The paths are the row's sentence, whole, not a line cut to fit.
+    expect(screen.getByText("~/.ssh/id_* (not .pub)")).toBeVisible();
     expect(screen.getByText(PROTECTED_FILES_FACT)).toBeVisible();
+  });
+
+  it("shows a path outside the home folder by its last folders, whole in its tooltip", async () => {
+    const data = "/Volumes/Data/Octant/data/remote";
+    const { fake } = client(
+      snapshot({
+        builtIns: [
+          {
+            id: "octant-credentials",
+            label: "Octant credentials and key files",
+            paths: [data],
+            channel: "credential-broker",
+            removed: false,
+          },
+        ],
+      }),
+    );
+    render(<ProtectedFilesSettings client={fake} />);
+    expect(await screen.findByText("…/data/remote")).toHaveAttribute("title", data);
+    expect(screen.queryByText(data)).toBeNull();
   });
 
   it("shows a long added path in full, since the row has no detail to open", async () => {

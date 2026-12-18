@@ -10,7 +10,13 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsCompactRow, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsCompactRow,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 export interface BlockedToolsSettingsProps {
   /** Absent where the host publishes no list, such as a paired device. */
@@ -117,6 +123,13 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
     }
   }
 
+  const block = () => {
+    const tool = draft.trim();
+    if (tool === "") return;
+    void send(provider, tool, true).then((added) => {
+      if (added) setDraft("");
+    });
+  };
   const body =
     client === undefined ? (
       <SettingsState kind="empty">
@@ -166,18 +179,23 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
             scope="host"
             settingId="blocked-tools-add"
           >
-            <form
-              className="protected-files__add"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                const tool = draft.trim();
-                if (tool === "") return;
-                void send(provider, tool, true).then((added) => {
-                  if (added) setDraft("");
-                });
-              }}
-            >
+            {/* The tool's name, its provider and Block are one line at the
+                row's end, so the title keeps its sentence beside them. */}
+            <SettingsAddField>
+              <OctantInput
+                aria-label="Tool to block"
+                disabled={busy}
+                id={`${ids}-tool`}
+                onChange={(event) => setDraft(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  block();
+                }}
+                placeholder={EXAMPLE[provider]}
+                type="text"
+                value={draft}
+              />
               <OctantSelectField
                 aria-label="Provider"
                 disabled={busy}
@@ -189,20 +207,10 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
                 options={PROVIDERS.map((id) => ({ id, label: PRODUCT[id] }))}
                 value={provider}
               />
-              <OctantInput
-                aria-label="Tool to block"
-                className="settings-view__text-input"
-                disabled={busy}
-                id={`${ids}-tool`}
-                onChange={(event) => setDraft(event.currentTarget.value)}
-                placeholder={EXAMPLE[provider]}
-                type="text"
-                value={draft}
-              />
-              <OctantButton disabled={busy || draft.trim() === ""} type="submit">
+              <OctantButton disabled={busy || draft.trim() === ""} onClick={block} type="button">
                 Block
               </OctantButton>
-            </form>
+            </SettingsAddField>
           </SettingRow>
         </div>
         <div className="settings-feedback-slot" aria-live="polite">

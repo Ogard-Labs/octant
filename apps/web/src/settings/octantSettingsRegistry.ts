@@ -1680,6 +1680,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           ["sandbox-policy-services", "Sandbox local services"],
           ["sandbox-policy-local-services", "Local service exceptions"],
           ["sandbox-policy-credentials", "Sandbox credentials"],
+          ["sandbox-policy-denials", "Recently blocked actions"],
+          ["sandbox-policy-save", "Save sandbox restrictions"],
         ].map(([id, label]) => ({
           id: settingId(id ?? "sandbox-restrictions"),
           label: label ?? "Sandbox restrictions",
