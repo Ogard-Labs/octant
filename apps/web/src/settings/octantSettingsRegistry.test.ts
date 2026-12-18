@@ -26,7 +26,7 @@ describe("octantSettingsRegistry", () => {
       query,
     );
     expect(results).toContainEqual(
-      expect.objectContaining({ kind: "setting", sectionId: "providers", settingId }),
+      expect.objectContaining({ kind: "setting", sectionId: "harness", settingId }),
     );
     if (settingId === "automatic-model-thread-title") {
       expect(results).not.toContainEqual(
@@ -586,11 +586,6 @@ describe("octantSettingsRegistry", () => {
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
       "model-endpoints",
-      "automatic-model-thread-title",
-      "automatic-model-thread-title-model",
-      "automatic-model-judge",
-      "automatic-model-memory",
-      "automatic-model-decision-review",
       "stalled-turn-limit",
       "full-access-stalled-turn-limit",
       "provider-tool-call-pause-limit",
@@ -705,6 +700,11 @@ describe("octantSettingsRegistry", () => {
       "playbook-count",
       "playbook-result-bytes",
       "default-model",
+      "automatic-model-thread-title",
+      "automatic-model-thread-title-model",
+      "automatic-model-judge",
+      "automatic-model-memory",
+      "automatic-model-decision-review",
     ]);
     expect(harness?.keywords).toMatch(/posture/);
     expect(

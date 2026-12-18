@@ -766,6 +766,16 @@ visible while the details are closed; pressing it opens the details and gives
 the same answer without the picker. See
 [Providers and model endpoints](model-endpoints.md).
 
+**Automatic model calls** sits on Octant Harness, after the model roles,
+agents and Navigator, because it is the jobs Octant runs on a model by itself
+and those pages are the jobs a model does; on Providers & Models, whose page
+ran past 4,400px, it was the one section not about a provider. Its old links
+still land on its rows. Providers & Models keeps its own empty states (no
+agent added, nothing found on this computer) as the grey one-line group, and
+Model endpoints as one grey group with a row per endpoint. Discovery says
+"Nothing else found on this computer" while a provider is already set up,
+never that none was found.
+
 Under **Automatic model calls**, **Thread titles** switches between **Use first
 message** (the default), **API endpoint**, and **Subscription** for new Chat,
 Work, and Code threads. Each model-backed source remembers its model. With no

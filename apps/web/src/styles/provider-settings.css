@@ -274,8 +274,30 @@
   white-space: nowrap;
 }
 
+/* What a scan found (or that it found nothing) is the section's one-line
+   group, like every other Settings empty state, not loose text under its
+   label. The slot keeps one height while scanning and after. */
+.settings-view .provider-discovery__status-slot {
+  height: auto;
+  min-height: 44px;
+  overflow: visible;
+}
+
+.provider-discovery__status-slot > .settings-section-line {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* The rows are the group's own, so its inset hairline divides them. */
 .endpoint-row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 0;
 }
 
 .endpoint-row__link {

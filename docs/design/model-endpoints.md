@@ -525,7 +525,7 @@ reads the setting at each launch ([Provider runtimes: Code Mode](runtime-claude.
 
 ### Thread titles
 
-**Providers & Models › Automatic model calls › Thread titles** offers
+**Octant Harness › Automatic model calls › Thread titles** offers
 **Use first message**, **API endpoint**, and **Subscription**. The host
 remembers the chosen endpoint and model for each source so switching back
 restores that choice. Under Model endpoints on Providers & Models, OpenAI and

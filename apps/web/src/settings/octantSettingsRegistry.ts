@@ -998,40 +998,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
         },
         {
-          id: settingId("automatic-model-thread-title"),
-          label: "Thread titles",
-          scope: "host",
-          keywords:
-            "automatic model calls thread title text generator name chat work code api key endpoint subscription chatgpt plan",
-        },
-        {
-          id: settingId("automatic-model-thread-title-model"),
-          label: "Thread title model",
-          scope: "host",
-          keywords: "automatic naming generator",
-        },
-        {
-          id: settingId("automatic-model-judge"),
-          label: "Octant Shield's Judge",
-          scope: "host",
-          keywords:
-            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
-        },
-        {
-          id: settingId("automatic-model-memory"),
-          label: "Memory distilling",
-          scope: "host",
-          keywords:
-            "automatic model calls memory distilling writes memory account api key provider smallest model background",
-        },
-        {
-          id: settingId("automatic-model-decision-review"),
-          label: "Second opinion on decisions",
-          scope: "host",
-          keywords:
-            "automatic model calls second opinion decisions review independent model account api key provider off needs you card disagree",
-        },
-        {
           id: settingId("stalled-turn-limit"),
           label: "Stalled-turn limit",
           scope: "host",
@@ -1187,7 +1153,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.harness,
       keywords:
-        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
+        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help automatic model calls thread titles judge memory distilling second opinion",
       settings: [
         {
           id: settingId("harness-computer"),
@@ -1264,6 +1230,40 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Default model",
           scope: "app",
           keywords: "navigator default model provider conversation",
+        },
+        {
+          id: settingId("automatic-model-thread-title"),
+          label: "Thread titles",
+          scope: "host",
+          keywords:
+            "automatic model calls thread title text generator name chat work code api key endpoint subscription chatgpt plan",
+        },
+        {
+          id: settingId("automatic-model-thread-title-model"),
+          label: "Thread title model",
+          scope: "host",
+          keywords: "automatic naming generator",
+        },
+        {
+          id: settingId("automatic-model-judge"),
+          label: "Octant Shield's Judge",
+          scope: "host",
+          keywords:
+            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
+        },
+        {
+          id: settingId("automatic-model-memory"),
+          label: "Memory distilling",
+          scope: "host",
+          keywords:
+            "automatic model calls memory distilling writes memory account api key provider smallest model background",
+        },
+        {
+          id: settingId("automatic-model-decision-review"),
+          label: "Second opinion on decisions",
+          scope: "host",
+          keywords:
+            "automatic model calls second opinion decisions review independent model account api key provider off needs you card disagree",
         },
       ],
     },

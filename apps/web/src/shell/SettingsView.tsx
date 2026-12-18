@@ -1460,9 +1460,9 @@ function ActiveSectionContent({
                       providerController={remote.providerController}
                     />
                     <p className="oct-meta" hidden={harnessEndpointOpen}>
-                      Automatic model calls, stalled turns, and provider channel settings are
-                      changed on {selectedRemoteProviderHost.displayName}. Each computer keeps its
-                      own sign-ins and API keys.
+                      Stalled turns and provider channel settings are changed on{" "}
+                      {selectedRemoteProviderHost.displayName}. Each computer keeps its own sign-ins
+                      and API keys.
                     </p>
                   </>
                 )}
@@ -1528,18 +1528,6 @@ function ActiveSectionContent({
                         })}
                   />
                 )}
-              </div>
-              <div hidden={harnessEndpointOpen} id="settings-automatic-models">
-                <AutomaticModelSettings
-                  codeSettings={props.codeController?.bootstrap?.settings}
-                  onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
-                  onOpenModelEndpoints={openModelEndpoints}
-                  onThreadTitlesChange={(threadTitles) => props.onSettingsChange({ threadTitles })}
-                  personMemoryClient={props.personMemoryClient}
-                  providerSnapshot={props.providerController.snapshot}
-                  threadTitles={props.settings.threadTitles}
-                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
-                />
               </div>
               <div hidden={harnessEndpointOpen} id="settings-stalled-turns">
                 <SettingsSection title="Stalled turns">
@@ -1742,9 +1730,9 @@ function ActiveSectionContent({
               >
                 {() => (
                   <p className="oct-meta" hidden={harnessEndpointOpen}>
-                    Model roles, agent settings, and Navigator models are changed on{" "}
-                    {selectedRemoteProviderHost.displayName}. Its model endpoints are under
-                    Providers &amp; Models.
+                    Model roles, agent settings, Navigator models, and automatic model calls are
+                    changed on {selectedRemoteProviderHost.displayName}. Its model endpoints are
+                    under Providers &amp; Models.
                   </p>
                 )}
               </LazyRemoteComputerProviderScope>
@@ -1787,6 +1775,24 @@ function ActiveSectionContent({
                   settings={props.settings.navigatorAssistant}
                 />
               </div>
+              {/* The jobs Octant runs on a model by itself are more jobs a
+                  model does, so they sit with the roles. */}
+              {props.providerController === undefined ? null : (
+                <div hidden={harnessEndpointOpen} id="settings-automatic-models">
+                  <AutomaticModelSettings
+                    codeSettings={props.codeController?.bootstrap?.settings}
+                    onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
+                    onOpenModelEndpoints={openModelEndpoints}
+                    onThreadTitlesChange={(threadTitles) =>
+                      props.onSettingsChange({ threadTitles })
+                    }
+                    personMemoryClient={props.personMemoryClient}
+                    providerSnapshot={props.providerController.snapshot}
+                    threadTitles={props.settings.threadTitles}
+                    {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                  />
+                </div>
+              )}
             </>
           )}
         </div>

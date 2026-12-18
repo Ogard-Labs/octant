@@ -350,7 +350,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           )}
         </SettingRow>
       </div>
-      <p className="setgroup-note">{AUTOMATIC_MODEL_NO_SWITCH_NOTE}</p>
+      <p className="settings-section-line">{AUTOMATIC_MODEL_NO_SWITCH_NOTE}</p>
       {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
     </SettingsSection>
   );

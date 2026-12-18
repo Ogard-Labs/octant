@@ -11,6 +11,16 @@ const MOVED_SETTINGS: ReadonlyArray<{
   readonly to: SettingsSectionId;
   readonly toSetting?: string;
 }> = [
+  // Providers & Models was 4,400px long and its last half was not about
+  // providers: the jobs Octant runs on a model sit with the other jobs a model
+  // does, on Octant Harness.
+  ...[
+    "automatic-model-thread-title",
+    "automatic-model-thread-title-model",
+    "automatic-model-judge",
+    "automatic-model-memory",
+    "automatic-model-decision-review",
+  ].map((setting) => ({ from: "providers" as const, setting, to: "harness" as const })),
   // Notifications had grown General past 4,900px; they have their own page
   // again, with the phone and automation alerts that sat on General and Host.
   ...["desktop-notifications", "desktop-notifications-in-app", "host-phone-notifications"].map(

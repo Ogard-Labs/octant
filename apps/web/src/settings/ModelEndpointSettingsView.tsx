@@ -575,7 +575,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
         }
         title="Model endpoints"
       >
-        <ul aria-label="Model endpoints" className="endpoint-list">
+        <ul aria-label="Model endpoints" className="setgroup endpoint-list">
           {rows.map((row) => (
             <ModelEndpointRow
               disabled={busy}
