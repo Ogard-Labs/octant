@@ -593,14 +593,22 @@
 }
 
 /* A model choice names an account and a model. At the common control width
-   it was cut ("The thread's provid…", "Octant Fixture M…") while its row had
-   room, so on these rows the chooser grows to twice the column and the
-   label keeps the rest. */
+   it was cut ("The thread's provid…", "Octant Fixture M…"), so every model
+   chooser in Settings has one wider width, 288px: sized to its text, each
+   ended at its own x (196, 280). Its value starts at the left, as a
+   select's does; spread across the trigger it sat in the middle. */
 .settings-view .setrow[data-setting-id^="automatic-model-"] .settings-view__select,
-.settings-view .setrow[data-setting-id$="-model"] .composer-model-picker {
-  width: auto;
-  min-width: var(--oct-settings-control);
-  max-width: calc(2 * var(--oct-settings-control));
+.settings-view :is(.setrow-control, .model-role) .composer-model-picker,
+.settings-view .model-role > [data-slot="select-trigger"],
+.settings-view .model-role > .contents > [data-slot="select-trigger"] {
+  width: calc(1.6 * var(--oct-settings-control));
+  max-width: 100%;
+}
+
+.settings-view :is(.setrow-control, .model-role) .composer-model-picker__trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: start;
 }
 
 /* A long notice row keeps its icon beside the sentence: with the body's own

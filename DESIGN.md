@@ -2772,9 +2772,14 @@ The kit is `settings/primitives.tsx`; contents are in
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A
-  select (and the model chooser, in the select's paint) is bordered and 180px
-  wide (`--oct-settings-control`), so a group's selects share one left edge;
-  sized to its text, "Off" was 58px beside 180px selects. A compact row is
+  select is bordered and 180px wide (`--oct-settings-control`), so a group's
+  selects share one left edge; sized to its text, "Off" was 58px beside 180px
+  selects. A model chooser, in the select's paint with its value at the left,
+  is 288px on every page, since a model's name does not fit 180 and sized to
+  its text each ended at its own x. A slider's track is 180px with its
+  readout in a fixed slot after it, so tracks end on one edge. A folded
+  section's title reads at the row label's size and regular weight, as every
+  other fold's does. A compact row is
   36px, one line. The detail is one sentence; what the row has to say beyond it
   (the mechanism, an exception, the rest of a safety condition) waits behind
   **More**, a quiet disclosure at the end of the sentence's last line (it
