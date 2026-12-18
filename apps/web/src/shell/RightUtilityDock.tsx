@@ -70,6 +70,55 @@ export interface RightUtilityDockProps {
   readonly width: number;
 }
 
+const SHEET_ID = "right-utility-dock";
+
+/**
+ * Whether another dialog or Settings stands in front where the narrow sheet
+ * would appear. The sheet then waits beneath it, mounted, and shows once that
+ * closes: a window narrowed to 900 with Find in repository, a Settings form or
+ * Settings itself open raised the panel over them, out of the order the person
+ * opened them in. Asked only as the sheet appears, so a dialog a tool opens
+ * from inside the sheet never hides the sheet under it.
+ */
+function useHeldBehindWhatIsInFront(presented: boolean): boolean {
+  const [held, setHeld] = useState(false);
+  useLayoutEffect(() => {
+    if (!presented || !somethingInFront()) {
+      setHeld(false);
+      return;
+    }
+    setHeld(true);
+    if (typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(() => {
+      if (somethingInFront()) return;
+      observer.disconnect();
+      setHeld(false);
+    });
+    observer.observe(document.body, {
+      attributeFilter: ["class", "hidden", "inert"],
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, [presented]);
+  return held;
+}
+
+function somethingInFront(): boolean {
+  const shown = (element: Element) =>
+    !element.hasAttribute("inert") && element.getBoundingClientRect().width > 0;
+  // The shared dialog, sheet and page popups: every modal the app draws.
+  const popups = document.querySelectorAll(
+    ".octant-dialog__popup, .octant-sheet__popup, .octant-page",
+  );
+  for (const popup of Array.from(popups)) {
+    if (popup.id !== SHEET_ID && shown(popup)) return true;
+  }
+  const settings = document.querySelector(".settings-view");
+  return settings !== null && shown(settings);
+}
+
 export function RightUtilityDock(props: RightUtilityDockProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
   // Maximized, the panel covers the thread column and keeps no handle: there
@@ -88,6 +137,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const [hadSheet, setHadSheet] = useState(false);
   const sheet = props.isNarrow && (!inspecting || hadSheet);
   if (hadSheet !== (sheet && props.open)) setHadSheet(sheet && props.open);
+  const heldBehind = useHeldBehindWhatIsInFront(sheet && props.open);
   // Stay mounted through a resize into a narrow inspection view. A native
   // Browser cannot draw over it, and its page and the split are still there
   // when the column returns.
@@ -234,8 +284,8 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
               props.resolution.kind === "closed" ? "Side panel" : props.resolution.surface.label
             }
             onClose={props.onClose}
-            open={!inspecting}
-            popupId="right-utility-dock"
+            open={!inspecting && !heldBehind}
+            popupId={SHEET_ID}
             {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
           >
             {surface}

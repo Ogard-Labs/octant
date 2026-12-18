@@ -1372,7 +1372,11 @@ keeps its one server session when moved.
 **The narrow sheet.** At 960px and below the side panel is a modal sheet over
 an inert window with the same tab bar, one tool shown at a time, no split
 and no dragging, and a **Close side panel** button
-after the +, which closes the sheet. A stored split stays for a wider window.
+after the +, which closes the sheet. A dialog, a sheet or Settings already in
+front stays in front: the side panel's sheet waits beneath it, mounted, and
+shows once it closes, since a window narrowed with Find in repository or a
+Settings form open raised the panel over them. A dialog a tool opens from
+inside the sheet still opens over it. A stored split stays for a wider window.
 
 ## Environment tool
 

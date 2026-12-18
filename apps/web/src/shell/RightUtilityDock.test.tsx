@@ -177,6 +177,26 @@ describe("RightUtilityDock", () => {
     );
   });
 
+  it("waits beneath Settings when the window narrows, and shows once Settings closes", async () => {
+    const settings = document.createElement("div");
+    settings.className = "settings-view";
+    // jsdom lays nothing out; Settings on screen has a box.
+    settings.getBoundingClientRect = () => ({ width: 900, height: 700 }) as DOMRect;
+    document.body.append(settings);
+    try {
+      render(<RightUtilityDock {...props({ isNarrow: true })} />);
+      const sheet = document.getElementById("right-utility-dock");
+      expect(sheet?.hasAttribute("data-open")).toBe(false);
+
+      act(() => settings.remove());
+      await waitFor(() =>
+        expect(document.getElementById("right-utility-dock")?.hasAttribute("data-open")).toBe(true),
+      );
+    } finally {
+      settings.remove();
+    }
+  });
+
   it("keeps the dock open but empties it when the active pane holds no thread", () => {
     const { rerender } = render(<RightUtilityDock {...props({ browser: <p>Live Browser</p> })} />);
     expect(screen.getByText("Live Browser")).toBeVisible();
