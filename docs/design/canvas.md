@@ -2128,7 +2128,8 @@ and it does not carry Octant's fonts; the tokens' own fallbacks apply.
 **Copy HTML**: the version on screen as one self-contained file a person can
 open offline in any browser or paste into another tool. It is the HTML export's
 document, drawn on the light scheme with Octant's own anatomy written into one
-inline stylesheet (callouts with their tone edge, metric tiles in a row, a
+inline stylesheet (callouts as the frame kit draws them, an even hairline and
+a dot in the tone's ink before the first line, metric tiles in a row, a
 progress bar, a status badge, tables that scroll in their own box), and every
 picture inline as SVG from the layout the board draws: each chart type with its
 axis, gridlines, series hues (the theme's palette roles) and legend; the
@@ -2960,6 +2961,10 @@ and `octant_canvas` keep their existing names for continuity.
   conversation keeps its lists, tables and heading scale, with direct inline editing, a collapsible heading outline
   for multi-section documents, targeted agent `blockEdits`, selectable-text
   `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
+  A `callout` block wears the frame kit's callout: an even hairline on all
+  four sides and a dot in its tone's ink before its title, or its first line
+  when it has none. Why: its 2px tone edge was a second callout look beside the
+  kit's on one Canvas, and the tone is a mark and never the edge.
 - **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
   evaluate formulas deterministically in `packages/domain` without `eval` or
   `Function` (29 whitelisted functions, cross-sheet references, 3-color cycle

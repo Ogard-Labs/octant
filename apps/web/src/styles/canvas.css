@@ -91,14 +91,17 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* The system callout is a flex row of icon and body; this aside holds a bare
-   title and paragraph, so it keeps its own frame with the same anatomy:
-   surface, hairline, and a 2px tone edge that never carries meaning alone. */
+/* A callout is the frame kit's (`.oct-callout`): the surface, an even
+   hairline on all four sides, and a dot in the tone's ink before its title,
+   or before its first line when it has none. The tone is that mark and
+   nothing else, as DESIGN.md asks of every callout; a 2px tone edge on the
+   left made a second callout look beside the kit's on one Canvas. Under
+   forced colours the dot takes the text colour with every border. */
 
 .canvas-block__callout {
+  --oct-callout-tone: var(--oct-accent-fg);
   border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
-  border-left-width: 2px;
   background: var(--oct-surface);
   padding: var(--oct-space-3) var(--oct-space-4);
 }
@@ -109,20 +112,25 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.canvas-block__callout--info {
-  border-left-color: var(--oct-accent-fg);
+.canvas-block__callout-title::before,
+.canvas-block__callout > .chat-rich-text:first-child > :is(p, h2, h3, h4):first-child::before {
+  content: "";
+  display: inline-block;
+  margin-right: var(--oct-space-2);
+  border: 0.25em solid var(--oct-callout-tone);
+  border-radius: 50%;
 }
 
 .canvas-block__callout--warning {
-  border-left-color: var(--octant-warning-text);
+  --oct-callout-tone: var(--octant-warning-text);
 }
 
 .canvas-block__callout--danger {
-  border-left-color: var(--oct-danger-fg);
+  --oct-callout-tone: var(--oct-danger-fg);
 }
 
 .canvas-block__callout--success {
-  border-left-color: var(--oct-success-fg);
+  --oct-callout-tone: var(--oct-success-fg);
 }
 
 .canvas-block__link {

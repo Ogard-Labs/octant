@@ -72,6 +72,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-workspace-tab__agent-dot",
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
+  // A callout's tone dot before its first line, as the frame kit draws it.
+  ".canvas-block__callout-title::before, .canvas-block__callout > .chat-rich-text:first-child > :is(p, h2, h3, h4):first-child::before",
   // Browser navigation and address controls share the rounded toolbar silhouette.
   ".browser-workspace__navigation",
   ".browser-workspace__navigation > button",
