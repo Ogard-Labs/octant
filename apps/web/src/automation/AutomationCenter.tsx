@@ -371,11 +371,13 @@ export function AutomationCenter(props: AutomationCenterProps) {
     return "The automation was not saved.";
   }
 
-  const workflowProjects = props.catalog.projects.flatMap((project) =>
-    project.mode === "work" || project.mode === "code"
-      ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
-      : [],
-  );
+  const workflowProjects =
+    props.catalog.workflowProjects ??
+    props.catalog.projects.flatMap((project) =>
+      project.mode === "work" || project.mode === "code"
+        ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
+        : [],
+    );
   const workflowOffered = props.catalog.executionProfiles.map((profile) => ({
     projectId: String(profile.receipt.projectId),
     providerInstanceId: String(profile.receipt.providerInstanceId),

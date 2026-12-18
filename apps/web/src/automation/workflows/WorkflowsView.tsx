@@ -455,7 +455,7 @@ function LoadNote(props: { readonly load: WorkflowsLoad<unknown>; readonly what:
   if (load.status === "refused") {
     return (
       <OctantAlert tone="warning">
-        {load.message ?? `This computer refused (${load.reason}).`}
+        {load.message ?? `This computer refused to read ${props.what}.`}
       </OctantAlert>
     );
   }

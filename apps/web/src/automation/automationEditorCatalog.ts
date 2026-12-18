@@ -222,9 +222,28 @@ export function buildAutomationEditorCatalog(
       }
     }
 
+    const workflowProjects = input.projects.flatMap((project) =>
+      project.lifecycle === "active" &&
+      (project.type === "work" || project.type === "code") &&
+      project.bindingRevisionId !== undefined &&
+      String(project.bindingRevisionId).trim() !== ""
+        ? [{ projectId: String(project.id), name: project.name, mode: project.type }]
+        : [],
+    );
+    for (const project of projects) {
+      if (project.mode === "chat") continue;
+      if (workflowProjects.some((known) => known.projectId === String(project.projectId))) continue;
+      workflowProjects.push({
+        projectId: String(project.projectId),
+        name: project.name,
+        mode: project.mode,
+      });
+    }
+
     return {
       hosts: [{ hostId: input.hostId, label: input.hostLabel }],
       projects,
+      workflowProjects,
       executionProfiles,
       authorityProfiles,
       actorId: input.actorId,
