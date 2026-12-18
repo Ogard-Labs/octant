@@ -947,10 +947,12 @@ artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
 The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks in the design player's
-anatomy, a mockup slide drawing the variant the deck names and a design slide
-its named frame, scaled to fit the stage as the design player scales a slide:
-arrows and Page keys move (a field, slider, or tab strip that reads arrows
+it shows — and **Present** walks the set across blocks. Present fills the
+window: a bar with the title, the slide count, previous, next, fullscreen and
+Stop presenting, then a stage holding the largest 16:9 slide the window
+allows. A mockup slide draws the variant the deck names and a design slide its
+named frame, each scaled to fill the slide; Escape leaves. It opened as a
+420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered
 where the browser has it, and the Notes toggle (off each time Present opens,
 absent when no slide has notes) shows the current slide's notes — which, like

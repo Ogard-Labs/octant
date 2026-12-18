@@ -2593,22 +2593,48 @@
   margin-left: auto;
 }
 
+/* Present fills the window: the bar, a stage holding the largest 16:9 slide
+   it can, then the presenter's notes. It opened as a 420px dialog with the
+   slide small in its middle. */
+
+.octant-dialog__viewport:has(.canvas-deck-player) {
+  padding: 0;
+}
+
+.octant-dialog__popup.canvas-deck-player {
+  --octant-dialog-width: 100vw;
+  --octant-dialog-height: 100vh;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  padding: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
 .canvas-deck-player__body {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--oct-space-2);
-  min-height: 60vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  background: var(--oct-surface);
 }
 
 .canvas-deck-player__bar {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.canvas-deck-player__title {
+  font-weight: var(--oct-weight-strong);
 }
 
 .canvas-deck-player__position {
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
   margin-right: auto;
 }
@@ -2620,27 +2646,56 @@
 }
 
 .canvas-deck-player__stage {
+  container-type: size;
   display: grid;
   place-items: center;
-  gap: var(--oct-space-2);
-  overflow: auto;
+  min-height: 0;
+  padding: var(--oct-space-6);
+  background: var(--oct-fill-2);
 }
 
-.canvas-deck-player__mockup {
-  max-width: min(100%, 420px);
+.canvas-deck-player__slide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
+/* A mockup or a data block lays out at its device's own width, then scales
+   as one picture to the slide. */
+
+.canvas-deck-player__mockup,
 .canvas-deck-player__data {
-  width: min(100%, 720px);
+  flex: none;
+  width: 720px;
+}
+
+.canvas-deck-player__mockup[data-device="phone"] {
+  width: var(--oct-phone-w);
+}
+
+.canvas-deck-player__mockup[data-device="tablet"] {
+  width: 520px;
+}
+
+.canvas-deck-player__mockup[data-device="dock-panel"] {
+  width: 320px;
 }
 
 .canvas-deck-player__notes {
+  max-height: 30vh;
   margin: 0;
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  overflow-y: auto;
+  border-top: 1px solid var(--oct-border);
   font-size: var(--oct-text-sm);
   color: var(--oct-fg-2);
+  white-space: pre-wrap;
 }
 
 .canvas-flow-board__callout {
