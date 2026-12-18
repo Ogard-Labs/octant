@@ -2784,10 +2784,8 @@ describe("SettingsView", () => {
   it("offers the agent-downloads switch, off by default, beside the other Browser settings", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
-    expect(
-      screen.getByRole("heading", { name: "Browser uploads and downloads" }),
-    ).toBeInTheDocument();
+    navigateTo("Browser");
+    expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
     expect(
@@ -2800,8 +2798,8 @@ describe("SettingsView", () => {
   it("keeps 200 Browser captures a thread until the person chooses another number", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
-    expect(screen.getByRole("heading", { name: "Browser captures" })).toBeInTheDocument();
+    navigateTo("Browser");
+    expect(screen.getByRole("heading", { name: "Captures" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Captures kept per thread" })).toHaveValue(200);
     const captures = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
     const typing = userEvent.setup();
@@ -2853,7 +2851,7 @@ describe("SettingsView", () => {
   it("lets the person change the largest file and the downloads kept waiting from their defaults", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
+    navigateTo("Browser");
     const user = userEvent.setup();
     const largest = screen.getByRole("combobox", { name: "Largest file" });
     expect(largest).toHaveTextContent("25 MB");
@@ -2870,7 +2868,7 @@ describe("SettingsView", () => {
   it("lets the person change how many files one upload may send from the default five", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Permissions");
+    navigateTo("Browser");
     const user = userEvent.setup();
     const files = screen.getByRole("combobox", { name: "Files per upload" });
     expect(files).toHaveTextContent("5 files");
@@ -2897,7 +2895,7 @@ describe("SettingsView", () => {
       onSettingsChange,
       settings: { ...defaultShellSettings(), rememberedBrowserTransfers: [upload, download] },
     });
-    navigateTo("Permissions");
+    navigateTo("Browser");
     expect(
       screen.getByText(
         "Agents upload files from /projects/brief to this site on Private pages without asking.",

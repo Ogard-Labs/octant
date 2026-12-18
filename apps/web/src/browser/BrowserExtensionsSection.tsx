@@ -116,128 +116,135 @@ export function BrowserExtensionsSection(props: BrowserExtensionsSectionProps) {
     profiles.find((entry) => browserProfileKey(entry.profile) === browserProfileKey(profile))
       ?.label ?? "A Project profile";
 
+  // One group: the row that adds an extension, then one row per extension or
+  // one line saying there is none, so the buttons sit inside the card.
   return (
-    <SettingsSection
-      description="Extensions add features to pages in a Project or Personal profile. They can read and change the sites they ask for, including what the agent reads, so each one is off until you turn it on."
-      title="Browser extensions"
-    >
-      {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
-      {loaded.kind === "unavailable" ? (
-        <SettingsState kind="empty">{loaded.message}</SettingsState>
-      ) : null}
-      {loaded.kind === "ready" ? (
-        <div className="setgroup">
-          {loaded.extensions.length === 0 ? (
-            <SettingsState kind="empty">No extensions installed.</SettingsState>
-          ) : null}
-          {loaded.extensions.map((extension, index) => {
-            const available = loaded.profiles.filter(
-              (profile) =>
-                !extension.enabledIn.some(
-                  (entry) => browserProfileKey(entry) === browserProfileKey(profile.profile),
-                ),
-            );
-            const selectedKey =
-              chosen[extension.id] ??
-              browserProfileKey(available[0]?.profile ?? { kind: "personal" });
-            const selected = available.find(
-              (profile) => browserProfileKey(profile.profile) === selectedKey,
-            );
-            return (
-              <SettingRow
-                description={describeWhere(extension, loaded.profiles, labelOf)}
-                focused={props.focusedSetting === "browser-extensions" && index === 0}
-                key={extension.id}
-                label={`${extension.name} · ${extension.version}`}
-                scope="host"
-                settingId="browser-extensions"
+    <SettingsSection title="Extensions">
+      <div className="setgroup">
+        <SettingRow
+          description="Each one stays off until you turn it on in a profile."
+          focused={props.focusedSetting === "browser-extensions"}
+          label="Add an extension"
+          more="An extension adds features to pages in a Project or Personal profile. Once on, it can read and change the sites it asks for, including what the agent reads there. It never runs in a Private page."
+          scope="host"
+          settingId="browser-extensions"
+        >
+          {loaded.kind === "ready" && props.pickExtensionFolder !== undefined ? (
+            <div className="host-settings__controls">
+              <OctantButton
+                disabled={busy}
+                onClick={() => void install()}
+                size="sm"
+                type="button"
+                variant="secondary"
               >
-                <div className="host-settings__controls">
-                  {available.length === 0 ? null : (
-                    <>
-                      <OctantSelectField
-                        aria-label={`Profile to enable ${extension.name} in`}
-                        onValueChange={(value) =>
-                          setChosen((current) => ({ ...current, [extension.id]: value }))
-                        }
-                        options={available.map((profile) => ({
-                          id: browserProfileKey(profile.profile),
-                          label: profile.label,
-                        }))}
-                        value={selectedKey}
-                      />
+                Install extension…
+              </OctantButton>
+              <OctantButton
+                disabled={busy}
+                onClick={() => setImporting(true)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Import from another browser…
+              </OctantButton>
+            </div>
+          ) : null}
+        </SettingRow>
+        {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
+        {loaded.kind === "unavailable" ? (
+          <SettingsState kind="empty">{loaded.message}</SettingsState>
+        ) : null}
+        {loaded.kind === "ready" && loaded.extensions.length === 0 ? (
+          <SettingsState kind="empty">No extensions installed.</SettingsState>
+        ) : null}
+        {loaded.kind === "ready"
+          ? loaded.extensions.map((extension) => {
+              const available = loaded.profiles.filter(
+                (profile) =>
+                  !extension.enabledIn.some(
+                    (entry) => browserProfileKey(entry) === browserProfileKey(profile.profile),
+                  ),
+              );
+              const selectedKey =
+                chosen[extension.id] ??
+                browserProfileKey(available[0]?.profile ?? { kind: "personal" });
+              const selected = available.find(
+                (profile) => browserProfileKey(profile.profile) === selectedKey,
+              );
+              return (
+                <SettingRow
+                  description={describeWhere(extension, loaded.profiles, labelOf)}
+                  key={extension.id}
+                  label={`${extension.name} · ${extension.version}`}
+                  scope="host"
+                  settingId="browser-extensions"
+                >
+                  <div className="host-settings__controls">
+                    {available.length === 0 ? null : (
+                      <>
+                        <OctantSelectField
+                          aria-label={`Profile to enable ${extension.name} in`}
+                          onValueChange={(value) =>
+                            setChosen((current) => ({ ...current, [extension.id]: value }))
+                          }
+                          options={available.map((profile) => ({
+                            id: browserProfileKey(profile.profile),
+                            label: profile.label,
+                          }))}
+                          value={selectedKey}
+                        />
+                        <OctantButton
+                          aria-label={`Enable ${extension.name}`}
+                          disabled={selected === undefined || busy}
+                          onClick={() =>
+                            selected === undefined
+                              ? undefined
+                              : setPending({ kind: "enable", extension, profile: selected })
+                          }
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Enable…
+                        </OctantButton>
+                      </>
+                    )}
+                    {extension.enabledIn.map((profile) => (
                       <OctantButton
-                        aria-label={`Enable ${extension.name}`}
-                        disabled={selected === undefined || busy}
+                        aria-label={`Turn ${extension.name} off in ${labelOf(profile, loaded.profiles)}`}
+                        disabled={busy}
+                        key={browserProfileKey(profile)}
                         onClick={() =>
-                          selected === undefined
-                            ? undefined
-                            : setPending({ kind: "enable", extension, profile: selected })
+                          void run(
+                            { kind: "disable", extensionId: extension.id, profile },
+                            `Turned ${extension.name} off in ${labelOf(profile, loaded.profiles)}.`,
+                          )
                         }
                         size="sm"
                         type="button"
                         variant="secondary"
                       >
-                        Enable…
+                        Turn off in {labelOf(profile, loaded.profiles)}
                       </OctantButton>
-                    </>
-                  )}
-                  {extension.enabledIn.map((profile) => (
+                    ))}
                     <OctantButton
-                      aria-label={`Turn ${extension.name} off in ${labelOf(profile, loaded.profiles)}`}
+                      aria-label={`Remove ${extension.name}`}
                       disabled={busy}
-                      key={browserProfileKey(profile)}
-                      onClick={() =>
-                        void run(
-                          { kind: "disable", extensionId: extension.id, profile },
-                          `Turned ${extension.name} off in ${labelOf(profile, loaded.profiles)}.`,
-                        )
-                      }
+                      onClick={() => setPending({ kind: "remove", extension })}
                       size="sm"
                       type="button"
                       variant="secondary"
                     >
-                      Turn off in {labelOf(profile, loaded.profiles)}
+                      Remove…
                     </OctantButton>
-                  ))}
-                  <OctantButton
-                    aria-label={`Remove ${extension.name}`}
-                    disabled={busy}
-                    onClick={() => setPending({ kind: "remove", extension })}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Remove…
-                  </OctantButton>
-                </div>
-              </SettingRow>
-            );
-          })}
-        </div>
-      ) : null}
-      {loaded.kind === "ready" && props.pickExtensionFolder !== undefined ? (
-        <div className="host-settings__controls">
-          <OctantButton
-            disabled={busy}
-            onClick={() => void install()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Install extension…
-          </OctantButton>
-          <OctantButton
-            disabled={busy}
-            onClick={() => setImporting(true)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Import from another browser…
-          </OctantButton>
-        </div>
-      ) : null}
+                  </div>
+                </SettingRow>
+              );
+            })
+          : null}
+      </div>
       <OctantDialogPresence>
         {importing ? (
           <BrowserExtensionImportDialog

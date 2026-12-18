@@ -1,0 +1,13 @@
+/* Browser, Permissions, Diagnostics and Computer use: rules only these
+   Settings pages use, loaded with Settings rather than at start-up. */
+
+/* A list's one line (loading, nothing yet) is a row of the group it belongs
+   to, at a row's inset and rhythm, not a second card stacked under it. */
+:is(#settings-browser, #settings-permissions, #settings-computer-use)
+  .settings-card-section--open
+  > .setgroup
+  > .settings-state:not(.settings-state--error) {
+  padding: var(--oct-space-3) var(--oct-space-4);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}

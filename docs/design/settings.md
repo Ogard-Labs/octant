@@ -235,9 +235,19 @@ the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
 with room for a setting of what Canvas mirrors. The purge sentence names what
 it deletes and keeps in words ("thread history", "the usage totals"), never
-the store's own ids. **Browser** holds the five Browser groups (extensions,
-profiles, accounts, site permissions, uploads and downloads, background
-ownership and recorded flows) that filled Data & storage past 6,000 pixels.
+the store's own ids. **Browser** holds what the agent's Browser keeps and may
+fetch or send (extensions, profiles and accounts, session permissions,
+recurring downloads and uploads, the uploads and downloads switch and limits,
+captures kept per thread, background ownership and recorded flows), which
+filled Data & storage past 6,000 pixels; uploads, downloads and captures came
+from Permissions once Browser had a page, so Permissions answers what agents
+may do and Browser what it keeps. Its sections are named without the page's
+own word ("Extensions", not "Browser extensions"), and each is one grey group:
+a title row with its action at the row's end (Install extension…, New account
+profile…, New session permission… and Refresh), then one row per item or one
+line saying there is none and, where nothing can take one yet, why, in the
+same sentence. Buttons beside a group or two empty lines stacked under one
+read as unfinished. Each list is a permission, not a "manifest".
 **Diagnostics**, the last page of Data & devices, holds what a person sends
 with a problem: **Reports** (Save diagnostics, the failure report and journal
 growth), **Versions and ids** (Octant version, wire version, computer id,

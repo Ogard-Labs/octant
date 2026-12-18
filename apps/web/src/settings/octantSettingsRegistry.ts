@@ -1743,43 +1743,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "remembered websites browser origin site approval allow always forget revoke open page permission",
         },
         {
-          id: settingId("browser-agent-downloads"),
-          label: "Let agents download files",
-          scope: "host",
-          keywords:
-            "browser downloads agents download files save workspace downloads folder allow block switch",
-        },
-        {
-          id: settingId("browser-captures-per-thread"),
-          label: "Browser captures kept per thread",
-          scope: "host",
-          keywords:
-            "browser captures screenshots recordings kept per thread limit retention storage",
-        },
-        {
           id: settingId("tool-call-records"),
           label: "Keep tool inputs and outputs",
           scope: "host",
           keywords:
             "tool calls records inputs outputs keep store inspect what an agent ran returned chat work purge privacy switch",
-        },
-        {
-          id: settingId("browser-transfer-file-limit"),
-          label: "Largest file",
-          scope: "host",
-          keywords: "browser upload download largest file size limit megabytes cap agents transfer",
-        },
-        {
-          id: settingId("browser-held-download-limit"),
-          label: "Downloads kept waiting",
-          scope: "host",
-          keywords: "browser downloads kept waiting held files limit count cap agents page",
-        },
-        {
-          id: settingId("browser-upload-file-count-limit"),
-          label: "Files per upload",
-          scope: "host",
-          keywords: "browser upload files per upload count limit cap agents send page how many",
         },
         {
           id: settingId("tool-approvals"),
@@ -2219,7 +2187,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.browser,
       keywords:
-        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner",
+        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner captures screenshots recordings transfer limits",
       settings: [
         {
           id: settingId("browser-extensions"),
@@ -2260,6 +2228,38 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry",
+        },
+        {
+          id: settingId("browser-agent-downloads"),
+          label: "Let agents download files",
+          scope: "host",
+          keywords:
+            "browser downloads agents download files save workspace downloads folder allow block switch",
+        },
+        {
+          id: settingId("browser-transfer-file-limit"),
+          label: "Largest file",
+          scope: "host",
+          keywords: "browser upload download largest file size limit megabytes cap agents transfer",
+        },
+        {
+          id: settingId("browser-held-download-limit"),
+          label: "Downloads kept waiting",
+          scope: "host",
+          keywords: "browser downloads kept waiting held files limit count cap agents page",
+        },
+        {
+          id: settingId("browser-upload-file-count-limit"),
+          label: "Files per upload",
+          scope: "host",
+          keywords: "browser upload files per upload count limit cap agents send page how many",
+        },
+        {
+          id: settingId("browser-captures-per-thread"),
+          label: "Browser captures kept per thread",
+          scope: "host",
+          keywords:
+            "browser captures screenshots recordings kept per thread limit retention storage",
         },
         {
           id: settingId("persistent-browser-owner"),

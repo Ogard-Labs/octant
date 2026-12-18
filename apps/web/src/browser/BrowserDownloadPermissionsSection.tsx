@@ -138,7 +138,7 @@ export function BrowserDownloadPermissionsSection(props: {
         setReview(undefined);
         setEditing(false);
         setNotice(
-          "Download manifest granted. It grants no account access and starts no automation.",
+          "Download permission granted. It grants no account access and starts no automation.",
         );
       }
       if (result.kind === "download-permission-revoked")
@@ -179,76 +179,77 @@ export function BrowserDownloadPermissionsSection(props: {
   };
   return (
     <SettingsSection title="Recurring downloads">
-      <SettingRow
-        label="Download manifests"
-        scope="host"
-        settingId="browser-download-permissions"
-        focused={props.focusedSetting === "browser-download-permissions"}
-        description="Save known native source chains into one approved directory for an automation and account profile."
-        more="Account access stays separate."
-      >
-        <div className="host-settings__controls">
-          <OctantButton
-            size="sm"
-            variant="secondary"
-            disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
-            onClick={() => {
-              setEditing(true);
-              setReview(undefined);
-              setError(undefined);
-            }}
-          >
-            New download manifest…
-          </OctantButton>
-          <OctantButton
-            size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() => {
-              setError(undefined);
-              void refresh();
-            }}
-          >
-            Refresh download permissions
-          </OctantButton>
-        </div>
-      </SettingRow>
-      {!loaded && error === undefined ? (
-        <SettingsState kind="loading">Loading download permissions…</SettingsState>
-      ) : null}
-      {loaded && targets.length === 0 ? (
-        <SettingsState kind="empty">
-          No eligible local Work or Code automation in this Project. Reviewing a manifest starts
-          nothing.
-        </SettingsState>
-      ) : null}
-      {loaded && permissions.length === 0 ? (
-        <SettingsState kind="empty">No recurring download permissions.</SettingsState>
-      ) : null}
-      {permissions.map(({ permission, remainingFiles, remainingBytes }) => (
+      <div className="setgroup">
         <SettingRow
-          key={permission.permissionId}
-          settingId="browser-download-permissions"
-          label={`${permission.target.label} · ${permission.folder.label}`}
+          label="Downloads an automation saves"
           scope="host"
-          description={`${permission.origin} · ${remainingFiles} file uses and ${mebibytes(remainingBytes)} remaining · Expires ${new Date(permission.expiresAt).toLocaleString()}`}
+          settingId="browser-download-permissions"
+          focused={props.focusedSetting === "browser-download-permissions"}
+          description="Lets one local automation save files from a site into a folder you approve."
+          more="Each permission names the pages files come from, the folder, the file types and how many files and bytes it may use until it expires. Account access stays separate. Reviewing a permission starts nothing."
         >
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className="break-all">
-              {permission.directory} · {permission.mediaTypes.join(", ")}
-            </p>
+          <div className="host-settings__controls">
             <OctantButton
               size="sm"
               variant="secondary"
-              disabled={pending}
-              aria-label={`Revoke download permission for ${permission.target.label}`}
-              onClick={() => void act({ kind: "revoke", permissionId: permission.permissionId })}
+              disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
+              onClick={() => {
+                setEditing(true);
+                setReview(undefined);
+                setError(undefined);
+              }}
             >
-              Revoke download permission
+              New download permission…
+            </OctantButton>
+            <OctantButton
+              aria-label="Refresh download permissions"
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setError(undefined);
+                void refresh();
+              }}
+            >
+              Refresh
             </OctantButton>
           </div>
         </SettingRow>
-      ))}
+        {!loaded && error === undefined ? (
+          <SettingsState kind="loading">Loading download permissions…</SettingsState>
+        ) : null}
+        {loaded && permissions.length === 0 ? (
+          <SettingsState kind="empty">
+            {targets.length === 0
+              ? "No recurring downloads. No local Work or Code automation in this Project can take one yet."
+              : "No recurring downloads."}
+          </SettingsState>
+        ) : null}
+        {permissions.map(({ permission, remainingFiles, remainingBytes }) => (
+          <SettingRow
+            key={permission.permissionId}
+            settingId="browser-download-permissions"
+            label={`${permission.target.label} · ${permission.folder.label}`}
+            scope="host"
+            description={`${permission.origin} · ${remainingFiles} file uses and ${mebibytes(remainingBytes)} remaining · Expires ${new Date(permission.expiresAt).toLocaleString()}`}
+          >
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="break-all">
+                {permission.directory} · {permission.mediaTypes.join(", ")}
+              </p>
+              <OctantButton
+                size="sm"
+                variant="secondary"
+                disabled={pending}
+                aria-label={`Revoke download permission for ${permission.target.label}`}
+                onClick={() => void act({ kind: "revoke", permissionId: permission.permissionId })}
+              >
+                Revoke download permission
+              </OctantButton>
+            </div>
+          </SettingRow>
+        ))}
+      </div>
       {notice === undefined ? null : <p role="status">{notice}</p>}
       {!editing && error !== undefined ? <OctantAlert tone="danger">{error}</OctantAlert> : null}
       <OctantDialogPresence>
@@ -256,10 +257,12 @@ export function BrowserDownloadPermissionsSection(props: {
           <OctantConfirmDialog
             children="Review one automation’s source sites, destination, file types and limits before granting download permission."
             title={
-              review === undefined ? "Review recurring downloads" : "Grant this download manifest?"
+              review === undefined
+                ? "Review recurring downloads"
+                : "Grant this download permission?"
             }
             confirmLabel={
-              review === undefined ? "Review sources and destination" : "Grant download manifest"
+              review === undefined ? "Review sources and destination" : "Grant download permission"
             }
             pending={pending}
             confirmDisabled={
@@ -477,7 +480,7 @@ export function BrowserDownloadPermissionsSection(props: {
                   Each admitted file consumes quota, including a later cancellation. Permission ends
                   on revocation, changed automation authority or an Octant restart. Revoking closes
                   an affected page, but a file already dispatched may have been saved. Check the
-                  destination before retrying. This manifest grants no account access, uploads or
+                  destination before retrying. This permission grants no account access, uploads or
                   access to other folders.
                 </p>
                 {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}

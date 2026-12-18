@@ -38,6 +38,15 @@ const MOVED_SETTINGS: ReadonlyArray<{
     "browser-flows",
     "browser-extensions",
   ].map((setting) => ({ from: "data" as const, setting, to: "browser" as const })),
+  // Browser uploads, downloads and captures joined the Browser page once it
+  // had one; Permissions keeps what an agent may do, not what the Browser keeps.
+  ...[
+    "browser-agent-downloads",
+    "browser-transfer-file-limit",
+    "browser-held-download-limit",
+    "browser-upload-file-count-limit",
+    "browser-captures-per-thread",
+  ].map((setting) => ({ from: "permissions" as const, setting, to: "browser" as const })),
   ...(["host", "data"] as const).map((from) => ({
     from,
     setting: "data-map",

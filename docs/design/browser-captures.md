@@ -92,7 +92,7 @@ the Browser pane
 
 - A thread keeps its newest 200 captures, screenshots and recordings together.
   The count is a Settings default the person can change (maintainer request,
-  2026-11-12): Settings › Permissions › Browser captures, "Captures kept per
+  2026-11-12): Settings › Browser › Captures, "Captures kept per
   thread", from 1 to 500, stored as the host shell setting
   `browserCapturesPerThread` and read at every listing. A screenshot is at
   most about 40 KiB, so 200 hold about 8 MiB and 500 about 20 MiB; a

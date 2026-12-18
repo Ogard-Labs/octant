@@ -36,19 +36,21 @@ export interface BrowserUploadsAndDownloadsSettingsProps {
   ) => void | boolean | Promise<unknown>;
   readonly disabled?: boolean;
   readonly focusedSetting?: string | undefined;
+  /** The Browser page names it without the page's own name; Permissions elsewhere keeps it. */
+  readonly title?: string;
 }
 
 /**
  * Host-scoped Browser upload and download controls: the direct "Let agents
  * download files" switch, transfer limits, and remembered site transfers.
- * Reused by local Settings › Permissions and paired-browser Computer settings › Permissions.
+ * Reused by local Settings › Browser and paired-browser Computer settings › Permissions.
  */
 export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownloadsSettingsProps) {
   const disabled = props.disabled === true;
   return (
     <SettingsSection
       description="Files an agent sends to or saves from a page. At Full access, or outside Strict, threads download and upload without asking. Downloads you start yourself go to your Downloads folder."
-      title="Browser uploads and downloads"
+      title={props.title ?? "Browser uploads and downloads"}
     >
       <div className="setgroup">
         <SettingRow

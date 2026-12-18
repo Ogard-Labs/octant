@@ -299,6 +299,7 @@ import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";
 import "../styles/extension-library.css";
+import "../settings/system-settings.css";
 
 // The paired browser's sections are loaded from here too: they are made of this
 // view's own parts, and a second lazy entry over the same parts splits them
@@ -2121,36 +2122,6 @@ function ActiveSectionContent({
               })
             }
           />
-          <BrowserUploadsAndDownloadsSettings
-            focusedSetting={focusedSetting}
-            onSettingsChange={props.onSettingsChange}
-            settings={props.settings}
-          />
-          <SettingsSection title="Browser captures">
-            <div className="setgroup">
-              <SettingRow
-                atDefault={
-                  props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
-                }
-                defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
-                description="How many screenshots and recordings each thread keeps; lowering it deletes older ones for good."
-                more="The newest are kept. Raising the number again does not bring deleted captures back."
-                focused={focusedSetting === settingId("browser-captures-per-thread")}
-                label="Captures kept per thread"
-                scope="host"
-                settingId="browser-captures-per-thread"
-              >
-                <OctantNumberStepper
-                  field
-                  label="Captures kept per thread"
-                  max={MAX_BROWSER_CAPTURES_PER_THREAD}
-                  min={1}
-                  onChange={(value) => props.onSettingsChange({ browserCapturesPerThread: value })}
-                  value={props.settings.browserCapturesPerThread}
-                />
-              </SettingRow>
-            </div>
-          </SettingsSection>
           <SettingsSection title="Tool-call records">
             <div className="setgroup">
               <SettingRow
@@ -2314,10 +2285,38 @@ function ActiveSectionContent({
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             />
           )}
-          <SettingsSection
-            title="Background Browser ownership"
-            description="Keep this computer's native Browser running for newly reviewed thread permissions after its windows close."
-          >
+          <BrowserUploadsAndDownloadsSettings
+            focusedSetting={focusedSetting}
+            title="Uploads and downloads"
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
+          <SettingsSection title="Captures">
+            <div className="setgroup">
+              <SettingRow
+                atDefault={
+                  props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
+                }
+                defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
+                description="How many screenshots and recordings each thread keeps; lowering it deletes older ones for good."
+                more="The newest are kept. Raising the number again does not bring deleted captures back."
+                focused={focusedSetting === settingId("browser-captures-per-thread")}
+                label="Captures kept per thread"
+                scope="host"
+                settingId="browser-captures-per-thread"
+              >
+                <OctantNumberStepper
+                  field
+                  label="Captures kept per thread"
+                  max={MAX_BROWSER_CAPTURES_PER_THREAD}
+                  min={1}
+                  onChange={(value) => props.onSettingsChange({ browserCapturesPerThread: value })}
+                  value={props.settings.browserCapturesPerThread}
+                />
+              </SettingRow>
+            </div>
+          </SettingsSection>
+          <SettingsSection title="Background">
             <div className="setgroup">
               <SettingRow
                 label="Keep Browser available without windows"
@@ -2325,7 +2324,7 @@ function ActiveSectionContent({
                 settingId="persistent-browser-owner"
                 focused={focusedSetting === settingId("persistent-browser-owner")}
                 description="Keeps the agent's Browser running after the last window closes."
-                more="It starts no thread, copies no sign-ins, and adds no permission. Turning it off or quitting Octant ends it."
+                more="Thread permissions reviewed after that keep working without a window. It starts no thread, copies no sign-ins, and adds no permission. Turning it off or quitting Octant ends it."
               >
                 <OctantSwitch
                   checked={props.settings.persistentBrowserOwner}
