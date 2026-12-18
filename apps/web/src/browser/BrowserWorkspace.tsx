@@ -2562,7 +2562,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             )}
           </OctantIconButton>
         </div>
-        <div className="browser-workspace__field">
+        <div className="browser-workspace__field oct-field">
           {committedAddress === undefined ? null : (
             <span
               aria-label={addressSecurityLabel}
