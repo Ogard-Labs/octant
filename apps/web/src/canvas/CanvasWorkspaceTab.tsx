@@ -528,6 +528,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   useEffect(() => {
     if (commentsOpen) closeCommentsButton.current?.focus();
   }, [commentsOpen, focusedBlockId, focusedRowId]);
+  // The drawer takes its own room and the document reflows narrower, which
+  // can carry the block the comments are on below the fold: it is brought
+  // back into view once the new layout is drawn.
+  useEffect(() => {
+    if (!commentsOpen || focusedBlockId === undefined) return;
+    const body = closeCommentsButton.current?.closest(".canvas-workspace-tab__body");
+    const frame = requestAnimationFrame(() => {
+      const block = [...(body?.querySelectorAll<HTMLElement>("[data-block-id]") ?? [])].find(
+        (candidate) => candidate.dataset.blockId === focusedBlockId,
+      );
+      if (typeof block?.scrollIntoView === "function") block.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [commentsOpen, focusedBlockId]);
   useEffect(() => {
     let alive = true;
     if (props.client === undefined) {

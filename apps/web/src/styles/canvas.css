@@ -2538,11 +2538,14 @@
   color: var(--oct-muted);
 }
 
+/* What a thread is on and who wrote it are read, not copied, so they take
+   the interface face; in the mono face they read as code. */
 .canvas-comments__meta {
   display: flex;
-  gap: var(--oct-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-2);
   margin: 0;
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
@@ -2560,11 +2563,25 @@
   gap: var(--oct-space-1);
 }
 
-.canvas-comments__actions,
 .canvas-comments__compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
+}
+
+/* A thread's reply field takes the row, and its answers (Reply, Send to
+   agent, Resolve, Delete) follow it as one row of buttons at their own
+   width: stacked at the drawer's width, each read as a bar of its own. */
+.canvas-comments__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__actions > textarea {
+  flex: 1 0 100%;
+  margin-bottom: var(--oct-space-1);
 }
 
 /* The sheet's one action: a solid button of its own width at the end of the
@@ -3760,13 +3777,14 @@
   display: none;
 }
 
-/* Where the Canvas is wide enough to share (a full tab beside the sidebar
-   in a wide window), the open drawer takes its own room, 360px narrowing to
-   300px, and the document, boards included, reflows into the rest instead of
-   sliding under it. A narrower Canvas, the tab in a 900-wide window and the
-   dock's included, keeps the drawer laid over it: squeezed beside it there, a
-   flow board drew its screens about 70px wide. */
-@container canvas-workspace-body (min-width: 760px) {
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar,
+   the window 900 wide included), the open drawer takes its own room, 360px
+   narrowing to 300px, and the document, boards included, reflows into the
+   rest, a board fitting itself to the narrower column. Laid over a 900-wide
+   tab, the drawer hid a flow's second screen and cut the first, so the thing
+   commented on was out of sight. A narrower Canvas, such as the dock's, keeps
+   the drawer laid over it. */
+@container canvas-workspace-body (min-width: 600px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
     margin-right: clamp(300px, 40cqi, 360px);

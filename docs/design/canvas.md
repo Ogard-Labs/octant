@@ -1647,14 +1647,21 @@ the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
 The comments drawer takes its own room at the Canvas's right edge when the
-Canvas is at least 760px wide (a full tab beside the sidebar in a wide
-window): 360px, narrowing to 300px as the Canvas does, and the document and
-its boards reflow into the rest. A narrower Canvas, the tab in a 900-wide
-window and the dock's included, keeps the drawer laid over it: squeezed beside
-the drawer at 900, a flow board drew its screens about 70px wide, so there the
-board keeps its width and the drawer lies over its right side. The drawer's one action,
+Canvas is at least 600px wide (a full tab beside the sidebar, the window 900
+wide included): 360px, narrowing to 300px as the Canvas does, and the document
+and its boards reflow into the rest, a board fitting its whole picture to the
+narrower column and filling the width again when the drawer closes. Opened on
+a block, the drawer brings that block back into view after the reflow. Laid
+over the board in a 900-wide window, the drawer hid a flow's second screen and
+cut the first, so the thing being commented on was out of sight; smaller
+screens that are all in view serve the comment better. A narrower Canvas, such
+as the dock's, keeps the drawer laid over it. The drawer's one action,
 Comment, is a solid button of its own width at the end of the comment box's
-row, held back while the box is empty. The version popover lists each version
+row, held back while the box is empty. A thread reads what it is on, its
+author and its state in the meta ink of the interface face, then its words and
+replies; its reply field takes the row, and Reply, Send to agent, Resolve and
+Delete follow as one row of buttons at their own width (stacked at the
+drawer's width, each read as a bar of its own). The version popover lists each version
 as a menu row: its name in the ordinary face, its number, "Current" and any
 checkpoint in the meta ink under it, washed on the version shown.
 
