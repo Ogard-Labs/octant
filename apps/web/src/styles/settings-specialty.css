@@ -600,7 +600,8 @@
 .settings-view .setrow[data-setting-id^="automatic-model-"] .settings-view__select,
 .settings-view :is(.setrow-control, .model-role) .composer-model-picker,
 .settings-view .model-role > [data-slot="select-trigger"],
-.settings-view .model-role > .contents > [data-slot="select-trigger"] {
+.settings-view .model-role > .contents > [data-slot="select-trigger"],
+.settings-view .model-role [data-slot="select-trigger"].model-role__held {
   width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
