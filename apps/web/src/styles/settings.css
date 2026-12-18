@@ -3282,32 +3282,6 @@ html[data-octant-increased-contrast="true"]
   justify-content: flex-end;
 }
 
-/* The privacy explanation for an update check stays one disclosure under the
-   rows; the person weighing the switch opens it, everyone else reads three
-   rows. */
-.app-update__disclosure {
-  padding: 4px 0 8px;
-}
-
-.app-update__disclosure-body {
-  display: grid;
-  gap: 8px;
-  max-width: 64ch;
-  padding: 4px 0 4px var(--oct-space-5);
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-.app-update__disclosure-body p,
-.app-update__disclosure-body ul {
-  margin: 0;
-}
-
-.app-update__disclosure-body ul {
-  padding-left: var(--oct-space-5);
-}
-
 .app-update__offer-notes {
   margin: 0 0 8px;
   max-width: 64ch;
@@ -4406,10 +4380,6 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .setgroup > .app-update__offer-notes {
   margin: 0;
   max-width: none;
-  padding: var(--oct-space-3) var(--oct-space-4);
-}
-
-.settings-view .settings-card-section--open > .setgroup > .app-update__disclosure {
   padding: var(--oct-space-3) var(--oct-space-4);
 }
 
@@ -5944,11 +5914,6 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 /* A long account name is cut on its line rather than widening the page: in a
    390px window it pushed the list 90px past the column. */
 .compaction-accounts,
-.compaction-accounts > .setgroup,
-.compaction-accounts .crow__line {
+.compaction-accounts > .setgroup {
   min-width: 0;
-}
-
-.compaction-accounts .crow__toggle {
-  flex-shrink: 1;
 }
