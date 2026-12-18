@@ -61,6 +61,13 @@ export interface SyncSettingsSectionProps {
   readonly status?: ReplicaSyncStatusClient | undefined;
 }
 
+/** The rows of the first step, which show while no store is chosen. */
+const FIRST_STEP_SETTINGS: ReadonlySet<string> = new Set([
+  "sync-store",
+  "sync-folder",
+  "sync-bucket",
+]);
+
 /**
  * Settings › Sync: the store and the switch, then this computer's replica -
  * set up, join, approve, the computers in it, revoke - and status. Off the
@@ -68,6 +75,12 @@ export interface SyncSettingsSectionProps {
  */
 export function SyncSettingsSection(props: SyncSettingsSectionProps) {
   const [storeReady, setStoreReady] = useState(false);
+  // With no store chosen the page is one step: choose a store. The rest of the
+  // page waits until there is one, unless a link points at a row in it.
+  const [storeSetUp, setStoreSetUp] = useState<"reading" | "nothing" | "set-up">("reading");
+  const showRest =
+    storeSetUp === "set-up" ||
+    (props.focusedSetting !== undefined && !FIRST_STEP_SETTINGS.has(props.focusedSetting));
   // Bumped when membership changes, so the store section re-reads its lock.
   const [membershipRevision, setMembershipRevision] = useState(0);
   const onMembershipChange = useCallback(() => setMembershipRevision((value) => value + 1), []);
@@ -77,13 +90,17 @@ export function SyncSettingsSection(props: SyncSettingsSectionProps) {
         {...props}
         membershipRevision={membershipRevision}
         onStoreReady={setStoreReady}
+        onStoreSetUp={setStoreSetUp}
+        showRest={showRest}
       />
       {props.client !== undefined && props.membership !== undefined ? (
-        <SyncMembershipSections
-          client={props.membership}
-          onMembershipChange={onMembershipChange}
-          storeReady={storeReady}
-        />
+        showRest ? (
+          <SyncMembershipSections
+            client={props.membership}
+            onMembershipChange={onMembershipChange}
+            storeReady={storeReady}
+          />
+        ) : null
       ) : props.client === undefined && props.status !== undefined ? (
         <SyncStatusReadOnly client={props.status} />
       ) : null}
@@ -103,9 +120,11 @@ function SyncStoreSections(
   props: SyncSettingsSectionProps & {
     readonly membershipRevision: number;
     readonly onStoreReady: (ready: boolean) => void;
+    readonly onStoreSetUp: (state: "nothing" | "set-up") => void;
+    readonly showRest: boolean;
   },
 ) {
-  const { client, membershipRevision, onStoreReady } = props;
+  const { client, membershipRevision, onStoreReady, onStoreSetUp, showRest } = props;
   const factId = useId();
   const testReasonId = useId();
   const [view, setView] = useState<ReplicaStoreSettingsView>();
@@ -140,6 +159,15 @@ function SyncStoreSections(
 
   const ready = view !== undefined && view.store.kind !== "none" && view.syncOn;
   useEffect(() => onStoreReady(ready), [onStoreReady, ready]);
+  const nothingSetUp =
+    view !== undefined &&
+    view.store.kind === "none" &&
+    draftKind === "none" &&
+    !view.syncOn &&
+    !view.replicaMember;
+  useEffect(() => {
+    if (view !== undefined || loadFailed) onStoreSetUp(nothingSetUp ? "nothing" : "set-up");
+  }, [loadFailed, nothingSetUp, onStoreSetUp, view]);
 
   /**
    * Runs one command. A refusal is shown in the section's feedback slot
@@ -223,12 +251,22 @@ function SyncStoreSections(
   return (
     <>
       <SettingsSection
-        description="A folder your sync client watches, or an S3-compatible bucket you own. Octant runs no store of its own."
+        description={
+          nothingSetUp && !showRest
+            ? "To keep artifact versions and comments the same on your computers, choose where the synced files go."
+            : "A folder your sync client watches, or an S3-compatible bucket you own. Octant runs no store of its own."
+        }
         title="Store"
       >
         <div className="setgroup">
           <SettingRow
-            description={locked ? REPLICA_MEMBER_LOCK : "Changing the store turns sync off."}
+            description={
+              locked
+                ? REPLICA_MEMBER_LOCK
+                : nothingSetUp
+                  ? "A folder your sync client watches, or an S3-compatible bucket you own."
+                  : "Changing the store turns sync off."
+            }
             focused={props.focusedSetting === "sync-store"}
             label="Store"
             labelledBySection
@@ -318,79 +356,81 @@ function SyncStoreSections(
         </div>
       </SettingsSection>
 
-      <SettingsSection
-        description={<span id={factId}>{SYNC_PROVIDER_FACT}</span>}
-        title="Sync artifacts"
-      >
-        <div className="setgroup">
-          <SettingRow
-            description="Once joined, sync copies artifact versions and comments to the store and brings in your other computers'."
-            focused={props.focusedSetting === "sync-enabled"}
-            label="Sync artifacts"
-            labelledBySection
-            scope="host"
-            settingId="sync-enabled"
-          >
-            <OctantSwitch
-              checked={view.syncOn}
-              describedBy={factId}
-              disabled={switchDisabled}
-              disabledReason={
-                draftKind === "s3"
-                  ? "Save the bucket and its access key first."
-                  : draftKind === "synced-folder"
-                    ? "Choose a folder first."
-                    : "Choose a store first."
-              }
+      {nothingSetUp && !showRest ? null : (
+        <SettingsSection
+          description={<span id={factId}>{SYNC_PROVIDER_FACT}</span>}
+          title="Sync artifacts"
+        >
+          <div className="setgroup">
+            <SettingRow
+              description="Once joined, sync copies artifact versions and comments to the store and brings in your other computers'."
+              focused={props.focusedSetting === "sync-enabled"}
               label="Sync artifacts"
-              onCheckedChange={(syncOn) =>
-                void run({
-                  schemaVersion: 1,
-                  kind: "set-sync",
-                  syncOn,
-                  expectedVersion: view.version,
-                })
-              }
-            />
-          </SettingRow>
-          <SettingRow
-            description="Writes one small probe file to the store and deletes nothing."
-            focused={props.focusedSetting === "sync-test-connection"}
-            label="Test connection"
-            scope="host"
-            settingId="sync-test-connection"
-          >
-            {/* Focusable while off, so its reason reaches keyboard and screen
-                reader users the way the switch's does. */}
-            <OctantButton
-              aria-describedby={testDisabledReason === undefined ? undefined : testReasonId}
-              className="aria-disabled:cursor-default aria-disabled:opacity-50"
-              disabled={busy || !view.syncOn}
-              focusableWhenDisabled
-              onClick={() => void run({ schemaVersion: 1, kind: "test-connection" })}
-              size="sm"
-              title={testDisabledReason}
-              type="button"
-              variant="secondary"
+              labelledBySection
+              scope="host"
+              settingId="sync-enabled"
             >
-              Test connection
-            </OctantButton>
-            {testDisabledReason === undefined ? null : (
-              <span className="sr-only" id={testReasonId}>
-                {testDisabledReason}
-              </span>
+              <OctantSwitch
+                checked={view.syncOn}
+                describedBy={factId}
+                disabled={switchDisabled}
+                disabledReason={
+                  draftKind === "s3"
+                    ? "Save the bucket and its access key first."
+                    : draftKind === "synced-folder"
+                      ? "Choose a folder first."
+                      : "Choose a store first."
+                }
+                label="Sync artifacts"
+                onCheckedChange={(syncOn) =>
+                  void run({
+                    schemaVersion: 1,
+                    kind: "set-sync",
+                    syncOn,
+                    expectedVersion: view.version,
+                  })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              description="Writes one small probe file to the store and deletes nothing."
+              focused={props.focusedSetting === "sync-test-connection"}
+              label="Test connection"
+              scope="host"
+              settingId="sync-test-connection"
+            >
+              {/* Focusable while off, so its reason reaches keyboard and screen
+                reader users the way the switch's does. */}
+              <OctantButton
+                aria-describedby={testDisabledReason === undefined ? undefined : testReasonId}
+                className="aria-disabled:cursor-default aria-disabled:opacity-50"
+                disabled={busy || !view.syncOn}
+                focusableWhenDisabled
+                onClick={() => void run({ schemaVersion: 1, kind: "test-connection" })}
+                size="sm"
+                title={testDisabledReason}
+                type="button"
+                variant="secondary"
+              >
+                Test connection
+              </OctantButton>
+              {testDisabledReason === undefined ? null : (
+                <span className="sr-only" id={testReasonId}>
+                  {testDisabledReason}
+                </span>
+              )}
+            </SettingRow>
+          </div>
+          <div aria-live="polite" className="settings-feedback-slot">
+            {connection === undefined ? null : (
+              <SettingsState kind={connection.outcome === "reachable" ? "success" : "error"}>
+                {connection.message}
+              </SettingsState>
             )}
-          </SettingRow>
-        </div>
-        <div aria-live="polite" className="settings-feedback-slot">
-          {connection === undefined ? null : (
-            <SettingsState kind={connection.outcome === "reachable" ? "success" : "error"}>
-              {connection.message}
-            </SettingsState>
-          )}
-          {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
-        </div>
-      </SettingsSection>
+            {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
+          </div>
+        </SettingsSection>
+      )}
 
       <OctantDialogPresence>
         {confirmingNone ? (

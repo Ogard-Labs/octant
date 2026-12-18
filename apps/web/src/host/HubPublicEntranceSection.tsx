@@ -62,12 +62,18 @@ export function HubPublicEntranceSection(props: {
   const { view } = props;
   const funnelClosed = !view.enabled && !view.funnel.enabled;
   const mayServe = props.namedStandby || view.serveWhileStandingIn;
+  // A link to a choice not drawn here lands on the switch above it.
+  const focusedSetting =
+    (funnelClosed && props.focusedSetting === "hub-public-funnel") ||
+    ((props.local === true || !mayServe) && props.focusedSetting === "hub-public-standby")
+      ? "hub-public-entrance"
+      : props.focusedSetting;
   return (
     <SettingsSection title="Public entrance">
       <div className="setgroup">
         <SettingRow
           description="Open one narrow door to the internet for visitor links, webhooks, and your own devices away from home."
-          focused={props.focusedSetting === "hub-public-entrance"}
+          focused={focusedSetting === "hub-public-entrance"}
           label="Public entrance"
           more="It answers only those routes, never pairing, administration, or anything between your computers. Visitor links, webhooks, and the device relay each stay off until you turn them on. Pausing remote access closes it. Off by default."
           scope="host"
@@ -80,40 +86,37 @@ export function HubPublicEntranceSection(props: {
             onCheckedChange={props.onEntrance}
           />
         </SettingRow>
-        <SettingRow
-          description={
-            funnelClosed
-              ? "Turn the public entrance on first. Tailscale can then carry it."
-              : "Let Tailscale carry the entrance on port 443 of this computer's tailnet name."
-          }
-          focused={props.focusedSetting === "hub-public-funnel"}
-          label="Tailscale Funnel"
-          more="TLS ends on this computer, so Tailscale's relays cannot read the traffic. Needs HTTPS, MagicDNS, and the funnel node attribute in your tailnet policy. Or point your own tunnel or proxy at the address below instead."
-          scope="host"
-          settingId="hub-public-funnel"
-        >
-          <OctantSwitch
-            checked={view.funnel.enabled}
-            disabled={props.busy || view.paused || funnelClosed}
-            label="Tailscale Funnel"
-            onCheckedChange={props.onFunnel}
-          />
-        </SettingRow>
-        {!props.local && (
+        {/* What the entrance offers appears once it is open: three rows that each
+            said "turn it on first" made the closed section a list of refusals. */}
+        {funnelClosed ? null : (
           <SettingRow
-            description={
-              mayServe
-                ? "While this computer stands in for the hub, answer visitor links and webhooks here. Off by default."
-                : "Only a computer the hub named a standby can answer visitor links and webhooks while it stands in."
-            }
-            focused={props.focusedSetting === "hub-public-standby"}
+            description="Let Tailscale carry the entrance on port 443 of this computer's tailnet name."
+            focused={focusedSetting === "hub-public-funnel"}
+            label="Tailscale Funnel"
+            more="TLS ends on this computer, so Tailscale's relays cannot read the traffic. Needs HTTPS, MagicDNS, and the funnel node attribute in your tailnet policy. Or point your own tunnel or proxy at the address below instead."
+            scope="host"
+            settingId="hub-public-funnel"
+          >
+            <OctantSwitch
+              checked={view.funnel.enabled}
+              disabled={props.busy || view.paused || funnelClosed}
+              label="Tailscale Funnel"
+              onCheckedChange={props.onFunnel}
+            />
+          </SettingRow>
+        )}
+        {!props.local && mayServe && (
+          <SettingRow
+            description="While this computer stands in for the hub, answer visitor links and webhooks here."
+            more="Off by default."
+            focused={focusedSetting === "hub-public-standby"}
             label="Serve the public entrance"
             scope="host"
             settingId="hub-public-standby"
           >
             <OctantSwitch
               checked={view.serveWhileStandingIn}
-              disabled={props.busy || !mayServe}
+              disabled={props.busy}
               label="Serve the public entrance"
               onCheckedChange={props.onStandbyServe}
             />

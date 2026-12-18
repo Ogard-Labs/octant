@@ -245,8 +245,8 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       </div>
       <p>
         {threads.length
-          ? "Select idle threads on this computer. Review each move before continuing."
-          : "There are no idle threads to move."}{" "}
+          ? "Move threads to another computer before you turn this one off. Select the idle threads to move; you review each move before anything leaves."
+          : "No open threads on this computer need moving, so there is nothing to prepare."}{" "}
         Octant won’t shut down your computer.
       </p>
       {running.length ? (
@@ -488,6 +488,11 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           />
           I’ll keep this computer on until the remaining moves are confirmed.
         </label>
+      ) : null}
+      {threads.length && !selected.size ? (
+        <p className="prepare-shutdown__hint">
+          Nothing is selected yet. Select a thread above to choose where it goes.
+        </p>
       ) : null}
       <div className="project-dialog__actions">
         <OctantButton

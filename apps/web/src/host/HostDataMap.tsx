@@ -43,7 +43,6 @@ export function HostDataMapView({ report }: HostDataMapViewProps) {
         <HostFacts report={report} />
       </SettingsPanel>
       <ProjectList report={report} />
-      <RelatedActions report={report} />
     </div>
   );
 }
@@ -146,27 +145,6 @@ function storeFacts(
     { label: "History", value: <LocationValue location={history} /> },
     ...(same ? [] : [{ label: "Current state", value: <LocationValue location={workspace} /> }]),
   ];
-}
-
-function RelatedActions({ report }: { readonly report: HostDataMap }) {
-  return (
-    <SettingsPanel
-      title="Purge and export"
-      description="This map deletes and exports nothing. Use the existing pages for that."
-    >
-      <ul className="host-data-map__related">
-        {report.related.map((action) =>
-          action.kind === "thread-retention" ? (
-            <li key={action.kind}>
-              <a href="#settings-thread-retention">Thread retention and purge</a>
-            </li>
-          ) : (
-            <li key={action.kind}>{action.guidance}</li>
-          ),
-        )}
-      </ul>
-    </SettingsPanel>
-  );
 }
 
 function NamedLocationList(props: {

@@ -21,7 +21,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.general,
       keywords:
-        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo notifications notify alerts push phone waiting approval failure completion automation routines",
+        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo",
       settings: [
         {
           id: settingId("enable-chat"),
@@ -164,26 +164,25 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "hide account email emails username usernames signed in name identity privacy screen share recording demo stream present",
         },
-        {
-          id: settingId("your-instructions"),
-          label: "Your instructions",
-          scope: "host",
-          keywords:
-            "instructions rules system prompt custom instructions providers models canvas routines board",
-        },
-        {
-          id: settingId("orchestration-instructions"),
-          label: "Orchestration",
-          scope: "host",
-          keywords:
-            "orchestration coordinator planner workers instructions delegate providers models",
-        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.notifications,
+      keywords:
+        "notifications notify alerts banner sound desktop push phone waiting approval failure completion automation routines",
+      settings: [
         {
           id: settingId("desktop-notifications"),
           label: "Desktop notifications",
           scope: "app",
           keywords:
             "desktop notifications banner sound alert off browser tab count failed turn usage limit approval question follow-up finished in-app notice toast open thread",
+        },
+        {
+          id: settingId("desktop-notifications-in-app"),
+          label: "Show notices in the app",
+          scope: "app",
+          keywords: "in-app notice toast banner inside window while open notifications",
         },
         {
           id: settingId("host-phone-notifications"),
@@ -630,8 +629,22 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation["chat-work"],
       keywords:
-        "chat defaults provider model fallback backup web research backend routing octant searxng base url personality instructions new threads work defaults provider model access auto reviewer octant shield ask first auto-accept edits approvals files project folder new threads",
+        "chat defaults provider model fallback backup web research backend routing octant searxng base url personality instructions new threads work defaults provider model access auto reviewer octant shield ask first auto-accept edits approvals files project folder new threads your instructions rules system prompt custom instructions orchestration coordinator",
       settings: [
+        {
+          id: settingId("your-instructions"),
+          label: "Your instructions",
+          scope: "host",
+          keywords:
+            "instructions rules system prompt custom instructions providers models canvas routines board",
+        },
+        {
+          id: settingId("orchestration-instructions"),
+          label: "Orchestration",
+          scope: "host",
+          keywords:
+            "orchestration coordinator planner workers instructions delegate providers models",
+        },
         {
           id: settingId("stream-replies"),
           label: "Stream replies",
@@ -2169,7 +2182,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.data,
       keywords:
-        "data privacy backup snapshot restore recovery stored data map location journal projections artifacts credentials keychain caches what leaves this machine retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external",
+        "data privacy backup snapshot restore recovery retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external",
       settings: [
         {
           id: settingId("data-folder"),
@@ -2185,23 +2198,35 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "previous old data folder trash free space after move",
         },
         {
-          id: settingId("data-map"),
-          label: "Data map",
-          scope: "host",
-          keywords:
-            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
-        },
-        {
           id: settingId("host-backup"),
           label: "Snapshot",
           scope: "host",
           keywords: "snapshot backup restore before risky changes",
         },
         {
-          id: settingId("browser-accounts"),
-          label: "Named account profiles",
+          id: settingId("thread-retention"),
+          label: "Thread retention",
           scope: "host",
-          keywords: "browser named account profiles create separate sign-ins host local",
+          keywords: "thread retention window purge journal erase delete history",
+        },
+        {
+          id: settingId("todo-list-host"),
+          label: "Keep the to-do list on",
+          scope: "host",
+          keywords: "to-dos list host hub paired computer this computer where",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.browser,
+      keywords:
+        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner",
+      settings: [
+        {
+          id: settingId("browser-extensions"),
+          label: "Browser extensions",
+          scope: "host",
+          keywords: "browser extensions install enable disable remove unpacked folder popup",
         },
         {
           id: settingId("browser-profiles"),
@@ -2211,11 +2236,17 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "browser profiles sign out signed in cookies project personal private site data clear sign-in",
         },
         {
-          id: settingId("browser-upload-permissions"),
-          label: "Recurring Browser uploads",
+          id: settingId("browser-accounts"),
+          label: "Named account profiles",
+          scope: "host",
+          keywords: "browser named account profiles create separate sign-ins host local",
+        },
+        {
+          id: settingId("browser-session-permissions"),
+          label: "Browser session permissions",
           scope: "host",
           keywords:
-            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry",
+            "browser delegated child routine terminal session permission grant revoke expiry signed in account",
         },
         {
           id: settingId("browser-download-permissions"),
@@ -2225,11 +2256,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry",
         },
         {
-          id: settingId("browser-session-permissions"),
-          label: "Browser session permissions",
+          id: settingId("browser-upload-permissions"),
+          label: "Recurring Browser uploads",
           scope: "host",
           keywords:
-            "browser delegated child routine terminal session permission grant revoke expiry signed in account",
+            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry",
         },
         {
           id: settingId("persistent-browser-owner"),
@@ -2243,24 +2274,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Browser flows",
           scope: "host",
           keywords: "browser flows saved replay record repeat agent steps",
-        },
-        {
-          id: settingId("browser-extensions"),
-          label: "Browser extensions",
-          scope: "host",
-          keywords: "browser extensions install enable disable remove unpacked folder popup",
-        },
-        {
-          id: settingId("thread-retention"),
-          label: "Thread retention",
-          scope: "host",
-          keywords: "thread retention window purge journal erase delete history",
-        },
-        {
-          id: settingId("todo-list-host"),
-          label: "Keep the to-do list on",
-          scope: "host",
-          keywords: "to-dos list host hub paired computer this computer where",
         },
       ],
     },
@@ -2335,7 +2348,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation["remote-access"],
       keywords:
-        "remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure",
+        "remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure public entrance internet visitor links webhooks device relay funnel",
       settings: [
         {
           id: settingId("tailscale-setup"),
@@ -2369,13 +2382,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("remote-pairing"),
           label: "Pair a device",
           scope: "host",
-          keywords: "pair pairing link code ticket approve deny comparison browser phone request",
-        },
-        {
-          id: settingId("remote-pairing-code"),
-          label: "Pairing code",
-          scope: "host",
-          keywords: "pairing code pair phone device single use",
+          keywords:
+            "pair pairing link code ticket approve deny comparison browser phone request single use device",
         },
         {
           id: settingId("access-activity"),
@@ -2517,30 +2525,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "connect app agent mcp client setup oauth sign in address claude code codex opencode hermes openclaw bridge",
         },
-      ],
-    },
-    {
-      ...octantSettingsNavigation["public-entrance"],
-      keywords:
-        "public entrance internet hub visitor links webhooks device relay funnel tunnel proxy front standby",
-      settings: [
         {
           id: settingId("hub-public-entrance"),
           label: "Public entrance",
           scope: "host",
-          keywords: "hub public entrance internet open close listener address off by default",
-        },
-        {
-          id: settingId("hub-public-funnel"),
-          label: "Tailscale Funnel",
-          scope: "host",
-          keywords: "hub public entrance tailscale funnel port 443 tls front own tunnel proxy",
-        },
-        {
-          id: settingId("hub-public-standby"),
-          label: "Serve the public entrance",
-          scope: "host",
-          keywords: "hub standby stand in standing in failover serve answer",
+          keywords:
+            "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy standby stand in standing in failover serve answer",
         },
         {
           id: settingId("hub-visitor-links"),
@@ -2567,7 +2557,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.host,
       keywords:
-        "host service lifecycle cpu ram memory load hardware resource limits pause keep awake stop restart enable disable startup policy identity owner mode versions readiness store replay clients uptime capabilities headless automation notifications push waiting approval failure completion apns fcm federated hosts maintenance reset layout window bounds diagnostics export support",
+        "host service lifecycle cpu ram memory load hardware resource limits pause keep awake stop restart enable disable startup policy owner mode version headless federated hosts maintenance reset layout window bounds",
       settings: [
         {
           id: settingId("workflows"),
@@ -2651,26 +2641,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           nativeRequired: "nativeBoundsAvailable",
         },
         {
-          id: settingId("save-diagnostics"),
-          label: "Save diagnostics",
-          scope: "host",
-          keywords:
-            "save diagnostics support bundle zip file host versions system log lines journal events names confinement guardrails process memory redacted send yourself",
-        },
-        {
-          id: settingId("export-diagnostics"),
-          label: "Failure report",
-          scope: "host",
-          keywords:
-            "export diagnostics evidence packet support redacted safe sealed receipt provider storage network remote auth migration confinement process cleanup",
-        },
-        {
-          id: settingId("journal-growth"),
-          label: "Journal growth",
-          scope: "host",
-          keywords: "journal growth events per day kind rows database size diagnostics",
-        },
-        {
           id: settingId("host-automatic-startup"),
           label: "Automatic startup",
           scope: "host",
@@ -2715,6 +2685,40 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Snooze until reset by default",
           scope: "host",
           keywords: "usage limit rate limit snooze hide reset default quota out of usage",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.diagnostics,
+      keywords:
+        "diagnostics support failure report journal growth capabilities wire version computer id instance readiness store replay clients uptime data map files paths where stored location artifacts credentials keychain caches what leaves this machine",
+      settings: [
+        {
+          id: settingId("data-map"),
+          label: "Data map",
+          scope: "host",
+          keywords:
+            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
+        },
+        {
+          id: settingId("save-diagnostics"),
+          label: "Save diagnostics",
+          scope: "host",
+          keywords:
+            "save diagnostics support bundle zip file host versions system log lines journal events names confinement guardrails process memory redacted send yourself",
+        },
+        {
+          id: settingId("export-diagnostics"),
+          label: "Failure report",
+          scope: "host",
+          keywords:
+            "export diagnostics evidence packet support redacted safe sealed receipt provider storage network remote auth migration confinement process cleanup",
+        },
+        {
+          id: settingId("journal-growth"),
+          label: "Journal growth",
+          scope: "host",
+          keywords: "journal growth events per day kind rows database size diagnostics",
         },
       ],
     },

@@ -158,6 +158,7 @@ export function RemoteSetupGuide(props: {
         )}
         <SettingsDisclosure
           title="Connect with Tailscale"
+          description="Three steps to reach this computer or a server over your own tailnet."
           variant="inline"
           settingId="tailscale-setup"
           focused={props.focusedSetting === "tailscale-setup"}
@@ -193,6 +194,7 @@ export function RemoteSetupGuide(props: {
         </SettingsDisclosure>
         <SettingsDisclosure
           title="Set up Cloudflare private routing"
+          description="A private tunnel for devices in your Cloudflare Zero Trust organization."
           variant="inline"
           settingId="cloudflare-setup"
           focused={props.focusedSetting === "cloudflare-setup"}

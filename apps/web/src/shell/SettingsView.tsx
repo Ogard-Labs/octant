@@ -143,6 +143,7 @@ import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import {
+  HostDataMapSection,
   HostDataSettingsSection,
   HostSettingsSection,
   type PrivacyTarget,
@@ -461,7 +462,8 @@ const SECTION_LABELS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obj
 );
 
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
-  general: "Your profile, defaults, updates, and alerts.",
+  general: "Your profile, defaults, updates, and threads.",
+  notifications: "What Octant tells you, on this computer and on your phone.",
   "chat-work": "What new Chat and Work threads start with.",
   voice: "Speech, text-to-speech, and image providers.",
   providers: "Connect providers, sign in, and pick default models.",
@@ -471,10 +473,13 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
   integrations: "The services Octant connects to on this computer.",
   host: "Octant's background service, and how much of this computer it may use.",
+  "remote-access": "Pair devices and other computers, and open a door to the internet.",
   permissions: "Files agents may not touch, places they may reach, and what you have allowed.",
   limits: "How far an agent runs on its own before Octant stops it or asks you.",
   memory: "What Octant remembers about you, and how to keep things out.",
   data: "What this computer stores and how to back it up.",
+  browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
+  diagnostics: "Reports to send with a problem, versions, and where each file lives.",
   "secret-stores": "Use a password manager for API keys.",
   sync: "Where artifact versions go when sync is on.",
 };
@@ -1103,8 +1108,9 @@ function ActiveSectionContent({
     // before they reach the route); they share the page that holds them now.
     case "general":
     case "profile":
-    case "notifications":
       return <GeneralSection focusedSetting={focusedSetting} props={props} />;
+    case "notifications":
+      return <NotificationsSection focusedSetting={focusedSetting} props={props} />;
     case "integrations":
     case "web-search":
     case "github":
@@ -1139,6 +1145,7 @@ function ActiveSectionContent({
         <AppearanceSection
           capabilities={capabilities}
           focusedSetting={focusedSetting}
+          onOpenText={() => onApplyDeepLink({ section: "text" })}
           page={activeSection}
           props={props}
         />
@@ -1157,6 +1164,17 @@ function ActiveSectionContent({
       // covers every mode's transcript, so it follows both sets of defaults.
       return (
         <div className="settings-section-stack" id="settings-chat-work">
+          <SettingsSection
+            description="What every agent reads first, in Chat, Work and Code."
+            title="Your instructions"
+          >
+            <div className="setgroup">
+              <OctantInstructionsSettings
+                client={props.octantInstructionsClient}
+                focusedSetting={focusedSetting}
+              />
+            </div>
+          </SettingsSection>
           {props.chatController?.bootstrap === undefined ? null : (
             <ChatSettingsView
               {...(props.chatController.settingsMessage === undefined
@@ -1780,7 +1798,36 @@ function ActiveSectionContent({
               })}
         />
       ) : null;
-    case "remote-access": {
+    case "remote-access":
+    case "public-entrance": {
+      // Nightly administers none of this, but search still lands on its switch.
+      const managedInOctant = props.hostBridge?.managedInOctant === true;
+      const hub = hubAdministrationOf(props.hostBridge);
+      const devices = remoteAccessAdministrationOf(props.hostBridge);
+      const publicEntrance = (
+        <Suspense
+          fallback={
+            <SettingsSection title="Public entrance">
+              <SettingsState kind="loading">Loading Public entrance…</SettingsState>
+            </SettingsSection>
+          }
+        >
+          <LazyPublicEntranceSettings
+            {...(managedInOctant ? { managedInOctant } : {})}
+            {...(hub === undefined || managedInOctant ? {} : { hub })}
+            {...(devices === undefined || managedInOctant ? {} : { devices })}
+            {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
+            threadTitles={
+              new Map(
+                privacyThreadsFromSettings(props).map((thread) => [
+                  `${thread.mode}:${thread.id}`,
+                  thread.title,
+                ]),
+              )
+            }
+          />
+        </Suspense>
+      );
       if (props.hostBridge?.managedInOctant === true)
         return (
           <section aria-label="Remote access" id="settings-remote-access">
@@ -1788,6 +1835,7 @@ function ActiveSectionContent({
               Managed in Octant. Remote access, paired computers and hubs are set up in the Octant
               app.
             </p>
+            {publicEntrance}
           </section>
         );
       const administration = remoteAccessAdministrationOf(props.hostBridge);
@@ -1858,6 +1906,7 @@ function ActiveSectionContent({
             }
           />
           {agentAccess}
+          {publicEntrance}
         </div>
       ) : (
         <div className="settings-section-stack">
@@ -1872,31 +1921,8 @@ function ActiveSectionContent({
             <AccessActivitySection accessActivity={props.accessActivity} />
           </section>
           {agentAccess}
+          {publicEntrance}
         </div>
-      );
-    }
-    case "public-entrance": {
-      // Nightly administers none of this, but search still lands on each row.
-      const managedInOctant = props.hostBridge?.managedInOctant === true;
-      const hub = hubAdministrationOf(props.hostBridge);
-      const devices = remoteAccessAdministrationOf(props.hostBridge);
-      return (
-        <Suspense fallback={<SettingsState kind="loading">Loading Public entrance…</SettingsState>}>
-          <LazyPublicEntranceSettings
-            {...(managedInOctant ? { managedInOctant } : {})}
-            {...(hub === undefined || managedInOctant ? {} : { hub })}
-            {...(devices === undefined || managedInOctant ? {} : { devices })}
-            {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
-            threadTitles={
-              new Map(
-                privacyThreadsFromSettings(props).map((thread) => [
-                  `${thread.mode}:${thread.id}`,
-                  thread.title,
-                ]),
-              )
-            }
-          />
-        </Suspense>
       );
     }
     case "host": {
@@ -1927,6 +1953,7 @@ function ActiveSectionContent({
       );
       return props.hostControlClient !== undefined ? (
         <HostSettingsSection
+          view="computer"
           client={props.hostControlClient}
           {...(props.hostFederationLifecycle === undefined
             ? {}
@@ -1945,6 +1972,39 @@ function ActiveSectionContent({
             <FederatedHostsLifecyclePanel lifecycle={props.hostFederationLifecycle} />
           )}
           {maintenance}
+        </section>
+      );
+    }
+    case "diagnostics": {
+      const reports = (
+        <DiagnosticsReportsSection
+          focusedSetting={focusedSetting}
+          props={props}
+          {...(props.diagnosticsExportClient === undefined
+            ? {}
+            : { diagnosticsExportClient: props.diagnosticsExportClient })}
+        />
+      );
+      return props.hostControlClient !== undefined ? (
+        <HostSettingsSection
+          client={props.hostControlClient}
+          dataMap={<HostDataMapSection client={props.hostControlClient} />}
+          reports={reports}
+          view="diagnostics"
+          {...(focusedSetting === undefined ? {} : { focusedSetting })}
+        />
+      ) : (
+        <section
+          aria-label="Diagnostics"
+          className="settings-section-stack"
+          id="settings-diagnostics"
+        >
+          {reports}
+          <SettingsSection title="This computer's service">
+            <p className="settings-section-line">
+              Versions, readiness and where files live are read on the computer running Octant.
+            </p>
+          </SettingsSection>
         </section>
       );
     }
@@ -2209,6 +2269,12 @@ function ActiveSectionContent({
               </p>
             </section>
           )}
+          <TodoListHostSettings focusedSetting={focusedSetting} />
+        </div>
+      );
+    case "browser":
+      return (
+        <div className="settings-section-stack" id="settings-browser">
           {props.browserAutomationClient === undefined ? null : (
             <BrowserExtensionsSection
               client={props.browserAutomationClient}
@@ -2253,7 +2319,6 @@ function ActiveSectionContent({
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             />
           )}
-          <TodoListHostSettings focusedSetting={focusedSetting} />
         </div>
       );
     case "skills":
@@ -2864,10 +2929,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           <HideAccountIdentitiesSettings
             focused={focusedSetting === settingId("hide-account-identities")}
           />
-          <OctantInstructionsSettings
-            client={props.octantInstructionsClient}
-            focusedSetting={focusedSetting}
-          />
         </div>
       </SettingsSection>
       <SettingsSection title="Available modes">
@@ -3085,6 +3146,22 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
         </div>
       </SettingsSection>
+    </section>
+  );
+}
+
+/**
+ * What Octant tells you and where: banners on this computer, pushes to a
+ * paired phone, and an automation's alerts. They ended General, which had
+ * grown past 4,900px, after the thread rules a person sets once.
+ */
+function NotificationsSection({ focusedSetting, props }: SectionProps) {
+  return (
+    <section
+      aria-label="Notifications"
+      className="settings-section-stack"
+      id="settings-notifications"
+    >
       <DesktopNotificationSettings
         desktopApp={props.hostBridge?.notifyAttention !== undefined}
         focusedSetting={focusedSetting}
@@ -3290,7 +3367,11 @@ function AppearanceSection({
   props,
   capabilities,
   page,
-}: AppearanceSectionProps & { readonly page: "appearance" | "background" | "text" }) {
+  onOpenText,
+}: AppearanceSectionProps & {
+  readonly page: "appearance" | "background" | "text";
+  readonly onOpenText?: () => void;
+}) {
   const isAvailable = (id: string) =>
     isSettingAvailable(
       findSetting(findSection(octantSettingsRegistry, page)!, settingId(id))!,
@@ -3619,6 +3700,7 @@ function AppearanceSection({
         <ThemeAppearanceEditor
           afterScheme={windowSection()}
           controller={props.themeController}
+          {...(onOpenText === undefined ? {} : { onOpenText })}
           part="look"
           photoLibrary={props.backgroundImageLibrary}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
@@ -4199,47 +4281,70 @@ function MaintenanceSection({
             </OctantButton>
           </SettingRow>
         ) : null}
-        {diagnosticsExportClient !== undefined ? (
-          <SettingRow
-            description="Saves a file about this computer for you to read and send yourself."
-            more="It lists versions, provider status, recent log lines, and activity names, never messages or keys. Nothing is uploaded."
-            focused={focusedSetting === settingId("save-diagnostics")}
-            label="Save diagnostics"
-            scope="host"
-            settingId="save-diagnostics"
-          >
-            <SupportBundleControl
-              client={diagnosticsExportClient}
-              {...(props.hostBridge?.saveSupportBundle === undefined
-                ? {}
-                : { saveNatively: props.hostBridge.saveSupportBundle })}
-            />
-          </SettingRow>
-        ) : null}
-        {diagnosticsExportClient !== undefined ? (
-          <SettingRow
-            description="Saves a redacted report about one failed action, found by the ID shown with the error."
-            more="Check it before sharing."
-            focused={focusedSetting === settingId("export-diagnostics")}
-            label="Failure report"
-            scope="host"
-            settingId="export-diagnostics"
-          >
-            <DiagnosticsExportControl client={diagnosticsExportClient} />
-          </SettingRow>
-        ) : null}
-        {diagnosticsExportClient !== undefined ? (
-          <SettingRow
-            description="Events per kind over the last 14 days."
-            more="Counts only. Read when Settings opens."
-            focused={focusedSetting === settingId("journal-growth")}
-            label="Journal growth"
-            scope="host"
-            settingId="journal-growth"
-          >
-            <JournalGrowthTable client={diagnosticsExportClient} />
-          </SettingRow>
-        ) : null}
+      </div>
+    </SettingsSection>
+  );
+}
+
+/**
+ * The reports a person saves to send with a problem, first on Diagnostics.
+ * They closed This computer, under layout resets, below everything the page
+ * says about the computer.
+ */
+function DiagnosticsReportsSection({
+  focusedSetting,
+  props,
+  diagnosticsExportClient,
+}: Omit<MaintenanceSectionProps, "capabilities">) {
+  if (diagnosticsExportClient === undefined) {
+    return (
+      <SettingsSection title="Reports">
+        <p className="settings-section-line">Reports are saved on the computer running Octant.</p>
+      </SettingsSection>
+    );
+  }
+  return (
+    <SettingsSection
+      description="Files about this computer for you to read and send yourself. Nothing is uploaded."
+      id="settings-diagnostics-reports"
+      title="Reports"
+    >
+      <div className="setgroup">
+        <SettingRow
+          description="Saves a file about this computer for you to read and send yourself."
+          more="It lists versions, provider status, recent log lines, and activity names, never messages or keys. Nothing is uploaded."
+          focused={focusedSetting === settingId("save-diagnostics")}
+          label="Save diagnostics"
+          scope="host"
+          settingId="save-diagnostics"
+        >
+          <SupportBundleControl
+            client={diagnosticsExportClient}
+            {...(props.hostBridge?.saveSupportBundle === undefined
+              ? {}
+              : { saveNatively: props.hostBridge.saveSupportBundle })}
+          />
+        </SettingRow>
+        <SettingRow
+          description="Saves a redacted report about one failed action, found by the ID shown with the error."
+          more="Check it before sharing."
+          focused={focusedSetting === settingId("export-diagnostics")}
+          label="Failure report"
+          scope="host"
+          settingId="export-diagnostics"
+        >
+          <DiagnosticsExportControl client={diagnosticsExportClient} />
+        </SettingRow>
+        <SettingRow
+          description="Events per kind over the last 14 days."
+          more="Counts only. Read when Settings opens."
+          focused={focusedSetting === settingId("journal-growth")}
+          label="Journal growth"
+          scope="host"
+          settingId="journal-growth"
+        >
+          <JournalGrowthTable client={diagnosticsExportClient} />
+        </SettingRow>
       </div>
     </SettingsSection>
   );

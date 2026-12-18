@@ -11,7 +11,59 @@ const MOVED_SETTINGS: ReadonlyArray<{
   readonly to: SettingsSectionId;
   readonly toSetting?: string;
 }> = [
-  { from: "host", setting: "host-automation-notifications", to: "general" },
+  // Notifications had grown General past 4,900px; they have their own page
+  // again, with the phone and automation alerts that sat on General and Host.
+  ...["desktop-notifications", "desktop-notifications-in-app", "host-phone-notifications"].map(
+    (setting) => ({ from: "general" as const, setting, to: "notifications" as const }),
+  ),
+  ...(["general", "host"] as const).map((from) => ({
+    from,
+    setting: "host-automation-notifications",
+    to: "notifications" as const,
+  })),
+  ...["your-instructions", "orchestration-instructions"].map((setting) => ({
+    from: "general" as const,
+    setting,
+    to: "chat-work" as const,
+  })),
+  // Data & storage was 6,400px long: what the agent's Browser keeps has a page
+  // of its own, and where each file lives sits with the other diagnostics.
+  ...[
+    "browser-accounts",
+    "browser-profiles",
+    "browser-upload-permissions",
+    "browser-download-permissions",
+    "browser-session-permissions",
+    "persistent-browser-owner",
+    "browser-flows",
+    "browser-extensions",
+  ].map((setting) => ({ from: "data" as const, setting, to: "browser" as const })),
+  ...(["host", "data"] as const).map((from) => ({
+    from,
+    setting: "data-map",
+    to: "diagnostics" as const,
+  })),
+  ...["save-diagnostics", "export-diagnostics", "journal-growth"].map((setting) => ({
+    from: "host" as const,
+    setting,
+    to: "diagnostics" as const,
+  })),
+  // Public entrance was four nearly empty groups; it is one section of Remote
+  // access again, and its choices are found through its switch.
+  ...(["public-entrance", "remote-access"] as const).flatMap((from) =>
+    ["hub-public-funnel", "hub-public-standby"].map((setting) => ({
+      from,
+      setting,
+      to: "remote-access" as const,
+      toSetting: "hub-public-entrance",
+    })),
+  ),
+  {
+    from: "remote-access",
+    setting: "remote-pairing-code",
+    to: "remote-access",
+    toSetting: "remote-pairing",
+  },
   // Worktree controls and inventories moved from Code into their own page once
   // Code reached its setting cap.
   ...[
@@ -25,13 +77,6 @@ const MOVED_SETTINGS: ReadonlyArray<{
     "cleaned-up-worktrees",
     "host-worktrees",
   ].map((setting) => ({ from: "code" as const, setting, to: "worktrees" as const })),
-  // The public entrance's controls sat on Remote access, which was full; they
-  // have their own page.
-  ...["hub-public-entrance", "hub-public-funnel"].map((setting) => ({
-    from: "remote-access" as const,
-    setting,
-    to: "public-entrance" as const,
-  })),
   ...["public-links", "public-link-service", "browser-site-approvals", "tool-approvals"].map(
     (setting) => ({ from: "data" as const, setting, to: "permissions" as const }),
   ),
@@ -97,7 +142,6 @@ const MOVED_SETTINGS: ReadonlyArray<{
       toSetting: "sidebar-activity-rows",
     },
   ]),
-  { from: "host", setting: "data-map", to: "data" },
   { from: "host", setting: "thread-retention", to: "data" },
   // Permissions held fifty settings; the counts and waits that bound what an
   // agent does unattended became a page of their own.
@@ -175,15 +219,15 @@ const MOVED_SETTINGS: ReadonlyArray<{
 
 /**
  * Pages that were folded into another keep answering their own links, with
- * or without a setting. Profile and Notifications each held one or two
- * controls and Access was the other half of what an agent may touch and
- * reach, so the sidebar listed three pages a person rarely needed alone.
+ * or without a setting. Profile held one control and Access was the other
+ * half of what an agent may touch and reach, so the sidebar listed pages a
+ * person rarely needed alone. Public entrance was four nearly empty groups
+ * that waited on one switch.
  * Device tools, GitHub, Linear, To-dos and Web search held one to three
  * settings each, and Chat and Work each held a single section of defaults.
  */
 const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsSectionId>>> = {
   profile: "general",
-  notifications: "general",
   access: "permissions",
   chat: "chat-work",
   work: "chat-work",
@@ -192,6 +236,7 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsSectionId
   linear: "integrations",
   "web-search": "integrations",
   todos: "data",
+  "public-entrance": "remote-access",
 };
 
 /** The link as today's pages answer it, whichever layout it was written for. */

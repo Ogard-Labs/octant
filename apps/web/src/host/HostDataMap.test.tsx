@@ -129,13 +129,8 @@ describe("HostDataMapView", () => {
     expect(screen.getAllByText(/app\.octant\.provider-credentials/).length).toBeGreaterThan(0);
     expect(screen.getByText("Notes")).toBeInTheDocument();
     expect(screen.getByText("Provider calls")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Thread retention and purge" })).toHaveAttribute(
-      "href",
-      "#settings-thread-retention",
-    );
-    expect(
-      screen.getByText(/Export everything this host holds from Data & privacy/),
-    ).toBeInTheDocument();
+    // The map sits on Diagnostics; purging and exporting stay on Data & storage.
+    expect(screen.queryByRole("link", { name: "Thread retention and purge" })).toBeNull();
     expect(screen.queryByRole("button", { name: /purge/i })).not.toBeInTheDocument();
   });
 
@@ -153,7 +148,7 @@ describe("HostDataMapView", () => {
     // A Project is a part of the Projects section, not a section of its own.
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Data map", "Projects", "Purge and export"]);
+    ).toEqual(["Data map", "Projects"]);
     expect(screen.getByRole("region", { name: "Notes" })).toBeInTheDocument();
   });
 

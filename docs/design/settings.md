@@ -56,9 +56,10 @@ the sample without saving a preference. **Compact preview** folds it back.
 **Accent** shows six swatches and keeps any other selected swatch visible.
 **Theme accent** shows and restores the preset's own colour. **More** reveals
 the full palette. Custom seed swatches retain hex readouts and one-click Reset.
-Quick-access **UI font**, **Code font**, **Font size**
-and macOS **Smooth text** controls under **Fonts** stay in sync with Settings ›
-Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
+The fonts are set on Settings › Text alone: Appearance's **Fonts** section is
+one line saying so, with Text as a link that opens that page (maintainer
+decision, 2026-12-17; Appearance held a second copy of the face and size
+pickers, so one choice had two places). The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
 The preview shares the sidebar row, typography and density. Its rows keep their
@@ -75,12 +76,12 @@ person brings to Settings, and a group lists its pages in this order:
 
 | Group          | Pages, in order                                                                              | The question it answers                                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| General        | General                                                                                      | Who you are, app-wide defaults, and what Octant tells you                                                                       |
+| General        | General, Notifications                                                                       | Who you are, app-wide defaults, and what Octant tells you                                                                       |
 | Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                           | How it looks and is driven                                                                                                      |
 | AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, when its threads compact, how each mode starts, and where worktrees live and clean up |
 | Tools          | Skills & Extensions, Computer use, Integrations                                              | What a running agent may reach                                                                                                  |
 | Safety         | Permissions, Limits, Secret stores, Memory                                                   | What an agent may touch, reach and remember, and how far it runs unattended                                                     |
-| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage                   | What this computer stores and the other computers it talks to                                                                   |
+| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics              | What this computer stores and the other computers it talks to                                                                   |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is
@@ -89,8 +90,8 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, UI and code font pickers with base size and macOS
-Smooth text, accessibility, and theme import and export;
+scheme, the window's glass, a line that opens Text for the fonts,
+accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
@@ -102,8 +103,11 @@ terminal holds them in this window's memory, about 10 MB for 10,000 lines 80
 columns wide and more for wider ones, which is why it is a setting. **Ask
 before stopping a busy terminal**, on by default, asks before Stop terminal,
 Close or Restart ends a terminal while a program runs in it, naming the
-program; a terminal at its prompt never asks. **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
-replies, which covers every mode's transcript).
+program; a terminal at its prompt never asks. **Chat & Work** opens on **Your
+instructions** (Your instructions and Orchestration, what every agent reads
+first; they moved from General, maintainer decision, 2026-12-17), then holds
+Chat defaults, Work defaults, and Replies (Stream replies, which covers every
+mode's transcript).
 **Compaction** holds every rule for compacting a thread on its own, and sits
 in AI after Octant Harness because each rule can differ per provider account,
 the accounts Providers & Models and Octant Harness set up (maintainer
@@ -163,11 +167,11 @@ Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, with a quiet counts-only status line
 that reports held, idle, or unavailable and never shows thread titles: live on
 the desktop app, and as of the last load in a window with no desktop app), ahead of the facts about the background service; General had
-opened on those ten rows, before who the person is. General opens on Your identity (the profile), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. Followed by Your instructions (a)
+opened on those ten rows, before who the person is. General opens on Your identity (the profile), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-and a **Threads** group with **Settle threads automatically** (the master switch, setting id
+open Chat & Work. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
 rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
 **When you mark it Done**, **When its agent reports it finished** and **When its pull request
@@ -198,22 +202,39 @@ Up or Down cycles through the available choices. The group also has
 **While a turn runs** (Steer or Queue, Steer by default, kept on this
 device only), which says what a Chat, Work or Code message sent during a turn
 does (Chat since maintainer decision, 2026-12-13)
-([Thread view](thread-view.md#message-queue-and-stop)),
-and ends on Notifications, which opens with **Desktop notifications** (Banner,
+([Thread view](thread-view.md#message-queue-and-stop)).
+
+**Notifications** is a page of its own after General (maintainer decision,
+2026-12-17: the phone's push keys and the automation alerts had grown General
+to about 4,900 pixels). It opens with **Desktop notifications** (Banner,
 Sound, Banner and sound, or Off for every banner; Banner by default in the
 desktop app and Off in a browser; kept on this device only) and its **Show
-notices in the app** switch, off by default
+notices in the app** switch, off by default, a row of its own
 ([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
-what Octant sends while a person is away; Permissions holds the files no agent may touch, then the provider tools the person blocked,
+what Octant sends while a person is away: **Phone notifications**, whose
+Apple and Google push keys each sit in one card with their fields, and
+**Automation notifications**. Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered
 websites, remembered tool approvals, public links); the counts and waits that
-bound unattended work are on Limits (see below). Profile and Notifications
-were pages of one and two controls, and Access was the other half of the
-question Permissions answers, so the rail listed three pages a person rarely
-needed alone; links to those pages open the page that holds them now. Data &
-storage holds what the host keeps (data map, caches, backup, recovery, export,
-retention, purge). Its data map names things for what they hold: **History**
+bound unattended work are on Limits (see below). Profile was a page of one
+control, and Access was the other half of the question Permissions answers, so
+the rail listed pages a person rarely needed alone; links to those pages open
+the page that holds them now. Data & storage holds what the host keeps
+(caches, backup, recovery, export, retention, purge, the to-do list's place),
+with room for a setting of what Canvas mirrors. The purge sentence names what
+it deletes and keeps in words ("thread history", "the usage totals"), never
+the store's own ids. **Browser** holds the five Browser groups (extensions,
+profiles, accounts, site permissions, uploads and downloads, background
+ownership and recorded flows) that filled Data & storage past 6,000 pixels.
+**Diagnostics**, the last page of Data & devices, holds what a person sends
+with a problem: **Reports** (Save diagnostics, the failure report and journal
+growth), **Versions and ids** (Octant version, wire version, computer id,
+instance), **Readiness**, **Capabilities** and the **Data map** with every
+path. These moved from This computer and Data & storage (maintainer decision,
+2026-12-17), so This computer keeps what it is and does: workflows, resources,
+the service, its policy, memory, lifecycle, automation and maintenance. The
+data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current
 state**, rebuilt from it, is listed only when it is a separate file (not
 "Workspace", a word the app already uses for other things) (both were "Journal"
@@ -391,6 +412,15 @@ While visible, sample ready, stale and unavailable connections on a
 Recent observations count more. Show unknown history without penalizing it.
 Restored links wait for the first interval before requesting load. A person
 editing a link can refresh load immediately without affecting the estimate.
+In the desktop app the section's card ends on **Prepare to shut down**, an
+ordinary row with a **Prepare…** button (it was a button the width of the
+page); without load balancing the row stands in a section of its own.
+
+Remote access says plainly what is not set up: while the remote listener is
+off and has no address, its facts are one line, "The remote listener is off",
+not a table of dashes. The two server setup guides, **Connect with Tailscale**
+and **Set up Cloudflare private routing**, stay folded, each closed line saying
+what it holds.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
@@ -403,18 +433,21 @@ shows, with **Save the Projects**; it is the hub's own Act list, read at each
 request, and none ticked leaves a member's window nothing to start here
 ([Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
 
-**Public entrance** has its own page, Settings › Public entrance, split from
-Remote access when that page was full, so search finds each control by its
-name (maintainer decision, 2026-11-27). It holds the **Public entrance**
-switch and **Tailscale Funnel** in one section,
-then **Visitor links**, **Webhook endpoints** and **Device relay**
+**Public entrance** is the last section of Settings › Remote access
+(maintainer decision, 2026-12-17; it was a page of its own from 2026-11-27,
+whose closed state was a list of rows each saying "turn it on first"). Closed,
+it is the **Public entrance** switch alone. Once it is open it offers
+**Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
+endpoints** and **Device relay**
 ([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
 standalone computer can enable its own entrance without joining a group.
-The service rows explain how to enable them. Visitor links and Device relay
-each need a separate switch, and the relay lists only this computer's paired
-devices. **Serve the public entrance** applies to previous standby setups.
-A paired browser keeps the rows with the reason they are unavailable. Links to the entrance or Funnel on Remote access open this
-page. The page loads as its own chunk.
+Visitor links and Device relay each need a separate switch, and the relay
+lists only this computer's paired devices. **Serve the public entrance**
+shows only on a standby the hub named. A window that cannot administer the
+entrance keeps the switch's row with the reason. Settings search finds every
+one of these controls, and a link to one that is not drawn lands on the
+switch; links to the old page open Remote access. The section loads as its own
+chunk.
 
 **Paired devices** on Settings › Remote access uses Settings rows. Pause remote
 access has its own card. While paused, the host leads with **Remote access is
@@ -459,7 +492,7 @@ name the phone ("Stop notifications for Ada's phone"), and the labels stay
 short so the buttons sit beside the name as Paired devices' do. A test's answer
 is said in the row's own line. A test that finds the phone's registration gone
 clears it, so that row leaves the list and its answer is said under the list
-with the phone's name. The Apple key form in Settings › General starts with the
+with the phone's name. The Apple key form in Settings › Notifications starts with the
 Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
 `.status-widget` or `.share` shows a hint, not a refusal.
 
@@ -1094,7 +1127,7 @@ either surface has a field for a key, and nothing on them shows one.
 
 ## Save diagnostics
 
-This computer › Maintenance holds Save diagnostics beside the failure report. The row's
+Diagnostics › Reports holds Save diagnostics beside the failure report. The row's
 button, **Save diagnostics…**, saves nothing: it opens a plain list in place,
 headed "This file will include", with one row per section (name, how many
 entries it holds now or "Not available", and one sentence on what it holds),
