@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import type { ProjectViewSwitcherPresentation } from "@octant/contracts/shell";
@@ -79,6 +80,10 @@ export function ProjectViewFilterMenuItems(props: {
   readonly onCustomizeRows?: () => void;
 }) {
   const environmentSelection = props.filters.environmentIds;
+  // Grouping arranges the Project tree's Projects; the other arrangements list
+  // threads, not Projects, and leave it unused.
+  const groupingApplies = props.arrangement === undefined || props.arrangement === "projects";
+  const groupById = useId();
   function update(change: Partial<ProjectViewFilters>): void {
     props.onChange({ ...props.filters, ...change });
   }
@@ -197,17 +202,38 @@ export function ProjectViewFilterMenuItems(props: {
           <OctantMenuSub>
             <OctantMenuSubTrigger>View options</OctantMenuSubTrigger>
             <OctantMenuSubPopup>
-              <FilterRadioGroup
-                label="Group by"
-                onValueChange={(value) => {
-                  const option = PROJECT_VIEW_GROUPING_OPTIONS.find(
-                    (candidate) => candidate.id === value,
-                  );
-                  if (option !== undefined) update({ grouping: option.id });
-                }}
-                options={PROJECT_VIEW_GROUPING_OPTIONS}
-                value={props.filters.grouping}
-              />
+              {groupingApplies ? (
+                <FilterRadioGroup
+                  label="Group by"
+                  onValueChange={(value) => {
+                    const option = PROJECT_VIEW_GROUPING_OPTIONS.find(
+                      (candidate) => candidate.id === value,
+                    );
+                    if (option !== undefined) update({ grouping: option.id });
+                  }}
+                  options={PROJECT_VIEW_GROUPING_OPTIONS}
+                  value={props.filters.grouping}
+                />
+              ) : (
+                // Only the Project tree groups its Projects. Shown By status or
+                // as the feed, a checked "Project" said one thing about the list
+                // while Show threads as said another.
+                <OctantMenuActionItem
+                  aria-describedby={`${groupById}-reason`}
+                  aria-labelledby={`${groupById}-label`}
+                  disabled
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span id={`${groupById}-label`}>Group by</span>
+                    <span
+                      className="oct-menu-detail whitespace-normal leading-snug"
+                      id={`${groupById}-reason`}
+                    >
+                      Only for the Project tree
+                    </span>
+                  </span>
+                </OctantMenuActionItem>
+              )}
               <OctantMenuSeparator />
               <FilterRadioGroup
                 label="Sort by"

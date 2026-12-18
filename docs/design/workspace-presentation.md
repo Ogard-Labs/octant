@@ -788,7 +788,10 @@ thing. Under it the **Filters** group holds Projects, Environment, Show threads
 that are…, Activity and Show empty Projects; how the list is laid out (Group by,
 Sort by, Show views as, New view, Customize thread rows…) waits one level down
 under **View options**, because thirteen rows in five groups were too long to
-read at a glance. The menu is a menu of choices, so its rows carry checks and
+read at a glance. Group by arranges the Project tree's Projects, so in the
+other arrangements it is one disabled row whose second line says "Only for the
+Project tree": a checked "Project" beside "By status" said two things about one
+list. The menu is a menu of choices, so its rows carry checks and
 no icons ([Menus](../../DESIGN.md#menus)). A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone's Work and Code tabs offer the

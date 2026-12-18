@@ -3060,6 +3060,59 @@ describe("ProjectSidebarSection code project views", () => {
     ).toBeUndefined();
   });
 
+  it("offers Group by only for the Project tree, and says so where it is off", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[codeProjectA, codeProjectB]}
+        threads={[
+          {
+            projectId: String(codeProjectA.id),
+            threadId: "thread-a",
+            title: "Plan the release",
+            updatedAt: "2026-08-13T18:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+    const openViewOptions = async () => {
+      await user.click(screen.getByRole("button", { name: /^Project view filters/ }));
+      const viewOptions = await screen.findByRole(
+        "menuitem",
+        { name: "View options" },
+        { timeout: 5_000 },
+      );
+      viewOptions.focus();
+      await user.keyboard("{ArrowRight}");
+    };
+
+    // By status lists threads, not Projects: a checked "Project" there said
+    // one thing about the list while Show threads as said another.
+    await openViewOptions();
+    const groupBy = await screen.findByRole("menuitem", { name: "Group by" });
+    expect(groupBy).toHaveAttribute("aria-disabled", "true");
+    expect(groupBy).toHaveAccessibleDescription("Only for the Project tree");
+    expect(screen.queryByRole("menuitemradio", { name: "Project" })).toBeNull();
+    await user.keyboard("{Escape}{Escape}");
+
+    await chooseArrangement(user, "Project tree");
+    await openViewOptions();
+    expect(await screen.findByRole("menuitemradio", { name: "Project" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
   it("restores a saved view's complete filter state when switching views", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
