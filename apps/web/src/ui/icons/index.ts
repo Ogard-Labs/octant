@@ -6,6 +6,7 @@
 // The sizes the family lacks are in ./fittedDrawings. See DESIGN.md Icons.
 import { makeIcon } from "./makeIcon";
 import {
+  Issue16Fitted,
   Issue24Fitted,
   Issue24FittedFilled,
   Key12Fitted,
@@ -400,7 +401,6 @@ import {
 import { TextCollapse16Regular } from "@fluentui/react-icons/headless/svg/text-collapse";
 import { TextQuote16Regular } from "@fluentui/react-icons/headless/svg/text-quote";
 import { TextT16Regular } from "@fluentui/react-icons/headless/svg/text-t";
-import { RadioButton16Filled } from "@fluentui/react-icons/headless/svg/radio-button";
 import {
   TicketDiagonal16Regular,
   TicketDiagonal20Filled,
@@ -1054,7 +1054,7 @@ export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
  */
 export const Issue = /* @__PURE__ */ makeIcon(
   "issue",
-  { 16: RadioButton16Filled, 20: Record20Regular, 24: Issue24Fitted },
+  { 16: Issue16Fitted, 20: Record20Regular, 24: Issue24Fitted },
   { 20: Record20Filled, 24: Issue24FittedFilled },
 );
 export const Ticket = /* @__PURE__ */ makeIcon(

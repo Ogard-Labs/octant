@@ -960,7 +960,10 @@ mark at 24 is two family drawings in one box: the radio button's 24px ring (its
 1.5px line) with the small circle's dot at half its size in the centre, and at
 three quarters while the place is selected; the family's own ring-with-a-dot
 glyphs (Record, the filled radio button) hold a 12-unit disc that read as a
-record button among the rail's outline glyphs (review, 2026-12-18). Either reads closer to the family than a drawing made by hand did: five such
+record button among the rail's outline glyphs (review, 2026-12-18). The same
+two drawings at 16 (a 1px line) are its mark on a sidebar row: the filled
+radio button there was a heavy disc in the narrow window's list beside the
+rail's thin ring for the same place. Either reads closer to the family than a drawing made by hand did: five such
 drawings stood here first and looked foreign beside the family's (maintainer
 decision, 2026-12-08). A new fitted drawing is a design decision, and the
 icon contract test names each one. Nothing is drawn by hand: a meaning the
