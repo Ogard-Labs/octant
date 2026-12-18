@@ -397,13 +397,15 @@ and Code open the same board.
 
 - **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
   and New thread's foot line open Home. It is a reader page over the workspace,
-  like the Inbox: it stays open across a mode switch. It draws no **Back**:
-  Home is the top of the app, and the rail, the sidebar or a row leave it for
-  the workspace it covers, where a draft's unsent words still are (an arrow on
-  the first page pointed nowhere a person had come from).
+  like the Inbox: it stays open across a mode switch, and **Back** returns to
+  the workspace it covers, where a draft's unsent words still are. Home keeps
+  that arrow although it is the first page a window opens: it is the one-step
+  way back to the draft under it, and the other reader pages have it too.
+  Customize Home draws none, since **Done** leaves it.
 - **Focus.** Opened from New thread's foot line, or by the chord typed in its
   composer, Home's title takes focus, as a page heading does when a page
-  opens; opened from the rail, focus stays on the rail.
+  opens; opened from the rail, focus stays on the rail. Back returns focus to
+  what held it in the workspace, else to the active pane.
 - **Leaving for a row.** A row that opens a thread, and a server's Open that
   places a Browser tab, close Home first, so the thread or the tab does not
   open out of sight under it. An Open that fails leaves Home up, so its row can

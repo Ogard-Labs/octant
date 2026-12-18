@@ -251,9 +251,11 @@ describe("the Home page", () => {
     }
   });
 
-  it("draws no Back, since Home is the top of the app", () => {
-    renderHome();
-    expect(screen.queryByRole("button", { name: "Back to workspace" })).toBeNull();
+  it("leaves for the workspace by its Back", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderHome();
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
