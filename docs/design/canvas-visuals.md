@@ -480,13 +480,19 @@ page receives, ahead of the author's own stylesheet:
 - the frame kit, a first-party stylesheet that uses only those tokens and
   system colours.
 
-The kit's classes carry the `oct-` prefix: `oct-article` (a 72ch reading
-column with the heading ladder, lists, quotes, rules, and captions),
+The kit's classes carry the `oct-` prefix: `oct-article` (the heading ladder,
+lists, quotes, rules, and captions, with its headings, paragraphs, lists,
+quotes, and captions held to a 72ch measure of the body face while tiles, tabs,
+tables, callouts, grids, and code span the page's width, so every box in a
+document shares one right edge),
 `oct-eyebrow`, `oct-lede`, `oct-muted`, `oct-grid`, `oct-card` with
 `oct-card__title`, `oct-metrics` of `oct-metric` tiles (`__label`, `__value`,
 `__delta--good` or `--bad`), `oct-badge` with an `--accent`, `--success`,
-`--warn`, or `--danger` tone, `oct-callout` with a `--success`, `--warn`, or
-`--danger` edge, `oct-table` inside `oct-table-wrap`, `oct-code`, and
+`--warn`, or `--danger` tone, `oct-callout` (a quiet note: the card surface
+with one hairline all round, its tone, `--success`, `--warn`, or `--danger`, a
+small dot in the tone's ink before its first line, and the meta ink without
+one; a coloured side edge would make a note louder than the text it sits in),
+`oct-table` inside `oct-table-wrap`, `oct-code`, and
 `oct-tabs`. Tabs are radio inputs, each followed by its label, then one
 `div.oct-tab-panel` per tab in the same order, at most eight tabs to a group;
 the checked radio shows its panel, so tabs switch without script. Under forced colours a badge keeps a
