@@ -77,14 +77,11 @@ const SEARXNG_WARNING =
   "A SearXNG instance passes each query to the engines it enables, most of which are US services. Under an EU policy, enable only European indexes on it.";
 
 function stateText(state: WebSearchBackendState | undefined, dirty: boolean): string {
-  if (dirty || state === undefined) return "Not saved";
+  if (dirty) return "Saving…";
+  if (state === undefined) return "Not saved";
   if (state.kind === "ready") return "Ready";
   if (state.kind === "needs-key") return "Needs key";
   return INELIGIBLE[state.reason] ?? "Not eligible under this policy";
-}
-
-function sameSettings(left: WebSearchSettings, right: WebSearchSettings): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
@@ -140,12 +137,35 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
     );
   }
 
-  const dirty = !sameSettings(draft, view.settings);
   const savedIds = new Set(view.settings.backends.map((entry) => String(entry.id)));
   const states = new Map(view.states.map((entry) => [String(entry.id), entry.state]));
-  const replace = (next: WebSearchSettings) => {
-    setMessage(undefined);
+  // Each change is saved as it is made, as every other Settings row is: a
+  // choice, a switch, a move, a removal and an added backend. A refusal puts
+  // the saved list back and says why.
+  const savedSettings = view.settings;
+  const save = async (next: WebSearchSettings, saved: string | undefined) => {
     setDraft(next);
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const outcome = await client.setWebSearch({ settings: next });
+      if (outcome.kind === "refused") {
+        setDraft(savedSettings);
+        setMessage({ tone: "error", text: outcome.message });
+        return;
+      }
+      setView(outcome.view);
+      setDraft(outcome.view.settings);
+      if (saved !== undefined) setMessage({ tone: "success", text: saved });
+    } catch {
+      setDraft(savedSettings);
+      setMessage({ tone: "error", text: "Web search could not be saved." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const replace = (next: WebSearchSettings, saved?: string) => {
+    void save(next, saved);
   };
   const updateEntry = (id: string, change: Partial<WebSearchBackendEntry>) =>
     replace({
@@ -170,40 +190,24 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       setMessage({ tone: "error", text: `${addOffer.label} needs the address of its instance.` });
       return;
     }
-    replace({
-      ...draft,
-      backends: [
-        ...draft.backends,
-        {
-          id: decodeWebSearchBackendId(newId()),
-          kind: addKind,
-          ...(address === "" || addOffer.address === "never" ? {} : { address }),
-          enabled: true,
-          statesZdr: false,
-          statesEuProcessing: false,
-        },
-      ],
-    });
+    replace(
+      {
+        ...draft,
+        backends: [
+          ...draft.backends,
+          {
+            id: decodeWebSearchBackendId(newId()),
+            kind: addKind,
+            ...(address === "" || addOffer.address === "never" ? {} : { address }),
+            enabled: true,
+            statesZdr: false,
+            statesEuProcessing: false,
+          },
+        ],
+      },
+      `${addOffer.label} added.`,
+    );
     setAddAddress("");
-  };
-
-  const save = async () => {
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      const outcome = await client.setWebSearch({ settings: draft });
-      if (outcome.kind === "refused") {
-        setMessage({ tone: "error", text: outcome.message });
-        return;
-      }
-      setView(outcome.view);
-      setDraft(outcome.view.settings);
-      setMessage({ tone: "success", text: "Web search saved." });
-    } catch {
-      setMessage({ tone: "error", text: "Web search could not be saved." });
-    } finally {
-      setBusy(false);
-    }
   };
 
   const saveKey = async (entry: WebSearchBackendEntry, remove: boolean) => {
@@ -290,7 +294,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 const id = String(entry.id);
                 const offer = WEB_SEARCH_BACKEND_OFFERS[entry.kind];
                 const saved = savedIds.has(id);
-                const entryDirty = dirty || !saved;
+                const entryDirty = !saved;
                 // Two entries can share a kind (two SearXNG instances), so each
                 // control names its entry by position as well as by vendor.
                 const entryName = `${index + 1}. ${offer.label}`;
@@ -341,7 +345,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                                 const value = event.currentTarget.value;
                                 setKeys((current) => ({ ...current, [id]: value }));
                               }}
-                              placeholder={entryDirty ? "Save the list first" : "API key"}
+                              placeholder={entryDirty ? "Saving…" : "API key"}
                               type="password"
                               value={keys[id] ?? ""}
                             />
@@ -421,7 +425,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
           <SettingRow
             description={
               addOffer.address === "never"
-                ? `${addOffer.index}. Its key is asked for once the list is saved.`
+                ? `${addOffer.index}. Its key is asked for once it is added.`
                 : addKind === "searxng"
                   ? `The instance's address: HTTPS, or HTTP on a loopback address. ${SEARXNG_WARNING}`
                   : `${addOffer.index}. The EU host your agreement names, if it names one.`
@@ -467,26 +471,6 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               </OctantButton>
             </span>
           </SettingRow>
-          <div className="web-search-settings__save">
-            <OctantButton
-              disabled={busy || !dirty}
-              onClick={() => void save()}
-              type="button"
-              variant="default"
-            >
-              Save
-            </OctantButton>
-            {dirty ? (
-              <OctantButton
-                disabled={busy}
-                onClick={() => replace(view.settings)}
-                type="button"
-                variant="ghost"
-              >
-                Discard changes
-              </OctantButton>
-            ) : null}
-          </div>
         </div>
         {message === undefined ? null : (
           <SettingsState kind={message.tone === "error" ? "error" : "success"}>
