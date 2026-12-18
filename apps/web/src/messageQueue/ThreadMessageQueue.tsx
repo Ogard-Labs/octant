@@ -61,8 +61,15 @@ export function ThreadMessageQueue({
   stopped = false,
   sendNow,
   onRegisterEditLast,
+  foldUnderCard = false,
 }: {
   readonly queue: QueueState;
+  /**
+   * A card that asks the person stands above the composer. The queue then
+   * folds to its one line with Show, so the foot of the thread is the card
+   * and the composer, not four blocks stacked.
+   */
+  readonly foldUnderCard?: boolean;
   readonly interrupted?: boolean;
   /**
    * The person stopped the last turn. The host may hold the queue as failed
@@ -94,6 +101,10 @@ export function ThreadMessageQueue({
     readonly prompt: string;
     readonly itemRevision: number;
   }>();
+  const [unfolded, setUnfolded] = useState(false);
+  useEffect(() => {
+    if (!foldUnderCard) setUnfolded(false);
+  }, [foldUnderCard]);
   const focusEdit = useRef(false);
   const editLast = useRef<() => boolean>(() => false);
   editLast.current = () => {
@@ -149,6 +160,9 @@ export function ThreadMessageQueue({
   // message leaves the hold in place until the person chooses to resume.
   const missingContent = snapshot?.items.some((item) => item.payload === undefined) === true;
   const stoppedHold = holdReason === "cancelled" || (stopped && holdReason === "failed");
+  const foldable =
+    foldUnderCard && !held && editing === undefined && (snapshot?.items.length ?? 0) > 0;
+  const folded = foldable && !unfolded;
   const reason =
     holdReason === "content-unavailable" && !missingContent
       ? "A message was unreadable. Review the queue before resuming."
@@ -220,6 +234,17 @@ export function ThreadMessageQueue({
               {stoppedHold ? "Resume" : held ? "Resume queue" : "Pause queue"}
             </OctantButton>
           ) : null}
+          {foldable ? (
+            <OctantButton
+              aria-expanded={!folded}
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setUnfolded(folded)}
+            >
+              {folded ? "Show" : "Hide"}
+            </OctantButton>
+          ) : null}
         </div>
       )}
       {message !== undefined && (
@@ -242,7 +267,7 @@ export function ThreadMessageQueue({
           at the end of the thread, dashed while it waits, its controls inside
           it. Listed in a panel with a header they read as a form to fill in;
           under the bubble the controls floated apart from the message. */}
-      <ol>
+      <ol hidden={folded}>
         {snapshot?.items.map((item, index) => {
           const position = movable.findIndex((candidate) => candidate.messageId === item.messageId);
           const editable = isEditable(item);

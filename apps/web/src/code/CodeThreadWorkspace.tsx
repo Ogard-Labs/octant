@@ -3941,6 +3941,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     messages.findLast((message) => message.role === "assistant") ?? { text: "" },
                   )}
                   connectionLost={connectionLost}
+                  foldUnderCard={props.controller.providerRequests.length > 0 || harnessAsks}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   sendNow={sendQueuedNow}

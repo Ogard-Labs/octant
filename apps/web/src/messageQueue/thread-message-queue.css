@@ -25,7 +25,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.thread-message-queue ol:empty {
+/* Folded while a card asks above the composer: the state line alone. */
+.thread-message-queue ol:is(:empty, [hidden]) {
   display: none;
 }
 .thread-message-queue li {
@@ -124,6 +125,13 @@
   flex: 1 1 16em;
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* The line that names the queue ends where its bubbles end, so the heading
+   and the messages under it share one edge rather than reading as two
+   columns. A held queue is a card of its own and keeps its text at the start. */
+.thread-message-queue__state:not([data-held="true"]) p {
+  flex: 0 1 auto;
+  text-align: end;
 }
 .thread-message-queue__state strong {
   color: var(--oct-fg);
