@@ -3290,8 +3290,8 @@ ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature drawn from rows, chips and lines over a faint dot grid
 in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
 the dialog-part role (15/600); one or two lines of detail; progress dots; a
-ghost Back (absent on the first step), a default Next (Done last) and a 24px
-Close. It is a non-modal dialog: focus starts on Next, Escape closes, Left and
+ghost Back (absent on the first step), a default Next (Done last), both at the
+default 28px step, and a 24px Close. It is a non-modal dialog: focus starts on Next, Escape closes, Left and
 Right step, Tab stays in the card, and it fades in over 150ms (none under
 reduced motion). Steps and offering rules are in
 [Workspace: Guided tour](docs/design/workspace-presentation.md#guided-tour).

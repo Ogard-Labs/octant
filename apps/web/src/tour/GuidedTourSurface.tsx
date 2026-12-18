@@ -49,13 +49,15 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * rail's buttons and the account row, which sit where a card beside the foot of
  * the sidebar would otherwise land, and the first words a fresh window shows
  * (the sidebar's "No threads yet" and the start screen's question), which the
- * first two cards covered.
+ * first two cards covered, and the composer, whose top row the Projects card
+ * covered at 900 wide.
  */
 const TEXT_TO_LEAVE_READABLE = [
   ".sidebar-rail",
   SIDEBAR_ACCOUNT_TRIGGER_SELECTOR,
   ".project-nav__empty",
   ".welcome__question",
+  ".composer",
 ];
 
 function textToLeaveReadable(target: HTMLElement): ReadonlyArray<TourPlacementRect> {
@@ -301,11 +303,11 @@ export function GuidedTourSurface() {
           </ol>
           <div className="guided-tour__actions">
             {previous === undefined ? null : (
-              <OctantButton onClick={back} size="sm" type="button" variant="ghost">
+              <OctantButton onClick={back} type="button" variant="ghost">
                 Back
               </OctantButton>
             )}
-            <OctantButton onClick={forward} ref={next} size="sm" type="button">
+            <OctantButton onClick={forward} ref={next} type="button">
               {isLast ? "Done" : "Next"}
             </OctantButton>
           </div>
