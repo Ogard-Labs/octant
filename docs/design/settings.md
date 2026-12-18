@@ -238,9 +238,15 @@ control, and Access was the other half of the question Permissions answers, so
 the rail listed pages a person rarely needed alone; links to those pages open
 the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
-with room for a setting of what Canvas mirrors. The purge sentence names what
-it deletes and keeps in words ("thread history", "the usage totals"), never
-the store's own ids. **Browser** holds what the agent's Browser keeps and may
+with room for a setting of what Canvas mirrors. The purge row says in one
+sentence that it permanently erases the chosen threads, above its tick box;
+what it deletes and keeps, in words ("thread history", "the usage totals") and
+never the store's own ids, waits behind its More, since in view it ran to five
+lines. A retention window applies when it is chosen, as every other select on
+the page does; a separate Set button under the select pushed the row's sentence
+down. The data folder's path is a line of its own under the row's sentence, at
+the sentence's width, cut in the middle with the whole path in its tooltip; in
+the control column it was cut at 250px. **Browser** holds what the agent's Browser keeps and may
 fetch or send (extensions, profiles and accounts, session permissions,
 recurring downloads and uploads, the uploads and downloads switch and limits,
 captures kept per thread, background ownership and recorded flows), which

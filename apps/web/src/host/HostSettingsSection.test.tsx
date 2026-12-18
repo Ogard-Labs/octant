@@ -61,6 +61,7 @@ interface ClientOverrides {
   readonly purgeThreads?: () => Promise<PurgeThreadsOutcome>;
   readonly setMemoryLimits?: HostControlClient["setMemoryLimits"];
   readonly exportHost?: HostControlClient["exportHost"];
+  readonly setThreadRetention?: HostControlClient["setThreadRetention"];
 }
 
 function makeClient(overrides: ClientOverrides = {}): HostControlClient {
@@ -116,7 +117,8 @@ function makeClient(overrides: ClientOverrides = {}): HostControlClient {
       overrides.setMemoryLimits ??
       (async (request) => ({ kind: "saved", limits: request.limits as never })),
     readThreadRetention: async () => ({ windows: [], tombstones: [] }),
-    setThreadRetention: async () => ({ windows: [], tombstones: [] }),
+    setThreadRetention:
+      overrides.setThreadRetention ?? (async () => ({ windows: [], tombstones: [] })),
     purgeThreads:
       overrides.purgeThreads ??
       (async () => ({
@@ -430,6 +432,9 @@ describe("HostSettingsSection", () => {
     expect(screen.getByRole("option", { name: "Code" })).toBeVisible();
     await user.click(screen.getByRole("option", { name: "Chat" }));
 
+    // The window applies to a chosen target, so it waits for one.
+    expect(screen.getByLabelText("Retention window")).toBeDisabled();
+    await chooseSelectFieldOption(user, scope, "This computer");
     const window = screen.getByLabelText("Retention window");
     await chooseSelectFieldOption(user, window, "7 days");
     expect(window).toHaveTextContent("7 days");
@@ -776,6 +781,8 @@ describe("HostSettingsSection", () => {
         </CodeDebugWindowStoreContext.Provider>,
       );
       await screen.findByText("Thread retention");
+      // What a purge removes is one fold away from the sentence the tick box agrees to.
+      await user.click(screen.getByLabelText("More about Purge thread history"));
       expect(screen.getByText(/initialized submodule commits inside them/i)).toBeVisible();
       await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
       await user.click(screen.getByRole("button", { name: "Purge" }));
@@ -861,12 +868,17 @@ describe("HostSettingsSection", () => {
     },
   );
 
-  it("states an export refusal in words and lets a titled thread be chosen", async () => {
+  it("states an export refusal in words and sets a chosen thread's retention window on choice", async () => {
     const user = userEvent.setup();
+    const setThreadRetention = vi.fn<HostControlClient["setThreadRetention"]>(async () => ({
+      windows: [],
+      tombstones: [],
+    }));
     render(
       <HostDataSettingsSection
         client={makeClient({
           exportHost: async () => ({ kind: "refused", reason: "local-owner-only" }),
+          setThreadRetention,
         })}
         threads={[
           { id: "thread-1", title: "Dive plan", mode: "work" },
@@ -883,11 +895,18 @@ describe("HostSettingsSection", () => {
     await user.click(screen.getByLabelText("Mode"));
     await user.click(await screen.findByRole("option", { name: "Work" }));
     await user.type(screen.getByLabelText("Find a thread"), "dive");
-    expect(screen.getByRole("button", { name: "Set retention window" })).toBeDisabled();
+    expect(screen.getByLabelText("Retention window")).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Dive plan (work)" }));
     expect(screen.getByLabelText("Find a thread")).toHaveValue("Dive plan");
-    expect(screen.getByRole("button", { name: "Set retention window" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Dive notes (chat)" })).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Retention window"));
+    await user.click(await screen.findByRole("option", { name: "30 days" }));
+    await waitFor(() =>
+      expect(setThreadRetention).toHaveBeenCalledWith({
+        scope: { kind: "thread", mode: "work", threadId: "thread-1" },
+        window: { kind: "duration-days", days: 30 },
+      }),
+    );
   });
 
   it("downloads the assembled payload and shows Saved after the click path", async () => {

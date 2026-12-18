@@ -835,10 +835,6 @@ function ThreadRetentionPanel({
       : { kind: "thread", mode, threadId: selected.id as never };
   };
 
-  const selectedWindow =
-    WINDOW_OPTIONS.find((option) => option.value === windowValue)?.window ??
-    ({ kind: "forever" } as const);
-
   return (
     <SettingsSection
       title="Thread retention"
@@ -942,57 +938,45 @@ function ThreadRetentionPanel({
           scope="host"
           settingId="thread-retention-window"
         >
-          {/* The button stands under the select, not beside it, so the
-              sentence keeps the row's width instead of a narrow column. */}
-          <div className="host-settings__controls host-settings__controls--stacked">
-            <OctantSelectField
-              className="settings-view__select"
-              id="thread-retention-window"
-              onValueChange={(value) => setWindowValue(value)}
-              options={[
-                { id: "forever", label: "Keep forever" },
-                { id: "7", label: "7 days" },
-                { id: "30", label: "30 days" },
-                { id: "90", label: "90 days" },
-                { id: "365", label: "365 days" },
-              ]}
-              value={windowValue}
-            />
-            <OctantButton
-              disabled={busy || scope() === undefined}
-              onClick={() => {
-                const next = scope();
-                if (next === undefined) return;
-                setBusy(true);
-                void client
-                  .setThreadRetention({ scope: next, window: selectedWindow })
-                  .then((result) => {
-                    setOutcome(result);
-                    setPurgeFailure(undefined);
-                    // Success is the state snapshot; only a refusal carries `kind`.
-                    if (!("kind" in result)) setState(result);
-                  })
-                  .finally(() => setBusy(false));
-              }}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Set retention window
-            </OctantButton>
-          </div>
+          {/* Choosing a window sets it for the chosen scope at once, as every
+              other select on the page does; a separate Set button stacked under
+              the select pushed the row's sentence down. */}
+          <OctantSelectField
+            className="settings-view__select"
+            disabled={busy || scope() === undefined}
+            id="thread-retention-window"
+            onValueChange={(value) => {
+              setWindowValue(value);
+              const next = scope();
+              const window = WINDOW_OPTIONS.find((option) => option.value === value)?.window;
+              if (next === undefined || window === undefined) return;
+              setBusy(true);
+              void client
+                .setThreadRetention({ scope: next, window })
+                .then((result) => {
+                  setOutcome(result);
+                  setPurgeFailure(undefined);
+                  // Success is the state snapshot; only a refusal carries `kind`.
+                  if (!("kind" in result)) setState(result);
+                })
+                .finally(() => setBusy(false));
+            }}
+            options={[
+              { id: "forever", label: "Keep forever" },
+              { id: "7", label: "7 days" },
+              { id: "30", label: "30 days" },
+              { id: "90", label: "90 days" },
+              { id: "365", label: "365 days" },
+            ]}
+            value={windowValue}
+          />
         </SettingRow>
       </div>
       <div className="setgroup">
         <SettingRow
           description={
             <>
-              {/* What a purge deletes and keeps stays in view beside Purge:
-                  it is what the tick box agrees to, so it is never folded away. */}
-              This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-              worktrees and initialized submodule commits inside them. It will keep{" "}
-              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
-              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
+              Permanently erases the chosen threads and their history.
               <label className="host-settings__purge-confirm">
                 <OctantCheckbox
                   checked={confirmPurge}
@@ -1000,6 +984,16 @@ function ThreadRetentionPanel({
                 />
                 I understand this permanently erases the selected thread history.
               </label>
+            </>
+          }
+          // What a purge deletes and keeps is one fold away, under the sentence
+          // the tick box agrees to: in view it ran to five lines.
+          more={
+            <>
+              It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+              worktrees and initialized submodule commits inside them. It keeps{" "}
+              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
+              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
             </>
           }
           label="Purge thread history"

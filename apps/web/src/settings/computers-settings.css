@@ -35,3 +35,10 @@
 .federated-hosts-lifecycle__facts {
   overflow-wrap: anywhere;
 }
+
+/* Data folder: the path stands on its own line under the row's sentence. */
+.setrow-hint .data-folder-settings__path {
+  display: flex;
+  max-width: 100%;
+  margin-top: var(--oct-space-1);
+}
