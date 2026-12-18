@@ -371,7 +371,8 @@ count of none is left out, and the line keeps its one height whatever it says.
 symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
 columns the counts shorten with an ellipsis while **Home** stays whole at the
 end. After Skip setup, a line with no counts offers **Take the tour** beside
-Home until the [guided tour](workspace-presentation.md#guided-tour) has been seen.
+Home until the [guided tour](workspace-presentation.md#guided-tour) has been seen;
+otherwise a line with no counts reads "Nothing needs you · Home".
 
 **While the composer loads.** New thread draws its own outline from start-up
 styles: a bar where the question stands, the box's outline at its size with

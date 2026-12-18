@@ -60,6 +60,7 @@ const PAGES_TAKEN_IN: Readonly<
   ],
   data: [{ label: "To-dos" }],
   "remote-access": [{ label: "Public entrance" }],
+  skills: [{ label: "Plugins" }],
 };
 
 export interface SettingsCommandPage extends Pick<

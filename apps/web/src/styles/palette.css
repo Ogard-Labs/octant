@@ -282,6 +282,12 @@
   visibility: visible;
 }
 
+/* A row with its own shortcut ends with it on the Enter column; only the
+   active row adds the Enter chip after it. */
+.command-palette__shortcut + .command-palette__result-hint:not([data-visible="true"]) {
+  display: none;
+}
+
 .command-palette .command-palette__field > input:focus-visible,
 .thread-search .thread-search__field input:focus-visible {
   background-color: transparent;

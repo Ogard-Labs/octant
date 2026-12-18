@@ -1897,7 +1897,7 @@ describe("App", () => {
     sidebar: HTMLElement,
   ) {
     await user.click(within(sidebar).getByRole("button", { name: /Project view filters/ }));
-    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Coordinators" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Only coordinators" }));
     await user.keyboard("{Escape}");
   }
 

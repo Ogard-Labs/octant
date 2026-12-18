@@ -179,11 +179,14 @@
   inline-size: 6px;
   block-size: 6px;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 24%, transparent);
+  background: color-mix(in oklab, var(--oct-fg) 36%, transparent);
 }
 
+/* The current step is told by its shape as well as its ink: in dark the accent
+   dot among faint ones could hardly be seen or told apart. */
 .guided-tour__dot[data-active="true"] {
-  background: var(--oct-accent);
+  inline-size: 16px;
+  background: var(--oct-fg-strong);
 }
 
 .guided-tour__actions {

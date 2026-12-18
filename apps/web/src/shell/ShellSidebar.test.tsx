@@ -909,11 +909,11 @@ describe("ShellSidebar", () => {
           search={vi.fn(async () => NO_HITS)}
         />,
       );
-      // The list's own control stands in the head's scope row, which the
-      // search never takes.
-      const view = screen.getByRole("button", { name: "Thread list view" });
+      // The list's own control stands over the threads, and in the head's
+      // scope row while results show, which the search never takes.
+      const view = () => screen.getByRole("button", { name: "Thread list view" });
       expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
-      expect(view).toBeVisible();
+      expect(view()).toBeVisible();
 
       const field = await openSearchField(user);
       const row = container.querySelector('.sidebar__head-row[data-search-open="true"]');
@@ -921,7 +921,7 @@ describe("ShellSidebar", () => {
       expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
 
       await user.type(field, "plan");
-      expect(view).toBeVisible();
+      expect(view()).toBeVisible();
       expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
 
       // Cleared, the field keeps the keyboard and stays open; pressing Escape
@@ -930,7 +930,7 @@ describe("ShellSidebar", () => {
       expect(field).toHaveFocus();
       await user.keyboard("{Escape}");
       expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
-      expect(view).toBeVisible();
+      expect(view()).toBeVisible();
     });
 
     it("lets Tab pass the collapsed search toggle cleanly to New chat and the list's view control", async () => {
