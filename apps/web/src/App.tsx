@@ -1495,7 +1495,7 @@ function LaunchedShell(
   );
   /**
    * Start the mode's New thread draft over. A draft that holds words is kept
-   * among the sidebar's Drafts first, since a draft stays until it is sent or
+   * among the sidebar's Saved drafts first, since a draft stays until it is sent or
    * discarded (maintainer decision, 2026-12-05); `discarded` drops it, and
    * `sent` does when `paneId` is the New thread pane that sent it.
    * `takeIn` is a kept draft for the composer that starts over to take in.

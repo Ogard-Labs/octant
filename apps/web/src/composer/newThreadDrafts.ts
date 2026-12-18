@@ -21,7 +21,7 @@ import {
 /**
  * New thread's drafts are the stash's saved drafts that came from New thread:
  * Save draft is the stash's move under the name the draft gives it, and the
- * sidebar's Drafts read the same store. They stay on the client that typed
+ * sidebar's Saved drafts read the same store. They stay on the client that typed
  * them; nothing reaches the host until the person sends one. The store itself
  * loads on first use, as the stash's own controls load it, so the window's
  * first paint does not carry it.

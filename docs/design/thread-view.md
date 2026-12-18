@@ -1714,7 +1714,7 @@ drafts left, Escape closes the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well
-as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
+as the menu row and ⌘S: the draft is kept, listed in the sidebar's Saved drafts, and
 the composer is the next draft at once. The same menu offers **Discard draft**
 there. See [Start screen: New thread](start-screen.md#new-thread).
 

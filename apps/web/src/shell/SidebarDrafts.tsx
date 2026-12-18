@@ -99,7 +99,7 @@ function rowTitle(text: string, attachments: number): string {
 }
 
 /**
- * The sidebar's Drafts: the window's open draft while it holds words, then
+ * The sidebar's Saved drafts: the window's open draft while it holds words, then
  * every draft Save draft kept. A row opens its draft in New thread; its menu
  * discards it after asking, since a draft listed here always holds words.
  * Nothing here reaches the host: a draft is a thread only once it is sent.
