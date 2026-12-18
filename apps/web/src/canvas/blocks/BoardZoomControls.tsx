@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
 import { Minus, Plus } from "../../ui/icons";
 
@@ -11,6 +11,7 @@ import { Minus, Plus } from "../../ui/icons";
  * zoom read as three looks in one row.
  */
 export function BoardZoomControls(props: {
+  /** The board's drawn scale: screen pixels per board pixel, not the zoom past Fit. */
   readonly zoom: number;
   readonly onZoomIn: () => void;
   readonly onZoomOut: () => void;
@@ -47,4 +48,31 @@ export function BoardZoomControls(props: {
       )}
     </span>
   );
+}
+
+/**
+ * The scale a board draws at when fitted: its box over the picture's, in the
+ * axis that limits it. A board's zoom counts from Fit, so the reading is that
+ * zoom times this; read alone, Fit always said "100%" while the screens drew
+ * at half their size, and the same zoom read alike at 1440 and 900 wide.
+ * Without a measured box (a test DOM) it is 1.
+ */
+export function useBoardFitScale(
+  svg: RefObject<SVGSVGElement | null>,
+  viewWidth: number,
+  viewHeight: number,
+): number {
+  const [box, setBox] = useState<{ readonly width: number; readonly height: number }>();
+  useEffect(() => {
+    const element = svg.current;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = element;
+      if (width > 0 && height > 0) setBox({ width, height });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [svg]);
+  if (box === undefined || viewWidth <= 0 || viewHeight <= 0) return 1;
+  return Math.min(box.width / viewWidth, box.height / viewHeight);
 }

@@ -888,7 +888,11 @@ mockup screen's frame is as tall as its content (at least 10rem, at most the
 layout's height) and sits centred on the layout box's mid-height, where the
 edges, routed from the layout's boxes, join it at every zoom: a phone frame
 the full device height stood four fifths empty under a search field. A board's zoom row is named icon buttons (Zoom out,
-Zoom in) either side of the zoom it reads, then Fit.
+Zoom in) either side of the zoom it reads, then Fit. The reading is the
+scale the picture draws at, a board pixel to a screen pixel ("56%" when a
+fitted flow's screens draw at about half their size), so it changes as the
+board's box does; counted from Fit, it read "100%" whatever size the screens
+were drawn at.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's

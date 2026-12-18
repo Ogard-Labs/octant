@@ -26,7 +26,7 @@ import {
 } from "react";
 import { ChevronLeft, Play, RotateCcw, X } from "../../ui/icons";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { BoardZoomControls } from "./BoardZoomControls";
+import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -160,6 +160,7 @@ export function FlowBoard(props: FlowBoardProps) {
   const viewWidth = committedLayout.width + FIT_MARGIN * 2;
   const viewHeight = committedLayout.height + FIT_MARGIN * 2;
   const viewBox = `${viewport.x} ${viewport.y} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
+  const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
   const editable = props.layoutRuntime !== undefined && !pending;
 
   const scale = (): number => {
@@ -333,7 +334,7 @@ export function FlowBoard(props: FlowBoardProps) {
           onFit={fit}
           onZoomIn={() => zoomBy(ZOOM_STEP)}
           onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
-          zoom={viewport.zoom}
+          zoom={viewport.zoom * fitScale}
         >
           <OctantButton
             onClick={() => setPlaying(String(props.block.screens[0]?.screenId ?? ""))}
