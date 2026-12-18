@@ -263,7 +263,8 @@ read as unfinished. Each list is a permission, not a "manifest".
 **Diagnostics**, the last page of Data & devices, holds what a person sends
 with a problem: **Reports** (Save diagnostics, the failure report and journal
 growth), **Versions and ids** (Octant version, wire version, computer id,
-instance), **Readiness**, **Capabilities** and the **Data map** with every
+instance, all in the code face, as things to quote), **Readiness** (counts and
+states in words, all in the ordinary face: one value face per card), **Capabilities** and the **Data map** with every
 path. These moved from This computer and Data & storage (maintainer decision,
 2026-12-17), so This computer keeps what it is and does: workflows, resources,
 the service, its policy, memory, lifecycle, automation and maintenance. Its **Connected computers** names each computer's state in

@@ -1175,11 +1175,8 @@ function readinessFacts(
     },
     {
       label: "Events read back",
-      value: (
-        <Identifier>
-          {`${status.readiness.replay.journalHead} recorded, ${status.readiness.replay.projections} applied`}
-        </Identifier>
-      ),
+      // Counts in words, in the card's one face; the code face is for ids.
+      value: `${status.readiness.replay.journalHead} recorded, ${status.readiness.replay.projections} applied`,
     },
     { label: "Connected windows", value: status.readiness.clientsConnected },
     { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
