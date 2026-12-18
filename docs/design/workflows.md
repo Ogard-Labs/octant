@@ -1775,7 +1775,10 @@ workflow client over `/api/workflows`.
   narrow window the Runs tab shows one pane at a time, the list or the run.
   Opening a row there focuses **Back to runs**, which stays available while
   the run loads and if the read fails. Going back focuses that row, or the
-  Workflow filter if the row has left the list. A refresh never moves focus.
+  Workflow filter if the row has left the list. Resizing between panes follows
+  the same rule when the focused control disappears. A refresh that removes
+  the focused row returns focus to the Workflow filter. Both leave focus on
+  any control that remains available.
 - **States.** On Windows the page says "Workflows are not supported on Windows
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host

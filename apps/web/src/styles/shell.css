@@ -2096,10 +2096,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
-/* A larger face can make the suffix wider than its share of the title.
-   Show its last complete line instead of slicing through the first glyph. */
+/* Let the ending use spare space. A hard cap can wrap away a word while
+   the head still fits, so no ellipsis tells the reader anything is missing.
+   Reserve short endings and show the last whole line of longer ones. */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-width: calc-size(max-content, min(size, 55%));
+  max-width: none;
   align-items: flex-end;
   max-height: var(--thread-line-title);
   direction: inherit;

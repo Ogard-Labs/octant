@@ -2581,7 +2581,9 @@ An empty board says so once above its columns ("No Code threads yet"). The
 columns stay. A ready, unfiltered Code board offers **New thread** when the
 window can open the usual draft. It sends nothing. A filtered board offers
 **Clear filters** instead. Clearing the filters returns focus to **Search
-threads** in both Work and Code. In side-by-side columns an empty lane says "No threads" in one quiet
+threads** in both Work and Code. Inside the Filters popover, **Reset filters**
+keeps the popover open and focuses the first status checkbox as Reset becomes
+disabled. In side-by-side columns an empty lane says "No threads" in one quiet
 line, read as a status by assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 

@@ -12,7 +12,7 @@ import {
 } from "@octant/contracts/scripted-workflow-routes";
 import type { HostPlatform } from "@octant/contracts/host";
 import type { ShellSettings } from "@octant/contracts";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
@@ -486,32 +486,44 @@ function RunsTab(props: {
   const { controller, found } = props;
   const detailOpen = controller.selectedRunId !== undefined;
   const hideList = props.narrow && detailOpen;
-  const listRef = useRef<HTMLDivElement>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
-  const pendingRun = useRef<string | undefined>(undefined);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ readonly runId: string | undefined } | undefined>(undefined);
 
-  // Only a deliberate pane change moves focus. A deep link, refresh or resize must not.
+  // Check before removal, while the browser still knows which control had focus.
+  // A resize can remove the whole list. A poll can remove just one row.
+  const rememberFocus = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    return () => {
+      if (node.contains(node.ownerDocument.activeElement)) {
+        pendingFocus.current ??= { runId: node.dataset.returnToRun };
+      }
+    };
+  }, []);
+
   useLayoutEffect(() => {
-    const runId = pendingRun.current;
-    pendingRun.current = undefined;
-    if (runId === undefined) return;
+    const target = pendingFocus.current;
+    pendingFocus.current = undefined;
+    const body = bodyRef.current;
+    if (!target || !body) return;
     if (hideList) {
-      backRef.current?.focus();
+      body.querySelector<HTMLButtonElement>(".workflows__back")?.focus();
       return;
     }
-    const list = listRef.current;
-    if (!list) return;
-    const row = Array.from(list.querySelectorAll<HTMLButtonElement>("[data-workflow-run]")).find(
-      (button) => button.dataset.workflowRun === runId,
+    const row = Array.from(body.querySelectorAll<HTMLButtonElement>("[data-workflow-run]")).find(
+      (button) => button.dataset.workflowRun === target.runId,
     );
-    // A refresh may have removed the run while its details were open.
-    (row ?? list.querySelector<HTMLElement>('[role="combobox"]'))?.focus();
-  }, [hideList]);
+    (row ?? body.querySelector<HTMLElement>('[role="combobox"]'))?.focus();
+  }, [hideList, controller.runs]);
 
   return (
-    <div className="workflows__body" data-detail-open={detailOpen} data-narrow={props.narrow}>
+    <div
+      className="workflows__body"
+      data-detail-open={detailOpen}
+      data-narrow={props.narrow}
+      ref={bodyRef}
+    >
       {hideList ? null : (
-        <div className="workflows__list-pane" ref={listRef}>
+        <div className="workflows__list-pane" ref={rememberFocus}>
           <div className="workflows__filters">
             <OctantSelectField
               aria-label="Workflow"
@@ -564,11 +576,12 @@ function RunsTab(props: {
                 now={props.now}
                 onLoadMore={controller.loadMoreRuns}
                 onSelect={(runId) => {
-                  if (props.narrow) pendingRun.current = runId;
+                  if (props.narrow) pendingFocus.current = { runId };
                   controller.selectRun(runId);
                 }}
                 projectNames={props.projectNames}
                 runs={controller.runs.value.items}
+                rowRef={rememberFocus}
                 threadsAwaitingPerson={props.threadsAwaitingPerson}
                 {...(controller.selectedRunId === undefined
                   ? {}
@@ -585,11 +598,12 @@ function RunsTab(props: {
           {props.narrow ? (
             <OctantButton
               className="workflows__back"
+              data-return-to-run={controller.selectedRunId}
               onClick={() => {
-                pendingRun.current = controller.selectedRunId;
+                pendingFocus.current = { runId: controller.selectedRunId };
                 controller.selectRun(undefined);
               }}
-              ref={backRef}
+              ref={rememberFocus}
               type="button"
               variant="ghost"
             >
