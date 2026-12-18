@@ -1694,6 +1694,51 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
+  it("says Idle over the flat Status list while no thread in it has a state, and drops it once one needs you", () => {
+    window.localStorage.clear();
+    const section = (waits: boolean) => (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T15:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threads={[
+          {
+            projectId: String(chatProjectA.id),
+            threadId: "thread-a",
+            title: "Estimate app rebrand effort",
+            updatedAt: "2026-08-13T18:00:00.000Z",
+            ...(waits ? { activity: "attention" as const, awaitingKind: "approval" as const } : {}),
+          },
+          {
+            threadId: "thread-b",
+            title: "Draft release notes",
+            updatedAt: "2026-08-12T10:00:00.000Z",
+          },
+        ]}
+      />
+    );
+
+    try {
+      const { rerender } = render(section(false));
+      expect(screen.getByText("Idle", { selector: "p" })).toBeVisible();
+      // A caption, not a heading the tour's Projects step could point at.
+      expect(screen.queryByRole("heading", { name: "Idle" })).not.toBeInTheDocument();
+
+      rerender(section(true));
+      expect(screen.queryByText("Idle")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Draft release notes/ })).toBeVisible();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
   it.each(["status", "activity"] as const)(
     "shows Input and Finished on %s rows and keeps permission requests distinct",
     (arrangement) => {

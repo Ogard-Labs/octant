@@ -439,7 +439,12 @@ action at the row's end: kept from before a row gained "Finished", it read
 "Keep th… modes.". The list's heading names the view as
 the filter menu's **Show threads as** does (**By status**, **Project tree**,
 **Activity feed**, **Folders**): a bare "Status" over a list the menu called
-"By status" read as two things.
+"By status" read as two things. In the flat By status list, while no thread
+in it has a state, a caption **Idle** (the word the headings use for the same
+threads) stands over the rows and their Project groups, so a status view
+always says a status: "By status" over Project groups alone named one thing
+and showed another. It goes as soon as a row has a state, whose mark then
+says it; it is a caption, not a heading, and changes no row or its order.
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
 an unread finished turn, whose accessible name says Ready for review; it is
