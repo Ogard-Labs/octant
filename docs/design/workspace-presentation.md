@@ -1302,16 +1302,17 @@ reveals the rest here and in the empty panel. Search covers the whole listing
 without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
 A tool the thread cannot use yet stays disabled with its reason. A tool
-already open ends its row with a check in a slot every row keeps, after any
-letter, and is described as open: the word "Open" on every row of a panel
-with every tool open said nothing.
+already open shows a check in a slot every row keeps, and is described as open:
+the word "Open" on every row of a panel with every tool open said nothing.
 
 **Find a tool or pull request** searches all groups by tool name, request
 number, title or repository. Tab or `/` reaches the field. Down moves to
 the first enabled result, Enter chooses it and Escape clears a search before
 leaving a group or closing the menu. Outside the field, **B** opens Browser,
 **T** Terminal, **F** Files, **R** Review, **P** Pull requests and **S** Side
-Chat wherever available. These tools show their letter at the end of the row.
+Chat wherever available. These tools show their letter at the end of the row,
+after the check, as plain shortcut text the way a menu sets a shortcut: boxed
+letters beside the check put two marks on six rows.
 Choosing Terminal
 opens a tab of its own, even while the bottom panel holds one, which then steps
 aside with its tabs kept. Choosing Browser brings its start page forward,

@@ -1151,6 +1151,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: 1 1 auto;
 }
 
+.side-panel-add__key {
+  min-width: 1em;
+  text-align: end;
+}
+
 /* The tools in front: one pane, or the two sides of a split. A pane is square,
    flat, on the one pane fill, sharing its edges with its neighbour, and told
    apart by its tab. From 681px up a pane draws the one line on its top and
