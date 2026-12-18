@@ -29,8 +29,13 @@ function firstOf<T>(items: ReadonlyArray<T>) {
   if (!first) throw Error("Expected a fixture item.");
   return first;
 }
-const machines = ["darwin-arm64", "linux-x64", "win32-x64"];
-const suffixes = ["darwin-arm64.zip", "linux-x64.AppImage", "win32-x64-setup.exe"];
+const machines = ["darwin-arm64", "linux-x64", "win32-x64", "linux-arm64"];
+const suffixes = [
+  "darwin-arm64.zip",
+  "linux-x64.AppImage",
+  "win32-x64-setup.exe",
+  "linux-arm64.AppImage",
+];
 
 function fixture(nextAge = 32) {
   let id = 100;
@@ -271,7 +276,7 @@ describe("Nightly retention", () => {
     f.headless();
     f.feed(f.candidate, "darwin-arm64.json", f.octant, 0, true);
     const plan = f.run();
-    expect(plan.feeds).toHaveLength(13);
+    expect(plan.feeds).toHaveLength(14);
     expect(plan.rollbacks).toEqual([f.third.tag_name, f.second.tag_name, f.first.tag_name]);
     expect(plan.remove?.tag).toBe(f.old.tag_name);
     expect(f.deletes).toEqual([]);

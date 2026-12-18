@@ -69,6 +69,12 @@ jobs:
             arch: x64
             apple_signing: false
             artifact_glob: "out/Octant-*-linux-x64.AppImage"
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+            apple_signing: false
+            artifact_glob: "out/Octant-*-linux-arm64.AppImage"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:

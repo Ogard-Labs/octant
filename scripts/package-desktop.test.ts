@@ -35,6 +35,8 @@ import {
   PACKAGED_ARM64_FILES,
   PACKAGED_LINUX_EXECUTABLE_FILES,
   PACKAGED_LINUX_NATIVE_FILES,
+  packagedLinuxExecutableFiles,
+  packagedLinuxNativeFiles,
   FORBIDDEN_PACKAGED_FILES,
   FORBIDDEN_PACKAGED_EXECUTABLE_PATTERNS,
   FORBIDDEN_LINUX_HELPER_PATTERNS,
@@ -48,6 +50,7 @@ import {
   REQUIRED_DARWIN_MANAGED_TOOL_FILES,
   REQUIRED_DARWIN_TERMINAL_LAUNCHER_FILES,
   REQUIRED_CODE_WEB_ASSET_PATTERNS,
+  APPIMAGE_TOOLS,
   APPIMAGE_TOOL_URL,
   APPIMAGE_TOOL_SHA256,
   buildPackagedApps,
@@ -294,6 +297,24 @@ describe("desktop packaging boundary", () => {
     expect(resolveDesktopPackageTarget({}, { platform: "linux", arch: "x64" }).id).toBe(
       "linux-x64",
     );
+    expect(resolveDesktopPackageTarget({}, { platform: "linux", arch: "arm64" }).id).toBe(
+      "linux-arm64",
+    );
+    expect(resolveDesktopPackageTarget({}, { platform: "linux", arch: "aarch64" }).id).toBe(
+      "linux-arm64",
+    );
+    expect(
+      resolveDesktopPackageTarget(
+        { OCTANT_PACKAGE_TARGET: "linux-arm64" },
+        { platform: "linux", arch: "aarch64" },
+      ).id,
+    ).toBe("linux-arm64");
+    expect(() =>
+      resolveDesktopPackageTarget(
+        { OCTANT_PACKAGE_TARGET: "linux-arm64" },
+        { platform: "linux", arch: "x64" },
+      ),
+    ).toThrow(/matching host/);
     expect(
       resolveDesktopPackageTarget(
         { OCTANT_PACKAGE_TARGET: "linux-x64" },
@@ -647,6 +668,12 @@ describe("desktop packaging boundary", () => {
       "app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
       "app/apps/server/node_modules/@typescript/typescript-linux-x64/lib/tsc",
     ]);
+    expect(packagedLinuxExecutableFiles(DESKTOP_PACKAGE_TARGETS["linux-arm64"])).toContain(
+      "app/apps/server/node_modules/@typescript/typescript-linux-arm64/lib/tsc",
+    );
+    expect(packagedLinuxNativeFiles(DESKTOP_PACKAGE_TARGETS["linux-arm64"])).toContain(
+      "app/apps/server/node_modules/@typescript/typescript-linux-arm64/lib/tsc",
+    );
     expect(PACKAGED_ARM64_FILES).toEqual([
       "native/octant-desktop-peer-status.node",
       "native/octant-browser-text-input.node",
@@ -1009,6 +1036,12 @@ describe("desktop packaging boundary", () => {
     expect(APPIMAGE_TOOL_SHA256).toBe(
       "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
     );
+    expect(APPIMAGE_TOOLS.arm64).toEqual({
+      fileName: "appimagetool-aarch64.AppImage",
+      appImageArch: "aarch64",
+      url: "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage",
+      sha256: "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158",
+    });
     expect(
       packagedLinuxBundlePath(
         "apps/server/dist/main.mjs",

@@ -20,6 +20,7 @@ const platforms = [
   ["darwin-arm64", "darwin-arm64.zip"],
   ["linux-x64", "linux-x64.AppImage"],
   ["win32-x64", "win32-x64-setup.exe"],
+  ["linux-arm64", "linux-arm64.AppImage"],
 ] as const;
 
 type Api = (path: string, mode?: "pages" | "asset" | "DELETE") => Buffer;
