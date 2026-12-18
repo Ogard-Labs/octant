@@ -194,9 +194,9 @@
   text-align: center;
 }
 
-/* Find in repository and Go to file: before a search the dialog is only as
-   tall as its one line; results take the room they need, up to the cap.
-   Above the results the same line counts them, on the field's inset. */
+/* Find in repository and Go to file: one line before a search, the results'
+   own height after it. Above them the same line counts them, on the field's
+   inset. */
 .code-search-dialog__body {
   display: flex;
   flex-direction: column;
