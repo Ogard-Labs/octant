@@ -509,6 +509,13 @@ describe("SidebarThreadRowContent default layout", () => {
     }
   });
 
+  it("keeps only the last word of a one-line title when the last two would not fit its end", () => {
+    const { container } = defaultRow({
+      title: "Keep the sidebar scroll position when switching modes.",
+    });
+    expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe("modes.");
+  });
+
   it.each([false, true])(
     "fits the status beside the title and restores it on resize (wake time %s)",
     (wakes) => {

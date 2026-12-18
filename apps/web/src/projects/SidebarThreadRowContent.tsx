@@ -199,7 +199,13 @@ function oneLineTitle(title: string): ReactNode {
   if (title.length < 20) return title;
   const lastSpace = title.lastIndexOf(" ");
   const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
-  const split = previousSpace >= title.length / 2 ? previousSpace : lastSpace;
+  // Two words only while they stay short: the ending may take 55% of the
+  // line, and a wider one wrapped inside it, so "switching modes." showed
+  // "modes." beside blank room and the start of the title read "Keep the…".
+  const split =
+    previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
+      ? previousSpace
+      : lastSpace;
   const suffix =
     split >= title.length / 2 && split < title.length - 1
       ? title.slice(split + 1)
