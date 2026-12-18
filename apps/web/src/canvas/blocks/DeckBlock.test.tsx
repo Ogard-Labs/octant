@@ -36,6 +36,28 @@ if (decodedDeck.kind !== "deck") throw new Error("expected a deck");
 const deck: CanvasDeckBlock = decodedDeck;
 
 describe("deck", () => {
+  it("leaves out a deck title that only repeats the document's name", () => {
+    const { container, rerender } = render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, title: "Launch deck", blocks: [chart, mockup, deck] }}
+      />,
+    );
+    const section = () => container.querySelector('[data-block-id="deck"]');
+    expect(section()).toHaveAttribute("data-title-repeats", "true");
+    rerender(
+      <CanvasDocument
+        definition={{ ...canvasFixture, title: "Launch deck draft", blocks: [chart, mockup, deck] }}
+      />,
+    );
+    expect(section()).toHaveAttribute("data-title-repeats", "true");
+    rerender(
+      <CanvasDocument
+        definition={{ ...canvasFixture, title: "Quarterly review", blocks: [chart, mockup, deck] }}
+      />,
+    );
+    expect(section()).not.toHaveAttribute("data-title-repeats");
+  });
+
   it("lists its slides with the presenter's notes and never draws a placed block twice", () => {
     render(<CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }} />);
     const section = screen.getByRole("region", { name: "Launch deck, deck" });

@@ -183,6 +183,7 @@ export function CanvasDocument({
       className="canvas-block"
       data-block-id={block.blockId}
       data-block-kind={block.kind}
+      data-title-repeats={blockTitleRepeats(block, definition) ? "true" : undefined}
     >
       <CanvasBlockRenderer
         block={block}
@@ -275,6 +276,7 @@ export function CanvasDocument({
       className="canvas-block"
       data-block-id={item.deck.blockId}
       data-block-kind="deck"
+      data-title-repeats={blockTitleRepeats(item.deck, definition) ? "true" : undefined}
     >
       <DeckBlock
         block={item.deck}
@@ -362,6 +364,25 @@ export function CanvasDocument({
 }
 
 type ReadingItem = CanvasReadingItem<CanvasDefinition["blocks"][number]>;
+
+/**
+ * Whether a block's own title only repeats the document's name: the same
+ * words, or the same words and one more that says what the document is
+ * ("Launch review" in "Launch review deck"). The card or tab already names
+ * the document, so the block's header leaves its title out and a name shows
+ * once.
+ */
+export function blockTitleRepeats(
+  block: CanvasDefinition["blocks"][number],
+  definition: Pick<CanvasDefinition, "title">,
+): boolean {
+  if (!("title" in block) || typeof block.title !== "string") return false;
+  const own = block.title.trim().toLocaleLowerCase();
+  const name = definition.title.trim().toLocaleLowerCase();
+  if (own.length === 0) return false;
+  if (own === name) return true;
+  return name.startsWith(`${own} `) && !/\s/.test(name.slice(own.length + 1).trim());
+}
 
 /**
  * The document in reading order, with each run of consecutive metrics

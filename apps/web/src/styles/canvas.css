@@ -11,12 +11,12 @@
 
 /* Prose keeps a reading measure: a conversation saved as a Canvas ran its
    lines the full 1025px of a wide tab. Boards, tables, decks and designs keep
-   the width they are given. */
+   the width they are given, and a callout spans the width of what it sits
+   among, so a note under a table ends where the table does. */
 .canvas-view__body
   > .canvas-block:is(
     [data-block-kind="heading"],
     [data-block-kind="rich-text"],
-    [data-block-kind="callout"],
     [data-block-kind="link"]
   ) {
   max-width: 46rem;
@@ -2636,6 +2636,22 @@
   margin-right: auto;
 }
 
+/* A name shows once: a deck or page that is the whole Canvas leaves out a
+   title that only repeats the document's name above it, keeping its count
+   and actions; a page header with nothing else in it goes with it. */
+.canvas-block[data-title-repeats="true"]
+  > .canvas-deck
+  > .canvas-deck__header
+  > .canvas-deck__title,
+.canvas-block[data-title-repeats="true"] .canvas-design__header .canvas-design__title {
+  display: none;
+}
+
+.canvas-block[data-title-repeats="true"]
+  .canvas-design__header:not(:has(button, .canvas-design__meta)) {
+  display: none;
+}
+
 .canvas-deck__list {
   list-style: none;
   margin: 0;
@@ -2715,6 +2731,12 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
+}
+
+/* The stage takes focus when Present opens, only to hold the arrow keys; as
+   a container holding the keyboard, it draws no edge of its own. */
+.canvas-deck-player__stage:focus-visible {
+  outline: none;
 }
 
 .canvas-deck-player__stage {

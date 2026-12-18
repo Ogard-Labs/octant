@@ -146,6 +146,10 @@ function DeckPlayer(props: {
   // The slide is the largest 16:9 box the stage holds (drawn by the
   // stylesheet from the stage's own size); what it shows scales to fit it.
   const [slideRef, slideBox] = useSize();
+  // Focus starts on the stage, not the bar's first button: the arrow keys
+  // move the slides, and a ring on Notes after ArrowRight read as if the key
+  // had moved focus along the bar.
+  const stageRef = useRef<HTMLDivElement>(null);
   const last = slides.length - 1;
   const step = useCallback(
     (by: number) => {
@@ -210,6 +214,7 @@ function DeckPlayer(props: {
   return (
     <OctantDialog
       className="canvas-deck-player"
+      initialFocus={stageRef}
       label={`Presenting ${props.block.title}`}
       onClose={props.onClose}
       open
@@ -270,7 +275,13 @@ function DeckPlayer(props: {
             </OctantButton>
           </div>
         </header>
-        <div className="canvas-deck-player__stage">
+        <div
+          aria-label={`Slide ${String(index + 1)} of ${String(last + 1)}`}
+          className="canvas-deck-player__stage"
+          ref={stageRef}
+          role="group"
+          tabIndex={-1}
+        >
           <div className="canvas-deck-player__slide" ref={slideRef}>
             {block === undefined ? null : block.kind === "design" &&
               slide?.frameId !== undefined ? (

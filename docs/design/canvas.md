@@ -969,7 +969,14 @@ artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
 The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks. Present fills the
+it shows — and **Present** walks the set across blocks. A name shows once: a
+deck or design whose title is the Canvas's name, or that name less its last
+word ("Launch review" in "Launch review deck"), leaves its own title out of
+its header and keeps its count and actions under the Canvas's title; the
+deck's header, the card's header and a bold line above the page had named one
+thing three times. Present opens with focus on the stage, which holds the
+arrow keys and draws no ring, so a ring never lands on Notes as the slides
+move. Present fills the
 window: a bar with the title, the slide count, previous, next, fullscreen and
 Stop presenting, then a stage holding the largest 16:9 slide the window
 allows. A mockup slide draws the variant the deck names and a design slide its
