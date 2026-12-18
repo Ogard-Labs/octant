@@ -100,17 +100,37 @@ jobs:
         with:
           ref: ${{ inputs.source_commit }}
           path: release-source
+      # A rollback to a tag from before linux-arm64 packaging has no arm64
+      # target in its packaging script (matching release-windows.yml). Skip it
+      # explicitly with a warning so the other platforms still roll forward.
+      - name: Check whether the source supports this target
+        id: support
+        env:
+          TARGET: ${{ matrix.target }}
+          INPUT_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_SOURCE_COMMIT" ] && [ "$TARGET" = "linux-arm64" ] && ! grep -Fq '"linux-arm64"' "${SOURCE_DIR}/scripts/package-desktop.ts"; then
+            echo "::warning title=No linux-arm64 package::This rollback source predates linux-arm64 packaging, so no linux-arm64 AppImage or feed update will be published; existing linux-arm64 installs will remain on their current build."
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "supported=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: oven-sh/setup-bun@v2
+        if: steps.support.outputs.supported == 'true'
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - if: steps.support.outputs.supported == 'true'
+        run: bun install --frozen-lockfile
       - name: Install the known-good ref
-        if: inputs.source_commit != ''
+        if: steps.support.outputs.supported == 'true' && inputs.source_commit != ''
         working-directory: release-source
         run: bun install --frozen-lockfile
-      - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
+      - if: steps.support.outputs.supported == 'true'
+        run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
         working-directory: ${{ env.SOURCE_DIR }}
-      - run: bun run --cwd apps/desktop build
+      - if: steps.support.outputs.supported == 'true'
+        run: bun run --cwd apps/desktop build
         working-directory: ${{ env.SOURCE_DIR }}
 
       # Values that are not credentials are repository variables rather than
@@ -154,7 +174,7 @@ jobs:
         run: bun run package:desktop
 
       - name: Package Linux AppImage (unsigned dogfood)
-        if: ${{ !matrix.apple_signing }}
+        if: ${{ steps.support.outputs.supported == 'true' && !matrix.apple_signing }}
         env:
           OCTANT_PACKAGE_FLAVOR: ${{ inputs.flavor }}
           OCTANT_RELEASE_VERSION: ${{ inputs.version }}
@@ -169,6 +189,7 @@ jobs:
       # before a tag is published. Run this workflow's own script so a rollback
       # to an older tag still exercises the current Linux check.
       - name: Refuse to publish if the packaged server cannot start
+        if: steps.support.outputs.supported == 'true'
         env:
           OCTANT_PACKAGE_FLAVOR: ${{ inputs.flavor }}
         run: bun scripts/assert-packaged-server-starts.ts --repository-root "${SOURCE_DIR}"
@@ -184,6 +205,7 @@ jobs:
         run: bun scripts/assert-packaged-nightly-client.ts --bundle "${SOURCE_DIR}/out/Octant Nightly.app" --require-developer-id
 
       - name: Publish the release archive
+        if: steps.support.outputs.supported == 'true'
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -275,6 +297,7 @@ jobs:
 
       # The exact bytes uploaded to the release, for the job that signs them.
       - name: Hand the archive to the feed job
+        if: steps.support.outputs.supported == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
@@ -354,16 +377,36 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Check whether the source supports this target
+        id: support
+        env:
+          TARGET: ${{ matrix.target }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_COMMIT" ] && [ "$TARGET" = "linux-arm64" ]; then
+            git fetch --no-tags --depth=1 origin "$SOURCE_COMMIT"
+            if ! git show "${SOURCE_COMMIT}:scripts/package-desktop.ts" | grep -Fq '"linux-arm64"'; then
+              echo "::warning title=No linux-arm64 feed::Skipping feed publication because this rollback source predates linux-arm64 packaging."
+              echo "supported=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "supported=true" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
+        if: steps.support.outputs.supported == 'true'
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - if: steps.support.outputs.supported == 'true'
+        run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v4
+        if: steps.support.outputs.supported == 'true'
         with:
           name: release-${{ matrix.target }}
           path: ${{ runner.temp }}/release
 
       - name: Sign the feed (or dry-run when unsigned)
+        if: steps.support.outputs.supported == 'true'
         id: feed
         env:
           OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY: ${{ secrets.OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY }}
@@ -372,6 +415,7 @@ jobs:
           FLAVOR: ${{ inputs.flavor }}
           PLATFORM: ${{ matrix.platform }}
           ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
           APPLE_SIGNING: ${{ matrix.apple_signing }}
         run: |
           set -euo pipefail
@@ -417,7 +461,7 @@ jobs:
           # Published in this order: the new name first, so the build an older
           # install is moved to already finds its own feed.
           printf '%s\n' "$out" > "${RUNNER_TEMP}/feed-files"
-          if [ "$RING" = "candidate" ] && [ "${{ matrix.target }}" != "linux-arm64" ]; then
+          if [ "$RING" = "candidate" ] && [ "$TARGET" != "linux-arm64" ]; then
             # Candidate installs built before the release named its app decode
             # a feed strictly; they read this old-shape document and move to a
             # build that reads the new name. linux-arm64 never shipped without

@@ -390,6 +390,8 @@ describe("assertPackagedServerStarts", () => {
     expect(sharedGate).not.toContain("working-directory:");
     expect(sharedGate).toContain("OCTANT_PACKAGE_FLAVOR: ${{ inputs.flavor }}");
     expect(sharedGate).toContain('--repository-root "${SOURCE_DIR}"');
+    expect(releaseBuild).toContain("No linux-arm64 package");
+    expect(releaseBuild).toContain("No linux-arm64 feed");
 
     const releaseStable = readFileSync(resolve(workflowsDirectory, "release-stable.yml"), "utf8");
     const releaseStableSteps = releaseStable.split("\n      - ");
