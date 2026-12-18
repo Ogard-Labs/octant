@@ -141,7 +141,12 @@ function scoreCommand(command: OctantCommand, needle: string): number | undefine
   const haystack = [...titles, command.detail ?? "", command.group, ...(command.keywords ?? [])]
     .join(" ")
     .toLowerCase();
-  if (haystack.includes(needle)) return 3;
+  // The group's name alone does not match: a group is a heading, and "work"
+  // matched every command under Workspace, ahead of Switch to Work.
+  const ownWords = [...titles, command.detail ?? "", ...(command.keywords ?? [])]
+    .join(" ")
+    .toLowerCase();
+  if (ownWords.includes(needle)) return 3;
   // Multi-word queries match when every whitespace-delimited token appears
   // anywhere across title, detail, group, or keywords (for example "settings github").
   const tokens = needle.split(/\s+/).filter((token) => token.length > 0);
