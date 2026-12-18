@@ -278,7 +278,8 @@ A to-do may be started again; each start adds a link.
   does not project another computer's thread state.
 - **Everywhere else.** The command palette offers New to-do and Open To-dos.
   New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick
-  add in a dialog over the current page. The phone app shows the
+  add in a dialog over the current page, titled New to-do, with Cancel and
+  Add in its footer. The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
   then those done, a quick add line (title only), and a tap that ticks one

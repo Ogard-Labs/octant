@@ -399,7 +399,7 @@ export function HomeBoard(props: HomeBoardProps) {
                         aria-label="Pull requests and issues"
                         className="home-overview__notices"
                       >
-                        <h2 className="oct-section-label">Pull requests and issues</h2>
+                        <h2 className="home-tile__name">Pull requests and issues</h2>
                         {bothOff ? null : (
                           <div className="home-tile__sentence">
                             <HomeTileSentence {...pullRequests} />

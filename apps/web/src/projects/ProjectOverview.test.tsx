@@ -630,7 +630,8 @@ describe("ProjectOverview", () => {
     );
     const memory = await screen.findByRole("region", { name: "Project memory" });
     expect(memory).toBeVisible();
-    expect(within(memory).getByRole("heading", { name: "Memory" })).toBeVisible();
+    // The row says Memory once; the panel under it does not say it again.
+    expect(within(memory).queryByRole("heading", { name: "Memory" })).not.toBeInTheDocument();
     expect(screen.getByText("Keep this Project's memory on the Overview.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add memory" })).toBeVisible();
     expect(projectClient.memory).toHaveBeenCalledWith(projectId);

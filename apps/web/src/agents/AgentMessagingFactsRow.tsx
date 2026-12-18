@@ -14,6 +14,10 @@ const REFRESH_MS = 15_000;
 /** The facts carry the twenty newest; the list states the few a person reads. */
 const SHOWN_REFUSALS = 5;
 
+function messages(count: number): string {
+  return `${String(count)} ${count === 1 ? "message" : "messages"}`;
+}
+
 function threadLabel(threadId: string): string {
   return threadId.length > 8 ? `${threadId.slice(0, 8)}…` : threadId;
 }
@@ -84,26 +88,32 @@ export function AgentMessagingFactsRow(props: AgentMessagingFactsRowProps) {
   const shownRefusals = refusals.slice(0, SHOWN_REFUSALS);
   const latestRefusal = refusals[0];
   const receipts = facts.recent.filter((entry) => entry.state !== "refused").slice(0, 5);
+  // Each count is said only when there is something to count: a row of
+  // zeros ("0 queued … 0 provider-delivered · 0 refused") read as a log over
+  // an empty list (review, 2026-12-18).
+  const counts = [
+    facts.openInFlight === 0
+      ? undefined
+      : `${messages(facts.openInFlight)} waiting to be delivered (at most ${String(facts.maxOpenInFlightPerSender)} from one thread)`,
+    facts.delivered === 0 ? undefined : `${messages(facts.delivered)} delivered`,
+    facts.refused === 0 ? undefined : `${String(facts.refused)} refused`,
+  ].filter((count) => count !== undefined);
   return (
     <>
-      <p
-        aria-label="Agent messaging bounds"
-        className="agents-center__messaging"
-        data-testid="agent-messaging-facts"
-      >
-        <span>
-          {facts.openInFlight} queued across visible threads · Limit{" "}
-          {facts.maxOpenInFlightPerSender} per sender
-        </span>
-        <span>
-          {facts.delivered} provider-delivered · {facts.refused} refused
-        </span>
-        {latestRefusal === undefined ? null : (
-          <span>
-            Latest refusal: {REFUSE_LABELS[latestRefusal.refuseReason ?? "policy"] ?? "refused"}
-          </span>
-        )}
-      </p>
+      {counts.length === 0 && latestRefusal === undefined ? null : (
+        <p
+          aria-label="Agent messaging bounds"
+          className="agents-center__messaging"
+          data-testid="agent-messaging-facts"
+        >
+          {counts.length === 0 ? null : <span>{counts.join(" · ")}</span>}
+          {latestRefusal === undefined ? null : (
+            <span>
+              Latest refusal: {REFUSE_LABELS[latestRefusal.refuseReason ?? "policy"] ?? "refused"}
+            </span>
+          )}
+        </p>
+      )}
       {stale && props.facts === undefined ? (
         <p className="agents-center__messaging">
           Could not refresh message receipts. Showing the last known state.

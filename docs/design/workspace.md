@@ -334,10 +334,15 @@ the top of the pane jumped on every switch (maintainer request). At 680px and
 under, where a thread's header drops the Project and keeps the title, this
 header keeps the Project's name, since nothing else names the pane. The page
 starts 24px under the header (16px at 680px and under) and scrolls under it;
-it pads itself, and its pane's panel adds nothing. The
-page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), the name as the editable
-title, and one quiet line under it, the kind ("Code Project") then the folder
-read from home as `~/…`. The mark and the actions stand on the name's line, not
+it pads itself on the page gutter every destination uses, and its pane's panel
+adds nothing. The
+page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), standing on the
+content's left edge where a destination's Back glyph stands, so the name, the
+editable title, starts 30px in like every page title; and one quiet line under
+it, the kind ("Code Project"). The page has no Back: it is a pane's tab, and
+the pane header's **Conversation** switch is the way back. The folder is said
+once, in the Repository (Folders) card, in the ordinary face, cut in the middle
+with the whole path in its tooltip. The mark and the actions stand on the name's line, not
 midway down the name and the line under it. The one primary action is **New thread** in the
 neutral solid paint. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
@@ -353,7 +358,9 @@ in the order Threads, Context, More settings, Repository. The card floats
 beside the main column rather than sharing rows with it, so it never stretches
 to the list's height and Context follows Threads whatever the card's height.
 Context holds the rows people use most, **Memory** and **Instructions**, and
-both stand open when the page opens. Every other setting row (design system,
+both stand open when the page opens. A row's open panel stands under it on the
+page, on the column's edges, with no box of its own, and says nothing the row
+already says: Memory's panel has no Memory heading. Every other setting row (design system,
 Linear, brand kit, canvases, provider access, actions, hooks, models, spend
 and the rest) follows folded under **More settings**, whose label is set at
 regular weight so the page leads with Context.

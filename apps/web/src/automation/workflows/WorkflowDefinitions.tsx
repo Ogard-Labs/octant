@@ -77,13 +77,14 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
   if (answer.status === "item-too-large") {
     return (
       <OctantEmpty
+        layout="line"
         title="A workflow cannot be listed"
-        message={`${answer.item} is too large to list here.`}
+        detail={`${answer.item} is too large to list here.`}
       />
     );
   }
   if (answer.status !== "page") {
-    return <OctantEmpty title="No workflows" message={FOLDER_WORDS[answer.status]} />;
+    return <OctantEmpty detail={FOLDER_WORDS[answer.status]} layout="line" title="No workflows" />;
   }
 
   return (

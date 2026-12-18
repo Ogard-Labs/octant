@@ -350,8 +350,12 @@ describe("Project folders", () => {
     );
 
     const repoList = await screen.findByRole("list", { name: "Discovered repositories" });
-    expect(within(repoList).getByText("api")).toBeVisible();
-    expect(within(repoList).getByText("web")).toBeVisible();
+    expect(
+      within(repoList).getByText("api", { selector: ".project-folders__label" }),
+    ).toBeVisible();
+    expect(
+      within(repoList).getByText("web", { selector: ".project-folders__label" }),
+    ).toBeVisible();
     expect(within(repoList).getByText("libs/core")).toBeVisible();
     expect(screen.getByText("Main folder")).toBeVisible();
 

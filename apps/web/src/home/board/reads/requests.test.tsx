@@ -859,7 +859,7 @@ describe("Needs you on Home", () => {
       "Task 2 is waiting for you",
       "Task 3 is waiting for you",
     ]);
-    expect(within(card).getByText("7")).toBeInTheDocument();
+    expect(within(card).getByText("3 of 7")).toBeInTheDocument();
     expect(within(card).queryByText("Task 4")).toBeNull();
     await user.click(within(card).getByRole("button", { name: "See all of Needs you" }));
     expect(onOpenInbox).toHaveBeenCalledTimes(1);

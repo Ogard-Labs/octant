@@ -137,7 +137,7 @@ describe("Working now on Home", () => {
     const tile = await findWidget("Working now");
 
     expect(within(tile).getAllByRole("button", { name: /Task \d/ })).toHaveLength(3);
-    expect(within(tile).getByText("7")).toBeVisible();
+    expect(within(tile).getByText("3 of 7")).toBeVisible();
     expect(within(tile).getByText("Task 1")).toBeVisible();
     expect(within(tile).queryByText("Task 4")).toBeNull();
 

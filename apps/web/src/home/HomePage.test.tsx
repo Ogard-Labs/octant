@@ -1,7 +1,7 @@
 import { MAX_HOME_CARDS, type HomeCardCustomization } from "@octant/contracts/shell";
 import { homeBoardOf } from "@octant/domain/home-board";
 import type { HomeWidget } from "@octant/plugin-host/home-widgets";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
@@ -327,6 +327,18 @@ async function customize(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Customize Home" }));
 }
 
+async function resizeTile(
+  user: ReturnType<typeof userEvent.setup>,
+  id: string,
+  name: string,
+  size: string,
+) {
+  await user.click(
+    within(tileOf(id)).getByRole("button", { name: new RegExp(`^Size of ${name}:`) }),
+  );
+  await user.click(await screen.findByRole("menuitemradio", { name: new RegExp(`^${size}`) }));
+}
+
 async function openGallery(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
   await user.click(screen.getByRole("button", { name: "Add a widget" }));
   return screen.getByRole("region", { name: "Widgets" });
@@ -338,25 +350,29 @@ describe("arranging Home", () => {
     await customize(user);
 
     expect(screen.getByRole("heading", { level: 1, name: "Customize Home" })).toBeVisible();
-    const recentSizes = within(tileOf("recent-work")).getByRole("group", {
-      name: "Size of Recent work",
-    });
-    expect(
-      within(recentSizes)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Small", "Wide", "Large"]);
-    expect(within(recentSizes).getByRole("button", { name: "Small" })).toHaveAttribute(
-      "aria-pressed",
+    await user.click(
+      within(tileOf("recent-work")).getByRole("button", { name: "Size of Recent work: Small" }),
+    );
+    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
+      "Small · 1 × 1",
+      "Wide · 2 × 1",
+      "Large · 2 × 2",
+    ]);
+    expect(screen.getByRole("menuitemradio", { name: /^Small/ })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menuitemradio")).toBeNull());
     // This week offers no Small tile: its four figures need two columns.
-    const weekSizes = within(tileOf("activity")).getByRole("group", { name: "Size of This week" });
-    expect(
-      within(weekSizes)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Wide", "Large"]);
+    await user.click(
+      within(tileOf("activity")).getByRole("button", { name: "Size of This week: Wide" }),
+    );
+    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
+      "Wide · 2 × 1",
+      "Large · 2 × 2",
+    ]);
+    await user.keyboard("{Escape}");
     expect(
       within(tileOf("new-issues")).getByRole("button", { name: "Remove New issues" }),
     ).toBeVisible();
@@ -369,14 +385,14 @@ describe("arranging Home", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add a widget" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Size of Recent work" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Size of Recent work/ })).toBeNull();
   });
 
   it("stores each new size, removal and move as the board as it happens", async () => {
     const { onCustomizationChange, user } = renderArranging();
     await customize(user);
 
-    await user.click(within(tileOf("recent-work")).getByRole("button", { name: "Wide" }));
+    await resizeTile(user, "recent-work", "Recent work", "Wide");
     expect(tileOf("recent-work")).toHaveAttribute("data-size", "wide");
     expect(within(tileOf("recent-work")).getByRole("status")).toHaveTextContent("Wide · 2 × 1");
     expect(storedBoard(onCustomizationChange)).toEqual([
@@ -475,7 +491,7 @@ describe("Home's widget gallery", () => {
   it("adds a widget at the board's end in the size it starts at, and says which are on Home already", async () => {
     const { onCustomizationChange, user } = renderArranging();
     await customize(user);
-    await user.click(within(tileOf("recent-work")).getByRole("button", { name: "Wide" }));
+    await resizeTile(user, "recent-work", "Recent work", "Wide");
     const gallery = await openGallery(user);
 
     expect(within(gallery).getByRole("searchbox", { name: "Search widgets" })).toHaveFocus();
