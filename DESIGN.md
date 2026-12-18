@@ -3301,7 +3301,11 @@ arranged board and widget gallery, each from the real page over fixed answers, a
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its
-chrome over the start page, with nothing from the web). A tooltip scene rests
+chrome over the start page, with nothing from the web). The page scenes
+(`pageScenes.tsx`) draw Linear and Issues on their one list, each with its
+first issue open in the reading column (a long title that wraps, the named
+filters, a description with a table or code, and comments), and the Git pane
+holding one file in each state it names above the commit message. A tooltip scene rests
 the pointer on the rail's Home face past the tooltip's delay. The shell scenes
 (`shellScenes.tsx`) mount the app's own shell over fixed data, one for each state
 the window takes: the sidebar open with a thread, Environment and a tool; the

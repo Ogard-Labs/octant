@@ -54,6 +54,7 @@ import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { PAGE_RENDERERS } from "./pageScenes";
 import {
   MEASURED_SCENES,
   SCENE_LIST,
@@ -1278,6 +1279,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   })),
   ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
   ...SURFACE_RENDERERS,
+  ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,

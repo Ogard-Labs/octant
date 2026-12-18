@@ -377,6 +377,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
   // A thread's notice standing above its composer, as a failed link does.
   { id: "thread-notice-composer" },
+  // Linear and Issues on the one list, each with its first issue open beside
+  // it (in the list's place at 760): rows whose long titles wrap, the named
+  // filters, and a description, a table and comments in the reading column.
+  { id: "linear-issues", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
+  { id: "issues-page", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
+  // The Git pane holding one file in each state it names, with the commit
+  // message field and its two buttons.
+  { id: "git-pane", narrow: true },
 ];
 
 /** The id a Settings page's measured scene starts with, before the page's own id. */
