@@ -67,6 +67,24 @@ describe("filterOctantCommands", () => {
     expect(results.map((entry) => entry.id)).toEqual(["prefix", "word-start", "keyword"]);
   });
 
+  it("does not match a command by its group's name alone, so a heading never pulls in its whole group", () => {
+    const results = filterOctantCommands(
+      [
+        command({ id: "dock", title: "Open Files", group: "Workspace" }),
+        command({ id: "mode", title: "Switch to Work", group: "Modes" }),
+      ],
+      "work",
+    );
+
+    expect(results.map((entry) => entry.id)).toEqual(["mode"]);
+    expect(
+      filterOctantCommands(
+        [command({ id: "dock", title: "Open Files", group: "Workspace" })],
+        "workspace files",
+      ).map((entry) => entry.id),
+    ).toEqual(["dock"]);
+  });
+
   it("drops commands that match nothing and keeps caller order for an empty query", () => {
     const commands = [command({ id: "a" }), command({ id: "b" })];
     expect(filterOctantCommands(commands, "zzz")).toEqual([]);

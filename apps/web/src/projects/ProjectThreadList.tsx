@@ -78,7 +78,11 @@ import {
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
-import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import {
+  useOtherComputersListed,
+  useThreadRowEnvironment,
+  useWorkingRowLine,
+} from "./useWorkingRowLine";
 import { ThreadRenameField } from "./ThreadRenameField";
 import {
   ThreadCoordinatorMenuItems,
@@ -686,12 +690,15 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const shows = useSidebarRowProperties();
   const rowLayout = useSidebarRowLayout();
   const environment = useThreadRowEnvironment(props.thread.projectId);
+  const otherComputers = useOtherComputersListed();
   const now = useMinuteClock();
   const clockFormat = useTimestampFormat();
   const rowId = props.thread.navigationId ?? props.thread.threadId;
   const projectName = props.projectNameForThread?.(props.thread);
   const rowProject =
-    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "project-name")
+    rowLayout !== undefined &&
+    rowLayout.oneProject !== true &&
+    sidebarRowLayoutHasField(rowLayout, "project-name")
       ? (projectName ?? "No Project")
       : undefined;
   const hasMenu = !threadRowMenuIsEmpty(props.actions);
@@ -754,7 +761,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    (environment.kind === "remote" || rowLayout.activityFeed === true);
+    (environment.kind === "remote" || (rowLayout.activityFeed === true && otherComputers));
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

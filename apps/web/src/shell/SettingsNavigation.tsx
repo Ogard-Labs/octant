@@ -109,6 +109,15 @@ const SETTINGS_PAGE_PLACES = {
 const placeOf: Readonly<Partial<Record<SettingsSectionId, SettingsPagePlace>>> =
   SETTINGS_PAGE_PLACES;
 
+const SETTINGS_PAGE_ICONS: ReadonlyMap<string, IconComponent> = new Map(
+  Object.entries(SETTINGS_PAGE_PLACES).map(([id, place]) => [id, place.icon]),
+);
+
+/** The icon a Settings page carries on the rail, so the command palette shows the same one. */
+export function settingsPageIcon(id: string): IconComponent | undefined {
+  return SETTINGS_PAGE_ICONS.get(id);
+}
+
 const SETTINGS_PAGE_ORDER = new Map(
   Object.keys(SETTINGS_PAGE_PLACES).map((id, index) => [id, index]),
 );

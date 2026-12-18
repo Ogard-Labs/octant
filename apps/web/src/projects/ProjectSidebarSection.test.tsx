@@ -1787,7 +1787,8 @@ describe("ProjectSidebarSection activity view", () => {
           .getByRole("button", { name })
           .querySelector(".sidebar-navigation__thread-title")
           ?.getAttribute("data-title-lines");
-      expect(titleLines(/Approve the migration/)).toBe("two-lines");
+      // The open thread keeps one title line, so selecting it moves nothing.
+      expect(titleLines(/Approve the migration/)).toBe("one-line");
       expect(titleLines(/Draft release notes/)).toBe("one-line");
       const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
       const shelf = screen.getByRole("button", { name: /^Active 2/ });
@@ -1983,7 +1984,8 @@ describe("ProjectSidebarSection activity view", () => {
         const card = screen.getByRole("button", { name: new RegExp(`^${title},`) });
         expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
         expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent(title);
-        expect(card?.querySelector('[data-line="bottom"]')).toHaveTextContent("This computer");
+        // With one computer, naming it on every row tells none apart.
+        expect(card).not.toHaveTextContent("This computer");
       }
       await user.click(screen.getByText("Settled"));
       const settled = screen.getByRole("button", { name: /Filed under the old project/ });
@@ -1993,7 +1995,7 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, This computer, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
@@ -4043,7 +4045,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("gives the title its own line between the Project and computer in Status and Activity while keeping Projects compact", async () => {
+  it("gives the title its own line in Status and Activity, leaving out a Project and computer that tell no rows apart, while keeping Projects compact", async () => {
     const user = userEvent.setup();
     render(
       <HostNetworkNameContext.Provider value="Studio">
@@ -4064,9 +4066,12 @@ describe("ProjectSidebarSection row property visibility", () => {
     for (const arrangement of ["Status", "Activity feed"] as const) {
       await chooseArrangement(user, arrangement);
       const row = screen.getByRole("button", { name: /Planning/ });
-      expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h/);
+      // Every listed thread is in one Project on one computer.
+      expect(row.querySelector('[data-line="top"]')).toHaveTextContent("2h");
+      expect(row.querySelector('[data-line="top"]')).not.toHaveTextContent("octant");
       expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
-      expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/Studio.*2.*#12/);
+      expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/2.*#12/);
+      expect(row).not.toHaveTextContent("Studio");
       expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
         "data-forge-state",
         "open",
@@ -4097,15 +4102,15 @@ describe("ProjectSidebarSection row property visibility", () => {
     // Changing the tree leaves Activity’s title on its own line.
     await chooseArrangement(user, "Activity feed");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
-    expect(activityCard).toHaveAccessibleName(/This computer/);
-    expect(within(activityCard).getByText("This computer")).toBeVisible();
+    expect(activityCard).not.toHaveAccessibleName(/This computer/);
     expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute(
       "data-line",
       "middle",
     );
+    // The one Project every listed thread is in is not repeated on the row.
     expect(
-      within(screen.getByRole("button", { name: /Planning/ })).getByText("octant"),
-    ).toBeVisible();
+      within(screen.getByRole("button", { name: /Planning/ })).queryByText("octant"),
+    ).toBeNull();
     expect(within(screen.getByRole("button", { name: /Planning/ })).getByText("#12")).toBeVisible();
 
     await openRowCustomizer(user);

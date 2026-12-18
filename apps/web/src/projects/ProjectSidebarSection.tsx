@@ -7,7 +7,11 @@ import {
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
-import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import {
+  useOtherComputersListed,
+  useThreadRowEnvironment,
+  useWorkingRowLine,
+} from "./useWorkingRowLine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -56,7 +60,6 @@ import {
   groupProjectsForView,
   isDefaultActivityRow,
   resolveSidebarRowLayouts,
-  setSidebarRowTitleDisplay,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
   sortProjectsForView,
@@ -551,17 +554,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       }),
     [props.rowLayouts, rowProperties, props.showThreadProviderIcons],
   );
-  const feedLayout = useMemo(() => {
-    if (arrangement !== "activity" && arrangement !== "status") return undefined;
-    const layout = resolvedRowLayouts.activity;
-    if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
-    // The focused thread can use a second title line until the person saves
-    // a layout. Even an explicit one-line choice matching Default wins.
-    const feed = { ...layout, activityFeed: true };
-    return props.rowLayouts === undefined
-      ? { ...feed, selectedLayout: setSidebarRowTitleDisplay(feed, "two-lines") }
-      : feed;
-  }, [arrangement, resolvedRowLayouts, props.rowLayouts]);
   const handleRowLayoutsChange = (next: SidebarRowLayouts): void => {
     if (props.onRowLayoutsChange !== undefined) {
       props.onRowLayoutsChange(next);
@@ -579,6 +571,19 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     () => everyListedThread?.filter((thread) => thread.shelf === undefined),
     [everyListedThread],
   );
+  const feedLayout = useMemo(() => {
+    if (arrangement !== "activity" && arrangement !== "status") return undefined;
+    const layout = resolvedRowLayouts.activity;
+    if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
+    // Selecting a row never changes its height: the focused thread once took
+    // a second title line, and the list under it moved by 21px on each click.
+    const projectIds = new Set(listedThreads?.map((thread) => String(thread.projectId ?? "")));
+    return {
+      ...layout,
+      activityFeed: true,
+      ...(projectIds.size <= 1 ? { oneProject: true } : {}),
+    };
+  }, [arrangement, resolvedRowLayouts, props.rowLayouts, listedThreads]);
   const snoozedThreads = everyListedThread?.filter((thread) => thread.shelf === "snoozed") ?? [];
   const completedThreads =
     everyListedThread?.filter((thread) => thread.shelf === "completed") ?? [];
@@ -2349,8 +2354,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
 }) {
   const shows = useSidebarRowProperties();
   const layout = useSidebarRowLayout();
-  const rowLayout = props.selected ? (layout?.selectedLayout ?? layout) : layout;
+  const rowLayout = layout;
   const environment = useThreadRowEnvironment(props.thread.projectId);
+  const otherComputers = useOtherComputersListed();
   const tabs = useContext(SidebarThreadTabsContext);
   // A Status row drags into the workspace exactly as a Project tree row does.
   // Only the tree's rows offered themselves, so in Status, the arrangement the
@@ -2362,8 +2368,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsProject =
     rowLayout === undefined
       ? shows.project
-      : sidebarRowLayoutHasField(rowLayout, "project-icon") ||
-        sidebarRowLayoutHasField(rowLayout, "project-name");
+      : rowLayout.oneProject !== true &&
+        (sidebarRowLayoutHasField(rowLayout, "project-icon") ||
+          sidebarRowLayoutHasField(rowLayout, "project-name"));
   const showsBranch =
     rowLayout === undefined ? shows.branch : sidebarRowLayoutHasField(rowLayout, "branch");
   const showsPullRequest =
@@ -2384,7 +2391,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    (environment.kind === "remote" || rowLayout.activityFeed === true);
+    (environment.kind === "remote" || (rowLayout.activityFeed === true && otherComputers));
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

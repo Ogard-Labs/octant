@@ -1450,8 +1450,9 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
 
+    // Back from provider settings, setup goes on at the Project step.
     const returnedOnboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    expect(within(returnedOnboarding).getByText("Step 2 of 5")).toBeVisible();
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
@@ -2214,7 +2215,7 @@ describe("App", () => {
     }
   });
 
-  it("sends Plugins to the Settings destination that actually exists", async () => {
+  it("keeps Plugins off the sidebar and opens its Settings page from the command palette", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -2232,7 +2233,14 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
+    await screen.findByRole("menuitem", { name: "Customize sidebar" });
+    expect(screen.queryByRole("menuitem", { name: "Plugins" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("Plugins{Enter}");
 
     // Skills and extensions have a real Settings section, so the entry opens it
     // rather than a placeholder explaining where the surface would be.
@@ -8529,7 +8537,8 @@ describe("App", () => {
     expect(projectsDestination).toBeVisible();
     expect(composeButton("New thread")).toBeVisible();
     await user.click(within(sidebar).getByRole("button", { name: "More destinations" }));
-    expect(await screen.findByRole("menuitem", { name: "Plugins" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Customize sidebar" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Plugins" })).not.toBeInTheDocument();
     // The Board is a place of its own, a row in the list.
     expect(within(sidebar).getByRole("button", { name: "Board" })).toBeVisible();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();

@@ -456,12 +456,32 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     props.onCreateProject(mode);
   }
 
+  // Setting up a provider is the providers step's answer: coming back from it
+  // continues at the next step rather than on the one that sent the person away.
+  function continuePastProviders() {
+    if (handoffOpen || step !== "providers") return;
+    markPassed("providers");
+    setStep("project");
+  }
+
   function leaveForProviderSettings() {
     openSetup("providers");
+    continuePastProviders();
   }
 
   const back = steps[currentStepIndex - 1]?.id;
   const forward = steps[currentStepIndex + 1]?.id;
+  // Your first thread is the last step, counted with the others.
+  const stepCount = steps.length + 1;
+
+  function openHandoff() {
+    if (importingProjects) return;
+    if (!handoffOpen) {
+      if (step === "mode" && !modeRecorded) recordMode(permissionMode);
+      markPassed(step);
+    }
+    setHandoffOpen(true);
+  }
 
   return (
     <OctantDialog
@@ -509,6 +529,23 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 </OctantButton>
               </li>
             ))}
+            <li>
+              <OctantButton
+                aria-current={handoffOpen ? "step" : undefined}
+                className="first-run__rail-step"
+                data-progress={handoffOpen ? "current" : "pending"}
+                disabled={importingProjects}
+                onClick={openHandoff}
+                type="button"
+                variant={handoffOpen ? "secondary" : "ghost"}
+              >
+                <span className="first-run__rail-marker" aria-hidden>
+                  {String(stepCount)}
+                </span>
+                <span className="first-run__rail-title">First thread</span>
+                <span className="sr-only">What your first thread starts with.</span>
+              </OctantButton>
+            </li>
           </ol>
           <svg
             className="first-run__landscape"
@@ -529,25 +566,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
         </nav>
 
         <div className="first-run__panel">
-          {handoffOpen ? (
-            // The readiness view follows the last counted step and is not
-            // another setup step, so it carries a title and no count.
-            // Untitled, it read as a page the counter had forgotten.
-            <header className="first-run__step-header">
-              <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
-                Your first thread
-              </h3>
-            </header>
-          ) : (
-            <header className="first-run__step-header">
-              <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
-                {STEP_HEADING[step]}
-              </h3>
-              <span className="first-run__step-count">
-                Step {String(currentStepIndex + 1)} of {String(steps.length)}
-              </span>
-            </header>
-          )}
+          <header className="first-run__step-header">
+            <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
+              {handoffOpen ? "Your first thread" : STEP_HEADING[step]}
+            </h3>
+            <span className="first-run__step-count">
+              Step {String(handoffOpen ? stepCount : currentStepIndex + 1)} of {String(stepCount)}
+            </span>
+          </header>
           {handoffOpen ? (
             <FirstRunReadinessStep
               options={
@@ -644,6 +670,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             <FirstRunProviderStep
               setup={props.providerSetup}
               onOpenProviderSettings={leaveForProviderSettings}
+              onSetupClosed={() => {
+                if (props.readiness.overall === "ready") continuePastProviders();
+              }}
               onRescan={props.onRescan}
               readiness={props.readiness}
               scanning={props.scanning}
@@ -746,7 +775,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 if (back !== undefined) goTo(back);
               }}
               type="button"
-              variant={handoffOpen ? "ghost" : "secondary"}
+              variant="secondary"
             >
               <ArrowLeft aria-hidden="true" size={16} /> Back
             </OctantButton>
@@ -756,7 +785,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             disabled={busy || blocked || importingProjects}
             onClick={skip}
             type="button"
-            variant={handoffOpen ? "ghost" : "secondary"}
+            variant="secondary"
           >
             {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
           </OctantButton>
@@ -777,9 +806,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                   goTo(forward);
                   return;
                 }
-                if (step === "mode" && !modeRecorded) recordMode(permissionMode);
-                markPassed(step);
-                setHandoffOpen(true);
+                openHandoff();
               }}
               type="button"
             >

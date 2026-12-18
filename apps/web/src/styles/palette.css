@@ -251,6 +251,17 @@
   background: var(--oct-fill-4);
 }
 
+/* The menu row's 16px icon column, kept on every row so the words stand on one edge. */
+.command-palette__result-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  color: var(--oct-muted);
+}
+
 .command-palette__result-title {
   flex: 1 1 auto;
   color: var(--oct-fg);
@@ -264,10 +275,6 @@
 .command-palette__result-hint {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
   visibility: hidden;
 }
 

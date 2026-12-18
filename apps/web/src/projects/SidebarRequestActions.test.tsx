@@ -16,7 +16,9 @@ import { DEFAULT_SIDEBAR_ROW_PROPERTIES } from "@octant/contracts/shell";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { useMemo } from "react";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
+import { ServerCodeProjectsContext } from "./serverProjectEntries";
 import {
   SidebarPendingRequestsProvider,
   type SidebarPendingRequestSource,
@@ -157,7 +159,27 @@ describe("answering a Needs-you row from the sidebar", () => {
   });
 
   it("keeps the computer on a Needs you row and puts the request and answers on its hover card", async () => {
-    render(<Sidebar source={source([approval])} />);
+    // A server Project means the list can hold threads from another computer,
+    // so each row names its own.
+    render(
+      <ServerCodeProjectsContext.Provider
+        value={{
+          catalog: "ready",
+          projects: [
+            {
+              projectId: decodeProjectId("00000000-0000-4000-8000-0000000008a1"),
+              name: "Build box",
+              location: "devbox:/srv/app",
+              serverName: "devbox",
+            },
+          ],
+          workProjects: [],
+          refresh: () => undefined,
+        }}
+      >
+        <Sidebar source={source([approval])} />
+      </ServerCodeProjectsContext.Provider>,
+    );
     await rowSays("Wants to set a repository secret");
     expect(row()).toHaveTextContent("Permission");
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");

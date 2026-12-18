@@ -1581,7 +1581,7 @@ describe("ChatWorkspace", () => {
     ];
     const dialogCopy = async () => {
       await user.click(screen.getByRole("button", { name: "Thread actions" }));
-      await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
       return screen.findByText(/handed over as text/);
     };
     const [turn] = completed.turns;
@@ -1739,7 +1739,7 @@ describe("ChatWorkspace", () => {
     });
     const dialogCopy = async () => {
       await user.click(screen.getByRole("button", { name: "Thread actions" }));
-      await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
       return screen.findByText(/handed over as text/);
     };
 
@@ -1806,7 +1806,7 @@ describe("ChatWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     const text = await screen.findByText(/handed over as text/);
     expect(text).toHaveTextContent(
       "Your next message starts a new session on the account you pick",
@@ -1851,7 +1851,7 @@ describe("ChatWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     const dialog = await screen.findByRole("dialog", { name: "Move to account" });
     expect(dialog).toHaveTextContent(
       "Your next message continues on Claude Work, in the session this conversation already has there. Nothing is handed over.",
@@ -4091,11 +4091,11 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Copy conversation" })).toBeVisible();
-    expect(screen.getByRole("menuitemradio", { name: "Save as Markdown" })).toBeVisible();
-    expect(screen.getByRole("menuitemradio", { name: "Export…" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Save as Markdown" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
 
-    await user.click(screen.getByRole("menuitemradio", { name: "Show canvas" }));
+    await user.click(screen.getByRole("menuitem", { name: "Show canvas" }));
     const dialog = await screen.findByRole("dialog", { name: "Canvas" });
     expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
 
@@ -4164,7 +4164,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Show canvas" }));
     await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
@@ -4243,7 +4243,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Show canvas" }));
     await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
@@ -4888,7 +4888,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Copy conversation" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Calm planning"));
     expect(await screen.findByText(/Conversation copied as Markdown\./)).toBeVisible();
     vi.unstubAllGlobals();
@@ -4920,7 +4920,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Copy conversation" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
 
     expect(await screen.findByText(/Conversation copied as Markdown\./)).toBeVisible();
     expect(readWholeThread).toHaveBeenCalledWith(loaded.thread.id);
@@ -4961,7 +4961,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Copy conversation" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
     expect(
       await screen.findByText("The conversation could not be copied to the clipboard."),
     ).toBeVisible();
