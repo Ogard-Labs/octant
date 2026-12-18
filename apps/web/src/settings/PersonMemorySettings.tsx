@@ -19,7 +19,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingRow, SettingsAddField, SettingsSection, SettingsState } from "./primitives";
 
 export interface PersonMemorySettingsProps {
   /** Absent where the host does not show memory, such as a paired device. */
@@ -247,7 +247,9 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             scope="host"
             settingId="person-memory-exclude"
           >
-            <div className="protected-files__add">
+            {/* The choice and its button are one line at the row's end; the
+                button stood under the select, off the row. */}
+            <SettingsAddField>
               <OctantSelectField
                 aria-label="Project to keep out of memory"
                 disabled={busy || projectOptions.length === 0}
@@ -270,7 +272,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
               >
                 Keep out
               </OctantButton>
-            </div>
+            </SettingsAddField>
           </SettingRow>
         </div>
         <div className="settings-feedback-slot" aria-live="polite">
@@ -608,7 +610,7 @@ function PersonMemorySyncSettings({
             scope="host"
             settingId="person-memory-sync-enroll"
           >
-            <div className="protected-files__add">
+            <SettingsAddField>
               <OctantSelectField
                 aria-label={primary ? "Computer to allow" : "Computer that keeps shared memory"}
                 disabled={busy || options.length <= 1}
@@ -625,7 +627,7 @@ function PersonMemorySyncSettings({
               >
                 {primary ? "Allow sync" : "Enable sync"}
               </OctantButton>
-            </div>
+            </SettingsAddField>
           </SettingRow>
         ) : null}
       </div>
