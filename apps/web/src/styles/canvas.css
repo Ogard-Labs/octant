@@ -2754,12 +2754,6 @@
   gap: var(--oct-space-1);
 }
 
-/* The stage takes focus when Present opens, only to hold the arrow keys; as
-   a container holding the keyboard, it draws no edge of its own. */
-.canvas-deck-player__stage:focus-visible {
-  outline: none;
-}
-
 .canvas-deck-player__stage {
   container-type: size;
   display: grid;
