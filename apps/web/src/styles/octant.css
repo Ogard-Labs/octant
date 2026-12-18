@@ -1509,8 +1509,8 @@ input.switch:checked::after {
    accent stepped back to the light control, on was a pale track under the
    off switch's dark knob, and off (with its strong edge) read heavier than
    on in light, and brighter than on in dark. */
-.octant-switch[data-slot="switch"][data-checked][data-disabled],
-html[data-octant-window-inactive="true"] .octant-switch[data-checked] {
+html[data-octant-window-inactive="true"] .octant-switch[data-checked],
+.octant-switch[data-slot="switch"][data-checked][data-disabled] {
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
 }
