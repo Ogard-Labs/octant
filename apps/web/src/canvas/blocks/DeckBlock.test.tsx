@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
@@ -110,8 +110,10 @@ describe("deck keys and edges", () => {
     await user.click(screen.getByRole("button", { name: /Present/ }));
     const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
     const field = screen.getByRole("textbox", { name: "Search the page", hidden: true });
-    field.focus();
-    await user.keyboard("{ArrowRight}");
+    // The key goes to the field itself. Focusing the field and then typing
+    // left the outcome to whether the open player had taken focus back yet:
+    // under Node 26 it sometimes had, and the slide moved to "2 / 2".
+    fireEvent.keyDown(field, { key: "ArrowRight" });
     expect(within(player).getByText("1 / 2")).toBeInTheDocument();
   });
 
