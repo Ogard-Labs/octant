@@ -156,7 +156,9 @@ export default function VisitorShareDialog(props: {
         <h1 id={titleId}>Share with visitor</h1>
       </div>
       <p>
-        {`Give someone outside your computers a read-only link to “${props.title}”. They see its messages and state, never tool output, files or approvals.`}
+        {/* A title that is a sentence loses its own stop inside the quotes:
+            with it the line read “…switching modes.”. with two. */}
+        {`Give someone outside your computers a read-only link to “${props.title.replace(/[.!?…]+$/u, "")}”. They see its messages and state, never tool output, files or approvals.`}
       </p>
       <OctantField>
         <OctantFieldLabel htmlFor={expiryId}>Link ends after</OctantFieldLabel>
