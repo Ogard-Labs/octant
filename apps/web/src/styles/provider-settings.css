@@ -1305,6 +1305,34 @@
   color: var(--octant-text-secondary);
 }
 
+/* Runtime details: the integration facts and the capability grid behind one
+   closed button, under the same quiet rule as the sections around it. */
+.provider-details__runtime {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.provider-details__runtime-toggle {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+
+.provider-details__runtime-body {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.provider-details__runtime-body[hidden] {
+  display: none;
+}
+
+.provider-details__runtime-body > :first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* Integration states what reaches the runtime's session, so each fact keeps
    its value and its reason together instead of a bare capability word. */
 .provider-details__section--integration {

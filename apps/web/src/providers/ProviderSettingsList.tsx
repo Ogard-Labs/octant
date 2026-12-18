@@ -2096,63 +2096,65 @@ function ProviderRow(props: ProviderRowProps) {
                   <p className="provider-card__authority-note">{windowsChatNotice}</p>
                 ) : null}
                 {props.observed === undefined ? null : (
-                  <ProviderRuntimeIntegrationFacts
-                    instanceId={String(props.instance.id)}
-                    observed={props.observed}
-                  />
-                )}
-                {props.observed === undefined ? null : (
-                  <section
-                    aria-labelledby={`capabilities-${props.instance.id}`}
-                    className="provider-details__section provider-details__section--capabilities"
-                  >
-                    <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
-                      Capabilities
-                    </h4>
-                    <p className="oct-row-detail">Reported by the last connection check.</p>
-                    <dl>
-                      {capabilityLabels.map(([key, label]) => (
-                        <div key={key}>
-                          <dt>{label}</dt>
-                          <dd>{titleCase(props.observed!.capabilities[key] ?? "unsupported")}</dd>
-                        </div>
-                      ))}
-                      <div>
-                        <dt>Session rollback</dt>
-                        <dd>{sessionRollbackLabel(props.observed.capabilities)}</dd>
-                      </div>
-                      {turnModesLabel(props.observed.capabilities) === undefined ? null : (
+                  <ProviderRuntimeDetails instanceId={String(props.instance.id)}>
+                    <ProviderRuntimeIntegrationFacts
+                      instanceId={String(props.instance.id)}
+                      observed={props.observed}
+                    />
+                    <section
+                      aria-labelledby={`capabilities-${props.instance.id}`}
+                      className="provider-details__section provider-details__section--capabilities"
+                    >
+                      <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
+                        Capabilities
+                      </h4>
+                      <p className="oct-row-detail">Reported by the last connection check.</p>
+                      <dl>
+                        {capabilityLabels.map(([key, label]) => (
+                          <div key={key}>
+                            <dt>{label}</dt>
+                            <dd>{titleCase(props.observed!.capabilities[key] ?? "unsupported")}</dd>
+                          </div>
+                        ))}
                         <div>
-                          <dt>Runs turns in</dt>
-                          <dd>{turnModesLabel(props.observed.capabilities)}</dd>
+                          <dt>Session rollback</dt>
+                          <dd>{sessionRollbackLabel(props.observed.capabilities)}</dd>
                         </div>
-                      )}
-                      {windowsChatNotice === undefined ? null : (
-                        <div>
-                          <dt>Chat on Windows</dt>
-                          <dd>{windowsChatNotice}</dd>
-                        </div>
-                      )}
-                      {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===
-                      undefined ? null : (
-                        <div>
-                          <dt>Own reviewer</dt>
-                          <dd>
-                            {ownReviewerLabel(
-                              props.instance.driverKind,
-                              props.observed.capabilities,
-                            )}
-                          </dd>
-                        </div>
-                      )}
-                      {reviewVerdictsLabel(props.observed.capabilities) === undefined ? null : (
-                        <div>
-                          <dt>Reviewer verdicts</dt>
-                          <dd>{reviewVerdictsLabel(props.observed.capabilities)}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  </section>
+                        {turnModesLabel(props.observed.capabilities) === undefined ? null : (
+                          <div>
+                            <dt>Runs turns in</dt>
+                            <dd>{turnModesLabel(props.observed.capabilities)}</dd>
+                          </div>
+                        )}
+                        {windowsChatNotice === undefined ? null : (
+                          <div>
+                            <dt>Chat on Windows</dt>
+                            <dd>{windowsChatNotice}</dd>
+                          </div>
+                        )}
+                        {ownReviewerLabel(
+                          props.instance.driverKind,
+                          props.observed.capabilities,
+                        ) === undefined ? null : (
+                          <div>
+                            <dt>Own reviewer</dt>
+                            <dd>
+                              {ownReviewerLabel(
+                                props.instance.driverKind,
+                                props.observed.capabilities,
+                              )}
+                            </dd>
+                          </div>
+                        )}
+                        {reviewVerdictsLabel(props.observed.capabilities) === undefined ? null : (
+                          <div>
+                            <dt>Reviewer verdicts</dt>
+                            <dd>{reviewVerdictsLabel(props.observed.capabilities)}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    </section>
+                  </ProviderRuntimeDetails>
                 )}
               </div>
             ) : null}
@@ -2170,6 +2172,40 @@ function ProviderRow(props: ProviderRowProps) {
         </div>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * What the runtime reported about itself (its integration and the capability
+ * grid) waits behind one closed button inside Connection details. Open with
+ * them, the grid of fourteen and more cells made a provider that needed a
+ * sign-in about four screens long, while the row's state, its fix and the
+ * failure facts above it already say what is on and what is failing.
+ */
+function ProviderRuntimeDetails(props: {
+  readonly instanceId: string;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const regionId = `runtime-details-${props.instanceId}`;
+  return (
+    <div className="provider-details__runtime">
+      <OctantButton
+        aria-controls={regionId}
+        aria-expanded={open}
+        className="prov-details-trigger provider-details__runtime-toggle"
+        onClick={() => setOpen((value) => !value)}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        Runtime details
+        <ChevronDown aria-hidden="true" className="prov-details-icon" size={16} />
+      </OctantButton>
+      <div className="provider-details__runtime-body" hidden={!open} id={regionId}>
+        {props.children}
+      </div>
+    </div>
   );
 }
 

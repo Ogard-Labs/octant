@@ -644,7 +644,13 @@ it, the chevron, or Escape returns to the list and puts focus back on the
 row's chevron. The page opens at most one row by itself, in place in the list,
 the first that needs attention (a sign-in, or a binary the scan found for a
 broken runtime), and none when no provider does; a row that comes to need
-attention while a provider's page is up waits, open, in the list. Remove is the
+attention while a provider's page is up waits, open, in the list. What the
+runtime reported about itself, its Integration facts and the Capabilities
+grid, waits inside Connection details behind one **Runtime details** button
+(`aria-expanded`), closed each time, also for a provider that needs a
+sign-in; the row's state, its fix, the failure facts and the enable switch
+keep saying what is on and what is failing while it is closed. Open with the
+rest, the grid made such a provider's page about four screens long. Remove is the
 last thing in those details, alone under a hairline with one line saying what
 it does, never among Check connection, Configure and the other routine actions.
 It asks first: a confirmation dialog names the account, the model choices kept

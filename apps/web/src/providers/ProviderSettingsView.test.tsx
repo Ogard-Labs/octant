@@ -1654,6 +1654,7 @@ describe("ProviderSettingsView", () => {
     );
     const openCodeCard = screen.getByRole("article", { name: "OpenCode local" });
     await user.click(within(openCodeCard).getByRole("button", { name: "Connection details" }));
+    await user.click(within(openCodeCard).getByRole("button", { name: "Runtime details" }));
     expect(within(openCodeCard).getByText("Chat on Windows")).toBeVisible();
     expect(
       within(openCodeCard).getByText(
@@ -1673,6 +1674,7 @@ describe("ProviderSettingsView", () => {
     );
     const kiloCard = screen.getByRole("article", { name: "Kilo local" });
     await user.click(within(kiloCard).getByRole("button", { name: "Connection details" }));
+    await user.click(within(kiloCard).getByRole("button", { name: "Runtime details" }));
     expect(within(kiloCard).getByText("Chat on Windows")).toBeVisible();
     expect(
       within(kiloCard).getByText(
@@ -4081,6 +4083,27 @@ describe("ProviderSettingsView", () => {
     expect(screen.getByRole("article", { name: "Second Codex" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Back to providers" })).toBeNull();
     await waitFor(() => expect(first).toHaveFocus());
+  });
+
+  it("keeps the capability grid behind a closed Runtime details button, even for a provider that needs a sign-in", async () => {
+    const user = userEvent.setup();
+    renderProviderSettings(
+      <ProviderSettingsView
+        {...fixture({ observed: observation({ readiness: "unauthenticated" }) })}
+      />,
+    );
+    const details = await screen.findByRole("button", { name: /^Details for / });
+    await waitFor(() => expect(details).toHaveAttribute("aria-expanded", "true"));
+
+    const runtime = screen.getByRole("button", { name: "Runtime details" });
+    expect(runtime).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "Capabilities" })).toBeNull();
+    // What is on or failing stays readable while the grid is closed.
+    expect(screen.getByRole("switch", { name: /^Enable / })).toBeVisible();
+
+    await user.click(runtime);
+    expect(runtime).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "Capabilities" })).toBeVisible();
   });
 
   it("closes a provider that needs attention when its own page is left", async () => {
