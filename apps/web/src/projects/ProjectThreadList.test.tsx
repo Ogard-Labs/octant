@@ -625,6 +625,31 @@ describe("ProjectThreadRows", () => {
     await waitFor(() => expect(preview).not.toBeInTheDocument());
   });
 
+  it("keeps the hover card closed while a notice is showing, and opens it on the next approach once the notice is gone", async () => {
+    const user = userEvent.setup();
+    render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
+    // A notice stands over everything at the window's top, where the card
+    // would open under it.
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    const notice = document.createElement("div");
+    notice.className = "toast";
+    notice.textContent = "Copied";
+    stack.append(notice);
+    document.body.append(stack);
+
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    await user.hover(row);
+    // Well past the card's 400ms delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(screen.queryByRole("group", { name: "Thread details" })).toBeNull();
+
+    await user.unhover(row);
+    stack.remove();
+    await user.hover(row);
+    expect(await findThreadDetails()).toBeVisible();
+  });
+
   it("opens the thread and attaches files dropped on a row outside the sidebar, even after a cancelled drag", () => {
     const onSelectThread = vi.fn();
     const drag: SidebarThreadDragTargets = {
