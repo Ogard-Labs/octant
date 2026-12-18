@@ -17,10 +17,15 @@ export function threadModelName(thread: EngineFacts): string | undefined {
     : readable;
 }
 
-/** The thread's provider with its model beside it ("Claude · Opus 5.5"), as far as either is known. */
+/**
+ * The model a thread runs, named as the composer names a model its catalogue
+ * does not describe ("Atlas Large", "Claude Opus 5.5"), or the provider's name
+ * when no model is known. The provider's glyph stands before it. "Atlas ·
+ * Large" split one model's name in two and named it unlike the composer.
+ */
 export function threadEngine(thread: EngineFacts): string | undefined {
-  const parts = [thread.provider?.displayName, threadModelName(thread)].filter(
-    (part): part is string => part !== undefined && part !== "",
-  );
-  return parts.length === 0 ? undefined : parts.join(" · ");
+  const model = thread.modelId === undefined ? "" : readableModelId(thread.modelId);
+  if (model !== "") return model;
+  const provider = thread.provider?.displayName;
+  return provider === undefined || provider === "" ? undefined : provider;
 }

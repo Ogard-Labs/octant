@@ -303,7 +303,11 @@ lead with a clock and the wake time directly below the title. Put **Last active*
 and the age of the conversation activity recorded at snooze time beneath it
 in quieter ink. Omit that line when the time is unknown. Keep state badges
 separate. Keep the hover card closed while the row's context menu is open
-so it cannot cover the submenu arrows. On hover or keyboard focus, the first action on a Snoozed row
+so it cannot cover the submenu arrows, and while a notice shows, which
+stands over everything at the window's top and would cover the card. The card
+names the thread's model as the composer does ("Atlas Large"), after its
+provider's glyph, never the provider's name and the rest of the model's
+("Atlas · Large"). On hover or keyboard focus, the first action on a Snoozed row
 is **Wake** with the same ringing bell used in the menus. Keep **Settle**
 beside it and leave Code's Pin or Unpin in the menus.
 When desktop actions appear, the trailing wake label yields

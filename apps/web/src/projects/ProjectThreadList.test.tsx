@@ -1182,7 +1182,7 @@ describe("ProjectThreadRows", () => {
     );
   });
 
-  it("names the thread's model beside its provider in the info card", async () => {
+  it("names the thread's model in the info card as the composer names it, after its provider's glyph", async () => {
     const user = userEvent.setup();
     render(
       <ProjectThreadRows
@@ -1194,7 +1194,8 @@ describe("ProjectThreadRows", () => {
     await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
 
     const card = await findThreadDetails();
-    expect(card).toHaveTextContent("Claude · Opus 5.5");
+    expect(card).toHaveTextContent("Claude Opus 5.5");
+    expect(card).not.toHaveTextContent("Claude · Opus");
     // The provider's own glyph stands before its name, not a generic mark.
     expect(card.querySelector('[data-driver-kind="claude"]')).not.toBeNull();
   });

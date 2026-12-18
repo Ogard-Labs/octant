@@ -248,12 +248,16 @@ export function ThreadRowInfoPopup(props: {
   readonly thread: ChatThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
+  // A notice stands over everything at the window's top: a card opened while
+  // one shows would sit under it, so it waits until the row is approached
+  // again with no notice showing.
+  const [underNotice, setUnderNotice] = useState(false);
   return (
     <OctantPreviewCard
       align="start"
       besideSidebar
       delay={400}
-      held={props.menuOpen === true}
+      held={props.menuOpen === true || underNotice}
       content={
         <Suspense fallback={null}>
           <ThreadRowInfoCard
@@ -268,7 +272,10 @@ export function ThreadRowInfoPopup(props: {
         </Suspense>
       }
       label="Thread details"
-      onApproach={() => void loadThreadRowInfoCard()}
+      onApproach={() => {
+        setUnderNotice(document.querySelector(".toast-stack .toast") !== null);
+        void loadThreadRowInfoCard();
+      }}
       side="right"
     >
       {props.children}
