@@ -479,7 +479,8 @@ dialog that says what is written (what the thread is about, what was done and
 what is left), that it is kept as a Canvas of the thread and opens beside it,
 and confirms with **Write hand-off**; a thread outside a Project is told so
 there, with **Move to Project…** in place of a hand-off the host would refuse,
-and a refusal stays in the dialog. Hand off is authorized exactly as export is: an unreadable
+and focus starts on it, the one step that leads on (on Cancel the dialog read as
+nothing to do), and a refusal stays in the dialog. Hand off is authorized exactly as export is: an unreadable
 thread is refused identically, and a paired device may hand off only threads
 it may read. The dock follows the active
 pane's thread and Project, restores that subject's open tools, and presents an
