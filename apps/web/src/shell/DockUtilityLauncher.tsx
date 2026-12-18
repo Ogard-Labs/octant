@@ -57,6 +57,8 @@ export interface DockUtilityLauncherProps {
   readonly surfaces: ReadonlyArray<DockUtilityLauncherSurface>;
   readonly references?: ReadonlyArray<DockUtilityLauncherReference> | undefined;
   readonly trigger?: ReactElement;
+  /** The side panel's tabs' tools, first to last: they lead the menu in that order. */
+  readonly stripOrder?: ReadonlyArray<RightUtilityDockSurfaceId>;
 }
 
 export function DockPullRequestLabel({
@@ -93,7 +95,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
     if (showAll) firstExtra.current?.focus();
   }, [showAll]);
   const references = props.references ?? [];
-  const groups = groupDockTools(props.surfaces);
+  const groups = groupDockTools(props.surfaces, props.stripOrder);
   const folders = groups.filter(({ label }) => label === "More tools" || label === "Devices");
   const term = query.trim().toLowerCase();
   const tools = groups.flatMap(({ label, surfaces }) => {
@@ -149,6 +151,11 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
       >
         <DockToolIcon surface={tool.id} />
         <span className="side-panel-add__label">{tool.label}</span>
+        {tool.open || tool.pressed ? (
+          <span aria-hidden="true" className="oct-meta">
+            Open
+          </span>
+        ) : null}
         {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
       </OctantMenuItem>
     );

@@ -66,6 +66,8 @@ export interface SidePanelAddMenuProps {
   /** The pull requests the thread is about, listed after the tools. */
   readonly references?: ReadonlyArray<DockUtilityLauncherReference>;
   readonly onChoose: (surface: RightUtilityDockSurfaceId) => void;
+  /** The tab bar's tools, first to last, which lead the + menu in that order. */
+  readonly stripOrder?: ReadonlyArray<RightUtilityDockSurfaceId>;
 }
 
 export interface SidePanelTabBarProps {
@@ -173,7 +175,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
         ))}
       </div>
       {folded.length === 0 ? null : <SidePanelFoldedTabs onSelect={props.onSelect} tabs={folded} />}
-      <SidePanelAddMenu {...props.add} />
+      <SidePanelAddMenu {...props.add} stripOrder={props.tabs.map((tab) => tab.surface)} />
       {props.trailing}
     </div>
   );
@@ -512,6 +514,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
     <DockUtilityLauncher
       onOpen={props.onChoose}
       references={props.references}
+      {...(props.stripOrder === undefined ? {} : { stripOrder: props.stripOrder })}
       surfaces={props.tools}
       trigger={
         <OctantTooltip label="Add tool">
