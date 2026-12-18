@@ -10,7 +10,12 @@ import {
 import { resolveServerRunOptions, runServerRunCommand } from "./serverRun";
 import { resolveServerDrainCliCommand, runServerDrainCliCommand } from "./serverDrain";
 import {
+  deriveInstallRootFromArtifactRoot,
+  deriveInstallRootFromLauncher,
+  hostUpdatePolicyPath,
+  HostUpdatePolicyStore,
   resolveHostRuntimePaths,
+  resolveInstallation,
   ServicePolicyStore,
   type DesktopIdentity,
 } from "@octant/host-runtime";
@@ -27,6 +32,7 @@ import {
 import {
   createHubBootService,
   createUserServiceManager,
+  installedUserServiceIsDesktop,
   nodeServiceCommandRunner,
   type HubBootService,
   type ServiceCommandRunner,
@@ -40,8 +46,10 @@ import {
   resolveHeadlessArtifactCliCommand,
   runHeadlessArtifactCliCommand,
 } from "./artifactCommand";
+import { resolveInstalledCliVersion } from "./installedArtifact";
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import {
   openLocalControlSession,
   type LocalControlSession,
@@ -74,7 +82,6 @@ import {
   runAgentAccessJoin,
 } from "./agentAccessCommand";
 import { decodeAgentConnectionFile } from "@octant/contracts";
-import { readFile } from "node:fs/promises";
 import {
   resolveAccountCliCommand,
   runAccountCliCommand,
@@ -91,6 +98,31 @@ import {
   runProviderSignInCliCommand,
   type ProviderSignInCliCommand,
 } from "./providerSignInCommand";
+import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
+import { DOCTOR_SWITCHES, resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
+import {
+  HOST_SWITCHES,
+  resolveRemoteHostCliCommand,
+  runRemoteHostCliCommand,
+} from "./remoteHostCommand";
+import {
+  createWindowsHeadlessTaskManager,
+  defaultWindowsHeadlessInstallRoot,
+  windowsDesktopLogonConflict,
+  windowsHeadlessTaskName,
+} from "./windowsHeadlessTask";
+import {
+  resolveUpCliCommand,
+  runOwnedHeadlessUninstall,
+  runUpCliCommand,
+  UP_SWITCHES,
+} from "./upCommand";
+import {
+  resolveUpdateCliCommand,
+  ROLLBACK_SWITCHES,
+  runUpdateCliCommand,
+  UPDATE_SWITCHES,
+} from "./updateCommand";
 import {
   resolveAuthCliCommand,
   resolveListenerCliCommand,
@@ -118,7 +150,27 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
   const [command, ...rest] = argv;
   if (command === undefined) return undefined;
   const switches =
-    command === "agent" ? AGENT_SWITCHES : command === "agent-access" ? AGENT_ACCESS_SWITCHES : [];
+    command === "agent"
+      ? AGENT_SWITCHES
+      : command === "agent-access"
+        ? AGENT_ACCESS_SWITCHES
+        : command === "up"
+          ? UP_SWITCHES
+          : command === "update"
+            ? UPDATE_SWITCHES
+            : command === "rollback"
+              ? ROLLBACK_SWITCHES
+              : command === "doctor"
+                ? DOCTOR_SWITCHES
+                : command === "host"
+                  ? HOST_SWITCHES
+                  : command === "status"
+                    ? ["json"]
+                    : command === "uninstall"
+                      ? ["yes", "remove-data", "json"]
+                      : command === "logs"
+                        ? ["follow"]
+                        : [];
   const flags: Record<string, string | boolean> = {};
   const positional: string[] = [];
   for (let i = 0; i < rest.length; i += 1) {
@@ -376,6 +428,7 @@ export async function runCli(
     args.command === "server" &&
     (args.positional[0] === "install" ||
       args.positional[0] === "upgrade" ||
+      args.positional[0] === "rollback" ||
       args.positional[0] === "uninstall")
   ) {
     // `--pair` is `install`'s alone; `upgrade` and `uninstall` keep it unknown.
@@ -391,8 +444,7 @@ export async function runCli(
     try {
       const paths = resolveCliHostRuntimePaths(context);
       const artifactCommand = resolveHeadlessArtifactCliCommand(args.positional, split.rest, {
-        installRoot:
-          context.environment.OCTANT_INSTALL_ROOT ?? join(paths.stateDirectory, "install"),
+        installRoot: resolveDefaultInstallRoot(context, paths),
         dataDirectory: paths.dataDirectory,
       });
       if (artifactCommand === undefined) {
@@ -710,16 +762,305 @@ export async function runCli(
     }
     return await runHubFlow(context, command);
   }
+  if (args.command === "up") {
+    const command = resolveUpCliCommand(args.positional, args.flags);
+    if (command === undefined) {
+      printUsage(context.identity);
+      return 2;
+    }
+    const paths = resolveCliHostRuntimePaths(context);
+    const installRoot = resolveDefaultInstallRoot(context, paths);
+    return await runUpCliCommand({
+      command,
+      paths,
+      installRoot,
+      home: homedir(),
+      platform: process.platform,
+      arch: process.arch,
+      interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+      stdout: process.stdout,
+      stderr: process.stderr,
+      enableAndStart: async (root) => {
+        if (process.platform === "win32") {
+          const systemRoot = context.environment.SystemRoot ?? "C:\\Windows";
+          if (await windowsDesktopLogonConflict({ systemRoot })) {
+            process.stderr.write(
+              "A desktop-managed Octant logon entry already exists for this user. Manage it from the Octant desktop app instead of `octant up`.\n",
+            );
+            return 1;
+          }
+          const task = createWindowsHeadlessTaskManager({
+            systemRoot,
+            taskName: windowsHeadlessTaskName(userInfo().username),
+            userId:
+              context.environment.USERDOMAIN !== undefined && context.environment.USERDOMAIN !== ""
+                ? `${context.environment.USERDOMAIN}\\${userInfo().username}`
+                : userInfo().username,
+            command: join(root, "current", "lib", "runtime", "bun.exe"),
+            args: [join(root, "current", "bin", "octant.mjs"), "server", "run"],
+            workingDirectory: join(root, "current"),
+          });
+          await task.install();
+          await task.enable();
+          await task.start();
+          return 0;
+        }
+        const installedBin = join(root, "current", "bin", "octant");
+        const hasInstalled = (await lstat(installedBin).catch(() => undefined)) !== undefined;
+        if (hasInstalled) {
+          const enableCode = await new Promise<number>((done) => {
+            const child = spawn(installedBin, ["server", "enable"], {
+              stdio: "inherit",
+              env: { ...context.environment, OCTANT_INSTALL_ROOT: root },
+            });
+            child.once("error", () => done(1));
+            child.once("exit", (code) => done(code ?? 1));
+          });
+          if (enableCode !== 0) return enableCode;
+          return await startInstalledHost(root);
+        }
+        const enableReport = await runServerLifecycleCommand({
+          action: "enable",
+          ...lifecycleHostDependencies(context),
+          stdout: process.stdout,
+        });
+        if (enableReport.state !== "ready" && enableReport.state !== "stopped") return 1;
+        const startReport = await runServerLifecycleCommand({
+          action: "start",
+          ...lifecycleHostDependencies(context),
+          stdout: process.stdout,
+        });
+        return startReport.state === "ready" ? 0 : 1;
+      },
+      runPairing: (pairing) => runPairFlow(context, pairing),
+      offerAutoUpdateOptIn: async () => {
+        const policyStore = new HostUpdatePolicyStore({
+          path: hostUpdatePolicyPath({ configDirectory: paths.configDirectory }),
+        });
+        const current = await policyStore.read().catch(() => undefined);
+        if (current !== undefined && current.mode !== "manual") return;
+        const rl = createInterface({ input: process.stdin, output: process.stdout });
+        try {
+          const answer = (
+            await rl.question(
+              "\nEnable automatic updates when this computer is idle (signed releases, never interrupts active work)? [y/N] ",
+            )
+          )
+            .trim()
+            .toLowerCase();
+          if (answer === "y" || answer === "yes") {
+            await policyStore.update({ mode: "install-when-idle" });
+            process.stdout.write(
+              "Automatic updates set to install-when-idle (change anytime with `octant update policy`).\n",
+            );
+          } else {
+            process.stdout.write("Keeping automatic updates manual.\n");
+          }
+        } finally {
+          rl.close();
+        }
+      },
+    });
+  }
+  if (args.command === "update" || args.command === "rollback") {
+    const paths = resolveCliHostRuntimePaths(context);
+    const defaultInstallRoot = resolveDefaultInstallRoot(context, paths);
+    const command = resolveUpdateCliCommand(
+      args.command,
+      args.positional,
+      args.flags,
+      defaultInstallRoot,
+    );
+    if (command === undefined) {
+      printUsage(context.identity);
+      return 2;
+    }
+    return await runUpdateCliCommand({
+      command,
+      paths,
+      home: homedir(),
+      platform: process.platform,
+      arch: process.arch,
+      currentVersion: context.version,
+      environment: context.environment,
+      interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+      stdout: process.stdout,
+      stderr: process.stderr,
+      openSession: async () => {
+        const opened = await openCommandSession(context, { startHost: false });
+        return opened.kind === "opened" ? opened : undefined;
+      },
+      ports: createHostHeadlessUpgradePorts(paths),
+    });
+  }
+  if (args.command === "doctor") {
+    const paths = resolveCliHostRuntimePaths(context);
+    const command = resolveDoctorCliCommand(args.positional, args.flags, {
+      installRoot: resolveDefaultInstallRoot(context, paths),
+      binDir: join(homedir(), ".local", "bin"),
+    });
+    if (command === undefined) {
+      printUsage(context.identity);
+      return 2;
+    }
+    return await runDoctorCliCommand({
+      command,
+      paths,
+      home: homedir(),
+      platform: process.platform,
+      arch: process.arch,
+      interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+      stdout: process.stdout,
+      stderr: process.stderr,
+      rewriteUserService: async () => {
+        const manager = createUserServiceManager({ paths, uid: paths.uid });
+        await manager.install();
+      },
+    });
+  }
+  if (args.command === "host") {
+    const command = resolveRemoteHostCliCommand(args.positional, args.flags);
+    if (command === undefined) {
+      printUsage(context.identity);
+      return 2;
+    }
+    const paths = resolveCliHostRuntimePaths(context);
+    return await runRemoteHostCliCommand({
+      command,
+      configDirectory: paths.configDirectory,
+      interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+      stdout: process.stdout,
+      stderr: process.stderr,
+      connect: (host) => openAuthenticatedRemoteHostPort({ host }),
+    });
+  }
+  if (args.command === "logs" && args.positional.length === 0) {
+    const logs = parseLogOptions(args.flags);
+    if (logs === undefined) {
+      printUsage(context.identity);
+      return 1;
+    }
+    const followAbortController = logs.follow === true ? new AbortController() : undefined;
+    const stopFollowing = () => followAbortController?.abort();
+    if (followAbortController !== undefined) {
+      process.once("SIGINT", stopFollowing);
+      process.once("SIGTERM", stopFollowing);
+    }
+    try {
+      await runServerLifecycleCommand({
+        action: "logs",
+        ...lifecycleHostDependencies(context),
+        stdout: process.stdout,
+        logs,
+        ...(followAbortController === undefined ? {} : { signal: followAbortController.signal }),
+      });
+      return 0;
+    } finally {
+      if (followAbortController !== undefined) {
+        process.removeListener("SIGINT", stopFollowing);
+        process.removeListener("SIGTERM", stopFollowing);
+      }
+    }
+  }
+  if (
+    args.command === "restart" &&
+    args.positional.length === 0 &&
+    Object.keys(args.flags).length === 0
+  ) {
+    const report = await runServerLifecycleCommand({
+      action: "restart",
+      ...lifecycleHostDependencies(context),
+      stdout: process.stdout,
+    });
+    return report.state === "ready" ? 0 : 1;
+  }
+  if (args.command === "uninstall" && args.positional.length === 0) {
+    const paths = resolveCliHostRuntimePaths(context);
+    const installRoot =
+      typeof args.flags["install-root"] === "string"
+        ? args.flags["install-root"]
+        : resolveDefaultInstallRoot(context, paths);
+    const dataDirectory =
+      typeof args.flags["data-dir"] === "string" ? args.flags["data-dir"] : paths.dataDirectory;
+    const removeData = args.flags["remove-data"] === true;
+    const confirmation = typeof args.flags.confirm === "string" ? args.flags.confirm : undefined;
+    if (removeData && confirmation === undefined) {
+      process.stderr.write("Removing user data requires --confirm <exact-data-dir>.\n");
+      return 2;
+    }
+    if (
+      args.flags.yes !== true &&
+      !(process.stdin.isTTY === true && process.stdout.isTTY === true)
+    ) {
+      process.stderr.write(
+        "Pass --yes to uninstall non-interactively (user data is preserved unless --remove-data --confirm <path> is passed).\n",
+      );
+      return 2;
+    }
+    return await runOwnedHeadlessUninstall({
+      installRoot,
+      dataDirectory,
+      removeData,
+      ...(confirmation === undefined ? {} : { confirmation }),
+      home: homedir(),
+      platform: process.platform,
+      arch: process.arch,
+      manager:
+        process.platform === "win32"
+          ? createWindowsHeadlessTaskManager({
+              systemRoot: context.environment.SystemRoot ?? "C:\\Windows",
+              taskName: windowsHeadlessTaskName(userInfo().username),
+              userId:
+                context.environment.USERDOMAIN !== undefined &&
+                context.environment.USERDOMAIN !== ""
+                  ? `${context.environment.USERDOMAIN}\\${userInfo().username}`
+                  : userInfo().username,
+              command: join(installRoot, "current", "lib", "runtime", "bun.exe"),
+              args: [join(installRoot, "current", "bin", "octant.mjs"), "server", "run"],
+              workingDirectory: join(installRoot, "current"),
+            })
+          : createUserServiceManager({ paths, uid: paths.uid }),
+      isDesktopServiceActive: () =>
+        process.platform === "win32"
+          ? windowsDesktopLogonConflict({
+              systemRoot: context.environment.SystemRoot ?? "C:\\Windows",
+            })
+          : installedUserServiceIsDesktop({ home: homedir(), platform: process.platform }),
+      removeArtifact: () =>
+        runHeadlessArtifactCliCommand({
+          command: {
+            action: "uninstall",
+            installRoot,
+            dataDirectory,
+            removeData,
+            ...(confirmation === undefined ? {} : { confirmation }),
+          },
+          runtime: { platform: process.platform, arch: process.arch, wireVersion: "1" },
+          dataDirectory: paths.dataDirectory,
+          stateDirectory: paths.stateDirectory,
+          ports: createHostHeadlessUpgradePorts(paths),
+          stdout: process.stdout,
+          stderr: process.stderr,
+        }),
+      stderr: process.stderr,
+    });
+  }
   if (args.command === "status") {
     const portFlag = parseOptionalPortFlag(args.flags.port);
     if (portFlag === "invalid") {
       printUsage(context.identity);
       return 1;
     }
+    const paths = resolveCliHostRuntimePaths(context);
+    const installRoot = resolveDefaultInstallRoot(context, paths);
+    const installation = await resolveInstallation({ installRoot }).catch(() => undefined);
     const report = await runStatusCommand({
       hostname: typeof args.flags.hostname === "string" ? args.flags.hostname : undefined,
       port:
         portFlag ?? (context.target.kind === "test-host" ? context.target.serverPort : undefined),
+      json: args.flags.json === true,
+      owner: installation?.owner,
+      selectedVersion: installation?.selectedVersion,
     });
     return report.status === "ready" ? 0 : 1;
   }
@@ -809,6 +1150,7 @@ function startInstalledHost(installRoot: string): Promise<number> {
   return new Promise((resolve) => {
     const child = spawn(join(installRoot, "current", "bin", "octant"), ["server", "start"], {
       stdio: "inherit",
+      env: { ...process.env, OCTANT_INSTALL_ROOT: installRoot },
     });
     child.once("error", (error) => {
       process.stderr.write(`${error.message}\n`);
@@ -1008,6 +1350,32 @@ function resolveCliHostRuntimePaths(context: CliContext) {
 }
 
 /**
+ * Resolves the installation root for CLI management commands. Prefers an
+ * explicit `OCTANT_INSTALL_ROOT`, then derives the root from the installed
+ * launcher or artifact path (so `/usr/bin/octant` -> `/opt/octant-headless`
+ * and Windows installs resolve their own `installation.json` without extra
+ * environment variables), and finally falls back to the per-user default.
+ */
+function resolveDefaultInstallRoot(
+  context: CliContext,
+  paths: ReturnType<typeof resolveHostRuntimePaths>,
+): string {
+  const fromEnv = context.environment.OCTANT_INSTALL_ROOT;
+  if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
+  const launcher = context.environment.OCTANT_CLI_LAUNCHER;
+  const fromLauncher = launcher === undefined ? undefined : deriveInstallRootFromLauncher(launcher);
+  if (fromLauncher !== undefined) return fromLauncher;
+  const artifact = context.environment.OCTANT_ARTIFACT_ROOT;
+  const fromArtifact =
+    artifact === undefined ? undefined : deriveInstallRootFromArtifactRoot(artifact);
+  if (fromArtifact !== undefined) return fromArtifact;
+  if (process.platform === "win32" && context.environment.LOCALAPPDATA !== undefined) {
+    return defaultWindowsHeadlessInstallRoot(context.environment.LOCALAPPDATA);
+  }
+  return join(paths.stateDirectory, "install");
+}
+
+/**
  * Each command after the tool's name. A `nightly` of null is `octant`'s alone:
  * `octant-nightly` never starts, stops, installs or upgrades a host, and never
  * writes a service that would run itself as Octant's host.
@@ -1107,7 +1475,29 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "auth list" },
   { octant: "auth revoke <device-id> | --all" },
   { octant: "auth status | pause | resume" },
-  { octant: "status [--hostname <host>] [--port <port>]" },
+  {
+    octant: "up [--yes] [--local-only] [--pair [--hostname <addr>] [--port <port>]] [--json]",
+    nightly: null,
+  },
+  {
+    octant:
+      "update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>] [--pin [<v>]] [--unpin]",
+    nightly: null,
+  },
+  { octant: "update policy [show | set --mode <mode> ...]", nightly: null },
+  { octant: "update cleanup [--dry-run] [--yes] [--json]", nightly: null },
+  { octant: "rollback [--to <v>] [--dry-run] [--yes] [--json]", nightly: null },
+  { octant: "doctor [--fix [--yes] [--dry-run]] [--json]" },
+  { octant: "logs [--since <ISO-8601>] [--limit <n>] [--follow]" },
+  { octant: "restart", nightly: null },
+  { octant: "uninstall [--yes] [--remove-data --confirm <exact-data-dir>]", nightly: null },
+  {
+    octant:
+      "host list | (--id <host-id> | --fleet) status|check|update|policy|history|rollback|restart [--json]",
+  },
+  {
+    octant: "status [--hostname <host>] [--port <port>] [--json]",
+  },
   { octant: "mcp" },
   { octant: "setup on|off|status" },
   {
@@ -1191,10 +1581,9 @@ function printUsage(identity: DesktopIdentity, existingGroup = false): void {
   process.stdout.write("\n");
 }
 
-/** Packaging stamps the release version beside the bundled command; a source run says so. */
+/** Reads the installed artifact manifest when packaged, else `OCTANT_CLI_VERSION` or `"development"`. */
 function cliVersion(environment: Readonly<Record<string, string | undefined>>): string {
-  const stamped = environment.OCTANT_CLI_VERSION;
-  return stamped !== undefined && /^[0-9A-Za-z.+-]{1,64}$/.test(stamped) ? stamped : "development";
+  return resolveInstalledCliVersion(import.meta.url, environment);
 }
 
 const WINDOWS_SERVER_ACTIONS = new Set([
@@ -1206,22 +1595,29 @@ const WINDOWS_SERVER_ACTIONS = new Set([
   "disable",
   "logs",
   "run",
+  "install",
+  "upgrade",
+  "rollback",
+  "uninstall",
 ]);
+
+const WINDOWS_HEADLESS_COMMANDS = new Set(["up", "update", "rollback", "uninstall", "doctor"]);
 
 /**
  * On Windows the CLI reaches its host through the native profile and pipe,
- * which so far serve the service commands, the foreground host and the web
- * launcher. Every other command reads POSIX host paths, so it refuses here
- * by name rather than failing on a path it cannot resolve.
+ * serving the service commands, the foreground host, the web launcher, and
+ * ordinary-user headless lifecycle management. Unsupported POSIX-only commands
+ * still refuse by name rather than failing on a path they cannot resolve.
  */
 export function refusesOnWindows(args: ParsedArgs): string | undefined {
   const supported =
     (args.command === "server" &&
       WINDOWS_SERVER_ACTIONS.has(args.positional[0] ?? "") &&
       !("pair" in args.flags)) ||
+    WINDOWS_HEADLESS_COMMANDS.has(args.command) ||
     (args.command === "web" && Object.keys(args.flags).every((flag) => flag === "no-open"));
   if (supported) return undefined;
-  return "This command is not available on Windows yet. On Windows, `octant server start|stop|restart|status|enable|disable|logs|run` and `octant web [--no-open]` are.";
+  return "This command is not available on Windows yet. On Windows, `octant server start|stop|restart|status|enable|disable|logs|run|install|upgrade|rollback|uninstall`, `octant up|update|rollback|uninstall|doctor`, and `octant web [--no-open]` are.";
 }
 
 const HOST_ADMINISTRATION_ACTIONS = new Set([
@@ -1233,6 +1629,7 @@ const HOST_ADMINISTRATION_ACTIONS = new Set([
   "run",
   "install",
   "upgrade",
+  "rollback",
   "uninstall",
 ]);
 
@@ -1245,6 +1642,12 @@ function refusesHostAdministration(context: CliContext, args: ParsedArgs): strin
   if (context.mayStartHost) return undefined;
   const administers =
     (args.command === "server" && HOST_ADMINISTRATION_ACTIONS.has(args.positional[0] ?? "")) ||
+    args.command === "up" ||
+    args.command === "update" ||
+    args.command === "rollback" ||
+    args.command === "restart" ||
+    args.command === "uninstall" ||
+    (args.command === "doctor" && args.flags.fix === true) ||
     (args.command === "web" && args.flags.dev === true) ||
     (args.command === "hub" &&
       ((args.positional[0] === "enable" && "install-service" in args.flags) ||

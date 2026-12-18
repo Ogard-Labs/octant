@@ -463,8 +463,19 @@ describe("listing a headless build in the ring's feed", () => {
     ).toEqual({ kind: "refuse", refusal: "untrusted-signature" });
   });
 
-  it("lists headless builds only on Octant's rings", () => {
-    expect(() => headless("preview")).toThrow(/preview ring carries no headless build/);
+  it("lists headless builds on stable, candidate and preview rings", () => {
+    const previewRelease = headless("preview");
+    expect(previewRelease.ring).toBe("preview");
+    expect(
+      printedFeedPath([
+        "--print-feed-path",
+        "--headless",
+        "--ring",
+        "preview",
+        "--target",
+        "linux-x64",
+      ]),
+    ).toBe("preview/linux-x64.octant-headless.json");
   });
 
   it("names the listing a host reads, beside the desktop feeds", () => {

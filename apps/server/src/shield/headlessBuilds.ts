@@ -23,6 +23,7 @@ import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
   headlessBuildFeedRelativePath,
+  headlessBuildVersionFeedRelativePath,
   inspectHeadlessArtifact,
   RELEASE_TRUSTED_KEYS,
   resolveUpdateFeedBaseUrl,
@@ -104,6 +105,12 @@ export interface HeadlessBuilds {
   readonly download: (input: {
     readonly target: MemberInstallTarget;
     readonly newerThan?: string;
+    /** Explicit signed ring to fetch instead of the default chosen ring. */
+    readonly ring?: ReleaseRing;
+    /** Exact retained version to fetch via its signed per-version listing. */
+    readonly version?: string;
+    /** Keep the download alive without a UI sheet polling `downloadProgress`. */
+    readonly unattended?: boolean;
   }) => MemberBuildDownload | undefined;
   readonly downloadProgress: (downloadId: string) => MemberBuildDownload | undefined;
   /**
@@ -132,6 +139,8 @@ interface RunningDownload {
    * to close stops both requests and keeps nothing.
    */
   readers: number;
+  /** Host-owned downloads do not time out when no UI sheet polls them. */
+  unattended: boolean;
   readonly stop: AbortController;
   /** Stops the download once no sheet has read it for a while. */
   unread?: ReturnType<typeof setTimeout>;
@@ -171,6 +180,7 @@ export function createHeadlessBuilds(options: {
   /** A sheet read the download: it runs on for another unread bound. */
   const read = (running: RunningDownload) => {
     clearTimeout(running.unread);
+    if (running.unattended) return;
     const { state } = running.current;
     if (state !== "downloading" && state !== "verifying") return;
     running.unread = setTimeout(
@@ -189,6 +199,7 @@ export function createHeadlessBuilds(options: {
     running: RunningDownload,
     feed: HeadlessBuildFeed,
     newerThan: string | undefined,
+    requestedVersion: string | undefined,
   ): Promise<void> => {
     const { target, ring } = running.current;
     const signal = running.stop.signal;
@@ -198,8 +209,12 @@ export function createHeadlessBuilds(options: {
       running.current = { ...running.current, state: "refused", refusal, message };
     };
     const place = `Put octant-<version>-${target}.tar.gz from Octant's release in ${options.folder}, then try again.`;
+    const listingPath =
+      requestedVersion === undefined
+        ? headlessBuildFeedRelativePath({ ring, target })
+        : headlessBuildVersionFeedRelativePath({ version: requestedVersion, target });
     const listing = await fetchReleaseFeedDocument(
-      `${feed.baseUrl.replace(/\/+$/, "")}/${headlessBuildFeedRelativePath({ ring, target })}`,
+      `${feed.baseUrl.replace(/\/+$/, "")}/${listingPath}`,
       {
         method: "GET",
         headers: { accept: "application/json", "user-agent": FEED_USER_AGENT },
@@ -232,7 +247,17 @@ export function createHeadlessBuilds(options: {
     }
     const version = String(offer.release.version);
     running.current = { ...running.current, version };
-    if (newerThan !== undefined && !isNewerVersion(version, newerThan)) {
+    if (requestedVersion !== undefined && version !== requestedVersion) {
+      return finish(
+        "untrusted-listing",
+        `The signed listing returned ${version}, not the requested ${requestedVersion}, so nothing was downloaded. ${place}`,
+      );
+    }
+    if (
+      requestedVersion === undefined &&
+      newerThan !== undefined &&
+      !isNewerVersion(version, newerThan)
+    ) {
       return finish(
         "no-newer-release",
         `The newest signed build on the ${ring} release for ${target} is ${version}, which is not newer than the ${newerThan} the server runs. Put a newer release build in ${options.folder}, then try again.`,
@@ -292,15 +317,22 @@ export function createHeadlessBuilds(options: {
 
   const builds: HeadlessBuilds = {
     folder: options.folder,
-    download: ({ target, newerThan }) => {
+    download: ({
+      target,
+      newerThan,
+      ring: requestedRing,
+      version: requestedVersion,
+      unattended,
+    }) => {
       const feed = options.feed;
       if (feed === undefined) return undefined;
-      const ring = feed.ring();
-      const key = `${ring}:${target}:${newerThan ?? ""}`;
+      const ring = requestedRing ?? feed.ring();
+      const key = `${ring}:${target}:${newerThan ?? ""}:${requestedVersion ?? ""}`;
       for (const running of downloads.values()) {
         const { state } = running.current;
         if (running.key === key && (state === "downloading" || state === "verifying")) {
           running.readers += 1;
+          if (unattended === true) running.unattended = true;
           read(running);
           return running.current;
         }
@@ -309,6 +341,7 @@ export function createHeadlessBuilds(options: {
         key,
         current: { downloadId: decodeAggregateId(uuid()), target, ring, state: "downloading" },
         readers: 1,
+        unattended: unattended === true,
         stop: new AbortController(),
       };
       downloads.set(String(running.current.downloadId), running);
@@ -319,18 +352,7 @@ export function createHeadlessBuilds(options: {
       )) {
         downloads.delete(id);
       }
-      if (ring === "preview") {
-        // Octant Nightly follows preview and never installs a host, so its
-        // releases carry no headless build to ask for.
-        running.current = {
-          ...running.current,
-          state: "refused",
-          refusal: "no-release",
-          message: `No signed Octant build for ${target} is on this computer, and Octant Nightly's preview ring carries none. Put octant-<version>-${target}.tar.gz from Octant's release in ${options.folder}, then try again.`,
-        };
-        return running.current;
-      }
-      void run(running, feed, newerThan).catch(() => {
+      void run(running, feed, newerThan, requestedVersion).catch(() => {
         running.current = {
           ...running.current,
           state: "refused",
@@ -350,7 +372,7 @@ export function createHeadlessBuilds(options: {
       const running = downloads.get(downloadId);
       if (running === undefined) return undefined;
       running.readers = Math.max(0, running.readers - 1);
-      if (running.readers === 0) {
+      if (running.readers === 0 && !running.unattended) {
         clearTimeout(running.unread);
         stop(running, "The download stopped when its sheet closed, so Octant kept nothing.");
       }

@@ -26,6 +26,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   installHeadlessArtifact,
   removeHeadlessUserData,
+  rollbackHeadlessArtifact,
   stageHeadlessArtifact,
   uninstallHeadlessArtifact,
   upgradeHeadlessArtifact,
@@ -537,6 +538,137 @@ describe("upgradeHeadlessArtifact", () => {
       storeMigration: false,
     });
     expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.1.0"));
+  });
+
+  it("re-verifies and reuses a byte-identical retained version after explicit rollback without overwriting it, and preserves it on failed health", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const v110 = writeArtifact({ version: "1.1.0", storeVersion: 1 });
+    await upgradeHeadlessArtifact({
+      artifactRoot: v110,
+      installRoot,
+      runtime,
+      signature,
+      ports: upgradeFixture({ candidateHealthy: true }).ports,
+    });
+    const retainedRoot = join(installRoot, "versions", "1.1.0");
+    const originalInode = lstatSync(retainedRoot).ino;
+
+    // Explicit rollback leaves 1.1.0 retained on disk as the fallback.
+    const rolledBack = await rollbackHeadlessArtifact({
+      installRoot,
+      targetVersion: "1.0.0",
+      runtime,
+      signature,
+      ports: upgradeFixture({ candidateHealthy: true }).ports,
+    });
+    expect(rolledBack).toMatchObject({
+      outcome: "upgraded",
+      fromVersion: "1.1.0",
+      toVersion: "1.0.0",
+    });
+    expect(existsSync(retainedRoot)).toBe(true);
+
+    // If re-activating retained 1.1.0 fails health, current returns to 1.0.0 without deleting the retained directory.
+    const unhealthy = await upgradeHeadlessArtifact({
+      artifactRoot: v110,
+      installRoot,
+      runtime,
+      signature,
+      ports: upgradeFixture({ candidateHealthy: false }).ports,
+    });
+    expect(unhealthy).toMatchObject({
+      outcome: "rolled-back",
+      fromVersion: "1.0.0",
+      toVersion: "1.1.0",
+    });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
+    expect(existsSync(retainedRoot)).toBe(true);
+    expect(lstatSync(retainedRoot).ino).toBe(originalInode);
+
+    // Re-upgrading to the same verified signed 1.1.0 switches cleanly without overwriting the immutable directory.
+    const reupgraded = await upgradeHeadlessArtifact({
+      artifactRoot: v110,
+      installRoot,
+      runtime,
+      signature,
+      ports: upgradeFixture({ candidateHealthy: true }).ports,
+    });
+    expect(reupgraded).toMatchObject({
+      outcome: "upgraded",
+      fromVersion: "1.0.0",
+      toVersion: "1.1.0",
+      storeMigration: false,
+    });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(retainedRoot);
+    expect(lstatSync(retainedRoot).ino).toBe(originalInode);
+
+    // Upgrading to the currently active version still refuses without touching it.
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: v110,
+        installRoot,
+        runtime,
+        signature,
+        ports: upgradeFixture({ candidateHealthy: true }).ports,
+      }),
+    ).rejects.toMatchObject({ code: "version-already-installed" });
+  });
+
+  it("refuses to reuse or overwrite a retained version that is tampered, mismatched, or symlinked, before stopping the owner", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const v110 = writeArtifact({ version: "1.1.0", storeVersion: 1, marker: "a" });
+    const v110Different = writeArtifact({ version: "1.1.0", storeVersion: 1, marker: "b" });
+    await stageHeadlessArtifact({ artifactRoot: v110, installRoot, runtime, signature });
+    const retainedRoot = join(installRoot, "versions", "1.1.0");
+    const retainedInode = lstatSync(retainedRoot).ino;
+
+    // Different manifest for the same version label.
+    const mismatchFixture = upgradeFixture({ candidateHealthy: true });
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: v110Different,
+        installRoot,
+        runtime,
+        signature,
+        ports: mismatchFixture.ports,
+      }),
+    ).rejects.toMatchObject({ code: "version-already-installed" });
+    expect(mismatchFixture.events).toEqual([]);
+    expect(lstatSync(retainedRoot).ino).toBe(retainedInode);
+
+    // Tampered component inside the retained directory.
+    const serverFile = join(retainedRoot, "lib", "server", "main.mjs");
+    writeFileSync(serverFile, "tampered-bytes");
+    const tamperFixture = upgradeFixture({ candidateHealthy: true });
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: v110,
+        installRoot,
+        runtime,
+        signature,
+        ports: tamperFixture.ports,
+      }),
+    ).rejects.toMatchObject({ code: "artifact-rejected" });
+    expect(tamperFixture.events).toEqual([]);
+    expect(readFileSync(serverFile, "utf8")).toBe("tampered-bytes");
+
+    // Symlinked version directory (POSIX).
+    if (process.platform !== "win32") {
+      rmSync(retainedRoot, { recursive: true, force: true });
+      symlinkSync(v110, retainedRoot);
+      const symlinkFixture = upgradeFixture({ candidateHealthy: true });
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: v110,
+          installRoot,
+          runtime,
+          signature,
+          ports: symlinkFixture.ports,
+        }),
+      ).rejects.toMatchObject({ code: "version-already-installed" });
+      expect(symlinkFixture.events).toEqual([]);
+      expect(lstatSync(retainedRoot).isSymbolicLink()).toBe(true);
+    }
   });
 });
 

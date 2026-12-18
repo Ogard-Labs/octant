@@ -10,6 +10,7 @@ import {
   createSystemdUserServiceManager,
   createWindowsUserServiceManager,
   installedUserServiceDataFolder,
+  installedUserServiceIsDesktop,
   quoteWindowsCommandLine,
   type ServiceCommandRunner,
   type WindowsHostObservation,
@@ -751,5 +752,70 @@ describe("the Windows per-user logon entry", () => {
     await created.uninstall();
 
     expect(calls).toEqual([{ command: reg, args: ["delete", runKey, "/v", "Octant", "/f"] }]);
+  });
+
+  it("forwards custom install root, logs dir and valid HTTPS feed override while rejecting invalid overrides and secrets", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-service-env-"));
+    roots.push(root);
+    const runtimePaths = paths(root);
+    const customInstall = join(root, "custom-install");
+    const customLogs = join(root, "custom-logs");
+    const runner: ServiceCommandRunner = { run: vi.fn(async () => ({ stdout: "", stderr: "" })) };
+
+    const manager = createSystemdUserServiceManager({
+      paths: runtimePaths,
+      uid: process.getuid?.() ?? 0,
+      home: join(root, "home"),
+      executable: join(customInstall, "current", "bin", "octant"),
+      runtimeEnvironment: {
+        OCTANT_DATA_DIR: runtimePaths.dataDirectory,
+        OCTANT_INSTALL_ROOT: customInstall,
+        OCTANT_LOGS_DIR: customLogs,
+        OCTANT_UPDATE_FEED_BASE_URL: "https://updates.example.org/octant/",
+        AWS_SECRET_ACCESS_KEY: "never-write",
+        GITHUB_TOKEN: "ghp_never",
+      },
+      runner,
+    });
+    await manager.install();
+    const unit = await readFile(
+      join(root, "home", ".config", "systemd", "user", "octant.service"),
+      "utf8",
+    );
+    expect(unit).toContain(`OCTANT_INSTALL_ROOT=${customInstall}`);
+    expect(unit).toContain(`OCTANT_LOGS_DIR=${customLogs}`);
+    expect(unit).toContain("OCTANT_UPDATE_FEED_BASE_URL=https://updates.example.org/octant");
+    expect(unit).toContain("After=network-online.target");
+    expect(unit).not.toContain("never-write");
+    expect(unit).not.toContain("ghp_never");
+    expect(
+      await installedUserServiceIsDesktop({ home: join(root, "home"), platform: "linux" }),
+    ).toBe(false);
+
+    expect(() =>
+      createSystemdUserServiceManager({
+        paths: runtimePaths,
+        uid: process.getuid?.() ?? 0,
+        home: join(root, "home"),
+        executable: join(customInstall, "current", "bin", "octant"),
+        runtimeEnvironment: {
+          OCTANT_UPDATE_FEED_BASE_URL: "http://insecure.example.org/updates",
+        },
+        runner,
+      }),
+    ).toThrow(/https URL/);
+
+    expect(() =>
+      createSystemdUserServiceManager({
+        paths: runtimePaths,
+        uid: process.getuid?.() ?? 0,
+        home: join(root, "home"),
+        executable: join(customInstall, "current", "bin", "octant"),
+        runtimeEnvironment: {
+          OCTANT_INSTALL_ROOT: "relative/install",
+        },
+        runner,
+      }),
+    ).toThrow(/absolute path/);
   });
 });

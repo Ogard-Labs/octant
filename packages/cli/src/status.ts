@@ -4,6 +4,11 @@ import { probeHostPlatformCapabilities } from "@octant/host-runtime";
 export interface StatusCommandOptions {
   readonly hostname?: string | undefined;
   readonly port?: number | undefined;
+  readonly json?: boolean | undefined;
+  readonly owner?: string | undefined;
+  readonly selectedVersion?: string | undefined;
+  readonly serviceState?: string | undefined;
+  readonly bootReady?: boolean | undefined;
   readonly fetch?: typeof globalThis.fetch | undefined;
   readonly stdout?: { write: (chunk: string) => unknown };
 }
@@ -14,6 +19,10 @@ export interface StatusReport {
   readonly instanceId?: string;
   readonly version?: string;
   readonly secretStore?: "available" | "unavailable";
+  readonly owner?: string;
+  readonly selectedVersion?: string;
+  readonly serviceState?: string;
+  readonly bootReady?: boolean;
 }
 
 export async function runStatusCommand(options: StatusCommandOptions = {}): Promise<StatusReport> {
@@ -48,8 +57,30 @@ export async function runStatusCommand(options: StatusCommandOptions = {}): Prom
     ...(isLocalTarget
       ? { secretStore: secretStore?.state === "available" ? "available" : "unavailable" }
       : {}),
+    ...(options.owner === undefined ? {} : { owner: options.owner }),
+    ...(options.selectedVersion === undefined ? {} : { selectedVersion: options.selectedVersion }),
+    ...(options.serviceState === undefined ? {} : { serviceState: options.serviceState }),
+    ...(options.bootReady === undefined ? {} : { bootReady: options.bootReady }),
   };
-  stdout.write(formatStatusReport(report));
+  if (options.json === true) {
+    stdout.write(
+      `${JSON.stringify({
+        status: report.status,
+        url: report.url.toString(),
+        ...(report.instanceId === undefined ? {} : { instanceId: report.instanceId }),
+        ...(report.version === undefined ? {} : { version: report.version }),
+        ...(report.secretStore === undefined ? {} : { secretStore: report.secretStore }),
+        ...(report.owner === undefined ? {} : { owner: report.owner }),
+        ...(report.selectedVersion === undefined
+          ? {}
+          : { selectedVersion: report.selectedVersion }),
+        ...(report.serviceState === undefined ? {} : { serviceState: report.serviceState }),
+        ...(report.bootReady === undefined ? {} : { bootReady: report.bootReady }),
+      })}\n`,
+    );
+  } else {
+    stdout.write(formatStatusReport(report));
+  }
   return report;
 }
 

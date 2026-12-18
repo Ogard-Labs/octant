@@ -1,0 +1,61 @@
+name: Headless lifecycle smoke
+
+on:
+  pull_request:
+    paths:
+      - "scripts/install-headless.sh"
+      - "scripts/package-headless.ts"
+      - "scripts/sign-headless-artifact.ts"
+      - "scripts/rehearse-headless-lifecycle.ts"
+      - "packages/host-runtime/src/installOwnership.ts"
+      - "packages/host-runtime/src/hostUpdatePolicyStore.ts"
+      - "packages/host-runtime/src/headlessFeedClient.ts"
+      - "packages/cli/src/**"
+      - "apps/server/src/hostUpdate*.ts"
+      - "apps/server/src/hostAutoUpdateScheduler.ts"
+      - ".github/workflows/release-headless.yml"
+      - ".github/workflows/headless-lifecycle-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: Rehearse (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Run headless lifecycle rehearsal
+        run: bun scripts/rehearse-headless-lifecycle.ts --out "out/headless-matrix-${{ matrix.target }}.json"
+
+      - name: Upload sanitized lifecycle matrix
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: headless-lifecycle-matrix-${{ matrix.target }}
+          path: out/headless-matrix-${{ matrix.target }}.json
+          if-no-files-found: warn
+          retention-days: 14

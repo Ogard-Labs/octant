@@ -2014,3 +2014,11 @@ Full IME reconversion, accessibility, native popups and full lifecycle
 acceptance remain unfinished. See
 [native client window leases](#native-client-window-leases) and
 [desktop status preflight](#authenticated-desktop-status-preflight).
+
+## Headless CLI host-administration boundary
+
+`octant-nightly` retains its refusal of host-administration commands for the
+expanded headless CLI surface: `up`, `update`, `rollback`, `restart`,
+`uninstall`, `server rollback`, and `doctor --fix` are refused before touching
+services or installation roots. Read-only `doctor` and `status` remain
+available.

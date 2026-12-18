@@ -185,6 +185,35 @@ function fixture(nextAge = 32) {
       ),
     );
   }
+  function addNightlyHeadless(target: typeof current, publishFeeds = false) {
+    const version = target.tag_name.slice(1);
+    const targets = ["darwin-arm64", "linux-x64", "linux-arm64"] as const;
+    for (const t of targets) {
+      const file = asset(`octant-${version}-${t}.tar.gz`, target.published_at);
+      target.assets.push(file);
+      const listingDoc = signHeadlessFeed(
+        buildHeadlessRelease({
+          version,
+          target: t,
+          ring: "preview",
+          sha256: file.digest.slice(7),
+          releasedAt: new Date(now).toISOString(),
+          url: `https://github.com/${repo}/releases/download/${target.tag_name}/${file.name}`,
+        }),
+        keys.privateKey,
+      );
+      target.assets.push(
+        asset(
+          `octant-${version}-${t}.octant-headless.json`,
+          target.published_at,
+          Buffer.from(JSON.stringify(listingDoc)),
+        ),
+      );
+      if (publishFeeds) add(preview, `${t}.octant-headless.json`, listingDoc);
+    }
+    target.assets.push(asset(`octant-${version}-install.sh`, target.published_at));
+    target.assets.push(asset(`octant-${version}-install.sh.sha256`, target.published_at));
+  }
   const env: NodeJS.ProcessEnv = {
     GITHUB_ACTIONS: "true",
     GITHUB_REPOSITORY: repo,
@@ -264,6 +293,7 @@ function fixture(nextAge = 32) {
     documents,
     feed,
     headless,
+    addNightlyHeadless,
     activeRun: firstOf(runs),
     oldRun: firstOf(runs.slice(-1)),
     evidence,
@@ -463,5 +493,25 @@ describe("Nightly retention", () => {
     expect(job).toContain("persist-credentials: false");
     expect(job).not.toMatch(/secrets\.|source_commit|rollback_ref|environment:/);
     expect(job).toContain("bun scripts/retain-nightlies.ts --apply");
+  });
+
+  it("retains and expires Nightly releases that carry headless archives, per-version listings and installer assets", () => {
+    const f = fixture();
+    f.addNightlyHeadless(f.current, true);
+    f.addNightlyHeadless(f.old, false);
+    const plan = f.run();
+    expect(plan.remove?.tag).toBe(f.old.tag_name);
+    expect(
+      plan.feeds.some((stamp) => stamp.startsWith("feed-preview/linux-x64.octant-headless.json/")),
+    ).toBe(true);
+  });
+
+  it("refuses cleanup when Nightly headless feeds are incomplete or point to an older tag", () => {
+    const f = fixture();
+    f.addNightlyHeadless(f.current, true);
+    f.preview.assets = f.preview.assets.filter(
+      (a) => a.name !== "linux-arm64.octant-headless.json",
+    );
+    expect(() => f.run()).toThrow(/Nightly headless feeds are incomplete or disagree/);
   });
 });

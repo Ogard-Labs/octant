@@ -967,6 +967,15 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "linear-project-*": "linear-projects",
   "computer-use-remembered-apps-*": "computer-use-remembered-apps",
   "browser-agent-downloads-*": "browser-agent-downloads",
+  "host-updates-*-readonly": "paired-host-updates-select",
+  "host-updates-*-loading": "paired-host-updates-select",
+  "host-updates-*-error": "paired-host-updates-select",
+  "host-updates-*-summary": "paired-host-updates-select",
+  "host-updates-*-mode": "paired-host-updates-select",
+  "host-updates-*-window": "paired-host-updates-select",
+  "host-updates-*-channel": "paired-host-updates-select",
+  "host-updates-*-pin": "paired-host-updates-select",
+  "host-updates-*-rollback": "paired-host-updates-select",
 };
 
 /** The typography rows `ThemeAppearanceEditor` builds from a surface and a field. */

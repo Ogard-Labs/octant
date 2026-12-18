@@ -14,6 +14,7 @@ import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { MemberInstallRequester, MemberInstallService } from "./memberInstall";
 import type { MemberUpkeepService } from "./memberUpkeep";
+import type { SshHostSessionService } from "./sshHostSessionService";
 
 export const MEMBER_INSTALL_PATH = "/api/shield/servers/member-install";
 const METHODS = "POST, OPTIONS";
@@ -36,6 +37,7 @@ export interface MemberInstallRouteDependencies {
     | "confirmRemoval"
     | "removalProgress"
   >;
+  readonly sshSessions?: Pick<SshHostSessionService, "inspect" | "open" | "read" | "disconnect">;
   readonly now?: () => number;
 }
 
@@ -104,6 +106,58 @@ async function answer(
       return service.downloadProgress(String(command.downloadId), requester);
     case "leave-member-build-download":
       return service.leaveDownload(String(command.downloadId), requester);
+    case "inspect-ssh-host-session":
+      return dependencies.sshSessions === undefined
+        ? {
+            kind: "member-install-refused",
+            reason: "unavailable",
+            message: "SSH-only devbox sessions are not enabled on this host.",
+          }
+        : await dependencies.sshSessions.inspect(String(command.serverId), requester, signal);
+    case "open-ssh-host-session":
+      return dependencies.sshSessions === undefined
+        ? {
+            kind: "member-install-refused",
+            reason: "unavailable",
+            message: "SSH-only devbox sessions are not enabled on this host.",
+          }
+        : await dependencies.sshSessions.open(
+            {
+              planId: String(command.planId),
+              mode: command.mode,
+              ...(command.expectedHostId === undefined
+                ? {}
+                : { expectedHostId: command.expectedHostId }),
+              ...(command.expectedFingerprint === undefined
+                ? {}
+                : { expectedFingerprint: command.expectedFingerprint }),
+              ...(command.idleTimeoutMinutes === undefined
+                ? {}
+                : { idleTimeoutMinutes: command.idleTimeoutMinutes }),
+            },
+            requester,
+            signal,
+          );
+    case "read-ssh-host-session":
+      return dependencies.sshSessions === undefined
+        ? {
+            kind: "member-install-refused",
+            reason: "unavailable",
+            message: "SSH-only devbox sessions are not enabled on this host.",
+          }
+        : dependencies.sshSessions.read(String(command.sshSessionId), requester);
+    case "disconnect-ssh-host-session":
+      return dependencies.sshSessions === undefined
+        ? {
+            kind: "member-install-refused",
+            reason: "unavailable",
+            message: "SSH-only devbox sessions are not enabled on this host.",
+          }
+        : await dependencies.sshSessions.disconnect(String(command.sshSessionId), requester);
+    case "adopt-ssh-host-session":
+      // Explicit consent verified by schema literal `confirmAdopt: true`;
+      // delegate directly to the persistent private-listener install flow.
+      return await service.prepare(String(command.serverId), requester, signal);
   }
 }
 

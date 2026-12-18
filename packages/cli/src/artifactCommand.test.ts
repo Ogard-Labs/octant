@@ -28,6 +28,7 @@ import {
 } from "@octant/host-runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  createHostHeadlessUpgradePorts,
   createLocalHeadlessUpgradePorts,
   resolveHeadlessArtifactCliCommand,
   runHeadlessArtifactCliCommand,
@@ -908,5 +909,63 @@ describe("createLocalHeadlessUpgradePorts", () => {
       code: "unsafe-owner-artifact",
     });
     expect(unsafeAttempts).toBe(1);
+  });
+
+  it("stops a still-active service supervisor before installing and starting the upgraded build", async () => {
+    const paths = resolveHostRuntimePaths(
+      { env: {}, platform: "linux", home: "/home/deploy", temporaryDirectory: "/tmp", uid: 1000 },
+      { createDataDirectory: false },
+    );
+    const activeCalls: string[] = [];
+    const activePorts = createHostHeadlessUpgradePorts(paths, {
+      status: async () => {
+        activeCalls.push("status");
+        return {
+          kind: "systemd",
+          installed: true,
+          enabled: true,
+          active: true,
+          session: "logged-out",
+          lingering: "enabled",
+        };
+      },
+      stop: async () => {
+        activeCalls.push("stop");
+      },
+      install: async () => {
+        activeCalls.push("install");
+      },
+      start: async () => {
+        activeCalls.push("start");
+      },
+    });
+    await activePorts.startService();
+    expect(activeCalls).toEqual(["status", "stop", "install", "start"]);
+
+    const inactiveCalls: string[] = [];
+    const inactivePorts = createHostHeadlessUpgradePorts(paths, {
+      status: async () => {
+        inactiveCalls.push("status");
+        return {
+          kind: "systemd",
+          installed: true,
+          enabled: true,
+          active: false,
+          session: "logged-out",
+          lingering: "enabled",
+        };
+      },
+      stop: async () => {
+        inactiveCalls.push("stop");
+      },
+      install: async () => {
+        inactiveCalls.push("install");
+      },
+      start: async () => {
+        inactiveCalls.push("start");
+      },
+    });
+    await inactivePorts.startService();
+    expect(inactiveCalls).toEqual(["status", "install", "start"]);
   });
 });

@@ -1,3 +1,8 @@
+import { createRemoteProductFetch } from "@octant/client-runtime";
+import {
+  createHostUpdateClient,
+  type HostUpdateClient,
+} from "@octant/client-runtime/host-update-client";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
@@ -18,6 +23,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import type {
@@ -28,6 +34,7 @@ import type {
 } from "../shell/hostBridge";
 import { FleetUpdateDialog } from "./FleetUpdateDialog";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
+import { HostUpdateManagementPanel } from "./HostUpdateManagementPanel";
 import { NightlyOctantImportRow } from "./NightlyOctantImportRow";
 import { SettingRow, SettingsDisclosure } from "./primitives";
 import { acknowledgeWhatsNewOnce } from "./whatsNewAcknowledgement";
@@ -60,6 +67,8 @@ export interface AppUpdateSettingsProps {
   readonly focused?: boolean;
   /** Connected computers and local providers for the unified fleet update confirmation. */
   readonly fleetUpdate?: AppUpdateFleetProps | undefined;
+  /** Authenticated client for the headless host serving this browser window, when not in desktop. */
+  readonly servingHostUpdateClient?: HostUpdateClient | undefined;
 }
 
 /**
@@ -131,12 +140,17 @@ export function AppUpdateSettings(
     [fleet, state, check, download, subscribeAppUpdateState, install],
   );
   if (check === undefined || download === undefined || install === undefined) {
+    const servingClient = props?.servingHostUpdateClient;
     return (
       <>
         <SettingRow
-          description="This is not the desktop app, so it does not update itself."
+          description={
+            servingClient === undefined
+              ? "This is not the desktop app, so it does not update itself."
+              : "This browser does not update itself. Manage the computer serving this page below."
+          }
           focused={props?.focused ?? false}
-          label="Version"
+          label={servingClient === undefined ? "Version" : "This browser"}
           scope="app"
           settingId="app-updates"
         >
@@ -151,6 +165,13 @@ export function AppUpdateSettings(
             </OctantButton>
           )}
         </SettingRow>
+        {servingClient === undefined ? null : (
+          <HostUpdateManagementPanel
+            client={servingClient}
+            hostLabel="The computer serving this page"
+          />
+        )}
+        <ConnectedHeadlessHostsUpdates fleet={fleet} />
         {fleetSources === undefined ? null : (
           <FleetUpdateDialog
             onClose={() => setFleetOpen(false)}
@@ -422,6 +443,7 @@ export function AppUpdateSettings(
           sources={fleetSources}
         />
       )}
+      <ConnectedHeadlessHostsUpdates fleet={fleet} />
     </>
   );
 }
@@ -745,5 +767,66 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
         </OctantAlert>
       )}
     </>
+  );
+}
+
+function ConnectedHeadlessHostsUpdates(props: {
+  readonly fleet?: AppUpdateFleetProps | undefined;
+}) {
+  const { fleet } = props;
+  const [selectedHostId, setSelectedHostId] = useState<string>("");
+  const remoteHosts = useMemo(() => {
+    if (fleet?.hostFederationLifecycle === undefined) return [];
+    return fleet.hostFederationLifecycle
+      .list()
+      .filter((entry) => entry.kind === "remote" && entry.through !== "hub");
+  }, [fleet]);
+  const selected = remoteHosts.find((entry) => String(entry.hostId) === selectedHostId);
+  const selectedClient = useMemo(() => {
+    if (selected === undefined || fleet?.hostFederationTransports === undefined) return undefined;
+    const slot = fleet.hostFederationTransports.get(String(selected.hostId));
+    if (slot?.bridge === undefined) return undefined;
+    const productFetch = createRemoteProductFetch({ bridge: slot.bridge });
+    return createHostUpdateClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: productFetch,
+      windowCapability: "",
+    });
+  }, [fleet, selected]);
+
+  if (remoteHosts.length === 0) return null;
+  return (
+    <SettingsDisclosure title={`Paired computers (${remoteHosts.length})`}>
+      <SettingRow
+        description="Inspect or change automatic update settings for one paired computer."
+        label="Computer"
+        scope="host"
+        settingId="paired-host-updates-select"
+      >
+        <OctantSelectField
+          aria-label="Paired computer for updates"
+          onValueChange={setSelectedHostId}
+          options={[
+            { id: "", label: "Choose a computer…" },
+            ...remoteHosts.map((host) => ({
+              id: String(host.hostId),
+              label: `${host.displayName} (${host.state})`,
+            })),
+          ]}
+          value={selectedHostId}
+        />
+      </SettingRow>
+      {selected !== undefined && selectedClient !== undefined ? (
+        <HostUpdateManagementPanel
+          client={selectedClient}
+          hostId={String(selected.hostId)}
+          hostLabel={selected.displayName}
+          key={String(selected.hostId)}
+          {...(selected.state === "ready" || selected.state === "incompatible"
+            ? {}
+            : { readOnlyReason: `This computer is currently ${selected.state}.` })}
+        />
+      ) : null}
+    </SettingsDisclosure>
   );
 }

@@ -14,6 +14,7 @@ import type {
   HostDataMapProjectType,
 } from "@octant/contracts/host-data-map";
 import type { HostControlServiceMode } from "@octant/contracts/host-control";
+import type { HostUpdatePolicyMode } from "@octant/contracts/host-update";
 
 const JOURNAL_FILENAME = "octant.sqlite3";
 const PROVIDER_CREDENTIAL_SERVICE = "provider-credentials";
@@ -108,6 +109,8 @@ export interface ComposeHostDataMapInput {
   readonly browserProfilesDirectory?: string;
   /** Whether this host carries the on-device speech helper. */
   readonly speechModelDownloads?: boolean;
+  /** Active headless automatic update mode; omitted or `manual` means no background checks. */
+  readonly autoUpdateMode?: HostUpdatePolicyMode;
   readonly projects?: ReadonlyArray<HostDataMapProjectInput>;
 }
 
@@ -151,7 +154,7 @@ export function composeHostDataMap(input: ComposeHostDataMapInput): HostDataMap 
       artifacts: namedLocations(store, ARTIFACT_DIRECTORIES),
       caches: hostCaches,
       credentials,
-      outbound: composeOutbound(kind, input.speechModelDownloads === true),
+      outbound: composeOutbound(kind, input.speechModelDownloads === true, input.autoUpdateMode),
     },
     projects:
       input.projects === undefined
@@ -236,6 +239,7 @@ function composeCredentials(
 function composeOutbound(
   kind: HostDataMapHostKind,
   speechModelDownloads: boolean,
+  autoUpdateMode?: HostUpdatePolicyMode,
 ): ReadonlyArray<HostDataMapOutboundCategory> {
   const provider: HostDataMapOutboundCategory = {
     kind: "known",
@@ -249,6 +253,8 @@ function composeOutbound(
     leavesMachine: true,
     purpose: "Skill search talks to skills.sh and npm when you search the marketplace.",
   };
+  const headlessAutoUpdatesActive =
+    autoUpdateMode !== undefined && autoUpdateMode !== "manual" && autoUpdateMode !== "pinned";
   const updates: HostDataMapOutboundCategory =
     kind === "desktop"
       ? {
@@ -261,8 +267,9 @@ function composeOutbound(
           kind: "known",
           category: "update-checks",
           leavesMachine: true,
-          purpose:
-            "Only when you ask to update this headless host, it checks the signed release feed for its ring and system. No automatic check runs.",
+          purpose: headlessAutoUpdatesActive
+            ? `Automatic updates are set to ${autoUpdateMode}: this headless host periodically checks the signed release feed for its channel and system (no user data is sent).`
+            : "Only when you ask to update this headless host, it checks the signed release feed for its ring and system. No automatic check runs.",
         };
   const speechModel: HostDataMapOutboundCategory = {
     kind: "known",

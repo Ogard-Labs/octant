@@ -30,6 +30,7 @@ import { AccessActivityPanel } from "./AccessActivityPanel";
 import { ConnectionHealth, connectionLabel } from "./ConnectionHealth";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
 import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
+import { HostUpdatesPanel } from "./HostUpdatesPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
 import { GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
@@ -523,6 +524,12 @@ export function HostsScreen(props: {
                         />
                         <ConnectorSignInPanel transport={transport} />
                         <DesktopSettingsPanel transport={transport} />
+                        <HostUpdatesPanel
+                          connectionState="ready"
+                          hostId={host.hostId}
+                          hostLabel={host.label}
+                          transport={transport}
+                        />
                         <AccessActivityPanel transport={transport} />
                         <DeviceRevokePanel
                           authenticator={authenticator}
@@ -553,6 +560,16 @@ export function HostsScreen(props: {
                         onRevoked={() => {
                           removeHost(host.hostId);
                         }}
+                      />
+                    ) : null}
+                    {environment.kind === "live" &&
+                    status?.kind === "incompatible" &&
+                    transport !== undefined ? (
+                      <HostUpdatesPanel
+                        connectionState="incompatible"
+                        hostId={host.hostId}
+                        hostLabel={host.label}
+                        transport={transport}
                       />
                     ) : null}
                     {environment.kind === "live" ? (

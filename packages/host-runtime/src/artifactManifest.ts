@@ -9,14 +9,15 @@ const SAFE_PATH_SEGMENT = /^[A-Za-z0-9@_][A-Za-z0-9._@-]*$/;
 
 export const HEADLESS_ARTIFACT_MANIFEST_FILENAME = "octant-artifact.json";
 
-export type HeadlessArtifactPlatform = "darwin" | "linux";
+export type HeadlessArtifactPlatform = "darwin" | "linux" | "win32";
 export type HeadlessArtifactArch = "arm64" | "x64";
 
-/** Supported build targets: macOS Apple Silicon plus Linux x64/arm64. */
+/** Supported build targets: macOS Apple Silicon, Linux x64/arm64, and Windows x64. */
 const SUPPORTED_TARGETS: ReadonlyArray<HeadlessArtifactTarget> = [
   { platform: "darwin", arch: "arm64" },
   { platform: "linux", arch: "x64" },
   { platform: "linux", arch: "arm64" },
+  { platform: "win32", arch: "x64" },
 ];
 
 export interface HeadlessArtifactTarget {

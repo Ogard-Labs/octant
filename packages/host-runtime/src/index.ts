@@ -283,6 +283,8 @@ export {
   fetchReleaseFeedDocument,
   fetchVerifiedArtifact,
   headlessBuildFeedRelativePath,
+  headlessBuildReleaseListingFilename,
+  headlessBuildVersionFeedRelativePath,
   isHttpsUrl,
   resolveUpdateFeedBaseUrl,
   UPDATE_FEED_BASE_URL_ENVIRONMENT_VARIABLE,
@@ -445,4 +447,37 @@ export {
   writeHostUpdatePendingFile,
   writeHostUpdateResultFile,
 } from "./hostUpdateResult";
+export {
+  decodeInstallationRecord,
+  deriveInstallRootFromArtifactRoot,
+  deriveInstallRootFromLauncher,
+  evaluateInstallationAction,
+  INSTALLATION_ORIGINS,
+  INSTALLATION_OWNERS,
+  INSTALLATION_RECORD_FILENAME,
+  isInstallationOrigin,
+  readInstallationRecord,
+  recordHealthyInstallationVersion,
+  resolveInstallation,
+  writeInstallationRecord,
+  type HeadlessInstallationAction,
+  type InstallationActionDecision,
+  type InstallationOrigin,
+  type InstallationOwner,
+  type InstallationRecord,
+  type ResolvedInstallation,
+} from "./installOwnership";
+export {
+  hostUpdatePolicyPath,
+  HostUpdatePolicyStore,
+  hostUpdateStatePath,
+  HostUpdateStateStore,
+  type HostUpdateSchedulerState,
+} from "./hostUpdatePolicyStore";
+export {
+  checkHeadlessFeed,
+  downloadVerifiedHeadlessTarball,
+  type HeadlessFeedCheckResult,
+  type HeadlessTarballDownloadResult,
+} from "./headlessFeedClient";
 export * from "./browserPairedControl";

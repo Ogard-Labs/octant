@@ -1,5 +1,10 @@
 import {
+  decodeHostUpdateCapabilitiesAnswer,
+  decodeHostUpdateManagementSnapshotAnswer,
   decodeHostUpdateStatusAnswer,
+  type HostUpdateCapabilities,
+  type HostUpdateManagementSnapshot,
+  type HostUpdatePolicyPatch,
   type HostUpdateRequest,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
@@ -19,6 +24,13 @@ export interface HostUpdateClientOptions {
 
 export interface HostUpdateClient {
   update(request: HostUpdateRequest): Promise<HostUpdateStatus>;
+  capabilities(): Promise<HostUpdateCapabilities>;
+  inspect(): Promise<HostUpdateManagementSnapshot>;
+  setPolicy(patch: HostUpdatePolicyPatch): Promise<HostUpdateManagementSnapshot>;
+  clearQuarantine(version?: string): Promise<HostUpdateManagementSnapshot>;
+  rollback(
+    input: Omit<Extract<HostUpdateRequest, { readonly action: "rollback" }>, "action">,
+  ): Promise<HostUpdateStatus>;
 }
 
 export class HostUpdateClientError extends Error {
@@ -35,49 +47,84 @@ const REQUEST_TIMEOUT_MS = 30_000;
 export function createHostUpdateClient(options: HostUpdateClientOptions): HostUpdateClient {
   const resolvedFetch = bindFetchPort(options.fetch);
 
-  return {
-    async update(request) {
-      let response: Response;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-      try {
-        response = await resolvedFetch(
-          new URL("/api/host-control/update", options.baseUrl).toString(),
-          {
-            method: "POST",
-            headers: {
-              "x-octant-window-capability": options.windowCapability,
-              "content-type": "application/json",
-            },
-            body: JSON.stringify(request),
-            signal: controller.signal,
+  const post = async <T>(request: HostUpdateRequest, decode: (body: unknown) => T): Promise<T> => {
+    let response: Response;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      response = await resolvedFetch(
+        new URL("/api/host-control/update", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: {
+            "x-octant-window-capability": options.windowCapability,
+            "content-type": "application/json",
           },
-        );
-      } catch {
-        throw new HostUpdateClientError("The host control service is unreachable.");
-      } finally {
-        clearTimeout(timer);
-      }
+          body: JSON.stringify(request),
+          signal: controller.signal,
+        },
+      );
+    } catch {
+      throw new HostUpdateClientError("The host control service is unreachable.");
+    } finally {
+      clearTimeout(timer);
+    }
 
-      if (!response.ok) {
-        throw new HostUpdateClientError(
-          `Host update request failed with status ${response.status}.`,
-          response.status,
-        );
-      }
-
-      let body: unknown;
+    if (!response.ok) {
+      let detail = `Host update request failed with status ${response.status}.`;
       try {
-        body = await response.json();
+        const parsed: unknown = await response.json();
+        if (
+          typeof parsed === "object" &&
+          parsed !== null &&
+          "error" in parsed &&
+          typeof (parsed as { readonly error?: unknown }).error === "string"
+        ) {
+          detail = (parsed as { readonly error: string }).error;
+        }
       } catch {
-        throw new HostUpdateClientError("Host control returned an invalid response.");
+        // Keep status message when the error body is not JSON.
       }
+      throw new HostUpdateClientError(detail, response.status);
+    }
 
-      try {
-        return decodeHostUpdateStatusAnswer(body);
-      } catch {
-        throw new HostUpdateClientError("Host control returned an invalid response.");
-      }
-    },
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new HostUpdateClientError("Host control returned an invalid response.");
+    }
+
+    try {
+      return decode(body);
+    } catch {
+      throw new HostUpdateClientError("Host control returned an invalid response.");
+    }
+  };
+
+  return {
+    update: (request) => post(request, decodeHostUpdateStatusAnswer),
+    capabilities: () => post({ action: "capabilities" }, decodeHostUpdateCapabilitiesAnswer),
+    inspect: () => post({ action: "inspect" }, decodeHostUpdateManagementSnapshotAnswer),
+    setPolicy: (policy) =>
+      post({ action: "set-policy", policy }, decodeHostUpdateManagementSnapshotAnswer),
+    clearQuarantine: (version) =>
+      post(
+        version === undefined
+          ? { action: "clear-quarantine" }
+          : { action: "clear-quarantine", version },
+        decodeHostUpdateManagementSnapshotAnswer,
+      ),
+    rollback: (input) =>
+      post(
+        {
+          action: "rollback",
+          requestId: input.requestId,
+          expectedCurrentVersion: input.expectedCurrentVersion,
+          targetVersion: input.targetVersion,
+          drain: input.drain,
+        },
+        decodeHostUpdateStatusAnswer,
+      ),
   };
 }

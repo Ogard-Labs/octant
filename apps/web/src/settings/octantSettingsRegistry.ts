@@ -87,6 +87,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "update updates upgrade version release automatic check download install relaunch privacy signed notarized what's new notes fleet all computers headless servers provider cli",
         },
         {
+          id: settingId("paired-host-updates-select"),
+          label: "Paired computer updates",
+          scope: "host",
+          keywords:
+            "paired computer headless updates automatic channel schedule window pin rollback version",
+        },
+        {
           id: settingId("quit-shortcut-second-press"),
           label: "Press ⌘Q twice to quit",
           scope: "app",

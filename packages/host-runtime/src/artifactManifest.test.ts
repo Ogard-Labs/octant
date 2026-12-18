@@ -81,6 +81,7 @@ describe("headless artifact manifest", () => {
       { platform: "darwin", arch: "arm64" },
       { platform: "linux", arch: "x64" },
       { platform: "linux", arch: "arm64" },
+      { platform: "win32", arch: "x64" },
     ] as const) {
       const manifest = { ...validManifest(), target };
       const decoded = decodeHeadlessArtifactManifest(encodeHeadlessArtifactManifest(manifest));
@@ -110,7 +111,8 @@ describe("headless artifact manifest", () => {
 
   it("rejects unsupported platforms and architectures", () => {
     for (const target of [
-      { platform: "win32", arch: "x64" },
+      { platform: "win32", arch: "arm64" },
+      { platform: "freebsd", arch: "x64" },
       { platform: "darwin", arch: "x64" },
       { platform: "linux", arch: "ia32" },
     ]) {
