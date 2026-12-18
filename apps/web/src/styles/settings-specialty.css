@@ -651,6 +651,13 @@
   flex-basis: 0;
 }
 
+/* What a SearXNG instance does with a query is Add backend's own note, at the
+   card's width under the row: no hairline parts it from the row it explains. */
+.settings-view .setgroup > .setrow[data-setting-id="web-search-add"] + .setgroup-note {
+  margin-top: calc(-1 * var(--oct-space-1));
+  background-image: none;
+}
+
 /* Branch prefix is a short text value, drawn at the control column's width
    like the selects under it. */
 .settings-view .setrow[data-setting-id="code-worktree-branch-prefix"] .settings-view__text-input {

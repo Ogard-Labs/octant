@@ -430,7 +430,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               })}
           {/* The row's sentence stays at two lines beside the form; what a
               SearXNG instance does with a query needs the card's width, so
-              it is behind the row's More. */}
+              it is a line of the group under the row. */}
           <SettingRow
             description={
               addOffer.address === "never"
@@ -442,7 +442,6 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
             focused={props.focusedSetting === "web-search-add"}
             htmlFor={`${ids}-kind`}
             label="Add backend"
-            {...(addKind === "searxng" ? { more: SEARXNG_WARNING } : {})}
             scope="host"
             settingId="web-search-add"
           >
@@ -488,6 +487,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               </OctantButton>
             </SettingsAddField>
           </SettingRow>
+          {addKind === "searxng" ? <p className="setgroup-note">{SEARXNG_WARNING}</p> : null}
         </div>
         {message === undefined ? null : (
           <SettingsState kind={message.tone === "error" ? "error" : "success"}>

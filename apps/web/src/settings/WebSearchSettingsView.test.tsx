@@ -168,7 +168,7 @@ describe("Web search on Settings › Integrations", () => {
     expect(screen.getByRole("combobox", { name: "Data policy" })).toHaveTextContent("EU only");
   });
 
-  it("holds Add back until a SearXNG instance has an address, and keeps the SearXNG note behind More", async () => {
+  it("holds Add back until a SearXNG instance has an address, and says what SearXNG does under the row", async () => {
     const user = userEvent.setup();
     render(<WebSearchSettingsView client={client()} newId={() => newId} />);
     await chooseSelectFieldOption(
@@ -178,7 +178,7 @@ describe("Web search on Settings › Integrations", () => {
     );
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
     expect(screen.getByText("Its address: HTTPS, or HTTP on this computer.")).toBeVisible();
-    expect(screen.getByLabelText("More about Add backend")).toBeInTheDocument();
+    expect(screen.getByText(/A SearXNG instance passes each query/u)).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "Backend address" }), "https://s.example/");
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
 
@@ -188,7 +188,7 @@ describe("Web search on Settings › Integrations", () => {
       "Mojeek",
     );
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
-    expect(screen.queryByLabelText("More about Add backend")).not.toBeInTheDocument();
+    expect(screen.queryByText(/A SearXNG instance passes each query/u)).not.toBeInTheDocument();
   });
 
   it("names each entry's controls by position when two entries share a kind", async () => {
