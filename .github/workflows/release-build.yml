@@ -279,6 +279,29 @@ jobs:
           cp "${images[0]}" "$image"
           gh release upload "v${VERSION}" "$image" --clobber
 
+      # Companion Debian package for Octant on Linux (same pattern as the macOS
+      # .dmg above). Kept out of RUNNER_TEMP/release so the feed job still signs
+      # only the AppImage, and skipped on Nightly so scheduled Nightly retention
+      # keeps its exact asset count.
+      - name: Package and publish Linux Debian package
+        if: ${{ !matrix.apple_signing && inputs.flavor == 'stable' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCTANT_PACKAGE_FLAVOR: ${{ inputs.flavor }}
+          OCTANT_RELEASE_VERSION: ${{ inputs.version }}
+          OCTANT_PACKAGE_TARGET: ${{ matrix.target }}
+          PRODUCT: ${{ inputs.product }}
+          ASSET_PREFIX: ${{ inputs.asset_prefix }}
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          bun scripts/package-linux-deb.ts --repository-root "${SOURCE_DIR}"
+          mkdir -p "${RUNNER_TEMP}/release-deb"
+          deb="${RUNNER_TEMP}/release-deb/${ASSET_PREFIX}-${VERSION}-${TARGET}.deb"
+          cp "${SOURCE_DIR}/out/${PRODUCT}-${VERSION}-${TARGET}.deb" "$deb"
+          gh release upload "v${VERSION}" "$deb" --clobber
+
       # What this Octant candidate's host offers an Octant Nightly window, so
       # a Nightly build can be checked against the published Octant before it
       # ships. One row attaches it; the document does not depend on the

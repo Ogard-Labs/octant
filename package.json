@@ -53,6 +53,7 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --report-unused-disable-directives",
     "package:desktop": "bun scripts/package-desktop.ts",
+    "package:linux-deb": "bun scripts/package-linux-deb.ts",
     "feed:sign": "bun scripts/sign-update-feed.ts",
     "nightly:preflight": "bun scripts/nightly-preflight.ts",
     "smoke:nightly-client": "bun scripts/smoke-nightly-client.ts",
