@@ -476,6 +476,39 @@
   text-align: start;
 }
 
+/* In the side panel a setup or a desktop that cannot start is a tool state:
+   its title stands on the line every tool's state shares (dock.css), measured
+   from the panel's top rather than centred in what the toolbar leaves, which
+   put Android's 38px above the others' and Desktop's 8px below. A device
+   tool stands under its tile's bar, so its middle is half a bar higher. */
+.right-utility-dock__tool .device-stage:has(> .device-card:not(.device-card--sheet)) {
+  position: static;
+}
+
+.right-utility-dock__tool .device-stage > .device-card:not(.device-card--sheet) {
+  position: absolute;
+  inset: max(0px, calc(50% - 64px)) 0 auto;
+  max-height: calc(50% + 64px);
+  margin-inline: auto;
+}
+
+.dock-tile__bar ~ .right-utility-dock__tool .device-stage > .device-card:not(.device-card--sheet) {
+  top: max(0px, calc(50% - 64px - var(--oct-pane-header-h) / 2));
+}
+
+/* A mark beside the title (the info button) does not make the title's line
+   taller, so a state with one keeps its title where one without has it. */
+.device-card:not(.device-card--sheet) > .device-card__head > :not(.device-card__title) {
+  margin-block: -8px;
+}
+
+/* With no device on it the stage is no stage: the state stands on the
+   panel's own ground like every other tool's, where the grey button shows in
+   light and dark keeps the dock's ink, not a near-black well. */
+.device-pane:has(> .device-stage > .device-card:not(.device-card--sheet)) {
+  --device-stage: transparent;
+}
+
 /* The diagnostics sheet floats over the stage, so it keeps a float's ground
    and shadow; the state cards above are the shared in-page card. */
 .device-card--sheet {
