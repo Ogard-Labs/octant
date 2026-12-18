@@ -118,8 +118,8 @@ provider and model IDs for stable ties. Cost is unreported if any trial lacks
 it, and unreported costs sort after reported ones. The result names its run
 date and is labelled stale after 90 days.
 
-**Suggest from my benchmarks** in Settings previews eligible candidates from a
-chosen suite for one [model role](model-endpoints.md#model-roles). The composer
+**Suggest all from my benchmarks** in Settings previews eligible candidates from
+a chosen suite for every [model role](model-endpoints.md#model-roles). The composer
 model picker offers the best selectable model from a suite tagged for the
 thread's Project and kind when its current model is also ranked but placed
 lower. Dismissal is stored per Project in the client's local preferences.
