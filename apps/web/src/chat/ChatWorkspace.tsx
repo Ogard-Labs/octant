@@ -192,6 +192,8 @@ export interface ChatWorkspaceProps {
   readonly controller: ChatController;
   readonly onReturnSideChatReply?: import("./ChatTranscript").ChatTranscriptProps["onReturnSideChatReply"];
   readonly sideChatReturnPending?: boolean;
+  /** What the empty composer says until the thread's first message. */
+  readonly firstMessagePlaceholder?: string;
   readonly extensionClient?: ExtensionClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   /**
@@ -2375,6 +2377,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
           </PendingRequests>
           {readOnly ? <ComposerNoticeCard idPrefix="chat-read-only" notices={paneNotices} /> : null}
           <ChatComposer
+            {...(props.firstMessagePlaceholder === undefined || (view?.turns.length ?? 0) > 0
+              ? {}
+              : { firstMessagePlaceholder: props.firstMessagePlaceholder })}
             typedScope={typedScope}
             recall={promptsToRecall(
               {

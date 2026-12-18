@@ -2991,22 +2991,30 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </p>
             </div>
           ) : (
-            <div className="browser-workspace__empty">
-              <span className="browser-workspace__empty-icon" aria-hidden="true">
-                <ShieldCheck aria-hidden="true" size={20} />
-              </span>
-              <h2>Enter an address above to start</h2>
-              <p id={startNoteId}>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
-              <OctantButton
-                aria-describedby={startNoteId}
-                disabled={starting || url.trim() === ""}
-                onClick={() => void startFromAddress()}
-                type="button"
-                variant="solid"
-              >
-                {starting ? "Starting…" : "Start browser"}
-              </OctantButton>
-            </div>
+            // The pane's one empty state, as every tool draws it. It had a
+            // tile of its own and a filled Start button that was the heaviest
+            // thing in the pane while it could do nothing.
+            <OctantEmpty
+              action={
+                <OctantButton
+                  aria-describedby={startNoteId}
+                  disabled={starting || url.trim() === ""}
+                  onClick={() => void startFromAddress()}
+                  type="button"
+                  variant="secondary"
+                >
+                  {starting ? "Starting…" : "Start browser"}
+                </OctantButton>
+              }
+              className="shell-state outline-0 browser-workspace__empty"
+              icon={<Globe aria-hidden="true" size={16} />}
+              message={
+                <span id={startNoteId}>
+                  {startNote(props.startFresh === true && threadHasSharedPage)}
+                </span>
+              }
+              title="Enter an address above to start"
+            />
           )}
         </div>
       ) : nativeContext ? (

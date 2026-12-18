@@ -72,7 +72,6 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["agents/AgentsCenter.tsx", "an empty state's mark"],
   ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
   ["automation/AutomationCenter.tsx", "an empty state's mark"],
-  ["browser/BrowserWorkspace.tsx", "an empty state's mark"],
   ["code/CodeProjectPullRequests.tsx", "an empty state's mark"],
   ["extensions/LibraryView.tsx", "an empty state's mark, and an item's mark in its tile"],
   ["gallery/patterns.tsx", "the gallery's empty states"],
@@ -83,7 +82,6 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
   ["todos/TodosView.tsx", "an empty state's mark"],
   ["shell/DraftThreadWorkspace.tsx", "the new coordinator's page mark"],
-  ["navigator/NavigatorPanel.tsx", "the setup card's mark"],
   ["settings/harness/ModelEndpointDetail.tsx", "a page header's endpoint mark"],
   ["zen/ZenAppearancePanel.tsx", "the pictures in a background preset's thumbnail"],
 ]);

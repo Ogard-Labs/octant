@@ -26,6 +26,7 @@ import { useChatController, type ChatReadCursorStore } from "../chat/useChatCont
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { BotSparkle, Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
@@ -341,15 +342,13 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : null}
 
       {state.kind === "unconfigured" ? (
-        <div className="navigator-panel__setup" role="status">
-          <div className="navigator-panel__setup-card">
-            <span aria-hidden="true" className="navigator-panel__setup-face">
-              <BotSparkle size={20} />
-            </span>
-            <strong>Choose a model for Navigator</strong>
-            <p>Navigator answers on the model you choose. It never picks one for you.</p>
-            <div className="navigator-panel__setup-action">
-              {canChooseHere ? (
+        <div className="navigator-panel__setup">
+          {/* The pane's one empty state, as every tool draws it: a neutral
+              mark, one line, one muted line and the one action. It was a
+              grey block with an accent tile no other state had. */}
+          <OctantEmpty
+            action={
+              canChooseHere ? (
                 <ComposerModelPicker
                   ariaLabel="Navigator default model"
                   groups={conversation.modelGroups}
@@ -373,9 +372,14 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                 >
                   Open Navigator settings
                 </OctantButton>
-              )}
-            </div>
-          </div>
+              )
+            }
+            className="shell-state outline-0"
+            icon={<BotSparkle aria-hidden="true" size={16} />}
+            message="Navigator answers on the model you choose. It never picks one for you."
+            role="status"
+            title="Choose a model for Navigator"
+          />
         </div>
       ) : null}
 

@@ -186,55 +186,13 @@
   margin: var(--oct-space-3) auto var(--oct-space-1);
 }
 
-/* Centered setup card when Navigator has no model chosen yet, replacing a
-   top-left stub above an empty pane. */
+/* With no model chosen yet the panel is its pane's one empty state, in the
+   middle of the room under the head. */
 .navigator-panel__setup {
-  display: grid;
+  display: flex;
   flex: 1 1 auto;
-  place-items: center;
-  padding: var(--oct-space-6) var(--navigator-inset);
-}
-
-.navigator-panel__setup-card {
-  display: grid;
-  width: min(100%, 360px);
-  justify-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-6) var(--oct-space-5);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-fill-2);
-  color: var(--oct-fg);
-  text-align: center;
-}
-
-.navigator-panel__setup-face {
-  display: inline-flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: var(--oct-space-1);
-  border: 1px solid color-mix(in oklab, var(--oct-accent) 26%, transparent);
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--oct-accent) 14%, transparent);
-  color: var(--oct-accent-fg);
-}
-
-.navigator-panel__setup-card strong {
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
-}
-
-.navigator-panel__setup-card p {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  line-height: var(--oct-leading-body);
-}
-
-.navigator-panel__setup-action {
-  margin-top: var(--oct-space-2);
+  flex-direction: column;
+  min-height: 0;
 }
 
 .navigator-panel__notice {
@@ -257,10 +215,10 @@
   font-size: var(--oct-text-sm);
 }
 
-/* The model chooser is the setup card's primary action. Its trigger is drawn
+/* The model chooser is the empty state's one action. Its trigger is drawn
    for a composer's foot, where it is a quiet label; here it reads as a clear
    filled control. */
-.navigator-panel__setup-action .composer-model-picker__trigger,
+.navigator-panel__setup .composer-model-picker__trigger,
 .navigator-panel__notice .composer-model-picker__trigger {
   min-height: 32px;
   padding-inline: var(--oct-space-3);
@@ -270,7 +228,7 @@
   background: var(--octant-control);
 }
 
-.navigator-panel__setup-action .composer-model-picker__trigger:hover,
+.navigator-panel__setup .composer-model-picker__trigger:hover,
 .navigator-panel__notice .composer-model-picker__trigger:hover {
   background: var(--octant-control-hover);
 }
