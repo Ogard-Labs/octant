@@ -24,6 +24,7 @@ function setup() {
   const dataDirectory = mkdtempSync(join(tmpdir(), "octant-routes-"));
   onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true }));
   mkdirSync(join(dataDirectory, "remote"));
+  writeFileSync(join(dataDirectory, "remote", "push-pilot-required"), "", { mode: 0o600 });
   writeFileSync(
     join(dataDirectory, "remote", "push-audience.json"),
     JSON.stringify({ mode: "pilot", deviceIds: [phone] }),
@@ -88,6 +89,7 @@ describe("desktop routes for receiving devices", () => {
       },
       readiness: {
         audience: "pilot",
+        pilotRequired: true,
         pilotSize: 1,
         registrations: { ios: 1, android: 0, lastFailed: 1 },
       },

@@ -45,6 +45,8 @@ function setup(policy?: unknown, showLabels = false, permissions = 0o600) {
   roots.push(dataDirectory);
   mkdirSync(join(dataDirectory, "remote"));
   if (policy !== undefined)
+    writeFileSync(join(dataDirectory, "remote", "push-pilot-required"), "", { mode: 0o600 });
+  if (policy !== undefined)
     writeFileSync(join(dataDirectory, "remote", "push-audience.json"), JSON.stringify(policy), {
       mode: permissions,
     });
@@ -59,9 +61,38 @@ function setup(policy?: unknown, showLabels = false, permissions = 0o600) {
     direct: { providerDelivery: () => "available", send },
     handoff: () => ({ granted: () => true, hand }),
   });
-  return { service, transport, send, hand };
+  return { service, transport, send, hand, dataDirectory };
 }
 describe("host phone audience", () => {
+  it.each([undefined, "bad-json", '{"mode":"on"}'])(
+    "blocks a lost or replaced pilot policy on restart (%s)",
+    async (replacement) => {
+      const { service, dataDirectory } = setup(pilot);
+      service.setEnabled(true, { kind: "local-window" });
+      const path = join(dataDirectory, "remote", "push-audience.json");
+      if (replacement === undefined) rmSync(path);
+      else writeFileSync(path, replacement);
+      const restarted = new PushSenderService({ dataDirectory, credentials: undefined });
+      expect(restarted.audience).toEqual({ mode: "invalid", pilotRequired: true });
+      expect(restarted.enabled()).toBe(false);
+      expect(restarted.allowsForwarding()).toBe(false);
+      expect(await restarted.pushStatusForPhone(true, deviceId)).toEqual({
+        status: "unavailable",
+        reason: "off",
+      });
+    },
+  );
+  it("requires a valid marker for pilot and permits explicit off for rollback", () => {
+    const { dataDirectory } = setup(pilot);
+    const path = join(dataDirectory, "remote", "push-pilot-required");
+    const reload = () => new PushSenderService({ dataDirectory, credentials: undefined }).audience;
+    writeFileSync(path, "invalid");
+    expect(reload().mode).toBe("invalid");
+    rmSync(path);
+    expect(reload()).toEqual({ mode: "invalid", pilotRequired: false });
+    expect(setup({ mode: "off" }).service.audience).toEqual({ mode: "off", pilotRequired: true });
+    expect(setup().service.audience).toEqual({ mode: "on", pilotRequired: false });
+  });
   it.each([
     { mode: "off" },
     { mode: "pilot", deviceIds: [] },

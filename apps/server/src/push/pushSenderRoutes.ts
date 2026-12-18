@@ -126,6 +126,7 @@ export function createPushSenderRouteHandler(options: PushSenderRouteOptions) {
         pushSender,
         readiness: {
           audience: audience.mode,
+          pilotRequired: audience.pilotRequired,
           pilotSize: audience.mode === "pilot" ? audience.deviceIds.size : null,
           registrations:
             selected === undefined

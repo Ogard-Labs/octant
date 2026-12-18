@@ -275,7 +275,11 @@ describe("push deliveries and live-status token route policy", () => {
       proofService,
       signNegotiationMetadata: (payload) =>
         createHash("sha256").update(payload, "utf8").digest("hex"),
-      pushAudience: { mode: "pilot", deviceIds: new Set([selected ? deviceId : "other"]) },
+      pushAudience: {
+        mode: "pilot",
+        pilotRequired: true,
+        deviceIds: new Set([selected ? deviceId : "other"]),
+      },
       sendPushTest: async (input) => {
         tested.push(input);
         return { outcome: "delivered" };

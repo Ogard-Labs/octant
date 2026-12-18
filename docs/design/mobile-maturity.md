@@ -1011,18 +1011,23 @@ Operator procedure for a single trusted host profile:
    Pass only the corresponding `device_id` values directly into the file.
    Keep IDs, labels, credentials and tokens out of command history, chat,
    screenshots and logs. Re-pairing requires a new selection.
-3. In the same private data directory as the sender settings, atomically
-   install `remote/push-audience.json` as an owner-only regular file (0600 on
-   macOS). Use `{"mode":"pilot","deviceIds":["<approved pairing UUID>"]}`,
-   replacing the example with one or more distinct pairing UUIDs. The policy
-   loads at host startup. A malformed or empty pilot, a symlink, or insecure
-   Unix file permissions block delivery. A missing file or `{"mode":"on"}`
-   restores normal scope. Neither grants permission or enables the sender.
+3. In the private host profile, first install an empty
+   `remote/push-pilot-required` marker. Keep it independent of routine
+   policy replacements. Then atomically install `remote/push-audience.json`.
+   Both must be owner-only regular files (0600 on macOS). Use
+   `{"mode":"pilot","deviceIds":["<approved pairing UUID>"]}`, replacing the
+   example with one or more distinct pairing UUIDs. The host checks both at
+   startup. The marker blocks missing policies and `{"mode":"on"}`. A pilot
+   without the marker, an empty list or an invalid file blocks delivery too.
+   An ordinary profile with neither file retains its previous behavior.
+   After any restore, ensure **both** files are present before starting
+   a pilot profile. Losing both can restore normal scope and prior grants.
 4. Restart with the switch still off. The authenticated local desktop
    `push-sender-status` reply reports the stored switch, Apple environment,
    credential presence and `readiness` (audience, pilot size and selected
    registration counts by platform, plus count of last failed outcomes).
-   Require `pilot`, the expected size, production APNs for TestFlight and
+   Require `pilotRequired: true`, `audience: "pilot"`, the expected pilot
+   size, production APNs for TestFlight and
    both credentials for a two-platform pilot. Null registration counts mean
    the receiver list is unavailable. Counts prove neither opt-in nor receipt.
 5. Get separate approval before enabling the sender. Normal activity can
@@ -1036,7 +1041,7 @@ Operator procedure for a single trusted host profile:
    failures, turn the sender off immediately and stop the host. Atomically
    replace the policy with `{"mode":"off"}`, restart and verify both the
    stored switch and the audience are off. In-flight requests may finish.
-   Keep the file in place. Removing it can restore prior grants. Obtain
+   Keep both files in place and verify `pilotRequired: true`. Obtain
    fresh approval before widening the audience or restarting delivery.
 
 #### Phone rules
