@@ -997,6 +997,7 @@ function ThreadRetentionPanel({
             </>
           }
           label="Purge thread history"
+          moreLabel="What a purge removes"
           scope="host"
           settingId="thread-retention-purge"
         >

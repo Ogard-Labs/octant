@@ -367,7 +367,9 @@ Change action, and the pattern dials appear only while the pattern is drawn.
 The ASCII field's pattern, characters, density and speed sit in one folded Customize row. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row's description is one sentence; the rest goes
-behind the row's **More** (`more`), and a default is named beside a value
+behind the row's **More** (`more`), which says what it holds instead
+(`moreLabel`) where that has a name a person looks for, "What a purge removes"
+on Data & storage's purge row, and a default is named beside a value
 control (`defaultValue`, `atDefault`) rather than in the sentence
 ([Design system: Settings page](../../DESIGN.md)). A safety condition, an
 assurance or a cost is never dropped to make a sentence short: its first

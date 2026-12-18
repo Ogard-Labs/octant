@@ -782,7 +782,7 @@ describe("HostSettingsSection", () => {
       );
       await screen.findByText("Thread retention");
       // What a purge removes is one fold away from the sentence the tick box agrees to.
-      await user.click(screen.getByLabelText("More about Purge thread history"));
+      await user.click(screen.getByLabelText("What a purge removes"));
       expect(screen.getByText(/initialized submodule commits inside them/i)).toBeVisible();
       await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
       await user.click(screen.getByRole("button", { name: "Purge" }));

@@ -149,6 +149,11 @@ export interface SettingRowProps {
    */
   readonly more?: ReactNode;
   /**
+   * What the fold says in place of "More", when what it holds has a name a
+   * person looks for ("What a purge removes").
+   */
+  readonly moreLabel?: string;
+  /**
    * The value the setting has until someone changes it, named beside the
    * control instead of in the sentence. Pass `atDefault` with it.
    */
@@ -187,6 +192,7 @@ export function SettingRow({
   focused = false,
   labelledBySection = false,
   more,
+  moreLabel = "More",
   defaultValue,
   atDefault = false,
   children,
@@ -261,9 +267,11 @@ export function SettingRow({
             chevron="start"
             chevronSize={12}
             className="setrow-more"
-            summary="More"
+            summary={moreLabel}
             summaryClassName="setrow-more__summary"
-            summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
+            summaryProps={{
+              "aria-label": moreLabel === "More" ? `More about ${spokenLabel}` : moreLabel,
+            }}
           >
             <div className="setrow-more__body">{more}</div>
           </OctantCollapsible>
