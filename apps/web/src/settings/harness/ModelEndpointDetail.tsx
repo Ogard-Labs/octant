@@ -135,7 +135,7 @@ const FOCUS_SELECTORS: Readonly<Record<EndpointDetailFocus, string>> = {
 };
 
 /**
- * Settings › Octant Harness › one endpoint. It leads with whether the endpoint
+ * Settings › Providers & Models › one endpoint. It leads with whether the endpoint
  * works and its one fix, then its sign-in or key, its models, where its data
  * goes, its name and address, the precise terms under Diagnostics (folded
  * unless it is failing), and Remove last.
@@ -220,7 +220,7 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
       role="region"
     >
       <OctantButton
-        aria-label="Back to Octant Harness"
+        aria-label="Back to Providers & Models"
         className="endpoint-detail__back window-no-drag"
         onClick={props.onBack}
         size="sm"
@@ -228,7 +228,7 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
         variant="ghost"
       >
         <ChevronLeft aria-hidden="true" size={16} />
-        Octant Harness
+        Providers &amp; Models
       </OctantButton>
       <header className="endpoint-detail__head">
         <EndpointMark instance={instance} size={20} />
@@ -454,7 +454,10 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ModelFilter>("all");
   const [verifying, setVerifying] = useState<string>();
-  const [verifyResult, setVerifyResult] = useState<string>();
+  const [verifyResult, setVerifyResult] = useState<{
+    readonly tone: "success" | "neutral" | "warning";
+    readonly text: string;
+  }>();
   const models = observed?.models ?? [];
   const hidden = new Set(
     props.hiddenModels
@@ -488,10 +491,16 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
       .then((outcome) => {
         setVerifyResult(
           outcome === "supported"
-            ? `${String(modelId)} can use Octant's tools.`
+            ? { tone: "success", text: `${String(modelId)} can use Octant's tools.` }
             : outcome === "unsupported"
-              ? `${String(modelId)} answered without calling a tool, so it stays Chat only.`
-              : `Octant couldn't verify ${String(modelId)}. Try again later.`,
+              ? {
+                  tone: "neutral",
+                  text: `${String(modelId)} answered without calling a tool, so it stays Chat only.`,
+                }
+              : {
+                  tone: "warning",
+                  text: `Octant couldn't verify ${String(modelId)}. Try again later.`,
+                },
         );
       })
       .finally(() => setVerifying(undefined));
@@ -538,9 +547,13 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
               <OctantToggleGroupItem value="all">All</OctantToggleGroupItem>
             </OctantToggleGroup>
           </div>
-          <p aria-live="polite" className="endpoint-models__status">
-            {verifyResult ?? ""}
-          </p>
+          <div aria-live="polite" className="endpoint-models__status">
+            {verifyResult === undefined ? null : (
+              <OctantAlert layout="row" role="status" tone={verifyResult.tone}>
+                {verifyResult.text}
+              </OctantAlert>
+            )}
+          </div>
           {rows.length === 0 ? (
             <p className="endpoint-detail__note">No models match.</p>
           ) : (
@@ -871,7 +884,7 @@ function authenticationFact(
       : "None";
   }
   if (instance.driverKind === "amazon-bedrock") {
-    return "Organization single sign-on (IAM Identity Center role; the credential broker signs each request)";
+    return "Organization single sign-on (IAM Identity Center role; Octant signs each request with it)";
   }
   if (instance.driverKind === "azure-foundry") {
     return instance.configuration.authentication === "directory-oauth"

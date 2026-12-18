@@ -31,6 +31,7 @@ import { SettingsDisclosure, SettingsSection, useRevealedFocus } from "../settin
 import { settingId } from "../settings/registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ModelRoleEditor } from "./ModelRoleEditor";
 import { nativeHarnessReadinessById, roleSuggestionModels } from "./modelRoleOptions";
@@ -109,9 +110,8 @@ const STALE_MESSAGE = "Changed elsewhere. Reloaded; make your change again.";
 /** The roles, by their Settings names, that list a model from this endpoint. */
 
 /**
- * Only the roles the suggestion policy knows get Suggest: an Advisor or a
- * custom role had the button and opened an empty preview whose Use these
- * could never be pressed.
+ * Only the roles the suggestion policy knows are suggested: an Advisor or a
+ * custom role opened an empty preview whose Use these could never be pressed.
  */
 const SUGGESTABLE_ROLE_IDS: ReadonlySet<string> = new Set(
   MODEL_ROLE_NEEDS.map((need) => need.roleId),
@@ -138,16 +138,14 @@ export function nativeHarnessSlotsUsing(
  */
 export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps) {
   const benchmarks = useContext(BenchmarkAdviceContext)?.client;
-  const [benchmarkRole, setBenchmarkRole] = useState<{
-    readonly id: string;
-    readonly label: string;
-  }>();
+  const [benchmarkRoles, setBenchmarkRoles] =
+    useState<ReadonlyArray<{ readonly id: string; readonly label: string }>>();
   const [settings, setSettings] = useState<NativeHarnessRoutingSettings>();
   // The change being sent, shown at once so a choice never snaps back while it saves.
   const [pending, setPending] = useState<NativeHarnessRoutingConfiguration>();
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState<string>();
-  const landing = useRef<HTMLDivElement>(null);
+  const landing = useRef<HTMLTableRowElement>(null);
   const rooms = useProviderRooms();
   // The suggestion being previewed. Nothing is saved until the person accepts.
   const [preview, setPreview] = useState<ReadonlyArray<RoleSuggestion>>();
@@ -332,35 +330,70 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     <ModelRoleEditor
       disabled={saving}
       groups={props.groups}
-      headAction={
-        benchmarks === undefined || !hasModels ? null : (
-          <OctantButton
-            aria-label={`Suggest from my benchmarks for ${role.label}`}
-            disabled={saving}
-            onClick={() => setBenchmarkRole(role)}
-            size="sm"
-            variant="ghost"
-          >
-            Suggest from my benchmarks
-          </OctantButton>
-        )
-      }
       hostId={props.hostId}
       key={role.id}
       onChange={(next) => void commit(withSlot(role.id, next))}
-      {...(hasModels && SUGGESTABLE_ROLE_IDS.has(role.id)
-        ? { onSuggest: () => suggest([role.id]) }
-        : {})}
       readiness={readiness}
       {...(props.onVerifyTools === undefined ? {} : { onVerifyTools: props.onVerifyTools })}
       role={role}
+      row={
+        role.id === "default"
+          ? { ref: landing, settingId: settingId("model-roles"), focused: props.focused === true }
+          : {}
+      }
       slot={slotFor(role.id)}
     />
+  );
+  const rolesTable = (
+    roles: ReadonlyArray<{ readonly id: string; readonly label: string; readonly meaning: string }>,
+    label: string,
+  ) => (
+    <table aria-label={label} className="model-roles-table">
+      <thead>
+        <tr>
+          <th scope="col">Role</th>
+          <th scope="col">Model</th>
+          <th scope="col">
+            <span className="sr-only">Where it comes from</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>{roles.map(editor)}</tbody>
+    </table>
+  );
+  const suggestable = visibleRoles.filter((role) => SUGGESTABLE_ROLE_IDS.has(role.id));
+  // One Suggest all for the whole table: per-row Suggest and Suggest from my
+  // benchmarks put two buttons on every role.
+  const suggestAll = !hasModels ? null : benchmarks === undefined ? (
+    <OctantButton
+      disabled={saving}
+      onClick={() => suggest(suggestable.map((role) => role.id))}
+      size="sm"
+      variant="ghost"
+    >
+      Suggest all
+    </OctantButton>
+  ) : (
+    <OctantSplitButton
+      groupLabel="Suggest models for every role"
+      menu={{
+        items: [{ label: "Suggest all from my benchmarks", value: "benchmarks" }],
+        onValueChange: () => setBenchmarkRoles(suggestable),
+        triggerLabel: "More ways to suggest",
+        value: "",
+      }}
+      onClick={() => suggest(suggestable.map((role) => role.id))}
+    >
+      Suggest all
+    </OctantSplitButton>
   );
 
   return (
     <section aria-label="Model roles" className="native-harness-panel">
       <SettingsSection
+        {...(suggestAll === null || (props.providers.length === 0 && !hasSavedRouting)
+          ? {}
+          : { actions: suggestAll })}
         description="Coordinator workers and agents use these roles. A thread you start yourself runs on the model you pick in its composer."
         title="Model roles"
       >
@@ -438,49 +471,13 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                 </OctantButton>
               </div>
             )}
-            {hasModels ? (
-              <div className="native-harness-roles__suggest">
-                <span className="oct-meta">
-                  Suggest roles proposes a model for each role from what is connected, and shows it
-                  before anything is saved.
-                </span>
-                <OctantButton
-                  disabled={saving}
-                  onClick={() => suggest(visibleRoles.map((role) => role.id))}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Suggest roles
-                </OctantButton>
-              </div>
-            ) : null}
-            {visibleRoles.map((role) =>
-              role.id === "default" ? (
-                <div
-                  className="native-harness-role"
-                  data-focused={props.focused === true ? "true" : "false"}
-                  data-setting-id={settingId("model-roles")}
-                  key={role.id}
-                  ref={landing}
-                >
-                  {editor(role)}
-                </div>
-              ) : (
-                <div className="native-harness-role" key={role.id}>
-                  {editor(role)}
-                </div>
-              ),
-            )}
+            {rolesTable(visibleRoles, "Model roles")}
             <SettingsDisclosure
               className="native-harness-jobs"
               title="Other roles"
               variant="inline"
             >
-              {otherRoles.map((role) => (
-                <div className="native-harness-role" key={role.id}>
-                  {editor(role)}
-                </div>
-              ))}
+              {rolesTable(otherRoles, "Other roles")}
             </SettingsDisclosure>
             <SettingsDisclosure
               className="native-harness-jobs"
@@ -513,33 +510,39 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
           </div>
         )}
       </SettingsSection>
-      {benchmarks === undefined || benchmarkRole === undefined ? null : (
+      {benchmarks === undefined || benchmarkRoles === undefined ? null : (
         <BenchmarkRoleSuggestion
           client={benchmarks}
-          role={benchmarkRole}
+          roles={benchmarkRoles}
           groups={props.groups}
           disabled={saving}
-          onCancel={() => setBenchmarkRole(undefined)}
-          onAccept={(models) => {
-            setBenchmarkRole(undefined);
-            if (models.length === 0) return;
+          onCancel={() => setBenchmarkRoles(undefined)}
+          onAccept={(picks) => {
+            setBenchmarkRoles(undefined);
+            if (picks.length === 0) return;
             const hostId = decodeHostId(props.hostId);
-            const saved = slotFor(benchmarkRole.id);
-            void commit(
-              withSlot(
-                benchmarkRole.id,
-                slotWithCandidates(
-                  benchmarkRole.id,
-                  saved,
-                  models.map((model) => ({
-                    hostId,
-                    providerInstanceId: model.providerInstanceId,
-                    modelId: model.modelId,
-                    ...(model.effort === undefined ? {} : { reasoning: model.effort }),
-                  })),
-                ),
-              ),
-            );
+            let next = configuration;
+            for (const pick of picks) {
+              const saved = next.slots.find((slot) => String(slot.id) === pick.roleId);
+              const slot = slotWithCandidates(
+                pick.roleId,
+                saved,
+                pick.models.map((model) => ({
+                  hostId,
+                  providerInstanceId: model.providerInstanceId,
+                  modelId: model.modelId,
+                  ...(model.effort === undefined ? {} : { reasoning: model.effort }),
+                })),
+              );
+              next = {
+                ...next,
+                slots: [
+                  ...next.slots.filter((entry) => String(entry.id) !== pick.roleId),
+                  ...(slot === undefined ? [] : [slot]),
+                ],
+              };
+            }
+            void commit(next);
           }}
         />
       )}

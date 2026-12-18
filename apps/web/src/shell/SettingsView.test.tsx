@@ -1093,7 +1093,7 @@ describe("SettingsView", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("takes the Add a model endpoint button on a harness slot to the add-endpoint row", async () => {
+  it("takes the Add a model endpoint button on a harness slot to Model endpoints on Providers & Models", async () => {
     const user = userEvent.setup();
     const nativeHarnessClient = {
       routing: vi.fn(async () => ({
@@ -1127,13 +1127,11 @@ describe("SettingsView", () => {
     const connect = await screen.findAllByRole("button", { name: "Add a model endpoint" });
     await user.click(connect[0]!);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Octant Harness" })).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Sign in with ChatGPT" })).toHaveFocus(),
-    );
+    expect(screen.getByRole("heading", { level: 1, name: "Providers & Models" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add endpoint" })).toHaveFocus());
   });
 
-  it("opens an endpoint as a sub-page under Octant Harness and comes back to its row", async () => {
+  it("opens an endpoint as a sub-page under Providers & Models and comes back to its row", async () => {
     const user = userEvent.setup();
     const endpoint = {
       id: "80000000-0000-4000-8000-0000000000c1",
@@ -1158,19 +1156,19 @@ describe("SettingsView", () => {
       probe: vi.fn(async () => true),
       probeFailures: new Map(),
     } as ProviderController;
-    renderSettings({ providerController, initialDeepLink: { section: "harness" } });
+    renderSettings({ providerController, initialDeepLink: { section: "providers" } });
 
     await user.click(await screen.findByRole("link", { name: /^Team gateway,/ }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Team gateway" })).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1, name: "Octant Harness" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "Providers & Models" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Octant Harness" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Providers & Models" })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("link", { name: /^Team gateway,/ })).toHaveFocus());
   });
 
-  it("saves a model's context window from Octant Harness › Model endpoints", async () => {
+  it("saves a model's context window from Providers & Models › Model endpoints", async () => {
     const user = userEvent.setup();
     const instanceId = "80000000-0000-4000-8000-000000000092";
     const setModelContextWindow = vi.fn(async () => true);
@@ -1226,7 +1224,7 @@ describe("SettingsView", () => {
     renderSettings({
       providerController,
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "harness" },
+      initialDeepLink: { section: "providers" },
     });
 
     // The box sits under Models on the endpoint's own page.

@@ -18,11 +18,21 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 
 type SuiteChoices = ReadonlyArray<{ readonly id: BenchmarkSuiteId; readonly label: string }>;
 
+/**
+ * What one benchmark suite would put in each role, ranked by its results and
+ * kept to the models each role can use. Settings asks it for every role at
+ * once, from Suggest all's menu.
+ */
 export function BenchmarkRoleSuggestion(props: {
   readonly client: Pick<BenchmarksClient, "listSuites" | "advice">;
-  readonly role: { readonly id: string; readonly label: string };
+  readonly roles: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly groups: ReadonlyArray<PickerGroup>;
-  readonly onAccept: (models: ReadonlyArray<BenchmarkModelAdvice>) => void;
+  readonly onAccept: (
+    picks: ReadonlyArray<{
+      readonly roleId: string;
+      readonly models: ReadonlyArray<BenchmarkModelAdvice>;
+    }>,
+  ) => void;
   readonly onCancel: () => void;
   readonly disabled: boolean;
 }) {
@@ -65,36 +75,36 @@ export function BenchmarkRoleSuggestion(props: {
     };
   }, [client, suiteId]);
 
-  const need = MODEL_ROLE_NEEDS.find((entry) => entry.roleId === props.role.id);
-  const models = (
+  const rankedModels =
     ranked !== undefined && suiteId !== undefined && String(ranked.suiteId) === String(suiteId)
       ? ranked.models
-      : []
-  )
-    .flatMap((model) => {
-      const picker = findPickerModel(props.groups, model);
-      if (
-        picker === undefined ||
-        !isDraftSelectionSelectable(props.groups, model) ||
-        (need?.needsTools === true && !picker.toolCapable) ||
-        (need?.needsImages === true && !picker.model.inputModalities.includes("image"))
-      ) {
-        return [];
-      }
-      const supported = findSupportedReasoningOption(picker.model.options, model.effort);
-      const { effort: _dropped, ...withoutEffort } = model;
-      const validated: BenchmarkModelAdvice =
-        supported === undefined ? withoutEffort : { ...withoutEffort, effort: supported.value };
-      return [{ model: validated, displayName: picker.model.displayName }];
-    })
-    .slice(0, MAX_NATIVE_HARNESS_SLOT_CANDIDATES);
+      : [];
+  const picks = props.roles.map((role) => ({
+    role,
+    models: modelsForRole(role.id, rankedModels, props.groups),
+  }));
+  const usable = picks.some((pick) => pick.models.length > 0);
+  const single = props.roles.length === 1 ? props.roles[0] : undefined;
   return (
     <OctantConfirmDialog
-      title={`Benchmark suggestions for ${props.role.label}`}
-      confirmDisabled={props.disabled || models.length === 0}
+      title={
+        single === undefined
+          ? "Suggestions from my benchmarks"
+          : `Benchmark suggestions for ${single.label}`
+      }
+      confirmDisabled={props.disabled || !usable}
       confirmLabel="Use these models"
       onCancel={props.onCancel}
-      onConfirm={() => props.onAccept(models.map(({ model }) => model))}
+      onConfirm={() =>
+        props.onAccept(
+          picks
+            .filter((pick) => pick.models.length > 0)
+            .map((pick) => ({
+              roleId: pick.role.id,
+              models: pick.models.map(({ model }) => model),
+            })),
+        )
+      }
       details={
         <>
           {suites === undefined || suites.length === 0 ? null : (
@@ -117,26 +127,72 @@ export function BenchmarkRoleSuggestion(props: {
           {suiteId !== undefined && ranked === undefined && message === undefined ? (
             <p role="status">Reading results…</p>
           ) : null}
-          {ranked !== undefined && models.length === 0 ? (
+          {ranked !== undefined && !usable ? (
             <p>No available models passed this suite’s bar.</p>
           ) : null}
-          {models.length === 0 ? null : (
-            <ol aria-label="Ranked benchmark models">
-              {models.map(({ model, displayName }) => (
-                <li key={`${model.providerInstanceId}:${model.modelId}`}>
-                  {displayName}
-                  {model.effort === undefined ? "" : ` (${model.effort} effort)`} ·{" "}
-                  {model.runAt.slice(0, 10)}
-                  {model.costPerPass === undefined ? " · Cost not reported" : ""}
-                  {model.stale ? " · Stale" : ""}
-                </li>
-              ))}
-            </ol>
-          )}
+          {!usable
+            ? null
+            : picks.map(({ role, models }) =>
+                single === undefined && models.length === 0 ? (
+                  <p className="oct-meta" key={role.id}>
+                    <strong>{role.label}</strong> stays as it is: no model it can use passed.
+                  </p>
+                ) : (
+                  <div key={role.id}>
+                    {single === undefined ? <strong>{role.label}</strong> : null}
+                    <ol
+                      aria-label={
+                        single === undefined
+                          ? `Ranked benchmark models for ${role.label}`
+                          : "Ranked benchmark models"
+                      }
+                    >
+                      {models.map(({ model, displayName }) => (
+                        <li key={`${model.providerInstanceId}:${model.modelId}`}>
+                          {displayName}
+                          {model.effort === undefined ? "" : ` (${model.effort} effort)`} ·{" "}
+                          {model.runAt.slice(0, 10)}
+                          {model.costPerPass === undefined ? " · Cost not reported" : ""}
+                          {model.stale ? " · Stale" : ""}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ),
+              )}
         </>
       }
     >
-      Accepting replaces this role’s candidates in the order shown.
+      {single === undefined
+        ? "Accepting replaces each listed role’s models in the order shown."
+        : "Accepting replaces this role’s candidates in the order shown."}
     </OctantConfirmDialog>
   );
+}
+
+/** A suite's ranking kept to what one role can use, at most a role's worth. */
+function modelsForRole(
+  roleId: string,
+  ranked: ReadonlyArray<BenchmarkModelAdvice>,
+  groups: ReadonlyArray<PickerGroup>,
+): ReadonlyArray<{ readonly model: BenchmarkModelAdvice; readonly displayName: string }> {
+  const need = MODEL_ROLE_NEEDS.find((entry) => entry.roleId === roleId);
+  return ranked
+    .flatMap((model) => {
+      const picker = findPickerModel(groups, model);
+      if (
+        picker === undefined ||
+        !isDraftSelectionSelectable(groups, model) ||
+        (need?.needsTools === true && !picker.toolCapable) ||
+        (need?.needsImages === true && !picker.model.inputModalities.includes("image"))
+      ) {
+        return [];
+      }
+      const supported = findSupportedReasoningOption(picker.model.options, model.effort);
+      const { effort: _dropped, ...withoutEffort } = model;
+      const validated: BenchmarkModelAdvice =
+        supported === undefined ? withoutEffort : { ...withoutEffort, effort: supported.value };
+      return [{ model: validated, displayName: picker.model.displayName }];
+    })
+    .slice(0, MAX_NATIVE_HARNESS_SLOT_CANDIDATES);
 }

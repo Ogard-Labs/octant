@@ -92,6 +92,24 @@ const MOVED_SETTINGS: ReadonlyArray<{
     "background-compaction",
   ].map((setting) => ({ from: "general" as const, setting, to: "compaction" as const })),
   { from: "providers", setting: "claude-cache-compaction", to: "compaction" },
+  // Model endpoints are providers, set up by the same Add provider flow, so
+  // they moved from Octant Harness to Providers & Models (maintainer
+  // decision, 2026-12-17).
+  { from: "harness", setting: "model-endpoints", to: "providers" },
+  // An endpoint's cloud-session switch is on its own page, and Azure
+  // deployments are its model IDs, so each answers its section's link.
+  {
+    from: "harness",
+    setting: "provider-cloud-sessions",
+    to: "providers",
+    toSetting: "model-endpoints",
+  },
+  {
+    from: "providers",
+    setting: "provider-deployment-ids",
+    to: "providers",
+    toSetting: "provider-manual-model-ids",
+  },
   { from: "chat", setting: "chat-searxng-url", to: "integrations" },
   { from: "appearance", setting: "stream-replies", to: "chat-work" },
   { from: "appearance", setting: "project-view-switcher", to: "code" },

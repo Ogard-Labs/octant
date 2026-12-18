@@ -253,7 +253,7 @@ sits in one **Projects** section, so the On this page row names only the page's
 own sections. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
-runtimes), and its manual add form offers only those kinds. When this window
+runtimes). When this window
 holds at least one paired computer, both **Providers & Models** and **Octant
 Harness** open with a **Computer** selector defaulting to this computer and
 sharing the chosen computer across the two pages (hidden when no other computer
@@ -268,18 +268,25 @@ secret stores, desktop credential bridge, native binary picker, desktop-managed
 OpenCode updater, automatic model calls, stalled turns, provider channels,
 model roles, agent settings, and Navigator models stay out of view. Providers & Models opens on the
 person's providers and their Defaults, then Find providers and Octant's own
-OpenCode copy, with the Provider catalog under them. For OpenCode, choose
+OpenCode copy, with the Provider catalog under them. **Add provider**, at the
+head of the providers list, is the page's one main action and opens one
+wizard for every kind (maintainer decision, 2026-12-17): its first step lists
+the accounts, every API provider (the sign-ins and the named services) and
+**Custom endpoint** (Azure AI Foundry, Amazon Bedrock, OpenAI-compatible,
+Anthropic-compatible, Local (Ollama)). **Model endpoints**, every endpoint Octant calls over an API itself,
+follow the providers in their own section; with no endpoint yet the section
+says so in one line with **Add endpoint**, which opens the same wizard. A
+sign-in endpoint (ChatGPT plan, OpenRouter) shows its terms under its choice
+once chosen and signs in from the wizard's main button. Two places to add a
+provider (an account form here, endpoints on Octant Harness) had people
+looking for an API key's home on the wrong page. For OpenCode, choose
 **OpenCode login** to use a local copy and `opencode auth login`, or
 **External server** to enter a server origin and password. Only local copies
 use Octant's installer and updater. For an external account, manage model
 sign-ins and updates on that server and replace the password through
 `octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
 which Projects can connect. Octant Harness
-opens with Model endpoints, every endpoint Octant calls over an API itself
-(OpenAI-compatible, Anthropic-compatible, Ollama, Azure AI Foundry), followed
-by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models; with no endpoint yet it offers three ways
-in instead (Sign in with ChatGPT, Sign in with OpenRouter, Add endpoint), each
-sign-in one click with its terms as a consent line under the button. Voice &
+opens with model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models. Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…; Apple Speech shows whether its model is on this Mac and a
@@ -655,8 +662,13 @@ in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills
 
-**Add provider account** keeps its five steps on one line, with a compact
-progress indicator on narrow screens. Only the content scrolls. On Connect
+**Add provider** keeps its steps on one line (Provider, then an account's
+Sign-in, Details, Connect and Done, or an endpoint's Connect, Models, Verify,
+Agents and Done), with a compact progress indicator on narrow screens. The
+dialog is one size on every step, 640px wide and at most 600px tall; only the
+content scrolls. Every step has the same header and a Cancel, and Back where
+there is a step to go back to. A provider's own **Add account** opens the
+account steps alone, titled **Add provider account**. On Connect
 the account name, instructions and selectable command identify the sign-in.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check
@@ -684,9 +696,18 @@ it, the chevron, or Escape returns to the list and puts focus back on the
 row's chevron. The page opens at most one row by itself, in place in the list,
 the first that needs attention (a sign-in, or a binary the scan found for a
 broken runtime), and none when no provider does; a row that comes to need
-attention while a provider's page is up waits, open, in the list. Remove is the
+attention while a provider's page is up waits, open, in the list. What the
+runtime reported about itself, its Integration facts and the Capabilities
+grid, waits inside Connection details behind one **Runtime details** button
+(`aria-expanded`), closed each time, also for a provider that needs a
+sign-in; the row's state, its fix, the failure facts and the enable switch
+keep saying what is on and what is failing while it is closed. Open with the
+rest, the grid made such a provider's page about four screens long. Remove is the
 last thing in those details, alone under a hairline with one line saying what
 it does, never among Check connection, Configure and the other routine actions.
+It asks first: a confirmation dialog names the account, the model choices kept
+for it and, when it has one, its saved key or sign-in, and starts on **Keep
+provider**; nothing is removed until **Remove provider**, since there is no Undo.
 A card per provider, two to a row, made the boxes the loudest thing on the
 page; details expanded in place, one row at a time, still grew the page by a
 provider's models and actions among rows that had nothing to do with them, to
@@ -759,8 +780,8 @@ which may set credentials again. The rule is in
 [Architecture: Security and authority](../architecture.md#security-and-authority)
 and [Approval policies](approvals.md#approval-policies).
 
-Provider catalog and the Octant Harness model endpoints (rows, detail
-sub-pages, and Add endpoint) follow
+Provider catalog and the model endpoints on Providers & Models (rows, detail
+sub-pages, and Add provider) follow
 [Providers and model endpoints](model-endpoints.md): one link per
 row named with its state, the state in words beside a dot whose shape carries
 it, one plain fix per problem, and precise protocol terms only in Diagnostics.
@@ -1216,7 +1237,10 @@ Turn costs distinguish estimates from provider reports.
 
 Settings › Usage leads with Spending and places Usage preferences in a
 **Preferences** section below it. History leads with the total and provider
-list beside a daily chart. Keep the estimate label and info mark together.
+list beside a daily chart. A period with no recorded request says so once, as
+one quiet line (**No usage in this period**) in place of the total, Totals and
+the breakdown, with Source coverage kept below it; it led with a 36px
+**Unavailable** over a row of zeros. Keep the estimate label and info mark together.
 Each row shows the swatch, provider glyph and full name, with the primary
 reading aligned at the end. The session count, share and other measure sit
 below the name.
@@ -1253,8 +1277,10 @@ and likely cache misses. Both groups keep sparklines where measured and, for a
 bounded range, each reading's change against the same span before, toned by
 which way is good. The charts use Canvas visuals with hover readings and a
 disclosed table. They cover How turns ended (finished, stopped, and
-failed stacked by day or hour, failures in the alarm hue, beside the share that
-failed or stopped); Speed over time (typical first token and speed); Model
+failed stacked by day or hour, beside the share that failed or stopped; finished
+is drawn in the success colour, stopped, a person's own choice, in quiet ink and
+failed in danger, never in the order of the categorical palette, which drew
+finished turns brown and stopped ones green); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model
 names); and What fails most (failed turns by cause, failing tools). A tile's
 change is shown only beside the reading whose span it was measured against.

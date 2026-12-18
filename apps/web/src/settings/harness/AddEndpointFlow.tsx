@@ -85,7 +85,10 @@ export interface AddedEndpoint {
 
 export type AddEndpointStep = "kind" | "connect" | "models" | "verify" | "agents" | "done";
 
-const STEP_NAMES: ReadonlyArray<{ readonly step: AddEndpointStep; readonly name: string }> = [
+export const ENDPOINT_STEP_NAMES: ReadonlyArray<{
+  readonly step: AddEndpointStep;
+  readonly name: string;
+}> = [
   { step: "kind", name: "Kind" },
   { step: "connect", name: "Connect" },
   { step: "models", name: "Models" },
@@ -134,6 +137,13 @@ export type AddEndpointFlowProps = Pick<
   }) => ReactNode;
   /** Opens the flow on Connect for this preset instead of on the kinds. */
   readonly initialPreset?: EndpointPreset;
+  /** Opens the flow on Connect for this kind instead of on the kinds. */
+  readonly initialKind?: EndpointKind;
+  /**
+   * Runs inside Add provider, whose header draws the steps and whose first
+   * step chose the kind: Back on Connect returns there.
+   */
+  readonly embedded?: { readonly onBack: () => void };
   /** Voice settings, so an endpoint with voice models can offer them when it is added. */
   readonly voice?: VoiceLinks;
   readonly onStepChange?: (step: AddEndpointStep) => void;
@@ -150,9 +160,11 @@ export type AddEndpointFlowProps = Pick<
  */
 export function AddEndpointFlow(props: AddEndpointFlowProps) {
   const [step, setStepState] = useState<AddEndpointStep>(
-    props.initialPreset === undefined ? "kind" : "connect",
+    props.initialPreset === undefined && props.initialKind === undefined ? "kind" : "connect",
   );
-  const [kind, setKind] = useState<EndpointKind>(props.initialPreset?.kind ?? "openai-compatible");
+  const [kind, setKind] = useState<EndpointKind>(
+    props.initialPreset?.kind ?? props.initialKind ?? "openai-compatible",
+  );
   const [preset, setPreset] = useState<EndpointPreset | undefined>(props.initialPreset);
   const [chosen, setChosen] = useState<ReadonlyArray<ProviderModelId>>([]);
   const [checks, setChecks] = useState<Readonly<Record<string, ToolCheck>>>({});
@@ -194,7 +206,7 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
         {...props}
         headingRef={headingRef}
         kind={kind}
-        onBack={() => setStep("kind")}
+        onBack={props.embedded?.onBack ?? (() => setStep("kind"))}
         // Bedrock's models are named on Connect, and checking their tools
         // needs the sign-in that begins in the host's terminal, so the flow
         // ends once the endpoint is added.
@@ -259,10 +271,10 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
 
   return (
     <div className="endpoint-flow">
-      {step === "done" ? null : (
+      {step === "done" || props.embedded !== undefined ? null : (
         <FlowSteps
           current={step}
-          steps={kind === "amazon-bedrock" ? STEP_NAMES.slice(0, 2) : STEP_NAMES}
+          steps={kind === "amazon-bedrock" ? ENDPOINT_STEP_NAMES.slice(0, 2) : ENDPOINT_STEP_NAMES}
         />
       )}
       {body}
@@ -273,7 +285,7 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
 function FlowSteps(props: {
   readonly current: AddEndpointStep;
   /** Amazon Bedrock ends at Connect, where its models are named. */
-  readonly steps: typeof STEP_NAMES;
+  readonly steps: typeof ENDPOINT_STEP_NAMES;
 }) {
   const index = props.steps.findIndex((entry) => entry.step === props.current);
   return (

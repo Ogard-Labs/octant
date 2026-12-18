@@ -252,6 +252,11 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
 const openOtherRoles = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(await screen.findByText("Other roles"));
 
+const suggestFromBenchmarks = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole("button", { name: "More ways to suggest" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Suggest all from my benchmarks" }));
+};
+
 describe("NativeHarnessRoutingPanel roles", () => {
   it("lists the roles by their names, in the order the work gets harder, and reads an empty one as the Builder's", async () => {
     const user = userEvent.setup();
@@ -386,7 +391,7 @@ describe("NativeHarnessRoutingPanel roles", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Scout, main" })).toHaveTextContent("Router Text"),
     );
-    expect(screen.getByText("No fallback")).toBeVisible();
+    expect(screen.getByText("Chosen here · no fallback")).toBeVisible();
   });
 
   it("says a change made elsewhere won, and reloads the roles", async () => {
@@ -495,11 +500,9 @@ describe("NativeHarnessRoutingPanel roles", () => {
         </BenchmarkAdviceContext.Provider>
       ),
     });
-    await user.click(
-      await screen.findByRole("button", { name: "Suggest from my benchmarks for Builder" }),
-    );
+    await suggestFromBenchmarks(user);
     const dialog = await screen.findByRole("dialog", {
-      name: "Benchmark suggestions for Builder",
+      name: "Suggestions from my benchmarks",
     });
     const accept = within(dialog).getByRole("button", { name: "Use these models" });
     expect(accept).toBeDisabled();
@@ -508,24 +511,26 @@ describe("NativeHarnessRoutingPanel roles", () => {
       await within(dialog).findByRole("combobox", { name: "Benchmark suite" }),
       suite.name,
     );
-    expect(
-      await within(dialog).findByText(/Sonnet 5\.5.*2026-09-05.*Cost not reported.*Stale/i),
-    ).toBeVisible();
-    expect(within(dialog).queryByText(/scribe-2-mini/i)).not.toBeInTheDocument();
+    const builder = await within(dialog).findByRole("list", {
+      name: "Ranked benchmark models for Builder",
+    });
+    expect(builder).toHaveTextContent(/Sonnet 5\.5.*2026-09-05.*Cost not reported.*Stale/i);
+    // The Builder needs tools, so the endpoint model that never proved them stays out.
+    expect(builder).not.toHaveTextContent(/scribe-2-mini/i);
     expect(advice).toHaveBeenCalledWith({ suiteId: suite.suiteId });
     expect(updateRouting).not.toHaveBeenCalled();
     await user.click(accept);
-    expect(updateRouting).toHaveBeenCalledWith({
-      expectedVersion: 3,
-      configuration: {
-        slots: [
-          {
-            id: "default",
-            candidates: [{ ...candidate(claudeId, "sonnet-5-5"), reasoning: "medium" }],
-          },
-        ],
-        jobSlots: [],
+    expect(updateRouting).toHaveBeenCalledOnce();
+    const [sent] = updateRouting.mock.calls[0] as unknown as readonly [
+      {
+        readonly expectedVersion: number;
+        readonly configuration: NativeHarnessRoutingConfiguration;
       },
+    ];
+    expect(sent.expectedVersion).toBe(3);
+    expect(sent.configuration.slots.find((slot) => String(slot.id) === "default")).toEqual({
+      id: "default",
+      candidates: [{ ...candidate(claudeId, "sonnet-5-5"), reasoning: "medium" }],
     });
     expect(
       await screen.findByText("Changed elsewhere. Reloaded; make your change again."),
@@ -621,11 +626,9 @@ describe("NativeHarnessRoutingPanel roles", () => {
       ),
     });
 
-    await user.click(
-      await screen.findByRole("button", { name: "Suggest from my benchmarks for Builder" }),
-    );
+    await suggestFromBenchmarks(user);
     const dialog = await screen.findByRole("dialog", {
-      name: "Benchmark suggestions for Builder",
+      name: "Suggestions from my benchmarks",
     });
     await chooseSelectFieldOption(
       user,
@@ -825,7 +828,7 @@ describe("NativeHarnessRoutingPanel fallbacks", () => {
     const updateRouting = savedAs(chain);
     renderPanel({ routing: async () => one, updateRouting, fixtures: [local, router] });
 
-    expect(await screen.findByText("No fallback")).toBeVisible();
+    expect(await screen.findByText("Chosen here · no fallback")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add a fallback for Scout" }));
     expect(updateRouting).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Scout, new fallback" }));
@@ -835,7 +838,9 @@ describe("NativeHarnessRoutingPanel fallbacks", () => {
       configuration: chain.configuration,
       expectedVersion: 1,
     });
-    await waitFor(() => expect(screen.queryByText("No fallback")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByText("Chosen here · no fallback")).not.toBeInTheDocument(),
+    );
     expect(screen.getByRole("button", { name: "Scout, fallback 1" })).toHaveTextContent(
       "Router Text",
     );
@@ -1069,7 +1074,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
       fixtures: [claude, visionLocal],
     });
 
-    await user.click(await screen.findByRole("button", { name: "Suggest roles" }));
+    await user.click(await screen.findByRole("button", { name: "Suggest all" }));
     const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
     const lines = within(dialog).getByRole("list", { name: "Suggested models" });
     expect(lines).toHaveTextContent(/Builder → Sonnet 5.5 \(Claude\)/);
@@ -1106,7 +1111,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     );
     renderPanel({ routing: async () => saved, updateRouting, fixtures: [claude, local] });
 
-    await user.click(await screen.findByRole("button", { name: "Suggest roles" }));
+    await user.click(await screen.findByRole("button", { name: "Suggest all" }));
     await user.click(await screen.findByRole("button", { name: "Use these" }));
 
     await waitFor(() => expect(updateRouting).toHaveBeenCalledOnce());
@@ -1123,37 +1128,41 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     expect(sent[0].configuration.slots.find((slot) => String(slot.id) === "smol")).toBeUndefined();
   });
 
-  it("previews one role from its own Suggest button and leaves the others alone", async () => {
+  it("offers one Suggest all for the table and no Suggest on any role", async () => {
     const user = userEvent.setup();
     renderPanel({ routing: async () => settings(), fixtures: [claude] });
 
-    await user.click(await screen.findByRole("button", { name: "Suggest a model for Scout" }));
-    const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
-    expect(dialog).toHaveTextContent(/Scout → Haiku 5.5 \(Claude\)/);
-    expect(dialog).not.toHaveTextContent(/Hard problems/);
-  });
-
-  it("offers Suggest only on the roles suggestions know, never on the Advisor", async () => {
-    const user = userEvent.setup();
-    renderPanel({ routing: async () => settings(), fixtures: [claude] });
-
-    expect(
-      await screen.findByRole("button", { name: "Suggest a model for Scout" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Suggest all" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Suggest a model for/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Suggest from my benchmarks for/ })).toBeNull();
     await openOtherRoles(user);
     expect(await screen.findByRole("button", { name: "Advisor model" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Suggest a model for Advisor/ })).toBeNull();
+  });
+
+  it("lays the roles out as one table of role, model and where the choice came from", async () => {
+    renderPanel({
+      routing: async () => roles({ default: [candidate(endpointA, "scribe-2")] }),
+      fixtures: [local],
+    });
+
+    const table = await screen.findByRole("table", { name: "Model roles" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Role", "Model", "Where it comes from"]);
+    const builder = within(table).getByRole("row", { name: /^Builder/ });
+    expect(builder).toHaveTextContent("Chosen here · no fallback");
+    expect(within(table).getByRole("row", { name: /^Scout/ })).toHaveTextContent("Follows Builder");
   });
 
   it("says why a role stays empty when no connected model fits it", async () => {
     const user = userEvent.setup();
     renderPanel({ routing: async () => settings(), fixtures: [local] });
 
-    await user.click(
-      await screen.findByRole("button", { name: "Suggest a model for Sees images" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Suggest all" }));
     const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
     expect(dialog).toHaveTextContent(/Sees images stays as it is/);
-    expect(within(dialog).getByRole("button", { name: "Use these" })).toBeDisabled();
   });
 });

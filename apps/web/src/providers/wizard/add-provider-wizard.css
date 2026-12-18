@@ -1,11 +1,13 @@
 /* One size through every step: the popup is fixed and only the body scrolls. */
 .octant-dialog__popup.add-provider-wizard {
-  --octant-dialog-width: 560px;
+  /* Wide and tall enough for an endpoint's Connect form, which runs in this
+     same dialog, so the size never changes between steps or kinds. */
+  --octant-dialog-width: 640px;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  height: min(520px, calc(100vh - 48px));
-  max-height: min(520px, calc(100vh - 48px));
+  height: min(600px, calc(100vh - 48px));
+  max-height: min(600px, calc(100vh - 48px));
   padding: 0;
   overflow: hidden;
 }
@@ -150,6 +152,21 @@
 .add-provider-wizard__cards {
   display: grid;
   gap: var(--oct-space-2);
+}
+
+/* The first step's groups: Accounts, API providers, Custom endpoint. */
+.add-provider-wizard__group {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--octant-text-muted);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* An endpoint's own step heading stands in the body as the account steps'
+   lead does, under the dialog's one header. */
+.add-provider-wizard__body > .endpoint-flow {
+  display: grid;
+  gap: var(--oct-space-3);
 }
 
 .add-provider-wizard__card {

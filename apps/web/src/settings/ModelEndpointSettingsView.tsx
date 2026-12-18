@@ -21,11 +21,18 @@ import type { ProviderSettingsViewProps } from "../providers/ProviderSettingsVie
 import type { ProviderProbeFailure } from "../providers/useProviderController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { SettingsSection, SettingsSkeletonRows } from "./primitives";
-import type { AddEndpointFlowProps, AddedEndpoint } from "./harness/AddEndpointFlow";
-import type { EndpointPreset } from "./harness/addEndpointSteps";
+import {
+  AddEndpointFlow,
+  type AddEndpointFlowProps,
+  type AddEndpointStep,
+  type AddedEndpoint,
+} from "./harness/AddEndpointFlow";
 import type { VoiceLinks } from "./harness/VoiceTip";
-import { AddEndpointDialog, EndpointChoices, SIGN_IN_ENDPOINTS } from "./harness/AddModelEndpoint";
+import { SIGN_IN_ENDPOINTS } from "./harness/AddModelEndpoint";
+import { AddProviderWizard, GENERAL_PROVIDER_TYPES } from "../providers/wizard/AddProviderWizard";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   endpointModelCount,
   endpointSignedInAccount,
@@ -41,6 +48,12 @@ import { ModelEndpointRow } from "./harness/ModelEndpointRow";
 import { useEndpointSignIns } from "./harness/useEndpointSignIns";
 
 export type ModelEndpointSettingsViewProps = Omit<ProviderSettingsViewProps, "discovery"> & {
+  /**
+   * Counts the page's Add provider presses. Each new count opens the one Add
+   * provider flow, which this section hosts because it keeps the endpoint
+   * that flow adds.
+   */
+  readonly addProviderRequest?: number;
   /** A deep link landed on Model endpoints: the first way in takes focus. */
   readonly focused?: boolean;
   /** Voice settings, so an endpoint with voice models can offer them. */
@@ -67,8 +80,8 @@ interface OpenDetail {
 }
 
 /**
- * Octant Harness › Model endpoints: the chat-model endpoints Octant calls over
- * an API itself, as rows in one card. A row says whether the endpoint works
+ * Providers & Models › Model endpoints: the chat-model endpoints Octant calls
+ * over an API itself, as rows in one card. A row says whether the endpoint works
  * and, when it doesn't, why and its one fix; everything else is on the
  * endpoint's detail sub-page. These are the same provider instances, commands,
  * and credential handling Providers & Models uses; only where Settings lists
@@ -79,7 +92,9 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
   const [detail, setDetail] = useState<OpenDetail>();
   const [returnFocusTo, setReturnFocusTo] = useState<ProviderInstanceId>();
   const [adding, setAdding] = useState(false);
-  const [addPreset, setAddPreset] = useState<EndpointPreset>();
+  // Each opening starts the flow again from its first step.
+  const [addSequence, setAddSequence] = useState(0);
+  const [addStep, setAddStep] = useState<AddEndpointStep>("connect");
   // Set once the add form has submitted; the endpoint it made, if any, is the
   // one the registry lists that it did not list when the dialog opened.
   const [addSubmitted, setAddSubmitted] = useState(false);
@@ -329,6 +344,25 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
       </OctantAlert>
     );
 
+  const openAdd = () => {
+    idsWhenAddOpened.current = new Set(endpoints.map((instance) => String(instance.id)));
+    probedAdded.current = undefined;
+    setAddSubmitted(false);
+    setAddStep("connect");
+    setAddSequence((sequence) => sequence + 1);
+    setAdding(true);
+  };
+  // The page's Add provider asks this section to open the flow.
+  const lastAddRequest = useRef(props.addProviderRequest ?? 0);
+  const addRequest = props.addProviderRequest ?? 0;
+  useEffect(() => {
+    if (addRequest === lastAddRequest.current) return;
+    lastAddRequest.current = addRequest;
+    openAdd();
+    // openAdd reads the endpoints as they stand when the request arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addRequest]);
+
   if (openInstance !== undefined && detail !== undefined) {
     const described = describe(openInstance);
     return (
@@ -372,13 +406,6 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
     const { status, observed, checking } = describe(instance);
     return { instance, status, observed, checking };
   };
-  const openAdd = (preset?: EndpointPreset) => {
-    idsWhenAddOpened.current = new Set(endpoints.map((instance) => String(instance.id)));
-    probedAdded.current = undefined;
-    setAddSubmitted(false);
-    setAddPreset(preset);
-    setAdding(true);
-  };
   // A keyed endpoint can exist even when its create reports failure, because
   // the host makes it before the key is stored; the dialog then goes on to the
   // endpoint that was made rather than inviting a duplicate.
@@ -391,30 +418,76 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
         setAddSubmitted(true);
       }
     };
+  const closeAdd = () => {
+    setAdding(false);
+    setAddSubmitted(false);
+  };
+  const flowProps: AddEndpointFlowProps = {
+    ...props,
+    added: addedInstance === undefined ? undefined : addedEndpoint(addedInstance),
+    busy,
+    onClose: closeAdd,
+    onCreateAnthropicCompatible: afterSubmit(props.onCreateAnthropicCompatible),
+    onCreateAzureFoundry: afterSubmit(props.onCreateAzureFoundry),
+    onCreateAmazonBedrock: afterSubmit(props.onCreateAmazonBedrock),
+    onCreateOllama: afterSubmit(props.onCreateOllama),
+    onCreateOpenAiCompatible: afterSubmit(props.onCreateOpenAiCompatible),
+    onOpenAdded: (focus) => {
+      if (addedInstance !== undefined) {
+        openEndpoint(addedInstance.id, focus === undefined ? {} : { focus });
+      }
+    },
+  };
+  // Add provider: accounts, API providers and custom endpoints in one flow.
+  // An API provider's steps run here, where the endpoint they add is known.
   const addDialog = (
-    <AddEndpointDialog
-      {...props}
-      added={addedInstance === undefined ? undefined : addedEndpoint(addedInstance)}
-      busy={busy}
-      onClose={() => {
-        setAdding(false);
-        setAddPreset(undefined);
-        setAddSubmitted(false);
-      }}
-      onCreateAnthropicCompatible={afterSubmit(props.onCreateAnthropicCompatible)}
-      onCreateAzureFoundry={afterSubmit(props.onCreateAzureFoundry)}
-      onCreateAmazonBedrock={afterSubmit(props.onCreateAmazonBedrock)}
-      onCreateOllama={afterSubmit(props.onCreateOllama)}
-      onCreateOpenAiCompatible={afterSubmit(props.onCreateOpenAiCompatible)}
-      onOpenAdded={(focus) => {
-        if (addedInstance !== undefined) {
-          openEndpoint(addedInstance.id, focus === undefined ? {} : { focus });
-        }
-      }}
-      onSignIn={(offer) => void addSignInEndpoint(offer)}
-      open={adding}
-      {...(addPreset === undefined ? {} : { initialPreset: addPreset })}
-    />
+    <OctantDialogPresence>
+      {adding ? (
+        <AddProviderWizard
+          busy={busy}
+          credentialManagementAvailable={props.credentialManagementAvailable}
+          discoverySnapshot={props.discoverySnapshot}
+          endpoints={{
+            added: addedInstance !== undefined,
+            onSignIn: (offer) => {
+              closeAdd();
+              void addSignInEndpoint(offer);
+            },
+            renderFlow: ({ start, onStepChange, onBack }) => (
+              <>
+                {props.message !== undefined && addStep === "connect" ? (
+                  <OctantAlert className="provider-settings__alert" tone="warning">
+                    {props.message}
+                  </OctantAlert>
+                ) : null}
+                <AddEndpointFlow
+                  {...flowProps}
+                  embedded={{ onBack }}
+                  {...("preset" in start
+                    ? { initialPreset: start.preset }
+                    : { initialKind: start.kind })}
+                  onStepChange={(next) => {
+                    setAddStep(next);
+                    onStepChange(next);
+                  }}
+                />
+              </>
+            ),
+          }}
+          instances={props.instances}
+          key={addSequence}
+          {...(props.message === undefined ? {} : { message: props.message })}
+          observedByInstance={props.observedByInstance}
+          onClose={closeAdd}
+          onCreate={props.onCreate}
+          onCreateAcpAgent={props.onCreateAcpAgent}
+          onCreateClaude={props.onCreateClaude}
+          onProbe={props.onProbe}
+          probingIds={props.probingIds}
+          providerTypes={GENERAL_PROVIDER_TYPES}
+        />
+      ) : null}
+    </OctantDialogPresence>
   );
 
   if (empty) {
@@ -444,16 +517,23 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
         <div aria-live="polite" className="provider-settings__message-slot">
           {message}
         </div>
-        <SettingsSection
-          description="Octant's agent needs at least one. You can add more later."
-          title="Connect a model endpoint"
-        >
-          <EndpointChoices
-            credentialManagementAvailable={props.credentialManagementAvailable}
-            disabled={busy}
-            onAddEndpoint={() => openAdd()}
-            onAddWithKey={openAdd}
-            onSignIn={(offer) => void addSignInEndpoint(offer)}
+        <SettingsSection title="Model endpoints">
+          <OctantEmpty
+            action={
+              <OctantButton
+                disabled={busy}
+                onClick={() => openAdd()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Add endpoint
+              </OctantButton>
+            }
+            detail="Octant's own agent needs one: an API provider, or a service you run."
+            layout="line"
+            title="No model endpoints yet"
+            tone="page"
           />
         </SettingsSection>
         {addDialog}

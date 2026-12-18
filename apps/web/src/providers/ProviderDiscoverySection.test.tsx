@@ -82,7 +82,7 @@ describe("ProviderDiscoverySection", () => {
     const emptySnapshot = { ...baseSnapshot, candidates: [] };
     render(<ProviderDiscoverySection {...defaultProps} snapshot={emptySnapshot} />);
     expect(screen.getByText(/No providers found on this computer/)).toBeDefined();
-    expect(screen.getByText(/Add provider manually/)).toBeDefined();
+    expect(screen.getByText(/Use Add provider/)).toBeDefined();
     expect(screen.queryByText(/under Advanced/)).toBeNull();
   });
 

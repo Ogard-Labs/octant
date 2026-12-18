@@ -63,7 +63,14 @@ function renderExpanded(ui: ReactElement, hostPlatform: HostPlatform = "darwin")
   return result;
 }
 
-/** Opens Add endpoint, whose dialog holds the endpoint-by-address form. */
+/** Chooses an API provider or custom endpoint on Add provider's first step. */
+async function chooseEndpoint(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  const dialog = screen.getByRole("dialog", { name: "Add provider" });
+  await user.click(within(dialog).getByRole("radio", { name }));
+  await user.click(within(dialog).getByRole("button", { name: "Next" }));
+}
+
+/** Opens Add endpoint, which is Add provider's one flow. */
 function renderAdding(ui: ReactElement, hostPlatform: HostPlatform = "darwin") {
   const result = renderProviderSettings(ui, hostPlatform);
   fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
@@ -261,13 +268,12 @@ describe("ProviderSettingsView", () => {
     expect(screen.queryByRole("article", { name: "GPT Image" })).not.toBeInTheDocument();
   });
 
-  it("opens a wizard from Add provider manually instead of expanding a form down the page", async () => {
+  it("opens a wizard from Add provider at the head of the list instead of expanding a form down the page", async () => {
     const user = userEvent.setup();
     renderProviderSettings(<ProviderSettingsView {...fixture()} />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Provider type")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Agent runtime" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Add provider manually" }));
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
     expect(within(dialog).getByRole("radio", { name: /^OpenCode/ })).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /^Qwen Code/ })).toBeVisible();
@@ -374,11 +380,33 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Save binary path for Existing CLI" }));
     await user.click(screen.getByRole("switch", { name: "Enable Existing CLI" }));
     await user.click(screen.getByRole("button", { name: "Check connection for Existing CLI" }));
-    await user.click(screen.getByRole("button", { name: "Remove Existing CLI" }));
+    await user.click(screen.getByRole("button", { name: "Remove Existing CLI…" }));
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRename).toHaveBeenCalledWith(id, "Renamed CLI");
     expect(props.onChangeBinary).toHaveBeenCalledWith(id, "/usr/local/bin/opencode");
     expect(props.onSetEnabled).toHaveBeenCalledWith(id, false);
     expect(props.onProbe).toHaveBeenCalledWith(id);
+    expect(props.onRemove).toHaveBeenCalledWith(id);
+  });
+
+  it("removes nothing until the person confirms, and names the account and its models", async () => {
+    const user = userEvent.setup();
+    const props = fixture({ observed: observation() });
+    renderExpanded(<ProviderSettingsView {...props} />);
+
+    const remove = screen.getByRole("button", { name: "Remove Existing CLI…" });
+    await user.click(remove);
+    const dialog = screen.getByRole("dialog", { name: "Remove Existing CLI?" });
+    expect(dialog).toHaveTextContent("Octant forgets the Existing CLI account");
+    expect(dialog).toHaveTextContent("its 1 model");
+    expect(props.onRemove).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Keep provider" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await waitFor(() => expect(remove).toHaveFocus());
+
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -548,12 +576,41 @@ describe("ProviderSettingsView", () => {
     );
   });
 
+  it("adds accounts, API providers and custom endpoints from one Add provider flow of one size", async () => {
+    const user = userEvent.setup();
+    const props = fixture({ instance: ollamaProvider() });
+    const view = renderProviderSettings(<ModelEndpointSettingsView {...props} />);
+    view.rerender(<ModelEndpointSettingsView {...props} addProviderRequest={1} />);
+
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
+    for (const group of ["Accounts", "API providers", "Custom endpoint"]) {
+      expect(within(dialog).getByRole("radiogroup", { name: group })).toBeVisible();
+    }
+    expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toBeVisible();
+    expect(within(dialog).getByRole("radio", { name: /^OpenAI API/ })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
+
+    await chooseEndpoint(user, /^OpenAI-compatible/);
+    expect(within(dialog).getByRole("form", { name: /^Connect/ })).toBeVisible();
+    const steps = within(dialog).getByRole("list", { name: "Steps" });
+    expect(within(steps).getByText("Connect").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Back" }));
+    expect(within(dialog).getByRole("radiogroup", { name: "Accounts" })).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("creates and edits Ollama as a loopback-only native API without credentials or binary controls", async () => {
     const user = userEvent.setup();
     const props = fixture({ instance: ollamaProvider() });
     renderAdding(<ModelEndpointSettingsView {...props} />);
 
-    await user.click(screen.getByRole("button", { name: /^Local \(Ollama\)/ }));
+    await chooseEndpoint(user, /^Local \(Ollama\)/);
     const create = screen.getByRole("form", { name: "Connect Local (Ollama)" });
     await user.clear(within(create).getByLabelText("Name"));
     await user.type(within(create).getByLabelText("Name"), "Ollama local");
@@ -931,7 +988,7 @@ describe("ProviderSettingsView", () => {
     const user = userEvent.setup();
     const props = fixture();
     renderProviderSettings(<ProviderSettingsView {...props} />);
-    await user.click(screen.getByRole("button", { name: "Add provider manually" }));
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
     await user.click(within(dialog).getByRole("radio", { name: /^OpenCode/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -953,7 +1010,7 @@ describe("ProviderSettingsView", () => {
     const user = userEvent.setup();
     const props = fixture();
     renderProviderSettings(<ProviderSettingsView {...props} />);
-    await user.click(screen.getByRole("button", { name: "Add provider manually" }));
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
     await user.click(within(dialog).getByRole("radio", { name: /^Pi/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -970,7 +1027,7 @@ describe("ProviderSettingsView", () => {
   it("keeps the wizard dialog the same element and size on every step", async () => {
     const user = userEvent.setup();
     renderProviderSettings(<ProviderSettingsView {...fixture()} />);
-    await user.click(screen.getByRole("button", { name: "Add provider manually" }));
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
     const classes = dialog.className;
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -981,8 +1038,8 @@ describe("ProviderSettingsView", () => {
       resolve(process.cwd(), "src/providers/wizard/add-provider-wizard.css"),
       "utf8",
     );
-    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(520px/);
-    expect(styles).toMatch(/--octant-dialog-width:\s*560px/);
+    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(600px/);
+    expect(styles).toMatch(/--octant-dialog-width:\s*640px/);
     expect(styles).toMatch(/\.add-provider-wizard__body\s*\{[^}]*overflow-y:\s*auto/);
   });
 
@@ -990,7 +1047,7 @@ describe("ProviderSettingsView", () => {
     const user = userEvent.setup();
     const props = fixture();
     renderProviderSettings(<ProviderSettingsView {...props} />);
-    await user.click(screen.getByRole("button", { name: "Add provider manually" }));
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -1006,7 +1063,7 @@ describe("ProviderSettingsView", () => {
     renderProviderSettings(
       <ProviderSettingsView {...fixture({ credentialManagementAvailable: false })} />,
     );
-    await user.click(screen.getByRole("button", { name: "Add provider manually" }));
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
     await user.click(within(dialog).getByRole("radio", { name: /^Claude/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -1255,7 +1312,7 @@ describe("ProviderSettingsView", () => {
       const host = controllerHost(addProviderApiKey);
       const client = controllerClient();
       render(<ControllerBackedProviderSettings client={client} host={host} />);
-      await user.click(await screen.findByRole("button", { name: "Add provider manually" }));
+      await user.click(await screen.findByRole("button", { name: "Add provider" }));
       const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
       await user.click(within(dialog).getByRole("radio", { name: /^Claude/ }));
       await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -1597,6 +1654,7 @@ describe("ProviderSettingsView", () => {
     );
     const openCodeCard = screen.getByRole("article", { name: "OpenCode local" });
     await user.click(within(openCodeCard).getByRole("button", { name: "Connection details" }));
+    await user.click(within(openCodeCard).getByRole("button", { name: "Runtime details" }));
     expect(within(openCodeCard).getByText("Chat on Windows")).toBeVisible();
     expect(
       within(openCodeCard).getByText(
@@ -1616,6 +1674,7 @@ describe("ProviderSettingsView", () => {
     );
     const kiloCard = screen.getByRole("article", { name: "Kilo local" });
     await user.click(within(kiloCard).getByRole("button", { name: "Connection details" }));
+    await user.click(within(kiloCard).getByRole("button", { name: "Runtime details" }));
     expect(within(kiloCard).getByText("Chat on Windows")).toBeVisible();
     expect(
       within(kiloCard).getByText(
@@ -1907,7 +1966,7 @@ describe("ProviderSettingsView", () => {
     );
     card = screen.getByRole("article", { name: "Claude local" });
     expect(within(card).getByLabelText("Anthropic API key for Claude local")).toBeDisabled();
-    expect(within(card).getByRole("button", { name: "Remove Claude local" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Remove Claude local…" })).toBeDisabled();
     expect(within(card).getByText(/On macOS, open this profile in Octant desktop/)).toBeVisible();
   });
 
@@ -2019,7 +2078,7 @@ describe("ProviderSettingsView", () => {
       ];
       rerender(<ModelEndpointSettingsView {...props} busy instances={saved} />);
       rerender(<ModelEndpointSettingsView {...props} instances={saved} />);
-      await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
+      await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
       expect(
         await screen.findByRole("link", {
           name: new RegExp(`^${instance.displayName}, needs key`),
@@ -2218,6 +2277,23 @@ describe("ProviderSettingsView", () => {
       expect(props.onVerifyModelTools).toHaveBeenCalledWith(id, "model-1");
     },
   );
+
+  it("says a passed tool check once, as a success notice rather than a warning", async () => {
+    const user = userEvent.setup();
+    const props = fixture({ instance: httpProvider(), observed: observation() });
+    vi.mocked(props.onVerifyModelTools).mockResolvedValue("supported");
+    renderExpanded(<ModelEndpointSettingsView {...props} />);
+
+    const models = screen.getByRole("list", { name: "Private gateway models" });
+    await user.click(within(models).getByRole("button", { name: "Verify tools for Model One" }));
+
+    await waitFor(() =>
+      expect(screen.getAllByText("model-1 can use Octant's tools.")).toHaveLength(1),
+    );
+    const said = screen.getByText("model-1 can use Octant's tools.").closest('[role="status"]');
+    expect(said).toHaveAttribute("data-tone", "success");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 
   it("says why a model stayed Chat only after a tool check the host ran by itself, and keeps Verify tools", () => {
     const props = fixture({
@@ -2741,7 +2817,7 @@ describe("ProviderSettingsView", () => {
 
     await user.click(within(list).getByRole("link", { name: /Open details$/ }));
     expect(await screen.findByText("person@contoso.example")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
+    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
 
     const row = within(screen.getByRole("list", { name: "Model endpoints" })).getByRole("listitem");
     expect(within(row).getByText("Signed in as person@contoso.example")).toBeVisible();
@@ -2951,7 +3027,9 @@ describe("ProviderSettingsView", () => {
     expect(credential.value).toBe("rotated-image");
     expect(document.body.textContent).not.toContain("rotated-image");
 
-    await user.click(within(card).getByRole("button", { name: "Remove GPT Image" }));
+    await user.click(within(card).getByRole("button", { name: "Remove GPT Image…" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -3096,7 +3174,9 @@ describe("ProviderSettingsView", () => {
     expect(credential.value).toBe("rotated-bfl");
     expect(document.body.textContent).not.toContain("rotated-bfl");
 
-    await user.click(within(card).getByRole("button", { name: "Remove FLUX" }));
+    await user.click(within(card).getByRole("button", { name: "Remove FLUX…" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -3158,7 +3238,9 @@ describe("ProviderSettingsView", () => {
     expect(credential.value).toBe("rotated-ideogram");
     expect(document.body.textContent).not.toContain("rotated-ideogram");
 
-    await user.click(within(card).getByRole("button", { name: "Remove Ideogram" }));
+    await user.click(within(card).getByRole("button", { name: "Remove Ideogram…" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -4001,6 +4083,27 @@ describe("ProviderSettingsView", () => {
     expect(screen.getByRole("article", { name: "Second Codex" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Back to providers" })).toBeNull();
     await waitFor(() => expect(first).toHaveFocus());
+  });
+
+  it("keeps the capability grid behind a closed Runtime details button, even for a provider that needs a sign-in", async () => {
+    const user = userEvent.setup();
+    renderProviderSettings(
+      <ProviderSettingsView
+        {...fixture({ observed: observation({ readiness: "unauthenticated" }) })}
+      />,
+    );
+    const details = await screen.findByRole("button", { name: /^Details for / });
+    await waitFor(() => expect(details).toHaveAttribute("aria-expanded", "true"));
+
+    const runtime = screen.getByRole("button", { name: "Runtime details" });
+    expect(runtime).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "Capabilities" })).toBeNull();
+    // What is on or failing stays readable while the grid is closed.
+    expect(screen.getByRole("switch", { name: /^Enable / })).toBeVisible();
+
+    await user.click(runtime);
+    expect(runtime).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "Capabilities" })).toBeVisible();
   });
 
   it("closes a provider that needs attention when its own page is left", async () => {
@@ -4924,10 +5027,10 @@ describe("ProviderSettingsView", () => {
   it("renders the Bedrock Mantle setup guide only for an OpenAI-compatible endpoint", async () => {
     const user = userEvent.setup();
     renderAdding(<ModelEndpointSettingsView {...fixture()} />);
-    await user.click(screen.getByRole("button", { name: /^Anthropic-compatible/ }));
+    await chooseEndpoint(user, /^Anthropic-compatible/);
     expect(screen.queryByText("Connecting Amazon Bedrock?")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await user.click(screen.getByRole("button", { name: /^OpenAI-compatible/ }));
+    await chooseEndpoint(user, /^OpenAI-compatible/);
     await user.click(screen.getByText("Connecting Amazon Bedrock?"));
     expect(screen.getByRole("heading", { name: "Amazon Bedrock Mantle setup" })).toBeVisible();
     expect(screen.getByText(/mantle\.us-east-1\.amazonaws\.com\/v1/)).toBeVisible();
@@ -5023,7 +5126,7 @@ describe.each([
   it("says where a Bedrock Mantle key is kept in the setup guide", async () => {
     const user = userEvent.setup();
     renderAdding(<ModelEndpointSettingsView {...fixture()} />, platform.host);
-    await user.click(screen.getByRole("button", { name: /^OpenAI-compatible/ }));
+    await chooseEndpoint(user, /^OpenAI-compatible/);
     await user.click(screen.getByText("Connecting Amazon Bedrock?"));
     const step = screen.getByText(/Create a Bedrock API key/);
     expect(step).toHaveTextContent(platform.store);
@@ -5289,7 +5392,7 @@ describe("where Settings lists each provider kind", () => {
 
     await user.click(screen.getByRole("link", { name: /^Ollama local,/ }));
     expect(screen.getByRole("heading", { level: 1, name: "Ollama local" })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
+    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
     await waitFor(() => expect(screen.getByRole("link", { name: /^Ollama local,/ })).toHaveFocus());
 
     await user.keyboard("{Enter}");
@@ -5535,7 +5638,7 @@ describe("where Settings lists each provider kind", () => {
       <ModelEndpointSettingsView {...props} instances={[]} />,
     );
     await user.click(screen.getByRole("button", { name: "Add endpoint" }));
-    await user.click(screen.getByRole("button", { name: /^OpenAI-compatible/ }));
+    await chooseEndpoint(user, /^OpenAI-compatible/);
     const create = screen.getByRole("form", { name: "Connect OpenAI-compatible" });
     await user.type(within(create).getByLabelText("Name"), "Private gateway");
     await user.type(within(create).getByLabelText("Address"), "https://gateway.example/v1");
@@ -5548,7 +5651,7 @@ describe("where Settings lists each provider kind", () => {
       />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Add a model endpoint" });
+    const dialog = screen.getByRole("dialog", { name: "Add provider" });
     expect(
       await within(dialog).findByRole("heading", { name: "Added Private gateway" }),
     ).toBeVisible();
@@ -5589,7 +5692,7 @@ describe("where Settings lists each provider kind", () => {
       <ModelEndpointSettingsView {...props} instances={[]} />,
     );
     await user.click(screen.getByRole("button", { name: "Add endpoint" }));
-    await user.click(screen.getByRole("button", { name: /^Azure AI Foundry/ }));
+    await chooseEndpoint(user, /^Azure AI Foundry/);
     const create = screen.getByRole("form", { name: "Connect Azure AI Foundry" });
     await user.type(within(create).getByLabelText("Name"), "Foundry relay");
     await user.type(
@@ -5621,7 +5724,7 @@ describe("where Settings lists each provider kind", () => {
       />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Add a model endpoint" });
+    const dialog = screen.getByRole("dialog", { name: "Add provider" });
     expect(await within(dialog).findByText("Needs key")).toBeVisible();
     expect(
       within(dialog).getByText("Add its API key in the Octant desktop app on this Mac."),
@@ -5633,17 +5736,23 @@ describe("where Settings lists each provider kind", () => {
     expect(row).toBeVisible();
   });
 
-  it("offers three ways in on first run", async () => {
+  it("offers one way in with no endpoints, where each sign-in says its terms once chosen", async () => {
+    const user = userEvent.setup();
     renderProviderSettings(<ModelEndpointSettingsView {...fixture()} instances={[]} />);
 
-    expect(screen.getByRole("heading", { name: "Connect a model endpoint" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Sign in with ChatGPT" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Sign in with OpenRouter" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add endpoint" })).toBeVisible();
-    expect(screen.getAllByText(/Signing in accepts these terms/).length).toBe(2);
-    expect(
-      screen.getByRole("button", { name: "Sign in with ChatGPT" }),
-    ).toHaveAccessibleDescription(/Signing in accepts these terms/);
+    expect(screen.getByText("No model endpoints yet")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+    const dialog = screen.getByRole("dialog", { name: "Add provider" });
+    expect(within(dialog).queryByText(/Signing in accepts these terms/)).toBeNull();
+    for (const [choice, action] of [
+      [/^ChatGPT plan/, "Sign in with ChatGPT"],
+      [/^OpenRouter\s?One sign-in/, "Sign in with OpenRouter"],
+    ] as const) {
+      const radio = within(dialog).getByRole("radio", { name: choice });
+      await user.click(radio);
+      expect(radio).toHaveAccessibleDescription(/Signing in accepts these terms/);
+      expect(within(dialog).getByRole("button", { name: action })).toBeVisible();
+    }
   });
 
   it("creates the ChatGPT plan endpoint at its fixed URL with no key and starts its sign-in", async () => {
@@ -5663,6 +5772,8 @@ describe("where Settings lists each provider kind", () => {
       <ModelEndpointSettingsView {...props} instances={[]} />,
     );
 
+    await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+    await user.click(screen.getByRole("radio", { name: /^ChatGPT plan/ }));
     await user.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
 
     expect(props.onCreateOpenAiCompatible).toHaveBeenCalledOnce();
@@ -5718,6 +5829,8 @@ describe("where Settings lists each provider kind", () => {
     const { rerender } = renderProviderSettings(
       <ModelEndpointSettingsView {...props} instances={[]} />,
     );
+    await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+    await user.click(screen.getByRole("radio", { name: /^ChatGPT plan/ }));
     expect(screen.getAllByText(/Signing in accepts these terms/)[0]).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
     const instanceId = vi.mocked(props.onCreateOpenAiCompatible).mock.calls[0]?.[3];

@@ -586,7 +586,9 @@ describe("RemoteHostSettings", () => {
     );
 
     // Go back, open Amazon Bedrock, and start device-code sign-in.
-    await user.click(within(foundryPage).getByRole("button", { name: "Back to Octant Harness" }));
+    await user.click(
+      within(foundryPage).getByRole("button", { name: "Back to Providers & Models" }),
+    );
     await user.click(await screen.findByRole("link", { name: /^Company Bedrock,/ }));
     const bedrockPage = await screen.findByRole("region", { name: "Company Bedrock" });
     await user.click(
