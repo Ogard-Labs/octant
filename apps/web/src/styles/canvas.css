@@ -3758,6 +3758,10 @@
     box-shadow: none;
     border-left-color: var(--oct-border);
   }
+
+  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden])) {
+    --canvas-column-room: calc(100cqi - clamp(300px, 40cqi, 360px));
+  }
 }
 
 .canvas-workspace-tab__drawer-header {
@@ -3807,6 +3811,23 @@
 .canvas-workspace-tab__body[data-tools="true"] .canvas-view {
   padding-left: calc(
     var(--oct-space-2) + var(--oct-rail-button-h) + 2 * var(--oct-space-1) + var(--oct-space-4)
+  );
+}
+
+/* The rail belongs to the content: 16px left of it. A document of prose
+   alone is a 46rem column centred in the room the view leaves (its padding,
+   the rail's gutter included, and an open drawer that takes its own room),
+   so the rail moves in by half the room the column does not fill; it stood
+   in the pane's margin about 200px from the text it acts on. */
+.canvas-workspace-tab__body[data-tools="true"][data-column="prose"] > .canvas-tool-rail {
+  left: calc(
+    var(--oct-space-2) +
+      max(
+        0px,
+        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-space-6) - var(--oct-space-2) -
+            var(--oct-rail-button-h) - 2 * var(--oct-space-1) - var(--oct-space-4)) /
+          2
+      )
   );
 }
 

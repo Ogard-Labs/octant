@@ -1647,7 +1647,10 @@ checkpoint in the meta ink under it, washed on the version shown.
 
 In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
-it, with six tools of which exactly one is chosen. A Design Studio document
+it, with six tools of which exactly one is chosen. The rail sits 16px left of
+the content's own edge in a tab, in the Artifacts tool and at every width: a
+document of prose alone is a centred column, and the rail follows that
+column in rather than standing in the pane's margin. A Design Studio document
 shows no rail and no gutter: the Studio's floating bar is its one tool bar
 (a second column of the same tools beside it read as a duplicate and pushed
 the artboard past a narrow pane), and its Comments button opens the drawer. **Select** is the Canvas as

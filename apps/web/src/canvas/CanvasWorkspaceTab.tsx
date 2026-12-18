@@ -223,6 +223,19 @@ function CanvasBarControls(props: { readonly children: ReactNode }) {
   return null;
 }
 
+/**
+ * The blocks a document of prose alone is made of; such a document is one
+ * centred column (canvas.css), and the tool rail keeps to that column's edge.
+ */
+const PROSE_COLUMN_KINDS: ReadonlySet<string> = new Set([
+  "heading",
+  "rich-text",
+  "callout",
+  "link",
+  "divider",
+  "citation",
+]);
+
 export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const hosted = useDockBarPlacement() !== undefined;
   const contextHomePinning = useHomePinning();
@@ -2720,6 +2733,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
+        data-column={
+          displayedDefinition.blocks.every((block) => PROSE_COLUMN_KINDS.has(block.kind))
+            ? "prose"
+            : undefined
+        }
         onBlur={(event) => {
           if (
             editSession.dirty &&
