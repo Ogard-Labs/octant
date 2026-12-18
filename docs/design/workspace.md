@@ -441,7 +441,11 @@ answer or **Permission** for an approval. When only Board reports a request
 and does not specify its kind, use **Needs you**. Count all three under
 **Needs you** above the list. A dependency reads **Waiting** and counts
 separately. **Recovering** and **Interrupted** describe the run and count
-in neither group. Then comes the age in its short form (`2m`, `1d`).
+in neither group. Then comes the age in its short form (`2m`, `1d`): the
+thread's own time through the sidebar row's formatter, so the page and the
+sidebar never give one thread two ages (the Board card's last activity said
+`6m` beside a sidebar row's `1d`); the card's time stands in only for a
+thread the sidebar does not list.
 The date and time are Last activity in Details. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader
 still reads it; on a touch screen Pin stands in a slot of its own beside the

@@ -23,7 +23,7 @@ import {
 } from "../ui/icons";
 import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { compactRelativeTimeLabel } from "../lib/relativeTime";
+import { threadRowShortAge } from "../projects/threadRowShortAge";
 import type { CodeController, CodeThreadNavigationItem } from "./useCodeController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -602,7 +602,7 @@ function CodeProjectThreadRow(props: {
   const [renaming, setRenaming] = useState(false);
   const { row } = props;
   const pinned = row.thread?.pinned === true;
-  const age = threadAge(row.card);
+  const age = threadAge(row.card, row.thread);
   const detail = [...detailThreadFacts(row.card, row.thread)];
   // A finished turn the person has not read says Finished in the status, as
   // the sidebar's row does; a tag saying New activity beside it said it twice.
@@ -811,15 +811,32 @@ interface ThreadFact {
 }
 
 /**
- * How long ago the thread last moved, the one fact a row shows beside its
- * status, in the sidebar's short form ("2m"). The date and time are Last
- * activity in the row's Details, not a tooltip here: Pin takes the age's place
- * under the pointer, so a tooltip on it could never be seen. A thread the host
- * reports no activity for shows none: absence, not a placeholder.
+ * When the thread last moved: the thread's own time, the one the sidebar's
+ * row reads, and the Board card's last activity only for a thread the
+ * sidebar does not list. The page said "6m" from the card beside a sidebar
+ * row that said "1d" for the same thread.
  */
-function threadAge(card: CodeBoardCard | undefined): string | undefined {
+function threadMovedAt(
+  card: CodeBoardCard | undefined,
+  thread: CodeThreadNavigationItem | undefined,
+): string | undefined {
+  if (thread?.updatedAt !== undefined) return thread.updatedAt;
   if (card === undefined || card.lastMeaningfulActivityAt === null) return undefined;
-  return compactRelativeTimeLabel(String(card.lastMeaningfulActivityAt));
+  return String(card.lastMeaningfulActivityAt);
+}
+
+/**
+ * How long ago the thread last moved, the one fact a row shows beside its
+ * status, in the sidebar row's own words ("2m", "1d"). The date and time are
+ * Last activity in the row's Details, not a tooltip here: Pin takes the age's
+ * place under the pointer, so a tooltip on it could never be seen. A thread
+ * the host reports no activity for shows none: absence, not a placeholder.
+ */
+function threadAge(
+  card: CodeBoardCard | undefined,
+  thread: CodeThreadNavigationItem | undefined,
+): string | undefined {
+  return threadRowShortAge(threadMovedAt(card, thread));
 }
 
 /**
@@ -888,11 +905,9 @@ function detailThreadFacts(
   if (card.childAgents.latestSummary !== undefined) {
     facts.push({ label: "Latest agent", value: card.childAgents.latestSummary });
   }
-  if (card.lastMeaningfulActivityAt !== null) {
-    facts.push({
-      label: "Last activity",
-      value: new Date(String(card.lastMeaningfulActivityAt)).toLocaleString(),
-    });
+  const movedAt = threadMovedAt(card, thread);
+  if (movedAt !== undefined) {
+    facts.push({ label: "Last activity", value: new Date(movedAt).toLocaleString() });
   }
   return facts;
 }

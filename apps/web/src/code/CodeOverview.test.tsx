@@ -564,7 +564,7 @@ describe("CodeOverview", () => {
     // age in the short form. The date and time wait behind Details.
     expect(screen.getByText("In progress")).toBeVisible();
     expect(screen.getByText("Follow-up")).toBeVisible();
-    expect(screen.getByText(/^(now|\d+[mhd])$/)).toBeVisible();
+    expect(screen.getByText(/^(now|\d+[mhdwy])$/)).toBeVisible();
     const lastActivity = new Date("2026-08-10T00:00:00.000Z").toLocaleString();
     expect(screen.getByText(lastActivity)).not.toBeVisible();
     // The branch and the size of the change wait behind Details with the
@@ -849,6 +849,36 @@ describe("CodeOverview", () => {
     expect(row).toHaveTextContent("Finished");
     expect(row).not.toHaveTextContent("Waiting");
     expect(row).not.toHaveTextContent("New activity");
+  });
+
+  it("shows the thread's own age, as its sidebar row does, not the board card's last activity", async () => {
+    const value = controller();
+    const dayAgo = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString();
+    const minutesAgo = new Date(Date.now() - 6 * 60 * 1000).toISOString();
+    value.navigation = [
+      {
+        ...navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
+        updatedAt: dayAgo as never,
+      },
+    ];
+    value.client = {
+      queryBoard: vi.fn(async () =>
+        boardView([
+          boardCard({
+            threadId: ids.thread as never,
+            title: "Controller foundation",
+            lastMeaningfulActivityAt: minutesAgo as never,
+          }),
+        ]),
+      ),
+    } as never;
+    render(
+      <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
+    );
+
+    expect(await screen.findByText("1 thread")).toBeVisible();
+    const row = screen.getByText("Controller foundation").closest("article");
+    expect(row?.querySelector(".code-project-thread__age")).toHaveTextContent(/^1d$/);
   });
 
   it("counts waiting threads among the rows it shows, not every card the board holds", async () => {
