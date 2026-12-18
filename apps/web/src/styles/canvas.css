@@ -1820,6 +1820,9 @@
   max-width: 100%;
 }
 
+/* Filter, grouping and Columns are one row of the shared field at one size:
+   a plain "› Columns" link and a smaller select beside the filter read as
+   three kinds of control. */
 .canvas-block__table-toolbar {
   display: flex;
   align-items: flex-start;
@@ -1836,12 +1839,17 @@
 
 .canvas-block__table-columns {
   position: relative;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-sm);
 }
 
-.canvas-block__table-columns summary {
+.canvas-block__table-columns-summary {
+  height: round(2rem, 2px);
+  padding-inline: var(--oct-space-2);
   cursor: default;
+}
+
+.canvas-block__table-columns-summary > svg {
+  color: var(--oct-muted);
 }
 
 .canvas-block__table-columns ul {
@@ -1887,7 +1895,7 @@
   width: auto;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-sm);
 }
 
 /* A pin toggle sits at the end of its column's row in the Columns list; it is

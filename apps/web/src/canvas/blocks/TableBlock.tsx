@@ -564,7 +564,13 @@ export function TableBlock({
             }
           />
         )}
-        <OctantCollapsible className="canvas-block__table-columns" summary="Columns">
+        <OctantCollapsible
+          chevron="end"
+          chevronSize={12}
+          className="canvas-block__table-columns"
+          summary="Columns"
+          summaryClassName="canvas-block__table-columns-summary oct-field rounded-lg border"
+        >
           <ul>
             {columnViews.map(({ column }) => {
               const shown = !hidden.has(column.id);
