@@ -24,6 +24,7 @@
   color: var(--oct-fg);
   font: inherit;
 }
+/* The shared field's hint ink, as every other field's placeholder. */
 .subagent-model-picker__search::placeholder {
-  color: var(--octant-text-faint);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }

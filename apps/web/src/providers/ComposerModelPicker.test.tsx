@@ -1953,6 +1953,18 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     expect(rule(".composer-model-picker__models")).toContain("overflow: auto;");
   });
 
+  it("writes the search's and a helper's model search's placeholder in the shared hint ink", () => {
+    // Paths as variables, as above: written inside `new URL` the read threw.
+    const sheets = ["./composer-model-picker.css", "../composer/subagent-model.css"];
+    for (const sheet of sheets) {
+      const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
+      const placeholder = css.slice(css.indexOf("::placeholder {"));
+      expect(placeholder.slice(0, placeholder.indexOf("}"))).toContain(
+        "color: var(--oct-field-hint, var(--octant-text-muted));",
+      );
+    }
+  });
+
   it("closes a setting's menu on Escape and leaves the picker open", async () => {
     const user = userEvent.setup();
     render(

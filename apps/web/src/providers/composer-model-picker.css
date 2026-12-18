@@ -161,8 +161,9 @@
   outline: none;
 }
 
+/* The shared field's hint ink, as every other field's placeholder. */
 .composer-model-picker__search input::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 /* A level is always a whole, unbroken label. */
@@ -391,4 +392,10 @@
 .composer-model-picker__menu > .composer-model-picker__rail {
   grid-column: 1;
   grid-row: 1 / -1;
+}
+
+/* The endpoint models' note breaks evenly: wrapped greedily, its second line
+   was two words. */
+.composer-model-picker__runtime-note {
+  text-wrap: balance;
 }
