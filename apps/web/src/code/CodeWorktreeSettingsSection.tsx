@@ -781,24 +781,31 @@ function WorktreeSettingsControls(
           </SettingRow>
           <SettingRow
             atDefault={fetchSeconds === BACKGROUND_FETCH_DEFAULT_SECONDS}
-            defaultValue={String(BACKGROUND_FETCH_DEFAULT_SECONDS)}
-            description="Seconds between fetches of each open Project's remote, so Environment can show how far a branch is behind. 0 turns it off."
+            defaultValue={`${String(BACKGROUND_FETCH_DEFAULT_SECONDS)} s`}
+            description="How often each open Project's remote is fetched, so Environment can show how far a branch is behind. 0 turns it off."
             focused={props.focusedSetting === "code-background-fetch"}
             label="Fetch in the background"
             more="Applies to every Project. A fetch updates remote-tracking branches only and never changes your branches or files. Outside Strict it uses your own Git setup and credentials, without prompts."
             scope="app"
             settingId="code-background-fetch"
           >
-            <OctantInput
-              aria-label="Seconds between background fetches"
-              className="settings-view__text-input"
-              id="code-background-fetch"
-              inputMode="numeric"
-              onBlur={commitFetchSeconds}
-              onChange={(event) => setFetchSecondsText(event.currentTarget.value)}
-              type="text"
-              value={fetchSecondsText}
-            />
+            {/* The shared number field, its unit in the slot every Settings
+                number field keeps; it still saves when it loses focus. */}
+            <span className="octant-number-field window-no-drag">
+              <OctantInput
+                aria-label="Seconds between background fetches"
+                className="octant-number-field__input"
+                id="code-background-fetch"
+                inputMode="numeric"
+                onBlur={commitFetchSeconds}
+                onChange={(event) => setFetchSecondsText(event.currentTarget.value)}
+                type="text"
+                value={fetchSecondsText}
+              />
+              <span aria-hidden="true" className="octant-number-field__suffix">
+                s
+              </span>
+            </span>
           </SettingRow>
           <SettingRow
             description="After a background fetch, fast-forward the Project folder on its default branch if it is clean with nothing to push."

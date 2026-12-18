@@ -1057,8 +1057,9 @@ other row's control; Change… opens the path field and a desktop **Browse…** 
 and live status/path preview—missing folders are created automatically on first
 worktree when their parent/mount is present, and unmounted external drives are
 reported and refused—while existing worktrees stay where they are; **Start
-from remote**, a switch on by default; **Fetch in the background**, seconds
-between background fetches for every Project, 30 unless changed and 0 for off;
+from remote**, a switch on by default; **Fetch in the background**, the
+shared number field with "s" in its unit slot, how often every Project's remote
+is fetched, 30 unless changed and 0 for off;
 and **Pull the default branch**, a switch off by default that also follows the
 Scope; see [Background fetch and
 pull](code-worktrees.md#background-fetch-and-pull)), **Branches** (**Branch prefix**,
