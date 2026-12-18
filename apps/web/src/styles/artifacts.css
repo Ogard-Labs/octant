@@ -37,18 +37,18 @@
   margin-inline-start: auto;
 }
 
-/* The Canvas's own tools close the artifact's one bar, after its name. The
-   name gives way first: it counts as six letters when the row is laid out and
-   takes what room is left, so the bar is one row wherever the rest fits. In
-   the floating panel (388px) the rest does not fit, and the tools take a
-   second row whole; kept on one row there, Share was cut to "Sh" and the
-   menu was pushed out of the panel. */
+/* The Canvas's own tools close the artifact's bar, after its name. The name
+   asks for its whole width when the row is laid out, so where name, version
+   and tools do not fit on one row the tools take a second row whole and the
+   name keeps the first: counted as six letters, it was cut to "Why does
+   the …" in the floating panel and to half its length in a wide dock while
+   the tools sat beside it. Only a name wider than the bar itself is cut. */
 .pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
   flex-wrap: wrap;
 }
 
 .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
-  flex: 1 1 6ch;
+  flex: 1 1 auto;
   min-width: 6ch;
   max-width: max-content;
 }
