@@ -628,7 +628,10 @@ its rows lead their tier, and it leads the rail, its group moved first; the
 rail lists exactly the pages the results name. When a page's name answers the
 query, a result that matches only in its hidden keywords is dropped, since a
 person cannot see why it came up ("browser" no longer offers Desktop
-notifications); elsewhere keywords keep finding rows by the words people use. Enter opens the top
+notifications); elsewhere keywords keep finding rows by the words people use. The results are
+one grey group, as every other list in Settings is (hairline rows on the page
+ground read as a different kind of page), with the lit row a rounded fill
+inside it. Enter opens the top
 result, Down moves into the list, and Escape clears the field, then leaves
 it. Every Settings row a person can see is indexed; a test fails when a new
 row is not.

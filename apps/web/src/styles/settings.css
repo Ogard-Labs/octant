@@ -1101,13 +1101,20 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 /* --- Search results panel --- */
 
+/* The results are one grey group, as the Usage tables are: the group's fill
+   and hairline edge (drawn inside, because the list holds the keyboard and
+   resets its outline), rows on its 16px reading edge with inset hairlines
+   between them, and the lit row a rounded fill inside the group. */
 .settings-search-results {
   display: grid;
   gap: 0;
-  padding: 0;
+  padding: var(--oct-space-1);
   margin: 0;
   list-style: none;
   outline: none;
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
 }
 
 .settings-search-results__option {
@@ -1115,14 +1122,18 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
+  min-height: 40px;
   padding: 8px var(--oct-space-3);
   cursor: default;
-  border-bottom: 1px solid var(--octant-border);
+  border-radius: var(--oct-radius-sm);
   font-size: var(--oct-type-row-label);
 }
 
-.settings-search-results__option:last-child {
-  border-bottom: 0;
+.settings-search-results__option + .settings-search-results__option {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-position: var(--oct-space-3) 0;
+  background-repeat: no-repeat;
+  background-size: calc(100% - 2 * var(--oct-space-3)) 1px;
 }
 
 /* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
