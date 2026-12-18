@@ -547,7 +547,10 @@ text to open.
 
 A running action's name and preview use the reading ink at medium weight.
 When available the preview uses the recorded argument, so a progress message
-cannot displace the command or file. A folded group shows its count and up to
+cannot displace the command or file. A summary that is the call's raw JSON
+arguments is read for the field that names the command, file, search or page,
+so the row never shows the JSON; the raw arguments stay in the opened detail.
+A command's preview is set in mono, as the command itself is. A folded group shows its count and up to
 two distinct filenames from recorded reads and edits, then a count of the
 remaining names. Where space allows, an icon and number per kind follow,
 most frequent first ("terminal 4, file 5, pencil 2"), at
@@ -569,13 +572,18 @@ trusted, shows no time rather than an invented one. The preview is drawn, not re
 stays the one place the summary's words are, and clicking the row opens it as
 before. A completed call returns to the meta ink.
 
-A Code turn's checkout capture notes are one quiet, closed line below the
-reply: a camera icon and "Checkout capture · 19:04". The sentences sit inside
-it, so they do not read as part of the answer. Opened, it is one line of facts
-("Final capture 1 · 19:04:29 · since start tree 32962ea0"), then only what
+A Code turn's folder snapshot shows only when it tells the person something:
+a snapshot that is missing, not ready, cut short, or without its final
+comparison. A complete one draws nothing under the answer (a line under every
+reply saying the snapshot was taken told the person nothing). When shown, it
+is one quiet, closed line below the reply: a camera icon and "Saved a snapshot
+of the folder" (or "No snapshot of the folder"). The sentences sit inside it,
+so they do not read as part of the answer. Opened, it is one line of facts
+("Final snapshot · 19:04", the full time in its title), then only what
 applies: "No files changed." or, when files did change, that other people or
 agents may have changed them; that only part of the comparison is retained; and
-the host's own note, or that a final comparison is missing.
+the host's own note, or that a final comparison is missing. Tree hashes are
+not shown.
 
 The thread's own choice is a row of the thread's
 [info panel](workspace.md#thread-info) in Chat, Work, and Code. The

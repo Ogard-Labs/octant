@@ -18,59 +18,69 @@ export function CodeTurnReviewPreviewCard(props: {
   const capture = props.preview.capture;
   const finalMissing = props.settled && capture?.final !== true;
   const firstFile = capture?.changedFiles.files[0];
+  // A complete snapshot says nothing the changed files below do not: every
+  // answer carried this row, and on most it only said "No files changed".
+  const notable =
+    capture === undefined ||
+    props.preview.status !== "ready" ||
+    finalMissing ||
+    capture.diff.truncated === true;
   return (
     <section aria-label="Captured turn changes">
       {/* The host's notes about the checkout read as one quiet line under the
           reply, so they are not mistaken for part of the answer. */}
-      <details className="turn-activity__disclosure code-turn-capture">
-        <summary>
-          <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-          <Camera aria-hidden="true" className="turn-activity__kind-icon" size={16} />
-          <span className="turn-activity__name">
-            Checkout capture
+      {notable ? (
+        <details className="turn-activity__disclosure code-turn-capture">
+          <summary>
+            <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+            <Camera aria-hidden="true" className="turn-activity__kind-icon" size={16} />
+            <span className="turn-activity__name">
+              {capture === undefined
+                ? "No snapshot of the folder"
+                : "Saved a snapshot of the folder"}
+              {capture === undefined ? null : (
+                <>
+                  {" · "}
+                  <time dateTime={capture.capturedAt}>
+                    {new Date(capture.capturedAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                </>
+              )}
+            </span>
+          </summary>
+          <div className="turn-activity__notes">
             {capture === undefined ? null : (
               <>
-                {" · "}
-                <time dateTime={capture.capturedAt}>
-                  {new Date(capture.capturedAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </time>
-              </>
-            )}
-          </span>
-        </summary>
-        <div className="turn-activity__notes">
-          {capture === undefined ? null : (
-            <>
-              {/* One line of facts, then only what applies. Three sentences
+                {/* One line of facts, then only what applies. Three sentences
                   once stood here for a turn that changed nothing, two of them
                   repeating the host's own note below. */}
-              <p>
-                {capture.final ? "Final" : "Latest"} capture {capture.version} ·{" "}
-                <time dateTime={capture.capturedAt}>
-                  {new Date(capture.capturedAt).toLocaleTimeString()}
-                </time>
-                {" · "}since start tree {capture.baseline.slice(0, 8)}
-              </p>
-              {capture.changedFiles.total === 0 ? (
-                <p>No files changed.</p>
-              ) : (
-                <p>Other people or agents may have changed these files.</p>
-              )}
-              {capture.diff.truncated === true ? (
-                <p role="status">Only part of this captured comparison is retained.</p>
-              ) : null}
-            </>
-          )}
-          <p role="status">
-            {finalMissing
-              ? "A final comparison was not captured. The last valid version remains available; later edits may be missing."
-              : props.preview.explanation}
-          </p>
-        </div>
-      </details>
+                <p>
+                  {capture.final ? "Final" : "Latest"} snapshot ·{" "}
+                  <time dateTime={capture.capturedAt} title={capture.baseline}>
+                    {new Date(capture.capturedAt).toLocaleTimeString()}
+                  </time>
+                </p>
+                {capture.changedFiles.total === 0 ? (
+                  <p>No files changed.</p>
+                ) : (
+                  <p>Other people or agents may have changed these files.</p>
+                )}
+                {capture.diff.truncated === true ? (
+                  <p role="status">Only part of this captured comparison is retained.</p>
+                ) : null}
+              </>
+            )}
+            <p role="status">
+              {finalMissing
+                ? "A final comparison was not captured. The last valid version remains available; later edits may be missing."
+                : props.preview.explanation}
+            </p>
+          </div>
+        </details>
+      ) : null}
       {capture === undefined ? null : (
         <CodeTurnChangedFilesCard
           changedFiles={capture.changedFiles}
