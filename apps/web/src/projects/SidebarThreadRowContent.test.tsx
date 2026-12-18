@@ -998,6 +998,19 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(container.querySelector(".sidebar-navigation__thread-detail")).toBeNull();
   });
 
+  it("keeps the provider mark's empty place on a row whose thread has no provider, so its age ends where every row's does", () => {
+    const { container } = render(
+      <SidebarThreadRowContent age={{ label: "1d" }} title="Search flow" />,
+    );
+    const main = container.querySelector(".sidebar-navigation__thread-main");
+    const place = main?.lastElementChild;
+    expect(place).toHaveClass("sidebar-navigation__thread-provider");
+    expect(place).toHaveAttribute("aria-hidden", "true");
+    expect(place).not.toHaveAttribute("title");
+    expect(place).toBeEmptyDOMElement();
+    expect(place?.previousElementSibling).toHaveClass("sidebar-navigation__thread-when");
+  });
+
   it("keeps a one-line row one line when its thread starts waiting, with the word where the provider's mark was", () => {
     const quiet = {
       provider: { displayName: "Codex", driverKind: "codex" },

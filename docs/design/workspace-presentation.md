@@ -419,7 +419,10 @@ as an age changes, and it ends at the same edge on every row. The end of the
 line that carries the state is one fixed order, never changed by hover, focus
 or an open menu: the state word and mark, then the slot (the age, or the row's
 hover actions, which fade in over the age inside a slot sized for them). The
-provider mark ends the last line. The provider mark and the title's truncation
+provider mark ends the last line, and a thread with no provider keeps the
+mark's empty 12px place there, so on a one-line row its age ends where every
+other row's does and its title has the same room (a row with a mark ended its
+age 24px short of the rows without one). The provider mark and the title's truncation
 never move when the pointer arrives. The Project tree and the Activity feed draw
 the same row, up to three groups of fields (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in

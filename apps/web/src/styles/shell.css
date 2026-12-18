@@ -2013,6 +2013,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   flex: none;
   align-items: center;
   justify-content: center;
+  min-inline-size: var(--oct-space-3);
   margin-inline-start: auto;
   opacity: 0.78;
 }

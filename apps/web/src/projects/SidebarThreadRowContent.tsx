@@ -538,7 +538,12 @@ export function SidebarThreadRowContent(props: {
       <span className="sidebar-navigation__thread-provider" title={`Worker of ${props.workerOf}`}>
         <WorkerMark coordinatorName={props.workerOf} />
       </span>
-    ) : props.provider === undefined ? null : (
+    ) : props.provider === undefined ? (
+      // A thread with no provider keeps the mark's empty place, so its age
+      // ends at the same edge as every other row's and its title has the
+      // same room.
+      <span aria-hidden="true" className="sidebar-navigation__thread-provider" />
+    ) : (
       <span className="sidebar-navigation__thread-provider" title={props.provider.displayName}>
         <ProviderGlyph
           displayName={props.provider.displayName}
