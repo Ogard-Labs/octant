@@ -259,7 +259,10 @@ growth), **Versions and ids** (Octant version, wire version, computer id,
 instance), **Readiness**, **Capabilities** and the **Data map** with every
 path. These moved from This computer and Data & storage (maintainer decision,
 2026-12-17), so This computer keeps what it is and does: workflows, resources,
-the service, its policy, memory, lifecycle, automation and maintenance. The
+the service, its policy, memory, lifecycle, automation and maintenance. Its **Connected computers** names each computer's state in
+plain words (Connected, Can't be reached, Not allowed), never its host id or a
+reason code, and a limit with a unit ends at the field column's edge with its
+unit after it, so the limits stand in one column. The
 data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current
 state**, rebuilt from it, is listed only when it is a separate file (not

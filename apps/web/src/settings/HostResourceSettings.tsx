@@ -221,7 +221,7 @@ export function HostResourceSettings({
     },
     {
       key: "cpuTargetPercent",
-      label: "CPU limit for new work (%)",
+      label: "CPU limit for new work",
       description:
         "With Automatic limits on, Octant starts new work only while CPU use is under this share.",
       more: "Work already running is not capped.",
@@ -230,7 +230,7 @@ export function HostResourceSettings({
     },
     {
       key: "memoryReservePercent",
-      label: "Memory reserve (%)",
+      label: "Memory reserve",
       description:
         "Reserves this share of available RAM where measured, with at least 1 GiB reserved.",
       more: "On macOS, kernel memory pressure controls admission and this share bounds the hardware estimate.",

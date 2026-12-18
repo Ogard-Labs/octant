@@ -19,13 +19,15 @@ export interface FederatedHostsLifecyclePanelProps {
   readonly lifecycle: HostFederationLifecycle;
 }
 
+// Plain words for each state: the person reads how the connection is, not
+// the lifecycle's own name for it.
 const STATE_LABELS: Readonly<Record<FederatedHostLifecycleSnapshot["state"], string>> = {
   connecting: "Connecting",
-  ready: "Ready",
-  stale: "Stale",
-  incompatible: "Incompatible",
-  unauthorized: "Unauthorized",
-  unavailable: "Unavailable",
+  ready: "Connected",
+  stale: "Out of date",
+  incompatible: "Different Octant version",
+  unauthorized: "Not allowed",
+  unavailable: "Can't be reached",
 };
 
 export function hostConnectionGuidance(
@@ -70,8 +72,9 @@ export function DisconnectComputer({ host }: { readonly host: FederatedHostLifec
   );
 }
 
-function identityFacts(snapshot: FederatedHostLifecycleSnapshot): string {
-  const parts: string[] = [snapshot.hostId];
+/** Where the computer is, after its name; the host id is the row's key, not a word to read. */
+function identityFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
+  const parts: string[] = [];
   if (snapshot.origin !== undefined) {
     parts.push(snapshot.origin);
   }
@@ -81,7 +84,7 @@ function identityFacts(snapshot: FederatedHostLifecycleSnapshot): string {
   // That computer admitted this device because the hub introduced it, so it
   // acts there only within that computer's Act item.
   if (snapshot.through === "hub") parts.push("Through the hub");
-  return parts.join(" · ");
+  return parts;
 }
 
 function useLifecycleSnapshots(
@@ -165,7 +168,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
   return (
     <SettingsSection
       className="federated-hosts-lifecycle"
-      description="Each computer keeps its own connection state. Device credential expiry, revoke, or failure on one computer never blocks this computer or other healthy computers. A spent session reconnects from the paired device key; only a lost, revoked, or expired credential needs a new pair."
+      description="Each computer keeps its own connection: a problem with one never blocks the others. Only a lost, revoked or expired key needs a new pairing."
       id="settings-federated-hosts"
       title="Connected computers"
     >
@@ -174,6 +177,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
           const guidance = hostConnectionGuidance(snapshot);
           const busy = busyHostId === snapshot.hostId;
           const isLocal = snapshot.hostId === LOCAL_HOST_ID;
+          const facts = identityFacts(snapshot);
           return (
             <li
               className="setrow federated-hosts-lifecycle__item"
@@ -183,11 +187,14 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
             >
               <span className="setrow-label">{snapshot.displayName}</span>
               <p className="setrow-hint">
-                <span className="federated-hosts-lifecycle__facts">{identityFacts(snapshot)}</span>
-                {" · "}
+                {facts.length === 0 ? null : (
+                  <>
+                    <span className="federated-hosts-lifecycle__facts">{facts.join(" · ")}</span>
+                    {" · "}
+                  </>
+                )}
                 <span className="federated-hosts-lifecycle__state">
                   {STATE_LABELS[snapshot.state]}
-                  {snapshot.reasonCode !== undefined ? ` · ${snapshot.reasonCode}` : ""}
                 </span>
                 {guidance !== undefined ? (
                   <span className="federated-hosts-lifecycle__guidance">{guidance}</span>

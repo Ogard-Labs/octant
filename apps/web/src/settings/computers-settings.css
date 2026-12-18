@@ -18,3 +18,20 @@
 .settings-form-dialog:has(.agent-grant-form) .octant-dialog__actions {
   border-top: 1px solid var(--oct-hairline);
 }
+
+/* Computer resources: a field with a unit ends where every other field ends,
+   and its unit hangs in the card's inset after it, so the five limits stand in
+   one column. */
+#settings-host .octant-number-field:has(> .octant-number-field__suffix) {
+  position: relative;
+}
+
+#settings-host .octant-number-field__suffix {
+  position: absolute;
+  inset-inline-start: calc(100% + var(--oct-space-1));
+}
+
+/* A computer's address can be long; it wraps rather than widening the row. */
+.federated-hosts-lifecycle__facts {
+  overflow-wrap: anywhere;
+}

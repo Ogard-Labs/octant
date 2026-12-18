@@ -100,7 +100,8 @@ describe("FederatedHostsLifecyclePanel", () => {
 
     expect(await screen.findByRole("heading", { name: "Connected computers" })).toBeInTheDocument();
     expect(screen.getByText("This Mac")).toBeInTheDocument();
-    expect(screen.getByText(/Ready/)).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByText(/\blocal\b/)).toBeNull();
     expect(screen.getByText(/device credential expired/i)).toBeInTheDocument();
     expect(screen.getByText(/https:\/\/laptop\.tailnet:8443/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
@@ -227,10 +228,10 @@ describe("FederatedHostsLifecycleStrip", () => {
     const lifecycle = createLifecycle([LOCAL, LAPTOP, OFFICE]);
     render(<FederatedHostsLifecycleStrip lifecycle={lifecycle} />);
     expect(screen.getByLabelText("Connected computer attention")).toHaveTextContent(
-      /Laptop: Unauthorized/,
+      /Laptop: Not allowed/,
     );
     expect(screen.getByLabelText("Connected computer attention")).toHaveTextContent(
-      /Office: Stale/,
+      /Office: Out of date/,
     );
     expect(screen.getByLabelText("Connected computer attention")).not.toHaveTextContent("This Mac");
   });

@@ -335,6 +335,10 @@ export function HostSettingsSection({
     );
   }
 
+  // A command to type waits behind More: in the row's sentence it was mono
+  // inside running text.
+  const lifecycleSentences = splitCommandSentences(lifecycleReasons(status.lifecycle));
+
   return (
     <section
       aria-label="This computer"
@@ -412,14 +416,20 @@ export function HostSettingsSection({
             description={
               <>
                 Stop or restart Octant's background service on the chosen computer.
-                {lifecycleReasons(status.lifecycle).map((reason) => (
-                  <Fragment key={reason}>
-                    {" "}
-                    <CommandWords text={reason} />
-                  </Fragment>
+                {lifecycleSentences.plain.map((sentence) => (
+                  <Fragment key={sentence}> {sentence}</Fragment>
                 ))}
               </>
             }
+            {...(lifecycleSentences.commands.length === 0
+              ? {}
+              : {
+                  more: lifecycleSentences.commands.map((sentence) => (
+                    <Fragment key={sentence}>
+                      <CommandWords text={sentence} />{" "}
+                    </Fragment>
+                  )),
+                })}
             label="Background service"
             scope="host"
             settingId="host-lifecycle"
@@ -1218,6 +1228,17 @@ function lifecycleReasons(lifecycle: HostControlStatus["lifecycle"]): ReadonlyAr
  * A host sentence that names a command between backticks: the command is
  * something to type, so it takes the code face, and the backticks go.
  */
+function splitCommandSentences(reasons: ReadonlyArray<string>): {
+  readonly plain: ReadonlyArray<string>;
+  readonly commands: ReadonlyArray<string>;
+} {
+  const sentences = reasons.flatMap((reason) => reason.split(/(?<=\.)\s+/));
+  return {
+    plain: sentences.filter((sentence) => !sentence.includes("`")),
+    commands: sentences.filter((sentence) => sentence.includes("`")),
+  };
+}
+
 function CommandWords({ text }: { readonly text: string }) {
   return (
     <>

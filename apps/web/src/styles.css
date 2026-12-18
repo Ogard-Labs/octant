@@ -4382,64 +4382,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 /* ── Federated host lifecycle (Post-preview B6) ────────────────────────── */
 
-.federated-hosts-lifecycle {
-  margin-top: 1.5rem;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.federated-hosts-lifecycle__message {
-  margin: 0;
-  font-size: var(--oct-text-base);
-  color: var(--octant-text-secondary);
-}
-
-.federated-hosts-lifecycle__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.federated-hosts-lifecycle__item {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem 0;
-  border-top: 1px solid color-mix(in srgb, var(--octant-border) 80%, transparent);
-}
-
-.federated-hosts-lifecycle__identity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem 0.75rem;
-}
-
-.federated-hosts-lifecycle__facts {
-  flex: 1 1 100%;
-  font-size: var(--oct-text-detail);
-  color: var(--octant-text-muted);
-  overflow-wrap: anywhere;
-}
-
-.federated-hosts-lifecycle__state {
-  font-size: var(--oct-text-sm);
-  color: var(--octant-text-muted);
-}
-
-.federated-hosts-lifecycle__guidance {
-  margin: 0;
-  font-size: var(--oct-text-base);
-  color: var(--octant-text-secondary);
-}
-
-.federated-hosts-lifecycle__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
 .federated-hosts-lifecycle-strip {
   display: flex;
   flex-wrap: wrap;
