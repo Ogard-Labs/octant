@@ -1148,3 +1148,21 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
+
+/* A section's label leads its rows in the page's ink, as strong as the row
+   names under it: a grey Context over a black Memory read lighter than the
+   rows it holds. More settings keeps its regular weight. */
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__sessions > .code-project-overview__section-header h2,
+    .project-overview__section-label
+  ) {
+  color: var(--oct-fg);
+}
+
+/* The instructions row's name keeps one line: its column takes the name's
+   width and the sentence beside it the rest. At 900 wide a shared column
+   broke "Project instructions" over two lines. */
+.project-overview[data-project-type] .octant-instructions-row > .setrow {
+  grid-template-columns: max-content minmax(0, 1fr);
+}

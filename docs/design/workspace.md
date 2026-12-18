@@ -344,7 +344,8 @@ the pane header's **Conversation** switch is the way back. The folder is said
 once, in the Repository (Folders) card, in the ordinary face, cut in the middle
 with the whole path in its tooltip. The mark and the actions stand on the name's line, not
 midway down the name and the line under it. The one primary action is **New thread** in the
-neutral solid paint. While the page is the active surface, the Project's saved
+neutral solid paint. Its other page actions (Add memory, Add folder…) are
+the outline button, the page's one look for an action below the primary. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
 [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), so where they run ("Run in") stays
 reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
@@ -367,11 +368,14 @@ regular weight so the page leads with Context. A row's name (Memory,
 Instructions) is set at the strong weight, heavier than the rows its panel
 holds (Active memory, Project instructions), so the panel reads as under it.
 Every row on the page is the Project's own, so none prints the Project scope
-badge Settings uses. The Repository card's paths wrap whole in the narrow card
-rather than being cut in the middle, where the cut hid the part that told two
-folders apart.
+badge Settings uses. The Repository card's paths take the short folder form
+the New thread Project list uses (home as `~`; a long path as its first
+folder, an ellipsis and the folder's own name), with the whole path in the
+tooltip and read out in full: written whole, a build folder took two lines of
+the 320px card, and the folder's own name still tells two folders apart.
 The main column has no cards. A section is its label (Threads, Context, More
-settings; the section label) over a hairline, then rows that each end on a
+settings; the section label, in the page's ink, so a heading never reads
+lighter than the rows under it) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. Until 2026-12-08 every section was a

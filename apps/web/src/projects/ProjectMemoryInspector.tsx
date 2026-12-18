@@ -148,7 +148,7 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
             disabled={!mutationsAvailable}
             onClick={(event) => openDialog({ kind: "create" }, event.currentTarget)}
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             Add memory
           </OctantButton>
