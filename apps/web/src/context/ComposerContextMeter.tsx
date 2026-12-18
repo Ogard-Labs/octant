@@ -103,10 +103,8 @@ export function ComposerContextMeter() {
   // A window nothing named has no share to draw: the ring stays empty rather
   // than reading a guessed denominator as a full window.
   const reading = composerContextReading({ snapshot, fallback });
-  const hasShare = reading.kind === "window" || limit !== undefined;
   const percent = reading.kind === "window" ? reading.percent : (limit?.percent ?? 0);
   const usedPercent = Math.round(Math.max(0, Math.min(100, percent)) * 10) / 10;
-  const displayPercent = hasShare ? `${String(Math.round(usedPercent))}%` : undefined;
   const limitAlert =
     snapshot?.serviceLimits.quota === "exhausted"
       ? "exhausted"
@@ -169,23 +167,13 @@ export function ComposerContextMeter() {
         open={open}
         side="top"
         title={panelTitle}
-        trigger={
-          <>
-            <UsageRing alert={limitAlert !== undefined} usedPercent={usedPercent} />
-            {displayPercent === undefined ? null : (
-              <span aria-hidden="true" className="composer-context-meter__percent">
-                {displayPercent}
-              </span>
-            )}
-          </>
-        }
-        triggerClassName={
-          displayPercent === undefined
-            ? "composer-context-meter__button"
-            : "composer-context-meter__button composer-context-meter__button--labeled"
-        }
+        // The ring alone, in every thread: the share is in its name and its
+        // tooltip. A "0%" beside the ring in some threads and none in others
+        // made one control read as two.
+        trigger={<UsageRing alert={limitAlert !== undefined} usedPercent={usedPercent} />}
+        triggerClassName="composer-context-meter__button"
         triggerLabel={triggerLabel}
-        triggerVariant={displayPercent === undefined ? "ghost-icon" : "ghost"}
+        triggerVariant="ghost-icon"
       >
         {windowModel === undefined || snapshot === undefined ? (
           fallback === undefined ? (

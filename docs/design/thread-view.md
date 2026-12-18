@@ -1941,8 +1941,10 @@ First run describes each mode in the same words.
 
 The context meter is a compact composer control, not a dock tab: a 14px
 circular gauge with a full track and a 2px round-capped arc filled clockwise
-from twelve o'clock by the used share, paired with the rounded tabular
-percentage (`21%`) whenever a window share is known. While healthy (`< 80%`)
+from twelve o'clock by the used share. The ring stands alone in every thread:
+the rounded percentage is in its tooltip and accessible name, never beside it,
+since a `0%` beside the ring in threads with a known window and a bare ring in
+the rest read as two different controls. While healthy (`< 80%`)
 the ring stays calm monochrome meta ink; warning alerts step it to the strong ink,
 and from 80% used or exhausted it turns danger red. It
 opens an opaque 320px popover: a header with the used and

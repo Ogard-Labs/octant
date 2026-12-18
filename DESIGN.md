@@ -2600,13 +2600,16 @@ narrowest pane's width.
     in place while typing. Show the action label there when it fits.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
-    labeled approval pill (icon, mode name, and chevron) anchor the left side;
+    labeled approval pill (icon, mode name, and chevron on the same resting
+    fill and hover step, since two neighbouring pickers in two looks read as
+    two kinds of control) anchor the left side;
     the neutral **Outside content** mark (the outside-content glyph in the
     meta ink, no border and no warning ink; elsewhere it is the 20px status
     chip, but in the composer row it wears the model pill's face: the cell
     height, the soft resting fill and the regular weight; only while the thread
-    holds outside content below Full access), the compact context gauge with rounded
-    percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
+    holds outside content below Full access), the compact context ring (its
+    rounded percentage in its tooltip and name, not beside it), voice, Stop,
+    and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.
   - Chat offers **Model options** only when there is something to choose:

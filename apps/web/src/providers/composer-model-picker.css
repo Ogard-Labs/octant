@@ -314,3 +314,19 @@
   flex: 1;
   color: var(--oct-muted);
 }
+
+/* The approval pill beside the model pill wears the model pill's resting fill
+   (and its hover and open step), so two neighbouring pickers read as one
+   kind of control. Full access keeps its own warning fill. */
+.composer-row .code-composer-choice__trigger:not([data-mode="full-access"]) {
+  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
+  color: var(--oct-fg);
+}
+
+.composer-row
+  .code-composer-choice__trigger:not([data-mode="full-access"]):is(
+    :hover:not(:disabled),
+    [aria-expanded="true"]
+  ) {
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+}
