@@ -1002,9 +1002,10 @@ gets the same Strict control as it becomes accepted there
 ([Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)).
 
 Its rows sit in the section's card (`.setgroup`), like every other Settings
-page: Applies to in one card, Effective protection through Personal files and
-credentials in the next, with the Strict line and the running-work note between
-them. The panel shows effective Strict state and source, full folder paths, supported
+page: Applies to in one card whose last row is one notice (the Strict line,
+then enrollment and running-work notes when they apply), since a card of
+stacked info lines read as a second notice style; Effective protection through
+Personal files and credentials in the next. The panel shows effective Strict state and source, full folder paths, supported
 read/write grants and recorded Safe networks settings. Private caches, scratch,
 toolchain reads, provider authentication and host-owned control channels appear
 separately in expanded details. Unsupported requirements and enrollment limits
