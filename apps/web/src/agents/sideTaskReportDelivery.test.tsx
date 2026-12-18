@@ -237,7 +237,7 @@ describe("the thread a report came from", () => {
       "Working 14m",
       "octant",
       "fix/install-docs",
-      "Claude · Opus 5.5",
+      "Claude Opus 5.5",
     ]) {
       expect(card).toHaveTextContent(fact);
     }

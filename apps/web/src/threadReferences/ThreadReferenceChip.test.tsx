@@ -65,7 +65,7 @@ describe("ThreadReferenceChip", () => {
     expect(card).toHaveTextContent("Working 14m · Running tests");
     expect(card).toHaveTextContent("octant");
     expect(card).toHaveTextContent("feature/stalled");
-    expect(card).toHaveTextContent("Claude · Opus 5.5");
+    expect(card).toHaveTextContent("Claude Opus 5.5");
     expect(card).toHaveTextContent("This turn reads it.");
     expect(card.querySelector(".project-mark, .project-icon")).not.toBeNull();
     expect(card.querySelector('[data-driver-kind="claude"]')).not.toBeNull();
