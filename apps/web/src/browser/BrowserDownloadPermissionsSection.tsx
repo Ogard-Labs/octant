@@ -177,6 +177,17 @@ export function BrowserDownloadPermissionsSection(props: {
       setError("Check exact HTTPS sites, the relative destination, file types, quotas and expiry.");
     }
   };
+  // Why New … stays off, said in the row's own sentence beside it: a
+  // disabled button with its reason only in the empty line under the group
+  // read as dead (review, 2026-12-18).
+  const purpose = "Lets one local automation save files from a site into a folder you approve.";
+  const blockedReason = !loaded
+    ? undefined
+    : props.profiles.length === 0
+      ? "This computer has no Browser profile to grant one in."
+      : targets.length === 0
+        ? "No local Work or Code automation in this Project can take one yet."
+        : undefined;
   return (
     <SettingsSection title="Recurring downloads">
       <div className="setgroup">
@@ -185,14 +196,14 @@ export function BrowserDownloadPermissionsSection(props: {
           scope="host"
           settingId="browser-download-permissions"
           focused={props.focusedSetting === "browser-download-permissions"}
-          description="Lets one local automation save files from a site into a folder you approve."
+          description={blockedReason === undefined ? purpose : `${purpose} ${blockedReason}`}
           more="Each permission names the pages files come from, the folder, the file types and how many files and bytes it may use until it expires. Account access stays separate. Reviewing a permission starts nothing."
         >
           <div className="host-settings__controls">
             <OctantButton
               size="sm"
               variant="secondary"
-              disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
+              disabled={!loaded || blockedReason !== undefined || pending}
               onClick={() => {
                 setEditing(true);
                 setReview(undefined);
@@ -219,11 +230,7 @@ export function BrowserDownloadPermissionsSection(props: {
           <SettingsState kind="loading">Loading download permissions…</SettingsState>
         ) : null}
         {loaded && permissions.length === 0 ? (
-          <SettingsState kind="empty">
-            {targets.length === 0
-              ? "No recurring downloads. No local Work or Code automation in this Project can take one yet."
-              : "No recurring downloads."}
-          </SettingsState>
+          <SettingsState kind="empty">No recurring downloads.</SettingsState>
         ) : null}
         {permissions.map(({ permission, remainingFiles, remainingBytes }) => (
           <SettingRow

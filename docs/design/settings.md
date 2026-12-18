@@ -265,9 +265,11 @@ may do and Browser what it keeps. Its sections are named without the page's
 own word ("Extensions", not "Browser extensions"), and each is one grey group:
 a title row with its action at the row's end (Install extension…, New account
 profile…, New session permission… and Refresh), then one row per item or one
-line saying there is none and, where nothing can take one yet, why, in the
-same sentence. Buttons beside a group or two empty lines stacked under one
-read as unfinished. Each list is a permission, not a "manifest".
+line saying there is none. When nothing can take a permission yet (no Browser
+profile, or no automation in the Project), its New … button stays off and the
+title row's own sentence ends with why, beside the button; with the reason only
+in the empty line under the group the button read as dead. Buttons beside a
+group or two empty lines stacked under one read as unfinished. Each list is a permission, not a "manifest".
 **Diagnostics**, the last page of Data & devices, holds what a person sends
 with a problem: **Reports** (Save diagnostics, the failure report and journal
 growth; the failure report's domain, correlation ID and description open in

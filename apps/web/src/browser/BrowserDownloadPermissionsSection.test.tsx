@@ -113,3 +113,26 @@ it("reviews the exact routine, destination, complete source sites, file types an
   expect(await screen.findByText(/Download permission revoked/)).toBeVisible();
   expect(await screen.findByText("No recurring downloads.")).toBeVisible();
 });
+
+it("says in the row's own sentence why New download permission… is off", async () => {
+  const manageDownloadPermissions = vi.fn(async (command) =>
+    decodeBrowserDownloadPermissionsResult(
+      command.kind === "targets"
+        ? { kind: "download-permission-targets", targets: [] }
+        : { kind: "download-permissions", permissions: [] },
+    ),
+  );
+  render(
+    <BrowserDownloadPermissionsSection
+      client={{ manageDownloadPermissions }}
+      profiles={[{ profile: { kind: "personal" }, label: "Personal", sizeBytes: 0 }]}
+    />,
+  );
+  expect(
+    await screen.findByText(
+      "Lets one local automation save files from a site into a folder you approve. No local Work or Code automation in this Project can take one yet.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "New download permission…" })).toBeDisabled();
+  expect(screen.getByText("No recurring downloads.")).toBeVisible();
+});
