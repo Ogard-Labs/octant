@@ -5307,9 +5307,31 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-.settings-view .settings-card-section--open > .settings-section-head--collapsible > h2 {
+/* The title reads as every other fold's (Advanced cleanup, What a check
+   sends): the row label's size at the regular weight. The section heading's
+   own rule outweighed this one, so it read bold on Permissions and Computer
+   use; the selector now matches that rule's weight and comes later. */
+.settings-view
+  .settings-card-section.settings-card-section--open
+  > .settings-section-head.settings-section-head--collapsible
+  > h2 {
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
+}
+
+.settings-view
+  .settings-card-section.settings-card-section--open
+  > .settings-section-head.settings-section-head--collapsible
+  > h2
+  > button {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* A fold that is a group's last line takes a row's inset, so its chevron
+   lines up with the fold rows' (it hung 10px left of them). */
+.settings-view .setgroup > .settings-disclosure--inline > summary {
+  padding-inline-start: var(--oct-space-4);
 }
 
 .settings-view .settings-section-head--collapsible > .settings-collapse__state {
