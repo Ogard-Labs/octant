@@ -1711,8 +1711,20 @@
   display: none;
 }
 
-.pr-page__watch-row:has(.pr-page__row-controls) .work-list__row {
+.pr-page__watch-row:has(.pr-page__row-controls > :not(.pr-page__row-actions)) .work-list__row {
   padding-bottom: var(--oct-space-1);
+}
+
+/* A row with no state chip (a draft) keeps its buttons at the end of its own
+   last line. On a line of their own, hidden at rest, they left a 50px gap
+   under the draft that no other row had. */
+.pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) {
+  margin-top: calc(-1 * max(24px, round(1.714rem, 2px)) - var(--oct-space-2));
+  pointer-events: none;
+}
+
+.pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) > .pr-page__row-actions {
+  pointer-events: auto;
 }
 
 .pr-page__row-controls,
