@@ -205,7 +205,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                   >
                     <span className="projects-table__project">
                       <ProjectIcon
-                        fallback={<ProjectTile project={project} />}
+                        fallback={<ProjectTile project={project} projectId={String(project.id)} />}
                         projectId={String(project.id)}
                         size={20}
                       />

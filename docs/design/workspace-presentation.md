@@ -508,7 +508,9 @@ theme-tinted selection or control fill, which drew a coloured slab on tinted
 presets), the same two states the thread tab strip draws, so pointing never looks like
 being there. Provider identity remains at the leading edge. A Project row leads with a 20px
 rounded letter tile: the Project's first letter, white, on the colour the person
-picked from the theme palette, or a neutral tile when none is set. The same tile
+picked from the theme palette. With no colour set it is the sidebar's Project
+mark, the same two letters on the same hue the sidebar draws, so a Project
+looks the same in the sidebar, the Projects page and its own page. The same tile
 heads the Project overview, where it is the colour picker; the row's actions menu
 offers Colour with a No colour choice, and an archived Project cannot change it.
 A Project with an icon (one a person chose, else the favicon or app icon in its
