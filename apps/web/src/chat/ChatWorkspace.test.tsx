@@ -668,6 +668,44 @@ describe("Chat usage-limit strip", () => {
 });
 
 describe("Chat questions", () => {
+  it("folds the queue to its one line while a question asks above the composer", async () => {
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: "chat", threadId },
+        requestId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: "Later" },
+      }),
+    );
+    const waiting = viewWithAttempt("waiting");
+    const view = decodeChatThreadView({
+      ...waiting,
+      turns: waiting.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) => ({
+          ...attempt,
+          pendingQuestion: { requestId: "question-1", prompt: "Which format?", options: [] },
+        })),
+      })),
+    });
+    const user = userEvent.setup();
+    render(
+      <ChatWorkspace
+        messageQueueClient={host}
+        providerSnapshot={providerSnapshot()}
+        controller={controllerFixture({ activeView: view })}
+      />,
+    );
+    const show = await screen.findByRole("button", { name: "Show" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Later")).not.toBeVisible();
+    await user.click(show);
+    expect(screen.getByText("Later")).toBeVisible();
+  });
+
   it("routes a dropped file to its Chat question and honors the session's image formats", async () => {
     const waiting = viewWithAttempt("waiting");
     const view = decodeChatThreadView({

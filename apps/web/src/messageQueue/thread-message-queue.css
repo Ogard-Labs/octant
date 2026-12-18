@@ -152,3 +152,12 @@
 .turn-user__steered {
   margin: 0;
 }
+
+/* With nothing asking above it, the queue stands one turn's space under the
+   last reply: the transcript's 32px foot (20px between rows and 12px more
+   above a person's message), not that plus the composer's 24px, which left
+   56px between a stopped turn's time and the messages it held. */
+.ask-stack.thread-pending-requests:empty
+  + .composer.thread-composer:has(> .composer-frame > .thread-message-queue) {
+  margin-top: 0;
+}

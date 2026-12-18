@@ -2091,10 +2091,13 @@ into a field in place with **Save message** and **Cancel edit**.
 
 The count precedes the bubbles and ends at their trailing edge, so the line
 and the messages under it share one edge. While a card that asks stands above
-the composer in Code, an unheld queue folds to that one line with **Show**,
+the composer (a provider's question or a tool approval, in Code and in Chat), an unheld queue folds to that one line with **Show**,
 which opens the bubbles in place (and **Hide** folds them again); with the
 card's note and the composer, four stacked blocks left the card cramped at the
-foot of the thread. A held queue never folds. A held queue leads with the held count,
+foot of the thread. A held queue never folds. With nothing asking above it,
+the queue stands one turn's space under the last reply, as a person's message
+would: the transcript's foot alone, without the composer's own top margin,
+which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
 then the host's reason and recovery instructions beside **Resume queue**.
 A queue held because the person stopped the turn is not a fault: one quiet
 line in the meta ink reads "1 message waiting", then "Nothing is sent until
