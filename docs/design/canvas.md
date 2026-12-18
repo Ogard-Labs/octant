@@ -146,9 +146,12 @@ recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one
 radio group, and then to Title. Both panes stand in one hairline frame, the
 groups set off from the recipes by a hairline. Every group's panel stands in
-one grid cell, so the frame is as tall as the tallest group and the dialog
-keeps its size as the group changes; a shorter group leaves its room inside
-the frame, where without one it read as an unexplained gap above Title. The
+one grid cell and the frame is as tall as the shortest group's rows (or the
+group list, where that is taller), so the dialog keeps its size as the group
+changes, the longer groups scroll inside the frame under its fade, and no
+group shows an empty band: sized to the tallest group, the frame stood about
+140px empty under Documents' last row. Opening a group brings its chosen
+recipe into view. The
 panels not shown are inert and hidden from assistive technology. In a window
 too short for the whole dialog only the panes scroll, each on its own and
 fading where its list is cut, while Title, the description and the footer stay

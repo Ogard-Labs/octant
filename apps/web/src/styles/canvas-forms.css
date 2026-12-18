@@ -123,12 +123,12 @@
    is a check slot, the name and its summary in at most two lines. A row is as
    tall as its text, with the same air above and under it: with two lines
    always reserved, a one-line row stood in a hole and a two-line summary
-   touched the next name. Every group's panel stands in one grid cell, so the
-   frame is as tall as the tallest group and the dialog keeps its size as the
-   group changes; a shorter group leaves its room inside the frame, as any
-   list shorter than its box does, where without the frame it read as a gap
-   between the list and Title. Each pane scrolls on its own and fades where
-   its list is cut. */
+   touched the next name. Every group's panel stands in one grid cell, and
+   the frame is as tall as the shortest group's rows (New Canvas measures
+   them into --canvas-start-frame), so the dialog keeps its size as the group
+   changes and no group shows an empty band: sized to the tallest group, the
+   frame stood about 140px empty under Documents. Each pane scrolls on its own
+   and fades where its list is cut. */
 
 .canvas-start-from {
   display: flex;
@@ -144,6 +144,7 @@
 }
 
 .canvas-start-from__panes {
+  height: var(--canvas-start-frame, auto);
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
