@@ -353,32 +353,38 @@ Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then More settings, and a 320px side column holds
-the Repository card (Folders on a Work Project). Below that it is one column
-in the order Threads, Context, More settings, Repository. The card floats
+Threads, then Context, then Instructions, then More settings, and a 320px
+side column holds the Repository card (Folders on a Work Project). Below that
+it is one column in the order Repository, Threads, Context, Instructions, More
+settings: at the end of a one-column page the card that says where the Project
+lives fell under twenty setting rows. The card floats
 beside the main column rather than sharing rows with it, so it never stretches
 to the list's height and Context follows Threads whatever the card's height.
-Context holds the rows people use most, **Memory** and **Instructions**, and
-both stand open when the page opens. A row's open panel stands under it on the
+The things people use most come first and stand open when the page opens:
+**Memory** under Context, and the Project's instructions under their own
+**Instructions** heading, a peer of Context rather than a row inside it. A row's open panel stands under it on the
 page, on the column's edges, with no box of its own, and says nothing the row
 already says: Memory's panel has no Memory heading. Every other setting row (design system,
 Linear, brand kit, canvases, provider access, actions, hooks, models, spend
 and the rest) follows folded under **More settings**. Every section heading
-(Threads, Context, More settings and the Repository card's title) is one
-style, the section label at the strong weight in the page's ink: a lighter
-More settings and a grey Repository made three heading styles on one page.
-The Instructions row's label and field stand on the column's edge with the
-other sections, without a Settings row's inset. A row's name (Memory,
-Instructions) is set at the strong weight, heavier than the rows its panel
-holds (Active memory, Project instructions), so the panel reads as under it.
+(Threads, Context, Instructions, More settings and the Repository card's
+title) is one style, the page section heading (15px/600 in the page's ink): a
+lighter More settings and a grey Repository made three heading styles on one
+page. A row's name (Memory, Design system) is 14px/500 under it, so a row
+never reads as heavy as its section, and the headings its panel holds (Active
+memory, Audit history) are 13px/500 under that. **Project instructions** is
+laid out as every other row: its name, its sentence (with More) under it, then
+its field, on the column's edge without a Settings row's inset; a name on the
+left with the sentence beside it over a field across both was a third layout
+on one page.
 Every row on the page is the Project's own, so none prints the Project scope
 badge Settings uses. The Repository card's paths take the short folder form
 the New thread Project list uses (home as `~`; a long path as its first
 folder, an ellipsis and the folder's own name), with the whole path in the
 tooltip and read out in full: written whole, a build folder took two lines of
 the 320px card, and the folder's own name still tells two folders apart.
-The main column has no cards. A section is its label (Threads, Context, More
-settings; the section label, in the page's ink, so a heading never reads
+The main column has no cards. A section is its label (Threads, Context,
+Instructions, More settings; the section label, in the page's ink, so a heading never reads
 lighter than the rows under it) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
