@@ -1960,7 +1960,18 @@ and lists 15px on 24px within 68ch, and section headings 17px on 23px.
 Read-only task boxes replace the list marker, line up with the first line and
 show a distinct tick when complete. Neighbouring items are 6px apart. Tables
 use 14px on 21px with stronger column headings and scroll horizontally inside
-the reader. Type follows the person's UI size.
+the reader; they are drawn as a thread's are, a hairline under each row and a
+firmer one under the head, with no rim and no filled head row. Type follows
+the person's UI size.
+
+Issues, Linear and Pull requests say when the list last refreshed at the
+header's trailing edge beside its Refresh ("Updated 6m ago", or "Last refresh
+failed"), never in the list. A list that cannot be read shows one notice in
+the list column: the warning mark at the start, a heading ("Issues
+unavailable"), one sentence and one Retry, the same on GitHub and Linear.
+While the list carries that notice, the reader does not repeat it, and a list
+left with no rows clears the reader to its empty state. Every attention chip
+on a pull request row carries a glyph, Conflicts included.
 
 Each pull request has one hover and selection surface. Its state glyph,
 medium title and number share the full width, with up to two lines for the

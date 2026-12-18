@@ -820,6 +820,19 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     !(githubConnected.length === 0 && gitlabRefused.length > 0)
       ? freshnessCopy(listFreshness)
       : "";
+  // On the page the header says when the list last refreshed, as Issues and
+  // Linear do; the list keeps only a message that asks something of the
+  // person. The dock has no header, so it keeps the line.
+  const headerFreshness =
+    dock || listFreshness === undefined
+      ? undefined
+      : listFreshness.status === "stale"
+        ? "Last refresh failed"
+        : listFreshness.lastSuccessfulRefreshAt === undefined
+          ? undefined
+          : `Updated ${relativeTimeLabel(listFreshness.lastSuccessfulRefreshAt)}`;
+  const listFreshnessMessage =
+    headerFreshness !== undefined && listFreshness?.status !== "stale" ? "" : freshnessMessage;
   const truncation = view === undefined ? "" : truncationCopy(view, dock);
   const gitlabSignIns = Array.from(signedOutGitlab, ([host, projects]) => {
     const known = gitlabConnection?.hosts.find(
@@ -1043,13 +1056,13 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             />
           ))}
           {gitlabSignIns}
-          {freshnessMessage !== "" || truncation !== "" ? (
+          {listFreshnessMessage !== "" || truncation !== "" ? (
             <p
               className="code-project-pull-requests__status"
               data-state={scopedFreshness?.status}
               role="status"
             >
-              {freshnessMessage}
+              {listFreshnessMessage}
               {truncation}
             </p>
           ) : null}
@@ -1343,20 +1356,23 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               : { agentForgeChoices: props.agentForgeChoices })}
           />
         )}
-        <OctantTooltip label="Refresh all pull requests">
-          <OctantButton
-            aria-label="Refresh all"
-            className="work-list__icon-button"
-            disabled={busy}
-            onClick={() => void runRefresh({ kind: "refresh-all" })}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <RefreshCw aria-hidden="true" size={16} />
-          </OctantButton>
-        </OctantTooltip>
       </>
+    ) : null;
+  const refreshAll =
+    ready && !firstLoad ? (
+      <OctantTooltip label="Refresh all pull requests">
+        <OctantButton
+          aria-label="Refresh all"
+          className="work-list__icon-button"
+          disabled={busy}
+          onClick={() => void runRefresh({ kind: "refresh-all" })}
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
+          <RefreshCw aria-hidden="true" size={16} />
+        </OctantButton>
+      </OctantTooltip>
     ) : null;
 
   const withDetail = props.renderDetail !== undefined;
@@ -1387,7 +1403,15 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               </OctantButton>
             )}
             <h1 className="pr-page__list-title oct-page-title">Pull requests</h1>
-            <div className="pr-page__list-actions">{listActions}</div>
+            <div aria-label="List options" className="pr-page__list-actions" role="group">
+              {listActions}
+            </div>
+            {headerFreshness === undefined ? null : (
+              <span className="oct-meta pr-page__freshness" role="status">
+                {busy ? "Checking…" : headerFreshness}
+              </span>
+            )}
+            {refreshAll}
           </div>
         </header>
         <div className="pr-page__list">
@@ -1939,9 +1963,7 @@ function PullRequestRows(props: {
                   <StatusChip
                     label={attention.label}
                     status={attention.tone}
-                    {...(blockingFact(row) === "checks"
-                      ? { glyph: row.checks === "failing" ? "x-circle" : "clock" }
-                      : {})}
+                    glyph={attentionGlyph(row)}
                   />
                 ) : null}
                 {showPassed || showMergeable ? (
@@ -2116,9 +2138,23 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   );
 });
 
+/**
+ * Every attention chip carries a glyph, so a conflict reads as a state beside
+ * failing checks rather than as a bare word.
+ */
+function attentionGlyph(
+  row: CodeProjectPullRequestRow,
+): "x-circle" | "clock" | "alert" | "pull-request-draft" {
+  if (row.draft) return "pull-request-draft";
+  const fact = blockingFact(row);
+  if (fact === "checks") return row.checks === "failing" ? "x-circle" : "clock";
+  if (fact === "review") return row.review === "changes-requested" ? "alert" : "clock";
+  return "alert";
+}
+
 export function StatusChip(props: {
   readonly label: string;
-  readonly glyph?: "x-circle" | "clock";
+  readonly glyph?: "x-circle" | "clock" | "alert" | "pull-request-draft";
   readonly status: "positive" | "warning" | "negative" | "neutral";
 }) {
   // A wait (checks running, a review pending) is the neutral chip: a chip

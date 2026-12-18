@@ -98,6 +98,23 @@
   border-bottom: 0;
 }
 
+/* The header runs the page's width with the title and its list options at
+   the start and the freshness and Refresh at the end, as on Issues and
+   Linear. */
+.pr-page__head > .pr-page__list-head:has(> .pr-page__freshness) {
+  grid-column: 1 / -1;
+  flex-wrap: nowrap;
+}
+
+.pr-page__head > .pr-page__list-head:has(> .pr-page__freshness) > .pr-page__list-title {
+  flex: none;
+}
+
+.pr-page__freshness {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .pr-page__head + .pr-page__list {
   padding-top: var(--oct-space-2);
 }
@@ -368,6 +385,10 @@
 
   .pr-page__detail-back {
     display: block;
+  }
+
+  .pr-page__freshness {
+    display: none;
   }
 }
 
@@ -994,14 +1015,14 @@
   border-top: 1px solid var(--oct-border);
 }
 
-/* A table has one hairline rim with the small corner, as every in-page table. */
+/* A table is drawn as a thread's is: a hairline under each row and a firmer
+   one under the head, with no rim and no filled head row. A boxed table with
+   a grey head read as a different object from the same table in a reply. */
 .pr-detail__prose .markdown-table-wrap {
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   margin: var(--oct-space-3) 0;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
 }
 
 .pr-detail__prose table {
@@ -1020,14 +1041,18 @@
   vertical-align: top;
 }
 
-.pr-detail__prose th {
-  background: var(--oct-wash-hover);
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-strong);
+.pr-detail__prose :is(th, td):first-child {
+  padding-inline-start: 0;
 }
 
-.pr-detail__prose tbody tr:last-child td {
-  border-bottom: 0;
+.pr-detail__prose :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.pr-detail__prose th {
+  border-bottom-color: var(--oct-border);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
 }
 
 /* The box replaces the list marker. A loose list wraps its task in a paragraph. */
@@ -1832,10 +1857,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The list of requests stands apart from the rules under it, which apply to
+   every request ticked: run together, the checks rule read as one more row. */
 .pr-page__watch-choices {
   display: grid;
   gap: var(--oct-space-2);
   max-height: 40dvh;
+  margin-block-end: var(--oct-space-2);
   overflow-y: auto;
 }
 

@@ -885,7 +885,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               />
             ) : null}
             {rows.length === 0 && (busy || everyRepositoryRefused) ? null : rows.length === 0 ? (
-              <OctantEmpty layout="line" title="No issues match" />
+              <OctantEmpty icon={<Issue size={20} />} layout="line" title="No issues match" />
             ) : groupRows ? (
               <div className="work-list__groups">
                 {groupIssuesByRepository(rows).map((group) => (
@@ -914,6 +914,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                 message={paginationFailureMessage(paginationFailure)}
                 onRetry={() => void loadMore()}
                 role="alert"
+                title="More issues unavailable"
               />
             )}
           </>
@@ -921,6 +922,9 @@ function IssueReader(props: GitHubIssueBrowserProps) {
       </div>
     );
 
+  // With no rows left the reader is cleared, so it never shows an issue the
+  // list no longer holds.
+  const listEmptied = listReady && rows.length === 0 && !busy;
   return (
     <section
       aria-label="GitHub issues"
@@ -1047,9 +1051,10 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             readingPane={readingPane}
             busy={detailBusy}
             detail={detail}
+            listCarriesNotice={refreshFailed}
             onRetry={() => setDetailEpoch((epoch) => epoch + 1)}
             {...(props.onStartThread === undefined ? {} : { onStartThread: props.onStartThread })}
-            {...(selected === undefined ? {} : { selected })}
+            {...(selected === undefined || listEmptied ? {} : { selected })}
           />
         </div>
       </div>
@@ -1186,6 +1191,8 @@ function IssueDetailPane(props: {
   readonly busy: boolean;
   readonly readingPane: React.RefObject<HTMLDivElement | null>;
   readonly detail: IssueDetailState;
+  /** The list already says the last refresh failed, with its own Retry. */
+  readonly listCarriesNotice: boolean;
   readonly selected?: SelectedIssue;
   readonly onRetry: () => void;
   readonly onStartThread?: (issue: RepositoryIssueRow) => void;
@@ -1200,7 +1207,14 @@ function IssueDetailPane(props: {
     return <OctantEmpty layout="line" title="Loading issue…" />;
   }
   if (detail.kind === "error") {
-    return <UnavailableNotice message={detail.message} onRetry={props.onRetry} role="alert" />;
+    return (
+      <UnavailableNotice
+        message={detail.message}
+        onRetry={props.onRetry}
+        role="alert"
+        title="Issue unavailable"
+      />
+    );
   }
   if (detail.kind === "unavailable") {
     return (
@@ -1208,6 +1222,7 @@ function IssueDetailPane(props: {
         message={unavailableMessage(detail)}
         onRetry={props.onRetry}
         role="alert"
+        title="Issue unavailable"
       />
     );
   }
@@ -1221,7 +1236,9 @@ function IssueDetailPane(props: {
       className="pr-detail github-issue-browser__detail"
       data-layout="issues"
     >
-      {freshness.status === "stale" ? (
+      {/* One failure is said once: while the list carries the notice and its
+          Retry, the reader does not repeat it. */}
+      {freshness.status === "stale" && !props.listCarriesNotice ? (
         <UnavailableNotice
           message={`Results may be stale — ${STALE_REASON_LABELS[freshness.staleReason ?? ""] ?? "the catalogue could not be refreshed."}`}
           onRetry={props.onRetry}
@@ -1349,7 +1366,20 @@ function UnavailableNotice(props: {
   readonly message: string;
   readonly onRetry: () => void;
   readonly role: "alert" | "status";
+  /** A failure's heading; the Linear page draws the same notice. */
+  readonly title?: string;
 }) {
+  if (props.role === "alert") {
+    return (
+      <OctantEmpty
+        action={{ label: "Retry", onClick: props.onRetry }}
+        message={props.message}
+        role="alert"
+        state="warning"
+        title={props.title ?? "Issues unavailable"}
+      />
+    );
+  }
   return (
     <OctantAlert
       action={
@@ -1364,8 +1394,8 @@ function UnavailableNotice(props: {
         </OctantButton>
       }
       className="github-issue-browser__stale"
-      role={props.role}
-      tone={props.role === "alert" ? "danger" : "neutral"}
+      role="status"
+      tone="neutral"
     >
       <p className="github-issue-browser__note">{props.message}</p>
     </OctantAlert>
