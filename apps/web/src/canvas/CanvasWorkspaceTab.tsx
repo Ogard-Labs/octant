@@ -65,6 +65,7 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import {
   ChevronDown,
   Ellipsis,
+  GitBranch,
   Globe,
   LayoutGrid,
   MessageSquare,
@@ -76,6 +77,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
 import { CanvasToolRail } from "./CanvasToolRail";
@@ -2365,11 +2367,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           title="Design directions"
           trigger={
             <>
-              <span>{activeDirection === undefined ? "Directions" : activeDirection.name}</span>
+              <GitBranch aria-hidden="true" size={16} />
+              <span className="canvas-workspace-tab__tool-word">
+                {activeDirection === undefined ? "Directions" : activeDirection.name}
+              </span>
               <ChevronDown aria-hidden="true" size={12} />
             </>
           }
           triggerLabel={
+            activeDirection === undefined
+              ? "Design directions"
+              : `Design directions, ${activeDirection.name}`
+          }
+          triggerTooltip={
             activeDirection === undefined
               ? "Design directions"
               : `Design directions, ${activeDirection.name}`
@@ -2576,39 +2586,46 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {kindTools}
       <span className="canvas-workspace-tab__spacer" />
+      {/* A narrow side panel shows these two as their icons (artifacts.css), so
+          each carries its name as a tooltip as well. */}
       {commentsAvailable ? (
-        <OctantButton
-          aria-expanded={commentsOpen}
-          aria-label={
-            openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
-          }
-          onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
-          size="sm"
-          type="button"
-          variant={commentsOpen ? "secondary" : "ghost"}
-        >
-          <MessageSquare aria-hidden="true" size={16} />
-          Comments
-          {openThreads.length === 0 ? null : (
-            <span className="canvas-workspace-tab__count">{openThreads.length}</span>
-          )}
-        </OctantButton>
+        <OctantTooltip label="Comments" side="bottom">
+          <OctantButton
+            aria-expanded={commentsOpen}
+            aria-label={
+              openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
+            }
+            onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
+            size="sm"
+            type="button"
+            variant={commentsOpen ? "secondary" : "ghost"}
+          >
+            <MessageSquare aria-hidden="true" size={16} />
+            <span className="canvas-workspace-tab__tool-word">Comments</span>
+            {openThreads.length === 0 ? null : (
+              <span className="canvas-workspace-tab__count">{openThreads.length}</span>
+            )}
+          </OctantButton>
+        </OctantTooltip>
       ) : null}
       {shareItem === undefined ? null : (
-        <OctantButton
-          disabled={shareItem.disabled === true}
-          onClick={() => {
-            setExportTargetId(undefined);
-            setDialog("share");
-          }}
-          size="sm"
-          title={shareItem.description}
-          type="button"
-          variant="ghost"
-        >
-          <Share2 aria-hidden="true" size={16} />
-          Share
-        </OctantButton>
+        // A held Share says why in its own title, so only the ready one has the chip.
+        <OctantTooltip disabled={shareItem.description !== undefined} label="Share" side="bottom">
+          <OctantButton
+            disabled={shareItem.disabled === true}
+            onClick={() => {
+              setExportTargetId(undefined);
+              setDialog("share");
+            }}
+            size="sm"
+            title={shareItem.description}
+            type="button"
+            variant="ghost"
+          >
+            <Share2 aria-hidden="true" size={16} />
+            <span className="canvas-workspace-tab__tool-word">Share</span>
+          </OctantButton>
+        </OctantTooltip>
       )}
       {overflowItems.length === 0 && tabActions.length === 0 ? null : (
         <OctantMenu

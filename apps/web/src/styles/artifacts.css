@@ -58,6 +58,30 @@
   margin-inline-start: auto;
 }
 
+/* In a narrow side panel the name, version and tools keep one row under the
+   panel's tabs: Comments and Share show only their icons (each names itself
+   in a tooltip), and a long name gives way before the tools take a row of
+   their own, whole in its tooltip. Three stacked bars pushed the canvas down
+   to a third of the sheet. */
+.pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
+  container-type: inline-size;
+}
+
+@container (max-width: 30rem) {
+  .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
+    flex-basis: 0;
+  }
+
+  .dock-artifacts__tools .canvas-workspace-tab__tool-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .dock-artifacts__bar {
   gap: var(--oct-space-1);
 }

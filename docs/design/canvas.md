@@ -3039,8 +3039,14 @@ agent co-editing cues without widening frame isolation.
   window, a cleared profile) returns to the newest open thread named "Design
   Studio" that holds a design; otherwise they ask the host for a new thread
   beside a blank artboard. A second design is made with **New design**.
-  The Studio's own bar names the frame, since the Canvas bar above it already
-  names the design. Studio
+  The Studio's own bar names no frame: each frame's caption on the board names
+  it, and a second name in the bar said "Frame 1" twice. With several frames
+  the bar offers a frame picker that counts them; the expanded Studio, which
+  has no Canvas bar above it, names the design there. In a side panel too
+  narrow for the artifact's name, version and tools on one row, Comments and
+  Share show only their icons, each with its name as a tooltip, and a long
+  name gives way first, whole in its tooltip, so the board starts under one
+  bar. Studio
   provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
   click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
   distance guides, inline text editing, floating tool bar (Select `V`, Hand `H`,
