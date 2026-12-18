@@ -15,7 +15,13 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsCompactRow, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsCompactRow,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 /**
  * Web search on Settings › Integrations: where Octant's own `web-search` may
@@ -436,7 +442,10 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
             scope="host"
             settingId="web-search-add"
           >
-            <span className="web-search-settings__add">
+            {/* The service-address add form: the kind, its address when it
+                has one, and Add on one line at the row's end, as every
+                Settings add form is. */}
+            <SettingsAddField>
               <OctantSelectField
                 aria-label="Backend kind"
                 className="settings-view__select window-no-drag"
@@ -469,7 +478,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               >
                 Add
               </OctantButton>
-            </span>
+            </SettingsAddField>
           </SettingRow>
         </div>
         {message === undefined ? null : (
