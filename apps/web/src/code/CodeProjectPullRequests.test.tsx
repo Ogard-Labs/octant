@@ -1731,6 +1731,21 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
+  it("writes Saved views, Filter and Sort in words and keeps the repositories' settings behind one menu", async () => {
+    renderWorkspace({
+      agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
+    });
+    await screen.findByText("List active pull requests");
+
+    expect(screen.getByRole("button", { name: "Saved views" })).toHaveTextContent("Saved views");
+    expect(screen.getByRole("button", { name: "Filter pull requests" })).toHaveTextContent(
+      "Filter",
+    );
+    expect(screen.getByRole("button", { name: "Sort pull requests" })).toHaveTextContent("Sort");
+    // The one glyph-only control left beside the title is the "…" menu.
+    expect(screen.getByRole("button", { name: "Repository settings" })).toHaveTextContent("");
+  });
+
   it("leaves the Repository settings button unmarked when no agent may merge", async () => {
     renderWorkspace({
       agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },

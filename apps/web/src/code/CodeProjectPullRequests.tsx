@@ -30,7 +30,6 @@ import {
   Pin,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   X,
   type IconComponent,
 } from "../ui/icons";
@@ -1302,10 +1301,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   if (dock) return body;
 
-  // Beside the title, what concerns the whole page: saved views and the
-  // repositories' settings. Filter and Sort shape the list, so they end the
-  // list's count row, where Issues and Linear keep Sort; four icons beside the
-  // title read as one unlabelled cluster.
+  // Beside the title, what concerns the whole page: Saved views in words and
+  // the repositories' settings behind "…". Filter and Sort shape the list, so
+  // they end the list's count row in words, as the Inbox writes its Filter and
+  // Issues its Sort; four bare icons read as one unlabelled cluster.
   const listTools =
     ready && !firstLoad ? (
       <div className="pr-page__list-tools">
@@ -1319,6 +1318,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         <WorkListSortMenu
           grouped={grouped}
           label="Sort pull requests"
+          word="Sort"
           onGroupedChange={chooseGrouped}
           onValueChange={chooseSort}
           options={PULL_REQUEST_SORT_OPTIONS}
@@ -1512,6 +1512,7 @@ function FilterMenu(props: {
           count === 0 ? "Filter pull requests" : `Filter pull requests, ${String(count)} active`
         }
         tooltip="Filter"
+        word="Filter"
       >
         <Filter aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
@@ -1776,7 +1777,7 @@ function RepositorySettingsMenu(props: {
             : `Repository settings. Agents may merge in ${mergeRepositories.join(", ")}`
         }
       >
-        <SlidersHorizontal aria-hidden="true" size={16} />
+        <Ellipsis aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">

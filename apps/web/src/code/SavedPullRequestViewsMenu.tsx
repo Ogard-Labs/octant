@@ -51,11 +51,15 @@ export function SavedPullRequestViewsMenu(props: {
       }}
       open={open}
       title="Saved views"
-      trigger={<Save aria-hidden="true" size={16} />}
-      triggerClassName="work-list__icon-button"
+      // A word button: as a bare glyph beside the title it said nothing.
+      trigger={
+        <>
+          <Save aria-hidden="true" size={16} />
+          <span>Saved views</span>
+        </>
+      }
       triggerLabel="Saved views"
-      triggerTooltip="Saved views"
-      triggerVariant="ghost-icon"
+      triggerVariant="ghost"
     >
       <div className="code-project-pull-requests__views">
         {props.views.length === 0 ? (

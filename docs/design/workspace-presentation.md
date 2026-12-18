@@ -2142,12 +2142,14 @@ header's trailing edge beside its Refresh ("Updated 6m ago", or "Last refresh
 failed"), never in the list. Refresh ends the header at every width. On Pull
 requests the freshness keeps its words in a 900px window too; only a page too
 narrow for them lets it step aside. Like Projects, To-dos and Board, these
-headers draw no rule under themselves. Pull requests keeps at most two icons
-beside its title, Saved views and Repository settings, and **Babysit
-multiple…** joins the header's actions before the freshness; Filter and Sort,
-which shape the list, end the list's count row, where Issues and Linear keep
-Sort. Four icons beside the title read as one unlabelled cluster, and Babysit
-multiple stood alone on a row under the search. Issues, Linear and Pull requests are one list page: the list column with its
+headers draw no rule under themselves. Beside its title Pull requests carries
+**Saved views** in words and one **…** menu holding the repositories'
+settings, and **Babysit multiple…** joins the header's actions before the
+freshness; **Filter** and **Sort**, which shape the list, end the list's count
+row as words, where Issues and Linear keep **Sort**. No bare icon stands beside
+the title or on the count row, the side panel's list included: four icons there
+read as one unlabelled cluster, and two left alone still had to be hovered to
+be told apart. Issues, Linear and Pull requests are one list page: the list column with its
 search and filters always stays, an empty list says so once in that column,
 and the reader shows "Select an issue to read it" only beside rows to select;
 an empty Linear workspace dropped the whole column while empty Issues kept it,
