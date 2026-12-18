@@ -441,6 +441,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
               <ProfileAction icon={Sparkles} label="Zen desk" onClick={openZen} />
             )}
           </OctantMenuGroup>
+          <OctantMenuSeparator />
           <OctantMenuGroup aria-label="Help">
             <OctantMenuGroupLabel>Help</OctantMenuGroupLabel>
             <ProfileAction icon={Route} label="Take the tour" onClick={openGuidedTour} />

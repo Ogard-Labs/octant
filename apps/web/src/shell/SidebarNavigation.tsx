@@ -46,6 +46,8 @@ export interface SidebarNavigationProps {
    * falls back to the mode's default ordering.
    */
   readonly rows?: ReadonlyArray<SidebarNavigationDescriptorId>;
+  /** The thread list's header, placed over the threads after every destination row. */
+  readonly scope?: ReactNode;
 }
 
 export function SidebarNavigation(props: SidebarNavigationProps) {
@@ -133,6 +135,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
     <div className="sidebar-navigation">
       {rows}
       {props.more}
+      {props.scope}
       {projectContent}
     </div>
   );

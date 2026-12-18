@@ -113,7 +113,9 @@ export function ProjectViewFilterMenuItems(props: {
                 checked={props.coordinatorFilter.active}
                 onCheckedChange={props.coordinatorFilter.onChange}
               >
-                Coordinators
+                {/* Said as what the tick does: a bare "Coordinators" with no
+                    tick read as neither on nor off. */}
+                Only coordinators
               </OctantMenuCheckboxItem>
             )}
             <FilterRadioSubmenu

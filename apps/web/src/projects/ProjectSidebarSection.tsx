@@ -210,6 +210,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { SidebarScopeSlotContext } from "../shell/sidebarScopeSlot";
 
 const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
 const EMPTY_THREAD_ACTIONS: ThreadRowActions = {};
@@ -2134,8 +2135,9 @@ function ThreadListViewGroup(props: {
         value={props.arrangement}
       >
         {options.map((option) => (
+          // Words only, as the filters under them: a glyph on three rows of
+          // one menu and on none of the rest read as two kinds of item.
           <OctantMenuRadioItem closeOnClick key={option.id} label={option.label} value={option.id}>
-            <option.Icon aria-hidden="true" size={16} />
             {option.label}
           </OctantMenuRadioItem>
         ))}
@@ -2176,7 +2178,7 @@ function ThreadListViewMenu(props: {
                 checked={props.coordinatorFilter.active}
                 onCheckedChange={props.coordinatorFilter.onChange}
               >
-                Coordinators
+                Only coordinators
               </OctantMenuCheckboxItem>
             )}
             {props.onCustomizeRows === undefined ? null : (
@@ -2321,25 +2323,13 @@ function ActivityThreadList(props: {
  * Hands the list's own controls, the Project scope and the view button, up into
  * the second row of the sidebar's head, before the mode switch, when the list
  * stands in a sidebar that has one, and leaves them at the list's start otherwise (a list drawn alone).
- * The slot is looked for before the first paint, so the controls are never seen
- * in one place and then in the other.
+ * The sidebar sets its slot before the first paint, so the controls are never
+ * seen in one place and then in the other.
  */
 function SidebarHeadScope(props: { readonly children: ReactNode }) {
-  const anchor = useRef<HTMLDivElement>(null);
-  const [slot, setSlot] = useState<Element | null>(null);
-  useLayoutEffect(() => {
-    setSlot(
-      anchor.current
-        ?.closest("[data-octant-sidebar]")
-        ?.querySelector("[data-octant-sidebar-scope]") ?? null,
-    );
-  }, []);
+  const slot = useContext(SidebarScopeSlotContext);
   if (slot !== null) return createPortal(props.children, slot);
-  return (
-    <div className="project-nav__toolbar-home" ref={anchor}>
-      {props.children}
-    </div>
-  );
+  return <div className="project-nav__toolbar-home">{props.children}</div>;
 }
 
 const ActivityThreadButton = memo(function ActivityThreadButton(props: {
