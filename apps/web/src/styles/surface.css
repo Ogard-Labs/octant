@@ -437,7 +437,7 @@
   margin: 0 0 var(--oct-space-6);
 }
 
-.surface-section:not([data-rule="none"]) > :where(:first-child) {
+.surface-section > :where(:first-child) {
   border-bottom: 1px solid var(--oct-hairline);
 }
 
