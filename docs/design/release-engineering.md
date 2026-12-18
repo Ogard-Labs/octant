@@ -410,3 +410,37 @@ An older ban on any updater for an unsigned build
 predates the Linux AppImage feed; the rule above, where
 the signed feed is the trust root for an image that has no platform signing,
 is current.
+
+## Headless release builds and shell installer
+
+Headless archives (`linux-x64`, `linux-arm64`, `darwin-arm64`) are published and
+signed for all three rings: Stable (`stable`), Preview (`candidate`), and
+Nightly (`preview`).
+
+- `release-build.yml` invokes `release-headless.yml` for every flavor (including
+  Nightly and `source_commit` / `rollback_ref` overrides). Build jobs check out
+  `source_commit || github.sha` with `persist-credentials: false`, while signing
+  runs from the workflow checkout.
+- Each release tag `v<version>` receives the headless tarball, a signed
+  per-version listing `octant-<version>-<target>.octant-headless.json` (served
+  at `/updates/versions/<version>/<target>.octant-headless.json` so `feed-<ring>`
+  mailboxes remain JSON-only), and (on `linux-x64`) the matching
+  `octant-<version>-install.sh` and `.sha256`. Release assets are uploaded via
+  `scripts/publish-release-asset.sh` (upload to temporary name, verify state,
+  size, and digest, remove prior asset, rename) rather than destructive
+  `--clobber`.
+- `scripts/retain-nightlies.ts` checks that all three headless `feed-preview`
+  listings agree on `current` when present, and recognizes both legacy
+  desktop-only Nightly tags and combined desktop + headless Nightly tags.
+- `scripts/install-headless.sh` (also hosted at `https://octant.sh/install.sh`)
+  is a self-contained POSIX `sh` installer with pinned Ed25519 public keys and
+  no signature-bypass or key-override flags. It requires HTTPS (TLS 1.2+, max 5
+  redirects, no embedded URL credentials), rejects external owners before
+  downloading, verifies the Ed25519 listing signature via `openssl`, verifies
+  the archive SHA-256 and `tar` member paths before extraction, delegates to
+  `server install --origin installer-script` or `current/bin/octant server
+  upgrade`, and atomically links `~/.local/bin/octant` while refusing to
+  overwrite unrelated files.
+- A path-filtered workflow (`.github/workflows/headless-lifecycle-smoke.yml`)
+  runs `scripts/rehearse-headless-lifecycle.ts` on native `ubuntu-24.04` (x64)
+  and `ubuntu-24.04-arm` (ARM64) runners and uploads a sanitized JSON matrix.

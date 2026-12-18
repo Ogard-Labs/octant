@@ -892,3 +892,13 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
       running tokens through an ancestor grant; Octant's file tools refuse
       reads, writes and searches there at every level. Only the owning
       ordinary harness launch receives the narrow OS resource exception.
+
+## Headless Linux credential readiness
+
+On standalone headless Linux hosts without a graphical session, Octant retains
+its Secret Service (`org.freedesktop.secrets`) boundary with no plaintext
+fallback. `octant up` and `octant doctor` inspect user D-Bus availability,
+`secret-tool`, and the default collection's `Locked` state, reporting
+`ready`, `locked`, `absent`, or `unavailable`. When the keyring is locked or
+absent, stored API keys remain closed until an unlocked keyring session or
+linked secret store is available.
