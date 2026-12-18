@@ -202,7 +202,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
     provider: { displayName: "Codex", driverKind: "codex-cli" },
     age: { label: "2m" },
-    state: { status: "attention", text: "Input", word: "Input", tone: "held", glyph: "question" },
+    state: {
+      status: "attention",
+      text: "Needs you: question",
+      word: "Input",
+      tone: "held",
+      glyph: "question",
+    },
   },
   {
     id: "unread",
@@ -232,7 +238,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     age: { label: "5m" },
     state: {
       status: "attention",
-      text: "Permission",
+      text: "Needs you: permission",
       word: "Permission",
       tone: "held",
       glyph: "shield",

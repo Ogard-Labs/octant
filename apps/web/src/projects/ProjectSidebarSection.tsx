@@ -4,6 +4,7 @@ import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import {
   NO_THREAD_ROW_STATE,
   sidebarThreadStatusIcon,
+  THREAD_STATUS_NAME,
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
@@ -158,7 +159,6 @@ import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/na
 import {
   describeSidebarProjectStatus,
   rollUpSidebarProjectStatus,
-  SIDEBAR_THREAD_STATUS_LABEL,
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
 import { groupThreadsByProject, nestFollowUpThreads } from "./projectThreadGrouping";
@@ -265,7 +265,7 @@ export interface ThreadFoldersSidebarBinding {
 const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
   normalizeFilters: normalizeProjectViewFilters,
   statusOrder: SIDEBAR_THREAD_STATUS_ORDER,
-  statusLabel: SIDEBAR_THREAD_STATUS_LABEL,
+  statusLabel: THREAD_STATUS_NAME,
   ThreadListViewGroup,
 };
 
@@ -1248,9 +1248,13 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       <span className="oct-nav-group sidebar-section">
         {viewingArchivedProjects
           ? "Archived Projects"
-          : { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
-              arrangement
-            ]}
+          : // The heading names the view as the filter menu's Show threads as does.
+            {
+              activity: "Activity feed",
+              status: "By status",
+              projects: "Project tree",
+              folders: "Folders",
+            }[arrangement]}
       </span>
       <div className="project-section__header-actions">
         {viewingArchivedProjects && currentFilters !== undefined ? (

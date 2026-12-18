@@ -413,8 +413,18 @@ never move when the pointer arrives. The Project tree and the Activity feed draw
 the same row, up to three groups of fields (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
 the row. Each row says its state once with a mark and a label (Working,
-Input, Permission, Limited, Failed, Finished, Waiting or Snooze ended).
-In every arrangement, Input asks for an answer and Permission asks for approval.
+Limited, Failed, Finished, Waiting or Snooze ended); a thread that waits on the
+person is the one exception, its kind's glyph alone in the attention ink, named
+**Needs you: question** for an answer and **Needs you: permission** for an
+approval in its tooltip and accessible name, because the word took room the
+title needs and "Needs you" is the one name the thread's own side and the
+group use for the same wait. A one-line title cuts on a whole word and its
+ellipsis follows that word directly, never a space; a long title keeps its
+ending whole, never wrapped to its last word beside blank room, so two titles
+that differ only at the end stay apart. The list's heading names the view as
+the filter menu's **Show threads as** does (**By status**, **Project tree**,
+**Activity feed**, **Folders**): a bare "Status" over a list the menu called
+"By status" read as two things.
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
 an unread finished turn, whose accessible name says Ready for review; it is
@@ -429,7 +439,7 @@ Idle rows show only their age. The row draws no second mark for the state
 (maintainer decision, 2026-12-07: a word on one line and a mark on another read
 as two states). The tooltip carries the longer words ("Working 9m", "Limited
 2h"), and the row's accessible name says the state with its age in words
-("Working, 9 minutes", "Needs attention, Permission, 5 minutes", "Limited,
+("Working, 9 minutes", "Needs you: permission, 5 minutes", "Limited,
 resets in 2 hours", "Ready for review"). The quiet lines in the meta ink name
 where the thread lives and what it carries, in the default row's order above:
 the Project's mark and name on the first line of Activity and Status, with

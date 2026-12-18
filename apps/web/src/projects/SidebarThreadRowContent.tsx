@@ -194,7 +194,9 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
 };
 
 /** Keep the last words of similar titles. Both parts are still in the row's
- * text, and the browser only elides the middle when the line runs out of room. */
+ * text: the start gives up whole words when the line runs out of room
+ * (`fitTitleWords`), and the ending is never wrapped, so it never shows only
+ * its last word beside blank room ("Cart p… size)" for "(phone size)"). */
 function oneLineTitle(title: string): ReactNode {
   if (title.length < 20) return title;
   // A title that was stored cut short ends in an ellipsis, and its last word
@@ -203,16 +205,14 @@ function oneLineTitle(title: string): ReactNode {
   if (title.endsWith("…") || title.endsWith("...")) return title;
   const lastSpace = title.lastIndexOf(" ");
   const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
-  // Two words only while they stay short: the ending may take 55% of the
-  // line, and a wider one wrapped inside it, so "switching modes." showed
-  // "modes." beside blank room and the start of the title read "Keep the…".
+  // Two words only while they stay short, so the start keeps some room.
   const split =
     previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
       ? previousSpace
       : lastSpace;
   const suffix =
     split >= title.length / 2 && split < title.length - 1
-      ? title.slice(split + 1)
+      ? title.slice(split)
       : Array.from(title).slice(-8).join("");
   return (
     <>
@@ -222,6 +222,62 @@ function oneLineTitle(title: string): ReactNode {
       </span>
     </>
   );
+}
+
+const ellipsisWidths = new Map<string, number>();
+
+function ellipsisWidth(element: HTMLElement): number {
+  const font = getComputedStyle(element).font;
+  const known = ellipsisWidths.get(font);
+  if (known !== undefined) return known;
+  const context = document.createElement("canvas").getContext("2d");
+  if (context === null) return 0;
+  context.font = font;
+  const width = context.measureText("…").width;
+  ellipsisWidths.set(font, width);
+  return width;
+}
+
+/**
+ * Narrows the title's start to its last whole word that fits with the
+ * ellipsis, so the browser's own ellipsis follows that word directly: cut at
+ * the line's edge it fell inside a word ("Keep the sidebar scrol…") or after
+ * a space ("Keep the sidebar …"). The leftover room is never more than the
+ * next word, and it sits after the title, where a short title's room is.
+ */
+function fitTitleWords(title: HTMLSpanElement | null) {
+  if (title === null || typeof ResizeObserver === "undefined") return;
+  const line = title.parentElement;
+  if (line === null) return;
+  const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
+  const observer = new ResizeObserver(() => {
+    head.style.removeProperty("max-width");
+    const text = head.firstChild;
+    if (!(text instanceof Text) || text.data.indexOf(" ") < 1) return;
+    const range = document.createRange();
+    if (typeof range.getBoundingClientRect !== "function") return;
+    const widthTo = (end: number): number => {
+      range.setStart(text, 0);
+      range.setEnd(text, end);
+      return range.getBoundingClientRect().width;
+    };
+    const room = head.clientWidth;
+    if (room <= 0 || widthTo(text.data.length) <= room + 0.5) return;
+    const ellipsis = ellipsisWidth(head);
+    let cut: number | undefined;
+    for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
+      const width = widthTo(space);
+      if (width + ellipsis > room) break;
+      cut = Math.ceil(width + ellipsis) + 1;
+    }
+    // A first word wider than the room keeps the line's own cut.
+    if (cut !== undefined) head.style.maxWidth = `${cut}px`;
+  });
+  observer.observe(line);
+  return () => {
+    observer.disconnect();
+    head.style.removeProperty("max-width");
+  };
 }
 
 /** Measure the full inline combination even while the mark and
@@ -388,8 +444,16 @@ export function SidebarThreadRowContent(props: {
             data-glyph={props.state.glyph}
             data-tone={props.state.tone}
           >
-            {stateGlyph}
-            <span>{word}</span>
+            {props.state.status === "attention" ? (
+              <span aria-label={props.state.text} role="img">
+                {stateGlyph}
+              </span>
+            ) : (
+              <>
+                {stateGlyph}
+                <span>{word}</span>
+              </>
+            )}
           </span>
           {time === undefined ? null : (
             <>
@@ -425,8 +489,16 @@ export function SidebarThreadRowContent(props: {
         data-tone={props.state.tone}
         title={props.state.text}
       >
-        {stateGlyph}
-        {props.state.word}
+        {props.state.status === "attention" ? (
+          <span aria-label={props.state.text} role="img">
+            {stateGlyph}
+          </span>
+        ) : (
+          <>
+            {stateGlyph}
+            {props.state.word}
+          </>
+        )}
       </span>
     );
 
@@ -681,6 +753,7 @@ export function SidebarThreadRowContent(props: {
               <span
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
+                ref={item.display === "one-line" ? fitTitleWords : undefined}
               >
                 {item.display === "one-line" ? oneLineTitle(props.title) : props.title}
               </span>
@@ -970,7 +1043,7 @@ export function SidebarThreadRowContent(props: {
   return (
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
-        <span className="oct-nav-name sidebar-navigation__thread-title">
+        <span className="oct-nav-name sidebar-navigation__thread-title" ref={fitTitleWords}>
           {oneLineTitle(props.title)}
         </span>
         {props.workerCounts}

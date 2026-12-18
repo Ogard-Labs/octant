@@ -261,7 +261,7 @@ describe("ProjectThreadRows", () => {
       unread: true,
       woke: false,
       word: "Permission",
-      label: "Controller foundation, Needs attention, Permission, Ready for review",
+      label: "Controller foundation, Needs you: permission, Ready for review",
     },
     {
       activity: "unread",
@@ -280,9 +280,12 @@ describe("ProjectThreadRows", () => {
       expect(words).toHaveLength(1);
       expect(words[0]).toHaveAttribute(
         "title",
-        expect.stringContaining(state.activity === "attention" ? "Permission" : state.word),
+        expect.stringContaining(
+          state.activity === "attention" ? "Needs you: permission" : state.word,
+        ),
       );
-      expect(words[0]).toHaveTextContent(state.word);
+      // A thread that waits on the person shows its glyph alone.
+      expect(words[0]).toHaveTextContent(state.activity === "attention" ? "" : state.word);
     },
   );
 
@@ -594,7 +597,7 @@ describe("ProjectThreadRows", () => {
       />,
     );
 
-    expect(screen.getByTitle("Permission")).toBeVisible();
+    expect(screen.getByTitle("Needs you: permission")).toBeVisible();
     expect(screen.queryByText("active")).toBeNull();
   });
 

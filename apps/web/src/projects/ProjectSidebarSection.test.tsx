@@ -1736,11 +1736,19 @@ describe("ProjectSidebarSection activity view", () => {
             ]}
           />,
         );
-        expect(screen.getByText(arrangement === "status" ? "Status" : "Activity")).toBeVisible();
-        expect(screen.getByRole("button", { name: /Pick one/ })).toHaveTextContent("Input");
-        expect(screen.getByRole("button", { name: /Approve access/ })).toHaveTextContent(
-          "Permission",
-        );
+        expect(
+          screen.getByText(arrangement === "status" ? "By status" : "Activity feed"),
+        ).toBeVisible();
+        expect(
+          within(screen.getByRole("button", { name: /Pick one/ })).getByRole("img", {
+            name: "Needs you: question",
+          }),
+        ).toBeVisible();
+        expect(
+          within(screen.getByRole("button", { name: /Approve access/ })).getByRole("img", {
+            name: "Needs you: permission",
+          }),
+        ).toBeVisible();
         // Finished, not Done: Done is the Board's word for a thread the person confirmed.
         expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
         for (const name of [/Pick one/, /Check work/]) {
@@ -2039,10 +2047,10 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
-      expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
+      expect(within(priority).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);
       // A running thread is listed once, under Active at the foot of the feed.
       const foot = screen.getByRole("group", { name: "Active, Settled" });
       expect(
@@ -4292,7 +4300,7 @@ describe("ProjectSidebarSection folded Project status", () => {
     await screen.findByRole("button", { name: "Collapse Test" });
 
     expect(screen.queryByRole("img", { name: /^Test:/ })).toBeNull();
-    expect(screen.getByTitle("Permission")).toBeVisible();
+    expect(screen.getByTitle("Needs you: permission")).toBeVisible();
   });
 
   it("stays quiet about a folded Project for a reader who turned status marks off", async () => {

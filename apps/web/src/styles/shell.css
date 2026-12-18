@@ -2040,20 +2040,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
-/* Let the ending use spare space. A hard cap can wrap away a word while
-   the head still fits, so no ellipsis tells the reader anything is missing.
-   Reserve short endings and show the last whole line of longer ones. */
+/* The ending is whole and unwrapped; the start gives up whole words
+   (`fitTitleWords`). */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
-  display: inline-flex;
-  flex: 0 1 auto;
-  min-width: calc-size(max-content, min(size, 55%));
-  max-width: none;
-  align-items: flex-end;
-  max-height: var(--thread-line-title);
-  direction: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  max-width: 70%;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark

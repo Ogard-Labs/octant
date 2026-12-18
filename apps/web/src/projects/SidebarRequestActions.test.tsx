@@ -181,7 +181,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       </ServerCodeProjectsContext.Provider>,
     );
     await rowSays("Wants to set a repository secret");
-    expect(row()).toHaveTextContent("Permission");
+    expect(within(row()).getByRole("img", { name: "Needs you: permission" })).toBeVisible();
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
     expect(row()).toHaveTextContent("This computer");
     expect(answers()).toBeNull();
@@ -288,7 +288,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await answersOnceRead();
     expect(
       screen.getByRole("button", { name: /^Rotate the dev API keys/ }).getAttribute("aria-label"),
-    ).toContain("Needs attention, Permission, 2 minutes");
+    ).toContain("Needs you: permission, 2 minutes");
   });
 
   it("offers only Open thread, with what it asks, when the thread asks to enter or leave Plan or its host does not say the approval is one tool call", async () => {
@@ -448,7 +448,7 @@ describe("answering a Needs-you row from the sidebar", () => {
         source={shown}
       />,
     );
-    await waitFor(() => expect(screen.getByTitle(/^Permission/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTitle(/^Needs you: permission/)).toBeInTheDocument());
     await openCard();
     expect(answers()).toBeNull();
     rerender(<Sidebar openThreadIds={["thread-waiting"]} source={shown} />);

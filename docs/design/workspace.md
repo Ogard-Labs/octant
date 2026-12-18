@@ -583,8 +583,9 @@ and **Allow once**, the approval card's own words, with the approving answer
 last. Deny has an edge and Allow once is drawn in the ink, each at least 72px
 wide; in the accent and at the compact size they read as tags (maintainer
 decision, 2026-12-03). Nothing is drawn under the row. A row whose thread waits
-shows **Permission** or **Input** (a host that does not say
-which is an older one and reads Permission) and keeps its height, so a thread
+shows the glyph of what it asks, named **Needs you: permission** or **Needs
+you: question** (a host that does not say which is an older one and reads
+permission), and keeps its height, so a thread
 that starts or stops waiting moves no other row; the answers stood under the row
 until the maintainer asked for that (2026-12-03). The row's right-click menu and
 its overflow menu lead with Allow once and Deny, which is how the keyboard
@@ -909,13 +910,14 @@ descending strength: `working` (Working), `attention` (Needs attention),
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
-with a spinner, Permission or Input for Needs you (a shield, or a question
-mark; a wait on the person is not a failure, so the alert mark is kept for
+with a spinner, the glyph alone for Needs you (a shield, or a question
+mark, named Needs you: permission or Needs you: question; a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Ready with a check mark for
 Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Ready and Failed
 the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
-says Ready for review and, for a wait on the person, Permission or Input.
+says Ready for review and, for a wait on the person, Needs you: permission or
+Needs you: question.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
