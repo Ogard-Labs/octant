@@ -203,10 +203,23 @@ export function SettingRow({
 
   useRevealedFocus(rowRef, focused);
 
+  // A no-break space ties More to the sentence's last word, so a full line
+  // carries the word down with it instead of leaving More on a line alone.
+  const tie = more === undefined ? " " : "\u00a0";
   const hint = (
     <p className="setrow-hint" id={`${settingId}-description`}>
-      {description === undefined ? null : <span>{description} </span>}
-      {pageScope === scope ? null : <ScopeIndicator scope={scope} />}
+      {description === undefined ? null : (
+        <span>
+          {description}
+          {pageScope === scope ? tie : " "}
+        </span>
+      )}
+      {pageScope === scope ? null : (
+        <>
+          <ScopeIndicator scope={scope} />
+          {more === undefined ? null : tie}
+        </>
+      )}
     </p>
   );
 
