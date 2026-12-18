@@ -622,8 +622,12 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    expect(screen.queryByRole("region", { name: "Project memory" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Manage Memory" }));
+    // Memory and Instructions, the rows people use most, stand open; the
+    // rest wait folded under More settings.
+    expect(screen.getByRole("button", { name: "Manage Memory" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     const memory = await screen.findByRole("region", { name: "Project memory" });
     expect(memory).toBeVisible();
     expect(within(memory).getByRole("heading", { name: "Memory" })).toBeVisible();
@@ -663,7 +667,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
   });
 
-  it("offers the Code overview a place for a row of its own in Access and limits", async () => {
+  it("offers the Code overview a place for a row of its own under More settings", async () => {
     function RowOfItsOwn() {
       const place = useContext(ProjectSettingRowSlotContext);
       return place === undefined || place === null
@@ -694,7 +698,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    const group = await screen.findByRole("region", { name: "Access and limits" });
+    const group = await screen.findByRole("region", { name: "More settings" });
     expect(within(group).getByText("Coordinator and workers")).toBeVisible();
   });
 

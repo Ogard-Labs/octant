@@ -105,7 +105,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    name's middle (measured 2026-12-07). The line is the title's leading and the
    name field's border. */
 .project-overview[data-project-type] {
-  --project-overview-title-line: calc(var(--oct-text-title) * 1.15 + 2px);
+  --project-overview-title-line: calc(var(--oct-text-xl) * 1.2 + 2px);
 }
 
 .project-overview[data-project-type] > .project-overview__toolbar {

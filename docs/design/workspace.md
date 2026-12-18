@@ -347,20 +347,25 @@ Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then Access and limits, and a 320px side column holds
+Threads, then Context, then More settings, and a 320px side column holds
 the Repository card (Folders on a Work Project). Below that it is one column
-in the order Threads, Context, Access and limits, Repository. The card floats
+in the order Threads, Context, More settings, Repository. The card floats
 beside the main column rather than sharing rows with it, so it never stretches
 to the list's height and Context follows Threads whatever the card's height.
-The main column has no cards. A section is its label (Threads, Context, Access
-and limits; the section label) over a hairline, then rows that each end on a
+Context holds the rows people use most, **Memory** and **Instructions**, and
+both stand open when the page opens. Every other setting row (design system,
+Linear, brand kit, canvases, provider access, actions, hooks, models, spend
+and the rest) follows folded under **More settings**, whose label is set at
+regular weight so the page leads with Context.
+The main column has no cards. A section is its label (Threads, Context, More
+settings; the section label) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. Until 2026-12-08 every section was a
 card, so a Code Project's page was five boxes in two columns (maintainer
 request). The Repository card is the page's one card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's **Coordinator and workers** row comes first in Access and limits.
+Project's **Coordinator and workers** row comes first under More settings.
 It holds **Board survey**, **Starting workers** and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show

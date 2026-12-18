@@ -1250,6 +1250,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   margin: 0;
 }
 
+/* The rows people open less often follow under a lighter label, so the page
+   leads with Memory and Instructions rather than a dozen rows of one weight. */
+.project-overview__group[data-quiet] .project-overview__section-label {
+  font-weight: var(--oct-weight-regular);
+}
+
 /* The Settings section card: one hairline, the card radius, rows divided by
    a hairline inset from its edges. It never clips, because rows open menus. */
 .project-overview__card {
