@@ -4,6 +4,10 @@ import type { StartupFailureByHand } from "./startupFailureCopy";
 import {
   createNotices,
   showStartupFailureWindow,
+  STARTUP_FAILURE_FIT_URL,
+  STARTUP_FAILURE_MEASURE,
+  STARTUP_FAILURE_WINDOW_HEIGHT,
+  startupFailureContentHeight,
   type StartupFailureAlternative,
   type StartupFailureWindow,
 } from "./startupFailureWindow";
@@ -19,10 +23,13 @@ import {
 // when shown. A start refused before the launch window's first paint showed
 // this window first and the launch window then opened over it (packaged app,
 // 2026-12-18), so a window shown later becomes the owner too.
+/** The isolated world the window measures its page in; the page has none of its own. */
+const FIT_WORLD = 1999;
+
 function createStartupFailureWindow(title: string, front = false): StartupFailureWindow {
   const window = new BrowserWindow({
     width: 520,
-    height: 260,
+    height: STARTUP_FAILURE_WINDOW_HEIGHT,
     useContentSize: true,
     title,
     resizable: false,
@@ -38,6 +45,33 @@ function createStartupFailureWindow(title: string, front = false): StartupFailur
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // The window is as tall as its page, measured in a world of its own after
+  // each load and whenever the fold opens or closes: at a fixed 260px a short
+  // reason left an empty band under the closed fold. The renderer's own
+  // preferred-size report never arrived in Electron 45 (2026-12-18). A page
+  // that cannot be measured keeps the height it has.
+  const fit = async (): Promise<void> => {
+    if (window.isDestroyed()) return;
+    try {
+      const measured: unknown = await window.webContents.executeJavaScriptInIsolatedWorld(
+        FIT_WORLD,
+        [{ code: STARTUP_FAILURE_MEASURE }],
+      );
+      if (typeof measured !== "number" || !Number.isFinite(measured) || window.isDestroyed()) {
+        return;
+      }
+      const [width = 520, height] = window.getContentSize();
+      const fitted = startupFailureContentHeight(measured);
+      if (fitted !== height) window.setContentSize(width, fitted);
+    } catch {
+      // The window keeps its height.
+    }
+  };
+  window.webContents.on("will-navigate", (event, url) => {
+    if (url !== STARTUP_FAILURE_FIT_URL) return;
+    event.preventDefault();
+    void fit();
+  });
   const standInFront = () => {
     if (window.isDestroyed()) return;
     if (window.getParentWindow() === null) {
@@ -62,7 +96,11 @@ function createStartupFailureWindow(title: string, front = false): StartupFailur
     window.once("closed", () => app.off("browser-window-created", onCreated));
   }
   return {
-    load: (url) => window.loadURL(url),
+    // Fitted before it resolves, so the window is shown at its page's height.
+    load: async (url) => {
+      await window.loadURL(url);
+      await fit();
+    },
     show: () => {
       window.show();
       if (!front) return;

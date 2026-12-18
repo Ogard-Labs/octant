@@ -200,7 +200,13 @@ quoted path) sits under a folded **Fix it by hand** line below the buttons, in
 the mono face, because a shell command in running text read as the main
 instruction. The fold is marked with the app's chevron, drawn in the window's
 own document, which turns down when open; the native disclosure triangle read
-as another program's control. The running text writes a folder in the home
+as another program's control. The window is as tall as its page, between 120 and
+480px: it measures the page after each load and when the fold opens or closes,
+in an isolated world of its own (the page's script stays off), so nothing
+stands empty under the closed fold and opening it grows the window. At a fixed
+260px a short reason left an 80px band. A focused button or fold line shows the app's one focus edge
+(2px of the ink at 62%, the solid button's in the page colour) in both schemes,
+where the system ring was orange in light and blue in dark. The running text writes a folder in the home
 folder from `~`, because the whole absolute path filled its first lines; the
 command under the fold keeps the whole path, as it is typed. Every other button in these windows (Quit alone, a notice's
 Close, the data move's Cancel) is outlined, and the data move's Open Octant is
