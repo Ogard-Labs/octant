@@ -138,14 +138,16 @@ export function executorDestination(
   executor: ContextCompactionExecutor,
   names: CompactionNames,
 ): string {
-  const provider = names.provider(executor.providerInstanceId) ?? "the thread's provider";
-  if (executor.modelId === undefined) return provider;
-  // A model listed by its id, or not named at all, reads as words ("Atlas
-  // Large"), not as the id ("atlas-large"); a real display name is kept.
-  const model = readableModelId(
+  if (executor.modelId === undefined) {
+    return names.provider(executor.providerInstanceId) ?? "the thread's provider";
+  }
+  // The model alone, as the composer names it ("Atlas Large"): with its
+  // provider in front it read "Atlas · Atlas Large" beside the composer's
+  // "Atlas Large". A model listed by its id, or not named at all, reads as
+  // words, not as the id ("atlas-large"); a real display name is kept.
+  return readableModelId(
     names.model(executor.providerInstanceId, executor.modelId) ?? String(executor.modelId),
   );
-  return `${provider} · ${model}`;
 }
 
 /** The line that says how the latest compaction went, or that one is running. */
