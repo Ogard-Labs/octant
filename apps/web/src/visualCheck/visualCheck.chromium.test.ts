@@ -357,6 +357,26 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                     `${shot.scene} at ${String(size.width)}x${String(size.height)}: ${fault}`,
                   );
               }
+              if (shot.scene === "shell-sidebar-rows") {
+                // Give the title exactly its natural width. A fixed percentage cap
+                // used to wrap "Windows" above the clip even with space for it.
+                const hidden = await page.evaluate(() => {
+                  const tail = document.querySelector<HTMLElement>(
+                    ".sidebar-navigation__thread-title > .middle-truncated-text__tail",
+                  );
+                  const title = tail?.parentElement;
+                  const head = tail?.previousElementSibling;
+                  const ending = tail?.querySelector("bdi");
+                  if (!title || !head || !tail || !ending) throw new Error("Missing split title");
+                  head.textContent = "Fix list in the ";
+                  ending.textContent = "Windows Server";
+                  title.style.flex = "none";
+                  title.style.width = "max-content";
+                  title.style.maxWidth = "none";
+                  return ending.getBoundingClientRect().top < tail.getBoundingClientRect().top - 1;
+                });
+                expect(hidden, "The whole title fits, including Windows Server").toBe(false);
+              }
               if (actual === undefined) {
                 outcomes[index] = { failures: shotFailures };
                 continue;

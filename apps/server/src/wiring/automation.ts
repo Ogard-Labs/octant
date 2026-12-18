@@ -159,6 +159,7 @@ import {
   privateListenerDisplayName,
   privateListenerHostId,
 } from "../remote/privateListenerHostIdentity";
+import { permitsPush } from "../push/pushAudience";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import { createDirectPushSender } from "../push/directPushSenders";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
@@ -489,10 +490,14 @@ export function wireAutomation(deps: AutomationDependencies) {
   // hub cannot. The remote wiring binds the spoke's port once it exists.
   const hubPushHandoffSlot = createHubPushHandoffSlot();
   const pushDeliveryTransport = createHubPushDeliveryTransport({
+    audience: pushSenderService.audience,
+    showLabels: (deviceId, hostId) =>
+      pushNotificationTokenStore.get({ hostId, deviceId })?.preferences.threadTitles === true,
     direct: directPushDeliveryTransport,
     handoff: hubPushHandoffSlot.current,
   });
   const hasPushStanding = (hostId: string, deviceId: string): boolean =>
+    permitsPush(pushSenderService.audience, deviceId) &&
     pushDestinationStands(readDeviceRegistrations(persistence.connection), {
       hostId,
       deviceId,

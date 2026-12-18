@@ -15,6 +15,7 @@ import {
   type HostPushReceivingDevicesV1,
   type RemotePushTestResultV1,
 } from "@octant/contracts";
+import { permitsPush } from "./pushAudience";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { PushSenderChangeOutcome, PushSenderService } from "./pushSenderService";
@@ -115,7 +116,28 @@ export function createPushSenderRouteHandler(options: PushSenderRouteOptions) {
     }
 
     if (url.pathname === PUSH_SENDER_ROUTES.status && request.method === "GET") {
-      return json({ pushSender: await options.pushSender.status() });
+      const pushSender = await options.pushSender.status();
+      const { audience } = options.pushSender;
+      const registered = options.receivingDevices?.()?.list().devices;
+      const selected = registered?.filter(({ deviceId }) => permitsPush(audience, deviceId));
+      // Report registration counts only. Neither stored credentials nor a token
+      // prove consent, standing or a successful provider/device receipt.
+      return json({
+        pushSender,
+        readiness: {
+          audience: audience.mode,
+          pilotRequired: audience.pilotRequired,
+          pilotSize: audience.mode === "pilot" ? audience.deviceIds.size : null,
+          registrations:
+            selected === undefined
+              ? null
+              : {
+                  ios: selected.filter((d) => d.platform === "ios").length,
+                  android: selected.filter((d) => d.platform === "android").length,
+                  lastFailed: selected.filter((d) => d.lastOutcome === "failed").length,
+                },
+        },
+      });
     }
     if (url.pathname === PUSH_SENDER_ROUTES.deliveries && request.method === "GET") {
       const port = options.receivingDevices?.();
@@ -168,6 +190,8 @@ export function createPushSenderRouteHandler(options: PushSenderRouteOptions) {
           const value = decodeHostPushDeviceRequestV1(parsed);
           const port = options.receivingDevices?.();
           if (port === undefined) return failure("Notification delivery is not ready.", 503);
+          if (!permitsPush(options.pushSender.audience, value.deviceId))
+            return failure("This device is outside the notification audience.", 403);
           return json(await port.test(value.deviceId));
         }
         default:

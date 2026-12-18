@@ -732,7 +732,7 @@ export async function startHubTestHost(input: {
     identity: () => identity,
     transport,
     direct: {
-      enabled: () => directPush.enabled(),
+      enabled: () => directPush.allowsForwarding(),
       sender: directSender,
     },
     readHeldSecrets: async () => ({ status: "ready", values: [] }),
@@ -752,6 +752,9 @@ export async function startHubTestHost(input: {
     ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
   });
   const pushDelivery = createHubPushDeliveryTransport({
+    audience: directPush.audience,
+    // These synthetic registrations opt in to the checked labels to exercise the hub's second check.
+    showLabels: () => true,
     direct: createDirectPushDeliveryTransport({
       pushSender: directPush,
       sender: directSender,

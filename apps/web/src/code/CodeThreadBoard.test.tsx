@@ -364,7 +364,11 @@ describe("CodeThreadBoard", () => {
     expect(within(activeFilters).getByText("Project B")).toBeVisible();
     expect(within(activeFilters).getByText("Open PR")).toBeVisible();
 
-    fireEvent.click(within(panel).getByRole("button", { name: "Reset filters" }));
+    const reset = within(panel).getByRole("button", { name: "Reset filters" });
+    reset.focus();
+    await user.keyboard("{Enter}");
+    expect(reset).toBeDisabled();
+    expect(within(panel).getByRole("checkbox", { name: "Ready" })).toHaveFocus();
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
     expect(screen.getByRole("button", { name: "Filters" })).toBeVisible();
 

@@ -1,0 +1,219 @@
+import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  decodeStableHostId,
+  decodeUtcTimestamp,
+  REMOTE_PUSH_PLACEHOLDER_ALERT,
+} from "@octant/contracts";
+import {
+  buildPushAlert,
+  buildLiveStatusPushMessage,
+} from "@octant/domain/push-notification-policy";
+import { createHubPushDeliveryTransport } from "../hub/hubPushTransport";
+import { PushSenderService } from "./pushSenderService";
+
+const deviceId = "33333333-3333-4333-8333-333333333333";
+const other = "44444444-4444-4444-8444-444444444444";
+const destination = { deviceId, platform: "ios", token: "synthetic" } as const;
+const base = {
+  hostId: decodeStableHostId("11111111-1111-4111-8111-111111111111"),
+  occurredAt: decodeUtcTimestamp("2026-11-29T12:00:00.000Z"),
+  computerLabel: "Private computer",
+  sequence: 1,
+  collapseId: "q2HnS1wZcV0k3fA8uYt7Rg",
+  heldSecrets: { status: "ready", values: [] },
+} as const;
+const message = buildPushAlert({
+  ...base,
+  source: "thread",
+  kind: "approval-needed",
+  threadId: "private-thread",
+  threadTitle: "Private thread",
+  mode: "code",
+  threadTitles: true,
+});
+const test = buildPushAlert({ ...base, source: "test" });
+const pilot = { mode: "pilot", deviceIds: [deviceId] };
+const genericCopy = { title: "Octant", body: "Open Octant to see the update." };
+const roots: string[] = [];
+afterEach(() => {
+  for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true });
+});
+function setup(policy?: unknown, showLabels = false, permissions = 0o600) {
+  const dataDirectory = mkdtempSync(join(tmpdir(), "octant-audience-"));
+  roots.push(dataDirectory);
+  mkdirSync(join(dataDirectory, "remote"));
+  if (policy !== undefined)
+    writeFileSync(join(dataDirectory, "remote", "push-pilot-required"), "", { mode: 0o600 });
+  if (policy !== undefined)
+    writeFileSync(join(dataDirectory, "remote", "push-audience.json"), JSON.stringify(policy), {
+      mode: permissions,
+    });
+  if (permissions !== 0o600)
+    chmodSync(join(dataDirectory, "remote", "push-audience.json"), permissions);
+  const service = new PushSenderService({ dataDirectory, credentials: undefined });
+  const send = vi.fn(async () => ({ kind: "delivered" }) as const);
+  const hand = vi.fn(async () => ({ status: "unreachable" }) as const);
+  const transport = createHubPushDeliveryTransport({
+    audience: service.audience,
+    showLabels: () => showLabels,
+    direct: { providerDelivery: () => "available", send },
+    handoff: () => ({ granted: () => true, hand }),
+  });
+  return { service, transport, send, hand, dataDirectory };
+}
+describe("host phone audience", () => {
+  it.each([undefined, "bad-json", '{"mode":"on"}'])(
+    "blocks a lost or replaced pilot policy on restart (%s)",
+    async (replacement) => {
+      const { service, dataDirectory } = setup(pilot);
+      service.setEnabled(true, { kind: "local-window" });
+      const path = join(dataDirectory, "remote", "push-audience.json");
+      if (replacement === undefined) rmSync(path);
+      else writeFileSync(path, replacement);
+      const restarted = new PushSenderService({ dataDirectory, credentials: undefined });
+      expect(restarted.audience).toEqual({ mode: "invalid", pilotRequired: true });
+      expect(restarted.enabled()).toBe(false);
+      expect(restarted.allowsForwarding()).toBe(false);
+      expect(await restarted.pushStatusForPhone(true, deviceId)).toEqual({
+        status: "unavailable",
+        reason: "off",
+      });
+    },
+  );
+  it("requires a valid marker for pilot and permits explicit off for rollback", () => {
+    const { dataDirectory } = setup(pilot);
+    const path = join(dataDirectory, "remote", "push-pilot-required");
+    const reload = () => new PushSenderService({ dataDirectory, credentials: undefined }).audience;
+    writeFileSync(path, "invalid");
+    expect(reload().mode).toBe("invalid");
+    rmSync(path);
+    expect(reload()).toEqual({ mode: "invalid", pilotRequired: false });
+    expect(setup({ mode: "off" }).service.audience).toEqual({ mode: "off", pilotRequired: true });
+    expect(setup().service.audience).toEqual({ mode: "on", pilotRequired: false });
+  });
+  it.each([
+    { mode: "off" },
+    { mode: "pilot", deviceIds: [] },
+    { mode: "pilot", deviceIds: [deviceId, deviceId] },
+    { mode: "pilot", deviceIds: [deviceId, "*"] },
+    { mode: "pilot", deviceIds: [deviceId], extra: true },
+    { mode: "unknown" },
+  ])(
+    "suppresses direct and delegated delivery for a stopped or invalid audience %j",
+    async (policy) => {
+      const { transport, send, hand } = setup(policy);
+      expect(transport.providerDelivery()).toBe("unavailable");
+      expect(await transport.send({ destination, message })).toMatchObject({
+        kind: "failed",
+        retryable: false,
+      });
+      expect(send).not.toHaveBeenCalled();
+      expect(hand).not.toHaveBeenCalled();
+    },
+  );
+  it.skipIf(process.platform === "win32")("rejects a policy readable by another user", () => {
+    expect(setup(pilot, false, 0o644).service.audience.mode).toBe("invalid");
+  });
+  it("limits alerts and tests to the selected pairing and removes names and thread routes", async () => {
+    const { transport, send, hand, service } = setup(pilot, true);
+    for (const alert of [message, test]) {
+      expect(
+        await transport.send({ destination: { ...destination, deviceId: other }, message: alert }),
+      ).toMatchObject({ kind: "failed", retryable: false });
+      expect(await transport.send({ destination, message: alert })).toEqual({ kind: "delivered" });
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: { type: "alert", alert: expect.objectContaining(genericCopy) },
+      }),
+    );
+    expect(JSON.stringify(send.mock.calls)).not.toMatch(/Private|private-thread|threadId|"mode"/);
+    expect(hand).not.toHaveBeenCalled();
+    expect(service.enabled()).toBe(false);
+    expect(await service.pushStatusForPhone(true, deviceId)).toEqual({
+      status: "unavailable",
+      reason: "off",
+    });
+    service.setEnabled(true, { kind: "local-window" });
+    expect(service.enabled()).toBe(true);
+    expect(service.allowsForwarding()).toBe(false);
+    expect(await service.pushStatusForPhone(true, other)).toEqual({
+      status: "unavailable",
+      reason: "off",
+    });
+    expect(await service.pushStatusForPhone(true, deviceId)).toEqual({
+      status: "unavailable",
+      reason: "no-credentials",
+    });
+    expect(await service.pushStatusForPhone(true)).toEqual({
+      status: "unavailable",
+      reason: "off",
+    });
+  });
+  it("keeps the safety placeholder when the host could not check its secrets", async () => {
+    const fallback = buildPushAlert({
+      ...base,
+      source: "thread",
+      kind: "approval-needed",
+      threadId: "private-thread",
+      mode: "code",
+      threadTitles: true,
+      heldSecrets: { status: "unavailable" },
+    });
+    for (const policy of [pilot, undefined]) {
+      const { transport, send } = setup(policy);
+      await transport.send({ destination, message: fallback });
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: { type: "alert", alert: expect.objectContaining(REMOTE_PUSH_PLACEHOLDER_ALERT) },
+        }),
+      );
+      if (policy) expect(JSON.stringify(send.mock.calls)).not.toContain("private-thread");
+    }
+  });
+  it("restricts Android on the same host even with forwarding granted", async () => {
+    const { transport, send, hand } = setup(pilot, true);
+    const android = { ...destination, platform: "android" } as const;
+    await transport.send({ destination: { ...android, deviceId: other }, message: test });
+    await transport.send({ destination: android, message });
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith({
+      destination: android,
+      message: { type: "alert", alert: expect.objectContaining(genericCopy) },
+    });
+    expect(hand).not.toHaveBeenCalled();
+  });
+  it("also denies live activity and revoked delivery on the selected pairing", async () => {
+    const { transport, send, hand } = setup(pilot);
+    const live = buildLiveStatusPushMessage({
+      ...base,
+      event: "update",
+      staleAt: base.occurredAt,
+      counts: { needsYou: 0, failed: 0, working: 0, done: 0 },
+      rows: [],
+      threadTitles: false,
+    });
+    await transport.send({ destination, message: live });
+    await transport.send({ destination, message, current: () => false });
+    expect(send).not.toHaveBeenCalled();
+    expect(hand).not.toHaveBeenCalled();
+  });
+  it("preserves ordinary delegation and direct fallback when no pilot is configured", async () => {
+    const { transport, send, hand } = setup();
+    expect(await transport.send({ destination, message })).toEqual({ kind: "delivered" });
+    expect(hand).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledOnce();
+    const generic = expect.objectContaining({
+      message: { type: "alert", alert: expect.objectContaining(genericCopy) },
+    });
+    expect(send).toHaveBeenCalledWith(generic);
+    expect(hand).toHaveBeenCalledWith(generic, undefined);
+    const consented = setup(undefined, true);
+    await consented.transport.send({ destination, message });
+    expect(consented.send).toHaveBeenCalledWith({ destination, message });
+  });
+});

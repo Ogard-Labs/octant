@@ -223,6 +223,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   // it never settled. The callback is held here instead: a fresh function is not
   // a new question about the board.
   const searchRef = useRef<HTMLInputElement>(null);
+  const firstStatusRef = useRef<HTMLInputElement>(null);
   const loadBoardRef = useRef(props.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
@@ -345,6 +346,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
                   <label className="code-board__status-option" key={status}>
                     <OctantCheckbox
                       checked={filters.statuses.has(status)}
+                      ref={status === ALL_STATUSES[0] ? firstStatusRef : undefined}
                       onChange={(event) =>
                         setFilters((prev) => toggleStatus(prev, status, event.target.checked))
                       }
@@ -465,7 +467,10 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
               <OctantButton
                 className="code-board__reset-filters"
                 disabled={activeAdvancedFilterCount === 0 && filters.text.trim() === ""}
-                onClick={() => setFilters(DEFAULT_FILTERS)}
+                onClick={() => {
+                  setFilters(DEFAULT_FILTERS);
+                  firstStatusRef.current?.focus();
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"

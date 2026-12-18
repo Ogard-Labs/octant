@@ -1,6 +1,7 @@
 import "../../styles/surface-table.css";
 import "../../styles/workflow-runs.css";
 import type { ScriptedWorkflowRouteRunSummary } from "@octant/contracts/scripted-workflow-routes";
+import type { RefCallback } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
@@ -16,6 +17,7 @@ export interface WorkflowRunListProps {
   readonly now: number;
   readonly threadsAwaitingPerson: ReadonlySet<string>;
   readonly onSelect: (runId: string) => void;
+  readonly rowRef?: RefCallback<HTMLLIElement>;
   readonly onLoadMore: () => void;
   /** True from a Show more until the read it started settles. */
   readonly loadingMore?: boolean;
@@ -64,6 +66,7 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
               className="surface-table__row workflow-runs__row"
               data-selected={run.runId === props.selectedRunId ? "true" : undefined}
               key={run.runId}
+              ref={props.rowRef}
             >
               <OctantButton
                 className="surface-table__open surface-table__open--cells workflow-runs__open"

@@ -132,6 +132,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
   );
 
   const searchRef = useRef<HTMLInputElement>(null);
+  const firstStatusRef = useRef<HTMLInputElement>(null);
   const loadBoardRef = useRef(props.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
@@ -244,6 +245,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
                   <label className="code-board__status-option" key={status}>
                     <OctantCheckbox
                       checked={filters.statuses.has(status)}
+                      ref={status === ALL_STATUSES[0] ? firstStatusRef : undefined}
                       onChange={(event) =>
                         setFilters((prev) => toggleStatus(prev, status, event.target.checked))
                       }
@@ -321,7 +323,10 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
               <OctantButton
                 className="code-board__reset-filters"
                 disabled={activeAdvancedFilterCount === 0 && filters.text.trim() === ""}
-                onClick={() => setFilters(DEFAULT_FILTERS)}
+                onClick={() => {
+                  setFilters(DEFAULT_FILTERS);
+                  firstStatusRef.current?.focus();
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"

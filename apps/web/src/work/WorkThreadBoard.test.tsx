@@ -378,6 +378,27 @@ describe("WorkThreadBoard", () => {
     expect(screen.queryByRole("region", { name: "Done (0)" })).not.toBeInTheDocument();
   });
 
+  it("keeps focus inside Filters when resetting a search disables Reset filters", async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkThreadBoard
+        loadBoard={async () => view([])}
+        projects={projects}
+        storage={memoryStorage()}
+      />,
+    );
+    const search = screen.getByRole("searchbox", { name: "Search threads" });
+    await user.type(search, "parser");
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const reset = within(panel).getByRole("button", { name: "Reset filters" });
+    reset.focus();
+    await user.keyboard("{Enter}");
+    expect(reset).toBeDisabled();
+    expect(search).toHaveValue("");
+    expect(within(panel).getByRole("checkbox", { name: "Ready" })).toHaveFocus();
+  });
+
   it("returns focus to search when Clear filters leaves the board", async () => {
     const user = userEvent.setup();
     const loadBoard = vi.fn(async () => view([]));
