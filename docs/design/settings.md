@@ -1002,8 +1002,11 @@ overridden, with **Use its own settings** and **Follow every-Project
 settings**; per-Project overrides can explicitly disable globally-enabled
 inactivity/settled rules or reset a global custom location back to the default
 sibling folder via `null`), then **Creation** (**Worktree location**, a
-host-local directory path such as `/Volumes/Data/Worktrees` or `~/worktrees`
-with a desktop **Browse…** folder picker through a single-use brokered receipt
+host-local directory path such as `/Volumes/Data/Worktrees` or `~/worktrees`,
+shown at rest as a value at the row's end ("Beside each repository", or the
+path shortened with the whole of it in a tooltip) with **Change…**, as the
+default folder is, because a field under the sentence hung alone beside every
+other row's control; Change… opens the path field and a desktop **Browse…** folder picker through a single-use brokered receipt
 and live status/path preview—missing folders are created automatically on first
 worktree when their parent/mount is present, and unmounted external drives are
 reported and refused—while existing worktrees stay where they are; **Start

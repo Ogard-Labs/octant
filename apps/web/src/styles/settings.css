@@ -897,7 +897,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="agent-access-connect-an-app"],
 .setrow[data-setting-id="paired-computers-code"],
-.setrow[data-setting-id="code-worktree-location"],
+.setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-transparency) {
   grid-template-columns: minmax(0, 1fr);
@@ -923,7 +923,8 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
 .setrow[data-setting-id="paired-computers-code"] > .setrow-control,
-.setrow[data-setting-id="code-worktree-location"] > .setrow-control,
+.setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
+  > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
   grid-column: 1;
@@ -5028,6 +5029,25 @@ html[data-octant-increased-contrast="true"]
 .setrow[data-setting-id="code-worktree-location"] .worktree-location__field {
   flex: 1 1 auto;
   width: 100%;
+}
+
+/* At rest the location is a value at the row's end with Change…, like the
+   default folder: a path field under the sentence hung alone on its own line
+   beside every other row's control. */
+.worktree-location__value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+.worktree-location__path {
+  max-width: 36ch;
+  overflow: hidden;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .worktree-location__control {

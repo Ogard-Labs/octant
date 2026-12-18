@@ -23,6 +23,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { shortDefaultFolderPath } from "../settings/defaultFolderDisplay";
 import type { CodeSettingsUpdate } from "./CodeSettingsView";
 
 const EVERY_PROJECT = "__every__";
@@ -264,6 +265,9 @@ function WorktreeSettingsControls(
   );
   const [message, setMessage] = useState<string>();
   const [pickingLocation, setPickingLocation] = useState(false);
+  // The location reads as a value with Change…, as the default folder does;
+  // the path field opens under the sentence only while it is being changed.
+  const [editingLocation, setEditingLocation] = useState(false);
   const [locationStatus, setLocationStatus] = useState<CodeWorktreeLocationChecked>();
   const [runningCleanup, setRunningCleanup] = useState(false);
   const [cleanupNotice, setCleanupNotice] = useState<string>();
@@ -472,6 +476,7 @@ function WorktreeSettingsControls(
       if (selected !== undefined) {
         setLocation(selected);
         commitLocation(selected);
+        setEditingLocation(false);
       }
     } catch {
       setMessage("The folder picker is unavailable. You can still type the path.");
@@ -664,9 +669,9 @@ function WorktreeSettingsControls(
 
       <SettingsSection title="Creation">
         <div className="setgroup">
+          {/* No default note: at rest the value itself reads "Beside each
+              repository", and the note's held width squeezed the sentence. */}
           <SettingRow
-            atDefault={policy.location === undefined}
-            defaultValue="Beside each repository"
             description="Folder on this computer where new worktrees are created, such as /Volumes/Data/Worktrees or ~/worktrees."
             focused={props.focusedSetting === "code-worktree-location"}
             label="Worktree location"
@@ -675,30 +680,64 @@ function WorktreeSettingsControls(
             settingId="code-worktree-location"
           >
             <div className="worktree-location__field">
-              <div className="worktree-location__control">
-                <OctantInput
-                  aria-label="Worktree location"
-                  className="settings-view__text-input"
-                  disabled={readOnlyInherited || pickingLocation}
-                  id="code-worktree-location"
-                  onBlur={() => commitLocation()}
-                  onChange={(event) => setLocation(event.currentTarget.value)}
-                  placeholder="Default (beside each repository)"
-                  type="text"
-                  value={location}
-                />
-                {pickLocation === undefined ? null : (
-                  <OctantButton
+              {editingLocation ? (
+                <div
+                  className="worktree-location__control"
+                  onBlur={(event) => {
+                    // Back to the value once focus leaves the field and Browse…,
+                    // unless the path was refused and still needs fixing.
+                    const next = event.relatedTarget;
+                    if (next instanceof Node && event.currentTarget.contains(next)) return;
+                    const trimmed = location.trim();
+                    if (trimmed === "" || isValidWorktreeLocation(trimmed)) {
+                      setEditingLocation(false);
+                    }
+                  }}
+                >
+                  <OctantInput
+                    aria-label="Worktree location"
+                    autoFocus
+                    className="settings-view__text-input"
                     disabled={readOnlyInherited || pickingLocation}
-                    onClick={() => void browseLocation()}
+                    id="code-worktree-location"
+                    onBlur={() => commitLocation()}
+                    onChange={(event) => setLocation(event.currentTarget.value)}
+                    placeholder="Default (beside each repository)"
+                    type="text"
+                    value={location}
+                  />
+                  {pickLocation === undefined ? null : (
+                    <OctantButton
+                      disabled={readOnlyInherited || pickingLocation}
+                      onClick={() => void browseLocation()}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Browse…
+                    </OctantButton>
+                  )}
+                </div>
+              ) : (
+                <div className="worktree-location__value">
+                  <span
+                    className="worktree-location__path"
+                    {...(location === "" ? {} : { title: location })}
+                  >
+                    {location === "" ? "Beside each repository" : shortDefaultFolderPath(location)}
+                  </span>
+                  <OctantButton
+                    aria-label="Change worktree location"
+                    disabled={readOnlyInherited}
+                    onClick={() => setEditingLocation(true)}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Browse…
+                    Change…
                   </OctantButton>
-                )}
-              </div>
+                </div>
+              )}
               {checkedCopy === undefined ? null : (
                 <p
                   aria-live="polite"
