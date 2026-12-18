@@ -503,13 +503,13 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
   const page = () => parseColor(root(scheme).get("--octant-workspace"));
 
   it("keeps a Settings search result's section readable under the pointer or the keyboard", () => {
-    for (const state of [":hover", '[aria-selected="true"]']) {
-      const row = root(scheme).child(
-        declarations(settings, `.settings-search-results__option${state}`),
-      );
-      const section = row.child(metaRun(settings, ".settings-search-results__section"));
-      expect(score(section, [row], page())).toBeGreaterThanOrEqual(TEXT);
-    }
+    // The pointer and the keyboard light the same one row: the pointer moves
+    // the selection, so there is no second, hover-only fill to measure.
+    const row = root(scheme).child(
+      declarations(settings, '.settings-search-results__option[aria-selected="true"]'),
+    );
+    const section = row.child(metaRun(settings, ".settings-search-results__section"));
+    expect(score(section, [row], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
   it("keeps run times and other table metadata legible on hovered and selected rows in every preset", () => {

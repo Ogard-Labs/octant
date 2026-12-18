@@ -74,6 +74,7 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["agents/AgentsCenter.tsx", "an empty state's mark"],
   ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
   ["automation/AutomationCenter.tsx", "an empty state's mark"],
+  ["automation/workflows/WorkflowsView.tsx", "an empty state's mark"],
   ["code/CodeProjectPullRequests.tsx", "an empty state's mark"],
   ["extensions/LibraryView.tsx", "an empty state's mark, and an item's mark in its tile"],
   ["gallery/patterns.tsx", "the gallery's empty states"],
