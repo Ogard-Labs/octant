@@ -3325,11 +3325,36 @@ numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of
 its pixels differ by more than 24 in any channel (6 for the ground scenes,
 whose faint ASCII field would vanish inside 24), or its size changes. The run
-then uploads `visual-check-1` through `visual-check-6` artifacts (six
+then uploads `visual-check-1` through `visual-check-7` artifacts (seven
 parallel shards, reported as one `Visual check`) with the actual, baseline and diff
 pictures (differences in red). Comparison and baseline update artifacts
 expire after 14 days. The check does not cover the packaged app, the native
 material itself, other screens, or anything that moves.
+
+**Measured faults.** Every drawing is also measured
+(`visualCheck/layoutFaults.ts`), because a baseline drawn while a fault is
+there approves the fault. Three faults fail the check whatever the pictures
+say, and the `design change` label does not accept them:
+
+- **Sideways scroll.** The window, a Settings page or a dialog scrolls
+  sideways, or holds a part that runs more than 8px past its edge. Code, a
+  table, a strip of tabs, an editor and a terminal may scroll sideways inside
+  one.
+- **A squeezed ask.** The stack of cards that ask stands smaller than its card
+  needs while it is under the 60% of the pane it may take, or stands partly
+  outside the window.
+- **Text on a border.** Words stand within 2px of an upright border or 1px of
+  a level one; a dialog's edge counts as a border. A small mark whose one line
+  is centred in its box (a key hint, a step's number, a monogram) is exempt, as
+  is an underline drawn as a border, and words a scrolled edge cuts.
+
+Every Settings page is opened with no host behind it and measured at 1280 and
+at 760 wide with no picture taken, and the approval card is measured above a
+transcript many windows long at 1440, 1000 and 760 wide and in a 600px tall
+window. The three were found by eye on 2026-12-17 on screens whose pictures all
+passed: Permissions scrolled about 2,000px sideways, the permission card was
+squeezed to its heading, and the Secret stores groups' text sat on their
+borders.
 
 An intended change never blocks a pull request: add the `design change` label.
 The run then draws the new pictures in update mode, uploads them as the

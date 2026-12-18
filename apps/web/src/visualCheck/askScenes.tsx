@@ -433,7 +433,9 @@ interface AskRenderer {
 }
 
 /** `thread` draws a thread pane with the given cards in the stack above its composer. */
-export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyArray<AskRenderer> {
+export function askRenderers(
+  thread: (asks: ReactNode, shape?: { readonly long: boolean }) => ReactNode,
+): ReadonlyArray<AskRenderer> {
   return [
     { id: "ask-stack", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
     {
@@ -481,6 +483,24 @@ export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyAr
           }
         >
           {thread(null)}
+        </ThreadAsksContext>
+      ),
+    },
+    {
+      // The same approval above a transcript many windows long.
+      id: "harness-approval-long-thread",
+      render: () => (
+        <ThreadAsksContext
+          value={
+            <ThreadHarnessApproval
+              client={harnessClient}
+              reload={async () => undefined}
+              threadId={THREAD_ID}
+              view={HARNESS_VIEW}
+            />
+          }
+        >
+          {thread(null, { long: true })}
         </ThreadAsksContext>
       ),
     },

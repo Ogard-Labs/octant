@@ -5,6 +5,7 @@ import {
   GROUND_TOLERANCE,
   NARROW,
   SCENE_LIST,
+  SETTINGS_PAGES,
   updateMode,
   visualShard,
   visualShots,
@@ -60,4 +61,30 @@ it("draws a scene wide, and narrow too where it reflows, or at the full width al
       scene.narrow,
       `${scene.id} asks for the full width and for the narrow one`,
     ).toBeUndefined();
+});
+
+it("measures every Settings page wide and narrow without asking for a picture of it", () => {
+  const measured = visualShots().filter((shot) => !shot.picture);
+  expect(SETTINGS_PAGES).toContain("permissions");
+  expect(measured.map((shot) => shot.name)).toEqual(
+    SETTINGS_PAGES.map((page) => `settings-page-${page}-dark-1280`),
+  );
+  for (const shot of measured) expect(shot.measureAt).toEqual([NARROW]);
+  // A scene that was pictured before keeps its picture.
+  expect(SCENE_LIST.every((scene) => !scene.id.startsWith("settings-page-"))).toBe(true);
+});
+
+it("measures the card above a long transcript at the sizes it was squeezed at, once", () => {
+  const drawings = visualShots().filter((shot) => shot.scene === "harness-approval-long-thread");
+  expect(drawings.map((shot) => shot.name)).toEqual([
+    "harness-approval-long-thread-light-1280",
+    "harness-approval-long-thread-light-760",
+    "harness-approval-long-thread-dark-1280",
+    "harness-approval-long-thread-dark-760",
+  ]);
+  expect(drawings.flatMap((shot) => shot.measureAt)).toEqual([
+    { width: 1440, height: 900 },
+    { width: 1000, height: 900 },
+    { width: 1440, height: 600 },
+  ]);
 });
