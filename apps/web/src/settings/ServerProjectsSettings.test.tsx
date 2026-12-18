@@ -569,6 +569,7 @@ describe("machines in the person's cloud account", () => {
         message: "The cloud account's credential is not available from the credential broker.",
       }),
     });
+    await user.click(await screen.findByRole("button", { name: "Create a machine…" }));
     const form = await screen.findByRole("form", { name: "Create a cloud machine" });
     await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
     await user.type(within(form).getByLabelText("Folder on the machine"), "/home/octant/work");
@@ -605,6 +606,7 @@ describe("machines in the person's cloud account", () => {
           ? { kind: "cloud-machine-credential-stored", credentialReference: storedRef }
           : { kind: "cloud-machines-updated", view: { targets: [TARGET], machines: [MACHINE] } },
     });
+    await user.click(await screen.findByRole("button", { name: "Create a machine…" }));
     const form = await screen.findByRole("form", { name: "Create a cloud machine" });
     await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
     await user.type(within(form).getByLabelText("Folder on the machine"), "/home/user");
@@ -626,11 +628,19 @@ describe("machines in the person's cloud account", () => {
       credentialReference: storedRef,
       recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
     });
-    expect((within(form).getByLabelText("Cloud account API key") as HTMLInputElement).value).toBe(
+    // A machine made closes the dialog; the next one starts from the stored
+    // reference, and the pasted key is gone.
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "Create a cloud machine" })).toBeNull(),
+    );
+    await user.click(screen.getByRole("button", { name: "Create a machine…" }));
+    const again = await screen.findByRole("form", { name: "Create a cloud machine" });
+    expect((within(again).getByLabelText("Cloud account API key") as HTMLInputElement).value).toBe(
       "",
     );
     expect(
-      (within(form).getByLabelText("Cloud account credential reference") as HTMLInputElement).value,
+      (within(again).getByLabelText("Cloud account credential reference") as HTMLInputElement)
+        .value,
     ).toBe(storedRef);
   });
 

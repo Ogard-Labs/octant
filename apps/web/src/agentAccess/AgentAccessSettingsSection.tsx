@@ -17,7 +17,7 @@ import {
   type AgentGrantTool,
   type AgentGrantView,
 } from "@octant/contracts";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { failureMessage } from "../lib/failureMessage";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
@@ -26,11 +26,13 @@ import type { AgentAccessAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
 import { ConnectAnApp } from "./ConnectAnApp";
 import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
@@ -115,6 +117,10 @@ export function AgentAccessSettingsSection(props: {
   }>();
   const [stopTurns, setStopTurns] = useState(false);
   const revokeOpener = useRef<HTMLElement | null>(null);
+  const grantOpener = useRef<HTMLElement | null>(null);
+  const connectOpener = useRef<HTMLButtonElement>(null);
+  const connectTitleId = useId();
+  const [connecting, setConnecting] = useState(false);
   const removeKeyOpener = useRef<HTMLElement | null>(null);
 
   const send = useCallback(
@@ -277,7 +283,8 @@ export function AgentAccessSettingsSection(props: {
             <div className="host-settings__controls">
               <OctantButton
                 disabled={busy || editing !== undefined}
-                onClick={() => {
+                onClick={(event) => {
+                  grantOpener.current = event.currentTarget;
                   setOneTime(undefined);
                   setEditing("new");
                 }}
@@ -290,21 +297,6 @@ export function AgentAccessSettingsSection(props: {
             </div>
           )}
         </SettingRow>
-        {editing === undefined ? null : (
-          <SettingRow
-            label={editing === "new" ? "New agent grant" : `Change ${editing.grant.name}`}
-            scope="app"
-            settingId="agent-access-edit"
-          >
-            <GrantForm
-              busy={busy}
-              initial={editing === "new" ? undefined : editing}
-              onCancel={() => setEditing(undefined)}
-              onSave={(draft) => void save(draft)}
-              projectNames={props.projectNames}
-            />
-          </SettingRow>
-        )}
         {oneTime === undefined ||
         (oneTime.connectionCode === undefined && oneTime.directKey === undefined) ? null : (
           <SettingRow
@@ -485,7 +477,10 @@ export function AgentAccessSettingsSection(props: {
                       ) : null}
                       <OctantButton
                         disabled={busy || editing !== undefined}
-                        onClick={() => setEditing(view)}
+                        onClick={(event) => {
+                          grantOpener.current = event.currentTarget;
+                          setEditing(view);
+                        }}
                         size="sm"
                         type="button"
                         variant="secondary"
@@ -518,14 +513,53 @@ export function AgentAccessSettingsSection(props: {
       {administration === undefined ? null : (
         <div className="setgroup">
           <SettingRow
-            description="Pick your app and copy its setup."
+            description="Copy the setup for the app an agent runs in."
             label="Connect an app"
             scope="app"
             settingId="agent-access-connect-an-app"
           >
-            <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
+            <OctantButton
+              onClick={() => setConnecting(true)}
+              ref={connectOpener}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Set up an app…
+            </OctantButton>
           </SettingRow>
         </div>
+      )}
+      {administration === undefined ? null : (
+        <OctantDialog
+          className="settings-form-dialog"
+          label="Connect an app"
+          labelledBy={connectTitleId}
+          onClose={() => setConnecting(false)}
+          open={connecting}
+          restoreFocus={connectOpener}
+        >
+          <h2 className="octant-dialog__title" id={connectTitleId}>
+            Connect an app
+          </h2>
+          <p className="octant-confirmation__description">Pick your app and copy its setup.</p>
+          <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
+          <div className="octant-dialog__actions">
+            <OctantButton onClick={() => setConnecting(false)} type="button">
+              Done
+            </OctantButton>
+          </div>
+        </OctantDialog>
+      )}
+      {editing === undefined ? null : (
+        <GrantForm
+          busy={busy}
+          initial={editing === "new" ? undefined : editing}
+          onCancel={() => setEditing(undefined)}
+          onSave={(draft) => void save(draft)}
+          projectNames={props.projectNames}
+          restoreFocus={grantOpener}
+        />
       )}
       <OctantDialogPresence>
         {revoking === undefined ? null : (
@@ -604,6 +638,7 @@ function GrantForm(props: {
   readonly busy: boolean;
   readonly onSave: (draft: GrantDraft) => void;
   readonly onCancel: () => void;
+  readonly restoreFocus: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
   const scope = props.initial?.grant.scope;
@@ -646,11 +681,23 @@ function GrantForm(props: {
   const valid = validationHint === undefined;
 
   return (
-    <form
-      className="settings-panel__stack"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
+    <SettingsFormDialog
+      description="What an agent on another computer may do here. Its approvals wait for you."
+      onClose={props.onCancel}
+      open
+      pending={props.busy}
+      restoreFocus={props.restoreFocus}
+      problem={
+        validationHint === undefined ? undefined : (
+          <p className="oct-meta" role="status">
+            {validationHint}
+          </p>
+        )
+      }
+      submitDisabled={!valid}
+      submitLabel={props.initial === undefined ? "Make grant" : "Save"}
+      title={props.initial === undefined ? "New agent grant" : `Change ${props.initial.grant.name}`}
+      onSubmit={() => {
         if (!valid) return;
         props.onSave({
           name: name.trim(),
@@ -677,7 +724,7 @@ function GrantForm(props: {
           value={name}
         />
       </OctantField>
-      <fieldset className="settings-panel__stack">
+      <fieldset className="settings-form-dialog__choices">
         <legend>Projects it may work in</legend>
         {[...props.projectNames].map(([projectId, projectName]) => (
           <label className="host-settings__controls" key={projectId}>
@@ -691,7 +738,7 @@ function GrantForm(props: {
           </label>
         ))}
       </fieldset>
-      <fieldset className="host-settings__controls">
+      <fieldset className="settings-form-dialog__choices">
         <legend>Modes</legend>
         {AGENT_GRANT_MODES.map((mode) => (
           <label className="host-settings__controls" key={mode}>
@@ -759,20 +806,7 @@ function GrantForm(props: {
           />
         </OctantField>
       ) : null}
-      {validationHint === undefined ? null : (
-        <p className="oct-meta" role="status">
-          {validationHint}
-        </p>
-      )}
-      <div className="host-settings__controls">
-        <OctantButton disabled={props.busy || !valid} size="sm" type="submit" variant="secondary">
-          {props.initial === undefined ? "Make grant" : "Save"}
-        </OctantButton>
-        <OctantButton onClick={props.onCancel} size="sm" type="button" variant="outline">
-          Cancel
-        </OctantButton>
-      </div>
-    </form>
+    </SettingsFormDialog>
   );
 }
 

@@ -209,7 +209,10 @@ export function ComputerUseSetup(
         </SettingRow>
       </div>
       {saveError || error || status?.verificationMessage || status?.message ? (
-        <OctantAlert tone={saveError || error ? "danger" : "neutral"}>
+        <OctantAlert
+          className="computer-use-setup__notice"
+          tone={saveError || error ? "danger" : "neutral"}
+        >
           {saveError ?? error ?? status?.verificationMessage ?? status?.message}
         </OctantAlert>
       ) : null}

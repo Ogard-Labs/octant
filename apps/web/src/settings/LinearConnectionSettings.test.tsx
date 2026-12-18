@@ -52,6 +52,12 @@ function makeClient(
   };
 }
 
+/** The account's settings wait behind the card's Manage. */
+async function openLinear() {
+  const manage = await screen.findByRole("button", { name: "Manage Linear" });
+  if (manage.getAttribute("aria-expanded") !== "true") fireEvent.click(manage);
+}
+
 describe("LinearConnectionSettings", () => {
   afterEach(() => writeHideAccountIdentities(false));
 
@@ -63,6 +69,7 @@ describe("LinearConnectionSettings", () => {
       .mockReturnValueOnce(pending.promise);
     render(<LinearConnectionSettings client={makeClient({ authenticationSnapshot })} />);
     await screen.findByText("ogard-labs");
+    await openLinear();
     fireEvent.click(screen.getByRole("button", { name: "Personal API key" }));
     const input = screen.getByLabelText("Personal API key");
     fireEvent.change(input, { target: { value: "unsaved-local-draft" } });
@@ -78,6 +85,7 @@ describe("LinearConnectionSettings", () => {
   it("renders the connected workspace identity without token material", async () => {
     render(<LinearConnectionSettings client={makeClient()} />);
     expect(await screen.findByText("ogard-labs")).toBeInTheDocument();
+    await openLinear();
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("oauth")).toBeInTheDocument();
     expect(screen.queryByText(/access_token|refresh_token|lin_api_/i)).not.toBeInTheDocument();
@@ -87,6 +95,7 @@ describe("LinearConnectionSettings", () => {
     const user = userEvent.setup();
     writeHideAccountIdentities(true);
     const { container } = render(<LinearConnectionSettings client={makeClient()} />);
+    await openLinear();
     expect(await screen.findByText("Connected")).toBeVisible();
     expect(screen.queryByText("ogard-labs")).toBeNull();
     expect(container.innerHTML).not.toContain("ogard-labs");
@@ -103,6 +112,7 @@ describe("LinearConnectionSettings", () => {
       />,
     );
     expect(await screen.findByRole("button", { name: "Connect" })).toBeEnabled();
+    await openLinear();
   });
 
   it("surfaces Reconnect after an expired grant and does not show Connect as a loop", async () => {
@@ -112,6 +122,7 @@ describe("LinearConnectionSettings", () => {
       />,
     );
     expect(await screen.findByRole("button", { name: "Reconnect" })).toBeEnabled();
+    await openLinear();
     expect(screen.queryByRole("button", { name: "Connect" })).not.toBeInTheDocument();
   });
 
@@ -132,6 +143,7 @@ describe("LinearConnectionSettings", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+    await openLinear();
     expect(await screen.findByRole("link", { name: "Approve access" })).toHaveAttribute(
       "href",
       "https://linear.app/oauth/authorize?client_id=public",
@@ -148,6 +160,7 @@ describe("LinearConnectionSettings", () => {
         })}
       />,
     );
+    await openLinear();
     const opener = await screen.findByRole("button", { name: "Disconnect" });
     await user.click(opener);
     expect(screen.getByRole("dialog", { name: "Disconnect Linear?" })).toBeInTheDocument();
@@ -174,6 +187,7 @@ describe("LinearConnectionSettings", () => {
   it("keeps the personal API key behind an advanced disclosure", async () => {
     render(<LinearConnectionSettings client={makeClient()} />);
     await screen.findByText("ogard-labs");
+    await openLinear();
     expect(screen.queryByLabelText("Personal API key")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Personal API key" }));
     expect(screen.getByLabelText("Personal API key")).toBeInTheDocument();
@@ -232,6 +246,7 @@ describe("LinearConnectionSettings", () => {
       />,
     );
     expect(await screen.findByText("Henrik")).toBeInTheDocument();
+    await openLinear();
     expect(screen.getByText("1 project linked")).toBeInTheDocument();
     // The team options load after the account and redraw the mapping row, so a
     // node found before that redraw can be detached by the time it is checked;
@@ -299,6 +314,7 @@ describe("LinearConnectionSettings", () => {
       />,
     );
     expect(await screen.findByText("workspace-a")).toBeInTheDocument();
+    await openLinear();
     // Team options are read after the account shows, not with it.
     await waitFor(() => expect(listIssueFilters).toHaveBeenCalledTimes(1));
 
@@ -370,7 +386,9 @@ describe("LinearConnectionSettings", () => {
     };
 
     render(<LinearConnectionSettings client={client} />);
-    expect(await screen.findByText("Personal")).toBeVisible();
+    // The one ready account names the card and heads its list.
+    await openLinear();
+    expect(screen.getAllByText("Personal")).toHaveLength(2);
     expect(screen.getByText("Company")).toBeVisible();
     expect(screen.getByRole("button", { name: "Connect another account" })).toBeEnabled();
     // Only the expired Company account renders Reconnect.
@@ -389,7 +407,7 @@ describe("LinearConnectionSettings", () => {
       accountRef: "acct-company",
     });
     await waitFor(() => expect(screen.queryByText("Company")).not.toBeInTheDocument());
-    expect(screen.getByText("Personal")).toBeVisible();
+    expect(screen.getAllByText("Personal")[0]).toBeVisible();
   });
 
   it("shows an account selector for Project mapping when multiple Linear accounts are connected", async () => {

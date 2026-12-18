@@ -843,6 +843,8 @@ describe("octantSettingsRegistry", () => {
  * Project's overview, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // The Google Cloud account's action row: search lands on the account's own row above it.
+  "secret-store-google-cli-review",
   "app-background-characters-reset",
   "agent-access-code",
   "agent-access-edit",
@@ -888,6 +890,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.*": "appearance.custom",
   "appearance.custom.*.contrast": "appearance.custom",
   "resource-*": "resource-limits",
+  "custom-image-source-*": "custom-image-sources",
   "provider-*-display-name": "provider-display-name",
   "provider-*-binary-path": "provider-binary-path",
   "provider-*-authentication": "provider-authentication",

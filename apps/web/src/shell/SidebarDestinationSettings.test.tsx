@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
@@ -98,6 +98,25 @@ describe("SidebarDestinationSettings", () => {
       order: ["new-thread", "todos", "inbox"],
       visibility: [],
     });
+    expect(screen.getByText(/^Inbox moved to position 3 of \d+\.$/)).toBeInTheDocument();
+  });
+
+  it("moves a destination dragged by its handle onto another row's place", () => {
+    const onChange = vi.fn();
+    render(<SidebarDestinationSettings customization={untouched} onChange={onChange} />);
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const plugins = screen.getByText("Plugins").closest("li");
+    const newThread = screen.getByText("New thread").closest("li");
+    const handle = plugins?.querySelector(".sidebar-destinations__grip");
+    if (handle == null || newThread === null) throw new Error("Missing destination rows");
+
+    fireEvent.dragStart(handle, { dataTransfer });
+    fireEvent.dragOver(newThread, { dataTransfer });
+    fireEvent.drop(newThread, { dataTransfer });
+
+    const next = onChange.mock.lastCall?.[0] as { readonly order: ReadonlyArray<string> };
+    expect(next.order[0]).toBe("plugins");
+    expect(screen.getByText(/^Plugins moved to position 1 of \d+\.$/)).toBeInTheDocument();
   });
 
   it("returns the sidebar to the untouched shell", async () => {

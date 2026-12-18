@@ -429,32 +429,27 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         <SettingRow
           description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing colour, or none."
           focused={props.focused === true}
-          label="Background"
-          labelledBySection
+          label="Source"
           scope="app"
           settingId="app-background"
         >
-          <div className="settings-app-background__source">
-            <OctantSelectField
-              aria-label="Application background"
-              className="settings-view__select"
-              onValueChange={choose}
-              options={[
-                { id: "builtin", label: "Built-in picture" },
-                { id: "photo", label: "Your photo" },
-                { id: "characters", label: "ASCII field" },
-                { id: "pixels", label: "Pixel ground" },
-                { id: "flowing", label: "Flowing" },
-                { id: "none", label: "None" },
-              ]}
-              value={choice}
-            />
-            {choice === "none" ? null : (
-              <OctantButton onClick={() => choose("none")} size="sm" type="button" variant="ghost">
-                Plain
-              </OctantButton>
-            )}
-          </div>
+          {/* The row carries its own title, and None stays one of the
+              choices in the select: a lone Plain button beside it repeated
+              that choice with no label of its own. */}
+          <OctantSelectField
+            aria-label="Application background"
+            className="settings-view__select"
+            onValueChange={choose}
+            options={[
+              { id: "builtin", label: "Built-in picture" },
+              { id: "photo", label: "Your photo" },
+              { id: "characters", label: "ASCII field" },
+              { id: "pixels", label: "Pixel ground" },
+              { id: "flowing", label: "Flowing" },
+              { id: "none", label: "None" },
+            ]}
+            value={choice}
+          />
         </SettingRow>
         {field ? (
           <SettingRow

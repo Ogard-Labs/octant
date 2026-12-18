@@ -499,8 +499,7 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("radio", { name: "Warm walnut" })).toBeChecked();
   });
 
-  it("starts a fresh install on the Ridges pixel ground and switches to Plain in one click", async () => {
-    const user = userEvent.setup();
+  it("starts a fresh install on the Ridges pixel ground", () => {
     const onChange = vi.fn();
     render(
       <AppBackgroundSettings
@@ -516,8 +515,7 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("combobox", { name: "Pixel ground scene" })).toHaveTextContent(
       "Ridges",
     );
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "none" });
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("shows a ground saved as the retired dot pattern as None, with nothing to tune", () => {
