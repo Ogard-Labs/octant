@@ -3701,7 +3701,7 @@ function AppearanceSection({
           )}
         </div>
         {theme === undefined || !isAvailable("app-background") ? (
-          <SettingsSection title="Source and effect">
+          <SettingsSection title="Source">
             <SettingsState kind="empty">
               The background cannot be changed in this window.
             </SettingsState>
@@ -3718,20 +3718,18 @@ function AppearanceSection({
             <SettingsState kind="empty">Background settings are unavailable.</SettingsState>
           ) : null
         ) : (
-          <SettingsSection className="settings-app-background" title="Source and effect">
-            <AppBackgroundSettings
-              background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
-              focused={focusedSetting === settingId("app-background")}
-              increasedContrast={theme.draft.increasedContrast === true}
-              library={props.backgroundImageLibrary}
-              onChange={(appBackground) => {
-                void theme.applyPatch({ appBackground });
-              }}
-              onPreview={(appBackground) => {
-                theme.updateDraft({ appBackground });
-              }}
-            />
-          </SettingsSection>
+          <AppBackgroundSettings
+            background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
+            focused={focusedSetting === settingId("app-background")}
+            increasedContrast={theme.draft.increasedContrast === true}
+            library={props.backgroundImageLibrary}
+            onChange={(appBackground) => {
+              void theme.applyPatch({ appBackground });
+            }}
+            onPreview={(appBackground) => {
+              theme.updateDraft({ appBackground });
+            }}
+          />
         )}
       </section>
     );

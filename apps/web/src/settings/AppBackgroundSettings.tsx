@@ -19,7 +19,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsDisclosure } from "./primitives";
+import { SettingRow, SettingsDisclosure, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { usePluginGrounds } from "../theme/pluginGrounds";
@@ -181,11 +181,11 @@ const EFFECTS = [
 ] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
 
 /**
- * Settings › Background as an open section of shared setting
- * rows: the source, scope, effect, and photo controls each place a label and
- * one-line description on the left and their control on the right, and the
- * built-in catalog is the one compound block, spanning the column under its
- * own quiet grouped headings.
+ * Settings › Background as two open sections of shared setting rows: Source
+ * (what is drawn, the built-in catalog and the photo) and Look (where it shows
+ * and how it is drawn). Each control places a label and one-line description
+ * on the left and its control on the right, and the built-in catalog is the
+ * one compound block, spanning the column under its own quiet grouped headings.
  */
 export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   // Choosing "Photo" shows the photo controls; the setting itself only
@@ -425,553 +425,562 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   return (
     <>
-      <div className="setgroup">
-        <SettingRow
-          description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing color, or none."
-          focused={props.focused === true}
-          label="Source"
-          scope="app"
-          settingId="app-background"
-        >
-          {/* The row carries its own title, and None stays one of the
+      <SettingsSection className="settings-app-background" title="Source">
+        <div className="setgroup">
+          <SettingRow
+            description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing color, or none."
+            focused={props.focused === true}
+            label="Source"
+            scope="app"
+            settingId="app-background"
+          >
+            {/* The row carries its own title, and None stays one of the
               choices in the select: a lone Plain button beside it repeated
               that choice with no label of its own. */}
-          <OctantSelectField
-            aria-label="Application background"
-            className="settings-view__select"
-            onValueChange={choose}
-            options={[
-              { id: "builtin", label: "Built-in picture" },
-              { id: "photo", label: "Your photo" },
-              { id: "characters", label: "ASCII field" },
-              { id: "pixels", label: "Pixel ground" },
-              { id: "flowing", label: "Flowing" },
-              { id: "none", label: "None" },
-            ]}
-            value={choice}
-          />
-        </SettingRow>
-        {field ? (
-          <SettingRow
-            description="Ridges with a sun, rays, drifting streaks, or your photo, in the same two tones."
-            label="Scene"
-            scope="app"
-            settingId="app-background-scene"
-          >
             <OctantSelectField
-              aria-label="Pixel ground scene"
+              aria-label="Application background"
               className="settings-view__select"
-              onValueChange={(next) => {
-                const chosen = SCENES.find((option) => option.id === next);
-                if (chosen !== undefined) props.onChange({ ...background, scene: chosen.id });
-              }}
-              options={SCENES.map((option) => ({ id: option.id, label: option.label }))}
-              value={scene}
+              onValueChange={choose}
+              options={[
+                { id: "builtin", label: "Built-in picture" },
+                { id: "photo", label: "Your photo" },
+                { id: "characters", label: "ASCII field" },
+                { id: "pixels", label: "Pixel ground" },
+                { id: "flowing", label: "Flowing" },
+                { id: "none", label: "None" },
+              ]}
+              value={choice}
             />
           </SettingRow>
-        ) : null}
-      </div>
-      {showBuiltin ? (
-        <details
-          className="settings-app-background__catalog"
-          onToggle={(event) => setCatalogOpen(event.currentTarget.open)}
-          open={catalogOpen}
-        >
-          {/* Twenty pictures in four groups were the tallest thing in
+          {field ? (
+            <SettingRow
+              description="Ridges with a sun, rays, drifting streaks, or your photo, in the same two tones."
+              label="Scene"
+              scope="app"
+              settingId="app-background-scene"
+            >
+              <OctantSelectField
+                aria-label="Pixel ground scene"
+                className="settings-view__select"
+                onValueChange={(next) => {
+                  const chosen = SCENES.find((option) => option.id === next);
+                  if (chosen !== undefined) props.onChange({ ...background, scene: chosen.id });
+                }}
+                options={SCENES.map((option) => ({ id: option.id, label: option.label }))}
+                value={scene}
+              />
+            </SettingRow>
+          ) : null}
+        </div>
+        {showBuiltin ? (
+          <details
+            className="settings-app-background__catalog"
+            onToggle={(event) => setCatalogOpen(event.currentTarget.open)}
+            open={catalogOpen}
+          >
+            {/* Twenty pictures in four groups were the tallest thing in
               Settings, open on every visit. The current one stands for the
               set until the person asks to change it. */}
-          <summary className="settings-app-background__catalog-summary">
-            {selectedPreset === undefined ? null : (
-              <img
-                alt=""
-                className="settings-app-background__catalog-current"
-                src={"stillSrc" in selectedPreset ? selectedPreset.stillSrc : selectedPreset.src}
-              />
-            )}
-            <span className="settings-app-background__catalog-title">
-              {selectedPreset === undefined
-                ? "Built-in backgrounds"
-                : presetName(selectedPreset.title)}
-            </span>
-            <span className="settings-app-background__catalog-action">
-              {catalogOpen ? "Done" : "Change"}
-            </span>
-          </summary>
-          {CATALOG_GROUPS.map((group) => {
-            const presets = ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group);
-            return (
-              <div className="settings-app-background__group" key={group}>
-                <h3 className="settings-app-background__group-title">{GROUP_TITLES[group]}</h3>
-                <OctantRadioGroup
-                  aria-label={`${GROUP_TITLES[group]} built-in backgrounds`}
-                  className="settings-app-background__preset-grid"
-                  onValueChange={(next) => {
-                    const preset = presets.find((candidate) => candidate.id === next);
-                    if (preset !== undefined) pickBuiltin(preset.id);
-                  }}
-                  value={selectedPresetId ?? ""}
-                >
-                  {presets.map((preset) => (
-                    <OctantRadioGroupItem
-                      aria-label={preset.title}
-                      className="settings-app-background__preset"
-                      key={preset.id}
-                      value={preset.id}
-                      variant="ghost"
-                    >
-                      <img
-                        alt={`${preset.title} preview`}
-                        className="settings-app-background__preset-thumb"
-                        loading="lazy"
-                        src={"stillSrc" in preset ? preset.stillSrc : preset.src}
-                      />
-                      <span className="settings-app-background__preset-name">
-                        {presetName(preset.title)}
-                      </span>
-                      {/* The caption keeps its line even when the preset does
-                          not move, so every tile in the grid is one height. */}
-                      <span aria-hidden="true" className="settings-app-background__preset-motion">
-                        {preset.motion === "animated" ? "Animated" : ""}
-                      </span>
-                      {selectedPresetId === preset.id ? (
-                        <span aria-hidden="true" className="settings-app-background__preset-mark">
-                          <Check size={12} weight="fill" />
+            <summary className="settings-app-background__catalog-summary">
+              {selectedPreset === undefined ? null : (
+                <img
+                  alt=""
+                  className="settings-app-background__catalog-current"
+                  src={"stillSrc" in selectedPreset ? selectedPreset.stillSrc : selectedPreset.src}
+                />
+              )}
+              <span className="settings-app-background__catalog-title">
+                {selectedPreset === undefined
+                  ? "Built-in backgrounds"
+                  : presetName(selectedPreset.title)}
+              </span>
+              <span className="settings-app-background__catalog-action">
+                {catalogOpen ? "Done" : "Change"}
+              </span>
+            </summary>
+            {CATALOG_GROUPS.map((group) => {
+              const presets = ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group);
+              return (
+                <div className="settings-app-background__group" key={group}>
+                  <h3 className="settings-app-background__group-title">{GROUP_TITLES[group]}</h3>
+                  <OctantRadioGroup
+                    aria-label={`${GROUP_TITLES[group]} built-in backgrounds`}
+                    className="settings-app-background__preset-grid"
+                    onValueChange={(next) => {
+                      const preset = presets.find((candidate) => candidate.id === next);
+                      if (preset !== undefined) pickBuiltin(preset.id);
+                    }}
+                    value={selectedPresetId ?? ""}
+                  >
+                    {presets.map((preset) => (
+                      <OctantRadioGroupItem
+                        aria-label={preset.title}
+                        className="settings-app-background__preset"
+                        key={preset.id}
+                        value={preset.id}
+                        variant="ghost"
+                      >
+                        <img
+                          alt={`${preset.title} preview`}
+                          className="settings-app-background__preset-thumb"
+                          loading="lazy"
+                          src={"stillSrc" in preset ? preset.stillSrc : preset.src}
+                        />
+                        <span className="settings-app-background__preset-name">
+                          {presetName(preset.title)}
                         </span>
-                      ) : null}
-                    </OctantRadioGroupItem>
-                  ))}
-                </OctantRadioGroup>
+                        {/* The caption keeps its line even when the preset does
+                          not move, so every tile in the grid is one height. */}
+                        <span aria-hidden="true" className="settings-app-background__preset-motion">
+                          {preset.motion === "animated" ? "Animated" : ""}
+                        </span>
+                        {selectedPresetId === preset.id ? (
+                          <span aria-hidden="true" className="settings-app-background__preset-mark">
+                            <Check size={12} weight="fill" />
+                          </span>
+                        ) : null}
+                      </OctantRadioGroupItem>
+                    ))}
+                  </OctantRadioGroup>
+                </div>
+              );
+            })}
+          </details>
+        ) : null}
+        {showPhoto ? (
+          <div className="setgroup">
+            <SettingRow
+              description="A picture from this computer's library."
+              label="Photo"
+              scope="app"
+              settingId="app-background-photo"
+            >
+              <div className="settings-app-background__photo">
+                <PhotoThumbnail
+                  library={library}
+                  photo={selectedId === null ? undefined : current}
+                />
+                <input
+                  accept={ACCEPTED_TYPES}
+                  aria-label="Choose a photo to upload"
+                  className="settings-app-background__file"
+                  disabled={busy || library === undefined}
+                  onChange={(event) => void upload(event)}
+                  ref={fileInput}
+                  type="file"
+                />
+                <OctantIconButton
+                  disabled={busy || library === undefined}
+                  label={selectedId === null ? "Upload photo" : "Replace photo"}
+                  onClick={() => fileInput.current?.click()}
+                  title={`${selectedId === null ? "Upload" : "Replace"}: ${LIMITS}`}
+                  type="button"
+                  variant="ghost"
+                >
+                  <Upload aria-hidden="true" size={16} />
+                </OctantIconButton>
               </div>
-            );
-          })}
-        </details>
-      ) : null}
-      {showPhoto ? (
-        <div className="setgroup">
-          <SettingRow
-            description="A picture from this computer's library."
-            label="Photo"
-            scope="app"
-            settingId="app-background-photo"
-          >
-            <div className="settings-app-background__photo">
-              <PhotoThumbnail library={library} photo={selectedId === null ? undefined : current} />
-              <input
-                accept={ACCEPTED_TYPES}
-                aria-label="Choose a photo to upload"
-                className="settings-app-background__file"
-                disabled={busy || library === undefined}
-                onChange={(event) => void upload(event)}
-                ref={fileInput}
-                type="file"
-              />
-              <OctantIconButton
-                disabled={busy || library === undefined}
-                label={selectedId === null ? "Upload photo" : "Replace photo"}
-                onClick={() => fileInput.current?.click()}
-                title={`${selectedId === null ? "Upload" : "Replace"}: ${LIMITS}`}
-                type="button"
-                variant="ghost"
-              >
-                <Upload aria-hidden="true" size={16} />
-              </OctantIconButton>
-            </div>
-          </SettingRow>
-          {library === undefined ? null : (
-            <div className="settings-app-background__gallery">
-              {/* The row and its status line hold their height from the first
+            </SettingRow>
+            {library === undefined ? null : (
+              <div className="settings-app-background__gallery">
+                {/* The row and its status line hold their height from the first
                   paint, so a list that arrives, a photo that is added or a
                   refusal moves nothing around them. */}
-              <div className="settings-app-background__gallery-head">
-                <span className="settings-app-background__gallery-title">On this computer</span>
-                <span
-                  className="settings-app-background__gallery-status"
-                  data-tone={status === PHOTO_ADDED || status === PHOTO_REMOVED ? "done" : "note"}
-                  role="status"
+                <div className="settings-app-background__gallery-head">
+                  <span className="settings-app-background__gallery-title">On this computer</span>
+                  <span
+                    className="settings-app-background__gallery-status"
+                    data-tone={status === PHOTO_ADDED || status === PHOTO_REMOVED ? "done" : "note"}
+                    role="status"
+                  >
+                    {status ?? ""}
+                  </span>
+                </div>
+                <OctantRadioGroup
+                  aria-label="Photos on this computer"
+                  className="settings-app-background__gallery-row"
+                  key={galleryResetKey}
+                  onValueChange={(next) => {
+                    const photo = photos.find((candidate) => String(candidate.id) === next);
+                    if (photo !== undefined) pick(photo);
+                  }}
+                  value={selectedId ?? ""}
                 >
-                  {status ?? ""}
-                </span>
+                  {photos.map((photo) => (
+                    <PhotoTile
+                      busy={busy}
+                      checked={selectedId === String(photo.id)}
+                      confirming={confirmingRemoval === String(photo.id)}
+                      key={String(photo.id)}
+                      library={library}
+                      onAskRemove={() => setConfirmingRemoval(String(photo.id))}
+                      onCancelRemove={() => setConfirmingRemoval(null)}
+                      onRemove={() => void removePhoto(photo)}
+                      photo={photo}
+                    />
+                  ))}
+                  {photos.length === 0 ? (
+                    <p className="settings-app-background__gallery-empty">
+                      Photos you add appear here.
+                    </p>
+                  ) : null}
+                </OctantRadioGroup>
               </div>
-              <OctantRadioGroup
-                aria-label="Photos on this computer"
-                className="settings-app-background__gallery-row"
-                key={galleryResetKey}
-                onValueChange={(next) => {
-                  const photo = photos.find((candidate) => String(candidate.id) === next);
-                  if (photo !== undefined) pick(photo);
-                }}
-                value={selectedId ?? ""}
-              >
-                {photos.map((photo) => (
-                  <PhotoTile
-                    busy={busy}
-                    checked={selectedId === String(photo.id)}
-                    confirming={confirmingRemoval === String(photo.id)}
-                    key={String(photo.id)}
-                    library={library}
-                    onAskRemove={() => setConfirmingRemoval(String(photo.id))}
-                    onCancelRemove={() => setConfirmingRemoval(null)}
-                    onRemove={() => void removePhoto(photo)}
-                    photo={photo}
+            )}
+            {background.kind === "photo" ? (
+              <>
+                <SettingRow
+                  description="How strongly the photo shows through the page."
+                  label="Photo strength"
+                  scope="app"
+                  settingId="app-background-photo-opacity"
+                >
+                  <SliderField
+                    aria-label="Photo strength"
+                    className="settings-view__range"
+                    max={100}
+                    min={0}
+                    onChange={(event) => setPhotoOpacity(Number(event.currentTarget.value))}
+                    step={1}
+                    format={(value) => `${String(value)}%`}
+                    value={background.photoOpacity}
                   />
-                ))}
-                {photos.length === 0 ? (
-                  <p className="settings-app-background__gallery-empty">
-                    Photos you add appear here.
-                  </p>
-                ) : null}
-              </OctantRadioGroup>
-            </div>
-          )}
-          {background.kind === "photo" ? (
-            <>
-              <SettingRow
-                description="How strongly the photo shows through the page."
-                label="Photo strength"
-                scope="app"
-                settingId="app-background-photo-opacity"
-              >
-                <SliderField
-                  aria-label="Photo strength"
-                  className="settings-view__range"
-                  max={100}
-                  min={0}
-                  onChange={(event) => setPhotoOpacity(Number(event.currentTarget.value))}
-                  step={1}
-                  format={(value) => `${String(value)}%`}
-                  value={background.photoOpacity}
-                />
-              </SettingRow>
-            </>
-          ) : null}
-        </div>
-      ) : null}
+                </SettingRow>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {props.increasedContrast === true ? (
+          <p className="settings-app-background__note">Hidden while Increased contrast is on.</p>
+        ) : null}
+        {status === undefined || (showPhoto && library !== undefined) ? null : (
+          <p className="settings-app-background__note" role="status">
+            {status}
+          </p>
+        )}
+      </SettingsSection>
+      {/* Where the background shows and how it is drawn are one heading of
+          their own: under Source they read as more of the source. */}
       {showDials ? (
-        <div className="setgroup">
-          <SettingRow
-            description="Only behind the start screens, or behind every page."
-            label="Show behind"
-            scope="app"
-            settingId="app-background-scope"
-          >
-            <OctantSelectField
-              aria-label="Where the background shows"
-              className="settings-view__select"
-              onValueChange={(scope) => {
-                if (scope === "welcome" || scope === "everywhere") {
-                  props.onChange({ ...background, scope });
-                }
-              }}
-              options={[
-                { id: "welcome", label: "Start screens" },
-                { id: "everywhere", label: "Everything" },
-              ]}
-              value={background.scope}
-            />
-          </SettingRow>
-          {picture || field ? (
+        <SettingsSection className="settings-app-background" title="Look">
+          <div className="setgroup">
             <SettingRow
-              description={
-                field
-                  ? "Plain square pixels, or dithered into a pattern of shades."
-                  : "Show the picture as it is, in square pixels, dithered with fewer colors, or as characters."
-              }
-              label="Effect"
+              description="Only behind the start screens, or behind every page."
+              label="Show behind"
               scope="app"
-              settingId="app-background-effect"
+              settingId="app-background-scope"
             >
-              <OctantToggleGroup<AppBackgroundEffect>
-                aria-label="Background effect"
-                onValueChange={(value) => {
-                  const next = value[0];
-                  if (next === undefined) return;
-                  // A character needs room to read, so ASCII starts at a
-                  // readable cell rather than inheriting a 2 px one.
-                  const effectCell =
-                    next === "ascii" && background.effectCell < ASCII_MIN_CELL
-                      ? ASCII_DEFAULT_CELL
-                      : background.effectCell;
-                  props.onChange({ ...background, effect: next, effectCell });
+              <OctantSelectField
+                aria-label="Where the background shows"
+                className="settings-view__select"
+                onValueChange={(scope) => {
+                  if (scope === "welcome" || scope === "everywhere") {
+                    props.onChange({ ...background, scope });
+                  }
                 }}
-                value={[effect]}
-              >
-                {(field ? FIELD_EFFECTS : EFFECTS).map((option) => (
-                  <OctantToggleGroupItem key={option.id} value={option.id}>
-                    {option.label}
-                  </OctantToggleGroupItem>
-                ))}
-              </OctantToggleGroup>
-            </SettingRow>
-          ) : null}
-          {printed ? (
-            <SettingRow
-              description={ascii ? "How big each character is." : "How big each square is."}
-              label="Pixel size"
-              scope="app"
-              settingId="app-background-effect-cell"
-            >
-              <SliderField
-                aria-label="Pixel size"
-                className="settings-view__range"
-                format={(value) => `${String(value)} px`}
-                max={16}
-                min={ascii ? ASCII_MIN_CELL : 2}
-                onChange={(event) =>
-                  props.onChange({
-                    ...background,
-                    effect,
-                    effectCell: Number(event.currentTarget.value),
-                    effectTones: printTones,
-                  })
-                }
-                step={1}
-                value={printCell}
+                options={[
+                  { id: "welcome", label: "Start screens" },
+                  { id: "everywhere", label: "Everything" },
+                ]}
+                value={background.scope}
               />
             </SettingRow>
-          ) : null}
-          {(picture && effect === "dither") || field ? (
-            <SettingRow
-              description="How many shades each color keeps."
-              more="Fewer looks bolder."
-              label="Colors"
-              scope="app"
-              settingId="app-background-effect-tones"
-            >
-              <SliderField
-                aria-label="Colors"
-                className="settings-view__range"
-                format={(value) => String(value)}
-                max={16}
-                min={2}
-                onChange={(event) =>
-                  props.onChange({
-                    ...background,
-                    effect,
-                    effectCell: printCell,
-                    effectTones: Number(event.currentTarget.value),
-                  })
-                }
-                step={1}
-                value={printTones}
-              />
-            </SettingRow>
-          ) : null}
-          {background.kind === "characters" ? (
-            <SettingsDisclosure
-              className="settings-app-background__customize"
-              title="Customize"
-              variant="inline"
-            >
+            {picture || field ? (
               <SettingRow
                 description={
-                  // The note takes the hint's place, so the row never grows as it comes and goes.
-                  <span role="status">{typedRefused ? REFUSED_CHARACTERS : CHARACTERS_HINT}</span>
+                  field
+                    ? "Plain square pixels, or dithered into a pattern of shades."
+                    : "Show the picture as it is, in square pixels, dithered with fewer colors, or as characters."
                 }
-                label="Characters"
+                label="Effect"
                 scope="app"
-                settingId="app-background-characters"
+                settingId="app-background-effect"
               >
-                <span className="settings-app-background__characters">
-                  <span
-                    className="settings-app-background__sample"
-                    role="img"
-                    aria-label="Character preview"
-                  >
-                    <span aria-hidden="true">
-                      {Array.from({ length: 64 }, (_, i) => sample[i % sample.length]).join("")}
+                <OctantToggleGroup<AppBackgroundEffect>
+                  aria-label="Background effect"
+                  onValueChange={(value) => {
+                    const next = value[0];
+                    if (next === undefined) return;
+                    // A character needs room to read, so ASCII starts at a
+                    // readable cell rather than inheriting a 2 px one.
+                    const effectCell =
+                      next === "ascii" && background.effectCell < ASCII_MIN_CELL
+                        ? ASCII_DEFAULT_CELL
+                        : background.effectCell;
+                    props.onChange({ ...background, effect: next, effectCell });
+                  }}
+                  value={[effect]}
+                >
+                  {(field ? FIELD_EFFECTS : EFFECTS).map((option) => (
+                    <OctantToggleGroupItem key={option.id} value={option.id}>
+                      {option.label}
+                    </OctantToggleGroupItem>
+                  ))}
+                </OctantToggleGroup>
+              </SettingRow>
+            ) : null}
+            {printed ? (
+              <SettingRow
+                description={ascii ? "How big each character is." : "How big each square is."}
+                label="Pixel size"
+                scope="app"
+                settingId="app-background-effect-cell"
+              >
+                <SliderField
+                  aria-label="Pixel size"
+                  className="settings-view__range"
+                  format={(value) => `${String(value)} px`}
+                  max={16}
+                  min={ascii ? ASCII_MIN_CELL : 2}
+                  onChange={(event) =>
+                    props.onChange({
+                      ...background,
+                      effect,
+                      effectCell: Number(event.currentTarget.value),
+                      effectTones: printTones,
+                    })
+                  }
+                  step={1}
+                  value={printCell}
+                />
+              </SettingRow>
+            ) : null}
+            {(picture && effect === "dither") || field ? (
+              <SettingRow
+                description="How many shades each color keeps."
+                more="Fewer looks bolder."
+                label="Colors"
+                scope="app"
+                settingId="app-background-effect-tones"
+              >
+                <SliderField
+                  aria-label="Colors"
+                  className="settings-view__range"
+                  format={(value) => String(value)}
+                  max={16}
+                  min={2}
+                  onChange={(event) =>
+                    props.onChange({
+                      ...background,
+                      effect,
+                      effectCell: printCell,
+                      effectTones: Number(event.currentTarget.value),
+                    })
+                  }
+                  step={1}
+                  value={printTones}
+                />
+              </SettingRow>
+            ) : null}
+            {background.kind === "characters" ? (
+              <SettingsDisclosure
+                className="settings-app-background__customize"
+                title="Customize"
+                variant="inline"
+              >
+                <SettingRow
+                  description={
+                    // The note takes the hint's place, so the row never grows as it comes and goes.
+                    <span role="status">{typedRefused ? REFUSED_CHARACTERS : CHARACTERS_HINT}</span>
+                  }
+                  label="Characters"
+                  scope="app"
+                  settingId="app-background-characters"
+                >
+                  <span className="settings-app-background__characters">
+                    <span
+                      className="settings-app-background__sample"
+                      role="img"
+                      aria-label="Character preview"
+                    >
+                      <span aria-hidden="true">
+                        {Array.from({ length: 64 }, (_, i) => sample[i % sample.length]).join("")}
+                      </span>
+                      Aa
                     </span>
-                    Aa
-                  </span>
-                  <OctantInput
-                    aria-label="Characters"
-                    autoComplete="off"
-                    className="settings-view__text-input"
-                    onBlur={() => saveCharacters()}
-                    onChange={(event) => {
-                      const text = event.currentTarget.value;
-                      setTyped(text);
-                      const cleaned = cleanCharacterSet(text);
-                      setTypedRefused(cleaned.status === "refused");
-                      if (cleaned.status === "ok") {
-                        previewCharacters({ ...background, characterSet: cleaned.characterSet });
+                    <OctantInput
+                      aria-label="Characters"
+                      autoComplete="off"
+                      className="settings-view__text-input"
+                      onBlur={() => saveCharacters()}
+                      onChange={(event) => {
+                        const text = event.currentTarget.value;
+                        setTyped(text);
+                        const cleaned = cleanCharacterSet(text);
+                        setTypedRefused(cleaned.status === "refused");
+                        if (cleaned.status === "ok") {
+                          previewCharacters({ ...background, characterSet: cleaned.characterSet });
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") saveCharacters();
+                      }}
+                      ref={charactersBox}
+                      spellCheck={false}
+                      type="text"
+                      value={typed}
+                    />
+                    <OctantSelectField
+                      aria-label="Starter character set"
+                      className="settings-view__select"
+                      onValueChange={(next) => {
+                        const plugin = pluginGrounds.find((option) => option.id === next);
+                        if (plugin !== undefined) {
+                          pickPluginGround(plugin);
+                          return;
+                        }
+                        const starter = STARTER_SETS.find((option) => option.id === next);
+                        if (starter !== undefined) {
+                          setTyped(starter.characters);
+                          setTypedRefused(false);
+                          saveCharacters({ ...background, characterSet: starter.characters });
+                        }
+                      }}
+                      options={[
+                        ...STARTER_SETS.map((option) => ({ id: option.id, label: option.label })),
+                        { id: "custom", label: "Custom", disabled: true },
+                        ...pluginGrounds.map((option) => ({
+                          id: option.id,
+                          label: `${option.displayName} (${option.pluginName})`,
+                          group: "From plugins",
+                        })),
+                      ]}
+                      value={
+                        STARTER_SETS.find((option) => option.characters === savedCharacters)?.id ??
+                        "custom"
                       }
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") saveCharacters();
-                    }}
-                    ref={charactersBox}
-                    spellCheck={false}
-                    type="text"
-                    value={typed}
-                  />
+                    />
+                  </span>
+                </SettingRow>
+                <SettingRow
+                  description="The shape its patches take."
+                  label="Pattern"
+                  scope="app"
+                  settingId="app-background-character-pattern"
+                >
                   <OctantSelectField
-                    aria-label="Starter character set"
+                    aria-label="Character pattern"
                     className="settings-view__select"
                     onValueChange={(next) => {
-                      const plugin = pluginGrounds.find((option) => option.id === next);
-                      if (plugin !== undefined) {
-                        pickPluginGround(plugin);
-                        return;
-                      }
-                      const starter = STARTER_SETS.find((option) => option.id === next);
-                      if (starter !== undefined) {
-                        setTyped(starter.characters);
-                        setTypedRefused(false);
-                        saveCharacters({ ...background, characterSet: starter.characters });
+                      const pattern = CHARACTER_PATTERNS.find((option) => option.id === next);
+                      if (pattern !== undefined) {
+                        saveCharacters({ ...background, characterPattern: pattern.id });
                       }
                     }}
-                    options={[
-                      ...STARTER_SETS.map((option) => ({ id: option.id, label: option.label })),
-                      { id: "custom", label: "Custom", disabled: true },
-                      ...pluginGrounds.map((option) => ({
-                        id: option.id,
-                        label: `${option.displayName} (${option.pluginName})`,
-                        group: "From plugins",
-                      })),
-                    ]}
-                    value={
-                      STARTER_SETS.find((option) => option.characters === savedCharacters)?.id ??
-                      "custom"
-                    }
+                    options={CHARACTER_PATTERNS.map((option) => ({
+                      id: option.id,
+                      label: option.label,
+                    }))}
+                    value={background.characterPattern ?? "cycle"}
                   />
-                </span>
-              </SettingRow>
-              <SettingRow
-                description="The shape its patches take."
-                label="Pattern"
-                scope="app"
-                settingId="app-background-character-pattern"
-              >
-                <OctantSelectField
-                  aria-label="Character pattern"
-                  className="settings-view__select"
-                  onValueChange={(next) => {
-                    const pattern = CHARACTER_PATTERNS.find((option) => option.id === next);
-                    if (pattern !== undefined) {
-                      saveCharacters({ ...background, characterPattern: pattern.id });
-                    }
-                  }}
-                  options={CHARACTER_PATTERNS.map((option) => ({
-                    id: option.id,
-                    label: option.label,
-                  }))}
-                  value={background.characterPattern ?? "cycle"}
-                />
-              </SettingRow>
-              <SettingRow
-                description="How much of the field shows."
-                label="Density"
-                scope="app"
-                settingId="app-background-character-density"
-              >
-                <SliderField
-                  aria-label="Density"
-                  className="settings-view__range"
-                  format={(value) => `${String(value)}%`}
-                  max={100}
-                  min={0}
-                  onBlur={() => saveCharacters()}
-                  onChange={(event) =>
-                    previewCharacters({
-                      ...background,
-                      characterDensity: Number(event.currentTarget.value),
-                    })
-                  }
-                  onKeyUp={() => saveCharacters()}
-                  onPointerUp={() => saveCharacters()}
-                  step={1}
-                  value={background.characterDensity ?? DEFAULT_CHARACTER_LEVEL}
-                />
-              </SettingRow>
-              <SettingRow
-                description="How fast it drifts and the characters change."
-                more="Zero holds one frame."
-                label="Speed"
-                scope="app"
-                settingId="app-background-character-speed"
-              >
-                <SliderField
-                  aria-label="Speed"
-                  className="settings-view__range"
-                  format={(value) => `${String(value)}%`}
-                  max={100}
-                  min={0}
-                  onBlur={() => saveCharacters()}
-                  onChange={(event) =>
-                    previewCharacters({
-                      ...background,
-                      characterSpeed: Number(event.currentTarget.value),
-                    })
-                  }
-                  onKeyUp={() => saveCharacters()}
-                  onPointerUp={() => saveCharacters()}
-                  step={1}
-                  value={background.characterSpeed ?? DEFAULT_CHARACTER_LEVEL}
-                />
-              </SettingRow>
-              <SettingRow
-                description="Back to the default letters and digits, all patterns in turn, at the default density and speed."
-                label="Reset"
-                scope="app"
-                settingId="app-background-characters-reset"
-              >
-                <OctantButton
-                  onClick={() => {
-                    const {
-                      characterSet: _set,
-                      characterDensity: _density,
-                      characterSpeed: _speed,
-                      characterPattern: _pattern,
-                      ...rest
-                    } = background;
-                    setTyped(DEFAULT_CHARACTER_SET);
-                    setTypedRefused(false);
-                    saveCharacters(rest);
-                  }}
-                  type="button"
-                  variant="outline"
+                </SettingRow>
+                <SettingRow
+                  description="How much of the field shows."
+                  label="Density"
+                  scope="app"
+                  settingId="app-background-character-density"
                 >
-                  Reset
-                </OctantButton>
-              </SettingRow>
-            </SettingsDisclosure>
-          ) : null}
-          {moves ? (
-            <SettingRow
-              description={
-                printedPicture
-                  ? "Still keeps the print as it is; Wave sends a wave through its pixels when you click a start screen."
-                  : background.kind === "flowing"
-                    ? "Still holds one frame; Wave lets the color field keep drifting."
-                    : "Still holds one frame; Wave lets it drift and sends a wave out when you click a start screen."
-              }
-              label="Motion"
-              scope="app"
-              settingId="app-background-motion"
-            >
-              <OctantToggleGroup<Motion>
-                aria-label="Background motion"
-                onValueChange={(value) => {
-                  const next = value[0];
-                  if (next !== undefined) props.onChange({ ...background, motion: next });
-                }}
-                value={[motion]}
+                  <SliderField
+                    aria-label="Density"
+                    className="settings-view__range"
+                    format={(value) => `${String(value)}%`}
+                    max={100}
+                    min={0}
+                    onBlur={() => saveCharacters()}
+                    onChange={(event) =>
+                      previewCharacters({
+                        ...background,
+                        characterDensity: Number(event.currentTarget.value),
+                      })
+                    }
+                    onKeyUp={() => saveCharacters()}
+                    onPointerUp={() => saveCharacters()}
+                    step={1}
+                    value={background.characterDensity ?? DEFAULT_CHARACTER_LEVEL}
+                  />
+                </SettingRow>
+                <SettingRow
+                  description="How fast it drifts and the characters change."
+                  more="Zero holds one frame."
+                  label="Speed"
+                  scope="app"
+                  settingId="app-background-character-speed"
+                >
+                  <SliderField
+                    aria-label="Speed"
+                    className="settings-view__range"
+                    format={(value) => `${String(value)}%`}
+                    max={100}
+                    min={0}
+                    onBlur={() => saveCharacters()}
+                    onChange={(event) =>
+                      previewCharacters({
+                        ...background,
+                        characterSpeed: Number(event.currentTarget.value),
+                      })
+                    }
+                    onKeyUp={() => saveCharacters()}
+                    onPointerUp={() => saveCharacters()}
+                    step={1}
+                    value={background.characterSpeed ?? DEFAULT_CHARACTER_LEVEL}
+                  />
+                </SettingRow>
+                <SettingRow
+                  description="Back to the default letters and digits, all patterns in turn, at the default density and speed."
+                  label="Reset"
+                  scope="app"
+                  settingId="app-background-characters-reset"
+                >
+                  <OctantButton
+                    onClick={() => {
+                      const {
+                        characterSet: _set,
+                        characterDensity: _density,
+                        characterSpeed: _speed,
+                        characterPattern: _pattern,
+                        ...rest
+                      } = background;
+                      setTyped(DEFAULT_CHARACTER_SET);
+                      setTypedRefused(false);
+                      saveCharacters(rest);
+                    }}
+                    type="button"
+                    variant="outline"
+                  >
+                    Reset
+                  </OctantButton>
+                </SettingRow>
+              </SettingsDisclosure>
+            ) : null}
+            {moves ? (
+              <SettingRow
+                description={
+                  printedPicture
+                    ? "Still keeps the print as it is; Wave sends a wave through its pixels when you click a start screen."
+                    : background.kind === "flowing"
+                      ? "Still holds one frame; Wave lets the color field keep drifting."
+                      : "Still holds one frame; Wave lets it drift and sends a wave out when you click a start screen."
+                }
+                label="Motion"
+                scope="app"
+                settingId="app-background-motion"
               >
-                <OctantToggleGroupItem value="still">Still</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="wave">Wave</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </SettingRow>
-          ) : null}
-        </div>
+                <OctantToggleGroup<Motion>
+                  aria-label="Background motion"
+                  onValueChange={(value) => {
+                    const next = value[0];
+                    if (next !== undefined) props.onChange({ ...background, motion: next });
+                  }}
+                  value={[motion]}
+                >
+                  <OctantToggleGroupItem value="still">Still</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="wave">Wave</OctantToggleGroupItem>
+                </OctantToggleGroup>
+              </SettingRow>
+            ) : null}
+          </div>
+        </SettingsSection>
       ) : null}
-      {props.increasedContrast === true ? (
-        <p className="settings-app-background__note">Hidden while Increased contrast is on.</p>
-      ) : null}
-      {status === undefined || (showPhoto && library !== undefined) ? null : (
-        <p className="settings-app-background__note" role="status">
-          {status}
-        </p>
-      )}
     </>
   );
 }

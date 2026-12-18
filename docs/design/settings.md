@@ -93,8 +93,9 @@ each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
 scheme, the window's glass, a line that opens Text for the fonts,
 accessibility, and theme import and export;
-**Background** holds what is drawn behind the window's content, under one
-heading, Source and effect; **Text** holds Typography (the interface, code and
+**Background** holds what is drawn behind the window's content under two
+headings, Source (what is drawn) and Look (where it shows and how it is
+drawn), because the second group under one heading read as more of the source; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
 detail) and Terminal. Terminal's settings are this client's own, kept with it
 like its keybindings, and never reach the host: **Terminal scrollback**, the
