@@ -436,7 +436,9 @@ export function FlowBoard(props: FlowBoardProps) {
                   width={screen.width}
                 />
               )}
-              <span className="canvas-flow-board__screen-label">{screen.label}</span>
+              {screenNamedInFrame(screen, props.blocks) ? null : (
+                <span className="canvas-flow-board__screen-label">{screen.label}</span>
+              )}
               {callouts.get(screen.screenId) === undefined ? null : (
                 <span aria-hidden="true" className="canvas-flow-board__callout">
                   {String(callouts.get(screen.screenId))}
@@ -872,6 +874,26 @@ function flowScreenSources(
 }
 
 /** A mockup screen: the variant the flow names, drawn through the same frame the document draws. */
+/**
+ * Whether a screen's frame already shows its name: a mockup's bar carries the
+ * mockup's title, and a caption under it with the same words named the
+ * screen twice.
+ */
+function screenNamedInFrame(
+  screen: { readonly source: string; readonly blockId: string; readonly label: string },
+  blocks: ReadonlyArray<CanvasBlock>,
+): boolean {
+  if (screen.source !== "mockup") return false;
+  const block = blocks.find(
+    (candidate): candidate is CanvasMockupBlock =>
+      candidate.kind === "mockup" && String(candidate.blockId) === screen.blockId,
+  );
+  return (
+    block !== undefined &&
+    block.title.trim().toLocaleLowerCase() === screen.label.trim().toLocaleLowerCase()
+  );
+}
+
 function MockupScreen({
   blockId,
   blocks,

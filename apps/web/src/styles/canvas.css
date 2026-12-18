@@ -2421,6 +2421,27 @@
   align-items: center;
 }
 
+.canvas-board__zoom-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+}
+
+.canvas-board__zoom-group > button {
+  border-radius: 0;
+}
+
+.canvas-board__zoom-group > button:first-child {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+
+.canvas-board__zoom-group > button:last-child {
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
 .canvas-board__zoom {
   min-width: 4ch;
   font-size: var(--oct-text-xs);
