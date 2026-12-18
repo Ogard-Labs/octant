@@ -2400,7 +2400,15 @@ describe("CanvasWorkspaceTab choice blocks", () => {
         },
       },
     };
-    const client = createCanvasClient(visualDesignVersion);
+    const client = createCanvasClient(visualDesignVersion, undefined, {
+      comments: vi.fn(async () => ({
+        kind: "ready" as const,
+        canvasId: quarterlyCanvasId,
+        sequence: 3,
+        threads: [],
+      })),
+      comment: vi.fn(),
+    } as unknown as Partial<CanvasClient>);
     const { container } = render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
 
     const studio = await screen.findByTestId("design-studio");
@@ -2409,6 +2417,9 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       "true",
     );
     expect(screen.getByTestId("design-studio-expand")).toBeInTheDocument();
+    // The Studio's own bar is its one tool bar, even where the Canvas takes comments.
+    expect(screen.getByRole("button", { name: /^Comments/ })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Canvas tools" })).toBeNull();
   });
 
   it("flushes pending Studio edits before Export HTML, exports the new version, and aborts if save fails", async () => {
