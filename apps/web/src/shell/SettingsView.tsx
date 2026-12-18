@@ -188,6 +188,7 @@ import {
   type SettingsNativeCapabilities,
   type SettingsSectionEntry,
   filterSectionsForNavigator,
+  sectionsNamedByQuery,
   findSection,
   findSetting,
   isSettingAvailable,
@@ -727,6 +728,7 @@ export function SettingsView(props: SettingsViewProps) {
         route.openSection(sectionId);
         setNavigationOpen(false);
       }}
+      leading={sectionsNamedByQuery(navSections, props.search).map((section) => section.id)}
       sections={navItems}
     />
   );

@@ -32,6 +32,30 @@ describe("SettingsNavigation", () => {
     expect(screen.queryByRole("button", { name: /theme|typography|extensions/i })).toBeNull();
   });
 
+  it("lists first the page a search names, ahead of its group and the groups before it", () => {
+    const sections: SettingsNavigationItem[] = [
+      { id: "limits", label: "Limits" },
+      { id: "browser", label: "Browser" },
+      { id: "remote-access", label: "Remote access" },
+      { id: "data", label: "Data & storage" },
+    ];
+    render(
+      <SettingsNavigation
+        activeSection="general"
+        leading={["browser"]}
+        onSelect={vi.fn()}
+        sections={sections}
+      />,
+    );
+
+    const navigation = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(
+      within(navigation)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Browser", "Data & storage", "Remote access", "Limits"]);
+  });
+
   it("marks the active section with aria-current and switches on click", () => {
     const sections: SettingsNavigationItem[] = [
       { id: "general", label: "General" },

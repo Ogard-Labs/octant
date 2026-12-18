@@ -99,7 +99,9 @@ export function SettingsSearchResults({
             <MatchedLabel label={resultLabel(result)} words={queryWords} />
           </span>
           <span className="settings-search-results__section">
-            in {sectionLabels[result.sectionId] ?? result.sectionId}
+            {result.kind === "section"
+              ? "Page"
+              : `in ${sectionLabels[result.sectionId] ?? result.sectionId}`}
           </span>
           <span className="settings-search-results__scope">{scopeLabel(result.scope)}</span>
         </OctantListboxOption>

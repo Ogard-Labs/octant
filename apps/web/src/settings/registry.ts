@@ -329,8 +329,10 @@ function matchRank(
 /**
  * Sections to render in the persistent left navigator.
  *
- * Empty query returns all available sections. A non-empty query returns only
- * sections whose label, keywords, or any contained *available* setting matches.
+ * Empty query returns all available sections. A non-empty query returns the
+ * pages the search results name, so the rail and the results never disagree:
+ * a page whose own name answers the query first, then the rest in navigation
+ * order.
  */
 export function filterSectionsForNavigator(
   availableSections: ReadonlyArray<SettingsSectionEntry>,
@@ -339,24 +341,36 @@ export function filterSectionsForNavigator(
 ): ReadonlyArray<SettingsSectionEntry> {
   const normalized = normalizeSettingsQuery(query);
   if (normalized === "") return availableSections;
-  return availableSections.filter((section) =>
-    sectionMatchesQuery(section, capabilities, normalized),
+  const found = new Set(
+    searchSettings(availableSections, capabilities, query).map((result) => result.sectionId),
   );
+  const terms = queryTerms(normalized);
+  const listed = availableSections.filter((section) => found.has(section.id));
+  return [
+    ...listed.filter((section) => namesPage(section, terms)),
+    ...listed.filter((section) => !namesPage(section, terms)),
+  ];
 }
 
-function sectionMatchesQuery(
-  section: SettingsSectionEntry,
-  capabilities: SettingsNativeCapabilities,
-  normalized: string,
-): boolean {
+/** The pages whose own name holds every word of the query as typed. */
+export function sectionsNamedByQuery(
+  availableSections: ReadonlyArray<SettingsSectionEntry>,
+  query: string,
+): ReadonlyArray<SettingsSectionEntry> {
+  const normalized = normalizeSettingsQuery(query);
+  if (normalized === "") return [];
   const terms = queryTerms(normalized);
-  if (matchesTerms(normalizeSettingsQuery(`${section.label} ${section.keywords}`), terms)) {
-    return true;
-  }
-  return section.settings.some(
-    (setting) =>
-      isSettingAvailable(setting, capabilities) &&
-      matchesTerms(normalizeSettingsQuery(`${setting.label} ${setting.keywords}`), terms),
+  return availableSections.filter((section) => namesPage(section, terms));
+}
+
+/** Whether the page's own name holds every word as typed ("browser", "diagnos"). */
+function namesPage(
+  section: SettingsSectionEntry,
+  terms: ReadonlyArray<ReadonlyArray<string>>,
+): boolean {
+  return matchesTerms(
+    normalizeSettingsQuery(section.label),
+    terms.map((accepted) => accepted.slice(0, 1)),
   );
 }
 
@@ -367,8 +381,14 @@ function sectionMatchesQuery(
  * A non-empty query returns matching *available* settings (with their section
  * reference), plus a section-level result when the section itself matches but
  * none of its available settings did — so opaque sections (e.g. Providers &
- * Models) stay discoverable. Settings gated by an unmet native capability are
- * excluded.
+ * Models) stay discoverable. A page whose own name answers the query is the
+ * first result even when its rows matched too. When a page's name answers
+ * the query, results that match only in their hidden keywords are dropped and
+ * only those a person can read as an answer (by their name or their page's
+ * name) stay: "browser" lists the Browser page and rows named for it, not
+ * every row that mentions a browser. Elsewhere keywords keep finding rows by
+ * the words people use ("oauth" finds the Linear connection). Settings gated
+ * by an unmet native capability are excluded.
  */
 export function searchSettings(
   availableSections: ReadonlyArray<SettingsSectionEntry>,
@@ -378,9 +398,29 @@ export function searchSettings(
   const normalized = normalizeSettingsQuery(query);
   if (normalized === "") return [];
   const terms = queryTerms(normalized);
-  const ranked: { readonly result: SettingsSearchResult; readonly rank: number }[] = [];
+  const ranked: {
+    readonly result: SettingsSearchResult;
+    readonly rank: number;
+    readonly visible: boolean;
+  }[] = [];
+  let pageAnswers = false;
   for (const section of availableSections) {
-    let settingMatched = false;
+    const page = normalizeSettingsQuery(section.label);
+    if (matchesTerms(page, terms)) pageAnswers = true;
+    if (namesPage(section, terms)) {
+      ranked.push({
+        result: {
+          kind: "section",
+          sectionId: section.id,
+          label: section.label,
+          scope: section.scope,
+        },
+        // A page named by the query is what was looked for: it leads.
+        rank: -1_000,
+        visible: true,
+      });
+    }
+    let settingMatched = namesPage(section, terms);
     for (const setting of section.settings) {
       if (!isSettingAvailable(setting, capabilities)) continue;
       // The page's name counts too, so "github sign out" finds GitHub's Log out,
@@ -398,7 +438,11 @@ export function searchSettings(
           label: setting.label,
           scope: setting.scope,
         },
-        rank: matchRank(setting.label, setting.keywords, normalized, terms, section.label),
+        // Within a tier, rows on the page the query names come first.
+        rank:
+          matchRank(setting.label, setting.keywords, normalized, terms, section.label) -
+          (namesPage(section, terms) ? 10 : 0),
+        visible: matchesTerms(`${normalizeSettingsQuery(setting.label)} ${page}`, terms),
       });
     }
     if (settingMatched) continue;
@@ -412,11 +456,15 @@ export function searchSettings(
         },
         // A whole page is a broader answer than one of its rows.
         rank: matchRank(section.label, section.keywords, normalized, terms) + 5,
+        visible: matchesTerms(page, terms),
       });
     }
   }
   // Array.prototype.sort is stable, so equal ranks keep the navigation order.
-  return ranked.sort((left, right) => left.rank - right.rank).map((entry) => entry.result);
+  return ranked
+    .filter((entry) => entry.visible || !pageAnswers)
+    .sort((left, right) => left.rank - right.rank)
+    .map((entry) => entry.result);
 }
 
 /**

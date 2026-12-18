@@ -330,6 +330,67 @@ describe("searchSettings", () => {
     ).toEqual(["artifacts", "default-folder"]);
   });
 
+  it("puts a page named by the query first in the results and the rail", () => {
+    const registry = createSettingsRegistry({
+      sections: [
+        {
+          id: "notifications",
+          label: "Notifications",
+          scope: "app",
+          keywords: "",
+          settings: [
+            {
+              id: settingId("desktop-notifications"),
+              label: "Desktop notifications",
+              scope: "app",
+              keywords: "browser tab badge",
+            },
+          ],
+        },
+        {
+          id: "permissions",
+          label: "Permissions",
+          scope: "host",
+          keywords: "",
+          settings: [
+            {
+              id: settingId("browser-tools"),
+              label: "Browser tools",
+              scope: "host",
+              keywords: "page click",
+            },
+          ],
+        },
+        {
+          id: "browser",
+          label: "Browser",
+          scope: "host",
+          keywords: "",
+          settings: [
+            {
+              id: settingId("browser-profile"),
+              label: "Profile",
+              scope: "host",
+              keywords: "browser cookies",
+            },
+          ],
+        },
+      ],
+    });
+    const available = listAvailableSections(registry, ALL_CAPABLE);
+    expect(
+      searchSettings(available, ALL_CAPABLE, "browser").map((r) =>
+        r.kind === "setting" ? r.settingId : `page:${r.sectionId}`,
+      ),
+    ).toEqual(["page:browser", "browser-tools", "browser-profile"]);
+    // Desktop notifications mentions a browser only in words no one sees, so
+    // neither it nor its page is offered beside pages that name the query.
+    expect(filterSectionsForNavigator(available, ALL_CAPABLE, "browser").map((s) => s.id)).toEqual([
+      "browser",
+      "permissions",
+    ]);
+  });
+
   it("excludes settings gated by an unmet native capability", () => {
     const registry = buildRegistry();
     const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: false };

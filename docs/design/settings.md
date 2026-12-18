@@ -606,7 +606,13 @@ are ignored, and everyday words map to the rows' own (dark mode → colour
 scheme presets, password → credentials, delete → purge, telemetry → what
 leaves this machine, connector → MCP). Results rank a row named by the query
 above one that only lists it as a keyword, mark the matched part of each
-name in weight rather than a fill, and name the page. Enter opens the top
+name in weight rather than a fill, and name the page. A page whose own name
+holds the query ("browser", "diagnos") is the first result, marked **Page**,
+its rows lead their tier, and it leads the rail, its group moved first; the
+rail lists exactly the pages the results name. When a page's name answers the
+query, a result that matches only in its hidden keywords is dropped, since a
+person cannot see why it came up ("browser" no longer offers Desktop
+notifications); elsewhere keywords keep finding rows by the words people use. Enter opens the top
 result, Down moves into the list, and Escape clears the field, then leaves
 it. Every Settings row a person can see is indexed; a test fails when a new
 row is not.
