@@ -596,7 +596,7 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
     expect(screen.queryByRole("button", { name: "Pull" })).toBeNull();
-    expect(screen.getByText("Background fetch paused")).toBeVisible();
+    expect(screen.getByText("Fetch paused")).toBeVisible();
     expect(screen.getByText("Credentials refused")).toBeVisible();
   });
 

@@ -207,8 +207,11 @@
   gap: 8px;
 }
 
+/* The popover's heading: in the secondary ink it read as a caption, and the
+   popover had no title. */
 .context-window-popover__title {
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .context-window-popover__total {

@@ -107,10 +107,8 @@
 /* ─── a tool's state: a mark, one line, one muted line, in the pane's middle ─── */
 /* One pattern for every pane with nothing to show, a tool that is unavailable
    and a tool that failed: the mark, the line that says it and one muted line,
-   centred, with the way back under them. Panes had three: a quiet line at the
-   inset (Tests, Artifacts), a centred line with a 15px title (Pull requests)
-   and a red notice with a button under it (Files). A loading line is not a
-   state: it keeps the top inset, where the content it stands in for begins. */
+   centred, with the way back under them. A loading line is not a state: it
+   keeps the top inset, where the content it stands in for begins. */
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)
   .shell-state:not(.shell-state--page, [data-state="loading"]),
 :is(.right-utility-dock__tool, .bottom-utility-panel__content) .surface-empty {
@@ -236,9 +234,14 @@
   overflow-wrap: anywhere;
 }
 
-/* ─── Tests: where it runs and the one action on a line ──────────────── */
-/* The folder on the leading edge and Run at the trailing edge at its own
-   width; the button spanned the pane as a pale bar. */
+/* ─── Tests ───────────────────────────────────────────────────────────── */
+/* The command is read, not typed: no field box around it. */
+.code-test-pane__definition code {
+  color: var(--oct-fg-2);
+  font-family: var(--oct-font-mono);
+  overflow-wrap: anywhere;
+}
+
 .code-test-pane__run {
   display: flex;
   flex-wrap: wrap;

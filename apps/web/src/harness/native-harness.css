@@ -368,14 +368,19 @@
 }
 
 /* The section caption, as the Environment tool's group captions read. */
+/* The state chip sits by the caption and Pause keeps the far end, so the
+   chip is not read as a second button beside it. */
 .native-harness-card__head h3,
 .native-harness-card h4 {
-  flex: 1;
   margin: 0;
   color: var(--oct-fg-strong);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
+}
+
+.native-harness-card__head > button {
+  margin-inline-start: auto;
 }
 
 .native-harness-card h4 {

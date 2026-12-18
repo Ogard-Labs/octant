@@ -525,7 +525,9 @@ export function DesktopToolbar(props: {
       dot: dotFor(state),
       cue: true,
     },
-    { kind: "text", id: "state", text: stateWords(state, props.now()), live: true },
+    // The separator keeps the desktop's name and its state apart; the state
+    // folds before the name, so it never stands alone behind the dot.
+    { kind: "text", id: "state", text: `· ${stateWords(state, props.now())}`, live: true },
   ];
   if (props.leases.length > 1)
     items.push({
