@@ -304,9 +304,11 @@ message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
 reply before it (maintainer request, 2026-11-30). An older reply's row gives
-all of its 28px up, so a reply's last line stands one 32px turn gap (the
-window's 20px and the next message's 12px) above the next message; a reply's
-empty completed header adds nothing. A message's and a reply's More actions
+20 of its 28px up, as a message's row does, so shown on hover it ends where the
+next message's box begins, 12px above its bubble, and at rest a reply's last
+line stands 40px above the next message (2026-12-18: given up whole for one
+32px turn gap, the shown row ended 4px above the next bubble at 900); a
+reply's empty completed header adds nothing. A message's and a reply's More actions
 stands at the end of that foot row, after Copy, the link and the time, outside
 the bubble at every width: at the turn's top corner it lay inside the bubble,
 and above a reply that opened with a Canvas card it floated on a line of its
@@ -730,7 +732,9 @@ end of a following transcript, **Jump to latest** stands in the gap between
 the transcript and the composer, centred on the thread column, its bottom edge
 8px above the composer's top edge: a small outline icon button with a down
 arrow, named and titled "Jump to latest". The transcript's text fades out
-before the button's top edge while it shows, so it lies on no line of text;
+over the 24px above its last 24px while it shows, so it is gone 12px above the
+button's top edge and the button lies on no line of text (2026-12-18: gone 4px
+above it, the last line read as touching the button);
 when a card or a held queue stands between the transcript and the composer,
 the button keeps to the transcript's foot above it. Floating inside the
 transcript, it sat on the text, and over a held queue it rose to mid-pane. It

@@ -482,3 +482,21 @@
   justify-content: flex-end;
   padding-block: 24px 32px;
 }
+
+/* An older reply's hover row gives up 20 of its 28px here, as a message's row
+   does, not all of them: given up whole, the row it shows on hover ended 8px
+   inside the next message's box, 4px above its bubble, at 900. More actions,
+   which stands on that row, moves with it. */
+.code-thread-workspace
+  .turn-agent
+  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
+  > .turn-actions:not([data-latest="true"]) {
+  margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+.code-thread-workspace
+  .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
+  > .turn-actions:not([data-latest="true"])
+  + .turn-action-menu__more {
+  bottom: calc(var(--oct-space-5) * -1);
+}

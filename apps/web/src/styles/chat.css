@@ -1227,14 +1227,14 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   translate: -50%;
 }
 
-/* While it shows, the frame's text is gone before the control's top edge. */
+/* While it shows, the text is gone 12px above the control's top edge. */
 .transcript-scroll:has(+ .transcript-jump-anchor) {
   mask-image: linear-gradient(
     to bottom,
     transparent,
     var(--oct-fg) var(--oct-space-3),
-    var(--oct-fg) calc(100% - var(--oct-space-8) - var(--oct-composer-overlap, 0px)),
-    transparent calc(100% - var(--oct-space-4) - var(--oct-composer-overlap, 0px))
+    var(--oct-fg) calc(100% - var(--oct-space-12) - var(--oct-composer-overlap, 0px)),
+    transparent calc(100% - var(--oct-space-6) - var(--oct-composer-overlap, 0px))
   );
 }
 
