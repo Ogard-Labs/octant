@@ -908,7 +908,9 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             backgroundFetchStopped === "timeout" ||
             backgroundFetchStopped === "no-remote-branch" ? (
               // A row like the ones around it, the reason as its detail: as a
-              // loose caption it sat between two rows at a third weight.
+              // loose caption it sat between two rows at a third weight. The
+              // label stays short: "Background fetch paused" was cut beside its
+              // reason in the 328px panel.
               <EnvironmentRow
                 detail={
                   backgroundFetchStopped === "auth-failed"
@@ -918,7 +920,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       : "Remote not found"
                 }
                 icon={CloudOff}
-                label="Background fetch paused"
+                label="Fetch paused"
                 muted
                 title={
                   backgroundFetchStopped === "auth-failed"

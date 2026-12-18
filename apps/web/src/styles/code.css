@@ -233,7 +233,6 @@
   border-bottom: 1px solid var(--oct-border);
 }
 
-.code-test-pane__definition code,
 .code-delivery-pane__evidence {
   padding: var(--oct-space-2);
   overflow: auto;

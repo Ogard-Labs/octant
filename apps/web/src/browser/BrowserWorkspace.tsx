@@ -203,8 +203,6 @@ const heldReopenKey = (mode: string, threadId: unknown) => `${mode}:${String(thr
 
 export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [url, setUrl] = useState("");
-  // A server suggestion fills the address only until the person types one.
-  const [addressTyped, setAddressTyped] = useState(false);
   const [scope, setScope] = useState<BrowserThreadScope>();
   const [snapshot, setSnapshot] = useState<BrowserAutomationSnapshot>();
   const [pairedLease, setPairedLease] = useState<BrowserAutomationSnapshot["pairedLease"]>();
@@ -806,10 +804,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       recentPages.filter((page) => !serverSuggestions.some((server) => server.url === page.url)),
     [recentPages, serverSuggestions],
   );
-  const firstSuggestion = serverSuggestions[0]?.url;
-  useEffect(() => {
-    if (!addressTyped && !activeContext && firstSuggestion !== undefined) setUrl(firstSuggestion);
-  }, [activeContext, addressTyped, firstSuggestion]);
+  // Before a page opens the address stays empty and the running servers are
+  // offered below it: the first server written into the field read as a page
+  // already loaded.
 
   const committedAddress = activeContext
     ? ((nativeContext ? nativeState?.url : undefined) ?? snapshot?.observation?.url)
@@ -2593,10 +2590,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 aria-label="Browser URL"
                 aria-describedby={activeContext ? undefined : startNoteId}
                 ref={addressInput}
-                onChange={(event) => {
-                  setAddressTyped(true);
-                  setUrl(event.target.value);
-                }}
+                onChange={(event) => setUrl(event.target.value)}
                 placeholder={
                   chromeWidth !== undefined && chromeWidth < 328 ? "Address" : "Enter an address"
                 }
@@ -2887,10 +2881,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                             aria-label={`Open ${address}`}
                             disabled={starting}
                             title={age === undefined ? address : `${address} · ${age}`}
-                            onClick={() => {
-                              setAddressTyped(true);
-                              void start(page.url);
-                            }}
+                            onClick={() => void start(page.url)}
                             type="button"
                             variant="ghost"
                           >
