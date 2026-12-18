@@ -4089,7 +4089,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           {isAvailable("sidebar-background") ? (
             <SettingRow
               description="A preset gradient behind the sidebar, or none."
-              more="Adjust the overlay colour and opacity for readability."
+              more="Adjust the overlay color and opacity for readability."
               focused={focusedSetting === settingId("sidebar-background")}
               label="Sidebar background"
               scope="app"
@@ -4546,9 +4546,9 @@ function SidebarBackgroundSettings({
         </div>
       ) : null}
       <label className="settings-view__field">
-        <span>Overlay colour</span>
+        <span>Overlay color</span>
         <OctantInput
-          aria-label="Sidebar overlay colour"
+          aria-label="Sidebar overlay color"
           disabled={suspended}
           className="settings-view__text-input"
           onChange={(event) =>

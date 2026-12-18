@@ -427,7 +427,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     <>
       <div className="setgroup">
         <SettingRow
-          description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing colour, or none."
+          description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing color, or none."
           focused={props.focused === true}
           label="Source"
           scope="app"
@@ -674,7 +674,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               description={
                 field
                   ? "Plain square pixels, or dithered into a pattern of shades."
-                  : "Show the picture as it is, in square pixels, dithered with fewer colours, or as characters."
+                  : "Show the picture as it is, in square pixels, dithered with fewer colors, or as characters."
               }
               label="Effect"
               scope="app"
@@ -731,14 +731,14 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
           ) : null}
           {(picture && effect === "dither") || field ? (
             <SettingRow
-              description="How many shades each colour keeps."
+              description="How many shades each color keeps."
               more="Fewer looks bolder."
-              label="Colours"
+              label="Colors"
               scope="app"
               settingId="app-background-effect-tones"
             >
               <SliderField
-                aria-label="Colours"
+                aria-label="Colors"
                 className="settings-view__range"
                 format={(value) => String(value)}
                 max={16}
@@ -942,7 +942,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 printedPicture
                   ? "Still keeps the print as it is; Wave sends a wave through its pixels when you click a start screen."
                   : background.kind === "flowing"
-                    ? "Still holds one frame; Wave lets the colour field keep drifting."
+                    ? "Still holds one frame; Wave lets the color field keep drifting."
                     : "Still holds one frame; Wave lets it drift and sends a wave out when you click a start screen."
               }
               label="Motion"

@@ -287,7 +287,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("appearance.scheme.accent"),
-          label: "Accent colour",
+          label: "Accent color",
           scope: "app",
           keywords: "accent colour color highlight theme",
         },
@@ -352,7 +352,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("app-background-effect-tones"),
-          label: "Background colours",
+          label: "Background colors",
           scope: "app",
           keywords: "background colours colors tones shades dither bold",
         },

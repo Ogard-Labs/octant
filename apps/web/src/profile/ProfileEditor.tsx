@@ -338,11 +338,11 @@ export function ProfileEditor(props: ProfileEditorProps) {
 
       {props.profile.avatar.kind === "image" ? null : (
         <fieldset
-          aria-label="Avatar colour"
+          aria-label="Avatar color"
           className="profile-editor__field profile-editor__field--accent"
           disabled={props.disabled === true}
         >
-          <legend className="profile-editor__label">Avatar colour</legend>
+          <legend className="profile-editor__label">Avatar color</legend>
           <OctantRadioGroup
             className="profile-editor__accents"
             onValueChange={(accent) => apply({ ...props.profile, accent }, true)}
