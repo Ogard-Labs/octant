@@ -529,7 +529,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("heads the list with the mode switch, then puts the search and New chat in a row and the list's view control in the next", () => {
+  it("heads the list in Work as in Code: the mode switch, then Search and New chat in the same row, and the list's view control in the next", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const selectMode = vi.fn();
@@ -571,6 +571,7 @@ describe("ShellSidebar", () => {
     const create = bandButton("New chat");
     expect(chrome).toContainElement(searchToggle);
     expect(chrome).toContainElement(create);
+    expect(searchToggle).toHaveTextContent("Search");
     expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
     // Clicking the Search toggle expands the inline search row directly under the mode row.
     fireEvent.click(searchToggle);
@@ -590,18 +591,14 @@ describe("ShellSidebar", () => {
     expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
     expect(first).toContainElement(search);
     expect(second).toContainElement(listView);
-    // Row 1 pairs the mode switch on the left with Search on the right;
-    // Row 2 is the full-width borderless New chat action row directly beneath it.
+    // One row holds the mode switch, Search and New chat, where Code holds
+    // its switch, Search and New thread: no row of its own for New chat.
     const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
     const modeRow = container.querySelector(".sidebar__head-mode");
-    const createRow = container.querySelector(".sidebar__head-create");
     expect(modeRow).toContainElement(modeSwitch);
     expect(modeRow).toContainElement(screen.getByRole("button", { name: "Close search" }));
-    expect(modeRow).not.toContainElement(create);
-    expect(createRow).toContainElement(create);
-    expect(create).toHaveClass("sidebar__new-thread--row");
+    expect(modeRow).toContainElement(create);
     expect(chrome?.firstElementChild).toBe(modeRow);
-    expect(modeRow?.nextElementSibling).toBe(createRow);
     expect(first).not.toContainElement(modeSwitch);
     expect(second).not.toContainElement(modeSwitch);
     fireEvent.click(within(modeSwitch).getByRole("button", { name: "Code" }));

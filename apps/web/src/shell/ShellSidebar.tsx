@@ -499,14 +499,11 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     navigationId={newThreadId}
                     onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
                     onNewThread={newThread}
-                    presentation={codeReady ? "toolbar" : "row"}
+                    presentation="toolbar"
                   />
                 );
               const primaryActions = (
-                <span
-                  className="sidebar__primary-actions"
-                  data-code-toolbar={codeReady || undefined}
-                >
+                <span className="sidebar__primary-actions">
                   {search === undefined || search.query !== "" ? null : (
                     <OctantTooltip
                       label={searchAction}
@@ -541,7 +538,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         ) : (
                           <Search aria-hidden="true" size={16} />
                         )}
-                        {codeReady && !searchVisible ? <span>Search</span> : null}
+                        {searchVisible ? null : <span>Search</span>}
                       </OctantIconButton>
                     </OctantTooltip>
                   )}
@@ -554,7 +551,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       onClick={props.home.onOpen}
                     />
                   )}
-                  {codeReady ? create : null}
+                  {create}
                 </span>
               );
               return (
@@ -571,14 +568,11 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       />
                       {primaryActions}
                     </div>
-                  ) : (codeReady && create !== null) ||
+                  ) : create !== null ||
                     search?.query === "" ||
                     (props.home !== undefined && besideRail === null) ? (
                     <div className="sidebar__head-mode">{primaryActions}</div>
                   ) : null}
-                  {codeReady || create === null ? null : (
-                    <div className="sidebar__head-create">{create}</div>
-                  )}
                   {searchVisible && search !== undefined ? (
                     <div className="sidebar__head-row" data-search-open="true">
                       <SidebarSearchField

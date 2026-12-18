@@ -1459,11 +1459,13 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row pairs the mode switch with Search and,
-when no rail stands beside it, Home. In Code, Search has a visible label
-when space permits. Separate **New coordinator** and **New thread** icon
-buttons end the row. In Chat and Work a full-width, borderless creation
-action sits below the switch. The mode dropdown keeps its label and chevron.
+the thread rows under them. The top row pairs the mode switch with Search,
+labelled when space permits, and, when no rail stands beside it, Home. The
+**New thread** icon button (**New chat** in Work) ends the row, after
+**New coordinator** in Code. Work and Code have this one head, so Search and
+the new-thread control stand in the same places in both modes; a full-width
+New chat row under Work's switch put them in two places (review, 2026-12-18).
+The mode dropdown keeps its label and chevron.
 Search opens an inline field. While it is open the trigger gives way to
 Close search for an empty field, then Clear in the populated field. Escape
 on an empty field returns to the trigger. Results put Project and state

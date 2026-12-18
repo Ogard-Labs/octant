@@ -1048,6 +1048,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    across from it. */
 .sidebar__head-mode {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   min-height: var(--oct-rail-face-h);
   align-items: center;
@@ -1058,70 +1059,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   );
 }
 
-/* Separate targets share the same trailing axis as Search and Add folder. */
-.sidebar__head-create {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.sidebar__new-thread--row {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
-  min-height: 30px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding-inline: var(--oct-nav-inset);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  cursor: default;
-  text-align: left;
-}
-
-.sidebar__new-thread--row > svg {
-  flex: none;
-  color: var(--oct-fg-2);
-}
-
-.sidebar__new-thread--row:hover,
-.sidebar__new-thread--row:focus-visible {
-  background: var(--oct-wash-hover);
-  color: var(--oct-fg-strong);
-}
-
-.sidebar__new-thread--row:hover > svg,
-.sidebar__new-thread--row:focus-visible > svg {
-  color: var(--oct-fg);
-}
-
-.sidebar__new-thread--row:active {
-  background: var(--oct-wash-pressed);
-}
-
-.sidebar__new-thread-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar__head-mode:has([data-code-toolbar]) {
-  flex-wrap: wrap;
-}
-
-.sidebar__head-mode > .sidebar__primary-actions[data-code-toolbar] {
+.sidebar__head-mode > .sidebar__primary-actions {
   flex: 1 1 auto;
   justify-content: flex-end;
   min-width: 0;
 }
 
-.sidebar__head-mode [data-code-toolbar] .sidebar__search-toggle {
+.sidebar__head-mode .sidebar__primary-actions .sidebar__search-toggle {
   display: inline-flex;
   flex: 0 1 auto;
   width: auto;

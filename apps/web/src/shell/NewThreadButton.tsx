@@ -1,5 +1,4 @@
 import { useActionShortcut } from "../keybindings/useActionShortcut";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Network, SquarePen } from "../ui/icons";
@@ -10,26 +9,10 @@ export function NewThreadButton(props: {
   readonly onNewThread: () => void;
   readonly onNewCoordinator?: (() => void) | undefined;
   readonly navigationId?: string | undefined;
-  readonly presentation?: "icon" | "row" | "toolbar" | undefined;
+  readonly presentation?: "icon" | "toolbar" | undefined;
 }) {
   const shortcut = useActionShortcut("new-thread");
   const coordinatorShortcut = useActionShortcut("new-coordinator");
-  if (props.presentation === "row") {
-    return (
-      <OctantTooltip label={props.label} shortcut={shortcut}>
-        <OctantButton
-          className="sidebar__new-thread sidebar__new-thread--row window-no-drag"
-          data-navigation-id={props.navigationId}
-          onClick={props.onNewThread}
-          type="button"
-          variant="bare"
-        >
-          <SquarePen aria-hidden="true" size={16} />
-          <span className="sidebar__new-thread-label">{props.label}</span>
-        </OctantButton>
-      </OctantTooltip>
-    );
-  }
   if (props.presentation === "toolbar") {
     return (
       <>
