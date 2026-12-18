@@ -45,6 +45,34 @@ describe("KeybindingSettings", () => {
     ).toHaveTextContent("Not set");
   });
 
+  it("finds a shortcut by what it does or by its keys, and says when nothing matches", async () => {
+    const user = userEvent.setup();
+    renderSettings(memoryStore());
+    const search = screen.getByRole("searchbox", { name: "Search shortcuts" });
+
+    await user.type(search, "palette");
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Change the chord for Start a new thread" }),
+    ).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "mod+k");
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Change the chord for Start a new thread" }),
+    ).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "no such action");
+    expect(screen.getByText("No shortcut matches “no such action”.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+  });
+
   it("keeps raw JSON behind an advanced disclosure", () => {
     renderSettings(memoryStore());
 
