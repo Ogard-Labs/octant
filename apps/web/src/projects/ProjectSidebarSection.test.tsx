@@ -2285,7 +2285,8 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New view" }));
     const name = await screen.findByLabelText("Project view name");
     await user.type(name, "Releases");
     const share = screen.getByRole("checkbox", { name: "Share with paired devices" });
@@ -2529,7 +2530,8 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New view" }));
     const name = await screen.findByLabelText("Project view name");
     await user.type(name, "Main");
     await user.tab();
@@ -2843,7 +2845,8 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New view" }));
     expect(await screen.findByRole("dialog", { name: "New project view" })).toBeVisible();
   });
 
@@ -2911,7 +2914,7 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await user.click(await screen.findByRole("menuitem", { name: "Show views as" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
     expect(await screen.findByRole("menuitemradio", { name: "Dropdown" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -3040,11 +3043,13 @@ describe("ProjectSidebarSection code project views", () => {
     await user.keyboard("{ArrowDown}");
     const lifecycle = await screen.findByRole("menuitem", { name: "Projects" });
     await waitFor(() => expect(lifecycle).toHaveFocus());
-    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
+    // Group by sits under View options, the arrangements a view is rarely changed by.
+    screen.getByRole("menuitem", { name: "View options" }).focus();
+    await user.keyboard("{ArrowRight}");
     await waitFor(() =>
       expect(screen.getByRole("menuitemradio", { name: "Project" })).toHaveFocus(),
     );
-    await user.keyboard("{End} ");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown} ");
 
     expect(
       JSON.parse(window.localStorage.getItem("octant.code.project-view-preferences.v1") ?? "{}"),
@@ -3972,7 +3977,8 @@ describe("ProjectSidebarSection row property visibility", () => {
     const trigger = screen.getByRole("button", { name: /Project view filters/ });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await user.click(await screen.findByRole("menuitem", { name: "Customize thread rows…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Customize thread rows…" }));
     await screen.findByRole("heading", { name: "Sidebar thread rows" });
   }
 

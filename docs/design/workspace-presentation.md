@@ -773,10 +773,15 @@ arrangements, **By status** (the default), the Project tree, and the Activity
 feed, are the first group of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
 only), not a three-button switch and not an icon in the header. The list's
-heading names the arrangement ("Status"); in the menu the filter by thread
+heading names the arrangement as the menu does ("By status"); in the menu the filter by thread
 state is **Show threads that are…** and the sort by state is **Status order**,
 because an arrangement, a heading and a filter all called "Status" read as one
-thing. A list with no
+thing. Under it the **Filters** group holds Projects, Environment, Show threads
+that are…, Activity and Show empty Projects; how the list is laid out (Group by,
+Sort by, Show views as, New view, Customize thread rows…) waits one level down
+under **View options**, because thirteen rows in five groups were too long to
+read at a glance. The menu is a menu of choices, so its rows carry checks and
+no icons ([Menus](../../DESIGN.md#menus)). A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone's Work and Code tabs offer the
 same three as a segmented control above their thread list

@@ -2357,7 +2357,10 @@ navigation group role. Words stand 36px from the popup's edge with an icon, 12px
 without; a menu where any row has an icon reserves the column for all. The
 separator is one hairline as wide as the rows. A choice is a check at the row's
 end, never a fill; a fill means only that the pointer or keyboard is on the
-row. Meta on a lit row (pointed at, keyboard-highlighted or open) reads in the
+row. A menu of choices (a view, a filter, a sort) carries checks and no icons;
+a menu of actions (Account, More, a row's menu) carries an icon on every row:
+an icon on some choices and none on others read as two kinds of item, and the
+check already marks what a choice row is. Meta on a lit row (pointed at, keyboard-highlighted or open) reads in the
 text ink: the row restates `--octant-text-muted`, `--oct-meta` and
 `--muted-foreground` to `--octant-text-primary`, so every detail, path, count
 and shortcut inside it steps up together. The shared menu row does this on

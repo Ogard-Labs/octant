@@ -850,7 +850,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-space-2) + var(--oct-space-2));
 }
 
+/* An outline button rests clear on the list's ground, as on a float: the
+   page's ground drew it as a black slab on the dark sidebar. */
 .sidebar__primary {
+  --octant-outline-rest: transparent;
   display: flex;
   min-width: 0;
   min-height: 0;
