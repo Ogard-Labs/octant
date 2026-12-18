@@ -7,7 +7,7 @@
 
 /* With no list yet the tool is its pane's one state and stands in the pane's
    middle like every other tool's; it hung under the tab bar. */
-.tasks-dock:has(> .shell-state) {
+.tasks-dock:has(> .surface-empty) {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

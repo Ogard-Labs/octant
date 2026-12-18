@@ -1,0 +1,14 @@
+/* Side Chat's first state in the panel reads as every other tool's state
+   (panels.css): the title at the detail size and weight, one line in the
+   meta ink. The chat page's 20px welcome was the largest heading in the
+   panel. */
+.right-utility-dock__tool .side-chat .chat-transcript__empty h2 {
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  letter-spacing: normal;
+}
+
+.right-utility-dock__tool .side-chat .chat-transcript__empty p {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
