@@ -187,6 +187,14 @@ describe("a SettingRow that keeps the rest behind More", () => {
     expect(rest).not.toBeVisible();
   });
 
+  it("ties More to the sentence's last word even when the scope label follows it", () => {
+    row();
+    const hint = document.getElementById("protected-files-description")!;
+    // The scope label is out of the flow, so only the space before it could
+    // break; a no-break space keeps More from starting a line alone.
+    expect(hint.textContent).toBe("Keeps agents out of these files.\u00a0This computer");
+  });
+
   it("comes before the control in the document, so Tab reaches it before a stacked control", () => {
     row();
     const more = screen.getByText("More").closest("summary")!;

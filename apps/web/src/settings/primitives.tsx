@@ -205,21 +205,18 @@ export function SettingRow({
 
   // A no-break space ties More to the sentence's last word, so a full line
   // carries the word down with it instead of leaving More on a line alone.
+  // The scope label after it is out of the flow, so it neither breaks the tie
+  // nor needs one of its own.
   const tie = more === undefined ? " " : "\u00a0";
   const hint = (
     <p className="setrow-hint" id={`${settingId}-description`}>
       {description === undefined ? null : (
         <span>
           {description}
-          {pageScope === scope ? tie : " "}
+          {tie}
         </span>
       )}
-      {pageScope === scope ? null : (
-        <>
-          <ScopeIndicator scope={scope} />
-          {more === undefined ? null : tie}
-        </>
-      )}
+      {pageScope === scope ? null : <ScopeIndicator scope={scope} />}
     </p>
   );
 
