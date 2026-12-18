@@ -469,18 +469,11 @@
   }
 }
 
-/* A preview is the artifact's own page, usually white. In dark it stands in
-   a dimmed well behind a hairline frame, so a white page does not glare out
-   of the grid; its drawing is not recoloured. */
-:root[data-octant-theme-mode="dark"] .artifact-card__preview {
-  padding: var(--oct-space-2);
-  background: var(--oct-fill-2);
-}
-
+/* A preview is the artifact's own page, usually white. In dark it is dimmed
+   so a white page does not glare out of the grid, and it fills the card's
+   top edge to edge as it does in light: set in an inset well it read as a
+   second frame only the dark theme had. Its drawing is not recoloured. */
 :root[data-octant-theme-mode="dark"] .artifact-card__preview-svg {
-  overflow: hidden;
-  border-radius: var(--oct-radius-sm);
-  box-shadow: 0 0 0 1px var(--oct-hairline);
   filter: brightness(0.78);
 }
 
@@ -492,9 +485,12 @@
 }
 
 /* Two lines before the cut: one cut "Cart prototype (phone …" where the
-   card had room for the rest. */
+   card had room for the rest. Both lines are kept on every card, so the
+   meta lines under a one-line title sit level with those under a two-line
+   title in the same row. */
 .artifact-card__title {
   display: -webkit-box;
+  min-height: 2lh;
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-base);
@@ -511,12 +507,19 @@
   font-size: var(--oct-text-xs);
 }
 
+/* On a narrow card the date takes its own line whole rather than breaking
+   beside "Private". */
 .artifact-card__footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0 0.5rem;
   margin-top: 0.2rem;
+}
+
+.artifact-card__footer > * {
+  white-space: nowrap;
 }
 
 .artifact-card__share {
