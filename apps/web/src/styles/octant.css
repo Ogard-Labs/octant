@@ -2507,11 +2507,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   display: grid;
   gap: var(--oct-space-2);
   z-index: var(--oct-z-toast);
-  /* Leave the rail clear and stop above the centred quit hint. Padding
-     keeps the scroller from cutting off the notices' shadows. */
-  width: min(calc(420px + 2 * var(--oct-space-3)), calc(100vw - 2 * var(--oct-rail-w)));
+  /* Leave the rail clear and stop above the centred quit hint. The padding
+     is the shadow's whole reach, so the scroller never cuts it square. */
+  width: min(calc(420px + 2 * var(--oct-space-12)), calc(100vw - 2 * var(--oct-rail-w)));
   max-height: max(6rem, calc(50dvh - var(--oct-titlebar-h) - 2.5rem));
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-12) 4rem;
   margin-top: calc(-1 * var(--oct-space-3));
   overflow-y: auto;
   overscroll-behavior: contain;
