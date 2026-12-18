@@ -800,6 +800,11 @@
   height: 36px;
 }
 
+.zen-surface .zen-bar__button--named {
+  width: auto;
+  padding-inline: var(--oct-space-2) var(--oct-space-3);
+}
+
 /* On the clearer pour a muted glyph was lost over a bright picture, so a key
    wears the ink the pane gives body copy. */
 .zen-surface .zen-bar__button svg {

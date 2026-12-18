@@ -1807,7 +1807,9 @@ Zen is a desk: the place to follow several threads at once, from any mode,
 beside their terminals, a browser, a canvas and notes. No other surface mixes
 modes; a split tree holds one. The account menu, the command palette and
 Settings › Keybindings name it the Zen desk, and an empty space asks for
-threads to put side by side. Its calm ground, pictures and timer are how the
+threads to put side by side. That empty desk's sentence names **Threads** and
+**Add**, so those two carry their names on the Navigator bar; its other
+controls stay glyphs with tooltips. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
