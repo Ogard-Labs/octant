@@ -125,16 +125,21 @@ function computeFitView(
   if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) {
     return { zoom: 0.6, pan: { x: 48, y: 36 } };
   }
-  const padX = 56;
-  const padY = 84;
+  // The frame is fitted to the pane's width, not its height: fitting a desktop
+  // frame into a side pane by height left the page a small sheet at 28%, its
+  // text unreadable. Below 50% a frame is shown at 50% from its left edge and
+  // the person pans; a tall frame starts at its top.
+  const padX = 32;
+  const padY = 24;
   const availW = Math.max(120, viewport.width - padX * 2);
-  const availH = Math.max(120, viewport.height - padY * 2);
-  const rawZoom = Math.min(1, availW / frameDims.width, availH / frameDims.height);
-  const zoom = Math.max(0.15, Math.min(1, Math.round(rawZoom * 100) / 100));
+  const rawZoom = Math.min(1, availW / frameDims.width);
+  const zoom = Math.max(0.5, Math.min(1, Math.round(rawZoom * 100) / 100));
   const scaledW = frameDims.width * zoom;
   const scaledH = frameDims.height * zoom;
-  const x = Math.round((viewport.width - scaledW) / 2 - frameOffsetX * zoom);
-  const y = Math.round(Math.max(24, (viewport.height - scaledH) / 2 - 12));
+  const x = Math.round(
+    (scaledW <= viewport.width ? (viewport.width - scaledW) / 2 : padX) - frameOffsetX * zoom,
+  );
+  const y = Math.round(Math.max(padY, (viewport.height - scaledH) / 2));
   return { zoom, pan: { x, y } };
 }
 
@@ -1099,18 +1104,20 @@ export function DesignStudio({
               <PanelLeft aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
-          <span className="design-studio__title">{block.title}</span>
-          {activeFrame === undefined ? null : block.frames.length > 1 ? (
+          {/* The canvas bar above already names the design, so this bar names only the frame. */}
+          {activeFrame === undefined ? (
+            <span className="design-studio__title">{block.title}</span>
+          ) : block.frames.length > 1 ? (
             <OctantMenu
               items={framePickerItems}
               onValueChange={focusFrame}
               selectionMode="radio"
-              trigger={<span className="design-studio__subtitle">/ {activeFrame.title}</span>}
+              trigger={<span className="design-studio__title">{activeFrame.title}</span>}
               triggerLabel={`Active frame: ${activeFrame.title}`}
               value={activeFrameId}
             />
           ) : (
-            <span className="design-studio__subtitle">/ {activeFrame.title}</span>
+            <span className="design-studio__title">{activeFrame.title}</span>
           )}
           {readOnly ? (
             <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">

@@ -159,6 +159,8 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenImageSettings?: () => void;
   readonly onCreateArtifact: () => void;
   readonly onNewDesign?: () => void;
+  /** Opens the Image generator from the Artifacts header; absent without an image client. */
+  readonly onOpenImageLibrary?: () => void;
   readonly onOpenArtifact: (entry: ArtifactLibraryEntry) => void;
   readonly serverUrl: string;
   readonly windowCapability?: string;
@@ -436,6 +438,10 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               onClose={props.onCloseArtifactLibrary}
               onCreate={props.onCreateArtifact}
               {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+              {...(props.onOpenImageLibrary === undefined ||
+              props.imageGenerationClient === undefined
+                ? {}
+                : { onOpenImageStudio: props.onOpenImageLibrary })}
               onOpen={props.onOpenArtifact}
               serverUrl={props.serverUrl}
               {...(props.windowCapability === undefined

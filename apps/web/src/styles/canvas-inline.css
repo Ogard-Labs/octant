@@ -183,6 +183,8 @@
    of facts. The row is the open control, so its face is drawn here over the
    button recipe's bare variant. */
 
+/* One shrinkable column: an auto track grew to the card's uncut title, so a
+   card stood 666px wide in a 520px thread column. */
 .canvas-ref-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

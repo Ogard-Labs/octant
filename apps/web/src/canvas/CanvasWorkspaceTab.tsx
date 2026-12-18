@@ -173,8 +173,16 @@ export interface CanvasWorkspaceTabProps {
    * head metadata without unmounting the editor or discarding dirty drafts.
    */
   readonly revisionKey?: string;
-  /** The dock pairs the version picker with the selected snapshot's own title. */
-  readonly renderArtifactHeader?: (title: string, version: ReactNode) => ReactNode;
+  /**
+   * The dock pairs the version picker with the selected snapshot's own title,
+   * and the Canvas's tools stand in that same bar: drawing them in the dock's
+   * own bar as well stacked two bars above the Canvas.
+   */
+  readonly renderArtifactHeader?: (
+    title: string,
+    version: ReactNode,
+    tools?: ReactNode,
+  ) => ReactNode;
   /**
    * True while an agent turn is actively editing this Canvas. Shows a subtle
    * live "Agent editing" badge and highlights active design frames.
@@ -2683,7 +2691,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       }
       data-studio={isStudioDocument ? "true" : undefined}
     >
-      {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker)}
+      {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker, toolbarControls)}
       <input
         accept=".csv,.tsv,.xlsx"
         aria-label="Import CSV or Excel spreadsheet"
@@ -2696,12 +2704,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ref={spreadsheetFileInputRef}
         type="file"
       />
-      {hosted ? (
+      {hosted && props.renderArtifactHeader === undefined ? (
         <CanvasBarControls>
           <span className="canvas-workspace-tab__controls">{toolbarControls}</span>
         </CanvasBarControls>
       ) : null}
-      {hosted ? (
+      {hosted || props.renderArtifactHeader !== undefined ? (
         htmlFileNotice
       ) : (
         <header className="canvas-workspace-tab__toolbar">

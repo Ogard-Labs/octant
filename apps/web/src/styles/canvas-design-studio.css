@@ -70,12 +70,6 @@
   text-overflow: ellipsis;
 }
 
-.design-studio__subtitle {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-  white-space: nowrap;
-}
-
 .design-studio__readonly-pill {
   display: inline-flex;
   align-items: center;

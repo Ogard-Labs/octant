@@ -1154,7 +1154,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         artifactLibraryOpen={artifactLibraryOpen}
         onCloseArtifactLibrary={() => actions.setArtifactLibraryOpen(false)}
         imageLibraryOpen={imageLibraryOpen}
-        onCloseImageLibrary={() => actions.setImageLibraryOpen(false)}
+        // The Image generator lives under Artifacts, so leaving it lands there.
+        onCloseImageLibrary={() => {
+          actions.setImageLibraryOpen(false);
+          actions.setArtifactLibraryOpen(true);
+        }}
+        onOpenImageLibrary={() => {
+          actions.setArtifactLibraryOpen(false);
+          actions.setImageLibraryOpen(true);
+        }}
         imageGenerationClient={imageGenerationClient}
         imageProfiles={imageProfiles}
         onOpenImageSettings={() =>
