@@ -1763,6 +1763,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .setrow-default[data-at-default="true"] {
+  display: none;
   visibility: hidden;
 }
 
@@ -5578,8 +5579,7 @@ html[data-octant-increased-contrast="true"]
 .web-search-settings__links,
 .web-search-settings__add,
 .web-search-settings__key,
-.web-search-settings__actions,
-.web-search-settings__save {
+.web-search-settings__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5602,12 +5602,6 @@ html[data-octant-increased-contrast="true"]
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
-}
-
-/* Save closes the backends' card, at its trailing edge like a row's control. */
-.web-search-settings__save {
-  justify-content: flex-end;
-  padding: var(--oct-space-3) var(--oct-space-4);
 }
 
 .settings-app-background__characters {
