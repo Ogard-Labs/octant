@@ -110,9 +110,16 @@
   flex: none;
 }
 
-.pr-page__freshness {
+/* Refresh ends the header at every width; the freshness, where it shows,
+   stands just before it. */
+.pr-page__freshness,
+.pr-page__refresh {
   flex: none;
   margin-inline-start: auto;
+}
+
+.pr-page__freshness + .pr-page__refresh {
+  margin-inline-start: 0;
 }
 
 .pr-page__head + .pr-page__list {
@@ -389,6 +396,12 @@
 
   .pr-page__freshness {
     display: none;
+  }
+
+  /* With the freshness gone, Refresh keeps the header's end rather than
+     stepping in beside the list's options. */
+  .pr-page__freshness + .pr-page__refresh {
+    margin-inline-start: auto;
   }
 }
 

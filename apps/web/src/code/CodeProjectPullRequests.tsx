@@ -1363,7 +1363,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       <OctantTooltip label="Refresh all pull requests">
         <OctantButton
           aria-label="Refresh all"
-          className="work-list__icon-button"
+          className="work-list__icon-button pr-page__refresh"
           disabled={busy}
           onClick={() => void runRefresh({ kind: "refresh-all" })}
           size="icon"
