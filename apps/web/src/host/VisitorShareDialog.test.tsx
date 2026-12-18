@@ -188,7 +188,7 @@ describe("VisitorShareDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps a new link until Done, and makes no other link over it", async () => {
+  it("keeps a new link until Done, makes no other link over it, and says Cancel until then and Close after", async () => {
     const user = userEvent.setup();
     renderDialog({
       "visitor-list": statusWith({ links: [], published: true }),
@@ -196,8 +196,11 @@ describe("VisitorShareDialog", () => {
     });
     await screen.findByText("Nothing is shared with a visitor.");
     const make = screen.getByRole("button", { name: "Make link" });
+    // Beside a link still to make, the way out is Cancel; once made, Close.
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
     await user.click(make);
     const link = await screen.findByRole("group", { name: "New visitor link" });
+    expect(screen.getByRole("button", { name: "Close" })).toBeVisible();
     expect(make).toBeDisabled();
     expect(make).toHaveAccessibleDescription(/press Done/);
     await user.click(within(link).getByRole("button", { name: "Done" }));

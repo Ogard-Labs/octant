@@ -245,10 +245,12 @@ export default function VisitorShareDialog(props: {
         />
       )}
       {/* The footer ends the dialog: the link list and any notice stand above
-          it, not under Close and Make link. */}
+          it, not under its way out and Make link. Beside a main action still
+          to take the way out is Cancel; once the link is made the dialog only
+          shows it, and the way out is Close. */}
       <div className="project-dialog__actions">
         <OctantButton onClick={props.onClose} type="button" variant="outline">
-          Close
+          {shared === undefined ? "Cancel" : "Close"}
         </OctantButton>
         <OctantButton
           aria-describedby={shared === undefined ? undefined : keepId}
