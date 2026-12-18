@@ -16,11 +16,19 @@ import { EnvironmentRow } from "./EnvironmentGroup";
  * no current context to claim: a bare "18.4K used" here stood beside the
  * popover's "doesn't report a context window" for the same thread.
  */
-export function EnvironmentContextSection() {
+export function EnvironmentContextSection(props: {
+  /**
+   * The panel's own thread. The meter's scope opens only beside a composer; a
+   * scope about this same thread counts as open here, so the Session rows are
+   * the same whether the thread or Git stands beside the panel.
+   */
+  readonly subjectKey?: string;
+}) {
   const scope = useComposerContextMeterScope();
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState<ContextCompactionExecutor | undefined>(undefined);
-  if (!scope.visible) return null;
+  const ownThread = props.subjectKey !== undefined && scope.subjectKey === props.subjectKey;
+  if (!scope.visible && !ownThread) return null;
 
   const reading = composerContextReading({
     snapshot: scope.snapshot,

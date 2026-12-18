@@ -35,6 +35,12 @@ export interface ThreadEnvironmentPanelProps {
   readonly open: boolean;
   readonly active?: boolean;
   /**
+   * The thread this panel describes, as the context meter names its subject
+   * (`code-thread:<id>`). With it the Session rows stay the same when a surface
+   * without a composer, such as Git, stands in the thread's place.
+   */
+  readonly contextSubjectKey?: string;
+  /**
    * The computer row: where the thread runs, and the one place it moves to
    * another of the person's computers.
    */
@@ -173,7 +179,11 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           {props.running}
           <EnvironmentSuggestedTasks />
           {props.children}
-          <EnvironmentContextSection />
+          <EnvironmentContextSection
+            {...(props.contextSubjectKey === undefined
+              ? {}
+              : { subjectKey: props.contextSubjectKey })}
+          />
           {props.context}
           <OutsideContentRow />
         </EnvironmentCard>

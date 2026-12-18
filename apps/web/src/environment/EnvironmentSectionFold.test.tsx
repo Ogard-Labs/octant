@@ -96,4 +96,25 @@ describe("the Context group", () => {
     expect(screen.getByText("34% used")).toBeVisible();
     expect(screen.getByText("68K of 200K tokens")).toBeVisible();
   });
+
+  it("reads the same beside Git as beside the thread, and never another thread's", () => {
+    const fallback = { limits: [], contextTokens: 68_000, contextWindow: 200_000 };
+    const { unmount } = render(
+      <ComposerContextMeterProvider fallback={fallback} status="ready" subjectKey="code-thread:a">
+        <ComposerContextMeterGate enabled={false}>
+          <EnvironmentContextSection subjectKey="code-thread:a" />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+    expect(screen.getByText("34% used")).toBeVisible();
+    unmount();
+    render(
+      <ComposerContextMeterProvider fallback={fallback} status="ready" subjectKey="code-thread:a">
+        <ComposerContextMeterGate enabled={false}>
+          <EnvironmentContextSection subjectKey="code-thread:b" />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+    expect(screen.queryByText("34% used")).toBeNull();
+  });
 });

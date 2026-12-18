@@ -716,6 +716,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     <div className="code-thread-environment">
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
+        contextSubjectKey={`code-thread:${String(props.tab.threadId)}`}
         openIn={<OpenInMenu choices={openIn.choices} />}
         {...(props.threadMove === undefined
           ? {}

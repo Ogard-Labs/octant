@@ -1493,7 +1493,9 @@ the eye; the summary sentence says the same to assistive technology.
      report a context window" for the same thread. With nothing reported it is one meta line
      saying so, with no meter, no zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
-     request, 2026-11-16).
+     request, 2026-11-16). These rows are the same whether the thread or its Git surface
+     stands beside the panel: Git has no composer, and keying them to one dropped Compact
+     session there.
    - **This thread, all requests** uses a bar chart glyph for cumulative input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
