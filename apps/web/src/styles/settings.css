@@ -2913,8 +2913,25 @@ html[data-octant-increased-contrast="true"]
 
 /* A read-only value at a row's end (automation delivery) is in the row
    label's size and ink: the row is an ordinary row, not a small grey fact.
-   A block, so its slot is one line of the label's height and the two share a
-   baseline; inline, the slot's taller strut set the value 2.7px under it. */
+   A block, so its slot is one line of the label's height, and the label spans
+   the row's tracks as the value does, so the two share a baseline: centred
+   over the empty hint track, the value sat 2.7px under its label. */
+.setrow--fact > .setrow-label {
+  grid-row: 1 / -1;
+}
+
+/* A long value wraps at the row's end; it never squeezes its label into a
+   column of single words ("Last memory relief" on three lines). */
+@media (min-width: 561px) {
+  .setrow.setrow--fact {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .setrow--fact > .setrow-control {
+    justify-self: stretch;
+  }
+}
+
 .host-settings__fact-value {
   display: block;
   color: var(--oct-fg);
