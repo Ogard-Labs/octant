@@ -54,7 +54,7 @@ import {
   takeReplacedProcessId,
   waitForReplacedProcessExit,
 } from "./portableImageUpdate";
-import { formatDesktopStartupFailure } from "./startupFailureCopy";
+import { desktopStartupFailureByHand, formatDesktopStartupFailure } from "./startupFailureCopy";
 
 // Install the process error net before role checks or runtime imports so any
 // unhandled exception or rejection logs a redacted cause and exits non-zero
@@ -413,7 +413,12 @@ function showRefusedHostPaths(): boolean {
   writeDiagnostic(`${identity.productName}: ${message}`);
   // Nightly already keeps its window storage apart from its data.
   if (identity.flavor === "stable") useTemporaryWindowStorage();
-  void showStartupFailureAndQuit({ title: `${identity.productName} could not start`, message });
+  const byHand = desktopStartupFailureByHand(refusal);
+  void showStartupFailureAndQuit({
+    title: `${identity.productName} could not start`,
+    message,
+    ...(byHand === undefined ? {} : { byHand }),
+  });
   return true;
 }
 

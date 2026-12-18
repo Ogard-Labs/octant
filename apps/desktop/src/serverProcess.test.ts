@@ -36,6 +36,7 @@ import {
   shutdownManagedServer,
   waitForStorageReady,
 } from "./serverProcess";
+import { desktopStartupFailureByHand } from "./startupFailureCopy";
 
 describe("automatic desktop host startup policy", () => {
   it("blocks the desktop launcher when the persisted policy is disabled", async () => {
@@ -1294,8 +1295,12 @@ describe("desktop startup failure copy", () => {
 
       const message = formatDesktopStartupFailure(thrown, "darwin");
       expect(message).toContain(paths.dataDirectory);
-      expect(message).toContain("chmod 700");
       expect(message).toContain("other accounts on this Mac");
+      // The command is folded under the buttons, never in the running text.
+      expect(message).not.toContain("chmod");
+      expect(desktopStartupFailureByHand(thrown)?.command).toBe(
+        `chmod 700 '${paths.dataDirectory}'`,
+      );
       expect(message).not.toMatch(/unsafe-mode|validation|did not become ready|request-failed/i);
 
       // The window's second button makes the person's own folder private, starts

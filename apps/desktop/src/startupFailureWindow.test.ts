@@ -221,12 +221,38 @@ describe("the window that shows a failed start", () => {
       quit,
       alternative: { label: "Use Nightly's own data", run: alternative },
     });
-    expect(decodeURIComponent(fake.calls[0] ?? "")).toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
+    expect(fake.calls[0] ?? "").toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
 
     expect(fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL)).toHaveBeenCalledOnce();
     fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL);
     expect(alternative).toHaveBeenCalledOnce();
     expect(quit).not.toHaveBeenCalled();
+  });
+
+  it("draws the way forward solid after an outlined Quit, with the fix by hand folded under them", async () => {
+    const fake = fakeWindow();
+    await showStartupFailureWindow({
+      ready: async () => undefined,
+      quitRequested: () => false,
+      createWindow: () => fake.window,
+      title: "Octant could not start",
+      message: "Its permissions are different now.",
+      quit: vi.fn(),
+      alternative: { label: "Make it private", run: vi.fn() },
+      byHand: { text: "In Terminal, run:", command: "chmod 700 '/Users/o'\\''neil/Octant'" },
+    });
+    const html = fake.calls[0] ?? "";
+
+    const quit = html.indexOf(`<a class="action" href="${STARTUP_FAILURE_QUIT_URL}" autofocus>`);
+    const forward = html.indexOf(
+      `<a class="action primary" href="${STARTUP_FAILURE_ALTERNATIVE_URL}">Make it private</a>`,
+    );
+    expect(quit).toBeGreaterThan(-1);
+    expect(forward).toBeGreaterThan(quit);
+    const fold = html.indexOf("<summary>Fix it by hand</summary>");
+    expect(fold).toBeGreaterThan(forward);
+    expect(html).toContain("<code>chmod 700 '/Users/o'\\''neil/Octant'</code>");
+    expect(html.indexOf("chmod")).toBeGreaterThan(fold);
   });
 
   it("says why a refused second way forward did nothing, and lets it be pressed again", async () => {
@@ -264,7 +290,7 @@ describe("the window that shows a failed start", () => {
     fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL);
 
     expect(quit).not.toHaveBeenCalled();
-    expect(decodeURIComponent(fake.calls[0] ?? "")).not.toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
+    expect(fake.calls[0] ?? "").not.toContain(STARTUP_FAILURE_ALTERNATIVE_URL);
   });
 
   it("ends the app when the window is closed", async () => {
