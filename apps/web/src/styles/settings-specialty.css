@@ -627,6 +627,12 @@
   flex: 1 1 12rem;
 }
 
+/* Branch prefix is a short text value, drawn at the control column's width
+   like the selects under it. */
+.settings-view .setrow[data-setting-id="code-worktree-branch-prefix"] .settings-view__text-input {
+  width: var(--oct-settings-control);
+}
+
 /* The item reference field and its Check button sit apart, as a field and
    its button do everywhere else. */
 .settings-view .setrow[data-setting-id="secret-store-check"] > .setrow-control {

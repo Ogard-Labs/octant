@@ -3508,11 +3508,7 @@ describe("ProviderSettingsView", () => {
     const key = within(card).getByLabelText("API key for Private gateway");
 
     await user.type(key, "must-not-linger");
-    await chooseSelectFieldOption(
-      user,
-      authentication,
-      "No authentication (trusted loopback only)",
-    );
+    await chooseSelectFieldOption(user, authentication, "None (loopback only)");
     expect(key).toBeDisabled();
     expect(key).toHaveValue("");
 
@@ -3520,11 +3516,7 @@ describe("ProviderSettingsView", () => {
     expect(key).toBeEnabled();
     expect(key).toHaveValue("");
     await user.type(key, "stale-value");
-    await chooseSelectFieldOption(
-      user,
-      authentication,
-      "No authentication (trusted loopback only)",
-    );
+    await chooseSelectFieldOption(user, authentication, "None (loopback only)");
     key.setAttribute("value", "retained-value");
     (key as HTMLInputElement).value = "retained-value";
     await user.click(

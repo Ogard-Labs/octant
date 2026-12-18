@@ -143,7 +143,7 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                 aria-label={`${destination.label} visibility`}
                 disabled
                 options={ALWAYS_SHOWN_OPTION}
-                triggerClassName="w-[9rem] shrink-0"
+                triggerClassName="w-(--oct-settings-control) shrink-0"
                 value="shown"
               />
             ) : (
@@ -157,7 +157,7 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                   }
                 }}
                 options={visibilityOptions[destination.placement]}
-                triggerClassName="w-[9rem] shrink-0"
+                triggerClassName="w-(--oct-settings-control) shrink-0"
                 value={sidebarDestinationVisibility(props.customization, destination.id)}
               />
             )}

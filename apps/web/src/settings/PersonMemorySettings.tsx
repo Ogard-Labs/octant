@@ -253,6 +253,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                 disabled={busy || projectOptions.length === 0}
                 onValueChange={setProjectToExclude}
                 options={[{ id: "", label: "Choose a Project" }, ...projectOptions]}
+                triggerClassName="w-(--oct-settings-control)"
                 value={projectToExclude}
               />
               <OctantButton
@@ -613,6 +614,7 @@ function PersonMemorySyncSettings({
                 disabled={busy || options.length <= 1}
                 onValueChange={setSelected}
                 options={options}
+                triggerClassName="w-(--oct-settings-control)"
                 value={selectedComputer?.id ?? ""}
               />
               <OctantButton

@@ -132,7 +132,7 @@ export function HttpCredentialFields(props: HttpCredentialFieldsProps) {
           ? []
           : [
               { id: "bearer", label: "Bearer API key" },
-              { id: "none", label: "No authentication (trusted loopback only)" },
+              { id: "none", label: "None (loopback only)" },
             ]),
       ]}
       value={effectiveAuthentication}
