@@ -37,9 +37,20 @@
   margin-inline-start: auto;
 }
 
-/* The Canvas's own tools close the artifact's one bar, after its name. */
+/* The Canvas's own tools close the artifact's one bar, after its name. The
+   name gives way first, so the bar stays one row down to the floating panel. */
+.pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
+  flex-wrap: nowrap;
+}
+
+.dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
+  flex: 0 1 auto;
+  min-width: 6ch;
+  max-width: none;
+}
+
 .dock-artifacts__tools {
-  flex-wrap: wrap;
+  flex: none;
   margin-inline-start: auto;
 }
 
