@@ -1096,6 +1096,9 @@ function StackedMarks({
       <Axis categories={categories} />
       {visible.map((item, visibleIndex) =>
         item.series.points.map((point, category) => {
+          // An empty segment draws nothing: held to the 1px floor a band of
+          // zero failed turns topped the bar with a red hairline.
+          if (point.y === 0) return null;
           const y0 = bands[visibleIndex]?.[category] ?? 0;
           const x = INSET + slot * category + (slot - barWidth) / 2;
           const top = Math.min(plotY(y0, domain), plotY(y0 + point.y, domain));
