@@ -2221,7 +2221,9 @@ is costly to render mounts only while open.
 - **Tokens.** The callout wears the one in-page card (`octant-card`, see
   [OctantCard](#octantcard)): the card surface, `--oct-radius-lg`, one 1px
   hairline outline, shared depth and no blur; 8px by 12px padding, 8px by 12px
-  gaps, primary ink, title 500. The tone is one property, `--callout-tone`: the
+  gaps, primary ink, title 500. The words take the room beside the icon (a 16ch
+  basis) and wrap there, so a long sentence in a narrow column never drops
+  under its icon. The tone is one property, `--callout-tone`: the
   16px icon in the tone's ink and nothing else, with no dot behind it, so no
   tone tints the fill or the edge. A second part of the
   message (a reset time) is the secondary ink (`.callout__second`); the action is

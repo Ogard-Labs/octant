@@ -1191,8 +1191,11 @@ html {
 .callout p {
   margin: 0;
 }
+/* The words take the room beside the icon and wrap there: at their whole
+   width as a basis, a long sentence in a narrow column dropped onto a line of
+   its own under the icon. */
 .callout__body {
-  flex: 1 1 auto;
+  flex: 1 1 16ch;
   min-width: 0;
   overflow-wrap: anywhere;
 }
