@@ -1857,11 +1857,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .sidebar-navigation__thread-title[data-title-lines="two-lines"] {
-  display: -webkit-box;
   -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  white-space: normal;
-  word-break: break-word;
 }
 
 .sidebar-navigation__thread-line[data-title-lines="two-lines"] {
@@ -2086,26 +2082,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   /* Whole-pixel lines, so a row is a whole number of pixels tall. */
   line-height: var(--thread-line-title);
   color: var(--oct-fg);
+  /* A clamped line breaks between words, so a long title ends on a whole
+     word and its ellipsis, never inside a word or in the middle. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-navigation__thread-title:has(> .middle-truncated-text__tail) {
-  display: inline-flex;
-  white-space: pre;
-}
-
-/* A larger face can make the suffix wider than its share of the title.
-   Show its last complete line instead of slicing through the first glyph. */
-.sidebar-navigation__thread-title > .middle-truncated-text__tail {
-  display: inline-flex;
-  align-items: flex-end;
-  max-height: var(--thread-line-title);
-  direction: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  white-space: normal;
+  word-break: break-word;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark

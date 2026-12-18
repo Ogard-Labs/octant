@@ -193,37 +193,6 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
   bottom: "sidebar-navigation__thread-detail",
 };
 
-/** Keep the last words of similar titles. Both parts are still in the row's
- * text, and the browser only elides the middle when the line runs out of room. */
-function oneLineTitle(title: string): ReactNode {
-  if (title.length < 20) return title;
-  // A title that was stored cut short ends in an ellipsis, and its last word
-  // is where the cut fell, not an ending that tells two titles apart. Kept as
-  // one, it gave the row two ellipses: "Why does the sideba… arrive…".
-  if (title.endsWith("…") || title.endsWith("...")) return title;
-  const lastSpace = title.lastIndexOf(" ");
-  const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
-  // Two words only while they stay short: the ending may take 55% of the
-  // line, and a wider one wrapped inside it, so "switching modes." showed
-  // "modes." beside blank room and the start of the title read "Keep the…".
-  const split =
-    previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
-      ? previousSpace
-      : lastSpace;
-  const suffix =
-    split >= title.length / 2 && split < title.length - 1
-      ? title.slice(split + 1)
-      : Array.from(title).slice(-8).join("");
-  return (
-    <>
-      <span className="middle-truncated-text__head">{title.slice(0, -suffix.length)}</span>
-      <span className="middle-truncated-text__tail">
-        <bdi>{suffix}</bdi>
-      </span>
-    </>
-  );
-}
-
 /** Measure the full inline combination even while the mark and
  * word are below, so a resize back to the wider layout cannot oscillate. */
 function fitThreadStatus(copy: HTMLSpanElement | null) {
@@ -680,7 +649,7 @@ export function SidebarThreadRowContent(props: {
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
               >
-                {item.display === "one-line" ? oneLineTitle(props.title) : props.title}
+                {props.title}
               </span>
               {props.workerCounts}
             </Fragment>
@@ -968,9 +937,7 @@ export function SidebarThreadRowContent(props: {
   return (
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
-        <span className="oct-nav-name sidebar-navigation__thread-title">
-          {oneLineTitle(props.title)}
-        </span>
+        <span className="oct-nav-name sidebar-navigation__thread-title">{props.title}</span>
         {props.workerCounts}
         {whenNode}
         {hasQuietLine ? null : (statusWordNode ?? provider)}

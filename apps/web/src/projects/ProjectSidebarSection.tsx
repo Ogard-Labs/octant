@@ -74,6 +74,7 @@ import {
   projectColorMenuValue,
 } from "./ProjectTile";
 import { ProjectIcon } from "./ProjectIcon";
+import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
@@ -145,6 +146,7 @@ import {
   writeFoldedStatusGroups,
   buildSidebarStatusView,
   flattenSidebarStatusView,
+  groupSidebarThreadsByProject,
   readThreadArrangement,
   resolveThreadArrangement,
   writeThreadArrangement,
@@ -767,6 +769,10 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       ? []
       : groupProjectsForView(projectRows, viewGrouping, props.projectViewEnvironments);
   const statusHeadings = props.statusHeadings === true;
+  // Status as one run in the default row says each Project once, in a heading
+  // over its rows. A row layout the person saved keeps the flat run and the
+  // Project wherever that layout put it.
+  const groupByProject = feedLayout !== undefined && arrangement === "status" && !statusHeadings;
   const activity = useMemo(() => {
     if (arrangement === "projects") return { groups: [], working: [] };
     const projects = visibleProjects.map((project) => ({
@@ -775,7 +781,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     }));
     if (arrangement === "status") {
       const status = buildSidebarStatusView({ projects, unfiledLabel, threads: threads ?? [] });
-      return statusHeadings ? status : flattenSidebarStatusView(status);
+      if (statusHeadings) return status;
+      const flat = flattenSidebarStatusView(status);
+      return groupByProject ? groupSidebarThreadsByProject(flat, projects) : flat;
     }
     return buildSidebarActivityView({
       ...(props.now === undefined ? {} : { now: props.now }),
@@ -783,9 +791,19 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       unfiledLabel,
       threads: threads ?? [],
     });
-  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings, minute]);
+  }, [
+    arrangement,
+    threads,
+    props.now,
+    visibleProjects,
+    unfiledLabel,
+    statusHeadings,
+    groupByProject,
+    minute,
+  ]);
+  const projectHeadings = activity.groups.some((group) => group.project !== undefined);
   // Only the upper list goes flat. The pinned groups keep their counts and folds.
-  const listHeadings = arrangement !== "status" || statusHeadings;
+  const listHeadings = arrangement !== "status" || statusHeadings || projectHeadings;
   const hasVisibleThreads =
     (threadsByProject !== undefined &&
       (unfiled.length > 0 ||
@@ -1524,7 +1542,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                     emptyActivity()
                   ) : (
                     <SidebarRowLayoutContext.Provider
-                      value={feedLayout ?? resolvedRowLayouts.activity}
+                      value={
+                        projectHeadings && feedLayout !== undefined
+                          ? { ...feedLayout, oneProject: true }
+                          : (feedLayout ?? resolvedRowLayouts.activity)
+                      }
                     >
                       <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
                         <ActivityThreadList
@@ -2338,6 +2360,12 @@ function ActivityThreadList(props: {
                   type="button"
                   variant="link"
                 >
+                  {group.project === undefined ? null : (
+                    <ProjectMark
+                      name={group.label}
+                      {...(group.project.id === undefined ? {} : { projectId: group.project.id })}
+                    />
+                  )}
                   <span>{group.label}</span>{" "}
                   <span className="activity-nav__fold-count">{group.threads.length}</span>
                   <ChevronRight aria-hidden="true" size={12} />

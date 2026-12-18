@@ -496,31 +496,15 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(top?.querySelector(".sidebar-navigation__thread-provider")).not.toBeNull();
   });
 
-  it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
-    for (const ending of ["desktop", "mobile"]) {
-      const title = `Tidy the release notes for ${ending}`;
-      const { container, unmount } = defaultRow({ title });
-      const top = container.querySelector('[data-line="top"]');
-      const middle = container.querySelector('[data-line="middle"]');
-      expect(middle?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
-      expect(middle?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
-      expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
-      unmount();
-    }
-  });
-
-  it("keeps only the last word of a one-line title when the last two would not fit its end", () => {
-    const { container } = defaultRow({
-      title: "Keep the sidebar scroll position when switching modes.",
-    });
-    expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe("modes.");
-  });
-
-  it("cuts a title that was stored cut short at its end, once", () => {
-    const title = "Why does the sidebar jump when a new search result arrive…";
+  it("writes a long one-line title whole, for the line to end it on a word", () => {
+    const title = "Keep the sidebar scroll position when switching modes.";
     const { container } = defaultRow({ title });
-    expect(container.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
-    expect(container.querySelector(".middle-truncated-text__tail")).toBeNull();
+    const shown = container.querySelector('[data-line="middle"] .sidebar-navigation__thread-title');
+    expect(shown?.textContent).toBe(title);
+    expect(shown?.children).toHaveLength(0);
+    expect(
+      container.querySelector('[data-line="top"] .sidebar-navigation__thread-age'),
+    ).toHaveTextContent("3h");
   });
 
   it.each([false, true])(

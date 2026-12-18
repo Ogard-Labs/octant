@@ -4,6 +4,7 @@ import {
   buildSidebarActivityView,
   filterSidebarActivityView,
   flattenSidebarStatusView,
+  groupSidebarThreadsByProject,
   matchesSidebarSearch,
   buildSidebarStatusView,
   readThreadArrangement,
@@ -453,5 +454,75 @@ describe("buildSidebarStatusView", () => {
       view.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
     ).toEqual([["Pinned", ["coordinator"]]]);
     expect(view.working[0]?.coordinatorTitle).toBe("Backlog");
+  });
+});
+
+describe("groupSidebarThreadsByProject", () => {
+  const otherId = "22222222-2222-4222-8222-222222222222";
+  const projects = [
+    { id: projectId, name: "Octant" },
+    { id: otherId, name: "Canvas fixtures" },
+  ];
+
+  it("says each Project once over its rows, led by the Project with what waits on the person", () => {
+    const view = flattenSidebarStatusView(
+      buildSidebarStatusView({
+        projects,
+        threads: [
+          thread({ threadId: "loose", title: "Loose", updatedAt: "2026-08-14T11:00:00.000Z" }),
+          thread({
+            threadId: "canvas-old",
+            title: "Old canvas",
+            projectId: otherId,
+            updatedAt: "2026-08-13T10:00:00.000Z",
+          }),
+          thread({
+            threadId: "octant",
+            title: "Octant idle",
+            projectId,
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          }),
+          thread({
+            threadId: "canvas-asks",
+            title: "Asks",
+            projectId: otherId,
+            activity: "attention",
+            awaitingKind: "approval",
+          }),
+          // A scratch folder's thread is named as in no Project and joins that group.
+          thread({
+            threadId: "scratch",
+            title: "Scratch",
+            projectId: "33333333-3333-4333-8333-333333333333",
+            updatedAt: "2026-08-12T10:00:00.000Z",
+          }),
+        ],
+      }),
+    );
+    const grouped = groupSidebarThreadsByProject(view, projects);
+    expect(
+      grouped.groups.map((group) => [
+        group.label,
+        group.project?.id,
+        group.threads.map((row) => row.threadId),
+      ]),
+    ).toEqual([
+      ["Canvas fixtures", otherId, ["canvas-asks", "canvas-old"]],
+      ["No Project", undefined, ["loose", "scratch"]],
+      ["Octant", projectId, ["octant"]],
+    ]);
+  });
+
+  it("leaves a run of one Project's threads as it is", () => {
+    const view = flattenSidebarStatusView(
+      buildSidebarStatusView({
+        projects,
+        threads: [
+          thread({ threadId: "a", title: "A", projectId }),
+          thread({ threadId: "b", title: "B", projectId }),
+        ],
+      }),
+    );
+    expect(groupSidebarThreadsByProject(view, projects)).toBe(view);
   });
 });

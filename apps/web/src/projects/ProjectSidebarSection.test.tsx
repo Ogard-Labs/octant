@@ -1842,8 +1842,13 @@ describe("ProjectSidebarSection activity view", () => {
       expect(active).toHaveFocus();
       fireEvent.keyDown(active, { key: "ArrowUp" });
       expect(shelf).toHaveFocus();
+      // Two Projects' rows are grouped under their Project, so the list
+      // starts at the first Project's heading.
       fireEvent.keyDown(shelf, { key: "Home" });
-      expect(screen.getByRole("button", { name: /Approve the migration/ })).toHaveFocus();
+      expect(screen.getByRole("heading", { name: new RegExp(`^${chatProjectA.name}`) })).toBe(
+        container.querySelector(".activity-nav__group h2"),
+      );
+      expect(container.querySelector(".activity-nav__fold")).toHaveFocus();
 
       rerender(section(true, DEFAULT_SIDEBAR_ROW_LAYOUTS));
       expect(titleLines(/Approve the migration/)).toBe("one-line");

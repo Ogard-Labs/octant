@@ -331,9 +331,19 @@ including in Active, Snoozed and Settled.
 
 1. The 16px Project mark and name start the first line. The state or age ends it.
    When every listed thread is in one Project the mark and name are left out:
-   they would repeat on every row and tell none apart. The title then takes
-   their place before the state or age, so the time never stands alone on a
-   line, and the last line moves up under it.
+   they would repeat on every row and tell none apart. Status as one run
+   (Headings off) with threads from more than one Project groups its rows
+   under their Project instead: a small heading with the Project's mark, its
+   name, its count and a fold, as the Project tree draws one, and the rows under
+   it leave the mark and name out. A thread in no Project is a group like any
+   other. Each group keeps the order Status gave its rows and stands where its
+   first row stood, so the Project with what waits on the person leads. The
+   same Project repeated on six rows read as noise and pushed the titles down a
+   line. A row layout the person saved keeps the flat run and its Project field
+   where the layout put it. Activity and the Active, Snoozed and Settled
+   shelves keep the Project on the row. Without the Project the title takes its
+   place before the state or age, so the time never stands alone on a line, and
+   the last line moves up under it.
 2. The title has the full width of the middle line. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
    or moves the rows under it. An explicit title choice always wins.
@@ -367,13 +377,11 @@ opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
-Long single-line titles lose text in the middle so
-that similar titles retain their different endings: the last word, or the last
-two while they hold at most 12 characters. A title that was stored cut short
-(it ends in an ellipsis) is cut at its end instead, so the row never shows two
-ellipses. When the ending is
-too wide, show its last full line without cutting a letter. The accessible name keeps
-the entire title. Activity and Status share a saved layout. Custom arrangements
+A long single-line title is cut at its end, after the last whole word that
+fits, with one ellipsis; a word longer than the line alone breaks. A cut in
+the middle broke words ("Keep the sideb… modes.") and drew the gap around its
+ellipsis differently at each width. The hover card and a keyboard preview
+show the whole title, and the accessible name keeps it. Activity and Status share a saved layout. Custom arrangements
 keep their fields and lines.
 Changing Projects or hiding provider icons leaves the default feed intact.
 
