@@ -1165,12 +1165,8 @@ html[data-octant-increased-contrast="true"] .folder-picker {
  * transcript, keyboard users can still reach it, and an open menu cannot
  * vanish out from under the pointer that opened it.
  */
-/* Its own block, so a hover row's negative margin stays inside it and More,
-   measured from its foot, stands on the row in every turn kind: a stopped
-   turn's margin passed through and left More 20px under its row. */
 .turn-action-menu {
   position: relative;
-  display: flow-root;
 }
 
 .turn-action-menu__more {
@@ -1956,25 +1952,18 @@ html[data-octant-window-inactive="true"] .octant-checkbox:checked {
    read as scattered lines. Only a row that ends its turn gives the space up, so
    nothing that follows it is ever covered. An older reply's row gives up 20 of
    its 28px, as a message's row does, in every mode: given up whole, the row it
-   shows on hover ended 8px inside the next message's box. More actions, which
-   stands on that row, moves with it. */
+   shows on hover ended 8px inside the next message's box. Where the row stands
+   in a turn's menu, the menu gives the space up, so More, at the menu's foot,
+   stays on the row's line in every turn kind: given up by the row, it passed
+   through a stopped turn's menu and left More 20px under the row. */
 .turn-user > .turn-message-meta:last-child,
 .turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,
-.turn-agent > .turn-actions:last-child:not([data-latest="true"]) {
-  margin-bottom: calc(var(--oct-space-5) * -1);
-}
-
+.turn-agent > .turn-actions:last-child:not([data-latest="true"]),
 .turn-agent
-  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
-  > .turn-actions:not([data-latest="true"]) {
+  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty))):has(
+    > .turn-actions:not([data-latest="true"])
+  ) {
   margin-bottom: calc(var(--oct-space-5) * -1);
-}
-
-.turn-agent
-  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
-  > .turn-actions:not([data-latest="true"])
-  + .turn-action-menu__more {
-  bottom: calc(var(--oct-space-5) * -1);
 }
 
 @media (hover: none) {

@@ -482,12 +482,18 @@ describe("the shell's edges and gaps", () => {
   });
 
   it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
+    // A row inside a turn's menu gives its space through the menu, so More,
+    // at the menu's foot, keeps to the row's line in a stopped turn too.
     const hoverRows = rule(
       components,
       [
         ".turn-user > .turn-message-meta:last-child,",
         ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,",
-        '.turn-agent > .turn-actions:last-child:not([data-latest="true"])',
+        '.turn-agent > .turn-actions:last-child:not([data-latest="true"]),',
+        ".turn-agent",
+        '  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty))):has(',
+        '    > .turn-actions:not([data-latest="true"])',
+        "  )",
       ].join("\n"),
     );
     expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
