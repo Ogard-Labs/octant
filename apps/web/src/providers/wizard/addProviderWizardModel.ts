@@ -134,7 +134,7 @@ export function wizardSignInChoices(
         id: "subscription",
         label: "Claude subscription",
         detail:
-          "You sign in with the Claude CLI in a terminal on the last step. Octant never reads or stores that login.",
+          "You sign in with the Claude CLI in a terminal on the Verify step. Octant never reads or stores that login.",
         needsKey: false,
       },
       {
@@ -195,7 +195,7 @@ export function wizardSignInChoices(
     {
       id: "provider-owned",
       label: `${own} login`,
-      detail: `${own} signs in with its own CLI. Octant never reads or stores that login; you sign in in a terminal on the last step.`,
+      detail: `${own} signs in with its own CLI. Octant never reads or stores that login; you sign in in a terminal on the Verify step.`,
       needsKey: false,
     },
   ];
