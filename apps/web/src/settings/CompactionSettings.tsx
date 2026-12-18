@@ -462,21 +462,28 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
                   const controlId = `account-compaction-${String(instance.id)}-${rule.key}`;
                   const choices = rule.choices(props.settings, own);
                   const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
+                  const options = [
+                    { id: USE_DEFAULT, label: `Use default (${defaultLabel})` },
+                    ...choices,
+                  ];
+                  const value = rule.read(own) ?? USE_DEFAULT;
                   return (
                     <div className="compaction-account__rule" key={rule.key}>
                       <label htmlFor={controlId}>{rule.label}</label>
-                      <OctantSelectField
-                        aria-label={`${rule.label} for ${instance.displayName}`}
-                        id={controlId}
-                        onValueChange={(id) =>
-                          save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
-                        }
-                        options={[
-                          { id: USE_DEFAULT, label: `Use default (${defaultLabel})` },
-                          ...choices,
-                        ]}
-                        value={rule.read(own) ?? USE_DEFAULT}
-                      />
+                      {/* Every select of the group starts at one edge, at the
+                          row's control width: a longer choice ends in an
+                          ellipsis, whole in the tooltip and in the open list. */}
+                      <span className="contents" title={labelOf(options, value)}>
+                        <OctantSelectField
+                          aria-label={`${rule.label} for ${instance.displayName}`}
+                          id={controlId}
+                          onValueChange={(id) =>
+                            save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
+                          }
+                          options={options}
+                          value={value}
+                        />
+                      </span>
                     </div>
                   );
                 })}
