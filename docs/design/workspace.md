@@ -906,7 +906,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 ### Sidebar thread status
 
 The sidebar speaks about what a thread is doing now with one vocabulary, in
-descending strength: `working` (Working), `attention` (Needs attention),
+descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
 (Ready for review), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
