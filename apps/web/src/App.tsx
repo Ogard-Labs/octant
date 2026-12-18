@@ -13332,6 +13332,10 @@ function LaunchedShell(
                         projectId: decodeProjectId(projectId),
                       }))
                 }
+                onCreateProject={() => {
+                  setMoveRequest(undefined);
+                  openProjectCreate(moveRequest.mode);
+                }}
                 projects={projectController.allProjects}
                 threadTitle={moveRequest.title}
               />

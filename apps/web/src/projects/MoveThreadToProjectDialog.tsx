@@ -66,6 +66,8 @@ export interface MoveThreadToProjectDialogProps {
     when?: "after-turn" | "stop-now",
   ) => Promise<MoveThreadOutcome>;
   readonly onClose: () => void;
+  /** Opens Create Project in this thread's mode: the step a dialog with no other Project offers. */
+  readonly onCreateProject?: () => void;
 }
 
 const CODE_SAME_FOLDER =
@@ -301,7 +303,13 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         <OctantButton disabled={busy} onClick={dismiss} type="button" variant="outline">
           {pending === undefined ? "Cancel" : "Cancel move"}
         </OctantButton>
-        {candidates.length === 0 ? null : (
+        {candidates.length === 0 ? (
+          props.onCreateProject === undefined ? null : (
+            <OctantButton disabled={busy} onClick={props.onCreateProject} type="button">
+              Create Project
+            </OctantButton>
+          )
+        ) : (
           <OctantButton
             disabled={busy || pending !== undefined || selected === undefined}
             onClick={() => {
