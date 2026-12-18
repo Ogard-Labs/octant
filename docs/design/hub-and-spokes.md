@@ -2753,7 +2753,10 @@ See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 
 **Prepare to shut down** in the desktop command palette and computer
 settings lets the person select idle local Chat, Work and Code threads and review
-the moves together. Show live turns, waiting questions, agents and terminals.
+the moves together. The threads stand in groups under their mode's name, drawn
+as the 15px/600 section heading so the groups part clearly below the
+description (in the 12px meta ink the name read weaker than the sentence above
+it). Show live turns, waiting questions, agents and terminals.
 Let the person wait until a row becomes idle, leave it on this computer or
 open its own Project to use the normal Stop and approval controls. While
 nothing is selected, Close is the dialog's only button and a line under the

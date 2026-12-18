@@ -23,13 +23,15 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Each mode's threads stand under the mode's name, in the meta ink of a
-   group label, so no row repeats it. */
+/* Each mode's threads stand under the mode's name, so no row repeats it. The
+   name is the 15px/600 section heading: in the 12px meta ink it read no
+   stronger than the description above it and barely parted the groups. */
 .prepare-shutdown .prepare-shutdown__group {
-  margin: var(--oct-space-3) 0 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  margin: var(--oct-space-4) 0 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-tight);
 }
 
 .prepare-shutdown .prepare-shutdown__group + .move-thread__list {
