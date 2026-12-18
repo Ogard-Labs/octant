@@ -858,6 +858,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .host-resources__keep-awake-status {
+  display: block;
   min-height: 1lh;
 }
 
@@ -1047,7 +1048,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
     overflow-wrap: anywhere;
   }
 
-  .setrow[data-setting-id="sidebar-destinations"] li > :last-child {
+  .setrow[data-setting-id="sidebar-destinations"] li > .sidebar-destinations__move {
     grid-column: 2;
     grid-row: 1 / 3;
   }
@@ -1118,8 +1119,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 /* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
-.settings-search-results__option[aria-selected="true"],
-.settings-search-results__option:hover {
+.settings-search-results__option[aria-selected="true"] {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
   --muted-foreground: var(--octant-text-primary);
@@ -4246,6 +4246,30 @@ html[data-octant-increased-contrast="true"]
   line-height: var(--oct-line-detail);
 }
 
+/* The shared checkbox in a ticked line keeps its own 14px square box. The
+   line's bare-box rule (`.check input`, 18px at the control radius) drew the
+   Tailscale note's box as a round radio beside the map's square ones. */
+.settings-view .check > .octant-checkbox {
+  width: var(--oct-icon-sm);
+  height: var(--oct-icon-sm);
+  border-color: var(--octant-divider-strong);
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
+  background: transparent;
+}
+
+.settings-view .check > .octant-checkbox:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.settings-view .check > .octant-checkbox:checked::after {
+  width: 4px;
+  height: 8px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
 /* Access activity keeps its notices and its list under one search target;
    the list draws as the section's card, its entries inset like rows. */
 .settings-view .settings-card-section--open > [data-setting-id="access-activity"] {
@@ -5222,6 +5246,14 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
   overflow-wrap: anywhere;
+}
+
+/* Seconds between fetches is a number like the others: the number field's
+   88px and right-aligned figure, not a 174px text box read from the left. */
+.settings-view .setrow[data-setting-id="code-background-fetch"] input {
+  width: 88px;
+  min-width: 0;
+  text-align: end;
 }
 
 /* A number in a Settings row is a plain field, right-aligned with its unit

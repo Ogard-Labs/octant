@@ -71,9 +71,9 @@ describe("SidebarDestinationSettings", () => {
     const row = screen.getByText("Inbox").closest("li");
     expect(row).not.toBeNull();
     if (row === null) return;
-    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(within(row).getByRole("combobox", { name: "Inbox visibility" })).toBeDisabled();
     expect(within(row).queryByText("Don't show")).toBeNull();
-    expect(row).toHaveTextContent("Always shown");
+    expect(row).toHaveTextContent("Always show");
     await user.click(within(row).getByRole("button", { name: "Move Inbox down" }));
     expect(onChange).toHaveBeenCalledOnce();
   });

@@ -26,6 +26,10 @@ const visibilityOptions: Record<SidebarDestinationPlacement, ReadonlyArray<Octan
   ],
 };
 
+const ALWAYS_SHOWN_OPTION: ReadonlyArray<OctantSelectOption> = [
+  { id: "shown", label: "Always show" },
+];
+
 export interface SidebarDestinationSettingsProps {
   readonly customization: SidebarDestinationCustomization;
   readonly onChange: (next: SidebarDestinationCustomization) => void;
@@ -115,8 +119,33 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
               </span>
               {destination.label}
             </span>
+            <span className="sidebar-destinations__move flex shrink-0 items-center gap-1">
+              <IconButton
+                disabled={index === 0}
+                icon={ChevronUp}
+                label={`Move ${destination.label} up`}
+                onClick={() => moveTo(destination.id, index - 1)}
+              />
+              <IconButton
+                disabled={index === destinations.length - 1}
+                icon={ChevronDown}
+                label={`Move ${destination.label} down`}
+                onClick={() => moveTo(destination.id, index + 1)}
+              />
+            </span>
+            {/* The arrows stand before the select, which ends at the card's
+                edge like the width slider and Reset: after it, the arrows'
+                hidden room held every select 68px short of that edge. */}
             {sidebarDestinationAlwaysShown(destination.id) ? (
-              <span className="oct-meta w-[9rem] shrink-0">Always shown</span>
+              // Inbox cannot be hidden: the same select, held, so its row
+              // reads like the others.
+              <OctantSelectField
+                aria-label={`${destination.label} visibility`}
+                disabled
+                options={ALWAYS_SHOWN_OPTION}
+                triggerClassName="w-[9rem] shrink-0"
+                value="shown"
+              />
             ) : (
               <OctantSelectField
                 aria-label={`${destination.label} visibility`}
@@ -132,20 +161,6 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                 value={sidebarDestinationVisibility(props.customization, destination.id)}
               />
             )}
-            <span className="sidebar-destinations__move flex shrink-0 items-center gap-1">
-              <IconButton
-                disabled={index === 0}
-                icon={ChevronUp}
-                label={`Move ${destination.label} up`}
-                onClick={() => moveTo(destination.id, index - 1)}
-              />
-              <IconButton
-                disabled={index === destinations.length - 1}
-                icon={ChevronDown}
-                label={`Move ${destination.label} down`}
-                onClick={() => moveTo(destination.id, index + 1)}
-              />
-            </span>
           </li>
         ))}
       </ul>
