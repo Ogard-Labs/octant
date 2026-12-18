@@ -1,3 +1,4 @@
+import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import {
@@ -238,8 +239,9 @@ export async function observeMobilePullRequest(input: {
 
 /** The pull request a phone merges, named the way the review names it. */
 export interface MobilePullRequestTarget {
+  readonly forge?: "gitlab" | undefined;
   readonly projectId: string;
-  /** `owner/name`, as the review reports the base repository. */
+  /** `owner/name` or a GitLab project path including its full namespace. */
   readonly baseRepository: string;
   readonly number: number;
 }
@@ -254,13 +256,20 @@ export interface MobilePullRequestMergeState {
 }
 
 function projectTarget(target: MobilePullRequestTarget) {
-  const [owner, name, ...rest] = target.baseRepository.split("/");
-  if (owner === undefined || name === undefined || rest.length > 0) {
+  const parts = target.baseRepository.split("/");
+  const name = parts.pop();
+  if (
+    !name ||
+    !parts.length ||
+    parts.includes("") ||
+    (target.forge === undefined && parts.length !== 1)
+  ) {
     throw new MobileInboxFailure("unavailable", "The pull request's repository is unreadable.");
   }
   return {
     projectId: target.projectId,
-    repositoryOwner: owner,
+    forge: target.forge,
+    repositoryOwner: parts.join("/"),
     repositoryName: name,
     number: target.number,
   };
@@ -314,7 +323,7 @@ async function postMerge<T extends { readonly status: string }>(input: {
 }
 
 /**
- * Re-reads the pull request from GitHub for its current head, so the head the
+ * Re-reads the request from its forge for its current head, so the head the
  * person confirms is one the host just saw, and reads the Merge when ready
  * switch beside it.
  */
@@ -328,8 +337,15 @@ export async function loadMobilePullRequestMergeState(
     decodeHostAnswer(CodeProjectPullRequestDetailView),
     "The pull request could not be read over the remote session.",
   );
-  if (view.detail.state !== "observed") {
-    throw new MobileInboxFailure("unavailable", "The pull request could not be read from GitHub.");
+  if (
+    view.detail.state !== "observed" ||
+    !sameMobilePullRequest(view.query, identity) ||
+    view.detail.number !== target.number
+  ) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The requested head could not be read from the forge.",
+    );
   }
   const detail = view.detail;
   const switches = await decodeJson(
@@ -340,13 +356,21 @@ export async function loadMobilePullRequestMergeState(
   return {
     headSha: detail.headSha,
     mergeable:
+      (target.forge === undefined ||
+        (detail.mergeOptions !== undefined &&
+          detail.mergeOptions.viewerMayMerge !== false &&
+          !detail.mergeOptions.autoMerge &&
+          !detail.mergeOptions.rebaseNeeded)) &&
       detail.headSha !== "" &&
       detail.pullRequestState === "open" &&
       detail.mergeability === "mergeable" &&
       view.freshness.status === "fresh" &&
       !detail.ambiguous &&
       detail.freshness === "fresh",
-    mergeWhenReady: switches?.mergeWhenReady,
+    mergeWhenReady:
+      switches && sameMobilePullRequest(switches.target, identity)
+        ? switches.mergeWhenReady
+        : undefined,
   };
 }
 
@@ -389,6 +413,7 @@ export async function mergeMobilePullRequestStack(
   transport: MobileRemoteTransport,
   input: {
     readonly projectId: string;
+    readonly forge?: "gitlab" | undefined;
     readonly repositoryOwner: string;
     readonly repositoryName: string;
     readonly method: CodeProjectPullRequestMergeMethod;
@@ -402,6 +427,7 @@ export async function mergeMobilePullRequestStack(
     path: "merge-stack",
     body: {
       projectId: input.projectId,
+      forge: input.forge,
       repositoryOwner: input.repositoryOwner,
       repositoryName: input.repositoryName,
       method: input.method,
@@ -417,7 +443,7 @@ export async function mergeMobilePullRequestStack(
 
 /**
  * Turns the forge's auto-merge on for the head the person confirmed, or off.
- * GitHub then merges once the required checks and reviews pass.
+ * The forge then merges once the required checks and reviews pass.
  */
 export async function setMobileMergeWhenReady(
   transport: MobileRemoteTransport,
@@ -433,7 +459,7 @@ export async function setMobileMergeWhenReady(
   unlock?: OwnerMergeUnlock,
 ): Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven> {
   const target = projectTarget(input);
-  return postMerge({
+  const outcome = await postMerge({
     transport,
     path: "merge-when-ready",
     body: input.enabled
@@ -449,6 +475,9 @@ export async function setMobileMergeWhenReady(
     failure: "Merge when ready could not be changed over the remote session.",
     unlock,
   });
+  return outcome.status === "applied" && !sameMobilePullRequest(outcome.view.target, target)
+    ? { status: "unavailable", reason: "unavailable" }
+    : outcome;
 }
 
 export interface MobileCodeConversationTurn {

@@ -3979,7 +3979,7 @@ describe("CodeOperationService", () => {
       expect(fixture.ensure).not.toHaveBeenCalled();
     });
 
-    it("a paired device cannot write to a GitLab merge request", async () => {
+    it("a paired device cannot create a GitLab merge request through a thread operation", async () => {
       const fixture = gitlabFixture();
       expect(
         await fixture.service.execute(ids.window, create, {
@@ -3995,7 +3995,7 @@ describe("CodeOperationService", () => {
         failure: {
           category: "unsupported",
           message:
-            "GitLab merge requests are not available on the phone yet. Nothing reached GitLab.",
+            "This GitLab thread operation is unavailable on a paired device. Nothing reached GitLab.",
         },
       });
       expect(fixture.agentWrite).not.toHaveBeenCalled();

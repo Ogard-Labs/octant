@@ -1,8 +1,13 @@
+import { DEFAULT_PULL_REQUEST_VIEW_FILTER } from "./savedPullRequestViews";
 import { decodeCodeProjectPullRequestRow, type CodeProjectPullRequestRow } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
 import {
   pullRequestChecks,
+  filterAndSortMobilePullRequests,
+  pullRequestKey,
+  pullRequestStackForRow,
+  reconcileHostPullRequestLists,
   pullRequestRowAttention,
   pullRequestStateMark,
 } from "./pullRequestPresentation";
@@ -59,5 +64,55 @@ describe("a pull request's checks", () => {
     expect(pullRequestChecks(row({ checks: "pending" })).tone).toBe("progress");
     expect(pullRequestRowAttention(row({ checks: "pending" }))).toMatchObject({ tone: "progress" });
     expect(pullRequestRowAttention(row({ review: "pending" }))).toMatchObject({ tone: "neutral" });
+  });
+});
+
+describe("merge requests beside pull requests", () => {
+  it("matches Needs my review on the exact forge and host and never joins a stack across forges", () => {
+    const mr = row({ forge: "gitlab", reviewRequestedFrom: ["Rory"] });
+    const pr = row({
+      reviewRequestedFrom: ["Rory"],
+      baseBranch: mr.headBranch,
+      headBranch: "other",
+    });
+    const hostId = "studio";
+    const snapshots = reconcileHostPullRequestLists({
+      previous: new Map(),
+      health: [],
+      hostIds: [hostId],
+      incoming: [
+        {
+          status: "ready",
+          hostId,
+          projects: [
+            {
+              kind: "connected",
+              projectId: mr.projectId,
+              projectName: mr.projectName,
+              repositoryOwner: mr.repositoryOwner,
+              repositoryName: mr.repositoryName,
+              forge: "gitlab",
+              host: "gitlab.example.org",
+            },
+          ],
+          rows: [mr, pr],
+          freshness: { status: "fresh" },
+          truncated: false,
+        },
+      ],
+    });
+    const matching = (forge: "github" | "gitlab", host: string) =>
+      filterAndSortMobilePullRequests({
+        snapshots,
+        filter: { ...DEFAULT_PULL_REQUEST_VIEW_FILTER, reviewFilter: "needs-my-review" },
+        viewerLogins: new Map([[hostId, [{ forge, host, login: "rory" }]]]),
+      });
+    expect(matching("github", "gitlab.example.org")).toEqual([]);
+    expect(matching("gitlab", "gitlab.com")).toEqual([]);
+    expect(matching("gitlab", "gitlab.example.org")).toEqual([
+      { hostId, row: mr, forgeHost: "gitlab.example.org" },
+    ]);
+    expect(pullRequestKey({ hostId, row: mr })).not.toBe(pullRequestKey({ hostId, row: pr }));
+    expect(pullRequestStackForRow(mr, [pr, mr])).toEqual([]);
   });
 });

@@ -53,6 +53,7 @@ import { CANVAS_DESIGN_PAGE_POLICY, isConnectorAppPagePolicy } from "./canvas/ca
 import { AGENT_SIGN_IN_PAGE_POLICY, isAgentSignInPagePolicy } from "./agentAccess/agentSignInPage";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
+import { FORGE_ACCOUNTS_PATH } from "./forges/forgeAccounts";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
 import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
@@ -1431,10 +1432,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxBodyBytes: 16 * 1_024,
     maxResponseBytes: 4_096,
   },
-  // Connected gh profiles, repository catalogue reads, and managed clone
+  // Forge accounts, connected gh profiles, repository catalogue reads, and managed clone
   // operations for a device the host's own person paired at Full. None has a
   // catalogued remote action, so hub-introduced devices, narrower pairings,
   // and agent grants fail closed before reaching the route.
+  {
+    kind: "exact" as const,
+    path: FORGE_ACCOUNTS_PATH,
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 64 * 1_024,
+  },
   {
     kind: "exact" as const,
     path: "/api/github/profiles",

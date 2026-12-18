@@ -119,6 +119,87 @@ describe("mobile pull-request merge", () => {
     generatedAt: "2026-08-22T08:00:00.000Z",
   };
 
+  it("confirms the reviewed GitLab head, full namespace and method for immediate, automatic and stack merges", async () => {
+    calls.length = 0;
+    const mergeTarget = {
+      ...target,
+      forge: "gitlab" as const,
+      baseRepository: "team/tools/octant",
+    };
+    const { number, ...repository } = {
+      ...switchesView.target,
+      forge: "gitlab" as const,
+      repositoryOwner: "team/tools",
+    };
+    const query = { ...repository, number };
+    const switches = { ...switchesView, target: query };
+    const transport = transportFor({
+      refresh: {
+        ...detailView({
+          baseRepository: mergeTarget.baseRepository,
+          mergeOptions: { methods: ["merge"], viewerMayMerge: true },
+        }),
+        query,
+      },
+      switches,
+      merge: { status: "queued", number },
+      "merge-when-ready": { status: "applied", view: switches },
+      "merge-stack": { status: "merged", merged: [12, 13] },
+    });
+    const state = await loadMobilePullRequestMergeState(transport, mergeTarget);
+    expect(state.mergeable).toBe(true);
+    const method = "merge" as const;
+    const headSha = state.headSha;
+    expect(
+      await mergeMobilePullRequest(transport, {
+        ...mergeTarget,
+        headSha,
+        method,
+        baseBranch: "main",
+      }),
+    ).toEqual({ status: "queued", number });
+    await setMobileMergeWhenReady(transport, { ...mergeTarget, headSha, method, enabled: true });
+    const items = [
+      { number, headSha },
+      { number: 13, headSha: "8".repeat(40) },
+    ];
+    await mergeMobilePullRequestStack(transport, {
+      ...repository,
+      method,
+      baseBranch: "main",
+      items,
+    });
+    expect(calls.map(({ body }) => body)).toEqual([
+      query,
+      query,
+      { ...query, confirmed: true, headSha: head, method, baseBranch: "main" },
+      { kind: "enable", target: query, confirmed: true, headSha: head, method },
+      { ...repository, method, confirmed: true, baseBranch: "main", items },
+    ]);
+  });
+
+  it("does not offer a GitLab merge when the viewer may only cancel auto-merge", async () => {
+    const query = { ...switchesView.target, forge: "gitlab" as const };
+    const state = await loadMobilePullRequestMergeState(
+      transportFor({
+        refresh: {
+          ...detailView({
+            mergeOptions: {
+              methods: ["squash"],
+              viewerMayMerge: false,
+              viewerMayCancelAutoMerge: true,
+              autoMerge: true,
+            },
+          }),
+          query,
+        },
+        switches: { ...switchesView, target: query },
+      }),
+      { ...target, forge: "gitlab" },
+    );
+    expect(state.mergeable).toBe(false);
+  });
+
   it("re-reads the head from GitHub and offers a merge only for a fresh, mergeable, open pull request", async () => {
     const ready = await loadMobilePullRequestMergeState(
       transportFor({ refresh: detailView(), switches: switchesView }),

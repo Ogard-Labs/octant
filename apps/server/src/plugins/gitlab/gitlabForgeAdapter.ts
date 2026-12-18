@@ -81,7 +81,13 @@ const MAX_JOB_PAGES = 6;
 const MAX_REVIEWER_PAGES = 3;
 
 type Answer =
-  | { readonly status: "ok"; readonly body: unknown; readonly nextPage: boolean }
+  | {
+      readonly status: "ok";
+      readonly body: unknown;
+      readonly nextPage: boolean;
+      readonly headers: Headers;
+      readonly httpStatus: number;
+    }
   | ForgeUnavailable;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -123,6 +129,8 @@ async function send(port: ForgeHostPort, request: Request, signal: AbortSignal):
     return {
       status: "ok",
       body: await response.json(),
+      headers: response.headers,
+      httpStatus: response.status,
       nextPage: (response.headers.get("x-next-page") ?? "").trim() !== "",
     };
   } catch {
@@ -297,7 +305,7 @@ function reviewDecisionOf(
   return "none";
 }
 
-function changeRequestFrom(value: unknown): ForgeChangeRequest | undefined {
+function changeRequestFrom(value: unknown, withBody = false): ForgeChangeRequest | undefined {
   if (!isRecord(value)) return undefined;
   const { iid, id, web_url, title, target_branch, source_branch, updated_at } = value;
   const author = isRecord(value.author) ? value.author.username : undefined;
@@ -323,11 +331,25 @@ function changeRequestFrom(value: unknown): ForgeChangeRequest | undefined {
   }
   const reviewers = reviewersOf(value.reviewers);
   const labels = value.labels;
+  if (
+    withBody &&
+    (!positiveId(id) ||
+      !positiveId(iid) ||
+      !positiveId(value.target_project_id) ||
+      (value.project_id !== undefined && value.project_id !== value.target_project_id) ||
+      (value.source_project_id != null && !positiveId(value.source_project_id)) ||
+      typeof value.created_at !== "string" ||
+      (value.description !== null && typeof value.description !== "string") ||
+      !Array.isArray(labels) ||
+      !labels.every((label) => typeof label === "string"))
+  )
+    return undefined;
   return {
     number: iid,
     ...(typeof id === "number" ? { forgeId: String(id) } : {}),
     url: web_url,
     title,
+    ...(withBody && { body: typeof value.description === "string" ? value.description : "" }),
     state,
     draft: value.draft === true || value.work_in_progress === true,
     author,
@@ -345,6 +367,59 @@ function changeRequestFrom(value: unknown): ForgeChangeRequest | undefined {
       : {}),
     ...(reviewers.length > 0 ? { reviewRequestedFrom: reviewers } : {}),
   };
+}
+
+interface ListTotals {
+  readonly total: string | null;
+  readonly pages: string | null;
+}
+
+/** Keep page evidence across the whole look, even if a later page omits the totals. */
+function listTotals(
+  answer: Extract<Answer, { status: "ok" }>,
+  page: number,
+  perPage: number,
+  count: number,
+  limit: number,
+  previous: ListTotals | undefined,
+): ListTotals | undefined {
+  const { headers, nextPage } = answer;
+  const end = (page - 1) * perPage + count;
+  const total = previous?.total ?? headers.get("x-total");
+  const pages = previous?.pages ?? headers.get("x-total-pages");
+  if (
+    answer.httpStatus !== 200 ||
+    count > perPage ||
+    (page > 1 && !count) ||
+    (headers.has("x-total") && headers.get("x-total") !== total) ||
+    (headers.has("x-total-pages") && headers.get("x-total-pages") !== pages) ||
+    (headers.has("x-page") && headers.get("x-page") !== String(page)) ||
+    (headers.has("x-per-page") && headers.get("x-per-page") !== String(perPage)) ||
+    (nextPage && (headers.get("x-next-page") !== String(page + 1) || count !== perPage)) ||
+    (!nextPage && /rel\s*=\s*"?next\b/iu.test(headers.get("link") ?? "")) ||
+    (total !== null &&
+      pages !== null &&
+      end > 0 &&
+      Math.ceil(Number(total) / perPage) !== Number(pages)) ||
+    (total !== null &&
+      (!/^\d+$/u.test(total) || (nextPage ? Number(total) <= end : Number(total) !== end))) ||
+    (pages !== null &&
+      (!/^\d+$/u.test(pages) ||
+        (nextPage
+          ? Number(pages) <= page
+          : Number(pages) !== page && !(end === 0 && pages === "0"))))
+  )
+    return undefined;
+  // Without pagination headers, a full page proves only the requested prefix.
+  if (
+    end < limit &&
+    count === perPage &&
+    !headers.has("x-next-page") &&
+    total === null &&
+    pages === null
+  )
+    return undefined;
+  return { total, pages };
 }
 
 const LIST_ENRICHMENT_QUERY = `query($fullPath: ID!, $iids: [String!]) {
@@ -2718,27 +2793,37 @@ export function gitlabForgeAdapter(): ForgeAdapter {
       // was cut, so a limit past GitLab's page reads the next page, while
       // GitLab names one.
       const changeRequests: ForgeChangeRequest[] = [];
+      const perPage = Math.max(1, Math.min(request.limit, MAX_PAGE));
+      let totals: ListTotals | undefined;
       for (let page = 1; changeRequests.length < request.limit; page += 1) {
         const query = new URLSearchParams({
           state: MERGE_REQUEST_STATE[request.state],
-          order_by: "updated_at",
-          per_page: String(Math.max(1, Math.min(request.limit, MAX_PAGE))),
+          order_by: request.order === "created" ? "created_at" : "updated_at",
+          ...(request.order === "created" && { sort: "desc" }),
+          per_page: String(perPage),
           ...(page === 1 ? {} : { page: String(page) }),
           ...(request.headBranch === undefined ? {} : { source_branch: request.headBranch }),
         });
         const answer = await read(port, `${projectPath(request)}/merge_requests?${query}`, signal);
         if (answer.status !== "ok") return answer;
         if (!Array.isArray(answer.body)) return { status: "unavailable", reason: "malformed" };
+        if (request.withBody) {
+          totals = listTotals(answer, page, perPage, answer.body.length, request.limit, totals);
+          if (!totals) return { status: "unavailable", reason: "malformed" };
+        }
         for (const item of answer.body as ReadonlyArray<unknown>) {
-          const changeRequest = changeRequestFrom(item);
+          const changeRequest = changeRequestFrom(item, request.withBody);
+          if (request.withBody && !changeRequest)
+            return { status: "unavailable", reason: "malformed" };
           if (changeRequest !== undefined) changeRequests.push(changeRequest);
         }
         // An empty page ends the list even if GitLab names another.
         if (!answer.nextPage || answer.body.length === 0) break;
       }
+      const rows = changeRequests.slice(0, request.limit);
       return {
         status: "listed",
-        changeRequests: await enrich(request, changeRequests.slice(0, request.limit), port, signal),
+        changeRequests: request.withBody ? rows : await enrich(request, rows, port, signal),
       };
     },
     readChangeRequest: async (request, port, signal) => {

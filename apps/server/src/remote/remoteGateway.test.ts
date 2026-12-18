@@ -10,6 +10,8 @@ import {
 import {
   AGENT_GRANT_ROUTES,
   DEFAULT_AGENT_GRANT_LIMITS,
+  decodeCodeProjectPullRequestDetailView,
+  decodeCodeProjectPullRequestView,
   decodeEventActor,
   decodeWindowId,
   type EventActor,
@@ -62,6 +64,9 @@ import {
   isPairedDeviceSessionCurrent,
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { createCodeRouteHandler, type CodeRouteService } from "../codeRoutes";
+import { gitlabPhoneProject } from "./gitlabPhone.test-support";
+import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { AGENT_ACCESS_LOCAL_ACTOR, AgentAccessService } from "../agentAccess/agentAccessService";
 import {
   createAgentGrantRouteHandler,
@@ -418,6 +423,24 @@ function seedPairedRequests(connection: ReturnType<typeof openSqlite>) {
   return { deviceId, sessionId, fingerprint: keyFacts.fingerprint, signedRequest };
 }
 
+function codeService(overrides: Partial<CodeRouteService> = {}): CodeRouteService {
+  return {
+    bootstrap: vi.fn(),
+    navigation: vi.fn(),
+    settings: vi.fn(),
+    read: vi.fn(),
+    execute: vi.fn(),
+    executeOperation: vi.fn(),
+    subscribeOperation: vi.fn(),
+    subscribe: vi.fn(),
+    readContent: vi.fn(),
+    readOperationContent: vi.fn(),
+    saveFile: vi.fn(),
+    openFile: vi.fn(),
+    ...overrides,
+  };
+}
+
 function countActiveSessions(connection: ReturnType<typeof openSqlite>): number {
   return (
     connection
@@ -433,6 +456,256 @@ function countInvalidatedSessions(connection: ReturnType<typeof openSqlite>): nu
       .get() as { readonly n: number }
   ).n;
 }
+
+describe("Forge access from a paired device", () => {
+  it.each(["merge", "merge-stack"])(
+    "a signed Full phone reviews a GitLab request and confirms its head for %s",
+    async (operation) => {
+      const capturing = createCapturingServe();
+      const { gateway, connection, journal } = setup({
+        serve: capturing.serve,
+        productDispatch: createAuthenticatedProductDispatch({
+          dispatch: (request) => route(request),
+        }),
+      });
+      const fixture = gitlabPhoneProject(
+        journal,
+        () => nowIso,
+        (binding, now) => isPairedDeviceSessionCurrent(connection, binding, (now ?? Date.now)()),
+      );
+      const verify = vi.fn();
+      const route = createCodeRouteHandler({
+        windowAuthorityStore: new WindowAuthorityStore(),
+        service: codeService(fixture.service),
+        pairedMergeUnlock: () => ({ required: () => true, verify }),
+      });
+      try {
+        const { deviceId, signedRequest } = seedPairedRequests(connection);
+        await gateway.start();
+        const fetch = capturing.getFetch();
+        const admin = gateway.localDeviceAdministration();
+        if (!fetch || !admin) throw new Error("Expected a started gateway.");
+        const request = (path: string, body: object) =>
+          signedRequest("/api/code/project-pull-requests/" + path, nowMs, { method: "POST", body });
+        const post = async (path: string, body: object): Promise<unknown> => {
+          const response = await fetch(request(path, body), lanFacts);
+          const result: unknown = await response.json();
+          expect(response.status, path + " " + JSON.stringify(result)).toBe(200);
+          return result;
+        };
+        const { target, threadId } = fixture;
+        const list = decodeCodeProjectPullRequestView(
+          await post("refresh", { kind: "refresh-all", forges: ["gitlab"] }),
+        );
+        expect(list.rows).toMatchObject([{ ...target, linkedThreads: [{ threadId }] }]);
+        const { detail } = decodeCodeProjectPullRequestDetailView(
+          await post("detail/refresh", target),
+        );
+        if (detail.state !== "observed") throw new Error("Expected the reviewed head.");
+        const headSha = detail.headSha;
+        expect(headSha).toBe(fixture.headSha);
+        const approve = { ...target, kind: "approve", headSha };
+        const babysit = { kind: "enable", target, threadId, babysit: { checks: "required" } };
+        const autoMerge = { kind: "enable", target, headSha, confirmed: true };
+        const { number, ...repository } = target;
+        const command =
+          operation === "merge"
+            ? { ...target, method: "squash", confirmed: true, headSha }
+            : { ...repository, method: "squash", confirmed: true, items: [{ number, headSha }] };
+        if (operation === "merge") {
+          const wrongOrigin = request("auto-fix", babysit);
+          wrongOrigin.headers.set("origin", "https://elsewhere.example");
+          expect((await fetch(wrongOrigin, lanFacts)).status).toBe(403);
+          expect(await post("actions", { ...target, kind: "comment", body: "Thanks" })).toEqual({
+            status: "done",
+          });
+          expect(await post("actions", approve)).toEqual({ status: "done" });
+          expect(await post("auto-fix", { kind: "enable", target, threadId })).toMatchObject({
+            status: "applied",
+            view: { autoFix: { status: "on" } },
+          });
+          expect(await post("auto-fix", babysit)).toEqual({
+            status: "refused",
+            reason: "already-active",
+          });
+          expect(await post("auto-fix", { kind: "disable", target })).toMatchObject({
+            status: "applied",
+          });
+          expect(await post("auto-fix", babysit)).toMatchObject({
+            status: "applied",
+            view: { autoFix: { status: "on", babysit: babysit.babysit } },
+          });
+          expect(await post("auto-fix", { kind: "disable", target })).toMatchObject({
+            status: "applied",
+          });
+          expect(await post("merge-when-ready", autoMerge)).toMatchObject({
+            status: "applied",
+            view: { mergeWhenReady: { status: "on" } },
+          });
+          expect(await post("merge-when-ready", { kind: "disable", target })).toMatchObject({
+            status: "applied",
+            view: { mergeWhenReady: { status: "off" } },
+          });
+          expect(await post(operation, { ...target, method: "squash", headSha })).toEqual({
+            status: "refused",
+            reason: "not-confirmed",
+          });
+          fixture.requiredChecks.mockResolvedValueOnce("pending");
+          expect(await post(operation, command)).toEqual({
+            status: "refused",
+            reason: "checks-not-passing",
+          });
+          expect(fixture.merge).not.toHaveBeenCalled();
+        }
+        expect(await post(operation, command)).toMatchObject({ status: "merged" });
+        expect(fixture.requiredChecks).toHaveBeenCalledWith(
+          expect.objectContaining({
+            host: "gitlab.com",
+            path: "acme/platform/app",
+            number,
+            headSha,
+          }),
+          expect.any(AbortSignal),
+        );
+        expect(fixture.merge).toHaveBeenCalledOnce();
+        expect(verify).not.toHaveBeenCalled();
+        expect(
+          journal
+            .replayAggregateType({
+              aggregateType: "code-project-pull-request-merge",
+              afterSequence: 0,
+              limit: 10,
+            })
+            .at(-1),
+        ).toMatchObject({
+          actor: { kind: "remote-device", deviceId },
+          payload: {
+            caller: "remote-device",
+            headSha,
+            allowedBy: "person",
+            result: { status: "merged" },
+          },
+        });
+        admin.setDeviceAccessLevel({
+          deviceId,
+          accessLevel: "approve-and-steer",
+          actor: decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+        });
+        for (const [path, body] of [
+          ["actions", approve],
+          ["auto-fix", babysit],
+          ["merge-when-ready", autoMerge],
+          [operation, command],
+        ] as const) {
+          expect((await fetch(request(path, body), lanFacts)).status, path).toBe(403);
+        }
+        expect(fixture.merge).toHaveBeenCalledOnce();
+      } finally {
+        await gateway.stop();
+        connection.close();
+      }
+    },
+  );
+
+  it("shows only enabled forge logins to a signed Full pairing without exposing settings or tokens", async () => {
+    const profile = {
+      host: "github.com",
+      login: "alice",
+      active: true,
+      gitProtocol: "https",
+      state: "ready",
+      scopes: ["repo"],
+      token: "private value",
+    } as const;
+    const connected = {
+      host: decodeForgeHost("code.example:8443"),
+      login: "alice.dev",
+      state: "connected",
+      gitlabVersion: "19.4",
+      tokenKind: "oauth2",
+      encrypted: true,
+      line: "Private settings text",
+      token: "private value",
+    } as const;
+    const profiles = vi.fn(
+      async () =>
+        ({
+          status: "ready",
+          profiles: [profile, { ...profile, state: "error" }, { ...profile, active: false }],
+        }) as const,
+    );
+    const snapshot = vi.fn(
+      async () =>
+        ({
+          glab: { status: "installed", version: "1.140.0" },
+          minimumGlabVersion: "1.130.0",
+          gitlabVersionFloor: "19.4",
+          hosts: [
+            connected,
+            { ...connected, state: "unconnected", reason: "untrusted-certificate" },
+            { ...connected, state: "signed-out", reason: "no-login" },
+            { ...connected, login: "glpat-abcdefghijklmnopqrst" },
+          ],
+        }) as const,
+    );
+    let github = true;
+    let gitlab = true;
+    const route = createCodeRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      service: codeService(),
+      forgeAccounts: {
+        github: { isEffective: () => github, profiles },
+        gitlab: { isEffective: () => gitlab, snapshot },
+      },
+    });
+    const capturing = createCapturingServe();
+    const { gateway, connection } = setup({
+      serve: capturing.serve,
+      productDispatch: createAuthenticatedProductDispatch({ dispatch: route }),
+    });
+    try {
+      const { deviceId, signedRequest } = seedPairedRequests(connection);
+      await gateway.start();
+      const fetch = capturing.getFetch();
+      const admin = gateway.localDeviceAdministration();
+      if (!fetch || !admin) throw new Error("Expected a started gateway.");
+      const path = "/api/code/forge-accounts";
+      const read = () => fetch(signedRequest(path, nowMs, { method: "GET" }), lanFacts);
+      const wrongOrigin = signedRequest(path, nowMs, { method: "GET" });
+      wrongOrigin.headers.set("origin", "https://elsewhere.example");
+      expect((await fetch(wrongOrigin, lanFacts)).status).toBe(403);
+      const unsigned = signedRequest(path, nowMs, { method: "GET" });
+      unsigned.headers.delete("x-octant-device-proof");
+      expect((await fetch(unsigned, lanFacts)).ok).toBe(false);
+      expect(profiles).not.toHaveBeenCalled();
+      expect(snapshot).not.toHaveBeenCalled();
+      const githubAccount = { forge: "github", host: profile.host, login: profile.login };
+      const gitlabAccount = { forge: "gitlab", host: connected.host, login: connected.login };
+      const response = await read();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([githubAccount, gitlabAccount]);
+      github = false;
+      expect(await (await read()).json()).toEqual([gitlabAccount]);
+      gitlab = false;
+      expect(await (await read()).json()).toEqual([]);
+      github = true;
+      gitlab = true;
+      for (const accessLevel of ["read-only", "approve-and-steer"] as const) {
+        admin.setDeviceAccessLevel({
+          deviceId,
+          accessLevel,
+          actor: decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+        });
+        expect((await read()).status).toBe(403);
+      }
+      expect(profiles).toHaveBeenCalledOnce();
+      expect(snapshot).toHaveBeenCalledTimes(2);
+    } finally {
+      await gateway.stop();
+      connection.close();
+    }
+  });
+});
 
 describe("RemoteGateway — disabled by default and composition", () => {
   it("is disabled by default with admission open and no listener", () => {

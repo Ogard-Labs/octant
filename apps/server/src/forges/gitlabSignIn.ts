@@ -451,13 +451,18 @@ const UNTRUSTED_CERTIFICATE_CODES: ReadonlySet<string> = new Set([
   "ERR_TLS_CERT_ALTNAME_INVALID",
 ]);
 
+function retryAfter(response: Response): { readonly retryAfterSeconds?: number } {
+  const retry = Number(response.headers.get("retry-after"));
+  return Number.isSafeInteger(retry) && retry > 0 ? { retryAfterSeconds: retry } : {};
+}
+
 type VersionCheck =
   | { readonly status: "ok"; readonly version: string; readonly atLeastFloor: boolean }
   | { readonly status: "refused" }
   | { readonly status: "insufficient-scope" }
   | { readonly status: "untrusted-certificate"; readonly code: string }
   | { readonly status: "client-certificate" }
-  | { readonly status: "unreachable" };
+  | { readonly status: "unreachable"; readonly retryAfterSeconds?: number };
 
 /** A login ready for requests: glab's token, its forge origin and subfolder. */
 interface Ready {
@@ -472,6 +477,7 @@ interface Ready {
 interface Refused {
   readonly status: "refused";
   readonly connection: GitlabHostConnection;
+  readonly retryAfterSeconds?: number;
 }
 
 type Prepared = Ready | Refused;
@@ -567,6 +573,13 @@ export class GitlabSignIn {
   async callSignIn(host: string, path: string, signal: AbortSignal): Promise<ForgeCallSignIn> {
     const prepared = await this.#prepare(host, path, signal);
     if (prepared.status === "refused") {
+      if (prepared.retryAfterSeconds !== undefined) {
+        return {
+          status: "refused",
+          reason: "rate-limited",
+          retryAfterSeconds: prepared.retryAfterSeconds,
+        };
+      }
       return {
         status: "refused",
         reason: prepared.connection.state === "signed-out" ? "signed-out" : "failed",
@@ -720,7 +733,12 @@ export class GitlabSignIn {
         return this.#unconnected(host, "client-certificate");
       case "unreachable":
         read.release();
-        return this.#unconnected(host, "unreachable");
+        return {
+          ...this.#unconnected(host, "unreachable"),
+          ...(check.retryAfterSeconds !== undefined && {
+            retryAfterSeconds: check.retryAfterSeconds,
+          }),
+        };
     }
   }
 
@@ -738,6 +756,7 @@ export class GitlabSignIn {
     const cached = this.#versions.get(host);
     if (cached !== undefined && this.#now() < cached.atMs) return cached.check;
     const check = await this.#readVersion(`${origin}${prefix}/api/v4/version`, read.token, signal);
+    if (check.status === "unreachable" && check.retryAfterSeconds !== undefined) return check;
     const keep =
       check.status === "ok" && check.atLeastFloor
         ? VERSION_CACHE_MS
@@ -765,6 +784,7 @@ export class GitlabSignIn {
       return transportFailure(error);
     }
     if (response.status === 401) return { status: "refused" };
+    if (response.status === 429) return { status: "unreachable", ...retryAfter(response) };
     if (response.status === 403) {
       return (await refusedForScope(response))
         ? { status: "insufficient-scope" }
@@ -797,10 +817,10 @@ export class GitlabSignIn {
     signal: AbortSignal,
     fresh = false,
   ): Promise<
-    | { readonly status: "read"; readonly login: string }
+    | { readonly status: "read"; readonly login: string; readonly accountId?: string }
     | { readonly status: "refused" }
     | { readonly status: "insufficient-scope" }
-    | { readonly status: "failed" }
+    | { readonly status: "failed"; readonly retryAfterSeconds?: number }
   > {
     const cached = fresh ? undefined : this.#names.get(prepared.host);
     if (cached !== undefined && this.#now() - cached.atMs < LOGIN_NAME_CACHE_MS) {
@@ -820,14 +840,22 @@ export class GitlabSignIn {
           ? { status: "insufficient-scope" }
           : { status: "failed" };
       }
-      if (!response.ok) return { status: "failed" };
+      if (response.status === 429) return { status: "failed", ...retryAfter(response) };
+      if (response.status !== 200) return { status: "failed" };
       const body: unknown = await response.json();
       const login = isRecord(body) ? body.username : undefined;
       if (typeof login !== "string" || !/^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,254}$/.test(login)) {
         return { status: "failed" };
       }
       this.#names.set(prepared.host, { atMs: this.#now(), login });
-      return { status: "read", login };
+      const id = isRecord(body) ? body.id : undefined;
+      return {
+        status: "read",
+        login,
+        ...(typeof id === "number" &&
+          Number.isSafeInteger(id) &&
+          id > 0 && { accountId: String(id) }),
+      };
     } catch {
       return { status: "failed" };
     }
@@ -835,6 +863,7 @@ export class GitlabSignIn {
 
   #credential(prepared: Ready, path: string, signal: AbortSignal): ForgeRequestCredential {
     let current = prepared.read;
+    let boundAccount: string | undefined;
     const holds: Array<() => void> = [prepared.read.release];
     return {
       origin: prepared.origin,
@@ -842,6 +871,20 @@ export class GitlabSignIn {
       apiPaths: API_PATHS,
       graphqlReads: GITLAB_GRAPHQL_READS,
       writes: GITLAB_WRITES,
+      viewerAccount: async () => {
+        const viewer = await this.#loginName({ ...prepared, read: current }, signal, true);
+        if (viewer.status === "failed" && viewer.retryAfterSeconds !== undefined) {
+          return {
+            status: "unavailable",
+            reason: "rate-limited",
+            retryAfterSeconds: viewer.retryAfterSeconds,
+          };
+        }
+        if (viewer.status !== "read" || !viewer.accountId)
+          return { status: "unavailable", reason: "failed" };
+        boundAccount = viewer.accountId;
+        return { status: "read", accountId: boundAccount };
+      },
       viewerLogin: async () => {
         const name = await this.#loginName({ ...prepared, read: current }, signal, true);
         return name.status === "read" ? name.login : undefined;
@@ -851,7 +894,14 @@ export class GitlabSignIn {
         const again = await this.#login.readCredential(prepared.host, path, signal);
         if (again.status !== "read") return false;
         holds.push(again.release);
-        if (instanceOrigin(again.instanceUrl)?.origin !== prepared.origin) return false;
+        const next = instanceOrigin(again.instanceUrl);
+        if (next?.origin !== prepared.origin || next.prefix !== prepared.prefix) return false;
+        if (boundAccount !== undefined) {
+          const viewer = await this.#loginName({ ...prepared, read: again }, signal, true);
+          if (viewer.status === "failed" && viewer.retryAfterSeconds !== undefined)
+            return { retryAfterSeconds: viewer.retryAfterSeconds };
+          if (viewer.status !== "read" || viewer.accountId !== boundAccount) return false;
+        }
         current = again;
         return true;
       },

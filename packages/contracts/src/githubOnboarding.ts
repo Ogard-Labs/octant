@@ -1,8 +1,7 @@
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
+import { GITHUB_SECRET as SECRETISH } from "./forgeAccountText";
 
-const SECRETISH =
-  /(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|bearer\s+|token=|authorization)/i;
 const safeText = (limit: number) =>
   Schema.Trimmed.check(
     Schema.isNonEmpty(),

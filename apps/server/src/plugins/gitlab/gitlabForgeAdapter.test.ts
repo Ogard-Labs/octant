@@ -112,6 +112,132 @@ function rows(result: ForgeListResult) {
 }
 
 describe("GitLab adapter, merge request lists", () => {
+  const forRoutine = (iid: number, overrides: Record<string, unknown> = {}) =>
+    listed(iid, {
+      created_at: "2026-12-15T10:00:00Z",
+      labels: ["urgent"],
+      description: "Details",
+      ...overrides,
+    });
+  const newest = {
+    repository,
+    state: "all",
+    order: "created",
+    withBody: true,
+    limit: 256,
+  } as const;
+
+  it("lists the newest 256 across all states with descriptions and without enriching them", async () => {
+    const { port, fetch } = gitlab({
+      [listRoute]: (request) => {
+        const page = Number(new URL(request.url).searchParams.get("page") ?? 1);
+        return Response.json(
+          Array.from({ length: 100 }, (_, index) =>
+            forRoutine(
+              401 - 100 * page - index,
+              index === 1 ? { state: "closed", description: null } : {},
+            ),
+          ),
+          {
+            headers: {
+              "x-page": String(page),
+              "x-next-page": page < 3 ? String(page + 1) : "",
+              "x-total": "300",
+            },
+          },
+        );
+      },
+    });
+    const result = await gitlabForgeAdapter().listChangeRequests(newest, port(), signal);
+    expect(rows(result)).toHaveLength(256);
+    expect(rows(result)[0]).toMatchObject({
+      number: 301,
+      forgeId: "9301",
+      createdAt: "2026-12-15T10:00:00Z",
+      body: "Details",
+      labels: ["urgent"],
+      crossRepository: false,
+    });
+    expect(rows(result)[1]).toMatchObject({ state: "closed", body: "" });
+    expect(rows(result).at(-1)?.number).toBe(46);
+    expect(fetch.mock.calls).toHaveLength(3);
+    for (const [request] of fetch.mock.calls) {
+      expect(request.method).toBe("GET");
+      expect(Object.fromEntries(new URL(request.url).searchParams)).toMatchObject({
+        state: "all",
+        order_by: "created_at",
+        sort: "desc",
+        per_page: "100",
+      });
+    }
+  });
+
+  it("keeps descriptions out of an ordinary list even when GitLab returns them", async () => {
+    const { port } = gitlab({ [listRoute]: () => Response.json([forRoutine(12)]) });
+    expect(rows(await list(port()))[0]).not.toHaveProperty("body");
+  });
+
+  it("refuses a malformed row or conflicting page evidence instead of shortening a routine's window", async () => {
+    const page = Array.from({ length: 100 }, (_, index) => forRoutine(200 - index));
+    for (const response of [
+      Response.json([forRoutine(4), null]),
+      Response.json([forRoutine(4, { description: undefined })]),
+      Response.json([forRoutine(4, { labels: ["urgent", 2] })]),
+      Response.json([forRoutine(4, { source_project_id: -1 })]),
+      Response.json([forRoutine(4)], { status: 206 }),
+      Response.json([forRoutine(4)], { headers: { "x-page": "2" } }),
+      Response.json([forRoutine(4)], { headers: { "x-total": "5" } }),
+      Response.json([], { headers: { "x-next-page": "2" } }),
+      Response.json([forRoutine(4)], { headers: { link: '<https://code.acme.io/>; rel="next"' } }),
+      Response.json(page, { headers: { "x-next-page": "3" } }),
+      Response.json(page, { headers: { "x-next-page": "", "x-total-pages": "2" } }),
+      Response.json([...page, forRoutine(1)]),
+    ]) {
+      const { port } = gitlab({ [listRoute]: () => response });
+      expect(await gitlabForgeAdapter().listChangeRequests(newest, port(), signal)).toEqual({
+        status: "unavailable",
+        reason: "malformed",
+      });
+    }
+  });
+
+  it("keeps the retry time of a later page and never returns the first page alone", async () => {
+    const { port } = gitlab({
+      [listRoute]: (request) =>
+        new URL(request.url).searchParams.has("page")
+          ? new Response(null, { status: 429, headers: { "retry-after": "78" } })
+          : Response.json(
+              Array.from({ length: 100 }, (_, index) => forRoutine(200 - index)),
+              {
+                headers: { "x-next-page": "2" },
+              },
+            ),
+    });
+    expect(await gitlabForgeAdapter().listChangeRequests(newest, port(), signal)).toEqual({
+      status: "unavailable",
+      reason: "rate-limited",
+      retryAfterSeconds: 78,
+    });
+  });
+
+  it("rejects a short final page that contradicts an earlier total", async () => {
+    const { port } = gitlab({
+      [listRoute]: (request) =>
+        new URL(request.url).searchParams.has("page")
+          ? Response.json([forRoutine(19)])
+          : Response.json(
+              Array.from({ length: 100 }, (_, index) => forRoutine(200 - index)),
+              {
+                headers: { "x-next-page": "2", "x-total": "165" },
+              },
+            ),
+    });
+    expect(await gitlabForgeAdapter().listChangeRequests(newest, port(), signal)).toEqual({
+      status: "unavailable",
+      reason: "malformed",
+    });
+  });
+
   it("a GitLab merge request lists with its pipeline state and review decision", async () => {
     const graphqlBodies: unknown[] = [];
     const { fetch, port } = gitlab({

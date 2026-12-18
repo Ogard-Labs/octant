@@ -45,6 +45,11 @@ const threadId = "thread-1" as CodeThreadId;
 const headSha = "a".repeat(40);
 const movedSha = "b".repeat(40);
 const signal = new AbortController().signal;
+const device = decodeEventActor({
+  kind: "remote-device",
+  actorId: "00000000-0000-4000-8000-0000000000d1",
+  deviceId: "00000000-0000-4000-8000-0000000000d1",
+});
 const resolved: GitlabProjectRepository = {
   host: decodeForgeHost("gitlab.example"),
   path: decodeForgeRepositoryPath("Group/Sub/App"),
@@ -482,24 +487,70 @@ describe("GitLab merge request actions", () => {
     expect(router.sent()).toEqual([]);
   });
 
-  it("a paired device cannot write to a GitLab merge request", async () => {
+  it("only a device acting as the host person can review, close and reopen a GitLab merge request", async () => {
     const { actions, router, records } = fixture();
-    const device = decodeEventActor({
-      kind: "remote-device",
-      actorId: "00000000-0000-4000-8000-0000000000d1",
-      deviceId: "00000000-0000-4000-8000-0000000000d1",
-    });
-    await expect(
-      actions.act(windowId, command({ kind: "close" }), signal, "remote-device"),
-    ).resolves.toEqual({ status: "refused", reason: "not-authorized" });
-    await expect(
-      actions.act(windowId, command({ kind: "close" }), signal, "local-window", device),
-    ).resolves.toEqual({ status: "refused", reason: "not-authorized" });
-    expect(router.calls).toEqual([]);
-    expect(records.map(({ record, actor }) => [record.result, actor])).toEqual([
-      [{ status: "refused", reason: "not-authorized" }, undefined],
-      [{ status: "refused", reason: "not-authorized" }, device],
+    for (const fields of [
+      { kind: "comment", body: "Thanks" },
+      { kind: "reply", reviewThreadId: "a".repeat(40), body: "Done" },
+      { kind: "approve", headSha },
+      { kind: "request-changes", body: "Add a test", headSha },
+      { kind: "close" },
+      { kind: "reopen" },
+    ]) {
+      const action = command(fields);
+      await expect(actions.act(windowId, action, signal, "remote-device", device)).resolves.toEqual(
+        {
+          status: "refused",
+          reason: "not-authorized",
+        },
+      );
+      await expect(actions.act(windowId, action, signal, "local-window", device)).resolves.toEqual({
+        status: "done",
+      });
+    }
+    expect(router.sent().map(({ method }) => method)).toEqual([
+      "comment",
+      "reply",
+      "review",
+      "review",
+      "setState",
+      "setState",
     ]);
+    expect(records).toHaveLength(12);
+    expect(records.every((entry) => entry.actor === device)).toBe(true);
+    expect(JSON.stringify(records)).not.toContain("Add a test");
+  });
+
+  it("submits a paired phone’s inline drafts only with a verdict for the reviewed commit", async () => {
+    const { actions, router } = fixture();
+    const comments = [{ path: "src/a.ts", side: "RIGHT", line: 3, body: "Why?" }];
+    for (const kind of ["approve", "request-changes"]) {
+      await expect(
+        actions.act(windowId, command({ kind, headSha, comments }), signal, "local-window", device),
+      ).resolves.toEqual({ status: "done" });
+    }
+    expect(router.sent()).toMatchObject(
+      ["approve", "request-changes"].map((event) => ({
+        method: "review",
+        request: { event, headSha, comments },
+      })),
+    );
+  });
+
+  it("keeps standalone line reviews, edits, reviewer changes and quick actions out of a paired phone's GitLab writes", async () => {
+    const { actions, router } = fixture();
+    const comments = [{ path: "src/a.ts", side: "RIGHT", line: 3, body: "Why?" }];
+    for (const fields of [
+      { kind: "review-comment", headSha, comments },
+      { kind: "edit", body: "Change", expectedBodySha256: "2".repeat(64) },
+      { kind: "request-reviewers", add: ["alice"], remove: [] },
+      { kind: "comment", body: "Thanks\n/merge" },
+    ]) {
+      await expect(
+        actions.act(windowId, command(fields), signal, "local-window", device),
+      ).resolves.toMatchObject({ status: "refused" });
+    }
+    expect(router.calls).toEqual([]);
   });
 
   it("labels and reactions on a GitLab merge request answer unavailable without a forge call", async () => {
@@ -1042,12 +1093,7 @@ describe("GitLab merges through the Project's authority", () => {
     ]);
   });
 
-  it("a paired device cannot merge a GitLab merge request", async () => {
-    const device = decodeEventActor({
-      kind: "remote-device",
-      actorId: "00000000-0000-4000-8000-0000000000d1",
-      deviceId: "00000000-0000-4000-8000-0000000000d1",
-    });
+  it("requires the host person's pairing and its reviewed head for a GitLab merge", async () => {
     const { actions, calls, merges } = mergeFixture();
     const refused = { status: "refused", reason: "not-authorized" };
     await expect(
@@ -1055,7 +1101,7 @@ describe("GitLab merges through the Project's authority", () => {
     ).resolves.toEqual(refused);
     await expect(
       actions.merge(windowId, mergeCommand(), signal, "local-window", device),
-    ).resolves.toEqual(refused);
+    ).resolves.toEqual({ status: "refused", reason: "not-confirmed" });
     await expect(
       actions.mergeStack(windowId, stackCommand(), signal, "remote-device", device),
     ).resolves.toEqual(refused);
@@ -1082,8 +1128,86 @@ describe("GitLab merges through the Project's authority", () => {
     expect(calls).toEqual([]);
     expect(merges.map(({ record, actor }) => [record.caller, record.result, actor])).toEqual([
       ["remote-device", refused, device],
-      [undefined, refused, device],
+      ["remote-device", { status: "refused", reason: "not-confirmed" }, device],
     ]);
+  });
+
+  it("holds a paired phone's merge and every stack layer to the checks for that exact head", async () => {
+    const confirmed = mergeCommand({ confirmed: true });
+    for (const [checks, reason] of [
+      ["unknown", "checks-unknown"],
+      ["pending", "checks-not-passing"],
+    ] as const) {
+      const { actions, sent } = mergeFixture({ checks });
+      await expect(
+        actions.merge(windowId, confirmed, signal, "local-window", device),
+      ).resolves.toEqual({ status: "refused", reason });
+      await expect(
+        actions.mergeStack(windowId, stackCommand(), signal, "local-window", device),
+      ).resolves.toMatchObject({
+        status: "stopped",
+        merged: [],
+        stoppedAt: 12,
+        outcome: { status: "refused", reason },
+      });
+      expect(sent().map(({ method }) => method)).toEqual(["requiredChecks", "requiredChecks"]);
+    }
+    const { actions, merges, sent } = mergeFixture({
+      options: (number) => mergeOptions({ headSha: number === 12 ? headSha : movedSha }),
+    });
+    await expect(
+      actions.mergeStack(windowId, stackCommand(), signal, "local-window", device),
+    ).resolves.toEqual({ status: "merged", merged: [12, 13] });
+    expect(
+      sent()
+        .filter(({ method }) => method === "requiredChecks")
+        .map(({ request }) => request),
+    ).toMatchObject([
+      { number: 12, headSha },
+      { number: 13, headSha: movedSha },
+    ]);
+    expect(merges).toMatchObject(
+      [12, 13].map((number) => ({
+        actor: device,
+        record: { number, caller: "remote-device", allowedBy: "person" },
+      })),
+    );
+  });
+
+  it("a paired phone must confirm the head to enable GitLab auto-merge but can cancel without it", async () => {
+    const enable = { kind: "enable", target: switchTarget, headSha };
+    const { actions, switches, calls } = mergeFixture();
+    const set = (command: object) =>
+      actions.setMergeWhenReady(
+        windowId,
+        decodeCodeProjectPullRequestMergeWhenReadyCommand(command),
+        "local-window",
+        signal,
+        device,
+      );
+    await expect(set(enable)).resolves.toEqual({ status: "refused", reason: "not-authorized" });
+    expect(calls).toEqual([]);
+    await expect(set({ ...enable, confirmed: true })).resolves.toMatchObject({ status: "applied" });
+    expect(switches).toMatchObject([
+      {
+        actor: device,
+        entry: { record: { change: { kind: "enabled", caller: "remote-device", headSha } } },
+      },
+    ]);
+    const off = mergeFixture({ autoMerge: { status: "disabled" } });
+    await expect(
+      off.actions.setMergeWhenReady(
+        windowId,
+        decodeCodeProjectPullRequestMergeWhenReadyCommand({
+          kind: "disable",
+          target: switchTarget,
+        }),
+        "local-window",
+        signal,
+        device,
+      ),
+    ).resolves.toMatchObject({ status: "applied", view: { mergeWhenReady: { status: "off" } } });
+    expect(off.switches[0]?.actor).toEqual(device);
   });
 
   it("a merge refuses when the head moved", async () => {
