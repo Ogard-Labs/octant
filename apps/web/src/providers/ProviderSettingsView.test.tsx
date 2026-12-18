@@ -66,6 +66,8 @@ function renderExpanded(ui: ReactElement, hostPlatform: HostPlatform = "darwin")
 /** Chooses an API provider or custom endpoint on Add provider's first step. */
 async function chooseEndpoint(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
   const dialog = screen.getByRole("dialog", { name: "Add provider" });
+  const side = within(dialog).getByRole("button", { name: "API providers and endpoints" });
+  if (side.getAttribute("aria-pressed") !== "true") await user.click(side);
   await user.click(within(dialog).getByRole("radio", { name }));
   await user.click(within(dialog).getByRole("button", { name: "Next" }));
 }
@@ -274,7 +276,7 @@ describe("ProviderSettingsView", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Provider type")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add provider" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^OpenCode/ })).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /^Qwen Code/ })).toBeVisible();
     for (const elsewhere of [/^OpenAI-compatible/, /^Ollama/, /^Gemini Image/]) {
@@ -583,10 +585,15 @@ describe("ProviderSettingsView", () => {
     view.rerender(<ModelEndpointSettingsView {...props} addProviderRequest={1} />);
 
     const dialog = await screen.findByRole("dialog", { name: "Add provider" });
-    for (const group of ["Accounts", "API providers", "Custom endpoint"]) {
+    // The page's Add provider opens on the accounts, one side at a time.
+    expect(within(dialog).getByRole("radiogroup", { name: "Accounts" })).toBeVisible();
+    expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toBeVisible();
+    expect(within(dialog).queryByRole("radiogroup", { name: "API providers" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "API providers and endpoints" }));
+    for (const group of ["API providers", "Custom endpoint"]) {
       expect(within(dialog).getByRole("radiogroup", { name: group })).toBeVisible();
     }
-    expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toBeVisible();
+    expect(within(dialog).queryByRole("radiogroup", { name: "Accounts" })).toBeNull();
     expect(within(dialog).getByRole("radio", { name: /^OpenAI API/ })).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
 
@@ -600,9 +607,23 @@ describe("ProviderSettingsView", () => {
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
 
     await user.click(within(dialog).getByRole("button", { name: "Back" }));
-    expect(within(dialog).getByRole("radiogroup", { name: "Accounts" })).toBeVisible();
+    expect(within(dialog).getByRole("radiogroup", { name: "Custom endpoint" })).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("opens Add endpoint on the API providers and custom endpoints, with nothing chosen", async () => {
+    const user = userEvent.setup();
+    const props = fixture({ instance: ollamaProvider() });
+    renderAdding(<ModelEndpointSettingsView {...props} />);
+
+    const dialog = screen.getByRole("dialog", { name: "Add provider" });
+    expect(within(dialog).getByRole("radiogroup", { name: "API providers" })).toBeVisible();
+    expect(within(dialog).getByRole("radiogroup", { name: "Custom endpoint" })).toBeVisible();
+    expect(within(dialog).queryByRole("radiogroup", { name: "Accounts" })).toBeNull();
+    expect(within(dialog).queryByRole("radio", { checked: true })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByText("Choose an API provider or an endpoint.")).toBeVisible();
   });
 
   it("creates and edits Ollama as a loopback-only native API without credentials or binary controls", async () => {
@@ -989,7 +1010,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture();
     renderProviderSettings(<ProviderSettingsView {...props} />);
     await user.click(screen.getByRole("button", { name: "Add provider" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(dialog).getByRole("radio", { name: /^OpenCode/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(dialog).getByRole("radio", { name: /^OpenCode login/ })).toBeVisible();
@@ -1011,7 +1032,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture();
     renderProviderSettings(<ProviderSettingsView {...props} />);
     await user.click(screen.getByRole("button", { name: "Add provider" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(dialog).getByRole("radio", { name: /^Pi/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -1028,11 +1049,11 @@ describe("ProviderSettingsView", () => {
     const user = userEvent.setup();
     renderProviderSettings(<ProviderSettingsView {...fixture()} />);
     await user.click(screen.getByRole("button", { name: "Add provider" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     const classes = dialog.className;
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(screen.getByRole("dialog", { name: "Add provider account" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Add provider" })).toBe(dialog);
     expect(dialog.className).toBe(classes);
     const styles = readFileSync(
       resolve(process.cwd(), "src/providers/wizard/add-provider-wizard.css"),
@@ -1048,7 +1069,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture();
     renderProviderSettings(<ProviderSettingsView {...props} />);
     await user.click(screen.getByRole("button", { name: "Add provider" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -1064,7 +1085,7 @@ describe("ProviderSettingsView", () => {
       <ProviderSettingsView {...fixture({ credentialManagementAvailable: false })} />,
     );
     await user.click(screen.getByRole("button", { name: "Add provider" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(dialog).getByRole("radio", { name: /^Claude/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("radio", { name: /^Anthropic API key/ }));
@@ -1313,7 +1334,7 @@ describe("ProviderSettingsView", () => {
       const client = controllerClient();
       render(<ControllerBackedProviderSettings client={client} host={host} />);
       await user.click(await screen.findByRole("button", { name: "Add provider" }));
-      const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+      const dialog = await screen.findByRole("dialog", { name: "Add provider" });
       await user.click(within(dialog).getByRole("radio", { name: /^Claude/ }));
       await user.click(within(dialog).getByRole("button", { name: "Next" }));
       await user.click(within(dialog).getByRole("radio", { name: /^Anthropic API key/ }));

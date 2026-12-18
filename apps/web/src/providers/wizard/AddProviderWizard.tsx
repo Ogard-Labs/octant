@@ -16,6 +16,7 @@ import { OctantDialog } from "../../ui/base/OctantDialog";
 import { Check } from "../../ui/icons";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { normalizeClaudeGatewayBaseUrl } from "@octant/domain";
 import {
   ClaudeAccountAccentPicker,
@@ -117,7 +118,11 @@ export type AddProviderWizardProps = Pick<
   readonly onClose: () => void;
   /** Offers API providers and custom endpoints too, so one flow adds every kind. */
   readonly endpoints?: AddProviderEndpoints;
+  /** Opened from Add endpoint: the first step shows the endpoint choices, not the accounts. */
+  readonly startOn?: "endpoints";
 };
+
+type FirstStepView = "accounts" | "endpoints";
 
 /**
  * One guided way to add a provider account, for every agent runtime. The
@@ -132,6 +137,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [endpointChoice, setEndpointChoice] = useState<EndpointChoice>();
   const [endpointFlow, setEndpointFlow] = useState<EndpointStart>();
   const [endpointStep, setEndpointStep] = useState<AddEndpointStep>("connect");
+  // The first step shows one side at a time: every kind at once was one
+  // scroll of about thirty cards (review, 2026-12-18).
+  const [firstView, setFirstView] = useState<FirstStepView>(
+    props.endpoints !== undefined && props.startOn === "endpoints" ? "endpoints" : "accounts",
+  );
   const endpointChoices = useMemo<ReadonlyArray<EndpointChoice>>(
     () =>
       props.endpoints === undefined
@@ -269,6 +279,10 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   };
 
   const next = () => {
+    if (step === "provider" && firstView === "endpoints" && endpointChoice === undefined) {
+      setProblem("Choose an API provider or an endpoint.");
+      return;
+    }
     if (step === "provider" && endpointChoice !== undefined && props.endpoints !== undefined) {
       setProblem(undefined);
       if (endpointChoice.kind === "sign-in") {
@@ -401,7 +415,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const probing = created !== undefined && props.probingIds.has(created.id);
   const onCard = step === "provider" && endpointFlow === undefined;
   const afterCreate = step === "connect" || step === "done";
-  const title = props.endpoints === undefined ? "Add provider account" : "Add provider";
+  // One name wherever the flow starts; only a provider card's own Add account,
+  // which adds to that provider alone, is an account dialog.
+  const title = props.preset === undefined ? "Add provider" : "Add provider account";
   // One header for every kind: the first step, then the chosen kind's own.
   const endpointSteps =
     endpointChoice?.kind === "start" &&
@@ -496,37 +512,56 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               : "Choose an account, an API provider, or your own endpoint."}
           </p>
           {props.endpoints === undefined ? null : (
-            <h3 className="add-provider-wizard__group">Accounts</h3>
+            <OctantToggleGroup<FirstStepView>
+              aria-label="Show"
+              className="add-provider-wizard__view"
+              onValueChange={(value) => {
+                const selected = value[0];
+                if (selected === undefined) return;
+                setFirstView(selected);
+                // Next acts on what the shown side has chosen.
+                if (selected === "accounts") setEndpointChoice(undefined);
+                setProblem(undefined);
+              }}
+              value={[firstView]}
+            >
+              <OctantToggleGroupItem value="accounts">Accounts</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="endpoints">
+                API providers and endpoints
+              </OctantToggleGroupItem>
+            </OctantToggleGroup>
           )}
-          <OctantRadioGroup
-            aria-label={props.endpoints === undefined ? "Provider" : "Accounts"}
-            className="add-provider-wizard__cards"
-            onValueChange={chooseAccount}
-            value={endpointChoice === undefined ? type : ""}
-          >
-            {cards.map((card) => (
-              <OctantRadioGroupItem
-                aria-describedby={`wizard-card-${card.type}-detail`}
-                className="add-provider-wizard__card"
-                data-unavailable={card.unavailable === undefined ? undefined : "true"}
-                key={card.type}
-                value={card.type}
-              >
-                <ProviderGlyph driverKind={card.type} displayName={card.name} size={20} />
-                <span className="add-provider-wizard__card-text">
-                  <span className="add-provider-wizard__card-name">{card.name}</span>
-                  <span
-                    className="add-provider-wizard__card-detail"
-                    id={`wizard-card-${card.type}-detail`}
-                  >
-                    {card.unavailable ??
-                      `${card.description} ${card.found ? "Found on this computer." : "Not found on this computer yet."}`}
+          {firstView !== "accounts" ? null : (
+            <OctantRadioGroup
+              aria-label={props.endpoints === undefined ? "Provider" : "Accounts"}
+              className="add-provider-wizard__cards"
+              onValueChange={chooseAccount}
+              value={endpointChoice === undefined ? type : ""}
+            >
+              {cards.map((card) => (
+                <OctantRadioGroupItem
+                  aria-describedby={`wizard-card-${card.type}-detail`}
+                  className="add-provider-wizard__card"
+                  data-unavailable={card.unavailable === undefined ? undefined : "true"}
+                  key={card.type}
+                  value={card.type}
+                >
+                  <ProviderGlyph driverKind={card.type} displayName={card.name} size={20} />
+                  <span className="add-provider-wizard__card-text">
+                    <span className="add-provider-wizard__card-name">{card.name}</span>
+                    <span
+                      className="add-provider-wizard__card-detail"
+                      id={`wizard-card-${card.type}-detail`}
+                    >
+                      {card.unavailable ??
+                        `${card.description} ${card.found ? "Found on this computer." : "Not found on this computer yet."}`}
+                    </span>
                   </span>
-                </span>
-              </OctantRadioGroupItem>
-            ))}
-          </OctantRadioGroup>
-          {props.endpoints === undefined ? null : (
+                </OctantRadioGroupItem>
+              ))}
+            </OctantRadioGroup>
+          )}
+          {props.endpoints === undefined || firstView !== "endpoints" ? null : (
             <EndpointChoiceGroups
               choices={endpointChoices}
               onChoose={chooseEndpoint}

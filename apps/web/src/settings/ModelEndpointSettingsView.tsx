@@ -344,7 +344,10 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
       </OctantAlert>
     );
 
-  const openAdd = () => {
+  // Add endpoint opens on the endpoint choices; the page's Add provider on the accounts.
+  const [addOnEndpoints, setAddOnEndpoints] = useState(false);
+  const openAdd = (onEndpoints: boolean) => {
+    setAddOnEndpoints(onEndpoints);
     idsWhenAddOpened.current = new Set(endpoints.map((instance) => String(instance.id)));
     probedAdded.current = undefined;
     setAddSubmitted(false);
@@ -358,7 +361,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
   useEffect(() => {
     if (addRequest === lastAddRequest.current) return;
     lastAddRequest.current = addRequest;
-    openAdd();
+    openAdd(false);
     // openAdd reads the endpoints as they stand when the request arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addRequest]);
@@ -485,6 +488,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
           onProbe={props.onProbe}
           probingIds={props.probingIds}
           providerTypes={GENERAL_PROVIDER_TYPES}
+          {...(addOnEndpoints ? { startOn: "endpoints" as const } : {})}
         />
       ) : null}
     </OctantDialogPresence>
@@ -522,7 +526,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
             action={
               <OctantButton
                 disabled={busy}
-                onClick={() => openAdd()}
+                onClick={() => openAdd(true)}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -551,7 +555,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
         actions={
           <OctantButton
             disabled={busy}
-            onClick={() => openAdd()}
+            onClick={() => openAdd(true)}
             size="sm"
             type="button"
             variant="ghost"
