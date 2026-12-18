@@ -8,11 +8,23 @@
 }
 
 /* Under its row at the narrow width, the card is as wide as the row and
-   stays in the sidebar's column, clear of the thread's text. */
+   stays in the sidebar's column, clear of the thread's text. Only a card
+   under its row takes the row's width: beside the sidebar its anchor is the
+   sidebar's edge, 0px wide. No card is drawn narrower than its words need. */
+.octant-preview-card:has(> .thread-row-info-card) {
+  min-inline-size: 192px;
+}
+
 @media (max-width: 960px) {
-  .octant-preview-card:has(> .thread-row-info-card) {
+  .octant-preview-card[data-side="bottom"]:has(> .thread-row-info-card) {
     width: var(--anchor-width);
   }
+}
+
+/* A card left open while the window crossed the narrow line steps aside
+   until its row is approached again. */
+.octant-preview-card:has(> .thread-row-info-card[data-moved]) {
+  display: none;
 }
 
 /* For a snoozed thread the two times share their own column under the title. */

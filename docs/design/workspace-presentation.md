@@ -519,7 +519,10 @@ whole; its tooltip and name keep the whole key.
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. At 960px and below, where the side panel is a sheet, it
 opens under its row instead (over it when the row is near the list's foot), as
-wide as the row: beside the sidebar it lay over the thread's text. It wraps the full title and shows the age, the states in
+wide as the row: beside the sidebar it lay over the thread's text. A card
+open while the window crosses 960px closes until its row is approached again,
+and no card is drawn narrower than 192px: one left open from 1440 to 900 took
+the width of the sidebar's edge and drew its title a letter a line. It wraps the full title and shows the age, the states in
 words, then, while the
 thread works or waits on the person, its live state with the running step or
 what it waits on ("Working 14m · Running tests"), the Project under its own

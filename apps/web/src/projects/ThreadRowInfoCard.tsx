@@ -35,7 +35,8 @@ import {
   GitFork,
 } from "../ui/icons";
 import { CheckoutGlyph } from "./CheckoutGlyph";
-import { useContext, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
+import { useNarrowViewport } from "../shell/useShellPresentation";
 import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
@@ -499,6 +500,14 @@ export function ThreadRowInfoCard(props: {
     thread: props.thread,
   });
   const waiting = useContext(ThreadRowAskContext);
+  // The card is placed for the width it opened at: beside the sidebar when
+  // wide, under its row when narrow. Once the window crosses that line it
+  // stands where neither rule puts it (left open from 1440 to 900 it was
+  // drawn 25px wide, a letter a line), so it steps aside until the row is
+  // approached again and placed afresh.
+  const narrow = useNarrowViewport();
+  const [openedNarrow] = useState(narrow);
+  if (narrow !== openedNarrow) return <span className="thread-row-info-card" data-moved="" />;
   return (
     <span className="thread-row-info-card">
       <span className="thread-row-info-card__header">
