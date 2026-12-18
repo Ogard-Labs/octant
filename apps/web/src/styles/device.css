@@ -541,6 +541,14 @@
   margin-top: var(--oct-space-3);
 }
 
+/* Every tool state's action (the shared state's form in styles.css): 32px
+   with 12px sides, its label the sentence's size. */
+.device-card__actions > [data-slot="button"] {
+  min-height: 32px;
+  padding-inline: var(--oct-space-3);
+  font-size: var(--oct-text-xs);
+}
+
 .device-card__body :is(.device-checks, .device-picks) {
   margin: 0;
 }

@@ -371,6 +371,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                 />
               ) : (
                 <OctantButton
+                  className="text-xs"
                   onClick={() =>
                     props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))
                   }

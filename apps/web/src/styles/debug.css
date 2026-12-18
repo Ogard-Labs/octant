@@ -102,6 +102,12 @@
   margin-block: auto;
 }
 
+/* Its Check again is every tool state's action: 32px, its label the
+   sentence's size, so it never reads louder than the title above it. */
+.run-debug__body > .shell-state [data-slot="empty-content"] > [data-slot="button"] {
+  font-size: var(--oct-text-xs);
+}
+
 .run-debug__line {
   margin: 0;
   color: var(--oct-muted);
