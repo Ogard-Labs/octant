@@ -446,6 +446,7 @@ export function PairedComputersSettingsSection({
         <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
         <OctantTextarea
           autoComplete="off"
+          className="font-mono"
           id={codeId}
           onChange={(event) => setCode(event.target.value)}
           placeholder="octant-pair-1.…"
