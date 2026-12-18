@@ -83,6 +83,12 @@ export interface FirstRunProviderStepProps {
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
+  /**
+   * The Add provider account dialog this step opened has closed, and no
+   * provider was ready when it opened. A dialog cancelled over a provider that
+   * was already ready leaves the person on this step.
+   */
+  readonly onSetupClosed?: () => void;
   /** Resolves once the scan has answered. */
   readonly onRescan: () => Promise<unknown>;
   readonly scanning: boolean;
@@ -215,6 +221,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     const [waiting, setWaiting] = useState<ProviderInstanceId>();
     const [feedbackFor, setFeedbackFor] = useState<ProviderInstanceId>();
     const [adding, setAdding] = useState(false);
+    const [readyWhenAdding, setReadyWhenAdding] = useState(false);
     const [managing, setManaging] = useState<ProviderInstanceId>();
     const computer = thisComputerName(useHostPlatform());
     const SummaryIcon = SUMMARY_ICONS[readiness.overall];
@@ -278,6 +285,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                   ? props.onOpenProviderSettings
                   : () => {
                       setFeedbackFor(undefined);
+                      setReadyWhenAdding(props.readiness.overall === "ready");
                       setAdding(true);
                     }
               }
@@ -547,7 +555,10 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               {...setup}
               authentication={setup}
               providerTypes={GENERAL_PROVIDER_TYPES}
-              onClose={() => setAdding(false)}
+              onClose={() => {
+                setAdding(false);
+                if (!readyWhenAdding) props.onSetupClosed?.();
+              }}
             />
           )}
         </OctantDialogPresence>

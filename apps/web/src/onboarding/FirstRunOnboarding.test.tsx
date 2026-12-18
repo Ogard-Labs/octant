@@ -152,7 +152,7 @@ function mount(overrides: Partial<FirstRunOnboardingProps> = {}) {
   };
 }
 
-function railStep(title: "Providers" | "Project" | "Model" | "Mode") {
+function railStep(title: "Providers" | "Project" | "Model" | "Mode" | "First thread") {
   // The rail step reads as its title followed by its summary; a bare title is
   // the readiness view's fact button, not the rail.
   return screen.getByRole("button", {
@@ -274,7 +274,7 @@ describe("FirstRunOnboarding", () => {
     expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
-    expect(screen.queryByText(/^Step \d of \d$/)).toBeNull();
+    expect(screen.getByText("Step 5 of 5")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Person memory" }));
     await user.click(screen.getByRole("button", { name: "Review memory settings" }));
     expect(openSettings).toHaveBeenCalledWith({ section: "memory", setting: "person-memory" });
@@ -581,7 +581,7 @@ describe("FirstRunOnboarding", () => {
     const dialog = screen.getByRole("dialog", { name: "Welcome to Octant" });
     const heading = screen.getByRole("heading", { name: "Welcome to Octant" });
     expect(dialog).toHaveAttribute("aria-labelledby", heading.id);
-    expect(screen.getByText("Step 1 of 4")).toBeVisible();
+    expect(screen.getByText("Step 1 of 5")).toBeVisible();
     expect(railStep("Providers")).toHaveAttribute("aria-current", "step");
     expect(railStep("Project")).toBeVisible();
     expect(railStep("Model")).toBeVisible();
@@ -698,13 +698,13 @@ describe("FirstRunOnboarding", () => {
   it("offers a draft and skips an empty model step in both directions", async () => {
     const user = userEvent.setup();
     const props = mount();
-    expect(screen.getByText("Step 1 of 3")).toBeVisible();
+    expect(screen.getByText("Step 1 of 4")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
     expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(railStep("Project")).toHaveAttribute("aria-current", "step");
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("Step 3 of 3")).toBeVisible();
+    expect(screen.getByText("Step 3 of 4")).toBeVisible();
     expect(railStep("Mode")).toHaveAttribute("aria-current", "step");
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(railStep("Project")).toHaveAttribute("aria-current", "step");
@@ -941,6 +941,40 @@ describe("FirstRunOnboarding", () => {
     expect(document.activeElement?.isConnected).toBe(true);
   });
 
+  it("continues at the Project step after the person comes back from provider settings", async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [concealed, setConcealed] = useState(false);
+      const live = useFirstRunOnboardingController({
+        onboarding: "pending",
+        shellStatus: "ready",
+        resolve: vi.fn(async () => true),
+        concealed,
+      });
+      return (
+        <>
+          <FirstRunOnboarding
+            {...baseProps()}
+            controller={live}
+            onOpenProviderSettings={() => setConcealed(true)}
+          />
+          {concealed ? (
+            <button onClick={() => setConcealed(false)} type="button">
+              Close setup
+            </button>
+          ) : null}
+        </>
+      );
+    }
+    render(<Harness />);
+
+    await user.click(screen.getByRole("button", { name: "Set up a provider" }));
+    await user.click(screen.getByRole("button", { name: "Close setup" }));
+
+    expect(screen.getByRole("heading", { name: "Choose a project folder" })).toBeVisible();
+    expect(railStep("Project")).toHaveAttribute("aria-current", "step");
+  });
+
   it("returns to the same readiness draft after a missing prerequisite's setup closes", async () => {
     const user = userEvent.setup();
     function Harness() {
@@ -1021,16 +1055,27 @@ describe("FirstRunOnboarding", () => {
     expect(onSetDefaultMode).toHaveBeenLastCalledWith("accept-edits");
   });
 
-  it("titles the readiness view and does not count it as a fifth setup step", async () => {
+  it("counts Your first thread as the last step, on the rail and in the count, with the same footer", async () => {
     const user = userEvent.setup();
     mount(readyHandoff());
 
     await user.click(railStep("Mode"));
-    expect(screen.getByText("Step 4 of 4")).toBeVisible();
+    expect(screen.getByText("Step 4 of 5")).toBeVisible();
+    const back = screen.getByRole("button", { name: "Back" });
+    const backVariant = back.getAttribute("data-variant");
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
-    expect(screen.queryByText(/^Step \d of \d$/)).toBeNull();
+    expect(screen.getByText("Step 5 of 5")).toBeVisible();
+    expect(railStep("First thread")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("button", { name: "Back" })).toHaveAttribute(
+      "data-variant",
+      backVariant ?? "",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(railStep("First thread"));
+    expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
   });
 
   it("says ready to start only when provider, Project, and model all hold, and otherwise names what is missing", async () => {

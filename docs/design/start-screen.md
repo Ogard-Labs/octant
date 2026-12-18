@@ -10,6 +10,18 @@ First run, which opens over New thread, is specified here too.
 Update this specification with an approved change, following the
 [design workflow](README.md#changing-the-design).
 
+## First-run steps
+
+First run is a short run of counted steps: Providers, Project, Model (only
+when a model is on offer) and Mode, then **Your first thread**, the readiness
+view, which is the last step on the rail and in the count ("Step 5 of 5") and
+has the same footer as the others: Back and Skip setup in the secondary
+button, the step's action filled. Setting up a provider from the Providers
+step, in its Add provider account dialog or in Settings, answers that step:
+when the person comes back first run continues at Project, never on the step
+they left from, and the host still records no outcome until the person
+finishes or skips.
+
 ## First-run provider folder scan
 
 On first run, the **Project** step (in Code mode) offers a host-side, read-only

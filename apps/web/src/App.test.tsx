@@ -1450,8 +1450,9 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
 
+    // Back from provider settings, setup goes on at the Project step.
     const returnedOnboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    expect(within(returnedOnboarding).getByText("Step 2 of 5")).toBeVisible();
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
