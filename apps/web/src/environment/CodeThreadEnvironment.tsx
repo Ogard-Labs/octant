@@ -1157,6 +1157,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               }),
           ...(folderSummary === undefined ? {} : { workingLocation: folderSummary }),
           ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
+          ...(showPullRequestsGroup ? { pullRequests: prCount } : {}),
         }}
       />
       <div className="code-thread-environment__content">

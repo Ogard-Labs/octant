@@ -1394,6 +1394,14 @@ nested captions. Tabular figures align at the trailing edge, before any row acti
 Only a change of purpose gets an inset hairline. Changes and Pull requests
 stay together. A menu ends in a chevron. Omit empty groups.
 
+Where the thread has a checkout, a two-line lead stands above the groups at
+the reading size: the branch in medium weight, then "No uncommitted changes"
+or "Uncommitted changes" and, where the thread reads them, its pull requests
+("No pull request", "2 pull requests"), parted by a middle dot, closed off by
+the groups' hairline. Twenty rows at one weight hid what a person opens
+Environment for among rows such as the computer's name. The lead is drawn for
+the eye; the summary sentence says the same to assistive technology.
+
 1. **Workspace** is the accessible group name. The Project leads without a
    generic heading. The Project row opens Move to Project whenever another
    active Code Project exists. Its separate **Copy checkout path** control

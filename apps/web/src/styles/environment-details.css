@@ -1,3 +1,36 @@
+/* The lead above the groups: the branch at the reading size and weight, then
+   the checkout's state and the thread's pull requests in the body ink, closed
+   off from the groups by the hairline the groups part with. */
+.environment-summary {
+  display: grid;
+  gap: 2px;
+  margin: 0 var(--environment-row-inset);
+  padding: var(--oct-space-1) 0 var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-faint);
+}
+
+.environment-summary > p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--oct-text-base);
+  line-height: var(--oct-leading-body);
+}
+
+.environment-summary__branch {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.environment-summary__state {
+  color: var(--oct-fg-2);
+}
+
+.environment-summary[data-changes="dirty"] .environment-summary__state {
+  color: var(--oct-fg);
+}
+
 /* Context: the head line, one thin meter, and a row per reported part, on the
    rows' own insets so every figure ends on the edge the other values do. */
 .environment-context {
