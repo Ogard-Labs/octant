@@ -30,6 +30,7 @@ import {
 
 type HistoryView = HistoryMetric | "limits";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 const ranges: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
   { value: "24h", label: "Past 24h" },
   { value: "7d", label: "7 days" },
@@ -563,7 +564,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                 API estimates use the recorded standard rates. Cache savings compare priced input
                 with the same input uncached; negative savings mean cache-write overhead.
               </p>
-              <p>Read {new Date(data.queryAt).toLocaleString()}.</p>
+              <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
             </OctantCollapsible>
           )}
         </div>

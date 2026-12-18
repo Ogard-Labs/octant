@@ -80,10 +80,9 @@ describe("SyncSettingsSection", () => {
 
     expect(await screen.findByRole("combobox", { name: "Store" })).toBeVisible();
     expect(
-      screen.getByText(
-        "To keep artifact versions and comments the same on your computers, choose where the synced files go.",
-      ),
+      screen.getByText("Keep artifact versions and comments the same on your computers."),
     ).toBeVisible();
+    expect(screen.getByText("Where synced files go")).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Sync artifacts" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Test connection" })).not.toBeInTheDocument();
   });

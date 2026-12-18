@@ -29,7 +29,6 @@ export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "limits",
   "data",
   "browser",
-  "sync",
   "remote-access",
   "host",
   "diagnostics",

@@ -244,7 +244,7 @@ export function DataFolderSettings(props: {
       <SettingsSection title="Data folder">
         <div className="setgroup">
           <SettingRow
-            description="OCTANT_DATA_DIR names this folder for this launch, so Settings does not move it."
+            description="Octant was started with this folder named for this launch, so Settings does not move it."
             focused={props.focusedSetting === "data-folder"}
             label="Data folder"
             scope="app"

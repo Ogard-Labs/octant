@@ -32,6 +32,7 @@ import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { Surface, SurfaceHeader, SurfaceSection } from "../../surface/SurfaceHeader";
 import { BenchmarkCaseCompare } from "./BenchmarkCaseCompare";
 import { BenchmarkHistory } from "./BenchmarkHistory";
+import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { BenchmarkLeaderboard } from "./BenchmarkLeaderboard";
 import { BenchmarkLiveGrid } from "./BenchmarkLiveGrid";
 import { BenchmarkRunBuilder } from "./BenchmarkRunBuilder";
@@ -116,7 +117,7 @@ function refusalSentence(error: unknown, fallback: string): string {
 }
 
 function formatWhen(timestamp: string): string {
-  return new Date(timestamp).toLocaleString();
+  return absoluteTimeFormatter.format(new Date(timestamp));
 }
 
 /**

@@ -132,7 +132,7 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                 value={sidebarDestinationVisibility(props.customization, destination.id)}
               />
             )}
-            <span className="flex shrink-0 items-center gap-1">
+            <span className="sidebar-destinations__move flex shrink-0 items-center gap-1">
               <IconButton
                 disabled={index === 0}
                 icon={ChevronUp}

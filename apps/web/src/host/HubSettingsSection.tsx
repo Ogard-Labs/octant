@@ -1619,7 +1619,7 @@ export function HubSettingsSection({
           <div className="setgroup">
             <SettingRow
               description="Send your spokes' phone notifications to Apple and Google using this computer's push credentials."
-              more="A computer whose person ticked Push hands the hub its checked status notifications, and this computer re-checks them and sends them directly to Apple and Google with the push credentials set in Settings › General. Off by default."
+              more="A computer whose person ticked Push hands the hub its checked status notifications, and this computer re-checks them and sends them directly to Apple and Google with the push credentials set in Settings › Notifications. Off by default."
               label="Push sender"
               scope="host"
               settingId="hub-push-sender"

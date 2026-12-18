@@ -10,8 +10,10 @@ describe("DefaultFolderSettings", () => {
       <DefaultFolderSettings folder="/Users/ada/Documents/Octant" onFolderChange={() => true} />,
     );
 
-    const path = screen.getByText("~/Documents/Octant");
+    const path = screen.getByTitle("/Users/ada/Documents/Octant");
+    expect(path).toHaveTextContent("~/Documents/Octant");
     expect(path).toBeVisible();
+    expect(path.closest("code")).toBeNull();
     expect(path).toHaveAttribute("title", "/Users/ada/Documents/Octant");
   });
 

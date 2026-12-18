@@ -30,6 +30,7 @@ import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
 import { HostPrivacyExport } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -365,11 +366,17 @@ export function HostSettingsSection({
         <div className="setgroup">
           <SettingRow
             description={
-              policy.kind === "known"
-                ? policy.enabled
-                  ? `Automatic startup is enabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                  : `Automatic startup is disabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                : `Startup policy is unavailable. ${policy.reason}`
+              policy.kind === "known" ? (
+                policy.enabled ? (
+                  `Automatic startup is enabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
+                ) : (
+                  `Automatic startup is disabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
+                )
+              ) : (
+                <>
+                  Startup policy is unavailable. <CommandWords text={policy.reason} />
+                </>
+              )
             }
             label="Automatic startup"
             scope="host"
@@ -403,7 +410,17 @@ export function HostSettingsSection({
       <SettingsSection title="Lifecycle">
         <div className="setgroup">
           <SettingRow
-            description="Stop or restart Octant's background service on the chosen computer."
+            description={
+              <>
+                Stop or restart Octant's background service on the chosen computer.
+                {lifecycleReasons(status.lifecycle).map((reason) => (
+                  <Fragment key={reason}>
+                    {" "}
+                    <CommandWords text={reason} />
+                  </Fragment>
+                ))}
+              </>
+            }
             label="Background service"
             scope="host"
             settingId="host-lifecycle"
@@ -430,12 +447,6 @@ export function HostSettingsSection({
             </div>
           </SettingRow>
         </div>
-        {status.lifecycle.stop.kind === "unavailable" ? (
-          <p className="settings-section-line">{status.lifecycle.stop.reason}</p>
-        ) : null}
-        {status.lifecycle.restart.kind === "unavailable" ? (
-          <p className="settings-section-line">{status.lifecycle.restart.reason}</p>
-        ) : null}
         {lifecycleMessage === undefined ? null : lifecycleMessage.kind === "accepted" ? (
           <SettingsState kind="success">{lifecycleMessage.text}</SettingsState>
         ) : (
@@ -566,7 +577,7 @@ export function HostDataSettingsSection({
                 id={backupLabelId}
                 maxLength={64}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                placeholder="Optional label, e.g. pre-upgrade"
+                placeholder="Label (optional)"
                 value={backupLabel}
               />
               <OctantButton
@@ -819,13 +830,27 @@ function ThreadRetentionPanel({
       tone="danger"
     >
       <div className="settings-panel__stack" id="settings-thread-retention">
+        {/* One sentence up front; the detail waits behind More, as on every
+            other row. Open, it was a dense paragraph before the first field. */}
         <p className="host-settings__note">
-          A retention window never deletes on its own. A confirmed purge removes the named thread —
-          or expired threads in a Project or on this computer — from ordinary reads, including
-          derived projections and that thread's own journal events. Unsent composer drafts for those
-          threads are removed from this client. Other threads, Projects, usage, and credentials
-          stay. SQLite free pages may keep bytes until the next store rebuild.
+          A retention window never deletes on its own: only a purge you confirm removes threads.
         </p>
+        <OctantCollapsible
+          chevron="start"
+          chevronSize={12}
+          className="setrow-more"
+          summary="More"
+          summaryClassName="setrow-more__summary"
+          summaryProps={{ "aria-label": "More about thread retention" }}
+        >
+          <p className="setrow-more__body">
+            A confirmed purge removes the named thread, or expired threads in a Project or on this
+            computer, from ordinary reads, including derived projections and that thread's own
+            journal events. Unsent composer drafts for those threads are removed from this client.
+            Other threads, Projects, usage, and credentials stay. The database may keep the bytes
+            until its next rebuild.
+          </p>
+        </OctantCollapsible>
         <p className="host-settings__note">
           Default for this computer: {formatRetentionWindow(state)}.
         </p>
@@ -936,6 +961,7 @@ function ThreadRetentionPanel({
                 .finally(() => setBusy(false));
             }}
             type="button"
+            variant="secondary"
           >
             Set retention window
           </OctantButton>
@@ -1158,6 +1184,37 @@ function readinessFacts(
               ]),
         ]),
   ];
+}
+
+/**
+ * Why Stop or Restart is held back, each reason once: on Windows both read
+ * the same sentence. They stood as loose lines under the card, 2px from it.
+ */
+function lifecycleReasons(lifecycle: HostControlStatus["lifecycle"]): ReadonlyArray<string> {
+  const reasons = [lifecycle.stop, lifecycle.restart].flatMap((action) =>
+    action.kind === "unavailable" ? [action.reason] : [],
+  );
+  return [...new Set(reasons)];
+}
+
+/**
+ * A host sentence that names a command between backticks: the command is
+ * something to type, so it takes the code face, and the backticks go.
+ */
+function CommandWords({ text }: { readonly text: string }) {
+  return (
+    <>
+      {text
+        .split("`")
+        .map((part, index) =>
+          index % 2 === 1 ? (
+            <code key={index}>{part}</code>
+          ) : (
+            <Fragment key={index}>{part}</Fragment>
+          ),
+        )}
+    </>
+  );
 }
 
 /** An id or version: the mono identifier role at the row's control edge. */

@@ -253,8 +253,8 @@ function SyncStoreSections(
       <SettingsSection
         description={
           nothingSetUp && !showRest
-            ? "To keep artifact versions and comments the same on your computers, choose where the synced files go."
-            : "A folder your sync client watches, or an S3-compatible bucket you own. Octant runs no store of its own."
+            ? "Keep artifact versions and comments the same on your computers."
+            : "Octant runs no store of its own."
         }
         title="Store"
       >
@@ -268,8 +268,7 @@ function SyncStoreSections(
                   : "Changing the store turns sync off."
             }
             focused={props.focusedSetting === "sync-store"}
-            label="Store"
-            labelledBySection
+            label="Where synced files go"
             scope="host"
             settingId="sync-store"
           >

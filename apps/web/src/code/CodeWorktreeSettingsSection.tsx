@@ -1032,7 +1032,7 @@ function WorktreeSettingsControls(
                 description="Check all worktrees against your cleanup rules now instead of waiting for the next background pass."
                 more="Uses each Project's effective cleanup rules and updates the worktree lists below. Turn on at least one automatic cleanup rule above before running."
                 focused={props.focusedSetting === "code-worktree-cleanup-run-now"}
-                label="Run cleanup now"
+                label="Check every worktree now"
                 scope="host"
                 settingId="code-worktree-cleanup-run-now"
               >

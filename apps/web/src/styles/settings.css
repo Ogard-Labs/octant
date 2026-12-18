@@ -179,6 +179,9 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  /* Brings the selected page clear of the fades, not to the list's very edge
+     where the bottom fade washed it out. */
+  scroll-padding-block: calc(var(--oct-space-6) + var(--oct-space-2));
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -893,6 +896,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="agent-access-connect-an-app"],
 .setrow[data-setting-id="paired-computers-code"],
+.setrow[data-setting-id="code-worktree-location"],
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-transparency) {
   grid-template-columns: minmax(0, 1fr);
@@ -918,6 +922,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
 .setrow[data-setting-id="paired-computers-code"] > .setrow-control,
+.setrow[data-setting-id="code-worktree-location"] > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
   grid-column: 1;
@@ -1226,6 +1231,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   text-align: start;
 }
 
+/* Read down the column, the sentence takes a section line's measure; held to
+   the centred page's 48ch it wrapped at about 300px in a 760px column. */
+.settings-view__content-inner .surface-empty:not([data-tone="lane"]) > .oct-row-detail {
+  max-width: 68ch;
+}
+
 /* Header feedback uses the heading's existing separation instead of adding
    a blank section before Appearance, Host, and Providers. Errors keep the same
    footprint. Negative margins could not do this in a grid: a track never
@@ -1402,9 +1413,11 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 /* Facts (identity, versions, readiness) are rows over hairlines like every
-   other row: label on the left, value at the control edge. */
+   other row: label on the left, value at the control edge. The label keeps
+   its own width and the value wraps: with an `auto` value column a long
+   value ("Last memory relief") squeezed its label to one letter a line. */
 .settings-card-section--open > .settings-fact-list > .settings-fact-list__row {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   min-height: 44px;
   padding: var(--oct-space-3) 0;
   border-top: 1px solid var(--oct-hairline);
@@ -2707,6 +2720,11 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
+/* A select and its Save stay on one line; wrapped, Save hung under the select. */
+.settings-view .host-settings__controls[data-inline="true"] {
+  flex-wrap: nowrap;
+}
+
 .host-settings__routes {
   margin: 0;
   padding: 0;
@@ -3176,7 +3194,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .default-folder-settings__path {
-  max-width: 28ch;
+  max-width: 36ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4909,6 +4927,13 @@ html[data-octant-increased-contrast="true"]
   display: grid;
   gap: var(--oct-space-1);
   min-width: 0;
+}
+
+/* Under its sentence the path field takes the row, so the default it names
+   ("Default (beside each repository)") is read whole. */
+.setrow[data-setting-id="code-worktree-location"] .worktree-location__field {
+  flex: 1 1 auto;
+  width: 100%;
 }
 
 .worktree-location__control {
