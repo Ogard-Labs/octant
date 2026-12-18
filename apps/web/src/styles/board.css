@@ -187,13 +187,15 @@
   color: var(--oct-muted);
 }
 
+/* What a listed thread waits on is a line of meta text, not a box: framed,
+   it read as a field to type in. */
 .code-board .board-card-blocked {
   margin-top: 0;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border-color: var(--oct-border);
-  border-radius: var(--oct-radius-sm);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
 }
 
 /* A pull request inside a card is a small preview box: its title on the
@@ -612,9 +614,11 @@ ul.board-col-body {
   opacity: 0.45;
 }
 
+/* A chosen status is a filled chip and one left out is its outline alone,
+   so the two read apart at a glance. */
 .code-board__status-option input:checked + span {
   color: var(--oct-fg);
-  border-color: color-mix(in oklab, var(--oct-fg) 26%, transparent);
+  border-color: transparent;
   background: var(--oct-fg-soft);
 }
 

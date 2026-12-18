@@ -47,7 +47,9 @@ const STATUS_REASON_LABELS: Record<ThreadBoardReason, string> = {
   "decision-pending": "Asked you to decide how to continue",
   interrupted: "The agent stopped partway through",
   recovering: "Catching up after a restart",
-  "delivery-waiting": "Not confirmed finished yet",
+  // The agent says it is finished; Done waits for the person to confirm it,
+  // which is why the sidebar may already read Done while the board waits.
+  "delivery-waiting": "Finished, waiting for you to confirm",
   "idle-unmet-delivery": "Paused before it was finished",
 };
 

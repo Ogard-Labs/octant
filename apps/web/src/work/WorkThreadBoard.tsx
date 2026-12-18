@@ -578,6 +578,10 @@ function waitingReasonText(card: WorkBoardCard): string | undefined {
   if (card.recovery.kind === "recovering") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
+  // As on Code's board: a finished thread awaiting confirmation says so in the board's words.
+  if (card.statusReason === "delivery-waiting") {
+    return workBoardStatusReasonLabel(card.statusReason);
+  }
   if (card.blockingReason !== undefined) return card.blockingReason;
   return workBoardStatusReasonLabel(card.statusReason);
 }

@@ -1799,7 +1799,23 @@ restores the saved preference. The header shows the current choice and its
 menu checks that choice. It applies only to the open status board, including
 its narrow layout. Project grouping and Code's List layout keep their own presentation.
 Search, Filters, View and Refresh stay on one compact toolbar where space
-allows. View holds grouping, the empty-group preference and Code's layout.
+allows. View holds grouping, the empty-group preference and Code's layout, and
+is a named button like Filters, since an unnamed sliders mark beside Refresh
+said nothing. Filters opens under its button at every width and shifts along
+the toolbar rather than leaving it; a chosen status in it is a filled chip
+and one left out is its outline.
+
+A narrow window stacks the lanes as a grouped list, and each thread keeps the
+lane's card there (project and age, title, one line of status, the footer);
+the full row of facts, with its checkout, delivery, plan and review, is the
+List layout's, chosen in View. There the provider is named rather than the
+model's id (the id stays on hover), delivery reads in words ("Local
+implementation, waiting for you to confirm"), a stale read says "Details may
+be out of date", times use the app's date style, and what the thread waits on
+is a meta line, not a framed box. A thread the agent has finished but the
+person has not confirmed waits with the reason "Finished, waiting for you to
+confirm": Done on the board is the person's confirmation, so the sidebar may
+already show the agent's Done while the card waits.
 
 Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting

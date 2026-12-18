@@ -1,3 +1,4 @@
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 export type ThreadBoardState<TView> =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly view: TView }
@@ -67,7 +68,7 @@ export function writeStoredBoolean(
 export function activityLabel(timestamp: string): string {
   const parsed = Date.parse(timestamp);
   if (!Number.isFinite(parsed)) return timestamp;
-  return new Date(parsed).toLocaleString();
+  return absoluteTimeFormatter.format(new Date(parsed));
 }
 
 export function firstOrEmpty(values: ReadonlySet<string>): string {

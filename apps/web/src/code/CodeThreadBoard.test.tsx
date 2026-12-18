@@ -818,6 +818,26 @@ describe("CodeThreadBoard", () => {
     );
   });
 
+  it("says a finished thread waits for the person to confirm it, whatever the host's note", async () => {
+    const loadBoard = vi.fn(async () =>
+      view([
+        {
+          ...card({
+            id: "01",
+            status: "waiting",
+            title: "Finished thread",
+            blockingReason: "Not confirmed finished yet.",
+          }),
+          statusReason: "delivery-waiting",
+        } as CodeBoardCard,
+      ]),
+    );
+    render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
+
+    expect(await screen.findByText("Finished, waiting for you to confirm")).toBeVisible();
+    expect(screen.queryByText("Not confirmed finished yet.")).toBeNull();
+  });
+
   it("says a thread on a remote folder is not in the current checkout", async () => {
     const loadBoard = vi.fn(async () =>
       view([
@@ -827,14 +847,9 @@ describe("CodeThreadBoard", () => {
         } as CodeBoardCard,
       ]),
     );
-    render(
-      <CodeThreadBoard
-        isNarrow
-        loadBoard={loadBoard}
-        projects={projects}
-        storage={memoryStorage()}
-      />,
-    );
+    const storage = memoryStorage();
+    storage.setItem("octant.code.board.layout", "list");
+    render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={storage} />);
 
     const row = (await screen.findByText("Remote thread")).closest(".issuerow");
     if (row === null) throw new Error("Expected the list row");
@@ -1084,6 +1099,9 @@ describe("CodeThreadBoard", () => {
     const listGroup = screen.getByRole("region", { name: "Ready (1)" });
     expect(listGroup.className).toContain("code-board__list-group");
     expect(document.querySelector(".board-col")).toBeNull();
+    // Each lane's card keeps its lane form; the full facts are the List view's.
+    expect(within(listGroup).getByRole("article")).toHaveClass("board-card");
+    expect(document.querySelector(".issuerow")).toBeNull();
   });
 });
 
