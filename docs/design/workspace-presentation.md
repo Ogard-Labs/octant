@@ -413,11 +413,14 @@ never move when the pointer arrives. The Project tree and the Activity feed draw
 the same row, up to three groups of fields (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
 the row. Each row says its state once with a mark and a label (Working,
-Input, Permission, Limited, Failed, Done, Waiting or Snooze ended).
+Input, Permission, Limited, Failed, Finished, Waiting or Snooze ended).
 In every arrangement, Input asks for an answer and Permission asks for approval.
 An older host that omits the kind only reports approvals. Needs you groups
-these rows. Waiting describes a dependency. Done describes
-an unread finished turn, whose accessible name says Ready for review. It does
+these rows. Waiting describes a dependency. Finished describes
+an unread finished turn, whose accessible name says Ready for review; it is
+not Done, the Board's word for a thread the person confirmed, because the
+same thread stood under the Board's Waiting beside a sidebar row that said
+Done. It does
 not change the thread's completion state. The default feed keeps ages for requests and unread results in
 the accessible name. It shows time beside Working, Waiting and Limited
 when the line has room. On lines narrower than 11em, the state takes

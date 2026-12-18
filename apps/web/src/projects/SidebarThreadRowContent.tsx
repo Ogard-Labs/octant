@@ -368,7 +368,9 @@ export function SidebarThreadRowContent(props: {
     const { status } = props.state;
     const shortLabel =
       props.layout?.activityFeed && (status === "attention" || status === "unread");
-    const word = shortLabel && status === "unread" ? "Done" : props.state.word;
+    // "Finished", not "Done": Done is the Board's word for a thread the person
+    // confirmed, and the same thread sat under the Board's Waiting.
+    const word = shortLabel && status === "unread" ? "Finished" : props.state.word;
     const time = wakes || shortLabel ? undefined : props.age?.label;
     return (
       <>

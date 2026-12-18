@@ -1,10 +1,10 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { ChevronDown, LayoutGrid, RefreshCw } from "../ui/icons";
-import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { ChevronDown, Filter, LayoutGrid, RefreshCw } from "../ui/icons";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ThreadBoardStatusMark } from "./ThreadBoardCardParts";
 import { lastUsefulView, type ThreadBoardState } from "./threadBoardState";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -38,19 +38,102 @@ export function BoardColumnMenu(props: {
   );
 }
 
+/** Refresh, named in words beside the labelled View: alone as an icon it was the toolbar's one unnamed control. */
 export function BoardRefresh(props: {
   readonly status: ThreadBoardState<unknown>["status"];
   readonly onRefresh: () => void;
 }) {
   return (
-    <OctantIconButton
-      label={props.status === "refreshing" ? "Refreshing board" : "Refresh board"}
+    <OctantButton
+      aria-label={props.status === "refreshing" ? "Refreshing board" : "Refresh board"}
+      className="code-board__refresh"
       disabled={props.status === "loading" || props.status === "refreshing"}
       onClick={props.onRefresh}
+      size="sm"
       type="button"
+      variant="ghost"
     >
       <RefreshCw aria-hidden="true" size={16} />
-    </OctantIconButton>
+      <span>Refresh</span>
+    </OctantButton>
+  );
+}
+
+/** Whether a board's Filters bar is open, and what its toggle and first chip need. */
+export interface BoardFiltersBarState {
+  readonly open: boolean;
+  readonly setOpen: (open: boolean) => void;
+  readonly id: string;
+  readonly toggleRef: RefObject<HTMLButtonElement | null>;
+}
+
+/** Opening the bar puts focus on its first status chip, where the popover put it on its panel. */
+export function useBoardFiltersBar(
+  firstRef: RefObject<HTMLInputElement | null>,
+): BoardFiltersBarState {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) firstRef.current?.focus();
+  }, [firstRef, open]);
+  return { open, setOpen, id, toggleRef };
+}
+
+export function BoardFiltersToggle(props: {
+  readonly bar: BoardFiltersBarState;
+  readonly activeCount: number;
+}) {
+  return (
+    <OctantButton
+      aria-controls={props.bar.open ? props.bar.id : undefined}
+      aria-expanded={props.bar.open}
+      aria-label={props.activeCount === 0 ? "Filters" : `Filters, ${props.activeCount} active`}
+      className="code-board__filters-toggle"
+      data-active={props.activeCount > 0}
+      onClick={() => props.bar.setOpen(!props.bar.open)}
+      ref={props.bar.toggleRef}
+      type="button"
+      variant="ghost"
+    >
+      <Filter aria-hidden="true" size={16} />
+      <span>Filters</span>
+      {props.activeCount === 0 ? null : (
+        <span aria-hidden="true" className="code-board__filter-count">
+          {props.activeCount}
+        </span>
+      )}
+    </OctantButton>
+  );
+}
+
+/**
+ * The filters as a bar under the toolbar that pushes the lanes down. As a
+ * popover it opened over the first lanes and covered their cards. Escape
+ * closes it and puts focus back on Filters.
+ */
+export function BoardFiltersBar(props: {
+  readonly bar: BoardFiltersBarState;
+  readonly children: ReactNode;
+}) {
+  if (!props.bar.open) return null;
+  return (
+    <div
+      aria-label="Filters"
+      className="code-board__filters-bar"
+      id={props.bar.id}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        // A select's list is drawn outside the bar: its Escape closes the list only.
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+        event.preventDefault();
+        props.bar.setOpen(false);
+        props.bar.toggleRef.current?.focus();
+      }}
+      role="group"
+    >
+      {props.children}
+    </div>
   );
 }
 

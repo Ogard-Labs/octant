@@ -728,7 +728,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 - **Board.** A coordinator is never a board card: the host's board read
   leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
-  Filters popover has no Coordinator choice for it. With it on, each worker's
+  Filters bar has no Coordinator choice for it. With it on, each worker's
   card carries the worker mark and names its coordinator (the id comes from the
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
@@ -2613,9 +2613,13 @@ An empty board says so once above its columns ("No Code threads yet"). The
 columns stay. A ready, unfiltered Code board offers **New thread** when the
 window can open the usual draft. It sends nothing. A filtered board offers
 **Clear filters** instead. Clearing the filters returns focus to **Search
-threads** in both Work and Code. Inside the Filters popover, **Reset filters**
-keeps the popover open and focuses the first status checkbox as Reset becomes
-disabled. In side-by-side columns an empty lane says "No threads" in one quiet
+threads** in both Work and Code. **Filters** opens a bar under the toolbar
+that pushes the lanes down, with focus on its first status chip; Escape in it
+closes it and returns focus to Filters. As a popover it covered the first
+lanes' cards. Each status chip keeps one dot form, on or off, and a check marks
+the ones that are on. Inside the bar, **Reset filters** keeps it open and
+focuses the first status chip as Reset becomes disabled. **Refresh** is named
+in words beside View; it was the toolbar's one unnamed icon. In side-by-side columns an empty lane says "No threads" in one quiet
 line, read as a status by assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 

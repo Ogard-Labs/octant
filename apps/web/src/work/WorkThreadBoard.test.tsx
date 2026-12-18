@@ -390,7 +390,7 @@ describe("WorkThreadBoard", () => {
     const search = screen.getByRole("searchbox", { name: "Search threads" });
     await user.type(search, "parser");
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const panel = await screen.findByRole("group", { name: "Filters" });
     const reset = within(panel).getByRole("button", { name: "Reset filters" });
     reset.focus();
     await user.keyboard("{Enter}");

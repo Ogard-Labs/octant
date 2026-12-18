@@ -1695,7 +1695,7 @@ describe("ProjectSidebarSection activity view", () => {
   });
 
   it.each(["status", "activity"] as const)(
-    "shows Input and Done on %s rows and keeps permission requests distinct",
+    "shows Input and Finished on %s rows and keeps permission requests distinct",
     (arrangement) => {
       window.localStorage.clear();
       if (arrangement === "activity")
@@ -1741,7 +1741,8 @@ describe("ProjectSidebarSection activity view", () => {
         expect(screen.getByRole("button", { name: /Approve access/ })).toHaveTextContent(
           "Permission",
         );
-        expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Done");
+        // Finished, not Done: Done is the Board's word for a thread the person confirmed.
+        expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
         for (const name of [/Pick one/, /Check work/]) {
           const row = screen.getByRole("button", { name });
           expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
