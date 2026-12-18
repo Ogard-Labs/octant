@@ -717,12 +717,12 @@ watched has ended.
   `nothing-to-compact`, `spend-ceiling-reached`, `mode-disabled`,
   `project-unavailable`, `model-options-unsupported`, `thread-paused`) disables
   it with the reason as its tooltip and its accessible description.
-- The confirm uses the shared alert recipe. Title: "Compact this session?" Body:
-  "The earlier conversation is replaced by a summary. From the next message the
-  model sees the summary and the most recent messages. The full history stays in
-  this thread. This sends the conversation to {provider} · {model} and uses
-  tokens." For a runtime executor it adds "{Runtime} writes the summary; Octant
-  can't show it." Actions: **Compact** and Cancel.
+- The confirm uses the shared alert recipe. Title: "Compact this session?" Body,
+  two sentences: "From the next message the model sees a summary and the latest
+  messages; the full history stays in this thread. Compacting sends the
+  conversation to {provider} · {model} and uses tokens." It does not name the
+  runtime that writes the summary: a six-line confirm naming a part the person
+  never chose read as fine print. Actions: **Compact** and Cancel.
 - While it runs, the popover reads "Compacting…", the composer's send is
   disabled with "Compacting session" as the reason, and no new turn starts.
   The server enforces the last part, not the window: a Chat send, rewind, retry,

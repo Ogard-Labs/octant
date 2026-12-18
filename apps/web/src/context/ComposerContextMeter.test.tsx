@@ -1204,7 +1204,7 @@ describe("Compact session", () => {
     await user.click(screen.getByRole("button", { name: /Show context usage/i }));
   }
 
-  it("confirms before compacting, naming where the conversation goes and who writes the summary", async () => {
+  it("confirms before compacting in two sentences, naming where the conversation goes", async () => {
     const user = userEvent.setup();
     const controller = controllerFor({
       compaction: { status: "available" },
@@ -1218,7 +1218,7 @@ describe("Compact session", () => {
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent(
-      "The earlier conversation is replaced by a summary. From the next message the model sees the summary and the most recent messages. The full history stays in this thread. This sends the conversation to Codex at home · GPT Test and uses tokens. Codex writes the summary, which is not shown here.",
+      "From the next message the model sees a summary and the latest messages; the full history stays in this thread. Compacting sends the conversation to Codex at home · GPT Test and uses tokens.",
     );
     expect(controller.compact).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole("button", { name: "Compact" }));

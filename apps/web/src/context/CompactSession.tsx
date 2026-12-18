@@ -7,7 +7,6 @@ import type { ComposerCompaction } from "./composerContextMeterScope";
 import {
   compactionResultLine,
   executorDestination,
-  executorName,
   refusalLine,
   type CompactionNames,
   type CompactionOffer,
@@ -160,12 +159,8 @@ export function CompactSessionConfirm(props: {
       {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
       title="Compact this session?"
     >
-      The earlier conversation is replaced by a summary. From the next message the model sees the
-      summary and the most recent messages. The full history stays in this thread. This sends the
-      conversation to {destination} and uses tokens.
-      {props.executor.kind === "runtime"
-        ? ` ${executorName(props.executor, props.names)} writes the summary, which is not shown here.`
-        : null}
+      From the next message the model sees a summary and the latest messages; the full history stays
+      in this thread. Compacting sends the conversation to {destination} and uses tokens.
     </OctantConfirmDialog>
   );
 }
