@@ -116,7 +116,9 @@ speech bubble. Other marks identify the content, such as a Canvas or file.
 When titles coincide, the tooltip, accessible tab name and close action
 include the kind, and a Canvas tab shows the word Canvas in place of the name
 it shares (a thread and its Canvas read "Launch review deck" twice side by
-side; the name stays in the tooltip). The selected tab uses a medium label on a quiet fill
+side; the name stays in the tooltip). A Canvas kept from another thread names
+that thread in its tooltip ("Search flow · from the thread Weekly signups"),
+since its tab alone no longer says where it came from. The selected tab uses a medium label on a quiet fill
 with a hairline edge. A pane tab's own button spans the whole tab with
 the × laid over its end, so the shared keyboard focus edge outlines the whole
 tab: drawn on the label alone it boxed the title and left the × outside. A tab whose

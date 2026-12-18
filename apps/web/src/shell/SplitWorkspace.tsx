@@ -166,6 +166,8 @@ export interface SplitWorkspaceProps {
    * from here instead.
    */
   readonly liveThreadTitles?: ReadonlyMap<string, string>;
+  /** The thread each Canvas came from, so a Canvas kept from another thread names it. */
+  readonly canvasRevisionsById?: ReadonlyMap<string, { readonly originThreadId: string }>;
   /** The same preference controls provider marks in navigation and pane tabs. */
   readonly showProviderIcons?: boolean;
   /** The Project a thread pane names in its context chip when it has no facts of its own. */
@@ -626,6 +628,23 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const otherTitles = new Set(
     navigation.filter((entry) => entry.kind !== "canvas").map((entry) => titleOf(entry)),
   );
+  const paneThreadIds = new Set(
+    navigation.flatMap((entry) =>
+      entry.kind !== "canvas" && "threadId" in entry && entry.threadId !== undefined
+        ? [String(entry.threadId)]
+        : [],
+    ),
+  );
+  // A Canvas kept from another thread says which in its tooltip.
+  const tabTooltip = (entry: WorkspaceTab, label: string) => {
+    if (entry.kind !== "canvas") return label;
+    const origin = props.canvasRevisionsById?.get(String(entry.canvasId))?.originThreadId;
+    const from =
+      origin === undefined || paneThreadIds.has(origin)
+        ? undefined
+        : props.liveThreadTitles?.get(origin);
+    return from === undefined ? label : `${label} · from the thread ${from}`;
+  };
   const active = String(props.activePaneId) === String(pane.paneId);
   const focused = String(props.focusedPaneId) === String(pane.paneId);
   const canSplit = canSplitPane(props.layout, pane.paneId, props.totalWorkspacePaneCount);
@@ -1114,7 +1133,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               onPointerMove={props.drag.onPointerMove}
                               onPointerUp={props.drag.onPointerUp}
                               value={entry.id}
-                              title={label}
+                              title={tabTooltip(entry, label)}
                             >
                               {state === "running" ? (
                                 <OctantSpinner size={16} />

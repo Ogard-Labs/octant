@@ -162,6 +162,47 @@ describe("tabs side by side", () => {
     expect(onCloseContentTab).toHaveBeenCalledWith(firstPaneId, canvas.id);
   });
 
+  it("names the thread a kept Canvas came from in its tooltip", () => {
+    const { layout } = threeChatTabs();
+    const thread = decodeWorkspaceTab(chatTab(0));
+    const canvasTab = (index: number, title: string) =>
+      decodeWorkspaceTab({
+        kind: "canvas",
+        id: chatTab(index).id,
+        mode: "chat",
+        title,
+        canvasId: `00000000-0000-4000-8000-00000000097${String(index)}`,
+        projectId: null,
+      });
+    const kept = canvasTab(1, "Search flow");
+    const own = canvasTab(2, "Own notes");
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        canvasRevisionsById={
+          new Map([
+            [String(kept.kind === "canvas" ? kept.canvasId : ""), { originThreadId: "weekly" }],
+            [
+              String(own.kind === "canvas" ? own.canvasId : ""),
+              { originThreadId: chatTab(0).threadId },
+            ],
+          ])
+        }
+        contentTabs={new Map([[firstPaneId, [thread, kept, own]]])}
+        layout={layout}
+        liveThreadTitles={new Map([["weekly", "Weekly signups"]])}
+        mode="chat"
+        showProviderIcons={false}
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Search flow" })).toHaveAttribute(
+      "title",
+      "Search flow · from the thread Weekly signups",
+    );
+    expect(screen.getByRole("tab", { name: "Own notes" })).toHaveAttribute("title", "Own notes");
+  });
+
   it("picks tabs with Cmd- and Shift-click, then shows them side by side from the menu", async () => {
     const user = userEvent.setup();
     const { layout, contentTabs } = threeChatTabs();
