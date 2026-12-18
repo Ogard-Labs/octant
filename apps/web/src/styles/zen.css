@@ -510,10 +510,14 @@ img.zen-appearance__thumb {
   border-radius: var(--oct-radius-xl);
 }
 
-/* The empty space's one line of guidance sits on the picture like any other
-   object, so it can be read over a busy or dithered ground. */
+/* The empty space's one line of guidance sits on the picture on an opaque
+   card ground, not frost: a light frosted pane over a night photo was a pale
+   grey whose text read faintly, and it must read over any busy or dithered
+   ground. */
 .zen-surface .zen-surface__empty {
   padding: var(--oct-space-5) var(--oct-space-6);
+  background-color: var(--oct-surface);
+  background-image: none;
 }
 
 /* Where the window draws a backdrop filter (a browser), the pane frosts
@@ -521,7 +525,6 @@ img.zen-appearance__thumb {
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .zen-surface .zen-el,
   .zen-surface .zen-research:not(.zen-research--collapsed),
-  .zen-surface .zen-surface__empty,
   .zen-surface [data-slot="card"][data-variant="glass"] {
     background-color: var(--zen-glass-fill);
     background-image: var(--zen-glass-sheen);
@@ -562,7 +565,6 @@ img.zen-appearance__thumb {
       .zen-research:not(.zen-research--collapsed),
       .zen-bar,
       .zen-pill,
-      .zen-surface__empty,
       [data-slot="card"][data-variant="glass"]
     ) {
     --zen-pane-fill: var(--zen-glass-fill);
