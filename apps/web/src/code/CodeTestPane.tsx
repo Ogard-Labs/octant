@@ -223,7 +223,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       ) : null}
       {selected === undefined ? null : (
         <div className="code-test-pane__definition">
-          <strong>{selected.name}</strong>
+          <span className="oct-row-label">{definitionLabel(selected.name)}</span>
           <code>{selected.argv.join(" ")}</code>
           {selected.artifactPaths.map((path) => (
             <span key={path}>
@@ -313,6 +313,14 @@ export function runsIn(cwd: string, folderName: string | undefined): string {
     return folderName === undefined ? "Runs in the checkout's top folder" : `Runs in ${folderName}`;
   }
   return folderName === undefined ? `Runs in ${inner}` : `Runs in ${folderName}/${inner}`;
+}
+
+/**
+ * A definition's name as a label. A name read from a package script ("test")
+ * in bold lower case looked like the raw script name, not a title.
+ */
+function definitionLabel(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function activeRunLabel(activeRun: ActiveTestRun | undefined): string | undefined {

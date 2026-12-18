@@ -596,9 +596,8 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
     expect(screen.queryByRole("button", { name: "Pull" })).toBeNull();
-    expect(
-      screen.getByText("Background fetch paused: the remote refused Git's credentials."),
-    ).toBeVisible();
+    expect(screen.getByText("Background fetch paused")).toBeVisible();
+    expect(screen.getByText("Credentials refused")).toBeVisible();
   });
 
   it("opens Review from View changes without leaving the thread surface", async () => {

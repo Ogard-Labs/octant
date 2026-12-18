@@ -52,6 +52,26 @@ it("shows the battery level and charging state when the host has a battery", asy
   expect(screen.getByText("81% · charging")).toBeVisible();
 });
 
+it("says in words when memory is nearly full, and never says it of a full battery", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        snapshot({
+          memory: { usedBytes: 15_200_000_000, totalBytes: 16_000_000_000 },
+          energy: { batteryPercent: 100, charging: false },
+        }),
+      ),
+    ),
+  );
+  render(
+    <VitalsModule serverUrl="http://127.0.0.1:4000" subject={{ mode: "code", threadId: "t" }} />,
+  );
+  await waitFor(() => expect(screen.getByText(/· nearly full$/)).toBeVisible());
+  expect(screen.getAllByText(/nearly full/)).toHaveLength(1);
+  expect(screen.getByText("100%")).toBeVisible();
+});
+
 it("reads a thread's server over its Project's route and tells a refused window plainly", async () => {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response("{}", { status: 403 }));
   vi.stubGlobal("fetch", fetchMock);
