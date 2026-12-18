@@ -86,7 +86,7 @@ describe("ProtectedFilesSettings", () => {
     const row = screen.getByRole("group", { name: "Keychains and password vaults setting" });
     const sentence = row.querySelector(".setrow-hint");
     // Each path is one unit on its line, so the sentence breaks only between paths.
-    expect(sentence?.querySelectorAll(".middle-truncated-text")).toHaveLength(2);
+    expect(sentence?.querySelectorAll(".protected-files__path")).toHaveLength(2);
     expect(within(row).getByTitle(paths[0] ?? "")).toBeVisible();
     expect(sentence).toHaveTextContent(/, \+2 more/u);
     await user.click(within(row).getByText("More"));

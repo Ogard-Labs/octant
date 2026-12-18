@@ -6,7 +6,7 @@ import {
   type ProtectedFilesSettings as ProtectedFilesSnapshot,
 } from "@octant/contracts/protected-files";
 import { useCallback, useEffect, useId, useState } from "react";
-import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
+import { middleTruncate } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -51,17 +51,24 @@ const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
 /** The paths a group's row names; the rest are counted, and listed behind its More. */
 const SHOWN_PATHS = 2;
 
+/** About half the sentence's width, so two named paths share a line where they can. */
+const PATH_CHARACTERS = 48;
+
 /**
- * One path on one line: it wraps only between paths, never inside one, and a
- * path too long for the line is cut in the middle with the whole path in its
- * tooltip. A path outside the home folder (Octant's own data folder, say) is
- * read, not copied, so it shows its last two folders.
+ * One path, one unit: the sentence wraps only between paths, never inside one,
+ * and a long path keeps its start and its end, cut in the middle, with the
+ * whole path in its tooltip. A path outside the home folder (Octant's own data
+ * folder, say) is read, not copied, so it shows its last two folders.
  */
 function ProtectedPath(props: { readonly path: string }) {
   const parts = props.path.split("/").filter((part) => part !== "");
   const shown =
     props.path.startsWith("/") && parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : props.path;
-  return <MiddleTruncatedText title={props.path} value={shown} />;
+  return (
+    <span className="protected-files__path" title={props.path}>
+      {middleTruncate(shown, PATH_CHARACTERS)}
+    </span>
+  );
 }
 
 function ProtectedPaths(props: { readonly paths: ReadonlyArray<string> }) {

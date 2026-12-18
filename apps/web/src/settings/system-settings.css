@@ -73,10 +73,17 @@
   margin: 0;
 }
 
-/* A missing SSH agent is the group's notice row, on the block's inset: the
-   empty-state face drew it at 15px, above every other line of the group. */
+/* A missing SSH agent is the group's notice row, on the block's inset and in
+   the size of the notes under it: the empty-state face drew it at 15px, above
+   every other line of the group. */
 #settings-permissions .shield-servers__block > .callout--row {
   padding-inline: 0;
+  font-size: var(--oct-text-xs);
+}
+
+/* A named path is one unit of the sentence: it never breaks inside. */
+#settings-permissions .protected-files__path {
+  white-space: nowrap;
 }
 
 /* A protection's whole list behind its More: one path a line, whole. */
