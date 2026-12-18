@@ -801,8 +801,19 @@
   gap: var(--oct-space-6);
 }
 
+/* Back is the shared header's icon control on the title's row, its glyph on
+   the column's edge; above the title it put the title 48px below every other
+   page's. */
+.endpoint-detail__head {
+  column-gap: var(--oct-space-2);
+}
+
 .endpoint-detail__back {
-  justify-self: start;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-inline-start: -6px;
 }
 
 /* The state line under the page title: the state's dot and word, then its

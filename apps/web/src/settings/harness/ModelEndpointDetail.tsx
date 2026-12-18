@@ -11,7 +11,7 @@ import {
   ollamaAddressReach,
   subscriptionDescriptorIdOf,
 } from "@octant/domain";
-import { ChevronLeft } from "../../ui/icons";
+import { ArrowLeft } from "../../ui/icons";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AnthropicConfigurationForm,
@@ -54,7 +54,7 @@ import type {
   ProviderProbeFailure,
 } from "../../providers/useProviderController";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
@@ -220,22 +220,21 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
       ref={root}
       role="region"
     >
-      <OctantButton
-        aria-label="Back to Providers & Models"
-        className="endpoint-detail__back window-no-drag"
-        onClick={props.onBack}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        <ChevronLeft aria-hidden="true" size={16} />
-        Providers &amp; Models
-      </OctantButton>
       {/* The page head every Settings page has: the 22px title on the
           column's edge, one line of state under it, and one ghost action at
           the far end. Use is the first row of Models, where it says what it
           turns off. */}
-      <header className="settings-view__header">
+      {/* Back sits on the title's row, as the shared page header's does, so
+          the title stands where every Settings page's does. */}
+      <header className="settings-view__header endpoint-detail__head">
+        <OctantIconButton
+          className="endpoint-detail__back"
+          label="Back to Providers & Models"
+          onClick={props.onBack}
+          type="button"
+        >
+          <ArrowLeft aria-hidden="true" size={16} />
+        </OctantIconButton>
         <div className="settings-view__header-text">
           <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
             {name}
