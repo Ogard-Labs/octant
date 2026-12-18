@@ -714,7 +714,10 @@ removed it) leaves the thread at its newest turns
 arrangements, Status (the default), the Project tree, and the Activity feed,
 are the first group of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
-only), not a three-button switch and not an icon in the header. A list with no
+only), not a three-button switch and not an icon in the header. In that menu
+"Status" names only the arrangement: the filter by thread state is **Thread
+status** (its choices under **Show only**) and the sort by state is **Status
+order**. A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone's Work and Code tabs offer the
 same three as a segmented control above their thread list
