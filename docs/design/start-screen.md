@@ -1133,7 +1133,8 @@ later Octant widgets reach it.
 The gallery floats at the top-right of Home below the Customize header.
 Reset and Done stay clear of the gallery even when the header wraps. The
 gallery is up to 308px wide and follows Done in keyboard order.
-Its header names it ("Widgets") with **Close widgets**, a search
+Its header names it ("Widgets", a side sheet's 15px/600 title in the strong
+ink, so it reads above its section labels) with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
@@ -1146,7 +1147,10 @@ size as it changes.
 Search matches a widget's name, read label, source or plugin's
 name; with no match it says "No widget matches “{text}”." Until the host has
 said which plugins are on, From plugins says "Looking for plugins' widgets…";
-with none, "No plugin you have on offers a widget." **Add** places the widget
+with none, "No plugin you have on offers a widget." An empty section is the
+shared quiet line where its rows would be (`OctantEmpty`, `layout="line"`,
+`tone="lane"`): Yours with none says "No personal widgets yet" over "Make one
+or pin a Canvas block." **Add** places the widget
 at the board's end at the size it starts at. A board holds each widget once and
 at most 32 tiles; when full, the gallery says "Home holds 32 widgets. Remove
 one to add another." and Add is off.

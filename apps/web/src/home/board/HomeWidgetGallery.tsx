@@ -18,6 +18,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { IconButton } from "../../shell/IconButton";
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -274,9 +275,12 @@ function YoursSection(props: {
       )}
       {props.widgets.length === 0 ? (
         props.making ? null : (
-          <p className="home-gallery__note">
-            No personal widgets yet. Make one or pin a Canvas block.
-          </p>
+          <OctantEmpty
+            detail="Make one or pin a Canvas block."
+            layout="line"
+            title="No personal widgets yet"
+            tone="lane"
+          />
         )
       ) : (
         <ul aria-labelledby={titleId} className="home-gallery__list">
@@ -519,7 +523,9 @@ function GallerySection(props: {
         {props.title}
       </h3>
       {props.widgets.length === 0 ? (
-        <p className="home-gallery__note">{props.sentence}</p>
+        props.sentence === undefined ? null : (
+          <OctantEmpty layout="line" title={props.sentence} tone="lane" />
+        )
       ) : (
         <ul aria-labelledby={titleId} className="home-gallery__list">
           {props.widgets.map((widget) => {
