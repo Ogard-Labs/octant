@@ -284,7 +284,6 @@
 }
 
 .settings-view .provider-discovery__status-slot > .settings-section-line {
-  max-width: none;
   margin: 0;
   padding: var(--oct-space-3) var(--oct-space-4);
   color: var(--octant-text-secondary);

@@ -19,10 +19,17 @@
   color: var(--octant-text-primary);
 }
 
-/* A status line should explain the next action without becoming another card. */
+/* A status line should explain the next action without becoming another card.
+   A section line is not capped: it is drawn as its section's card, and a
+   one-line empty group is as wide as the groups beside it. */
+.settings-view .settings-section-line {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
 .settings-view .provider-settings__hint,
 .settings-view .provider-settings__field-guidance,
-.settings-view .settings-section-line,
 .settings-view .settings-section-note,
 .settings-view .image-generation-settings > .settings-state,
 .settings-view .agent-run-settings-panel__message,
