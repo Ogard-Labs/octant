@@ -632,6 +632,25 @@ function ContextUsagePopover(props: {
     buckets.every(({ limit }) => limit.status === "unavailable") &&
     (snapshot.serviceLimits.quota === "unavailable" || snapshot.serviceLimits.quota === "unknown");
   const { percent, totalTokens } = windowModel;
+  // With no window size and no account reading, the figure is all there is:
+  // a sentence saying so and an empty limits section made three sections of
+  // nothing under it.
+  if (
+    (totalTokens === undefined || percent === undefined) &&
+    props.usageReporting !== "not-reported" &&
+    missingLimits &&
+    snapshot.serviceLimits.retry.status !== "active"
+  ) {
+    return (
+      <>
+        <UsageHeader title="Context used" total={windowModel.usageLabel} />
+        <PopoverFooter
+          action={{ label: "Inspect context", onClick: props.onInspect }}
+          secondary={props.compactControls}
+        />
+      </>
+    );
+  }
 
   return (
     <>

@@ -1910,6 +1910,9 @@ bar each, and a footer action to the fuller surface (the context inspector, or
 Usage for a provider the host does not plan). If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
+Until a window size or an account reading has arrived at all, the popover is
+the header's used figure and its footer alone, with no empty bar or
+placeholder rows.
 The breakdown lists only the
 parts the data attributes: planned threads show their manifest categories,
 overhead, reserve, and free space; a provider-run window shows the parts its
