@@ -2535,6 +2535,13 @@ listed last, so a chord already saved on another action stays with that action
 
 The command palette groups results and shows a shortcut badge when a row maps to a user-bindable chord.
 
+While a Code thread is in view the palette lists **Find in repository** and
+**Go to file** under Workspace. Each opens the same dialog as its chord
+(`code-content-search`, `code-file-search`) for that thread's repository. Before
+a search the dialog holds its field and one line of help, and is no taller than
+that. Results are rows with the file's path and, for text, the matching line. A
+search with no match says so in one sentence.
+
 A scripted workflow's question is a row in **Needs you** titled "<workflow>
 asks: <title>", with the mode and how long it has waited, and it opens the run.
 Each of its choices that asks for no reason is a command of its own, "<choice>:

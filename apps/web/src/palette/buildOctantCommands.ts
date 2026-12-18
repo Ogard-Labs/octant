@@ -89,6 +89,11 @@ export interface OctantCommandSources {
   readonly appleProjects: ReadonlyArray<CommandAppleProject>;
   readonly onOpenAppleProject: (project: CommandAppleProject) => void;
   /**
+   * Opens Find in repository or Go to file for the Code thread in view, the
+   * dialog its chords open. Absent when no Code thread is in view.
+   */
+  readonly onOpenCodeSearch?: (scope: "content" | "path") => void;
+  /**
    * The saved actions of the Code Project in view. A window with no such
    * Project contributes none, so the palette never offers a button the header
    * would not show.
@@ -376,6 +381,28 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       keywords: ["apple", "xcode", "simulator", "build", "run", project.name],
       action: { kind: "run", run: () => sources.onOpenAppleProject(project) },
     });
+  }
+
+  const openCodeSearch = sources.onOpenCodeSearch;
+  if (openCodeSearch !== undefined) {
+    commands.push(
+      {
+        id: "code:content-search",
+        title: "Find in repository",
+        group: "Workspace",
+        detail: "Text inside the files of this thread's repository",
+        keywords: ["search", "find", "text", "grep", "code"],
+        action: { kind: "run", run: () => openCodeSearch("content") },
+      },
+      {
+        id: "code:file-search",
+        title: "Go to file",
+        group: "Workspace",
+        detail: "A file in this thread's repository by name",
+        keywords: ["open", "file", "quick open", "code"],
+        action: { kind: "run", run: () => openCodeSearch("path") },
+      },
+    );
   }
 
   commands.push({

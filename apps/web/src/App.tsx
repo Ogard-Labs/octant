@@ -15,6 +15,7 @@ import { AgentThreadAttributionProvider } from "./agentAccess/agentThreadAttribu
 import { QuestionnaireDraftsProvider } from "./transcript/questionnaireDrafts";
 import type { PreparationTarget } from "./projects/WorktreePreparationDialog";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./code/worktreeLaunchContext";
+import { requestCodeSearch } from "./code/codeSearchRequest";
 import type { trackWorktreeLaunch } from "./code/WorktreeLaunchProgress";
 import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
@@ -12217,6 +12218,9 @@ function LaunchedShell(
     skills: commandExtensions.skills,
     pluginServers: commandExtensions.pluginServers,
     appleProjects,
+    ...(activeCodeThreadView === undefined || zen.active
+      ? {}
+      : { onOpenCodeSearch: requestCodeSearch }),
     ...(actionsRecipient === undefined || activeProjectActions.length === 0
       ? {}
       : {
