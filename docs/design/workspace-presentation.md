@@ -824,7 +824,9 @@ rows the person keeps shown (Settings › Sidebar › Sidebar destinations decid
 which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). More holds the menu-only
-destinations and Customize sidebar. A Project tile shows its icon, or its initial
+destinations and Customize sidebar. Plugins is not a destination on the rail,
+in More or in the account menu: it is the Skills & Extensions page in Settings,
+and the command palette still finds it by the name Plugins. A Project tile shows its icon, or its initial
 outlined at icon size in the icons' muted ink, on the rail's own 36px rounded face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
@@ -845,8 +847,8 @@ face fill and strong ink; an unread/waiting count shows as a 6px accent dot tuck
 upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
-bot, Automations a calendar clock, Artifacts layers, Image generator images,
-and Plugins a puzzle piece.
+bot, Automations a calendar clock, Artifacts layers, and Image generator
+images.
 To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 

@@ -147,7 +147,6 @@ export interface SidebarContainerProps {
     | "openSelectedProject"
     | "openSearchResult"
     | "openSettings"
-    | "openSkillsSettings"
     | "openThreadBoard"
     | "openTodos"
     | "pinChatThreadInPane"
@@ -342,7 +341,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openProjects,
     openSelectedProject,
     openSettings,
-    openSkillsSettings,
     renameCodeThread,
     retryActiveModeThreads,
     retryChat,
@@ -907,7 +905,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                   "artifact-library": openArtifactLibrary,
                   "image-library": openImageLibrary,
                   projects: openProjects,
-                  plugins: openSkillsSettings,
                 },
               },
             }
@@ -924,7 +921,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                   "artifact-library": openArtifactLibrary,
                   "image-library": openImageLibrary,
                   projects: openProjects,
-                  plugins: openSkillsSettings,
                   ...pluginSidebarDestinationActions,
                 },
               },
@@ -942,7 +938,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                   "artifact-library": openArtifactLibrary,
                   "image-library": openImageLibrary,
                   projects: openProjects,
-                  plugins: openSkillsSettings,
                   ...pluginSidebarDestinationActions,
                 },
               },
