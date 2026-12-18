@@ -4,7 +4,7 @@ import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
-import { Filter, Folder, RefreshCw, Ticket } from "../ui/icons";
+import { CircleDot, Filter, Folder, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
@@ -561,7 +561,9 @@ export function InboxView(props: InboxViewProps) {
                       const key = assignedWorkSeenKey(item);
                       const state = assignedWorkState(item);
                       const Icon =
-                        item.category === "issue" ? Ticket : pullRequestStateMark(state.tone).Icon;
+                        item.category === "issue"
+                          ? CircleDot
+                          : pullRequestStateMark(state.tone).Icon;
                       return (
                         <li
                           className="surface-row inbox-row"
