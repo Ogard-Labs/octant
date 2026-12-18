@@ -134,8 +134,8 @@ describe("NewThreadProjectList", () => {
 
 describe("shortFolderPath", () => {
   it("folds a long folder's middle at a folder boundary and keeps a short one whole", () => {
-    expect(shortFolderPath("/Users/ada/Code/octant")).toBe("~/Code/octant");
-    expect(shortFolderPath("/Users/ada/Dev/Repos/clients/octant")).toBe("~/…/octant");
+    expect(shortFolderPath("/Users/ada/Dev/Repos/octant")).toBe("~/Dev/Repos/octant");
+    expect(shortFolderPath("/Users/ada/Dev/Repos/clients/northwind/octant")).toBe("~/…/octant");
     expect(shortFolderPath("/Volumes/Data/Builds/run-1/qa/repository")).toBe(
       "/Volumes/…/repository",
     );
