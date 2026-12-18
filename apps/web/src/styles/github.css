@@ -42,8 +42,12 @@
     display: none;
   }
 
+  /* It takes Back to workspace's place, glyph on the left edge, so the title
+     stays where it stood: without the pull it moved 6px right. */
   .github-issue-browser__bar .github-issue-browser__back {
     display: inline-flex;
+    flex: 0 0 auto;
+    margin-inline-start: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
   }
 }
 

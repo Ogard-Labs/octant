@@ -1384,7 +1384,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   <ArrowLeft aria-hidden="true" size={16} />
                 </OctantButton>
               )}
-              <h1 className="pr-page__list-title">Pull requests</h1>
+              <h1 className="pr-page__list-title oct-page-title">Pull requests</h1>
               <div className="pr-page__list-actions">{listActions}</div>
             </div>
             {ready &&

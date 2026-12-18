@@ -889,7 +889,7 @@ describe("CodeProjectPullRequests", () => {
       await user.click(screen.getByRole("button", { name: "Repository: All repositories" }));
       await user.click(await screen.findByRole("menuitemcheckbox", { name: /octant\/octant/ }));
       await user.keyboard("{Escape}");
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Save current view…" }));
       await user.type(screen.getByRole("textbox", { name: "View name" }), name);
       await user.click(screen.getByRole("button", { name: "Save view" }));
@@ -911,7 +911,7 @@ describe("CodeProjectPullRequests", () => {
       renderViews(storage);
       await screen.findByText("Newest in octant");
       expect(titlesInOrder()).toHaveLength(3);
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Open view Mine to review" }));
 
       expect(titlesInOrder()).toEqual(["Oldest in octant"]);
@@ -926,7 +926,7 @@ describe("CodeProjectPullRequests", () => {
       await saveReviewRequestedInOctant(user, "Mine to review");
       expect(titlesInOrder()).toEqual(["Oldest in octant"]);
 
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Delete view Mine to review" }));
 
       expect(screen.queryByRole("button", { name: "Open view Mine to review" })).toBeNull();
@@ -939,7 +939,7 @@ describe("CodeProjectPullRequests", () => {
       renderViews(memoryStorage());
       await screen.findByText("Newest in octant");
       await saveReviewRequestedInOctant(user, "Mine to review");
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Rename view Mine to review" }));
       const field = screen.getByRole("textbox", { name: "View name" });
       await user.clear(field);
