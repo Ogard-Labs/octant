@@ -3414,15 +3414,51 @@ html[data-octant-increased-contrast="true"]
   padding-left: var(--oct-space-4);
 }
 
-/* The reorder arrows ride next to the enable switch at the control edge and
-   stay quiet: an enabled row's order matters, a disabled row's does not. */
-.open-in-settings__controls {
+/* An enabled app is dragged by its handle, as a Sidebar destination is; the
+   arrows beside the switch are the keyboard way and show for the row under
+   the pointer or holding focus. Arrows on every row read as the way to move. */
+.open-in-settings__controls,
+.open-in-settings__move {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
 }
 
-.open-in-settings__controls > button {
+.open-in-settings__name {
+  display: inline-flex;
+  align-items: center;
+}
+
+.open-in-settings__grip {
+  display: inline-flex;
+  margin-inline-end: var(--oct-space-2);
+  color: var(--oct-meta);
+  cursor: grab;
+}
+
+.open-in-settings__grip[data-hidden="true"] {
+  visibility: hidden;
+}
+
+.open-in-settings__name[data-dragging="true"] {
+  opacity: 0.5;
+}
+
+.setrow:has(.open-in-settings__name[data-drop-target="true"]) {
+  box-shadow: inset 0 2px 0 var(--oct-fg-2);
+}
+
+@media (hover: hover) {
+  .open-in-settings__move {
+    opacity: 0;
+  }
+
+  .setrow:is(:hover, :focus-within) .open-in-settings__move {
+    opacity: 1;
+  }
+}
+
+.open-in-settings__move > button {
   width: 28px;
   min-width: 28px;
   height: 28px;

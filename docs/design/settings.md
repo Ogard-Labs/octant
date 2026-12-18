@@ -1072,7 +1072,12 @@ worktree was used in the last 15 minutes it asks once more (**Remove anyway**).
 **Xcode builds** stays on Settings › Code on a Mac only, listing DerivedData folders whose project is
 gone or that Xcode has not opened for 30 days, largest first, each with its
 state, size and workspace path in mono, a **Remove** per row and **Remove N
-whose project is gone**, both asking once.
+whose project is gone**, both asking once. **Open in applications** follows
+it: one row per detected app with its switch; an enabled app is moved as a
+Sidebar destination is, by a handle to drag it by and up and down arrows as
+the keyboard way, shown for the row under the pointer or holding focus, with
+the move announced ("Finder moved to position 1 of 3"). Arrows on every row
+read as a second way to move beside the Sidebar page's handles.
 
 The section also shows, each
 as an account default a Project
