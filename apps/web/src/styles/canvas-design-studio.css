@@ -355,16 +355,22 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-2);
 }
 
+/* The caption stands at the app's caption size whatever the zoom: it undoes
+   the stage's scale from its bottom-left corner, so it grows up and out over
+   the canvas and never over the frame. Scaled with the canvas it fell to
+   about 6px at a narrow pane's 27%. */
 .design-studio__frame-bar {
   display: flex;
   align-items: center;
+  transform: scale(calc(1 / var(--design-studio-zoom, 1)));
+  transform-origin: left bottom;
 }
 
 .design-studio__frame-label {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   color: var(--oct-muted);
 }
@@ -373,8 +379,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-fg);
 }
 
+/* The size is read, not copied, so it is in the ordinary face. */
 .design-studio__frame-dims {
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   opacity: 0.75;
 }

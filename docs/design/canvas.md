@@ -2993,8 +2993,10 @@ agent co-editing cues without widening frame isolation.
   (the whole frame fitted into the pane on first open and again when the pane
   is resized while the person has not panned or zoomed, so it never runs past
   the pane at any width; a frame much taller than the pane is fitted to the
-  width and starts at its top; zoom reaches down to 15%, with
-  Layers and Inspector starting collapsed as floating
+  width and starts at its top; zoom reaches down to 15%, and each frame's
+  caption (its name and size, in the ordinary face) stays at the app's
+  caption size at every zoom, where scaled with the canvas it fell to about
+  6px; with Layers and Inspector starting collapsed as floating
   drawers in narrow side docks and expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
   **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean
