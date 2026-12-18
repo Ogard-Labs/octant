@@ -1938,12 +1938,17 @@ is costly to render mounts only while open.
   (`--octant-text-muted`), at least 4.5:1 on the wash on a page and in a float,
   and well under the typed text. The same hint ink (`fieldHint`) is every
   placeholder's: framed or `unstyled`, a search field, a text area, a
-  combobox, an empty chooser's "Choose a folder", the command palette's field
-  and the sidebar search, which kept the faint and the meta ink and read
+  combobox, an empty chooser's "Choose a folder", the command palette's field,
+  the Browser's address and the sidebar search, which kept the faint and the meta ink and read
   apart from every other field. _Why:_
   the faint ink measured 1.9:1 (dark) and 2.4:1 (light) on the wash, so an
   example was hard to read at rest; a search field in the secondary ink and an
-  empty chooser in the reading ink read as values already typed.
+  empty chooser in the reading ink read as values already typed. The note
+  field in a card above the composer sits on the card's darker well, and the
+  card restates the meta ink as the reading ink in dark: its hint is the
+  page's muted ink a step toward the secondary, resolved on the root, so it
+  stays 4.5–5.3:1 on the well (`ask-cards.css`). _Why:_ in dark it took the
+  card's reading ink and read as a note already typed.
 - **States.** Hover steps the fill and the hairline up once; focus keeps the
   resting wash and the placeholder's ink and takes the input edge (keyboard)
   or ink 30% (pointer), with no 2px focus edge round it. A focused field once took the

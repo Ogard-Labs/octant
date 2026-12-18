@@ -532,6 +532,22 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     }
   });
 
+  it("keeps the request card's note placeholder a hint on the card's well, lighter than typed text", () => {
+    // The card restates the meta ink as its own (the reading ink in dark), so
+    // the note's hint is resolved on the root, before the card restates it.
+    const page0 = root(scheme).child(declarations(askCards, ":root"));
+    const card = page0.child(declarations(components, ".ask-card:not(.canvas-choice *)"));
+    const field = card.child(declarations(components, ".ask-card .oct-field"));
+    const placeholder = field.child(
+      declarations(askCards, ".ask-card__tail .oct-field::placeholder"),
+    );
+    const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
+    const placeholderScore = score(placeholder, [field, card], page());
+    expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
+    expect(placeholderScore).toBeLessThanOrEqual(5.3);
+    expect(score(typed, [field, card], page())).toBeGreaterThan(placeholderScore * 1.5);
+  });
+
   it("keeps the value on a pointed-at or open Where row readable", () => {
     const menu = float(scheme);
     for (const state of [":not(:disabled):hover", '[aria-expanded="true"]']) {

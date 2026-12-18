@@ -257,8 +257,10 @@
   text-overflow: ellipsis;
 }
 
+/* The shared fields' hint ink: in the secondary ink, "Enter an address" read
+   as an address already typed beside the composer's quieter "Reply…". */
 .browser-workspace__omnibox input::placeholder {
-  color: var(--oct-muted);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 /* A Browser notice is the callout's quiet row: no fill and no rule, one line
