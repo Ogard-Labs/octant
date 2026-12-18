@@ -635,7 +635,8 @@
   flex: none;
   align-items: stretch;
   min-width: 0;
-  min-height: max(36px, round(2rem, 2px));
+  /* The page's buttons are 24 to 28px; a 36px Merge stood taller than all. */
+  min-height: 28px;
   font-size: var(--oct-type-row-label);
 }
 
@@ -1466,8 +1467,14 @@
   background: transparent;
 }
 
+/* The switches are a section of their own: a rule with 16px either side sets
+   them apart from the comment count, which stood 24px above them with nothing
+   between (the count's 32px row already leaves 8px under its words). */
 .pr-detail__status .code-pr-review__switches {
   gap: var(--oct-space-1);
+  margin-top: var(--oct-space-2);
+  padding-top: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .pr-detail__status .code-pr-review__switch {

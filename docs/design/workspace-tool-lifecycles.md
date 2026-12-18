@@ -268,7 +268,7 @@ number, title, author, age, branches (head → base) and file and line counts.
 
 On Summary the description and Merge status begin together under the header.
 The reading column is at most 760px and the sticky status column at most
-316px. The 36px Merge button and its method selector stand once, at the foot of
+316px. The 28px Merge button and its method selector stand once, at the foot of
 Merge status, on every tab that shows it; the tab bar never repeats them.
 In panes 760px wide or narrower status folds between the header and description.
 Changes, Timeline and Guide keep the checks summary in the tab bar and omit
@@ -310,13 +310,15 @@ they could not be refreshed. Open the checks summary to see the full list.
 Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label.
 Linked threads and compact Automatic actions switches with accessible
-explanations follow. A fresh read is said once, by the page header's
+explanations follow; the switches stand under a hairline with 16px above
+their heading, since they are settings and not another fact. A fresh read is said once, by the page header's
 "Updated" line; the column adds a freshness line only for a failed or missing
 read, and in the side panel, which has no such header. There
 is no Request reviewers action because the host offers no such command.
 
-The **Merge** label and the 42px method menu share one 36px-high button
-with a straight 1px seam and rounded outer corners. The chevron offers Squash
+The **Merge** label and the 42px method menu share one 28px-high button
+with a straight 1px seam and rounded outer corners, the height of the page's
+other buttons, so Merge is not the tallest control on the page. The chevron offers Squash
 and merge (the default), Merge commit and Rebase and merge. Merge still
 requires inline confirmation naming the reviewed head.
 
