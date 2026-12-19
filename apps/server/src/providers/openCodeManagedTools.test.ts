@@ -1,6 +1,8 @@
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import { describe, expect, it, vi } from "vitest";
-import { createOpenCodeManagedToolsBridge } from "./openCodeManagedTools";
+import { createOpenCodeManagedToolsBridge, OpenCodeMcpTransport } from "./openCodeManagedTools";
 
 const definition = BROWSER_TOOL_DEFINITION;
 
@@ -89,6 +91,41 @@ describe("OpenCode managed tool bridge", () => {
     } finally {
       await bridge.close();
     }
+  });
+
+  it("forwards all defined TransportSendOptions properties to the inner transport", async () => {
+    const inner = new StreamableHTTPServerTransport();
+    const sendSpy = vi.spyOn(inner, "send").mockResolvedValue(undefined);
+    const transport = new OpenCodeMcpTransport(inner);
+    const message: JSONRPCMessage = { jsonrpc: "2.0", method: "notifications/ping" };
+    const onresumptiontoken = vi.fn();
+
+    await transport.send(message);
+    expect(sendSpy).toHaveBeenLastCalledWith(message, undefined);
+
+    await transport.send(message, {
+      relatedRequestId: undefined,
+      resumptionToken: undefined,
+      onresumptiontoken: undefined,
+    });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, undefined);
+
+    await transport.send(message, {
+      relatedRequestId: "req-99",
+      resumptionToken: "resume-token-2",
+      onresumptiontoken,
+    });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, {
+      relatedRequestId: "req-99",
+      resumptionToken: "resume-token-2",
+      onresumptiontoken,
+    });
+
+    await transport.send(message, { resumptionToken: "resume-only" });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, { resumptionToken: "resume-only" });
+
+    await transport.send(message, { onresumptiontoken });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, { onresumptiontoken });
   });
 });
 

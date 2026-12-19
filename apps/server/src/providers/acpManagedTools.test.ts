@@ -1,7 +1,9 @@
 import { request as httpRequest } from "node:http";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import { describe, expect, it, vi } from "vitest";
-import { createAcpManagedToolsBridge } from "./acpManagedTools";
+import { AcpMcpTransport, createAcpManagedToolsBridge } from "./acpManagedTools";
 
 const definition = BROWSER_TOOL_DEFINITION;
 
@@ -195,6 +197,41 @@ describe("ACP managed tool bridge", () => {
       await bridge.close();
       await bridge.close();
     }
+  });
+
+  it("forwards all defined TransportSendOptions properties to the inner transport", async () => {
+    const inner = new StreamableHTTPServerTransport();
+    const sendSpy = vi.spyOn(inner, "send").mockResolvedValue(undefined);
+    const transport = new AcpMcpTransport(inner);
+    const message: JSONRPCMessage = { jsonrpc: "2.0", method: "notifications/ping" };
+    const onresumptiontoken = vi.fn();
+
+    await transport.send(message);
+    expect(sendSpy).toHaveBeenLastCalledWith(message, undefined);
+
+    await transport.send(message, {
+      relatedRequestId: undefined,
+      resumptionToken: undefined,
+      onresumptiontoken: undefined,
+    });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, undefined);
+
+    await transport.send(message, {
+      relatedRequestId: 42,
+      resumptionToken: "resume-token-1",
+      onresumptiontoken,
+    });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, {
+      relatedRequestId: 42,
+      resumptionToken: "resume-token-1",
+      onresumptiontoken,
+    });
+
+    await transport.send(message, { resumptionToken: "resume-only" });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, { resumptionToken: "resume-only" });
+
+    await transport.send(message, { onresumptiontoken });
+    expect(sendSpy).toHaveBeenLastCalledWith(message, { onresumptiontoken });
   });
 });
 
