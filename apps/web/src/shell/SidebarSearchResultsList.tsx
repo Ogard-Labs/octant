@@ -122,7 +122,9 @@ export function SidebarSearchResultsList(props: {
 /**
  * Where the words searched for stand in a Project's name. The host marks
  * matches in a title and a message; a thread found by its Project's name alone
- * showed no mark at all, so the row did not say why it was listed.
+ * showed no mark at all, so the row did not say why it was listed. Only such a
+ * row marks its Project (`projectMarks`): marked on every row the query named
+ * the Project, six "Canvas fixtures" marks pointed at nothing.
  */
 export function projectNameMatches(
   name: string,
@@ -146,6 +148,16 @@ export function projectNameMatches(
     }
   }
   return ranges;
+}
+
+/** The Project's marks, only on a row whose title and lines hold no match. */
+export function projectMarks(
+  row: Pick<SidebarSearchRow, "folderLabel" | "titleMatches" | "lines">,
+  query: string,
+): ReadonlyArray<ThreadSearchMatchRange> {
+  const matchedElsewhere =
+    row.titleMatches.length > 0 || row.lines.some((line) => line.matchRanges.length > 0);
+  return matchedElsewhere ? [] : projectNameMatches(row.folderLabel, query);
 }
 
 function SidebarSearchResult(props: {
@@ -180,7 +192,7 @@ function SidebarSearchResult(props: {
         <span className="sidebar-search-result__folder">
           {highlightedSnippet(
             row.folderLabel,
-            projectNameMatches(row.folderLabel, props.query),
+            projectMarks(row, props.query),
             "sidebar-search-result__mark",
           )}
         </span>
