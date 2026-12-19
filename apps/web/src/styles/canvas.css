@@ -1860,8 +1860,11 @@
   cursor: default;
 }
 
+/* Columns opens a list under it as No grouping beside it does, so it ends
+   in the same down chevron rather than a disclosure's right-pointing one. */
 .canvas-block__table-columns-summary > svg {
   color: var(--oct-muted);
+  rotate: 90deg;
 }
 
 .canvas-block__table-columns ul {
