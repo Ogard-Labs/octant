@@ -1,18 +1,20 @@
+import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { win32 } from "node:path";
 import {
   acquireWindowsHostProfileOwner,
   attachWindowsHostRuntimeOwner,
   createWindowsHostStartup,
+  HostRuntimeOwnershipError,
   loadWindowsHostProfileNative,
   resolveWindowsHostProfile,
   type HostRuntimeAttachment,
   type WindowsHostProfileNative,
   type WindowsHostProfilePaths,
 } from "@octant/host-runtime";
-import { createLocalHeadlessUpgradePorts } from "./artifactCommand";
+import { createLocalHeadlessUpgradePorts, type MaintenanceAcquisition } from "./artifactCommand";
 import { HeadlessInstallError, type HeadlessUpgradePorts } from "./artifactInstall";
 import type { HostLifecycleControl, HostServicePolicyStore } from "./serverLifecycle";
 import { resolveServerStartCommand } from "./serverRun";
@@ -208,9 +210,223 @@ export function defaultWindowsHeadlessInstallRootFromProfile(
   return win32.join(win32.dirname(win32.dirname(paths.rootDirectory)), "headless", "install");
 }
 
+export const WINDOWS_MAINTENANCE_HOLD_FLAG = "--windows-maintenance-hold";
+
+const MAINTENANCE_CHILD_HANDSHAKE_MS = 10_000;
+const MAINTENANCE_CHILD_EXIT_MS = 5_000;
+
+function tryRealpath(path: string): string {
+  try {
+    const resolved = realpathSync(path);
+    return /^\\\\\?\\[A-Za-z]:\\/.test(resolved) ? resolved.slice(4) : resolved;
+  } catch {
+    return path;
+  }
+}
+
+async function writeMaintenanceLine(
+  stdout: { write: (chunk: string) => unknown },
+  payload: string,
+): Promise<void> {
+  if (stdout === process.stdout) {
+    await new Promise<void>((resolve) => {
+      process.stdout.write(`${payload}\n`, () => resolve());
+    });
+    return;
+  }
+  stdout.write(`${payload}\n`);
+}
+
+/**
+ * Short-lived child entry point for Windows maintenance ownership. On Windows,
+ * `owner.cpp` intentionally retains the claiming process's PID/birth tombstone
+ * until that OS process exits, so an in-process maintenance claim would block
+ * the replacement server (and any rollback) from taking over. Running the
+ * claim in this dedicated child process and waiting for its exit before
+ * starting the replacement preserves the native guarantee cleanly.
+ */
+export async function runWindowsMaintenanceHold(options: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly stdin: Pick<NodeJS.ReadableStream, "once" | "off" | "resume"> & {
+    readonly destroyed?: boolean;
+    readonly readableEnded?: boolean;
+    readonly destroy?: () => unknown;
+  };
+  readonly stdout: { write: (chunk: string) => unknown };
+  readonly host?:
+    | { readonly status: "ready"; readonly native: WindowsHostProfileNative }
+    | { readonly status: "refused"; readonly message: string };
+  readonly acquireOwner?: typeof acquireWindowsHostProfileOwner;
+}): Promise<number> {
+  const host = options.host ?? openWindowsCliHost({ env: options.env });
+  if (host.status !== "ready") {
+    await writeMaintenanceLine(options.stdout, '{"status":"refused"}');
+    return 1;
+  }
+  const acquire = options.acquireOwner ?? acquireWindowsHostProfileOwner;
+  const acquired = await acquire({
+    native: host.native,
+    profile: "octant",
+    env: options.env,
+    instanceId: randomUUID(),
+    serverVersion: "0.0.0-maintenance",
+    wireVersion: "1",
+    serviceMode: "maintenance",
+  });
+  if (acquired.status !== "ready") {
+    await writeMaintenanceLine(
+      options.stdout,
+      acquired.reason === "owner-unavailable"
+        ? '{"status":"owner-unavailable"}'
+        : '{"status":"refused"}',
+    );
+    return 1;
+  }
+  if (acquired.ownership.kind === "attached") {
+    await writeMaintenanceLine(options.stdout, '{"status":"attached"}');
+    return 0;
+  }
+  const ownership = acquired.ownership;
+  try {
+    await writeMaintenanceLine(options.stdout, '{"status":"owned"}');
+    if (options.stdin.destroyed !== true && options.stdin.readableEnded !== true) {
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          options.stdin.off("end", done);
+          options.stdin.off("close", done);
+          options.stdin.off("error", done);
+          process.off("SIGINT", done);
+          process.off("SIGTERM", done);
+          resolve();
+        };
+        options.stdin.once("end", done);
+        options.stdin.once("close", done);
+        options.stdin.once("error", done);
+        process.once("SIGINT", done);
+        process.once("SIGTERM", done);
+        options.stdin.resume();
+      });
+    }
+    return 0;
+  } finally {
+    await ownership.release();
+    options.stdin.destroy?.();
+  }
+}
+
+async function waitForChildExit(exited: Promise<void>, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      exited.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+export async function spawnWindowsMaintenanceHoldProcess(options: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly executable: string;
+  readonly args: readonly string[];
+}): Promise<MaintenanceAcquisition> {
+  const child = spawn(options.executable, [...options.args], {
+    env: options.env,
+    stdio: ["pipe", "pipe", "ignore"],
+    windowsHide: true,
+  });
+  child.stdin.on("error", () => undefined);
+  const exited = new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.once("error", () => resolve());
+  });
+  const stopAndAwaitChild = async (): Promise<boolean> => {
+    if (!child.stdin.destroyed) {
+      child.stdin.end();
+    }
+    if (await waitForChildExit(exited, MAINTENANCE_CHILD_EXIT_MS)) {
+      return true;
+    }
+    child.kill();
+    return await waitForChildExit(exited, MAINTENANCE_CHILD_EXIT_MS);
+  };
+  const firstLine = await new Promise<string | undefined>((resolve) => {
+    let buffer = "";
+    let settled = false;
+    const finish = (line: string | undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.stdout.off("data", onData);
+      child.stdout.off("end", onEnd);
+      child.stdout.off("error", onEnd);
+      resolve(line);
+    };
+    const onData = (chunk: Buffer | string) => {
+      buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      const newline = buffer.indexOf("\n");
+      if (newline !== -1) finish(buffer.slice(0, newline).trim());
+    };
+    const onEnd = () => {
+      const trimmed = buffer.trim();
+      finish(trimmed.length > 0 ? trimmed : undefined);
+    };
+    const timer = setTimeout(() => finish(undefined), MAINTENANCE_CHILD_HANDSHAKE_MS);
+    child.stdout.on("data", onData);
+    child.stdout.once("end", onEnd);
+    child.stdout.once("error", onEnd);
+    void exited.then(() => onEnd());
+  });
+  let status: unknown;
+  if (firstLine !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(firstLine);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        status = (parsed as { readonly status?: unknown }).status;
+      }
+    } catch {
+      status = undefined;
+    }
+  }
+  if (status === "attached") {
+    await stopAndAwaitChild();
+    return { kind: "attached" };
+  }
+  if (status === "owned") {
+    return {
+      kind: "owner",
+      release: async () => {
+        const stopped = await stopAndAwaitChild();
+        if (!stopped) {
+          throw new HeadlessInstallError(
+            "owner-stop-refused",
+            "Octant's Windows maintenance holder did not exit cleanly.",
+          );
+        }
+      },
+    };
+  }
+  await stopAndAwaitChild();
+  if (status === "owner-unavailable") {
+    throw new HostRuntimeOwnershipError(
+      "owner-unhealthy",
+      "The previous Windows Octant owner is still exiting.",
+    );
+  }
+  throw new HeadlessInstallError(
+    "owner-stop-refused",
+    "Octant could not acquire Windows maintenance ownership.",
+  );
+}
+
 /**
  * Binds headless upgrade and rollback ports to the native Windows owner pipe,
- * native maintenance ownership, and least-privilege Task Scheduler manager.
+ * an out-of-process native maintenance holder (which exits before restarting
+ * the replacement server so the PID/birth tombstone clears), and the
+ * least-privilege Task Scheduler manager.
  */
 export function createWindowsHeadlessUpgradePorts(options: {
   readonly host: Pick<WindowsCliHost, "native" | "paths">;
@@ -218,12 +434,17 @@ export function createWindowsHeadlessUpgradePorts(options: {
   readonly installRoot: string;
   readonly username: string;
   readonly serviceManager?: Pick<UserServiceManager, "install" | "start" | "stop" | "status">;
+  readonly acquireMaintenance?: () => Promise<MaintenanceAcquisition>;
 }): HeadlessUpgradePorts {
   const systemRoot = options.env.SystemRoot ?? "C:\\Windows";
   const userId =
     options.env.USERDOMAIN !== undefined && options.env.USERDOMAIN !== ""
       ? `${options.env.USERDOMAIN}\\${options.username}`
       : options.username;
+  // Pin the running CLI's immutable paths before `current` is swapped so a
+  // rollback after a broken candidate still launches this known-good holder.
+  const maintenanceExecutable = tryRealpath(process.execPath);
+  const maintenanceEntryPoint = tryRealpath(resolveCurrentCliEntryPoint());
   const manager =
     options.serviceManager ??
     createWindowsHeadlessTaskManager({
@@ -248,28 +469,14 @@ export function createWindowsHeadlessUpgradePorts(options: {
       },
       stop: () => manager.stop(),
     },
-    acquireMaintenance: async () => {
-      const acquired = await acquireWindowsHostProfileOwner({
-        native: options.host.native,
-        profile: "octant",
-        env: options.env,
-        instanceId: randomUUID(),
-        serverVersion: "0.0.0-maintenance",
-        wireVersion: "1",
-        serviceMode: "maintenance",
-      });
-      if (acquired.status !== "ready") {
-        throw new HeadlessInstallError(
-          "owner-stop-refused",
-          "Octant could not acquire Windows maintenance ownership.",
-        );
-      }
-      if (acquired.ownership.kind === "owner") {
-        const ownership = acquired.ownership;
-        return { kind: "owner", release: () => ownership.release() };
-      }
-      return { kind: "attached" };
-    },
+    acquireMaintenance:
+      options.acquireMaintenance ??
+      (() =>
+        spawnWindowsMaintenanceHoldProcess({
+          env: options.env,
+          executable: maintenanceExecutable,
+          args: [maintenanceEntryPoint, WINDOWS_MAINTENANCE_HOLD_FLAG],
+        })),
   });
 }
 

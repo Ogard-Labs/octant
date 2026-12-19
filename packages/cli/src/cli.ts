@@ -7,7 +7,9 @@ import {
   createWindowsHostOwnerPort,
   defaultWindowsHeadlessInstallRootFromProfile,
   openWindowsCliHost,
+  runWindowsMaintenanceHold,
   runWindowsWebCommand,
+  WINDOWS_MAINTENANCE_HOLD_FLAG,
   windowsLogonEntryPolicy,
   type WindowsCliHost,
 } from "./windowsHost";
@@ -244,6 +246,18 @@ export async function runCli(
   argv: ReadonlyArray<string>,
   identity: DesktopIdentity,
 ): Promise<number> {
+  if (
+    process.platform === "win32" &&
+    identity.mayStartHost &&
+    argv.length === 1 &&
+    argv[0] === WINDOWS_MAINTENANCE_HOLD_FLAG
+  ) {
+    return await runWindowsMaintenanceHold({
+      env: process.env,
+      stdin: process.stdin,
+      stdout: process.stdout,
+    });
+  }
   const args = parseArgs(
     agentShorthand(argv, process.stdin.isTTY === true && process.stdout.isTTY === true),
   );
