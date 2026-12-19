@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the dedicated Octant Headless container image inside an isolated
-# temporary build context containing ONLY deploy/headless/Dockerfile and the
-# supplied verified tarball(s), so repository files and secrets never enter layers.
+# temporary build context containing ONLY the Dockerfile, container entrypoint
+# and verified tarball(s), so repository files and secrets never enter layers.
 #
 # Usage:
 #   scripts/build-headless-container.sh --version <ver> --tag <image:tag> \
@@ -43,6 +43,7 @@ ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT INT TERM
 chmod 700 "$ctx"
 cp "$repo_root/deploy/headless/Dockerfile" "$ctx/Dockerfile"
+cp "$repo_root/deploy/headless/entrypoint.sh" "$ctx/entrypoint.sh"
 
 amd64_name=""
 amd64_sha=""

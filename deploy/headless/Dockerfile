@@ -1,8 +1,8 @@
 # Dedicated Octant Headless container image (separate from desktop and apps/share).
 # Registry: ghcr.io/ogard-labs/octant-headless (linux/amd64, linux/arm64).
 #
-# Build from a clean staging directory holding ONLY this Dockerfile and one
-# verified signed headless release tarball (see scripts/build-headless-container.sh),
+# Build from a clean staging directory holding ONLY this Dockerfile, entrypoint.sh
+# and verified signed headless release tarballs (see scripts/build-headless-container.sh),
 # so repository files and local secrets can never enter an image layer.
 #
 # Run on Linux (no --privileged required):
@@ -45,14 +45,17 @@ RUN set -eux; \
       libatomic1 \
       lsof \
       procps \
+      util-linux \
       bubblewrap; \
     rm -rf /var/lib/apt/lists/*; \
     groupadd --gid 10001 --system octant; \
     useradd --uid 10001 --gid 10001 --system --home-dir /data --shell /usr/sbin/nologin octant
 
+COPY entrypoint.sh /usr/local/bin/octant-entrypoint
 COPY *.tar.gz /tmp/octant-stage/
 
 RUN set -eux; \
+    chmod 0755 /usr/local/bin/octant-entrypoint; \
     test -n "${OCTANT_VERSION}"; \
     case "${TARGETARCH}" in \
       amd64) tarball="${OCTANT_TARBALL_AMD64}"; expected_sha="${OCTANT_TARBALL_AMD64_SHA256}"; target="linux-x64" ;; \
@@ -98,5 +101,5 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD ["sh", "-c", "curl -fsS \"http://127.0.0.1:${OCTANT_SERVER_PORT:-4096}/health\""]
 
-ENTRYPOINT ["/opt/octant-headless/current/bin/octant"]
+ENTRYPOINT ["/usr/local/bin/octant-entrypoint", "/opt/octant-headless/current/bin/octant"]
 CMD ["server", "run"]
