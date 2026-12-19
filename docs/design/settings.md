@@ -309,10 +309,12 @@ full-width fields were a form of its own among one-line rows), **Versions and
 ids** (Octant version, wire version, computer id, instance, all in the code
 face, as things to quote), **Readiness** (counts and states in words, all in
 the ordinary face: one value face per card), **Capabilities** and the **Data
-map** with every path. Versions, Readiness and Capabilities are the ordinary
+map** with every path. Versions and Readiness are the ordinary
 rows This computer draws its facts with, the label in the row label's 14px ink
 at the start and the value at the end, because small grey labels here and dark
-ones there read as two kinds of fact. These moved from This computer and Data & storage (maintainer decision,
+ones there read as two kinds of fact. Capabilities have no value, so they are
+one row of tags in one card: as a row each, six names took six 52px rows with
+nothing at their end. These moved from This computer and Data & storage (maintainer decision,
 2026-12-17), so This computer keeps what it is and does: workflows, resources,
 the service, its policy, memory, lifecycle, automation and maintenance. Its **Connected computers** names each computer's state in
 plain words (Connected, Can't be reached, Not allowed), never its host id or a
@@ -323,8 +325,11 @@ is the record of everything that happened on this computer, and **Current
 state**, rebuilt from it, is listed only when it is a separate file (not
 "Workspace", a word the app already uses for other things) (both were "Journal"
 and "Projections", one file listed twice); credentials read "Keychain · 9
-items" ("Credential store" off a Mac) with the service names behind a
-disclosure; service names are in the code face, and a path is read, not
+items" ("Credential store" off a Mac) with the service names behind the rows'
+quiet **Names** disclosure, which opens in the value's own column (a chevron
+fold there was a third left edge for folds); a label stands on its value's
+first line, not halfway down a tall one; a subhead (Artifacts, Caches) or a
+Project starts after a hairline, 12px down, like a row; service names are in the code face, and a path is read, not
 copied, so it is in the ordinary face on one line, from the data folder down
 ("data/chat/scratch"), with the whole path in its tooltip (a full path wrapped
 mid-word); and every Project sits in one **Projects** fold, so the On this
@@ -333,7 +338,8 @@ material: one section whose group holds two fold rows, **Octant's own files**
 and **Projects**, each closed line saying what it holds ("25 places on This
 Mac", "3 Projects"), because as two folded cards of their own they were a
 second fold look; Journal growth is the Reports group's fold row, its closed
-line the totals, that opens to its table, each kind named in words ("Code thread", not
+line the totals, that opens to its table, in the rows' 14px with its head and caption in the
+meta line's 13px, each kind named in words ("Code thread", not
 "code-thread"), and the 14-day lines are left out when most kinds draw the
 same shape, which says nothing the totals do not. Together this took
 Diagnostics from over 6,000 pixels to about 2,000.

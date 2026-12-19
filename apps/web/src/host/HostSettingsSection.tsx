@@ -30,6 +30,7 @@ import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
 import { HostPrivacyExport } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -354,15 +355,17 @@ export function HostSettingsSection({
           {status.capabilities.length === 0 ? (
             <SettingsState kind="empty">No platform capabilities reported.</SettingsState>
           ) : (
-            <ul className="setgroup host-settings__capabilities">
-              {status.capabilities.map((capability) => (
-                <li className="setrow" key={capability}>
-                  <span className="setrow-label" title={capability}>
-                    {capabilityLabel(capability)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            // One row of tags in one card: as a row each, six names took six
+            // 52px rows with nothing at their end.
+            <div className="setgroup">
+              <ul aria-label="Capabilities" className="host-settings__capability-tags">
+                {status.capabilities.map((capability) => (
+                  <li key={capability}>
+                    <OctantBadge title={capability}>{capabilityLabel(capability)}</OctantBadge>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </SettingsSection>
         <Fragment key="data-map">{dataMap}</Fragment>
