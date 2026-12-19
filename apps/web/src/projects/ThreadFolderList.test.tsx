@@ -524,4 +524,28 @@ describe("ThreadFolderList", () => {
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(undoLastProposal).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the endings of two titles that start alike when one is in a folder and the other is not", () => {
+    const folder = makeFolder({ id: FOLDER_A, name: "Sidebar" });
+    const filed = makeThread({ threadId: "t-filed", title: "Fix the sidebar scroll position" });
+    const loose = makeThread({ threadId: "t-loose", title: "Fix the sidebar title cut rule" });
+    const alone = makeThread({ threadId: "t-alone", title: "Write the notes for the preview" });
+    render(
+      <ThreadFolderList
+        {...baseProps({
+          folders: [folder],
+          memberships: [
+            { threadId: "t-filed", folderId: FOLDER_A, assignedBy: "manual", assignedAt: NOW },
+          ],
+          threads: [filed, loose, alone],
+        })}
+      />,
+    );
+    const ending = (threadId: string) =>
+      document.querySelector(`[data-thread-id="${threadId}"] .middle-truncated-text__tail`);
+    expect(ending("t-filed")).not.toBeNull();
+    expect(ending("t-loose")).not.toBeNull();
+    // A title with no look-alike is one run of text, cut at its end.
+    expect(ending("t-alone")).toBeNull();
+  });
 });

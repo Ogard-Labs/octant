@@ -1,4 +1,5 @@
 import {
+  createContext,
   lazy,
   memo,
   Suspense,
@@ -958,6 +959,24 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
 });
 
 /**
+ * The look-alike titles of the whole list, when one list is drawn as several
+ * groups of rows (a Project's checkouts and coordinators, the folders of the
+ * folder arrangement). Two threads that start alike then keep their endings
+ * in whichever groups they sit, and pinning one or moving it to a folder
+ * changes no row's cut. Without it a group of rows is its own list.
+ */
+export const SimilarTitlesContext = createContext<ReadonlySet<string> | undefined>(undefined);
+
+const NO_THREADS: ReadonlyArray<{ readonly title: string }> = [];
+
+/** The look-alike titles among a list's threads, for `SimilarTitlesContext`. */
+export function useSimilarTitles(
+  threads: ReadonlyArray<{ readonly title: string }>,
+): ReadonlySet<string> {
+  return useMemo(() => similarTitles(threads.map((thread) => thread.title)), [threads]);
+}
+
+/**
  * One button per thread. Attention markers are never colour alone: the unread
  * mark is a dot glyph carrying its own label, the way the Recents rows already
  * mark one, so a reader who cannot see the colour still reads the state.
@@ -997,11 +1016,10 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   const foldedCount = props.threads.length - collapsedThreads.length;
   const threads = showingAll ? props.threads : collapsedThreads;
   // Counted over the whole list, folded rows too, so opening the fold changes
-  // no row's cut.
-  const similar = useMemo(
-    () => similarTitles(props.threads.map((thread) => thread.title)),
-    [props.threads],
-  );
+  // no row's cut; over every group of rows where the list is drawn as several.
+  const listSimilar = useContext(SimilarTitlesContext);
+  const ownSimilar = useSimilarTitles(listSimilar === undefined ? props.threads : NO_THREADS);
+  const similar = listSimilar ?? ownSimilar;
   const row = (thread: ChatThreadNavigationItem) => {
     if (props.indents?.(thread) !== true) return threadRow(thread);
     // Set here, not in the sidebar's stylesheet: that loads before first paint
@@ -1441,6 +1459,7 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
   );
   const groups =
     props.groupByCheckout === true ? groupThreadsByCheckout(coordinatorSplit.others) : undefined;
+  const similar = useSimilarTitles(props.threads);
   const rows = (threads: ReadonlyArray<ChatThreadNavigationItem>, grouped: boolean) => (
     <ProjectThreadRows
       {...(props.actions === undefined ? {} : { actions: props.actions })}
@@ -1457,49 +1476,55 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
     />
   );
   return (
-    <div
-      {...(props.label === undefined
-        ? {}
-        : { "aria-label": props.label, role: "region", tabIndex: -1 })}
-      className="project-threads"
-      {...(props.id === undefined ? {} : { id: props.id })}
-    >
-      {status === "ready" ? null : (
-        <ProjectThreadStatus
-          {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
-          {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
-          status={status}
-        />
-      )}
-      {coordinatorSplit.coordinators.length === 0 ? null : (
-        <CoordinatorThreadSection
-          {...(props.actions === undefined ? {} : { actions: props.actions })}
-          {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
-          {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
-          {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
-          {...(props.projectNameForThread === undefined
-            ? {}
-            : { projectNameForThread: props.projectNameForThread })}
-          groups={coordinatorSplit.coordinators}
-          expandThreads={nesting.expand}
-          lineageThreads={props.threads}
-          onSelectThread={props.onSelectThread}
-        />
-      )}
-      {coordinatorSplit.others.length > 0 ? (
-        groups === undefined ? (
-          rows(nesting.expand(coordinatorSplit.others), false)
-        ) : (
-          groups.map((group) => (
-            <ProjectCheckoutGroup group={group} key={group.key}>
-              {rows(nesting.expand(group.threads), true)}
-            </ProjectCheckoutGroup>
-          ))
-        )
-      ) : props.threads.length === 0 && status === "ready" && props.emptyMessage !== undefined ? (
-        <p className="project-threads__empty">{props.emptyMessage}</p>
-      ) : null}
-    </div>
+    <SimilarTitlesContext.Provider value={similar}>
+      <div
+        {...(props.label === undefined
+          ? {}
+          : { "aria-label": props.label, role: "region", tabIndex: -1 })}
+        className="project-threads"
+        {...(props.id === undefined ? {} : { id: props.id })}
+      >
+        {status === "ready" ? null : (
+          <ProjectThreadStatus
+            {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
+            {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
+            status={status}
+          />
+        )}
+        {coordinatorSplit.coordinators.length === 0 ? null : (
+          <CoordinatorThreadSection
+            {...(props.actions === undefined ? {} : { actions: props.actions })}
+            {...(props.activeThreadId === undefined
+              ? {}
+              : { activeThreadId: props.activeThreadId })}
+            {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
+            {...(props.onRenameThread === undefined
+              ? {}
+              : { onRenameThread: props.onRenameThread })}
+            {...(props.projectNameForThread === undefined
+              ? {}
+              : { projectNameForThread: props.projectNameForThread })}
+            groups={coordinatorSplit.coordinators}
+            expandThreads={nesting.expand}
+            lineageThreads={props.threads}
+            onSelectThread={props.onSelectThread}
+          />
+        )}
+        {coordinatorSplit.others.length > 0 ? (
+          groups === undefined ? (
+            rows(nesting.expand(coordinatorSplit.others), false)
+          ) : (
+            groups.map((group) => (
+              <ProjectCheckoutGroup group={group} key={group.key}>
+                {rows(nesting.expand(group.threads), true)}
+              </ProjectCheckoutGroup>
+            ))
+          )
+        ) : props.threads.length === 0 && status === "ready" && props.emptyMessage !== undefined ? (
+          <p className="project-threads__empty">{props.emptyMessage}</p>
+        ) : null}
+      </div>
+    </SimilarTitlesContext.Provider>
   );
 }
 

@@ -487,7 +487,7 @@ transparent desktop window can skip that blur.
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
 | Menu, popover, select, combobox, palette, typeahead, widget gallery                    | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
 | Hover card                                                                             | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
-| Tour card                                                                              | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
+| Tour card                                                                              | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
 | Toast                                                                                  | opaque float (`.toast` sets `--octant-float-glass` to `--octant-float`)                                                                              | opaque float                                                                                                  | opaque float                                                          |
 | Dialog, Settings' narrow drawer                                                        | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
@@ -580,10 +580,10 @@ transparent desktop window can skip that blur.
   runs the renderer; the titlebar inset's `data-octant-native-host` drops in
   full screen and keys only the inset). Desktop menus, popovers, selects, comboboxes,
   typeaheads, the palette and the widget gallery use the opaque float with
-  or without Glass. A hover card and the tour's card take the opaque float
-  there too: a thread row's card lands on the thread's text, or in a narrow
-  window on the rows under its own, and at 96% their words read through its
-  facts, as the page read through the tour's picture. A toast takes the opaque float everywhere: it lands over
+  or without Glass. A hover card takes the opaque float there too: a thread
+  row's card lands on the thread's text, or in a narrow window on the rows
+  under its own, and at 96% their words read through its facts. The tour's
+  card keeps the dense 96% float without blur. A toast takes the opaque float everywhere: it lands over
   a thread's text, and at 96% that text still read through it in both themes. Composer notices follow their own rule above.
   The [composer](#composer-row) lets the background and fading
   conversation show through in either window. Over a ground a person's

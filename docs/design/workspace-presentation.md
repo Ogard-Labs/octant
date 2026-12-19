@@ -397,9 +397,12 @@ end, after a whole word, so the row reads as its title starts ("Keep the
 sidebar…"). A title keeps its ending instead, with the missing middle marked
 by an ellipsis, only when it has a look-alike: another thread in the same
 list, with a different title, starts with the same two words. The list is one
-Project's threads in the tree and every group together in a feed, so a pair in
-two states still reads apart and a row's cut does not change when its thread
-changes state. Look-alikes retain their different endings: the
+Project's threads in the tree, under whichever checkout or coordinator they
+sit; Pinned, every folder and Not in a folder together in the folder
+arrangement; and every group together in a feed. A pair in two states, two
+checkouts or two folders then still reads apart, and a row's cut does not
+change when its thread changes state, is pinned or is moved to a folder.
+Look-alikes retain their different endings: the
 last word, or the last two while they hold at most 12 characters, or a
 bracketed ending whole up to 24 ("(document size)"; cut to its last word,
 "Cart prototype (document size)" read "Cart… size)" and lost the word that

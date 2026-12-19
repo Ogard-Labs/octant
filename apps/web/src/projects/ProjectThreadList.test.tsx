@@ -93,6 +93,33 @@ describe("ProjectThreadList nesting", () => {
   });
 });
 
+describe("ProjectThreadList look-alike titles", () => {
+  it("keeps the endings of two titles that start alike in different checkouts", () => {
+    const primary = { threadId: "primary", title: "Fix the sidebar scroll position" };
+    const worktree = {
+      threadId: "worktree",
+      title: "Fix the sidebar title cut rule",
+      checkoutChip: { checkoutKind: "managed-worktree" as const, label: "feature/rows" },
+    };
+    const alone = { threadId: "alone", title: "Write the notes for the preview" };
+    render(
+      <ProjectThreadList
+        groupByCheckout
+        onSelectThread={vi.fn()}
+        threads={[primary, worktree, alone]}
+      />,
+    );
+    const ending = (threadId: string) =>
+      document.querySelector(`[data-thread-id="${threadId}"] .middle-truncated-text__tail`);
+    // Each sits in a group of rows of its own, and both belong to one list.
+    expect(document.querySelectorAll(".project-checkout")).toHaveLength(2);
+    expect(ending("primary")).not.toBeNull();
+    expect(ending("worktree")).not.toBeNull();
+    // A title with no look-alike is one run of text, cut at its end.
+    expect(ending("alone")).toBeNull();
+  });
+});
+
 describe("ProjectThreadRows", () => {
   it("shows a thread's age and its pull request on the row itself, not only in the card", () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();

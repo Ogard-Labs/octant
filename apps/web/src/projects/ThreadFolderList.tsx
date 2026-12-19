@@ -57,7 +57,7 @@ import {
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantToast } from "../ui/base/OctantToast";
-import { ProjectThreadRows } from "./ProjectThreadList";
+import { ProjectThreadRows, SimilarTitlesContext, useSimilarTitles } from "./ProjectThreadList";
 import { ThreadRenameField } from "./ThreadRenameField";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ThreadFolderCustomizeDialog } from "./ThreadFolderCustomizeDialog";
@@ -145,6 +145,18 @@ function isDockedWorkingThread(thread: SidebarActivityThread): boolean {
 }
 
 export function ThreadFolderList(props: ThreadFolderListProps) {
+  // One list drawn as Pinned, the folders and "Not in a folder": look-alike
+  // titles are counted over all of it, so moving a thread to a folder or
+  // pinning it changes no row's cut.
+  const similar = useSimilarTitles(props.threads);
+  return (
+    <SimilarTitlesContext.Provider value={similar}>
+      <ThreadFolders {...props} />
+    </SimilarTitlesContext.Provider>
+  );
+}
+
+function ThreadFolders(props: ThreadFolderListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingFolderId, setRenamingFolderId] = useState<ThreadFolderId | undefined>(undefined);
