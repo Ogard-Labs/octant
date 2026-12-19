@@ -60,15 +60,32 @@
 /* A Canvas wearing a look paints the look's ground and sets its text in the
    look's faces, so it reads the same in every window, theme, and export. The
    app's own controls around it keep the app's face. */
-.canvas-view[data-look] {
+.canvas-view[data-look],
+.canvas-share__snapshot-document[data-look] {
   background: var(--oct-bg);
 }
 
-:is(.canvas-view, .canvas-deck-player__body, .home-canvas-block)[data-look] {
+.canvas-share__snapshot-document[data-look] {
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+}
+
+:is(
+  .canvas-view,
+  .canvas-deck-player__body,
+  .home-canvas-block,
+  .canvas-share__snapshot-document
+)[data-look] {
   font-family: var(--oct-font-body);
 }
 
-:is(.canvas-view, .canvas-deck-player__body, .home-canvas-block)[data-look] :is(h1, h2, h3, h4) {
+:is(
+    .canvas-view,
+    .canvas-deck-player__body,
+    .home-canvas-block,
+    .canvas-share__snapshot-document
+  )[data-look]
+  :is(h1, h2, h3, h4, h5) {
   font-family: var(--oct-font-heading, var(--oct-font-body));
 }
 

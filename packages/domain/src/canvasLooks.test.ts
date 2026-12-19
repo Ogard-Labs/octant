@@ -4,6 +4,7 @@ import {
   CANVAS_LOOK_IDS,
   CANVAS_LOOKS,
   canvasContrastRatio,
+  canvasLookFaceRules,
   canvasLookDesignSystem,
   canvasLookOf,
   canvasPaperLook,
@@ -85,6 +86,22 @@ describe("Octant's looks", () => {
       {},
     );
     expect(canvasPaperLook(undefined)).toEqual({});
+  });
+
+  it("writes a face rule only for the bundled faces a look names", () => {
+    const editorial = canvasLookDesignSystem("editorial", "light");
+    const rules = canvasLookFaceRules(editorial?.brand ?? {}, (file) => `/fonts/${file}`);
+    expect(rules).toContain(
+      'font-family: "Fraunces"; src: url("/fonts/fraunces-latin-wght-normal.woff2")',
+    );
+    expect(rules).toContain("fraunces-latin-wght-italic.woff2");
+    expect(rules).toContain("plus-jakarta-sans-latin-wght-normal.woff2");
+    expect(rules).toContain("geist-mono-latin-wght-normal.woff2");
+    expect(rules).not.toContain('"Geist";');
+    expect(canvasLookFaceRules({ "font-body": "'Geist', sans-serif" }, (file) => file)).toContain(
+      'url("geist-latin-wght-normal.woff2")',
+    );
+    expect(canvasLookFaceRules({ "font-body": "Comic Neue" }, (file) => file)).toBe("");
   });
 
   it("reports what a look falls short on", () => {

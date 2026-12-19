@@ -3,8 +3,11 @@ import {
   type CanvasStaticExportBlock,
   DESIGN_FRAME_KIT,
   type CanvasShareImage,
+  canvasLookFaceRules,
+  designBrandStyleTags,
   withDrawnDesignAssetAddresses,
 } from "./shareKit.ts";
+import { FRAME_FACE_PREFIX, faceResponse } from "./look.ts";
 import type { ServiceContext } from "./context.ts";
 import { escapeHtml } from "./render.ts";
 import { carriedImageResponse } from "./images.ts";
@@ -30,8 +33,8 @@ const FRAME_HEADERS = {
  * inline style, data images, and the share's own images under `images`, the
  * path prefix of this frame's image route.
  */
-export function staticFramePolicy(publicOrigin: string, images = ""): string {
-  return `sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:${images === "" ? "" : ` ${images}`}; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors ${publicOrigin}`;
+export function staticFramePolicy(publicOrigin: string, images = "", faces = ""): string {
+  return `sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:${images === "" ? "" : ` ${images}`}; font-src data:${faces === "" ? "" : ` ${faces}`}; base-uri 'none'; form-action 'none'; frame-ancestors ${publicOrigin}`;
 }
 
 /**
@@ -170,6 +173,28 @@ function themeStyles(): string {
 export interface RenderDesignFramePageOptions {
   /** Frame to display initially (`data-start`) and use for the viewport meta tag. */
   readonly frameId?: string;
+  /**
+   * The share's look. A static design that follows the workspace theme draws
+   * in it, as it does in the app; a running design is drawn as before.
+   */
+  readonly look?: Readonly<Record<string, string>>;
+  /** Where a bundled face's file is served, for the faces a brand names. */
+  readonly faceAddress?: (file: string) => string;
+}
+
+/**
+ * The brand a design's frames are drawn in: its own when it is a brand
+ * design, else the share's look when it follows the workspace theme and runs
+ * no script. Undefined draws it as before looks.
+ */
+export function designFrameBrand(
+  block: DesignBlock,
+  look: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined {
+  if (block.theme === "brand") return block.brand;
+  const themed =
+    (block.theme ?? (block.size === "document" ? "workspace" : "none")) === "workspace";
+  return themed && block.runsScript !== true ? look : undefined;
 }
 
 /**
@@ -199,6 +224,10 @@ export function renderDesignFramePage(
     });
   const isDocument = block.size === "document";
   const themed = (block.theme ?? (isDocument ? "workspace" : "none")) === "workspace";
+  const brand = designFrameBrand(block, options?.look);
+  const faceAddress = options?.faceAddress;
+  const faces =
+    brand === undefined || faceAddress === undefined ? "" : canvasLookFaceRules(brand, faceAddress);
   const activeFrame =
     options?.frameId === undefined
       ? block.frames[0]
@@ -226,7 +255,12 @@ export function renderDesignFramePage(
     '<meta name="robots" content="noindex, nofollow">',
     `<title>${escapeHtml(block.title)}</title>`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
-    themed ? themeStyles() : `<style>${UNTHEMED_PAGE}</style>`,
+    faces === "" ? "" : `<style>${faces}</style>`,
+    brand !== undefined
+      ? designBrandStyleTags(brand)
+      : themed
+        ? themeStyles()
+        : `<style>${UNTHEMED_PAGE}</style>`,
     // A stylesheet that closes its element would let author text become markup.
     `<style>${styles.replace(/<\/style/gi, "<\\/style")}</style>`,
     `</head><body>${frames}</body></html>`,
@@ -278,13 +312,19 @@ function frameImage(
 /**
  * The user-content origin: `GET /f/<id>/<blockId>?t=<frame token>`, a
  * design's frame page, and `GET /f/<id>/<blockId>/images/<sha256>?t=<image
- * token>`, one image that design shows, and nothing else. The frame page
- * hands its images a token of their own, for the same link, revision and
- * block, so an image is served only to a frame the viewer opened.
+ * token>`, one image that design shows, and `GET /f/fonts/<file>`, a bundled
+ * face, and nothing else. The frame page hands its images a token of their
+ * own, for the same link, revision and block, so an image is served only to a
+ * frame the viewer opened.
  */
-export function handleFrame(request: Request, ctx: ServiceContext, client: string): Response {
+export function handleFrame(
+  request: Request,
+  ctx: ServiceContext,
+  client: string,
+): Response | Promise<Response> {
   const refused = staticFramePolicy(ctx.publicOrigin);
   const url = new URL(request.url);
+  if (url.pathname.startsWith(FRAME_FACE_PREFIX)) return frameFace(request, ctx);
   const match = /^\/f\/([^/]+)\/([^/]+)(?:\/images\/([0-9a-f]{64}))?$/.exec(url.pathname);
   if (request.method !== "GET" || match === null) return plain(404, "Not found", refused);
   const id = match[1] ?? "";
@@ -338,13 +378,19 @@ export function handleFrame(request: Request, ctx: ServiceContext, client: strin
   const imageToken = encodeURIComponent(mintFrameImageToken(key, id, share.revision, blockId, now));
   const imagePrefix = images.length === 0 ? "" : `${new URL(ctx.usercontentOrigin).origin}${base}`;
   const address = (image: CanvasShareImage) => `${base}${image.sha256}?t=${imageToken}`;
+  const look = share.document.look;
+  // A static frame loads the bundled faces its brand names from this origin;
+  // a running frame is drawn as before looks and loads none.
+  const facePrefix =
+    mode === "running" || designFrameBrand(block, look) === undefined
+      ? ""
+      : `${new URL(ctx.usercontentOrigin).origin}${FRAME_FACE_PREFIX}`;
   return new Response(
-    renderDesignFramePage(
-      block,
-      images,
-      address,
-      requestedFrameId === undefined ? undefined : { frameId: requestedFrameId },
-    ),
+    renderDesignFramePage(block, images, address, {
+      ...(requestedFrameId === undefined ? {} : { frameId: requestedFrameId }),
+      ...(mode === "running" || look === undefined ? {} : { look }),
+      ...(facePrefix === "" ? {} : { faceAddress: (file: string) => `${facePrefix}${file}` }),
+    }),
     {
       status: 200,
       headers: {
@@ -353,8 +399,26 @@ export function handleFrame(request: Request, ctx: ServiceContext, client: strin
         "content-security-policy":
           mode === "running"
             ? runningFramePolicy(ctx.publicOrigin, imagePrefix)
-            : staticFramePolicy(ctx.publicOrigin, imagePrefix),
+            : staticFramePolicy(ctx.publicOrigin, imagePrefix, facePrefix),
       },
     },
   );
+}
+
+/**
+ * A bundled face for a frame: `GET /f/fonts/<file>`, one of the files the
+ * faces a look may name, and nothing else. A frame's origin is opaque, so
+ * its fonts are a cross-origin load; the face is public, as the app's is.
+ */
+async function frameFace(request: Request, ctx: ServiceContext): Promise<Response> {
+  const refused = staticFramePolicy(ctx.publicOrigin);
+  const url = new URL(request.url);
+  if (request.method !== "GET") return plain(404, "Not found", refused);
+  const face = await faceResponse(url.pathname.slice(FRAME_FACE_PREFIX.length), {
+    ...FRAME_HEADERS,
+    "content-security-policy": refused,
+    "access-control-allow-origin": "*",
+    "cross-origin-resource-policy": "cross-origin",
+  });
+  return face ?? plain(404, "Not found", refused);
 }

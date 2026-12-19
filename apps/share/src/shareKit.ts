@@ -31,8 +31,12 @@ export {
 } from "@octant/contracts/canvas-public-share";
 export {
   DESIGN_FRAME_KIT,
+  designBrandDeclarations,
+  designBrandScheme,
+  designBrandStyleTags,
   withDrawnDesignAssetAddresses,
 } from "@octant/domain/canvas-design-frame-kit";
+export { CANVAS_LOOK_FACE_FILES, canvasLookFaceRules } from "@octant/domain/canvas-looks";
 export { layoutCanvasBarList } from "@octant/domain/canvas-bar-list-layout";
 export {
   COMPARISON_MATRIX_GLYPH_LABEL,

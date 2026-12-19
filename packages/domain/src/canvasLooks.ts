@@ -374,6 +374,90 @@ export function canvasLookOf(
   return canvasLook(id)?.id;
 }
 
+/** One file of a face Octant bundles, as its `@fontsource-variable` package publishes it. */
+export interface CanvasLookFaceFile {
+  readonly family: string;
+  readonly package: string;
+  readonly file: string;
+  readonly weight: string;
+  readonly style: "normal" | "italic";
+}
+
+/** The files of the faces a look may name, which every surface that draws a look serves itself. */
+export const CANVAS_LOOK_FACE_FILES: ReadonlyArray<CanvasLookFaceFile> = [
+  {
+    family: "Geist",
+    package: "@fontsource-variable/geist",
+    file: "geist-latin-wght-normal.woff2",
+    weight: "100 900",
+    style: "normal",
+  },
+  {
+    family: "Geist Mono",
+    package: "@fontsource-variable/geist-mono",
+    file: "geist-mono-latin-wght-normal.woff2",
+    weight: "100 900",
+    style: "normal",
+  },
+  {
+    family: "Fraunces",
+    package: "@fontsource-variable/fraunces",
+    file: "fraunces-latin-wght-normal.woff2",
+    weight: "100 900",
+    style: "normal",
+  },
+  {
+    family: "Fraunces",
+    package: "@fontsource-variable/fraunces",
+    file: "fraunces-latin-wght-italic.woff2",
+    weight: "100 900",
+    style: "italic",
+  },
+  {
+    family: "Plus Jakarta Sans",
+    package: "@fontsource-variable/plus-jakarta-sans",
+    file: "plus-jakarta-sans-latin-wght-normal.woff2",
+    weight: "200 800",
+    style: "normal",
+  },
+  {
+    family: "Plus Jakarta Sans",
+    package: "@fontsource-variable/plus-jakarta-sans",
+    file: "plus-jakarta-sans-latin-wght-italic.woff2",
+    weight: "200 800",
+    style: "italic",
+  },
+];
+
+/**
+ * The `@font-face` rules for the bundled faces a brand's font tokens name,
+ * each file drawn from `address(file)`. A face the brand does not name gets no
+ * rule, so a page loads only the files it draws with.
+ */
+export function canvasLookFaceRules(
+  brand: Readonly<Record<string, string>>,
+  address: (file: string) => string,
+): string {
+  const named = new Set(
+    Object.entries(brand)
+      .filter(([name]) => name.startsWith("font-"))
+      .flatMap(([, stack]) =>
+        stack.split(",").map((family) =>
+          family
+            .trim()
+            .replace(/^(["'])(.*)\1$/, "$2")
+            .toLowerCase(),
+        ),
+      ),
+  );
+  return CANVAS_LOOK_FACE_FILES.filter((face) => named.has(face.family.toLowerCase()))
+    .map(
+      (face) =>
+        `@font-face { font-family: "${face.family}"; src: url("${address(face.file)}") format("woff2"); font-weight: ${face.weight}; font-style: ${face.style}; font-display: swap; }`,
+    )
+    .join("\n");
+}
+
 const GENERIC_FAMILIES = new Set([
   "serif",
   "sans-serif",
