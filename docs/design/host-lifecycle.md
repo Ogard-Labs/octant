@@ -1079,6 +1079,11 @@ SSH upkeep, rollback, repair, policy writes, and uninstall:
   Secret Service availability (`ready`, `locked`, `absent`, `unavailable`). The
   CLI never invokes `sudo` itself and never opens a network listener or pairing
   from `--yes` alone.
+- Service start and restart use a 30-second polling window for cold startup.
+  Success requires an authenticated owner and diagnostics from the same
+  instance showing a current store with integrity OK. An explicit unauthorized
+  or incompatible control response ends polling immediately. This also applies
+  to the service start performed by `octant up` on Linux.
 
 ### Authoritative host update management and automatic policy
 
