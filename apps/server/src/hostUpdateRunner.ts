@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  isHttpsUrl,
   isPathConfinedWithin,
 } from "@octant/host-runtime";
 
@@ -92,7 +93,10 @@ export interface LaunchOutOfServiceUpgradeInput {
   readonly requestId: string;
   readonly installRoot: string;
   readonly stateDirectory: string;
-  readonly artifactRoot: string;
+  /** `upgrade` (default) stages `artifactRoot`; `rollback` switches to `targetVersion`. */
+  readonly mode?: "upgrade" | "rollback";
+  readonly artifactRoot?: string;
+  readonly targetVersion?: string;
   readonly updateContextPath: string;
   /** Safe non-secret path environment so the upgrade CLI resolves the same host paths. */
   readonly environment: Readonly<Record<string, string>>;
@@ -108,6 +112,7 @@ const ALLOWED_ENV_KEYS = new Set([
   "OCTANT_INSTALL_ROOT",
   "OCTANT_LOGS_DIR",
   "OCTANT_SERVER_PORT",
+  "OCTANT_UPDATE_FEED_BASE_URL",
   "XDG_DATA_HOME",
   "XDG_CONFIG_HOME",
   "XDG_STATE_HOME",
@@ -116,11 +121,15 @@ const ALLOWED_ENV_KEYS = new Set([
 /**
  * Builds the path environment forwarded to the out-of-service upgrade runner so
  * `resolveHostRuntimePaths` resolves the exact same `stateDirectory` as the
- * running host. Matches `resolveServiceEnvironment` in `@octant/cli`: an
- * explicit `OCTANT_DATA_DIR` (or macOS / data-backed layout) forwards
- * `OCTANT_DATA_DIR`, whereas Linux XDG installations forward `XDG_DATA_HOME`
- * and `XDG_STATE_HOME` (and `XDG_CONFIG_HOME` when set) without inventing
- * `OCTANT_DATA_DIR`.
+ * running host. Matches `resolveServiceEnvironment` in `@octant/cli`: macOS or
+ * data-backed layouts (`stateDirectory === join(dataDirectory, "state")`)
+ * forward `OCTANT_DATA_DIR`, whereas Linux XDG installations forward
+ * `XDG_DATA_HOME` and `XDG_STATE_HOME` (and `XDG_CONFIG_HOME` when set) without
+ * forwarding `OCTANT_DATA_DIR`. `apps/server/src/main.ts` assigns
+ * `process.env.OCTANT_DATA_DIR = paths.dataDirectory` after resolving paths
+ * even on Linux XDG hosts, so forwarding it whenever present would flip the
+ * child upgrader's `stateDirectory` to `<dataDirectory>/state` and reject
+ * `--update-context` as outside the state directory.
  */
 export function resolveHostUpdateEnvironment(input: {
   readonly platform: NodeJS.Platform;
@@ -134,7 +143,7 @@ export function resolveHostUpdateEnvironment(input: {
   };
   const dataBackedPaths =
     input.platform === "darwin" || input.stateDirectory === join(input.dataDirectory, "state");
-  if (input.env.OCTANT_DATA_DIR !== undefined || dataBackedPaths) {
+  if (dataBackedPaths) {
     environment.OCTANT_DATA_DIR = input.dataDirectory;
   } else {
     environment.XDG_DATA_HOME = dirname(input.dataDirectory);
@@ -146,6 +155,12 @@ export function resolveHostUpdateEnvironment(input: {
   for (const key of ["OCTANT_LOGS_DIR", "OCTANT_SERVER_PORT"] as const) {
     const value = input.env[key];
     if (value !== undefined) environment[key] = value;
+  }
+  const feedBase = (input.env.OCTANT_UPDATE_FEED_BASE_URL ?? "").trim();
+  if (feedBase !== "" && isHttpsUrl(feedBase)) {
+    let end = feedBase.length;
+    while (end > 0 && feedBase[end - 1] === "/") end -= 1;
+    environment.OCTANT_UPDATE_FEED_BASE_URL = feedBase.slice(0, end);
   }
   return environment;
 }
@@ -162,6 +177,9 @@ function safeUpgradeEnvironment(
       value.includes("\n") ||
       value.includes("\r")
     ) {
+      continue;
+    }
+    if (key === "OCTANT_UPDATE_FEED_BASE_URL" && !isHttpsUrl(value)) {
       continue;
     }
     result[key] = value;
@@ -221,10 +239,20 @@ function launchdUpgradePlist(input: {
 export async function launchOutOfServiceUpgrade(
   input: LaunchOutOfServiceUpgradeInput,
 ): Promise<LaunchOutOfServiceUpgradeResult> {
+  const mode = input.mode ?? "upgrade";
   if (
     !isAbsolute(input.installRoot) ||
-    !isAbsolute(input.artifactRoot) ||
     !isPathConfinedWithin(input.stateDirectory, input.updateContextPath)
+  ) {
+    return { status: "failed" };
+  }
+  if (mode === "upgrade") {
+    if (input.artifactRoot === undefined || !isAbsolute(input.artifactRoot)) {
+      return { status: "failed" };
+    }
+  } else if (
+    input.targetVersion === undefined ||
+    !/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(input.targetVersion)
   ) {
     return { status: "failed" };
   }
@@ -236,17 +264,29 @@ export async function launchOutOfServiceUpgrade(
     return { status: "failed" };
   }
 
-  // Never pass `--self-built`: remote upgrades accept only release-signed builds.
-  const upgradeArgs = [
-    "server",
-    "upgrade",
-    "--artifact",
-    input.artifactRoot,
-    "--install-root",
-    input.installRoot,
-    "--update-context",
-    input.updateContextPath,
-  ] as const;
+  // Never pass `--self-built`: remote upgrades and rollbacks accept only release-signed builds.
+  const upgradeArgs =
+    mode === "rollback"
+      ? ([
+          "server",
+          "rollback",
+          "--version",
+          input.targetVersion ?? "",
+          "--install-root",
+          input.installRoot,
+          "--update-context",
+          input.updateContextPath,
+        ] as const)
+      : ([
+          "server",
+          "upgrade",
+          "--artifact",
+          input.artifactRoot ?? "",
+          "--install-root",
+          input.installRoot,
+          "--update-context",
+          input.updateContextPath,
+        ] as const);
   const environment = safeUpgradeEnvironment(input.environment);
   const runner = input.runner ?? defaultRunner;
   const suffix = shortUnitSuffix(input.requestId);

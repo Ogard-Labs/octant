@@ -141,7 +141,7 @@ describe("assertPackagedServerStarts", () => {
   it("refuses unsupported platforms and architectures", async () => {
     for (const host of [
       { platform: "darwin" as const, arch: "x64" },
-      { platform: "linux" as const, arch: "arm64" },
+      { platform: "linux" as const, arch: "riscv64" },
       { platform: "win32" as const, arch: "x64" },
     ]) {
       await expect(
@@ -150,7 +150,7 @@ describe("assertPackagedServerStarts", () => {
           arch: host.arch,
           repositoryRoot: "/repo",
         }),
-      ).rejects.toThrow(/Apple Silicon macOS.*Linux x64/);
+      ).rejects.toThrow(/Apple Silicon macOS.*Linux \(linux\/x64, linux\/arm64\)/);
     }
   });
 
@@ -170,6 +170,14 @@ describe("assertPackagedServerStarts", () => {
         repositoryRoot: "/tmp/octant-no-such-checkout",
       }),
     ).rejects.toThrow(/Octant-linux-x64 is missing/);
+
+    await expect(
+      assertPackagedServerStarts({
+        platform: "linux",
+        arch: "arm64",
+        repositoryRoot: "/tmp/octant-no-such-checkout",
+      }),
+    ).rejects.toThrow(/Octant-linux-arm64 is missing/);
 
     await expect(
       assertPackagedServerStarts({
@@ -198,6 +206,12 @@ describe("assertPackagedServerStarts", () => {
     );
     expect(packagedServerEntry(linuxBundle, "linux")).toBe(
       resolve("/repo/out/Octant-linux-x64/resources/app/apps/server/dist/main.mjs"),
+    );
+    expect(packagedServerBundle("/repo", desktopIdentity("stable"), "linux", "arm64")).toBe(
+      resolve("/repo/out/Octant-linux-arm64"),
+    );
+    expect(packagedServerBundle("/repo", desktopIdentity("nightly"), "linux", "arm64")).toBe(
+      resolve("/repo/out/Octant Nightly-linux-arm64"),
     );
   });
 
@@ -376,6 +390,8 @@ describe("assertPackagedServerStarts", () => {
     expect(sharedGate).not.toContain("working-directory:");
     expect(sharedGate).toContain("OCTANT_PACKAGE_FLAVOR: ${{ inputs.flavor }}");
     expect(sharedGate).toContain('--repository-root "${SOURCE_DIR}"');
+    expect(releaseBuild).toContain("No linux-arm64 package");
+    expect(releaseBuild).toContain("No linux-arm64 feed");
 
     const releaseStable = readFileSync(resolve(workflowsDirectory, "release-stable.yml"), "utf8");
     const releaseStableSteps = releaseStable.split("\n      - ");

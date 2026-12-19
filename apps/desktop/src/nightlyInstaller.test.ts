@@ -1,19 +1,41 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AppReleaseRing, AppUpdateRelease, AppVersion } from "@octant/contracts/app-updates";
 import { canonicalReleaseBytes } from "@octant/domain";
+import { encodeOwnerReceipt } from "@octant/host-runtime/owner-receipt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFeedVerifier } from "./appUpdateFeed";
 import {
   createNightlyInstaller,
+  LINUX_NIGHTLY_RECEIPT_FILENAME,
   NIGHTLY_BUNDLE_IDENTIFIER,
+  NIGHTLY_LINUX_IMAGE_NAME,
   nativeRefusal,
   nightlyInstallerAuthority,
   nightlyInstallLocation,
+  refreshLinuxNightlyReceipt,
+  type LinuxNightlyInstallerOptions,
   type NightlyInstallerRole,
 } from "./nightlyInstaller";
+import {
+  REPLACED_PROCESS_VARIABLE,
+  createNodePortableImageFiles,
+  type PortableImageChild,
+  type PortableImageSpawnOptions,
+} from "./portableImageUpdate";
 
 const stableKeys = generateKeyPairSync("ed25519");
 const previewKeys = generateKeyPairSync("ed25519");
@@ -193,6 +215,10 @@ describe("who may manage Nightly", () => {
     });
     expect(nightlyInstallerAuthority({ ...base, platform: "linux" })).toEqual({
       kind: "manage",
+      install: "allowed",
+    });
+    expect(nightlyInstallerAuthority({ ...base, platform: "win32" })).toEqual({
+      kind: "manage",
       install: "unsupported-platform",
     });
     expect(nightlyInstallerAuthority({ ...base, flavor: "nightly", ring: "preview" })).toEqual({
@@ -245,8 +271,8 @@ describe("installing Octant Nightly", () => {
     });
   });
 
-  it("says installing is not supported on Linux and makes no request", async () => {
-    const { subject, fetchImpl } = installer({ role: { platform: "linux" } });
+  it("says installing is not supported on Windows and makes no request", async () => {
+    const { subject, fetchImpl } = installer({ role: { platform: "win32" } });
 
     expect(await subject.state()).toEqual({ status: "unavailable" });
     expect(await subject.install()).toMatchObject({ refusal: "unsupported-platform" });
@@ -510,5 +536,357 @@ describe("protecting an installed Nightly", () => {
     expect(extract).not.toHaveBeenCalled();
     // The claim is released, so the person can try again.
     expect(await subject.state()).toEqual({ status: "not-installed" });
+  });
+});
+
+function appImageBytes(marker: string): Buffer {
+  const payload = Buffer.from(marker);
+  const bytes = Buffer.alloc(11 + payload.byteLength);
+  bytes[8] = 0x41;
+  bytes[9] = 0x49;
+  bytes[10] = 0x02;
+  payload.copy(bytes, 11);
+  return bytes;
+}
+
+describe("installing Octant Nightly on Linux AppImage", () => {
+  async function linuxInstaller(
+    options: {
+      readonly role?: Partial<NightlyInstallerRole>;
+      readonly version?: string;
+      readonly bytes?: Buffer;
+      readonly serves?: Buffer;
+      readonly document?: unknown;
+      readonly appImageEnv?: string | undefined;
+      readonly octantFileName?: string;
+      readonly extraEnv?: Readonly<Record<string, string | undefined>>;
+      readonly writable?: boolean;
+      readonly alivePids?: ReadonlySet<number>;
+      readonly failSpawn?: boolean;
+    } = {},
+  ) {
+    const appsDir = join(root, "linux-apps");
+    const windowStorage = join(root, "nightly-config");
+    const testHostData = join(root, "nightly-data");
+    await mkdir(appsDir, { recursive: true });
+    const octantPath = join(appsDir, options.octantFileName ?? "Octant.AppImage");
+    await writeFile(octantPath, appImageBytes("stable-octant"));
+    await chmod(octantPath, 0o755);
+    const nightlyPath = join(appsDir, NIGHTLY_LINUX_IMAGE_NAME);
+    const receiptPath = join(windowStorage, LINUX_NIGHTLY_RECEIPT_FILENAME);
+    const image = options.bytes ?? appImageBytes("nightly-v1");
+    const releaseUrl = "https://downloads.example.test/Octant-Nightly-linux-x64.AppImage";
+    const document =
+      options.document ??
+      signedBy(previewKeys, {
+        version: options.version ?? "0.3.0-preview.20261218.1",
+        platform: "linux",
+        arch: "x64",
+        url: releaseUrl,
+        sha256: createHash("sha256").update(image).digest("hex"),
+      });
+    const fetchImpl = vi.fn(async (input: string) => {
+      if (input.includes("/preview/linux-x64.octant-nightly.json")) {
+        return Response.json(document);
+      }
+      if (input.startsWith(releaseUrl)) {
+        const bytes = options.serves ?? image;
+        return new Response(
+          bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+        );
+      }
+      return new Response("", { status: 404 });
+    }) as unknown as typeof globalThis.fetch;
+    const spawned: Array<{ readonly path: string; readonly options: PortableImageSpawnOptions }> =
+      [];
+    const spawnImpl = (
+      path: string,
+      _args: readonly string[],
+      spawnOptions: PortableImageSpawnOptions,
+    ): PortableImageChild => {
+      spawned.push({ path, options: spawnOptions });
+      return {
+        once: (event, listener) => {
+          if (options.failSpawn === true) {
+            if (event === "error") listener(new Error("exec failed"));
+            return;
+          }
+          if (event === "spawn") listener();
+        },
+        unref: () => undefined,
+      };
+    };
+    const trash = vi.fn(async (path: string) => {
+      await rm(path, { recursive: true });
+    });
+    const baseFiles = createNodePortableImageFiles();
+    const files =
+      options.writable === undefined
+        ? baseFiles
+        : { ...baseFiles, canWrite: async () => options.writable === true };
+    const env: Record<string, string | undefined> = {
+      PATH: "/usr/bin",
+      DISPLAY: ":99",
+      APPDIR: "/tmp/.mount_octant",
+      [REPLACED_PROCESS_VARIABLE]: "999",
+      OCTANT_DATA_DIR: "/tmp/stable-data",
+      OCTANT_SERVER_PORT: "13773",
+      OCTANT_PACKAGED_RUNTIME: "1",
+      ELECTRON_RUN_AS_NODE: "1",
+      ...options.extraEnv,
+      APPIMAGE: "appImageEnv" in options ? options.appImageEnv : octantPath,
+    };
+    const role: NightlyInstallerRole = {
+      packaged: true,
+      flavor: "stable",
+      platform: "linux",
+      ring: "candidate",
+      ...options.role,
+    };
+    const linux: LinuxNightlyInstallerOptions = {
+      windowStorageDirectory: windowStorage,
+      testHostDataDirectory: testHostData,
+      env,
+      files,
+      spawnImpl,
+      isProcessAlive: (pid) => options.alivePids?.has(pid) ?? false,
+    };
+    const subject = createNightlyInstaller({
+      role: () => role,
+      executablePath: "/tmp/.mount_octant/octant",
+      feedBaseUrl: "https://updates.example.test",
+      app: { version: "0.2.0-candidate.20261201.1" as AppVersion, platform: "linux", arch: "x64" },
+      temporaryDirectory: join(root, "tmp"),
+      native: () => undefined,
+      trash,
+      linux,
+      verifier: createFeedVerifier(trust),
+      fetchImpl,
+    });
+    return {
+      subject,
+      appsDir,
+      windowStorage,
+      testHostData,
+      octantPath,
+      nightlyPath,
+      receiptPath,
+      image,
+      fetchImpl,
+      spawned,
+      trash,
+    };
+  }
+
+  it("installs a signed preview AppImage beside Octant, writes a private receipt, opens, and removes it", async () => {
+    const ctx = await linuxInstaller();
+
+    expect(await ctx.subject.state()).toEqual({ status: "not-installed" });
+    expect(await ctx.subject.install()).toEqual({ status: "installed" });
+
+    expect(vi.mocked(ctx.fetchImpl).mock.calls[0]?.[0]).toContain(
+      "https://updates.example.test/preview/linux-x64.octant-nightly.json",
+    );
+    expect(await readFile(ctx.nightlyPath)).toEqual(ctx.image);
+    expect((await stat(ctx.nightlyPath)).mode & 0o777).toBe(0o755);
+    expect((await stat(ctx.receiptPath)).mode & 0o777).toBe(0o600);
+    expect((await readdir(ctx.appsDir)).sort()).toEqual([
+      NIGHTLY_LINUX_IMAGE_NAME,
+      "Octant.AppImage",
+    ]);
+
+    expect(await ctx.subject.open()).toEqual({ status: "installed" });
+    expect(ctx.spawned).toHaveLength(1);
+    const launch = ctx.spawned[0];
+    expect(launch).toBeDefined();
+    if (launch === undefined) return;
+    expect(launch.path).toBe(ctx.nightlyPath);
+    expect(launch.options.detached).toBe(true);
+    expect(launch.options.env.DISPLAY).toBe(":99");
+    expect(launch.options.env.APPIMAGE).toBeUndefined();
+    expect(launch.options.env.APPDIR).toBeUndefined();
+    expect(launch.options.env[REPLACED_PROCESS_VARIABLE]).toBeUndefined();
+    expect(launch.options.env.OCTANT_DATA_DIR).toBeUndefined();
+    expect(launch.options.env.OCTANT_SERVER_PORT).toBeUndefined();
+    expect(launch.options.env.OCTANT_PACKAGED_RUNTIME).toBeUndefined();
+    expect(launch.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+
+    expect(await ctx.subject.remove()).toEqual({ status: "not-installed" });
+    expect(ctx.trash).toHaveBeenCalledWith(ctx.nightlyPath);
+    await expect(lstat(ctx.receiptPath)).rejects.toThrow();
+  });
+
+  it("refuses installs outside an AppImage, in read-only folders, and when running as the target name", async () => {
+    const notPortable = await linuxInstaller({ appImageEnv: undefined });
+    expect(await notPortable.subject.install()).toMatchObject({
+      refusal: "unsupported-install",
+      message: expect.stringContaining("AppImage"),
+    });
+    expect(notPortable.fetchImpl).not.toHaveBeenCalled();
+
+    const readOnly = await linuxInstaller({ writable: false });
+    expect(await readOnly.subject.install()).toMatchObject({ refusal: "not-writable" });
+    expect(readOnly.fetchImpl).not.toHaveBeenCalled();
+
+    const sameName = await linuxInstaller({ octantFileName: NIGHTLY_LINUX_IMAGE_NAME });
+    expect(await sameName.subject.install()).toMatchObject({ refusal: "occupied" });
+    expect(sameName.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("detects and opens an installed Nightly in a read-only folder while refusing remove", async () => {
+    const initial = await linuxInstaller();
+    expect(await initial.subject.install()).toEqual({ status: "installed" });
+
+    const readOnly = await linuxInstaller({ writable: false });
+    expect(await readOnly.subject.state()).toEqual({ status: "installed" });
+    expect(await readOnly.subject.open()).toEqual({ status: "installed" });
+    expect(readOnly.spawned).toHaveLength(1);
+    expect(await readOnly.subject.remove()).toMatchObject({
+      status: "installed",
+      refusal: "not-writable",
+    });
+    expect(readOnly.trash).not.toHaveBeenCalled();
+  });
+
+  it("leaves unrelated files and symlinks alone at the target path", async () => {
+    const ctx = await linuxInstaller();
+    await writeFile(ctx.nightlyPath, appImageBytes("unmanaged-download"));
+    expect(await ctx.subject.install()).toMatchObject({ refusal: "occupied" });
+    expect(await ctx.subject.open()).toMatchObject({ refusal: "not-installed" });
+    expect(await ctx.subject.remove()).toMatchObject({ refusal: "not-installed" });
+    expect(ctx.fetchImpl).not.toHaveBeenCalled();
+
+    await rm(ctx.nightlyPath);
+    await symlink(ctx.octantPath, ctx.nightlyPath);
+    expect(await ctx.subject.install()).toMatchObject({ refusal: "occupied" });
+  });
+
+  it("refuses a signed download that lacks the type-2 AppImage header", async () => {
+    const ctx = await linuxInstaller({ bytes: Buffer.from("not-an-appimage-at-all") });
+    expect(await ctx.subject.install()).toMatchObject({ refusal: "corrupt-artifact" });
+    await expect(lstat(ctx.nightlyPath)).rejects.toThrow();
+  });
+
+  it("upgrades only to a strictly newer build and refuses downgrades or tampered files", async () => {
+    const v1 = await linuxInstaller({ version: "0.3.0-preview.20261218.1" });
+    expect(await v1.subject.install()).toEqual({ status: "installed" });
+
+    const same = await linuxInstaller({ version: "0.3.0-preview.20261218.1" });
+    expect(await same.subject.install()).toMatchObject({
+      status: "installed",
+      refusal: "not-newer",
+    });
+
+    const v2 = await linuxInstaller({
+      version: "0.3.0-preview.20261218.2",
+      bytes: appImageBytes("nightly-v2"),
+    });
+    expect(await v2.subject.install()).toEqual({ status: "installed" });
+    expect(await readFile(v2.nightlyPath)).toEqual(appImageBytes("nightly-v2"));
+    expect(v2.trash).toHaveBeenCalledTimes(1);
+
+    // Tamper with the installed file in place (keeping type-2 header).
+    await writeFile(v2.nightlyPath, appImageBytes("tampered-v2"));
+    const v3 = await linuxInstaller({ version: "0.3.0-preview.20261218.3" });
+    expect(await v3.subject.install()).toMatchObject({
+      status: "installed",
+      refusal: "installed-version-unreadable",
+    });
+    expect(await v3.subject.open()).toMatchObject({
+      status: "installed",
+      refusal: "code-signature",
+    });
+    expect(await v3.subject.remove()).toMatchObject({
+      status: "installed",
+      refusal: "remove-unverified",
+    });
+    expect(v3.trash).not.toHaveBeenCalled();
+  });
+
+  it("refuses replace and remove while SingletonLock or owner.json shows Nightly running, or fails closed on unreadable lock", async () => {
+    const initial = await linuxInstaller({ version: "0.3.0-preview.20261218.1" });
+    expect(await initial.subject.install()).toEqual({ status: "installed" });
+
+    await symlink("devbox01-43210", join(initial.windowStorage, "SingletonLock"));
+    const runningLock = await linuxInstaller({
+      version: "0.3.0-preview.20261218.2",
+      alivePids: new Set([43210]),
+    });
+    expect(await runningLock.subject.install()).toMatchObject({ refusal: "nightly-running" });
+    expect(await runningLock.subject.remove()).toMatchObject({ refusal: "nightly-running" });
+
+    // Non-symlink SingletonLock fails closed.
+    await rm(join(initial.windowStorage, "SingletonLock"));
+    await writeFile(join(initial.windowStorage, "SingletonLock"), "not-a-symlink");
+    const badLock = await linuxInstaller({ version: "0.3.0-preview.20261218.2" });
+    expect(await badLock.subject.remove()).toMatchObject({ refusal: "check-unavailable" });
+    await rm(join(initial.windowStorage, "SingletonLock"));
+
+    // Malformed owner receipt fails closed; valid live receipt refuses as running.
+    await mkdir(join(initial.testHostData, "run"), { recursive: true });
+    await writeFile(join(initial.testHostData, "run", "owner.json"), "{not-valid");
+    const badOwner = await linuxInstaller({ version: "0.3.0-preview.20261218.2" });
+    expect(await badOwner.subject.remove()).toMatchObject({ refusal: "check-unavailable" });
+
+    await writeFile(
+      join(initial.testHostData, "run", "owner.json"),
+      encodeOwnerReceipt({
+        schemaVersion: 1,
+        hostId: "11111111-1111-4111-8111-111111111111",
+        instanceId: "22222222-2222-4222-8222-222222222222",
+        endpoint: join(initial.testHostData, "run", "host.sock"),
+        pid: 54321,
+        processStart: "123456",
+        serverVersion: "0.3.0-preview.20261218.1",
+        wireVersion: "1",
+        serviceMode: "desktop",
+        nonceDigest: "a".repeat(64),
+        createdAt: "2026-12-18T12:00:00.000Z",
+      }),
+    );
+    const runningOwner = await linuxInstaller({
+      version: "0.3.0-preview.20261218.2",
+      alivePids: new Set([54321]),
+    });
+    expect(await runningOwner.subject.remove()).toMatchObject({ refusal: "nightly-running" });
+
+    const failingOpen = await linuxInstaller({ failSpawn: true });
+    expect(await failingOpen.subject.open()).toMatchObject({
+      status: "installed",
+      refusal: "launch-failed",
+      message: expect.stringContaining("AppImage"),
+    });
+  });
+
+  it("refreshes the receipt after Nightly self-updates the same path and ignores unmanaged paths", async () => {
+    const initial = await linuxInstaller({ version: "0.3.0-preview.20261218.1" });
+    expect(await initial.subject.install()).toEqual({ status: "installed" });
+
+    const next = appImageBytes("self-updated-v2");
+    await rm(initial.nightlyPath);
+    await writeFile(initial.nightlyPath, next);
+    await chmod(initial.nightlyPath, 0o755);
+
+    await refreshLinuxNightlyReceipt({
+      windowStorageDirectory: initial.windowStorage,
+      imagePath: join(initial.appsDir, "Other.AppImage"),
+      version: "0.3.0-preview.20261218.9",
+      sha256: createHash("sha256").update(next).digest("hex"),
+      size: next.byteLength,
+    });
+    await refreshLinuxNightlyReceipt({
+      windowStorageDirectory: initial.windowStorage,
+      imagePath: initial.nightlyPath,
+      version: "0.3.0-preview.20261218.2",
+      sha256: createHash("sha256").update(next).digest("hex"),
+      size: next.byteLength,
+    });
+
+    const after = await linuxInstaller({ version: "0.3.0-preview.20261218.2" });
+    expect(await after.subject.open()).toEqual({ status: "installed" });
+    expect(await after.subject.install()).toMatchObject({
+      status: "installed",
+      refusal: "not-newer",
+    });
   });
 });

@@ -2007,6 +2007,7 @@ describe("downloading the build from this computer's ring", () => {
   it("keeps the hand-placed build when one is newer than the ring's", async () => {
     let host: ReturnType<typeof standInReleaseHost> | undefined;
     const setup = setUp({
+      placed: "none",
       feed: ({ releaseKey }) => {
         const bytes = releasedBuild(releaseKey.privateKeyBase64, "1.2.9");
         host = standInReleaseHost({
@@ -2016,9 +2017,17 @@ describe("downloading the build from this computer's ring", () => {
         return host.feed;
       },
     });
+    // Install a candidate-ring 1.2.3 member so upkeep stays on the member's own ring.
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.3", 1, "candidate");
     await memberAt123(setup);
-    // The person placed 1.3.0, newer than both the member and the ring's 1.2.9.
-    const placed = signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.3.0");
+    // The person placed 1.3.0 on the same ring, newer than both the member and the ring's 1.2.9.
+    const placed = signedBuild(
+      setup.builds,
+      setup.releaseKey.privateKeyBase64,
+      "1.3.0",
+      1,
+      "candidate",
+    );
     const plan = updatePlanOf(await setup.upkeep.prepareUpdate(setup.serverId, person));
     expect(plan).toMatchObject({ fromVersion: "1.2.3", toVersion: "1.3.0" });
     expect(host?.requested).toEqual([]);

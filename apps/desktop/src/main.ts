@@ -164,6 +164,7 @@ import {
   type CredentialStore,
   type HostRuntimePaths,
 } from "@octant/host-runtime";
+import { resolveDesktopHostRole } from "@octant/host-runtime/desktop-identity";
 import {
   decodePreviewHandoffRequest,
   type PreviewHandoffRequest,
@@ -196,7 +197,7 @@ import {
 } from "./nightlyOctantImportKeys";
 import { copyOctantWindowPreferences } from "./nightlyOctantImportPreferences";
 import { readCopiedLocalStorage, writeNightlyLocalStorage } from "./nightlyOctantImportStorage";
-import { createNightlyInstaller } from "./nightlyInstaller";
+import { createNightlyInstaller, refreshLinuxNightlyReceipt } from "./nightlyInstaller";
 import { createDataFolderControl } from "./dataFolderMove";
 import {
   createNightlyDataControl,
@@ -5749,10 +5750,26 @@ function appUpdates(): ReturnType<typeof createAppUpdateService> {
     beforeLaunch: stopOwnedHostForWindowsUpdate,
     quit: quitForUpdate,
   });
+  const nightlyReceiptStorage =
+    process.platform === "linux" && applicationIdentity.flavor === "nightly"
+      ? nightlyWindowStorage
+      : undefined;
   appUpdateService = createAppUpdateService({
     updater: electronAutoUpdater,
     portableImage: createPortableImagePort({
       quit: quitForUpdate,
+      ...(nightlyReceiptStorage === undefined
+        ? {}
+        : {
+            onReplaced: (info) =>
+              refreshLinuxNightlyReceipt({
+                windowStorageDirectory: nightlyReceiptStorage,
+                imagePath: info.path,
+                version: info.version,
+                sha256: info.sha256,
+                size: info.size,
+              }),
+          }),
     }),
     ...(windowsInstaller === undefined ? {} : { windowsInstaller }),
     feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
@@ -5781,7 +5798,30 @@ function appUpdates(): ReturnType<typeof createAppUpdateService> {
 }
 
 function nightlyInstaller(): ReturnType<typeof createNightlyInstaller> {
-  nightlyInstallerInstance ??= createNightlyInstaller({
+  if (nightlyInstallerInstance !== undefined) return nightlyInstallerInstance;
+  const linux =
+    process.platform === "linux"
+      ? (() => {
+          const nightlyIdentity = desktopIdentity("nightly");
+          const appDataDirectory = app.getPath("appData");
+          const testHost = resolveDesktopHostRole(nightlyIdentity, "test-data", {
+            platform: process.platform,
+            home: desktopHomeDirectory(appDataDirectory, process.platform),
+            env: process.env,
+          });
+          return {
+            windowStorageDirectory: desktopWindowStorageDirectory(
+              nightlyIdentity,
+              "",
+              appDataDirectory,
+            ),
+            ...(testHost.kind === "test-host"
+              ? { testHostDataDirectory: testHost.dataDirectory }
+              : {}),
+          };
+        })()
+      : undefined;
+  nightlyInstallerInstance = createNightlyInstaller({
     role: () => ({
       packaged: app.isPackaged,
       flavor: applicationIdentity.flavor,
@@ -5796,8 +5836,8 @@ function nightlyInstaller(): ReturnType<typeof createNightlyInstaller> {
       arch: process.arch,
     },
     temporaryDirectory: app.getPath("temp"),
-    // The same signed native component that already authenticates Nightly
-    // peers; it is absent outside packaged macOS, which refuses the check.
+    // On macOS, the same signed native component that authenticates Nightly
+    // peers; Linux verifies the AppImage via the signed preview feed and receipt.
     native: () =>
       loadDesktopPeerStatus({
         packaged: app.isPackaged,
@@ -5805,6 +5845,7 @@ function nightlyInstaller(): ReturnType<typeof createNightlyInstaller> {
         resourcesPath: process.resourcesPath,
       }),
     trash: (path) => shell.trashItem(path),
+    ...(linux === undefined ? {} : { linux }),
   });
   return nightlyInstallerInstance;
 }

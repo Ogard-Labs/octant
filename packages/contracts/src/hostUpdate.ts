@@ -32,25 +32,53 @@ export const HostUpdateDrain = Schema.Union([
 export type HostUpdateDrain = typeof HostUpdateDrain.Type;
 
 /**
- * Intent-only request to `/api/host-control/update`. Carries ONLY request id,
- * expected current version, and drain choice — NEVER a URL, file path, version
- * choice, or command arguments. Excess properties fail decoding closed.
+ * Intent-only request to `/api/host-control/update`. Accepts request id,
+ * expected current version, drain choice, optional ring/version selector,
+ * and typed management actions — NEVER a URL, file path, or command arguments.
+ * Excess properties fail decoding closed.
  */
 export const HostUpdateRequest = Schema.Union([
   Schema.Struct({
     action: Schema.Literal("prepare"),
     requestId: AggregateId,
     expectedCurrentVersion: BoundedLabel,
+    ring: Schema.optional(HostUpdateRing),
+    targetVersion: Schema.optional(BoundedLabel),
   }),
   Schema.Struct({
     action: Schema.Literal("start"),
     requestId: AggregateId,
     expectedCurrentVersion: BoundedLabel,
     drain: HostUpdateDrain,
+    ring: Schema.optional(HostUpdateRing),
+    targetVersion: Schema.optional(BoundedLabel),
+    /** When true, a drain timeout lifts the drain and defers instead of swapping. */
+    deferOnTimeout: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     action: Schema.Literal("status"),
     requestId: Schema.optional(AggregateId),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("capabilities"),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("inspect"),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("set-policy"),
+    policy: Schema.suspend(() => HostUpdatePolicyPatch),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("clear-quarantine"),
+    version: Schema.optional(BoundedLabel),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("rollback"),
+    requestId: AggregateId,
+    expectedCurrentVersion: BoundedLabel,
+    targetVersion: BoundedLabel,
+    drain: HostUpdateDrain,
   }),
 ]);
 export type HostUpdateRequest = typeof HostUpdateRequest.Type;
@@ -92,6 +120,13 @@ export const HOST_UPDATE_FAILURE_REASONS = [
   "unsupported-install",
   "not-writable",
   "install-failed",
+  "pinned",
+  "deferred-busy",
+  "outside-window",
+  "quarantined",
+  "externally-managed",
+  "version-not-found",
+  "channel-downgrade-blocked",
 ] as const;
 export const HostUpdateFailureReason = Schema.Literals(HOST_UPDATE_FAILURE_REASONS);
 export type HostUpdateFailureReason = typeof HostUpdateFailureReason.Type;
@@ -103,6 +138,7 @@ export const HostUpdateState = Schema.Literals([
   "up-to-date",
   "running",
   "waiting-for-work",
+  "deferred",
   "installing",
   "updated",
   "rolled-back",
@@ -214,6 +250,124 @@ export const DesktopHostUpdateReport = Schema.Struct({
 });
 export type DesktopHostUpdateReport = typeof DesktopHostUpdateReport.Type;
 
+// ── Host update policy, capabilities and management snapshot ────────────────
+
+export const HOST_UPDATE_POLICY_MODES = [
+  "manual",
+  "notify",
+  "download",
+  "install-when-idle",
+  "scheduled",
+  "pinned",
+] as const;
+export const HostUpdatePolicyMode = Schema.Literals(HOST_UPDATE_POLICY_MODES);
+export type HostUpdatePolicyMode = typeof HostUpdatePolicyMode.Type;
+
+export const HostUpdateMaintenanceWindow = Schema.Struct({
+  /** 0 = Sunday .. 6 = Saturday; omitted or empty means every day. */
+  daysOfWeek: Schema.optional(
+    Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+  ),
+  startHour: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 23 })),
+  startMinute: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 59 })),
+  durationMinutes: Schema.Int.check(Schema.isBetween({ minimum: 15, maximum: 720 })),
+  timeZone: BoundedLabel,
+});
+export type HostUpdateMaintenanceWindow = typeof HostUpdateMaintenanceWindow.Type;
+
+export const HostUpdatePolicy = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  mode: HostUpdatePolicyMode,
+  ring: HostUpdateRing,
+  pinnedVersion: Schema.optional(BoundedLabel),
+  cadenceHours: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 168 })),
+  maintenanceWindow: Schema.optional(HostUpdateMaintenanceWindow),
+  updatedAt: UtcTimestamp,
+});
+export type HostUpdatePolicy = typeof HostUpdatePolicy.Type;
+
+export const HostUpdatePolicyPatch = Schema.Struct({
+  mode: Schema.optional(HostUpdatePolicyMode),
+  ring: Schema.optional(HostUpdateRing),
+  pinnedVersion: Schema.optional(Schema.NullOr(BoundedLabel)),
+  cadenceHours: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 168 }))),
+  maintenanceWindow: Schema.optional(Schema.NullOr(HostUpdateMaintenanceWindow)),
+});
+export type HostUpdatePolicyPatch = typeof HostUpdatePolicyPatch.Type;
+
+export const HostUpdateInstallOwner = Schema.Literals([
+  "self-managed",
+  "self-built",
+  "desktop",
+  "package-manager",
+  "container",
+  "temporary-ssh",
+  "unknown-legacy",
+  "none",
+]);
+export type HostUpdateInstallOwner = typeof HostUpdateInstallOwner.Type;
+
+export const HostUpdateCapabilities = Schema.Struct({
+  managementApiVersion: BoundedCount,
+  minManagementApiVersion: BoundedCount,
+  wireVersion: BoundedLabel,
+  minWireVersion: BoundedLabel,
+  maxWireVersion: BoundedLabel,
+  hostKind: HostUpdateHostKind,
+  owner: HostUpdateInstallOwner,
+  origin: BoundedLabel,
+  canCheck: Schema.Boolean,
+  canSelfUpdate: Schema.Boolean,
+  canChangePolicy: Schema.Boolean,
+  canRollback: Schema.Boolean,
+  canRestart: Schema.Boolean,
+  canSchedule: Schema.Boolean,
+  supportedChannels: Schema.Array(HostUpdateRing),
+  skipReason: Schema.optional(BoundedUpdateMessage),
+});
+export type HostUpdateCapabilities = typeof HostUpdateCapabilities.Type;
+
+export const HostUpdateHistoryEntry = Schema.Struct({
+  requestId: AggregateId,
+  actorKind: BoundedLabel,
+  fromVersion: BoundedLabel,
+  toVersion: BoundedLabel,
+  ring: HostUpdateRing,
+  outcome: HostUpdateStepOutcome,
+  step: HostUpdateStep,
+  failureReason: Schema.optional(HostUpdateFailureReason),
+  storeRestored: Schema.optional(Schema.Boolean),
+  recordedAt: UtcTimestamp,
+});
+export type HostUpdateHistoryEntry = typeof HostUpdateHistoryEntry.Type;
+
+export const HostUpdateRollbackCandidate = Schema.Struct({
+  version: BoundedLabel,
+  storeVersion: BoundedCount,
+  compatible: Schema.Boolean,
+  reason: Schema.optional(BoundedUpdateMessage),
+});
+export type HostUpdateRollbackCandidate = typeof HostUpdateRollbackCandidate.Type;
+
+export const HostUpdateManagementSnapshot = Schema.Struct({
+  capabilities: HostUpdateCapabilities,
+  status: HostUpdateStatus,
+  policy: HostUpdatePolicy,
+  history: Schema.Array(HostUpdateHistoryEntry),
+  runningVersion: BoundedLabel,
+  selectedVersion: Schema.optional(BoundedLabel),
+  serviceState: Schema.optional(BoundedLabel),
+  bootReady: Schema.optional(Schema.Boolean),
+  lastCheckAt: Schema.optional(UtcTimestamp),
+  nextCheckAt: Schema.optional(UtcTimestamp),
+  availableVersion: Schema.optional(BoundedLabel),
+  quarantinedVersions: Schema.Array(BoundedLabel),
+  rollbackCandidate: Schema.optional(HostUpdateRollbackCandidate),
+  workInFlightCount: BoundedCount,
+  pendingApprovalCount: BoundedCount,
+});
+export type HostUpdateManagementSnapshot = typeof HostUpdateManagementSnapshot.Type;
+
 // ── Decoders ────────────────────────────────────────────────────────────────
 
 export const decodeHostUpdateRequest = Schema.decodeUnknownSync(HostUpdateRequest, {
@@ -235,3 +389,20 @@ export const decodeDesktopHostUpdatePending = Schema.decodeUnknownSync(DesktopHo
 export const decodeDesktopHostUpdateReport = Schema.decodeUnknownSync(DesktopHostUpdateReport, {
   onExcessProperty: "error",
 });
+export const decodeHostUpdatePolicy = Schema.decodeUnknownSync(HostUpdatePolicy, {
+  onExcessProperty: "error",
+});
+export const decodeHostUpdatePolicyPatch = Schema.decodeUnknownSync(HostUpdatePolicyPatch, {
+  onExcessProperty: "error",
+});
+export const decodeHostUpdateCapabilities = Schema.decodeUnknownSync(HostUpdateCapabilities, {
+  onExcessProperty: "error",
+});
+export const decodeHostUpdateCapabilitiesAnswer = decodeHostAnswer(HostUpdateCapabilities);
+export const decodeHostUpdateManagementSnapshot = Schema.decodeUnknownSync(
+  HostUpdateManagementSnapshot,
+  { onExcessProperty: "error" },
+);
+export const decodeHostUpdateManagementSnapshotAnswer = decodeHostAnswer(
+  HostUpdateManagementSnapshot,
+);

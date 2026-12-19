@@ -645,3 +645,28 @@ the credential store unavailable. Native CI exercises synthetic targets on an
 ephemeral Windows runner. Complete foreground boot and lifecycle composition,
 owner-presence unlock and Windows app packaging remain separate work.
 Work and Code below Full access remain refused until their native confinement boundary is proven.
+
+## Windows headless host
+
+**Approved Windows headless baseline** (maintainer decision, 2026-12-18):
+
+- **Supported target:** Windows 11 x64 (`win32-x64`) first. ARM64 headless and
+  running from an elevated Administrator prompt or as `SYSTEM` are refused.
+- **Artifact & swap:** Built via `scripts/package-headless.ts win32-x64`
+  (reusing `buildWindowsNativeArtifacts` for `octant-windows-host-owner.node`
+  and `octant-credential-helper.exe`, plus `bin/octant.cmd`, `lib/runtime/bun.exe`,
+  and a Task Scheduler XML template). Installed under
+  `%LOCALAPPDATA%\Octant\headless\install` with ordinary-user NTFS directory
+  junctions for `current` (no Developer Mode or elevation required).
+- **Lifecycle boundary:** `packages/cli/src/windowsHeadlessTask.ts` registers a
+  hidden per-user Task Scheduler task (`Octant\OctantHeadless-<user>`) with
+  `LogonTrigger`, `LogonType=InteractiveToken`, `RunLevel=LeastPrivilege`, and
+  `RestartOnFailure` (up to 5 retries at 1-minute intervals). It starts when the
+  user signs in and does **not** run before sign-in after a reboot.
+- **Credentials & desktop conflict:** Credentials remain in Windows DPAPI
+  (`CurrentUser`) via the native helper and are unavailable without an active
+  user session. Headless setup and `octant uninstall` refuse to overwrite or
+  remove a conflicting desktop `HKCU\...\Run` entry.
+- **Bootstrap:** `scripts/install-headless.ps1` (served at
+  `https://octant.sh/install.ps1`) verifies the pinned Ed25519 listing signature
+  and archive SHA-256 before unpacking or running `octant.cmd server install`.

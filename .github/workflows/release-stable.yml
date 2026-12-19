@@ -69,6 +69,12 @@ jobs:
             arch: x64
             apple_signing: false
             artifact_glob: "out/Octant-*-linux-x64.AppImage"
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+            apple_signing: false
+            artifact_glob: "out/Octant-*-linux-arm64.AppImage"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
@@ -190,6 +196,22 @@ jobs:
           image=$(ls out/Octant-*-darwin-arm64.dmg)
           gh release upload "${GITHUB_REF_NAME}" "$image" --clobber
 
+      # Companion Debian package for Octant on Linux; not handed to the feed
+      # step, which remains the AppImage self-update channel.
+      - name: Package and publish Linux Debian package
+        if: ${{ !matrix.apple_signing }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCTANT_PACKAGE_FLAVOR: stable
+          OCTANT_RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          OCTANT_PACKAGE_TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          bun scripts/package-linux-deb.ts
+          gh release upload "${GITHUB_REF_NAME}" "out/Octant-${VERSION}-${TARGET}.deb" --clobber
+
       # What this Octant's host offers an Octant Nightly window, so a Nightly
       # build can be checked against the published Octant before it ships.
       # One row attaches it; the document does not depend on the platform.
@@ -277,6 +299,7 @@ jobs:
     needs: verify
     permissions:
       contents: write
+      packages: write
     uses: ./.github/workflows/release-headless.yml
     with:
       version: ${{ needs.verify.outputs.version }}

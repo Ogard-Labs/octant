@@ -1050,3 +1050,109 @@ Packaged macOS hosts use a restricted executable search path containing system
 utilities and standard package-manager locations. `/usr/sbin` is included so
 local-server discovery can invoke the system `lsof`; arbitrary inherited PATH
 entries are excluded.
+
+## Headless installation ownership, readiness, and updates
+
+A standalone headless installation lives under an explicit install root (default
+`<stateDirectory>/install`) with `versions/<version>/`, an atomic `current`
+symlink, and an owner-only (`0600`) `installation.json` marker recording its
+owner (`self-managed`, `self-built`, `desktop`, `package-manager`, `container`,
+`temporary-ssh`), origin, ring, and `lastHealthyVersion`. One shared ownership
+policy governs install, upgrade, self-update, unattended update, remote update,
+SSH upkeep, rollback, repair, policy writes, and uninstall:
+
+- Externally managed roots (`package-manager`, `container`, `desktop`,
+  `temporary-ssh`) fail closed with actionable guidance naming their owning tool
+  or workflow.
+- Unrecognized legacy roots refuse unattended updates and rollback until adopted
+  explicitly (signed legacy installs can be adopted via `octant doctor --fix` or
+  `octant update`).
+- `octant --version` reads the installed artifact manifest when packaged so CLI
+  and `/health` versions match before and after swaps.
+- Service definitions allowlist only non-secret path/port/feed variables
+  (validating `OCTANT_UPDATE_FEED_BASE_URL` as HTTPS) and add
+  `Wants=network-online.target` / `After=network-online.target` on Linux.
+- Linux readiness (`octant up`, `octant doctor`) checks OS, arch, glibc vs musl,
+  `systemd --user`, user D-Bus, `systemd-run --user`, `loginctl` linger
+  (`bootReady` is true only when both unit enablement and linger are confirmed),
+  `bwrap`/`lsof`/`git`, provider visibility in shell vs service `PATH`, and
+  Secret Service availability (`ready`, `locked`, `absent`, `unavailable`). The
+  CLI never invokes `sudo` itself and never opens a network listener or pairing
+  from `--yes` alone.
+
+### Authoritative host update management and automatic policy
+
+The target host remains authoritative for all updates through
+`POST /api/host-control/update` (gated by `host.service.update`: local window or
+directly person-paired Full device only). Alongside `prepare`, `start`, and
+`status`, the endpoint exposes `capabilities`, `inspect` (redacted history from
+`event_journal`, rollback candidate, policy, active work/approval counts),
+`set-policy`, `clear-quarantine`, and `rollback`.
+
+- **Default policy:** `manual` (zero background network traffic until opted in),
+  stored in `<configDirectory>/host-update-policy.json` (`0600`). Supported
+  modes: `manual`, `notify`, `download`, `install-when-idle`, `scheduled`
+  (IANA time zone with DST and overnight support), and `pinned`.
+- **Unattended safety:** `HostAutoUpdateScheduler` runs on the host without
+  requiring connected clients. Before handing off to the out-of-service runner,
+  it rechecks active turns and pending approvals; draining with
+  `deferOnTimeout: true` lifts the drain and transitions to `deferred` instead
+  of interrupting work. Disposal mid-drain always aborts before swapping.
+  Versions that roll back, require recovery, or fail three consecutive times are
+  quarantined until cleared explicitly.
+- **Channel transitions and rollback:** Switching to a slower channel never
+  silently downgrades and refuses older store schemas; it waits until a newer
+  compatible release publishes. `octant update --channel <c> --allow-downgrade`
+  (or `--version <v>`) permits fetching an older signed build on the same
+  `storeVersion` only. Explicit `octant rollback` / remote `rollback`
+  re-verifies the retained target under `versions/<version>` and requires an
+  exact `storeVersion` match (otherwise an offline backup restore is required).
+  When a later upgrade targets a non-active version already retained under
+  `versions/<version>` (for example, re-updating after an explicit rollback),
+  Octant re-verifies that the retained directory is a confined, owned plain
+  directory with byte-identical manifest and signature files and valid component
+  digests, then switches atomically without overwriting or deleting it (still
+  requiring a verified backup when `storeVersion` increases and refusing
+  tampered, mismatched, or symlinked directories). To stay on an explicitly
+  rolled-back version while automatic updates are enabled, pin it
+  (`octant update --pin`) or switch policy to `manual`.
+- **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
+  healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
+  automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping
+  the active version, **1** previous healthy fallback, and any pinned version
+  (preserving in-flight files, `backups/`, and user data). `octant update cleanup`
+  runs the same confined planner on demand with `--dry-run`.
+- **Interactive onboarding & uninstall safety:** Default automatic update mode
+  remains `manual` (zero background traffic until opted in); interactive
+  `octant up --pair` (never `--yes`, `--local-only`, `--json`, or non-TTY) may
+  offer a one-step opt-in to `install-when-idle` after pairing. Before
+  `octant uninstall` stops or removes the user service or launcher symlink, it
+  verifies installation ownership and desktop-service conflicts so externally
+  managed and desktop installations are never disturbed. The scheduler also
+  re-reads policy, ownership, window, work counts, and `nowMs` after download
+  completes before calling `startUnattended`.
+- **Container operation (maintainer decision, 2026-12-18):** A dedicated
+  multi-arch container image (`ghcr.io/ogard-labs/octant-headless`,
+  `linux/amd64` and `linux/arm64`, built from `deploy/headless/Dockerfile` on
+  `debian:bookworm-slim`) runs as unprivileged UID/GID `10001:10001` with
+  `installation.json` `owner: "container"` (root-owned, read-only to the host
+  process), `VOLUME ["/data", "/config", "/state"]`, `STOPSIGNAL SIGTERM`,
+  and a `/health` probe. `octant doctor` detects container execution and probes
+  `bwrap --unshare-user`; when unprivileged user namespaces are blocked by the
+  container runtime, confined sandboxes stay closed and Octant never requests
+  `--privileged` or falls back to unconfined execution.
+- **Compatibility recovery:** When a host's work wire version is older than a
+  client's, clients probe `capabilities` (only after verifying identity, pin,
+  revocation, and Full authorization) and recover the host through the narrow
+  update surface when `managementApiVersion` overlaps; otherwise they direct the
+  person to SSH (if already verified) or local `octant update`.
+- **Remote CLI:** `octant host` targets paired hosts only by explicit exact
+  `--id <host-id>` or `--fleet` (never display names), reads non-secret
+  descriptors from an owner-only (`0600`) file, rejects credentials on CLI
+  flags, resumes in-flight updates by `--request-id`, authenticates through the
+  paired-device session transport (`createRemoteSessionBridge` +
+  `authenticatedFetch` with per-request device proofs loaded from the OS
+  keyring, failing closed with exit code `4` when unpaired or locked and never
+  storing private keys in plaintext files), and uses exit codes
+  `0` (ok), `1` (failed/refused/incompatible), `2` (usage/target/confirmation),
+  `3` (partial fleet failure), and `4` (unauthorized/revoked).

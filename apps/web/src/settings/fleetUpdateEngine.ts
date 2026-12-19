@@ -26,6 +26,7 @@ import type {
   ShieldServer,
 } from "@octant/contracts/shield-servers";
 import {
+  classifyHostCompatibility,
   isNewerProviderRelease,
   providerLatestVersionNpmPackage,
   supportsProviderCliUpdate,
@@ -533,9 +534,13 @@ function mapHostControlStatusToInventory(
       ? "ring-no-headless-build"
       : status.failureReason === "already-updating"
         ? "already-updating"
-        : status.failureReason === "unsupported-install"
-          ? "manual-update-required"
-          : "unavailable";
+        : status.failureReason === "pinned"
+          ? "pinned"
+          : status.failureReason === "externally-managed"
+            ? "externally-managed"
+            : status.failureReason === "unsupported-install"
+              ? "manual-update-required"
+              : "unavailable";
   return {
     octant: {
       kind: "standalone-headless",
@@ -705,14 +710,53 @@ export async function collectFleetUpdateInventory(
         snapshot.serverBuildVersion ?? slot?.serverBuildVersion ?? matchedSsh?.octant.fromVersion;
 
       if (
-        snapshot.state === "ready" &&
+        (snapshot.state === "ready" || snapshot.state === "incompatible") &&
         snapshot.through !== "hub" &&
         transport !== undefined &&
         slot?.bridge !== undefined
       ) {
-        const { standing } = await askRemoteSessionStanding(transport);
+        const { standing } = await askRemoteSessionStanding(transport).catch(() => ({
+          standing: { actsAsHostPerson: false },
+        }));
         actsAsHostPerson = standing.actsAsHostPerson;
-        if (actsAsHostPerson) {
+        if (actsAsHostPerson && snapshot.state === "incompatible" && matchedSsh === undefined) {
+          const productFetch = createRemoteProductFetch({ bridge: slot.bridge });
+          const hostUpdateClient = createHostUpdateClient({
+            baseUrl: REMOTE_CLIENT_BASE_URL,
+            fetch: productFetch,
+            windowCapability: "",
+          });
+          const caps = await hostUpdateClient.capabilities().catch(() => undefined);
+          const compat = classifyHostCompatibility({
+            identityVerified: true,
+            revoked: false,
+            authorizedForUpdate: true,
+            clientWireVersion: 1,
+            clientManagementApiVersion: 1,
+            ...(caps === undefined ? {} : { hostCapabilities: caps }),
+            hasVerifiedSshRoute: false,
+          });
+          if (compat.kind === "work-incompatible-management-supported") {
+            remoteHostControlClients.set(hostId, hostUpdateClient);
+            preparedHostControl = await prepareHostControlOctantInventory({
+              client: hostUpdateClient,
+              currentVersion,
+              signal,
+              sleep,
+              pollMs,
+            });
+          } else if (compat.kind === "host-too-old-manual") {
+            preparedHostControl = {
+              octant: {
+                kind: "standalone-headless",
+                ...(currentVersion === undefined ? {} : { currentVersion }),
+                state: "manual-update-required",
+                message: compat.message,
+              },
+              isHeadless: true,
+            };
+          }
+        } else if (actsAsHostPerson && snapshot.state === "ready") {
           const productFetch = createRemoteProductFetch({ bridge: slot.bridge });
           const remoteClient = createProviderClient({
             baseUrl: REMOTE_CLIENT_BASE_URL,

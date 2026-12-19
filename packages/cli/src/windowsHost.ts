@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { win32 } from "node:path";
 import {
@@ -51,6 +52,15 @@ export type WindowsCliHostResolution =
  * `resources/app/apps/server` and `resources/app/packages/cli`).
  */
 export function windowsNativeHostOwnerPath(moduleDirectory: string): string {
+  const headlessCandidate = win32.resolve(
+    moduleDirectory,
+    "..",
+    "lib",
+    "server",
+    "native",
+    NATIVE_HOST_OWNER_FILENAME,
+  );
+  if (existsSync(headlessCandidate)) return headlessCandidate;
   return win32.resolve(
     moduleDirectory,
     "..",

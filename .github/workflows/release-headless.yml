@@ -3,20 +3,21 @@
 # built for each target, signed with the ring's release key, and attached to
 # the release.
 #
-# Called by `release-build.yml` (Octant's candidate ring) and
-# `release-stable.yml`. Octant Nightly never installs a host, so its releases
-# carry no headless build. Two jobs so that no job both runs the built
-# source's own code and holds a key:
+# Called by `release-build.yml` (Octant's candidate/Preview and preview/Nightly
+# rings, including Nightly rollbacks via `source_commit`) and
+# `release-stable.yml`. Two jobs so that no job both runs the built source's
+# own code and holds a key:
 #
 #   build  runs the source (install scripts, build, packaging) on each
 #          target's own runner, because the build vendors native modules
 #          built there, and holds no secret.
 #   sign   reads only the ring's key and runs only this workflow's own
 #          scripts: it checks every file against the manifest, signs the
-#          manifest, packs the build again and attaches it to the release,
-#          then signs the listing of that build (its URL and digest) into
-#          the ring's feed, `<ring>/<target>.octant-headless.json`, and
-#          publishes it to the ring's feed mailbox.
+#          manifest, packs the build again and uploads it safely to the release,
+#          signs the per-version listing attached directly to `v<version>`,
+#          attaches the versioned `install.sh` bootstrap on `linux-x64`, then
+#          publishes `<ring>/<target>.octant-headless.json` to the ring's feed
+#          mailbox once the release asset is verified.
 #
 # Signing fails closed: with the ring's key unset, or a key `octant` does not
 # trust for the ring, nothing is attached. `octant server install` refuses a
@@ -31,7 +32,7 @@ on:
         required: true
         type: string
       ring:
-        description: "Update ring: stable or candidate."
+        description: "Update ring: stable, candidate (Preview), or preview (Nightly)."
         required: true
         type: string
       product:
@@ -41,6 +42,16 @@ on:
       environment:
         description: "Environment holding the ring's release key: stable or preview."
         required: true
+        type: string
+      source_commit:
+        description: "Optional commit to build for a Nightly rollback; empty builds the running ref."
+        required: false
+        default: ""
+        type: string
+      rollback_ref:
+        description: "Optional published Nightly tag being rebuilt, for release notes."
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -55,30 +66,62 @@ jobs:
         include:
           - target: darwin-arm64
             runner: macos-15
+          # Keep Linux runners on Ubuntu 24.04 (glibc 2.39): node-pty compiles
+          # against host glibc, and glibc 2.42+ bumps cfsetispeed/cfsetospeed,
+          # breaking Debian 12 (glibc 2.36) and Ubuntu 22.04/24.04 targets.
           - target: linux-x64
             runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+          - target: win32-x64
+            runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+        with:
+          ref: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
+          persist-credentials: false
+      # A Nightly rollback to a commit predating win32-x64 headless packaging
+      # has no win32-x64 entry in scripts/package-headless.ts. Skip it cleanly
+      # with a warning (matching release-build.yml's linux-arm64 guard) so the
+      # other targets and the multi-arch container image still publish.
+      - name: Check whether the source supports this target
+        id: support
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          INPUT_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ] && ! grep -Fq '"win32-x64"' scripts/package-headless.ts; then
+            echo "::warning title=No win32-x64 headless package::This rollback source predates win32-x64 headless packaging, so no win32-x64 archive or feed update will be published."
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "supported=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.support.outputs.supported == 'true'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
+      - if: steps.support.outputs.supported == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.support.outputs.supported == 'true'
+        run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
       # The macOS build carries the desktop's sandbox scope helper.
-      - if: startsWith(matrix.target, 'darwin-')
+      - if: steps.support.outputs.supported == 'true' && startsWith(matrix.target, 'darwin-')
         run: bun run --cwd apps/desktop build
       - name: Package the headless build
+        if: steps.support.outputs.supported == 'true'
+        shell: bash
         env:
           OCTANT_ARTIFACT_VERSION: ${{ inputs.version }}
           TARGET: ${{ matrix.target }}
         run: bun scripts/package-headless.ts "$TARGET"
-      - uses: actions/upload-artifact@v4
+      - if: steps.support.outputs.supported == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: headless-${{ matrix.target }}
           path: out/headless/octant-${{ inputs.version }}-${{ matrix.target }}.tar.gz
@@ -95,22 +138,46 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [darwin-arm64, linux-x64, linux-arm64]
+        target: [darwin-arm64, linux-x64, linux-arm64, win32-x64]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check whether the source supports this target
+        id: support
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ]; then
+            pkg_src=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/${GITHUB_REPOSITORY}/contents/scripts/package-headless.ts?ref=${SOURCE_COMMIT}")
+            if ! printf '%s' "$pkg_src" | grep -Fq '"win32-x64"'; then
+              echo "::warning title=No win32-x64 headless feed::Skipping win32-x64 headless signing and feed publication because this rollback source predates win32-x64 packaging."
+              echo "supported=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "supported=true" >> "$GITHUB_OUTPUT"
+      - if: steps.support.outputs.supported == 'true'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - if: steps.support.outputs.supported == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.support.outputs.supported == 'true'
+        uses: actions/download-artifact@v4
         with:
           name: headless-${{ matrix.target }}
           path: ${{ runner.temp }}/headless
       - name: Sign the headless package
+        if: steps.support.outputs.supported == 'true'
         env:
           # Only the ring's own key: the stable key never reaches a preview
           # environment job, and the preview key never signs a stable build.
@@ -130,36 +197,44 @@ jobs:
             --target "$TARGET" \
             --out "${RUNNER_TEMP}/signed/${name}"
       - name: Attach it to the release
+        if: steps.support.outputs.supported == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           RING: ${{ inputs.ring }}
           PRODUCT: ${{ inputs.product }}
           TARGET: ${{ matrix.target }}
+          SOURCE_COMMIT: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
+          ROLLBACK_REF: ${{ inputs.rollback_ref }}
         run: |
           set -euo pipefail
-          file="${RUNNER_TEMP}/signed/octant-${VERSION}-${TARGET}.tar.gz"
+          name="octant-${VERSION}-${TARGET}.tar.gz"
+          file="${RUNNER_TEMP}/signed/${name}"
           tag="v${VERSION}"
-          # The desktop rows may create the release first; attach to it.
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$file" --clobber
-          elif [ "$RING" = "stable" ]; then
-            gh release create "$tag" "$file" --title "${PRODUCT} ${VERSION}" --generate-notes --latest=false \
-              || gh release upload "$tag" "$file" --clobber
-          else
-            gh release create "$tag" "$file" \
-              --prerelease \
-              --target "${GITHUB_SHA}" \
-              --title "${PRODUCT} ${VERSION} (${RING})" \
-              --notes "${RING} build of ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Not a stable release." \
-              || gh release upload "$tag" "$file" --clobber
+          # The desktop rows may create the release first; create empty release
+          # if absent (handling a race safely), then publish via the staged
+          # verify-and-rename helper so a failed upload never leaves a broken
+          # or missing live archive.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$RING" = "stable" ]; then
+              gh release create "$tag" --target "${SOURCE_COMMIT}" --title "${PRODUCT} ${VERSION}" --generate-notes --latest=false \
+                || gh release view "$tag" >/dev/null 2>&1
+            else
+              gh release create "$tag" \
+                --prerelease \
+                --target "${SOURCE_COMMIT}" \
+                --title "${PRODUCT} ${VERSION} (${RING})" \
+                --notes "${RING} build of ${ROLLBACK_REF:-${GITHUB_REF_NAME}} at ${SOURCE_COMMIT}. Not a stable release." \
+                || gh release view "$tag" >/dev/null 2>&1
+            fi
           fi
-      # Listed in the ring's signed feed only once the build is attached, so
-      # a host that reads the listing finds the build it names. A host
-      # downloading a build for a server it installs over SSH trusts this
-      # listing's signature and digest, as the desktop updater trusts its own
-      # feed; the build's own release signature is checked after that.
-      - name: List it in the ring's feed
+          scripts/publish-release-asset.sh "$tag" "$file" "$name"
+      # Listed in the ring's signed feed only once the build is attached and
+      # verified on the release, so a host that reads the listing finds the
+      # exact build it names. The same signed listing is also attached to
+      # `v<version>` for authenticated exact-version installs and pins.
+      - name: Sign and publish the headless listing
+        if: steps.support.outputs.supported == 'true'
         env:
           OCTANT_UPDATE_FEED_PRIVATE_KEY: ${{ inputs.ring == 'stable' && secrets.OCTANT_UPDATE_FEED_PRIVATE_KEY || '' }}
           OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY: ${{ inputs.ring != 'stable' && secrets.OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY || '' }}
@@ -169,10 +244,11 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
+          tag="v${VERSION}"
           name="octant-${VERSION}-${TARGET}.tar.gz"
           # Constructed from the tag and the file name, as the desktop feed's
           # artifact URL is, never read back from a list query.
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${name}"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${name}"
           out="${RUNNER_TEMP}/feed/$(bun scripts/sign-update-feed.ts --print-feed-path --headless --ring "$RING" --target "$TARGET")"
           bun scripts/sign-update-feed.ts --headless \
             --version "$VERSION" \
@@ -182,4 +258,90 @@ jobs:
             --artifact "${RUNNER_TEMP}/signed/${name}" \
             --released-at "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
             --out "$out"
+          scripts/publish-release-asset.sh "$tag" "$out" "octant-${VERSION}-${TARGET}.octant-headless.json"
+          if [ "$TARGET" = "linux-x64" ]; then
+            installer_name="octant-${VERSION}-install.sh"
+            cp scripts/install-headless.sh "${RUNNER_TEMP}/${installer_name}"
+            (cd "${RUNNER_TEMP}" && sha256sum "${installer_name}" > "${installer_name}.sha256")
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${installer_name}" "${installer_name}"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${installer_name}.sha256" "${installer_name}.sha256"
+          fi
+          if [ "$TARGET" = "win32-x64" ]; then
+            ps_name="octant-${VERSION}-install.ps1"
+            cp scripts/install-headless.ps1 "${RUNNER_TEMP}/${ps_name}"
+            (cd "${RUNNER_TEMP}" && sha256sum "${ps_name}" > "${ps_name}.sha256")
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${ps_name}" "${ps_name}"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${ps_name}.sha256" "${ps_name}.sha256"
+          fi
+          if [ "$TARGET" = "linux-x64" ] || [ "$TARGET" = "linux-arm64" ]; then
+            deb_arch="amd64"
+            if [ "$TARGET" = "linux-arm64" ]; then deb_arch="arm64"; fi
+            mkdir -p "${RUNNER_TEMP}/deb"
+            bun scripts/package-headless-deb.ts \
+              --tarball "${RUNNER_TEMP}/signed/${name}" \
+              --version "$VERSION" \
+              --arch "$deb_arch" \
+              --ring "$RING" \
+              --require-signature \
+              --out "${RUNNER_TEMP}/deb"
+            deb_name="octant-headless_${VERSION}_${deb_arch}.deb"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/deb/${deb_name}" "${deb_name}"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/deb/${deb_name}.sha256" "${deb_name}.sha256"
+          fi
           scripts/publish-update-feed.sh "$RING" "$out"
+      - if: steps.support.outputs.supported == 'true' && (matrix.target == 'linux-x64' || matrix.target == 'linux-arm64')
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-headless-${{ matrix.target }}
+          path: ${{ runner.temp }}/signed/octant-${{ inputs.version }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  container:
+    name: Build and publish headless container image
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.repository == 'Ogard-Labs/octant' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-headless-linux-x64
+          path: ${{ runner.temp }}/signed
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-headless-linux-arm64
+          path: ${{ runner.temp }}/signed
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push multi-arch container image from signed tarballs
+        env:
+          VERSION: ${{ inputs.version }}
+          RING: ${{ inputs.ring }}
+          IMAGE: ghcr.io/ogard-labs/octant-headless
+        run: |
+          set -euo pipefail
+          channel="stable"
+          if [ "$RING" = "candidate" ]; then channel="preview"; fi
+          if [ "$RING" = "preview" ]; then channel="nightly"; fi
+          amd64="${RUNNER_TEMP}/signed/octant-${VERSION}-linux-x64.tar.gz"
+          arm64="${RUNNER_TEMP}/signed/octant-${VERSION}-linux-arm64.tar.gz"
+          scripts/build-headless-container.sh --version "$VERSION" --ring "$RING" \
+            --amd64-tarball "$amd64" --arm64-tarball "$arm64" \
+            --platform linux/amd64,linux/arm64 --tag "${IMAGE}:${VERSION}" --push
+          docker buildx imagetools create -t "${IMAGE}:${channel}" "${IMAGE}:${VERSION}"
+          if [ "$RING" = "stable" ]; then
+            docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:${VERSION}"
+          fi

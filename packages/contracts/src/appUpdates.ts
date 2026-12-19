@@ -156,7 +156,12 @@ export const AppUpdateFeed = Schema.Struct({
 export type AppUpdateFeed = typeof AppUpdateFeed.Type;
 
 /** The systems a headless build is published for, as `octant-<version>-<target>.tar.gz` names them. */
-export const HeadlessBuildTarget = Schema.Literals(["darwin-arm64", "linux-x64", "linux-arm64"]);
+export const HeadlessBuildTarget = Schema.Literals([
+  "darwin-arm64",
+  "linux-x64",
+  "linux-arm64",
+  "win32-x64",
+]);
 export type HeadlessBuildTarget = typeof HeadlessBuildTarget.Type;
 
 /**

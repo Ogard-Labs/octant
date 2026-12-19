@@ -280,9 +280,24 @@ describe("the CLI on Windows", () => {
     return args === undefined ? "unparsed" : refusesOnWindows(args);
   };
 
-  it("runs the service commands, the foreground host and the web launcher", () => {
-    for (const action of ["start", "stop", "restart", "status", "enable", "disable", "logs", "run"])
+  it("runs the service commands, headless lifecycle commands, the foreground host and the web launcher", () => {
+    for (const action of [
+      "start",
+      "stop",
+      "restart",
+      "status",
+      "enable",
+      "disable",
+      "logs",
+      "run",
+      "install",
+      "upgrade",
+      "rollback",
+      "uninstall",
+    ])
       expect(refusal("server", action)).toBeUndefined();
+    for (const cmd of ["up", "update", "rollback", "uninstall", "doctor"])
+      expect(refusal(cmd)).toBeUndefined();
     expect(refusal("server", "status", "--port", "13773")).toBeUndefined();
     expect(refusal("web")).toBeUndefined();
     expect(refusal("web", "--no-open")).toBeUndefined();
@@ -292,7 +307,6 @@ describe("the CLI on Windows", () => {
     for (const argv of [
       ["agent", "fix the tests"],
       ["project", "list"],
-      ["server", "install"],
       ["server", "start", "--pair"],
       ["web", "--dev"],
       ["web", "--port", "4000"],

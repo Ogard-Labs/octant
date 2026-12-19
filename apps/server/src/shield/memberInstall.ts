@@ -628,7 +628,11 @@ export async function callServer(
  */
 export function startBuildDownload(
   builds: Pick<HeadlessBuilds, "download">,
-  input: { readonly target: MemberInstallTarget; readonly newerThan?: string },
+  input: {
+    readonly target: MemberInstallTarget;
+    readonly newerThan?: string;
+    readonly ring?: "stable" | "candidate" | "preview";
+  },
   signal: AbortSignal | undefined,
   fallback: MemberInstallResult,
 ): MemberInstallResult {
@@ -676,6 +680,12 @@ const MESSAGES: Readonly<Record<MemberInstallRefusalReason, string>> = {
   "update-not-found": "That update is not running on this computer.",
   "removal-not-found": "That removal is not running on this computer.",
   "download-not-found": "That download is not running on this computer. Open the sheet again.",
+  "identity-mismatch": "The running host on that server did not match the expected identity.",
+  "incompatible-existing": "The existing Octant installation on that server is not compatible.",
+  "other-user-owned": "Another user already owns the Octant installation on that server.",
+  "existing-running": "An Octant host is already running on that server.",
+  "no-running-host": "No running Octant host was found on that server.",
+  "session-not-found": "That SSH host session is no longer active.",
 };
 
 function refused(reason: MemberInstallRefusalReason, message?: string): MemberInstallResult {

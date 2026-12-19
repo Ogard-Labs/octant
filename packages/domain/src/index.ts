@@ -276,6 +276,8 @@ export * from "./canvasTagsPolicy";
 export * from "./workspacePresetPolicy";
 export * from "./appUpdatePolicy";
 export * from "./fleetUpdatePolicy";
+export * from "./headlessAutoUpdatePolicy";
+export * from "./hostCompatibilityPolicy";
 export * from "./modelRoleSuggestionPolicy";
 export * from "./nativeHarnessRoutingPolicy";
 export * from "./imageDescriptionPolicy";
@@ -327,3 +329,4 @@ export * from "./subagentModelTag";
 
 export * from "./repoLessonPolicy";
 export * from "./threadFolderPolicy";
+export * from "./sshHostSessionPolicy";

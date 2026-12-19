@@ -410,3 +410,53 @@ An older ban on any updater for an unsigned build
 predates the Linux AppImage feed; the rule above, where
 the signed feed is the trust root for an image that has no platform signing,
 is current.
+
+## Headless release builds and shell installer
+
+Headless archives (`linux-x64`, `linux-arm64`, `darwin-arm64`) are published and
+signed for all three rings: Stable (`stable`), Preview (`candidate`), and
+Nightly (`preview`).
+
+- `release-build.yml` invokes `release-headless.yml` for every flavor (including
+  Nightly and `source_commit` / `rollback_ref` overrides). Build jobs check out
+  `source_commit || github.sha` with `persist-credentials: false`, while signing
+  runs from the workflow checkout.
+- Each release tag `v<version>` receives the headless tarball, a signed
+  per-version listing `octant-<version>-<target>.octant-headless.json` (served
+  at `/updates/versions/<version>/<target>.octant-headless.json` so `feed-<ring>`
+  mailboxes remain JSON-only), `octant-<version>-install.sh` (+ `.sha256`) on
+  `linux-x64`, `octant-<version>-install.ps1` (+ `.sha256`) on `win32-x64`, and
+  direct `.deb` packages (`octant-headless_<version>_<arch>.deb` + `.sha256`,
+  built from verified signed Linux tarballs by `scripts/package-headless-deb.ts`
+  with `~`-normalized prerelease versions and `owner: "package-manager"`; no
+  hosted `apt` repository is created initially). The `sign` job always checks
+  out `github.sha` (never `source_commit`). Release assets are uploaded via
+  `scripts/publish-release-asset.sh` (upload to temporary name, verify state,
+  size, and digest, remove prior asset, rename) rather than destructive
+  `--clobber`. After `sign` succeeds on both Linux targets, the `container` job
+  (without access to signing keys) builds and pushes the multi-arch image
+  `ghcr.io/ogard-labs/octant-headless` (`linux/amd64`, `linux/arm64`) strictly
+  from the verified signed tarballs via `scripts/build-headless-container.sh`.
+- `scripts/retain-nightlies.ts` checks that all required headless `feed-preview`
+  listings (and optional `win32-x64` when present) agree on `current`, and
+  recognizes legacy desktop-only tags as well as combined desktop + headless,
+  `.deb`, and Windows headless Nightly asset sets.
+- `scripts/install-headless.sh` (also hosted at `https://octant.sh/install.sh`)
+  is a self-contained POSIX `sh` installer with pinned Ed25519 public keys and
+  no signature-bypass or key-override flags. It requires HTTPS (TLS 1.2+, max 5
+  redirects, no embedded URL credentials), rejects external owners before
+  downloading, verifies the Ed25519 listing signature via `openssl` (probing
+  standard Homebrew OpenSSL 3 paths on macOS when LibreSSL lacks `-rawin`),
+  verifies the archive SHA-256 and `tar` member paths before extraction,
+  delegates to `server install --origin installer-script` or
+  `current/bin/octant server upgrade`, and atomically links
+  `~/.local/bin/octant` while refusing to overwrite unrelated files.
+- `scripts/install-headless.ps1` (also hosted at `https://octant.sh/install.ps1`)
+  provides the matching verified Windows 11 x64 bootstrapper: refuses elevated
+  Administrator prompts, enforces TLS 1.2+, embeds the same pinned Ed25519
+  public keys with a pure RFC 8032 C# verifier compatible with Windows
+  PowerShell 5.1+, checks SHA-256 and `tar.exe` member paths before extracting,
+  and installs via `octant.cmd server install --origin installer-script`.
+- A path-filtered workflow (`.github/workflows/headless-lifecycle-smoke.yml`)
+  runs `scripts/rehearse-headless-lifecycle.ts` on native `ubuntu-24.04` (x64)
+  and `ubuntu-24.04-arm` (ARM64) runners and uploads a sanitized JSON matrix.

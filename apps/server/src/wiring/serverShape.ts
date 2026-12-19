@@ -177,6 +177,7 @@ export interface StartOctantServerOptions {
     readonly servicePolicy?: HostControlServicePolicyPort;
     readonly requestOwnerStop?: () => void;
     readonly stateDirectory?: string;
+    readonly configDirectory?: string;
     readonly installRoot?: string;
     /** The newest host service log lines, for the support bundle. */
     readonly readServiceLog?: () => Promise<

@@ -1702,10 +1702,31 @@ so the link scheme does not appear in it.
     is installed but does not verify is left alone. Each refusal names the
     check that refused, and a check that could not run says so instead of
     blaming the signature.
-  - Linux has no code-signature check to bind the download to Octant's
-    publisher, so packaged Linux Octant does not offer the row and refuses an
-    install as not supported on this platform; Linux Nightly comes from the
-    website.
+  - On Linux, AppImages carry no OS code signature, so the check mirrors
+    Linux's own portable-image self-updater: the Ed25519-signed `preview` feed
+    (`preview/linux-<arch>.octant-nightly.json`) naming `octant-nightly`, the
+    artifact's SHA-256 hash, and the type-2 AppImage header (`AI\x02` at offset
+    8). Only a copy of Octant running from a plain, non-symlink AppImage
+    (`APPIMAGE`) can install Nightly beside itself, as
+    `Octant-Nightly.AppImage` in the same directory; `.deb` or extracted
+    installs refuse as unsupported and point to octant.sh, and a non-writable
+    directory refuses install and remove while still detecting and opening an
+    already-installed copy. The downloaded image is staged in a sibling folder,
+    made executable, flushed, re-hashed from disk, and renamed into place; a
+    previous installed copy goes to the Trash. Main records a private
+    `installed-image.json` receipt (`0600`, written atomically) in Nightly's
+    window-storage directory holding the product, version, SHA-256, path,
+    device, and inode, and Nightly refreshes that receipt if it later
+    self-updates the same path. An unrelated file or symlink at the target path
+    with no matching receipt is left alone as occupied. Before replacing or
+    removing the image, Octant checks that Nightly is not running (via
+    Chromium's `SingletonLock` in Nightly's window-storage directory and
+    Nightly's `run/owner.json` receipt, failing closed if either cannot be
+    read). Before replacing, opening, or removing, Octant re-verifies the
+    file's device, inode, type-2 header, and full SHA-256 against the receipt
+    without following symlinks. Open spawns the
+    AppImage detached without Octant's mount, replaced-process marker, or
+    host-instance environment variables.
 - **From the website.** octant.sh offers both downloads. Nightly works on its
   own data without Octant; the download says that working on Octant's data
   needs Octant installed.
@@ -1993,3 +2014,11 @@ Full IME reconversion, accessibility, native popups and full lifecycle
 acceptance remain unfinished. See
 [native client window leases](#native-client-window-leases) and
 [desktop status preflight](#authenticated-desktop-status-preflight).
+
+## Headless CLI host-administration boundary
+
+`octant-nightly` retains its refusal of host-administration commands for the
+expanded headless CLI surface: `up`, `update`, `rollback`, `restart`,
+`uninstall`, `server rollback`, and `doctor --fix` are refused before touching
+services or installation roots. Read-only `doctor` and `status` remain
+available.

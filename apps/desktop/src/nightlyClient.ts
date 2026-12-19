@@ -51,6 +51,7 @@ import { installCanvasFrameGuards, isolateEachCanvasFrameDocument } from "./canv
 import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
+import { refreshLinuxNightlyReceipt } from "./nightlyInstaller";
 import { createPortableImagePort } from "./portableImageUpdate";
 import { createPackagedWindowsInstallerPort } from "./windowsInstallerUpdate";
 import { resolveUpdateFeedBaseUrl } from "./appUpdateFeed";
@@ -747,6 +748,18 @@ export async function runNightlyClient(
           updates?.dispose();
           app.quit();
         },
+        ...(process.platform === "linux"
+          ? {
+              onReplaced: (info) =>
+                refreshLinuxNightlyReceipt({
+                  windowStorageDirectory: app.getPath("userData"),
+                  imagePath: info.path,
+                  version: info.version,
+                  sha256: info.sha256,
+                  size: info.size,
+                }),
+            }
+          : {}),
       }),
       ...(() => {
         const windowsInstaller = createPackagedWindowsInstallerPort({

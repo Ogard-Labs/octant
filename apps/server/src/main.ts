@@ -9,6 +9,7 @@ import {
   BoundedHostLogStore,
   clearHostRuntimeProjections,
   deriveHostRuntimeHostId,
+  deriveInstallRootFromArtifactRoot,
   prepareHostRuntimePaths,
   formatHostRuntimeError,
   HostRuntimeOwnershipError,
@@ -243,7 +244,13 @@ try {
               servicePolicy: new ServicePolicyStore({ path: paths.servicePolicyPath }),
               requestOwnerStop: stop,
               stateDirectory: paths.stateDirectory,
-              installRoot: process.env.OCTANT_INSTALL_ROOT ?? join(paths.stateDirectory, "install"),
+              configDirectory: paths.configDirectory,
+              installRoot:
+                process.env.OCTANT_INSTALL_ROOT ??
+                (process.env.OCTANT_ARTIFACT_ROOT === undefined
+                  ? undefined
+                  : deriveInstallRootFromArtifactRoot(process.env.OCTANT_ARTIFACT_ROOT)) ??
+                join(paths.stateDirectory, "install"),
               readServiceLog: async () => (await hostLogs.read({ limit: 200 })).entries,
             },
             serve,

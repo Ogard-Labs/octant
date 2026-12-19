@@ -5136,3 +5136,39 @@ loopback smoke); and a relayed device's pin is checked end to end. The live
 checks (a real Funnel URL from mobile data, a real GitHub delivery, a visitor
 link on a phone outside the tailnet, a relayed phone, and failover on a real
 network) are maintainer gates.
+
+## SSH-only devbox sessions
+
+**Approved SSH-only session contract** (maintainer decision, 2026-12-18):
+extends `POST /api/shield/servers/member-install` (person-only principal;
+`restricted-device`, `agent-grant`, and `routine` remain refused with `403`,
+and the existing persistent private-listener workflow is preserved unchanged).
+
+- **Discovery & review:** `inspect-ssh-host-session` runs a read-only probe over
+  the registered SSH connection (`uname -sm`, remote user, existing owner,
+  version, wire compatibility, and running loopback host) and starts a
+  controller-side build download if no matching verified tarball is cached
+  (supporting offline targets). Plans expire after 10 minutes and bind to the
+  server record and pinned `known_hosts` file.
+- **Reuse vs. temporary runtime:** `open-ssh-host-session` verifies host
+  identity/fingerprint (refusing `identity-mismatch`, `incompatible-existing`,
+  and `other-user-owned` services). Mode `reuse` attaches only to a verified
+  compatible running host (`ownership: "pre-existing"`). Mode `temporary`
+  streams the controller-verified signed tarball into a private (`0700`)
+  `<state>/ssh-sessions/<sessionId>` directory, writes `installation.json`
+  `owner: "temporary-ssh"` / `origin: "ssh-temporary"`, and starts the runtime
+  strictly bound to `127.0.0.1` (no public, LAN, or Tailscale listener).
+  Concurrent opens for the same server share one runtime.
+- **Forwarding & disconnect lifecycle:** Each session exposes a fixed local
+  `127.0.0.1` port forwarded exclusively to `127.0.0.1:<remotePort>` over SSH
+  (`ssh -W`), tracking all spawned child processes and tearing down both tunnel
+  and temporary directory on interrupted bootstrap. On disconnect:
+  - Remaining attached clients keep the session connected.
+  - A `pre-existing` host is **never** stopped; only the local forward closes.
+  - A `temporary-ssh` runtime is **never** killed while `activeAgentCount > 0`;
+    once turns drain to zero, it waits for the configured idle timeout
+    (default 5 minutes, 1–60 minutes; cancelled by reconnect) before stopping
+    only the recorded PID and removing only `<state>/ssh-sessions/<sessionId>`.
+- **Explicit adoption:** `adopt-ssh-host-session` requires literal
+  `confirmAdopt: true` and delegates directly to `MemberInstallService.prepare`
+  for persistent installation and separate pairing authority.

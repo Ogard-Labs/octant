@@ -7,6 +7,7 @@ import { HEADLESS_ARTIFACT_MANIFEST_FILENAME } from "@octant/host-runtime";
 import {
   installedArtifactServerStartCommand,
   resolveInstalledArtifactRoot,
+  resolveInstalledCliVersion,
 } from "./installedArtifact";
 
 describe("installed artifact layout", () => {
@@ -62,6 +63,24 @@ describe("installed artifact layout", () => {
         OCTANT_ARTIFACT_ROOT: root,
         OCTANT_ARTIFACT_VERSION: "1.2.3",
       });
+      expect(
+        resolveInstalledCliVersion(pathToFileURL(join(root, "bin", "octant.mjs")).href, {}),
+      ).toBe("1.2.3");
+      writeFileSync(
+        join(root, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+        JSON.stringify({ artifactVersion: "1.2.4" }),
+      );
+      expect(
+        resolveInstalledCliVersion(pathToFileURL(join(root, "bin", "octant.mjs")).href, {}),
+      ).toBe("1.2.4");
+      expect(resolveInstalledCliVersion(pathToFileURL("/repo/src/bin.ts").href, {})).toBe(
+        "development",
+      );
+      expect(
+        resolveInstalledCliVersion(pathToFileURL("/repo/src/bin.ts").href, {
+          OCTANT_CLI_VERSION: "2.0.0",
+        }),
+      ).toBe("2.0.0");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
