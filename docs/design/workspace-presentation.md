@@ -435,15 +435,17 @@ title needs and "Needs you" is the one name the thread's own side and the
 group use for the same wait. A one-line title cuts on a whole word and its
 ellipsis follows that word directly, never a space; a long title keeps its
 ending whole, never wrapped to its last word beside blank room, so two titles
-that differ only at the end stay apart. The start is whole words or nothing: when not
-even its first word fits before the kept ending, it is the ellipsis alone,
-never a cut word ("Car… (phone size)"), and it stands against a bracketed
-ending with no space ("…(phone size)", "…(document size)"): with the space the
-longer one was 3px too wide for the narrowest sidebar and lost its last
-bracket unmarked, and one row with the space over one without read as two
-styles. Any other ending too wide beside that ellipsis gives up its space too,
-and only one still too wide loses its first letters, under one ellipsis, so an
-ending is never clipped at the line's end. The fit is made again
+that differ only at the end stay apart. The start is whole words or nothing.
+When not even its first word fits before a kept bracketed ending, it is the
+ellipsis alone, never a cut word ("Car… (phone size)"), and the ellipsis
+stands against the bracket with no space ("…(phone size)",
+"…(document size)"): with the space the longer one was 3px too wide for the
+narrowest sidebar and lost its last bracket unmarked, and one row with the
+space over one without read as two styles. A bracketed ending still too wide
+loses its first letters, under one ellipsis, so it is never clipped at the
+line's end. A plain last word is not kept at that price: beside "Finished" in
+the narrowest sidebar a row read "… modes." and named nothing, so the title
+gives up the ending instead and is cut after a whole word ("Keep the…"). The fit is made again
 whenever the title's room changes, by the window or by a word, mark or
 action at the row's end: kept from before a row gained "Finished", it read
 "Keep th… modes.". The list's heading names the view as

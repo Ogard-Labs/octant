@@ -250,19 +250,22 @@ function ellipsisWidth(element: HTMLElement): number {
  * the line's edge it fell inside a word ("Keep the sidebar scrol…") or after
  * a space ("Keep the sidebar …"). The leftover room is never more than the
  * next word, and it sits after the title, where a short title's room is.
- * When not even the first word fits beside a kept ending, the start is the
- * ellipsis alone ("…(phone size)"), never a cut word ("Car… (phone size)");
- * a title with no kept ending keeps the line's own cut. An ending too long
- * for the line beside that ellipsis was clipped at its end with nothing to
- * show it ("… (document size" in a 127px line): it first gives up the space
- * before it ("tight"), then its first letters under its own ellipsis ("cut").
- * A bracket needs no space after the ellipsis, so a bracketed ending is always
- * tight: one row with the space over one without read as two styles.
+ * When not even the first word fits beside a kept bracketed ending, the start
+ * is the ellipsis alone ("…(phone size)"), never a cut word ("Car… (phone
+ * size)"); a title with no kept ending keeps the line's own cut. A bracket
+ * needs no space after that ellipsis: with it, "… (document size)" was 3px too
+ * wide for a 127px line and lost its last bracket with nothing to show it, and
+ * one row with the space over one without read as two styles ("tight"). An
+ * ending still too long loses its first letters under its own ellipsis
+ * ("cut"). A plain last word is not kept at that price: beside "Finished" in
+ * the narrowest sidebar a row read "… modes." and named nothing, so the
+ * ending gives way and the start takes the line on whole words ("Keep the…").
  */
 function fitHeadWords(title: HTMLElement) {
   const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
   head.style.removeProperty("max-width");
   title.removeAttribute("data-head-gone");
+  title.removeAttribute("data-ending-gone");
   const text = head.firstChild;
   const range = document.createRange();
   if (!(text instanceof Text) || typeof range.getBoundingClientRect !== "function") return;
@@ -276,20 +279,33 @@ function fitHeadWords(title: HTMLElement) {
   const crowded = room <= 0 && head !== title && title.clientWidth > 0;
   if (!crowded && (room <= 0 || widthTo(text.data.length) <= room + 0.5)) return;
   const ellipsis = ellipsisWidth(head);
-  let cut: number | undefined;
-  for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
-    const width = widthTo(space);
-    if (width + ellipsis > room) break;
-    cut = Math.ceil(width + ellipsis) + 1;
-  }
+  // The widest start that ends on a whole word and leaves the ellipsis room.
+  const wholeWords = (line: number): number | undefined => {
+    let cut: number | undefined;
+    for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
+      const width = widthTo(space);
+      if (width + ellipsis > line) break;
+      cut = Math.ceil(width + ellipsis) + 1;
+    }
+    return cut;
+  };
+  const cut = wholeWords(room);
   if (cut !== undefined) head.style.maxWidth = `${cut}px`;
-  else if (head !== title) {
+  else if (head === title) return;
+  else if (title.lastElementChild?.textContent?.startsWith(" (") === true) {
     head.style.maxWidth = "0";
-    const bracket = title.lastElementChild?.textContent?.startsWith(" (") === true;
-    for (const fit of bracket ? ["tight", "cut"] : ["", "tight", "cut"]) {
+    for (const fit of ["tight", "cut"]) {
       title.setAttribute("data-head-gone", fit);
       if (title.scrollWidth <= title.clientWidth) break;
     }
+  } else {
+    title.setAttribute("data-ending-gone", "");
+    const line = head.clientWidth;
+    const start = wholeWords(line);
+    const whole = widthTo(text.data.length);
+    if (start !== undefined) head.style.maxWidth = `${start}px`;
+    // One word that fits whole would stand as if it were the whole title.
+    else if (whole <= line) head.style.maxWidth = `${Math.max(0, Math.floor(whole) - 1)}px`;
   }
 }
 
@@ -310,6 +326,7 @@ function fitTitleWords(title: HTMLSpanElement | null) {
   return () => {
     observer.disconnect();
     title.removeAttribute("data-head-gone");
+    title.removeAttribute("data-ending-gone");
     (
       title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title
     ).style.removeProperty("max-width");

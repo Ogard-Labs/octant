@@ -2052,10 +2052,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   content: "\2026";
 }
 
-/* A bracketed ending stands against that ellipsis, and any ending too long
-   beside it gives up the space before it, then its first letters, under its
-   own ellipsis in place of the title's (`fitHeadWords`): clipped, it lost its
-   last letter unmarked. */
+/* A bracketed ending stands against that ellipsis with no space, and one too
+   long beside it gives up its first letters under its own ellipsis in place
+   of the title's (`fitHeadWords`): clipped, it lost its last letter unmarked.
+   A plain last word gives way to the start instead ("Keep the…", not
+   "… modes."). */
 .sidebar-navigation__thread-title:is([data-head-gone="tight"], [data-head-gone="cut"])
   > .middle-truncated-text__tail {
   white-space: nowrap;
@@ -2069,6 +2070,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   flex-shrink: 1;
   min-width: 0;
   max-width: calc(100% - 1em);
+}
+
+.sidebar-navigation__thread-title[data-ending-gone] > .middle-truncated-text__tail {
+  max-width: 0;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark

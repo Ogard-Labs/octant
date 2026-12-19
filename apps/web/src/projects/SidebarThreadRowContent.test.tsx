@@ -581,8 +581,6 @@ describe("SidebarThreadRowContent default layout", () => {
     ["Cart prototype (phone size)", 104, 100, "tight"],
     ["Cart prototype (document size)", 130, 127, "tight"],
     ["Cart prototype (document size)", 150, 146, "cut"],
-    ["Weekly signups brief", 120, 116, ""],
-    ["Weekly signups brief", 130, 127, "tight"],
   ])(
     "never clips the kept ending of %j, %ipx wide (%ipx without its space), in a 127px line",
     (name, spaced, tight, fit) => {
@@ -627,6 +625,54 @@ describe("SidebarThreadRowContent default layout", () => {
       }
     },
   );
+
+  it.each([
+    // The line the start has once the ending gave way (eight pixels a
+    // character), and the start it shows: whole words, or one word a pixel
+    // short of whole so the ellipsis still marks the cut.
+    ["Keep the sidebar scroll position when switching modes.", 80, "65px"],
+    ["Keep the sidebar scroll position when switching modes.", 20, ""],
+    ["Supercalifragilistic expialidocious", 200, "159px"],
+  ])("gives up a plain last word before the start of %j in a %ipx line", (name, line, maxWidth) => {
+    const resizes: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resizes.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
+      },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      const { container } = defaultRow({ title: name });
+      const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
+      const title = head?.parentElement;
+      if (!head || !title) throw new Error("Missing the title's start");
+      // Beside its ending the start has room for no word; without it, the line.
+      Object.defineProperty(head, "clientWidth", {
+        get: () => (title.hasAttribute("data-ending-gone") ? line : 10),
+      });
+      for (const resize of resizes) resize();
+      expect(title.hasAttribute("data-ending-gone")).toBe(true);
+      expect(title.hasAttribute("data-head-gone")).toBe(false);
+      expect(head.style.maxWidth).toBe(maxWidth);
+    } finally {
+      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("cuts a title that was stored cut short at its end, once", () => {
     const title = "Why does the sidebar jump when a new search result arrive…";
