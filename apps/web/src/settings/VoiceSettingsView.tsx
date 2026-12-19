@@ -566,7 +566,12 @@ function DictionaryEditor(props: {
   readonly dictionary: ReadonlyArray<VoiceDictionaryTerm>;
   readonly onChange: (dictionary: ReadonlyArray<VoiceDictionaryTerm>) => void;
 }) {
+  const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const problemId = useId();
+  // Add waits for a word: enabled over an empty field, it looked ready to
+  // add nothing.
+  const empty = text.split(",").every((term) => term.trim() === "");
   return (
     <div className="voice-settings__choice">
       <form
@@ -575,35 +580,37 @@ function DictionaryEditor(props: {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          const field = event.currentTarget.elements.namedItem("terms");
-          if (!(field instanceof HTMLInputElement)) return;
-          const result = addVoiceDictionaryTerms(props.dictionary, field.value);
+          if (empty) return;
+          const result = addVoiceDictionaryTerms(props.dictionary, text);
           if (result.status === "refused") {
             setProblem(result.reason);
             return;
           }
           setProblem(undefined);
-          field.value = "";
+          setText("");
           props.onChange(result.dictionary);
         }}
       >
         <OctantInput
           aria-label="Words to add"
+          {...(problem === undefined
+            ? {}
+            : { "aria-describedby": problemId, "aria-invalid": true as const })}
           className="settings-view__text-input window-no-drag"
           name="terms"
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            setProblem(undefined);
+          }}
           placeholder="Add words, separated by commas"
           spellCheck={false}
+          value={text}
         />
-        <OctantButton size="sm" type="submit" variant="secondary">
+        <OctantButton disabled={empty} size="sm" type="submit" variant="secondary">
           Add
         </OctantButton>
       </form>
-      {problem === undefined ? null : (
-        /* ui-boundary-exception: inline-field-error */
-        <p className="provider-settings__field-guidance" role="alert">
-          {problem}
-        </p>
-      )}
+      {problem === undefined ? null : <OctantFieldError id={problemId}>{problem}</OctantFieldError>}
       {props.dictionary.length === 0 ? null : (
         <ul aria-label="Your dictionary" className="voice-settings__terms">
           {props.dictionary.map((term) => (

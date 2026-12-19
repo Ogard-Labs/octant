@@ -305,6 +305,11 @@ describe("VoiceSettingsView", () => {
       />,
     );
     const field = screen.getByRole("textbox", { name: "Words to add" });
+    // Add waits for a word.
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    await user.type(field, " , ");
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    await user.clear(field);
     await user.type(field, "Octant, OAuth,octant");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({
