@@ -905,7 +905,11 @@ export function SettingsView(props: SettingsViewProps) {
                 results={searchResults}
                 sectionLabels={SECTION_LABELS}
                 onSelect={handleSearchSelect}
-                onEscape={() => props.onSearchChange("")}
+                // The way back leaves the person in the field, to type again.
+                onEscape={() => {
+                  props.onSearchChange("");
+                  searchInput.current?.focus();
+                }}
               />
             ) : (
               <SettingsOutlineRegistration.Provider value={registerSection}>

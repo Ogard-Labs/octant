@@ -962,6 +962,16 @@ describe("SettingsView", () => {
     expect(search).toHaveFocus();
   });
 
+  it("returns focus to the search field from No settings match's Clear search", async () => {
+    const user = userEvent.setup();
+    const { onSearchChange } = renderSettingsWithSearch("qqqzzz");
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+  });
+
   it("clears the search on Escape without letting Escape leave Settings", async () => {
     const user = userEvent.setup();
     const { onSearchChange } = renderSettingsWithSearch("mode");
