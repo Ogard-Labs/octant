@@ -766,8 +766,9 @@ group under its heading, the page's **On this page** links (one card the
 height of every shortcut read as a wall). The search filters by what a shortcut
 does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
 (Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓), and an
-action with no chord reads **Not set** in a dashed outline in the meta ink, since
-drawn as a keycap it read as a key named "Not set". A search with no match keeps
+action with no chord reads **Not set** as words in the meta ink with no fill
+under them until the pointer is on it, since drawn as a keycap it read as a key
+named "Not set". A search with no match keeps
 the search row and every area's **On this page** link and says **No shortcuts
 match.** with **Clear search** as the group's next row; the areas it hid come
 back with the link, which clears the search. The raw JSON is the page's last
