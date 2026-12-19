@@ -139,6 +139,23 @@ describe("the Diagnostics dashboard", () => {
     );
   });
 
+  it("names a model in words on its bar, and by its id when two models read alike", () => {
+    const report = buildTurnDiagnosticsReport(
+      [
+        turn(0, { modelId: "atlas-large" }),
+        turn(1, { modelId: "north/atlas-small" }),
+        turn(2, { modelId: "south/atlas-small" }),
+      ],
+      options,
+    );
+
+    const dashboard = diagnosticsDashboard(report, undefined, undefined);
+    const names = new Set(["Atlas Large", "north/atlas-small", "south/atlas-small"]);
+
+    expect(new Set(dashboard.firstTokenByModel?.rows.map((row) => row.label))).toEqual(names);
+    expect(new Set(dashboard.speedByModel?.rows.map((row) => row.label))).toEqual(names);
+  });
+
   it("keeps the year on day labels when the trend crosses a year, so the chart is not refused", () => {
     const day = (iso: string) => turn(0, { startedAt: iso, endedAt: iso });
     const report = buildTurnDiagnosticsReport(

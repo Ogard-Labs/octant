@@ -83,6 +83,12 @@
   min-height: 121px;
 }
 
+/* A set shorter than the tallest gives its spare room to its field: Blank's
+   Description stood 48px short of the footer, over empty ground. */
+.chat-workspace__canvas-dialog .canvas-create__details textarea {
+  flex: 1 0 auto;
+}
+
 /* In a window too short for the whole of New Canvas, only the templates
    scroll: every box from the dialog down to the chooser is a column that may
    shrink, and everything else in them keeps its height, so Title,

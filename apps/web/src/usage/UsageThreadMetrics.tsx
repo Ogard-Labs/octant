@@ -16,6 +16,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown, ChevronUp } from "../ui/icons";
 import "../styles/usage.css";
 import { UsageName } from "./UsageName";
+import { readableModelId } from "../providers/providerModelLabel";
 import { compactTokens } from "./usageHistoryPresentation";
 
 const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
@@ -165,11 +166,11 @@ function TurnDrill(props: { readonly turn: TurnMetricsRecord }) {
   );
   return (
     <section
-      aria-label={`Turn on ${String(props.turn.modelId)}`}
+      aria-label={`Turn on ${readableModelId(String(props.turn.modelId))}`}
       className="usage-thread-metrics__turn"
     >
       <header>
-        <h3>{String(props.turn.modelId)}</h3>
+        <h3 title={String(props.turn.modelId)}>{readableModelId(String(props.turn.modelId))}</h3>
         <time dateTime={props.turn.endedAt}>{when}</time>
       </header>
       <div className="usage-thread-metrics__details">

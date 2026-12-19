@@ -1,6 +1,7 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName } from "./UsageName";
+import { readableModelId } from "../providers/providerModelLabel";
 import { UsageQualityLine } from "./UsageQualityLine";
 import { formatCacheHit } from "@octant/domain";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -511,8 +512,10 @@ function SummarySection({ dashboard }: { readonly dashboard: UsageDashboardRespo
             "Unavailable"
           ) : (
             <>
-              {summary.peakModel.modelId} on{" "}
-              <UsageName kind="provider" id={summary.peakModel.providerInstanceId} /> ·{" "}
+              <span title={summary.peakModel.modelId}>
+                {readableModelId(summary.peakModel.modelId)}
+              </span>{" "}
+              on <UsageName kind="provider" id={summary.peakModel.providerInstanceId} /> ·{" "}
               {summary.peakModel.totalTokens.toLocaleString("en")} tokens
             </>
           )}
@@ -812,7 +815,7 @@ function DetailSection(props: {
                 <td>
                   <UsageName kind="provider" id={row.providerInstanceId} />
                 </td>
-                <td>{row.modelId}</td>
+                <td title={row.modelId}>{readableModelId(row.modelId)}</td>
                 <td>{row.mode ?? "Unavailable"}</td>
                 <td>
                   {row.projectId === undefined ? (

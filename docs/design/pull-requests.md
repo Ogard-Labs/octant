@@ -1558,6 +1558,11 @@ CI or reviewers should be woken, not left polling; maintainer request,
   choosing never change the dialog's height. A title with no line under it
   (a dialog opened from a thread's own `/babysit`) keeps 12px above its first
   field or row, and **Babysit multiple…** stands 8px under the chooser.
+  In the bulk dialog a row's thread field, and the word on how its start
+  went, begin on the pull request's title, past the checkbox, and the field
+  stands 4px under the title, half the 8px between two pull requests: at the
+  dialog's edge and touching the title it read as a field of its own between
+  two pull requests.
   A form that grew a third taller once the thread was chosen, with no word on
   why it could not start yet, read as broken, and a bulk dialog that lost its
   line's row once every thread was chosen jumped 28px. Rules set before the choice carry into it. A row no thread

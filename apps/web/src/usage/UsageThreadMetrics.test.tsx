@@ -188,11 +188,11 @@ describe("usage thread rows", () => {
     expect(show).toHaveAccessibleDescription("Check the release notes");
     fireEvent.click(show);
     const hide = screen.getByRole("button", { name: "Hide turns", expanded: true });
-    const drill = screen.getByRole("region", { name: "Turn on gpt-5.6-luna" });
+    const drill = screen.getByRole("region", { name: "Turn on GPT 5.6 Luna" });
     expect(document.getElementById(hide.getAttribute("aria-controls") ?? "")).toContainElement(
       drill,
     );
-    expect(within(drill).getByRole("heading", { name: "gpt-5.6-luna" })).toBeVisible();
+    expect(within(drill).getByRole("heading", { name: "GPT 5.6 Luna" })).toBeVisible();
     const detail = turnDetail(turn);
     const cache = detail.tokens.find((row) => row.key === "cache-hit");
     const speed = detail.timing.find((row) => row.key === "speed");
