@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { copyToClipboard, field, useHubEntranceAction, type HubRequest } from "./hubEntranceAction";
@@ -152,9 +153,7 @@ export default function VisitorShareDialog(props: {
       open
       popupId="visitor-share-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Share with visitor</h1>
-      </div>
+      <OctantDialogHeader title="Share with visitor" titleId={titleId} />
       <p>
         {/* A title that is a sentence loses its own stop inside the quotes:
             with it the line read “…switching modes.”. with two. */}
@@ -213,9 +212,6 @@ export default function VisitorShareDialog(props: {
               Done
             </OctantButton>
           </div>
-          <p className="setrow-hint" id={keepId}>
-            Once you have sent it, press Done. Until then you cannot make another link.
-          </p>
           {shared.published ? null : (
             <p className="setrow-hint">
               The hub has not taken the link yet; this computer tries again shortly.
@@ -248,7 +244,14 @@ export default function VisitorShareDialog(props: {
           it, not under its way out and Make link. Beside a main action still
           to take the way out is Cancel; once the link is made the dialog only
           shows it, and the way out is Close. */}
-      <div className="project-dialog__actions">
+      <OctantDialogFooter
+        reason={
+          shared === undefined
+            ? undefined
+            : "Once you have sent it, press Done. Until then you cannot make another link."
+        }
+        reasonId={keepId}
+      >
         <OctantButton onClick={props.onClose} type="button" variant="outline">
           {shared === undefined ? "Cancel" : "Close"}
         </OctantButton>
@@ -266,7 +269,7 @@ export default function VisitorShareDialog(props: {
         >
           Make link
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }
