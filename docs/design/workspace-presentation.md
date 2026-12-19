@@ -258,7 +258,10 @@ a tooltip; a whole build path filled the line),
 with Relink required, Unverified or Archived after it and a healthy Project
 saying nothing more, its mode, and how many threads it holds, 0 included (a
 blank cell read as unknown). Canvases are not threads and are not counted. With no
-Projects the page is its empty state alone. The name column stops at 32rem, so
+Projects the page is its empty state alone. A view or a search that matches
+no Project says so under a folder mark, with one sentence on what to do and
+**Clear filters**, as Artifacts and Automations do: a title alone beside a
+button read as a page that had failed to load. The name column stops at 32rem, so
 the mode and the count stay beside the name and the room after them is empty.
 Until December 2026 it was a list
 of full-width rows whose name and thread count stood the window's width apart,

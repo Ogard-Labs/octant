@@ -94,6 +94,8 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
   const emptyProps = filtered
     ? {
         title: "No Projects match this view",
+        detail: "Clear or change the filters to see other Projects.",
+        icon: <Folder size={20} />,
         action: (
           <OctantButton onClick={clearFilters} size="sm" type="button" variant="outline">
             Clear filters
