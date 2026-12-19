@@ -45,6 +45,8 @@ export interface CanvasDesignSystemPanelProps {
   readonly onApplied: () => Promise<void>;
   /** Saves a look file; the browser's own download when absent. */
   readonly saveFile?: CanvasLookFileSaver;
+  /** Asks an agent to make a new look; absent where the window offers no generator. */
+  readonly onGenerate?: () => void;
 }
 
 type Listed =
@@ -199,7 +201,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
       <p className="canvas-design-system-panel__current">
         {props.current === undefined
           ? "This Canvas wears no look: its blocks use the workspace colours."
-          : wornLook !== undefined
+          : wornLook !== undefined || wornScheme !== undefined
             ? `This Canvas wears ${props.current.name}, ${wornScheme ?? "light"}. Every block and brand design draws in it, wherever the Canvas is shown.`
             : `This Canvas follows ${props.current.name}${props.current.source === undefined ? "" : ` (${props.current.source})`}. Its charts, tables, and brand designs draw in its colours.`}
       </p>
@@ -362,6 +364,17 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
           >
             Import a look file…
           </OctantButton>
+          {props.onGenerate === undefined ? null : (
+            <OctantButton
+              disabled={pending}
+              onClick={props.onGenerate}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              New look…
+            </OctantButton>
+          )}
           <input
             accept="application/json,.json"
             aria-label="Look file to import"

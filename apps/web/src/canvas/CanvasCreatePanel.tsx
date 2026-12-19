@@ -16,6 +16,7 @@ import {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasHtmlImport } from "./CanvasHtmlImport";
+import { useCanvasGenerator } from "./canvasGenerator";
 
 export interface CanvasCreatePanelProps {
   readonly client: CanvasClient;
@@ -45,6 +46,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   // cancelled, so the dialog holds one form at a time.
   const [importing, setImporting] = useState(false);
   const createdCard = useRef<CanvasThreadReferenceCard | null>(null);
+  const generator = useCanvasGenerator();
   const panelRef = useRef<HTMLElement>(null);
   const client = props.client;
   const create = client.create;
@@ -133,19 +135,38 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
             ? {}
             : { onAskAgentToFill: props.onAskAgentToFill })}
           {...(props.onCancel === undefined ? {} : { onCancel: props.onCancel })}
-          {...(importHtml === undefined
+          {...(importHtml === undefined && generator === undefined
             ? {}
             : {
                 leadingAction: (
-                  <OctantButton
-                    data-testid="canvas-import-html-open"
-                    onClick={() => setImporting(true)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Import HTML…
-                  </OctantButton>
+                  <>
+                    {importHtml === undefined ? null : (
+                      <OctantButton
+                        data-testid="canvas-import-html-open"
+                        onClick={() => setImporting(true)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Import HTML…
+                      </OctantButton>
+                    )}
+                    {generator === undefined ? null : (
+                      <OctantButton
+                        onClick={() => {
+                          // The generator starts a thread of its own, so this
+                          // dialog steps aside for it.
+                          props.onCancel?.();
+                          generator.open("deck");
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        New template…
+                      </OctantButton>
+                    )}
+                  </>
                 ),
               })}
           onCreate={async (request) => {

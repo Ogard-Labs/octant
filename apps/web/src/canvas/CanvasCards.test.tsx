@@ -8,6 +8,7 @@ import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import { CanvasThreadReferenceCard } from "./CanvasThreadReferenceCard";
 import { CreateCanvasDraft } from "./CreateCanvasDraft";
 import { CanvasCreatePanel } from "./CanvasCreatePanel";
+import { CanvasGeneratorContext } from "./canvasGenerator";
 import { CanvasThreadReferenceCardList } from "./CanvasThreadReferenceCardList";
 import { InlineThreadCanvas, ThreadCanvases } from "./InlineThreadCanvas";
 import { useThreadCanvasCards } from "./useThreadCanvasCards";
@@ -561,6 +562,24 @@ describe("Start a Canvas from a recipe", () => {
     });
     expect(request).not.toHaveProperty("templateId");
     expect(request).not.toHaveProperty("prompt");
+  });
+
+  it("hands New template… to the generator, stepping its own dialog aside", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <CanvasGeneratorContext value={{ open }}>
+        <CanvasCreatePanel
+          client={recipeClient() as unknown as CanvasClient}
+          context={chatContext}
+          onCancel={onCancel}
+        />
+      </CanvasGeneratorContext>,
+    );
+    await user.click(await screen.findByRole("button", { name: "New template…" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledWith("deck");
   });
 
   it("takes a template out of the person's library", async () => {

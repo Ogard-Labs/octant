@@ -266,6 +266,23 @@ describe("the person's own looks", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Your looks" })).toBeNull());
   });
 
+  it("asks an agent for a new look", async () => {
+    const onGenerate = vi.fn();
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={libraryClient([])}
+        current={undefined}
+        expectedSequence={1}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+        onGenerate={onGenerate}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "New look…" }));
+    expect(onGenerate).toHaveBeenCalledOnce();
+  });
+
   it("offers no keeping for a Canvas without a look of its own", async () => {
     const fake = libraryClient([]);
     render(

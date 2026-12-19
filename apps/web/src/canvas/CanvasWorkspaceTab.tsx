@@ -12,6 +12,7 @@ import {
 } from "react";
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
 import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
+import { useCanvasGenerator } from "./canvasGenerator";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
 import {
@@ -300,6 +301,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     | undefined
   >(undefined);
   const [dialog, setDialog] = useState<CanvasToolDialog | undefined>(undefined);
+  const canvasGenerator = useCanvasGenerator();
   // Update on a public link opens Export on that destination; the menu opens it
   // on whichever destination is first ready. The revision re-reads the links
   // each time the Share dialog opens, so an export made meanwhile shows up.
@@ -3085,6 +3087,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 current={definition.designSystem}
                 expectedSequence={expectedSequence}
                 hasProject={definition.provenance.projectId !== null}
+                {...(canvasGenerator === undefined
+                  ? {}
+                  : {
+                      onGenerate: () => {
+                        setDialog(undefined);
+                        canvasGenerator.open("look");
+                      },
+                    })}
                 onApplied={async () => {
                   const loaded = await loadCanvas();
                   if (loaded.kind !== "unavailable") {
