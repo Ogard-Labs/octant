@@ -74,10 +74,11 @@ export function OctantToast({
         : tone === "danger"
           ? TriangleAlert
           : Info;
-  // One action stands in the trailing slot before Dismiss, as one 24px
-  // button, so it keeps its place whatever the words' length. Inline after the
-  // words, Undo read as a dotted abbreviation and moved with a thread's name.
-  // Several stand in a row under the words, where long labels have room.
+  // One action stands at the end of the title's line, before Dismiss, as one
+  // 24px button, so it keeps its place whatever the words' length and the
+  // words keep the notice's width under it. Inline after the words, Undo read
+  // as a dotted abbreviation and moved with a thread's name. Several stand in
+  // a row under the words, where long labels have room.
   const buttons = actions.map((entry) => (
     <OctantButton
       className="toast__action"
@@ -103,9 +104,8 @@ export function OctantToast({
       <div className="toast__content">
         <strong className="toast-title">{title}</strong>
         <p>{detail}</p>
-        {buttons.length > 1 ? <div className="toast__actions">{buttons}</div> : null}
+        {buttons.length > 1 ? <div className="toast__actions">{buttons}</div> : buttons}
       </div>
-      {buttons.length === 1 ? buttons : null}
       <OctantIconButton
         className="toast__dismiss"
         label="Dismiss notification"

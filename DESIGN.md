@@ -2232,9 +2232,10 @@ is costly to render mounts only while open.
 
 - **Purpose.** A transient acknowledgement or a failure to notice.
 - **Anatomy.** `title`, `detail`, `tone` (neutral, success, warning, danger),
-  `action`, `onDismiss`. One action is a 24px secondary button in a trailing
-  slot before Dismiss, on the title's line, its label ending in an ellipsis
-  past 12rem; a few stand in a row under the words. Inline after the words,
+  `action`, `onDismiss`. One action is a 24px secondary button at the end of
+  the title's line, before Dismiss, its label ending in an ellipsis past
+  12rem, with the words running the notice's full width under it; a few
+  stand in a row under the words. Inline after the words,
   Undo read as a dotted abbreviation and moved with the length of a thread's
   name. A confirmation of something the person just did (Pinned, Settled,
   Leaves no trace) is `success`, with the check; `neutral` and its round mark

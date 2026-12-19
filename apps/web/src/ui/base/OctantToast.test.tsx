@@ -55,7 +55,7 @@ describe("OctantToast", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Update downloaded");
   });
 
-  it("puts one action after the words and before Dismiss, and several in a row under the words", () => {
+  it("puts one action on the title's line before Dismiss, and several in a row under the words", () => {
     const { unmount } = render(
       <OctantToast
         action={{ label: "Undo", onSelect: () => undefined, inPlace: true }}
@@ -66,9 +66,7 @@ describe("OctantToast", () => {
     );
     const names = () => screen.getAllByRole("button").map((button) => button.textContent);
     expect(names()).toEqual(["Undo", ""]);
-    expect(screen.getByText("Launch review deck").parentElement).not.toContainElement(
-      screen.getByRole("button", { name: "Undo" }),
-    );
+    expect(screen.getByRole("button", { name: "Undo" }).closest(".toast__actions")).toBeNull();
     unmount();
 
     render(
@@ -83,9 +81,7 @@ describe("OctantToast", () => {
       />,
     );
     expect(names()).toEqual(["Clone", "Start without a Project", ""]);
-    expect(
-      screen.getByText("Octant has no Project for this repository.").parentElement,
-    ).toContainElement(screen.getByRole("button", { name: "Clone" }));
+    expect(screen.getByRole("button", { name: "Clone" }).closest(".toast__actions")).not.toBeNull();
   });
 
   it("leaves by itself after its time, and stays while the pointer is on it", () => {

@@ -2570,9 +2570,16 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .toast[data-tone="danger"] .toast__icon {
   color: var(--oct-danger-fg);
 }
+/* The title's line holds one action at its end; the words span both. */
 .toast__content {
   flex: 1;
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-2);
+}
+.toast__content > :not(.toast-title) {
+  grid-column: 1 / -1;
 }
 /* The button is a 24px box that ends on the toast's own 12px padding, in the
    corner the content's last column and first line make. */
@@ -2597,6 +2604,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   white-space: pre-wrap;
 }
 .toast .toast__action {
+  grid-area: 1 / 2;
   max-width: 12rem;
 }
 .toast__actions {
