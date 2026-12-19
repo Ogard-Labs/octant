@@ -1865,9 +1865,9 @@ export function useChatController(options: ChatControllerOptions) {
       if (result !== undefined) {
         if (result.kind === "thread-updated") {
           foldThread(result.thread);
-          if (wasRead && result.thread.lifecycle === "active") {
-            await keepRead(threadId, result.thread.version);
-          }
+          // An archived row is read through its Archive too, so its Restore
+          // finds it read and brings it back read.
+          if (wasRead) await keepRead(threadId, result.thread.version);
         }
         return { status: "ok" };
       }
@@ -1936,6 +1936,70 @@ export function useChatController(options: ChatControllerOptions) {
         lifecycle: "archived",
       })),
     [restCommand],
+  );
+  // The host's read positions, for a thread the list no longer holds.
+  const hostReadRef = useRef(hostReadByThread);
+  hostReadRef.current = hostReadByThread;
+  /**
+   * Puts an archived thread back in the list, from the Archive page, the
+   * notice above its composer or the Undo of its Archive. The list holds
+   * active threads only, so the thread is read from the host first, for its
+   * version and for whether it was read: a row read through its Archive (or
+   * read on another device, when the host keeps read state) comes back read,
+   * through this command too.
+   */
+  const restoreThread = useCallback(
+    async (threadId: ChatThreadId): Promise<ChatThreadRestOutcome> => {
+      const current = await client.thread(threadId).catch(() => undefined);
+      if (current === undefined) {
+        return { status: "refused", message: "This thread could not be read." };
+      }
+      const key = String(threadId);
+      const read = readStateOf({
+        threadId: key,
+        localReadThrough: Math.max(
+          readThrough(readCursorStore.getBaseline(), readCursorStore.getSnapshot(), key),
+          readThroughCommand.current.get(key) ?? 0,
+        ),
+        localMarkedUnread: readCursorStore.getMarkedUnread().has(key),
+        host: hostReadRef.current,
+        pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", key) === true,
+        readSinceHostMark: readSync?.readSinceHostMark("chat", key) === true,
+      });
+      const wasRead = !read.markedUnread && current.lastSequence <= read.readSequence;
+      const result = await execute({
+        kind: "change-chat-thread-lifecycle",
+        threadId,
+        expectedVersion: current.thread.version,
+        lifecycle: "active",
+      });
+      if (result === undefined) {
+        return {
+          status: "refused",
+          message: lastExecuteError.current ?? "This computer could not change this thread.",
+        };
+      }
+      if (result.kind === "thread-updated" && result.thread.lifecycle === "active") {
+        // The list may already hold it, read again after the command.
+        setBootstrap((listed) => {
+          if (listed === undefined) return listed;
+          const held = listed.threads.find((candidate) => String(candidate.id) === key);
+          if (held !== undefined && held.version >= result.thread.version) return listed;
+          return {
+            ...listed,
+            threads:
+              held === undefined
+                ? [...listed.threads, result.thread]
+                : listed.threads.map((candidate) =>
+                    candidate === held ? result.thread : candidate,
+                  ),
+          };
+        });
+        if (wasRead) await keepRead(threadId, result.thread.version);
+      }
+      return { status: "ok" };
+    },
+    [client, execute, keepRead, readCursorStore, readSync],
   );
   /** Whether the host may settle the thread on its own, from its row menu. */
   const setThreadAutoSettle = useCallback(
@@ -2136,6 +2200,7 @@ export function useChatController(options: ChatControllerOptions) {
     readWholeThread,
     bootstrap,
     archiveThread,
+    restoreThread,
     completeThread,
     reopenThread,
     snoozeThread,

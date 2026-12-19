@@ -143,6 +143,7 @@ import {
 } from "./codeConversationWindow";
 import {
   archiveCodeThread,
+  restoreCodeThread,
   completeCodeThread,
   moveCodeThread,
   findCodeThread,
@@ -3500,21 +3501,6 @@ export function useCodeController(options: CodeControllerOptions) {
   );
 
   /**
-   * Move a thread out of the lists without deleting it. Archiving carries the
-   * version the renderer last saw, so two windows archiving at once produce a
-   * stale failure the reload path already handles.
-   */
-  const archiveThread = useCallback(
-    async (threadId: CodeThreadId): Promise<boolean> => {
-      const thread = findCodeThread(bootstrapRef.current?.threads, threadId);
-      if (thread === undefined) return false;
-      const result = await execute(archiveCodeThread(thread));
-      return result !== undefined;
-    },
-    [execute],
-  );
-
-  /**
    * Complete, reopen, snooze, and wake all carry the version the renderer
    * last saw, like archiving. Whether completing or snoozing would hide work
    * in flight is the host's call, so the answer is a value the caller must
@@ -3541,6 +3527,44 @@ export function useCodeController(options: CodeControllerOptions) {
       };
     },
     [execute],
+  );
+  /**
+   * Move a thread out of the lists without deleting it. Archiving carries the
+   * version the renderer last saw, so two windows archiving at once produce a
+   * stale failure the reload path already handles; a refusal is returned, as
+   * for the other row commands.
+   */
+  const archiveThread = useCallback(
+    (threadId: CodeThreadId) => restCommand(threadId, archiveCodeThread),
+    [restCommand],
+  );
+  /**
+   * Puts an archived thread back. The list keeps an archived thread it has
+   * seen; one it never held (from the Archive page) is read from the host
+   * first, for its version, and remembered, so the answer lists it again.
+   * Restore changes the lifecycle alone: the thread's worktree is the host's
+   * own matter, and a cleaned-up one keeps its own Restore worktree.
+   */
+  const restoreThread = useCallback(
+    async (threadId: CodeThreadId): Promise<CodeThreadRestOutcome> => {
+      let thread = findCodeThread(bootstrapRef.current?.threads, threadId);
+      if (thread?.lifecycle !== "archived") {
+        const view = await client.thread(threadId).catch(() => undefined);
+        if (!mounted.current) return { status: "refused", message: "This window closed." };
+        if (view === undefined) {
+          return { status: "refused", message: "This thread could not be read." };
+        }
+        thread = view.thread;
+        rememberListedThreads([thread]);
+      }
+      const result = await execute(restoreCodeThread(thread));
+      if (result !== undefined) return { status: "ok" };
+      return {
+        status: "refused",
+        message: lastExecuteError.current?.message ?? "This computer could not change this thread.",
+      };
+    },
+    [client, execute, rememberListedThreads],
   );
   const completeThread = useCallback(
     (threadId: CodeThreadId) => restCommand(threadId, completeCodeThread),
@@ -4717,6 +4741,7 @@ export function useCodeController(options: CodeControllerOptions) {
     cancelTurn,
     forceStopTurn,
     archiveThread,
+    restoreThread,
     completeThread,
     reopenThread,
     markThreadDone,

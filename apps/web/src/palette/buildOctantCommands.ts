@@ -599,9 +599,9 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
 }
 
 /**
- * Pin, settle and snooze for the thread in front, under the row menu's labels
- * and conditions. The snooze times are flat, one command each, because the
- * palette has no submenu.
+ * Pin, settle, snooze and Archive for the thread in front, under the row
+ * menu's labels and conditions. The snooze times are flat, one command each,
+ * because the palette has no submenu.
  */
 function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCommand> {
   const { actions, thread } = front;
@@ -671,6 +671,9 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
         open({ title: thread.title, onSnooze: (until) => onSnoozeThread(threadId, until) }),
       );
   }
+  // Last, as in the row menu; Undo takes it back.
+  const { onArchiveThread } = actions;
+  if (onArchiveThread !== undefined) offer("archive", "Archive", () => onArchiveThread(threadId));
   return commands;
 }
 

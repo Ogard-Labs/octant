@@ -5418,6 +5418,46 @@ describe("useCodeController", () => {
     ]);
   });
 
+  it("archives a thread and restores it right after, as Undo does, each at the version the other answered", async () => {
+    let held = bootstrap().threads[0]!;
+    const execute = vi.fn(async (command: { kind: string; lifecycle?: string }) => {
+      held = {
+        ...held,
+        version: held.version + 1,
+        lifecycle: command.lifecycle === "archived" ? "archived" : "active",
+      } as typeof held;
+      return { kind: "thread-updated", thread: held } as never;
+    });
+    const client = fakeClient({ execute });
+    const { result } = renderHook(() => useCodeController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const listed = () => result.current.navigation.map((row) => row.threadId);
+
+    const controller = result.current;
+    await act(async () => {
+      expect(await controller.archiveThread(ids.thread)).toEqual({ status: "ok" });
+    });
+    expect(listed()).not.toContain(String(ids.thread));
+    await act(async () => {
+      expect(await result.current.restoreThread(ids.thread)).toEqual({ status: "ok" });
+    });
+    expect(execute.mock.calls.map(([command]) => command)).toEqual([
+      {
+        kind: "change-code-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        lifecycle: "archived",
+      },
+      {
+        kind: "change-code-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 2,
+        lifecycle: "active",
+      },
+    ]);
+    expect(listed()).toContain(String(ids.thread));
+  });
+
   it("moves a thread to another Project with the version it last saw and answers a refusal in the host's words", async () => {
     const destination = "70000000-0000-4000-8000-0000000000aa";
     const execute = vi

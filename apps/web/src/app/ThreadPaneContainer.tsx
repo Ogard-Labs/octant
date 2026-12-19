@@ -1,6 +1,7 @@
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
+import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
@@ -96,6 +97,7 @@ type ProjectController = ReturnType<typeof useProjectController>;
 export interface ThreadPaneContainerProps {
   readonly actions: Pick<
     ShellActions,
+    | "restoreArchivedThread"
     | "setCodeThreadCoordinator"
     | "editCodeThreadCoordinatorBounds"
     | "setCodeThreadCoordinatorWake"
@@ -1443,7 +1445,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     <ToolStepSettingsContext.Provider
       value={() => void openSettings({ section: "limits", setting: "tool-steps-per-turn" })}
     >
-      <ThreadFindContext value={threadFindHost}>{threadPane}</ThreadFindContext>
+      <ThreadFindContext value={threadFindHost}>
+        {/* An archived thread's notice restores it on this host, with Undo. */}
+        <ArchivedThreadRestoreContext value={actions.restoreArchivedThread}>
+          {threadPane}
+        </ArchivedThreadRestoreContext>
+      </ThreadFindContext>
     </ToolStepSettingsContext.Provider>
   );
 });

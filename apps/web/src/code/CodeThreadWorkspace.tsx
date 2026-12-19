@@ -12,6 +12,11 @@ import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import "../styles/code-thread.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
+import {
+  ARCHIVED_THREAD_SEND_REASON,
+  archivedThreadNotice,
+  useArchivedThreadRestore,
+} from "../composer/archivedThreadNotice";
 import { cleanedUpWorktreeNotice } from "../composer/cleanedUpWorktreeNotice";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
 import type { RemoteProductPort } from "../remote/remoteProductClients";
@@ -534,6 +539,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
   const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
+  const archiveRestore = useArchivedThreadRestore();
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
@@ -1452,6 +1458,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const { thread } = view;
   threadVersionRef.current = thread.version;
   const trimmed = draft.trim();
+  // An archived thread is read here and takes no turn until it is restored.
+  // Restore changes its lifecycle alone; a cleaned-up worktree keeps its own
+  // Restore worktree, which shows once the thread is back. Restore goes to
+  // this window's own host, so another computer's thread shows no button.
+  const archived = thread.lifecycle === "archived";
+  const restoreArchived = archiveRestore.restore;
+  const restoreThread =
+    readOnly || onAnotherComputer(props.hostId) || restoreArchived === undefined
+      ? undefined
+      : () => restoreArchived({ mode: "code", threadId: String(thread.id), title: thread.title });
   // The host stated that this thread's saved provider session cannot be
   // resumed — the observed case is Mistral Vibe's "resume identity does not
   // match this Project" — and the refused turn's operation has already ended.
@@ -1587,6 +1603,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // turn while the session compacts. Draft editing remains available while
   // the queue's acknowledgment is pending.
   const canSend =
+    !archived &&
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
     compactionSend !== "holds" &&
@@ -4408,6 +4425,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? "Queue for the next turn"
                         : "Send into the running turn",
                   disabled: !canSend,
+                  ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),
                   onSend: () => void submitFollowUp(),
                 },
                 stop: {
@@ -4441,25 +4459,38 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
               ...(workflowCutOffNotice === undefined ? [] : [workflowCutOffNotice]),
+              // While archived its own notice stands alone, so the person never
+              // sees two Restores at once; the others follow its Restore.
               ...[
-                settledThreadNotice({
-                  settledAt: view?.thread.completedAt,
-                  settledBy: view?.thread.settledBy,
-                  onUnsettle: readOnly
-                    ? undefined
-                    : () => void props.controller.reopenThread(props.threadId),
+                archivedThreadNotice({
+                  archived,
+                  busy: archiveRestore.busy,
+                  onRestore: restoreThread,
                 }),
               ].filter((notice) => notice !== undefined),
-              ...[
-                cleanedUpWorktreeNotice({
-                  standing: worktreeCleanup,
-                  busy: restoringWorktree,
-                  onRestore:
-                    readOnly || !mayRestoreWorktree || worktreeClient === undefined
-                      ? undefined
-                      : () => void restoreWorktree(),
-                }),
-              ].filter((notice) => notice !== undefined),
+              ...(archived
+                ? []
+                : [
+                    settledThreadNotice({
+                      settledAt: view?.thread.completedAt,
+                      settledBy: view?.thread.settledBy,
+                      onUnsettle: readOnly
+                        ? undefined
+                        : () => void props.controller.reopenThread(props.threadId),
+                    }),
+                  ].filter((notice) => notice !== undefined)),
+              ...(archived
+                ? []
+                : [
+                    cleanedUpWorktreeNotice({
+                      standing: worktreeCleanup,
+                      busy: restoringWorktree,
+                      onRestore:
+                        readOnly || !mayRestoreWorktree || worktreeClient === undefined
+                          ? undefined
+                          : () => void restoreWorktree(),
+                    }),
+                  ].filter((notice) => notice !== undefined)),
               // Kept after the host hands the folder back to the thread (files
               // it could not put back), until it is dismissed or the next restore.
               ...(restoreProblem === undefined

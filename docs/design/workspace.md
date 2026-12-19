@@ -1099,7 +1099,8 @@ Project's page offers Pin and Unpin on its rows (Chat's since 2026-12-19, by
 maintainer request). A Chat Project's **Show archived threads** lists that
 Project's archived threads from the host's Chat archive read, a page at a time
 ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)), because
-the Chat lists it would otherwise filter hold active threads only. Every settle drops the pin, whoever settles: a person's Settle, Mark
+the Chat lists it would otherwise filter hold active threads only. Every settle
+drops the pin, whoever settles: a person's Settle, Mark
 done when it settles, and each of the host's own rules. The inactivity rule
 never settles a pinned thread, and a thread folder's rule leaves a pinned
 thread where it is. Snoozing and archiving leave the pin on the

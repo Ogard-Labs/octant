@@ -17,6 +17,8 @@ export interface ArchivedThreadEntry {
   readonly threadId: string;
   readonly title: string;
   readonly updatedAt?: string;
+  /** A Work task marked Done, whose Restore clears the mark and whose Undo puts it back. */
+  readonly workDone?: boolean;
 }
 
 export interface ArchiveProject {
@@ -31,6 +33,8 @@ export interface ArchiveViewProps {
   readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
   readonly onClose: () => void;
   readonly onOpenThread: (entry: ArchivedThreadEntry) => void;
+  /** Restore, with Undo; true once the host accepted it, and the row then leaves the page. */
+  readonly onRestoreThread?: (entry: ArchivedThreadEntry) => Promise<boolean>;
   readonly projects: ReadonlyArray<ArchiveProject>;
 }
 
@@ -150,20 +154,50 @@ export function ArchiveView(props: ArchiveViewProps) {
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     updatedAt: thread.updatedAt,
+    ...(thread.completionConfirmed === true ? { workDone: true } : {}),
   }));
+
+  // Rows the host restored leave the page; the rest wait on their answer.
+  const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
+  const [restoring, setRestoring] = useState<ReadonlySet<string>>(() => new Set());
+  const rowKey = (entry: ArchivedThreadEntry) => `${entry.mode}:${entry.threadId}`;
+  const onRestoreThread = props.onRestoreThread;
+  const restore = (entry: ArchivedThreadEntry) => {
+    if (onRestoreThread === undefined) return;
+    const key = rowKey(entry);
+    setRestoring((current) => new Set(current).add(key));
+    void onRestoreThread(entry)
+      .catch(() => false)
+      .then((accepted) => {
+        setRestoring((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+        if (accepted) setRestored((current) => new Set(current).add(key));
+      });
+  };
 
   const horizon = loadedHorizon([code.pages, work.pages, chat.pages]);
   const entries = useMemo(() => {
     const combined = [...code.pages.entries, ...work.pages.entries, ...chat.pages.entries];
     return combined
       .filter((entry) => {
+        if (restored.has(`${entry.mode}:${entry.threadId}`)) return false;
         if (horizon !== undefined && (entry.updatedAt ?? "") < horizon) return false;
         if (projectFilter === ALL_PROJECTS) return true;
         if (projectFilter === UNFILED) return entry.projectId === undefined;
         return entry.projectId === projectFilter;
       })
       .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
-  }, [chat.pages.entries, code.pages.entries, horizon, projectFilter, work.pages.entries]);
+  }, [
+    chat.pages.entries,
+    code.pages.entries,
+    horizon,
+    projectFilter,
+    restored,
+    work.pages.entries,
+  ]);
 
   // A filter over nothing frames the one empty line in controls that cannot
   // change it. Once a filter is chosen it stays, as the way out of its result.
@@ -273,7 +307,7 @@ export function ArchiveView(props: ArchiveViewProps) {
       ) : (
         <ul className="surface-list">
           {entries.map((entry) => (
-            <li className="surface-row" key={`${entry.mode}:${entry.threadId}`}>
+            <li className="surface-row" key={rowKey(entry)}>
               <OctantButton
                 className="archive-view__row"
                 onClick={() => props.onOpenThread(entry)}
@@ -288,6 +322,20 @@ export function ArchiveView(props: ArchiveViewProps) {
                 </span>
                 <span className="oct-meta">{modeLabel(entry.mode)}</span>
               </OctantButton>
+              {onRestoreThread === undefined ? null : (
+                <span className="surface-row__control">
+                  <OctantButton
+                    aria-label={`Restore ${entry.title}`}
+                    disabled={restoring.has(rowKey(entry))}
+                    onClick={() => restore(entry)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Restore
+                  </OctantButton>
+                </span>
+              )}
             </li>
           ))}
         </ul>

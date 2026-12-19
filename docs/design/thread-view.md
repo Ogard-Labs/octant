@@ -75,8 +75,11 @@ with `active`; once the host accepts it the notice goes, the thread is back in
 its list and the composer works, and the person may Undo it for five seconds
 ([Workspace: Undo](workspace.md#thread-visibility-and-completion)). A refusal
 shows the host's sentence where thread notices appear and leaves the notice.
-On a Code thread whose worktree was cleaned up, this notice stands alone while
-the thread is archived; the cleaned-up card below appears once it is restored.
+Restore goes to the window's own host, so another computer's thread shows the
+notice without it.
+While the thread is archived this notice stands alone: a settled thread's
+line, a Work task's "This thread is marked Done." line and a Code thread's
+cleaned-up card below appear once it is restored.
 
 ## Cleaned-up worktree
 

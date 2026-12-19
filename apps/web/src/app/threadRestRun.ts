@@ -6,14 +6,11 @@ import { couldNotDo } from "../shell/windowNotice";
 import type {
   ThreadRestBatchItem,
   ThreadRestChange,
+  ThreadRestOutcome as RestOutcome,
   ThreadRestRow,
   ThreadRestShellActions,
 } from "./threadRestRowActions";
 import { threadRestUndoStore } from "./threadRestUndoStore";
-
-type RestOutcome =
-  | { readonly status: "ok" }
-  | { readonly status: "refused"; readonly message: string };
 
 const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
   pin: "Pinned",
@@ -23,6 +20,8 @@ const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
   reopen: "Reopened",
   snooze: "Snoozed",
   wake: "Woken",
+  archive: "Archived",
+  restore: "Restored",
 };
 
 /**
@@ -34,6 +33,10 @@ const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
  * and it clears the settlement too, so Mark done on a thread that was already
  * settled is undone by reopening and then settling it again. Settle also
  * drops a list pin, which a settled row may carry, so a pin it had is put back.
+ * Archive keeps the pin and is taken back by Restore, and Restore by Archive;
+ * the host clears a Work task's Done mark when it is restored, so a task that
+ * was marked Done is marked Done again on the way back, before it is archived
+ * again on the way out.
  */
 export function inverseThreadRestChange(
   change: ThreadRestChange,
@@ -65,6 +68,14 @@ export function inverseThreadRestChange(
       }
       return [{ kind: "snooze", until }];
     }
+    case "archive":
+      return before?.workDone === true
+        ? [{ kind: "restore" }, { kind: "mark-done" }]
+        : [{ kind: "restore" }];
+    case "restore":
+      return before?.workDone === true
+        ? [{ kind: "mark-done" }, { kind: "archive" }]
+        : [{ kind: "archive" }];
   }
 }
 
@@ -85,6 +96,10 @@ function senders(actions: ThreadRestShellActions) {
         return actions.snoozeCodeThread(id, change.until);
       case "wake":
         return actions.wakeCodeThread(id);
+      case "archive":
+        return actions.archiveCodeThread(id);
+      case "restore":
+        return actions.restoreCodeThread(id);
     }
   };
   const sendChat = async (threadId: string, change: ThreadRestChange): Promise<RestOutcome> => {
@@ -101,6 +116,10 @@ function senders(actions: ThreadRestShellActions) {
         return actions.snoozeChatThread(id, change.until);
       case "wake":
         return actions.wakeChatThread(id);
+      case "archive":
+        return actions.archiveChatThread(id);
+      case "restore":
+        return actions.restoreChatThread(id);
       // No Chat row offers Mark done, so nothing sends this; it is refused
       // here rather than sent as some other command.
       case "mark-done":
@@ -155,6 +174,14 @@ function senders(actions: ThreadRestShellActions) {
           threadId: workThreadId,
           expectedVersion,
         }));
+      case "archive":
+      case "restore":
+        return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
+          kind: "change-work-thread-lifecycle",
+          threadId: workThreadId,
+          expectedVersion,
+          lifecycle: change.kind === "archive" ? "archived" : "active",
+        }));
     }
   };
   const send: Record<
@@ -175,7 +202,7 @@ export function runThreadRestChange(input: {
   readonly change: ThreadRestChange;
   readonly sequence: number;
   readonly before: ThreadRestRow | undefined;
-}): Promise<void> {
+}): Promise<RestOutcome> {
   const { actions, mode, threadId, change, before } = input;
   const send = senders(actions)[mode];
   const noteRefusal = (outcome: RestOutcome): void => {
@@ -183,7 +210,7 @@ export function runThreadRestChange(input: {
   };
   return send(threadId, change).then((outcome) => {
     noteRefusal(outcome);
-    if (outcome.status !== "ok") return;
+    if (outcome.status !== "ok") return outcome;
     threadRestUndoStore.offer({
       sequence: input.sequence,
       title: DONE_TITLES[change.kind],
@@ -210,6 +237,7 @@ export function runThreadRestChange(input: {
           .then(noteRefusal);
       },
     });
+    return outcome;
   });
 }
 

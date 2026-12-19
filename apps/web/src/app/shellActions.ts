@@ -120,6 +120,17 @@ export type ShellActions = {
   readonly aimDraftAtThisComputer: () => void;
   readonly archiveChatThread: ChatController["archiveThread"];
   readonly archiveCodeThread: CodeController["archiveThread"];
+  readonly restoreChatThread: ChatController["restoreThread"];
+  readonly restoreCodeThread: CodeController["restoreThread"];
+  /**
+   * Restore for an archived thread, from the Archive page or the notice above
+   * its composer, with Undo; true once the host accepted it.
+   */
+  readonly restoreArchivedThread: (
+    entry: Pick<ArchivedThreadEntry, "mode" | "threadId" | "title"> & {
+      readonly workDone?: boolean;
+    },
+  ) => Promise<boolean>;
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
   readonly closeBottomPanelTab: (surface: RightUtilityDockSurfaceId) => void;
