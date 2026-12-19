@@ -3,9 +3,11 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasDefinition,
   decodeCanvasId,
+  type CanvasDesignSystem,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { canvasSavedLookSource } from "@octant/domain/canvas-library-policy";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
@@ -182,5 +184,152 @@ describe("a Canvas's design system", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Site" }));
     expect(await screen.findByRole("status")).toHaveTextContent("stale");
     expect(onApplied).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the person's own looks", () => {
+  const lookId = "44444444-4444-4444-8444-444444444444" as never;
+  const dusk = {
+    ...(canvasLookDesignSystem("studio", "dark") as CanvasDesignSystem),
+    name: "Dusk",
+  };
+  const saved = { lookId, savedAt: "2026-12-01T10:00:00.000Z" as never, designSystem: dusk };
+  const library = (looks: ReadonlyArray<typeof saved>) => ({
+    kind: "canvas-library" as const,
+    library: { looks, templates: [] },
+  });
+  type LibraryAnswer =
+    | ReturnType<typeof library>
+    | {
+        readonly kind: "canvas-library-refused";
+        readonly reason: "check-failed";
+        readonly message: string;
+      };
+
+  function libraryClient(
+    looks: ReadonlyArray<typeof saved> = [saved],
+    answer: (command: { readonly kind: string }) => LibraryAnswer = (command) =>
+      command.kind === "remove-look" ? library([]) : library([saved]),
+  ) {
+    return {
+      ...client(),
+      library: vi.fn(async () => library(looks)),
+      changeLibrary: vi.fn(async (command: { readonly kind: string }) => answer(command)),
+    };
+  }
+
+  it("lists the saved looks and dresses the Canvas in one", async () => {
+    const fake = libraryClient();
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={{ ...dusk, source: canvasSavedLookSource(lookId) }}
+        expectedSequence={3}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+      />,
+    );
+    const yours = await screen.findByRole("list", { name: "Your looks" });
+    expect(yours.children).toHaveLength(1);
+    const wear = screen.getByRole("button", { name: "Dusk, dark" });
+    expect(wear).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(wear);
+    await waitFor(() =>
+      expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
+        expect.objectContaining({ expectedSequence: 3, designSystem: { savedLook: lookId } }),
+      ),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("now wears Dusk");
+  });
+
+  it("keeps the look the Canvas wears, and removes a saved one", async () => {
+    const fake = libraryClient([]);
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={canvasLookDesignSystem("studio", "dark")}
+        expectedSequence={1}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+      />,
+    );
+    await waitFor(() => expect(fake.library).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("list", { name: "Your looks" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save this look" }));
+    expect(fake.changeLibrary).toHaveBeenLastCalledWith({ kind: "save-look", canvasId });
+    expect(await screen.findByRole("list", { name: "Your looks" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Studio is in your looks now");
+    await userEvent.click(screen.getByRole("button", { name: "Remove Dusk from your looks" }));
+    expect(fake.changeLibrary).toHaveBeenLastCalledWith({ kind: "remove-look", lookId });
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Your looks" })).toBeNull());
+  });
+
+  it("offers no keeping for a Canvas without a look of its own", async () => {
+    const fake = libraryClient([]);
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={acme}
+        expectedSequence={1}
+        onApplied={vi.fn(async () => undefined)}
+      />,
+    );
+    await screen.findByRole("button", { name: "Acme" });
+    expect(screen.queryByRole("button", { name: "Save this look" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Import a look file…" })).toBeInTheDocument();
+  });
+
+  it("saves a look as a file in the window, sending nothing to the host", async () => {
+    const fake = libraryClient();
+    const saveFile = vi.fn(() => true);
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={canvasLookDesignSystem("quiet", "light")}
+        expectedSequence={1}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+        saveFile={saveFile}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Save Dusk as a look file" }));
+    expect(saveFile).toHaveBeenCalledWith("dusk.octant-look.json", expect.any(String));
+    const text = (saveFile.mock.calls[0] as unknown as [string, string])[1];
+    expect(JSON.parse(text)).toMatchObject({ kind: "octant-look", version: 1, name: "Dusk" });
+    expect(screen.getByRole("status")).toHaveTextContent("Dusk was saved as a look file");
+    await userEvent.click(screen.getByRole("button", { name: "Save as a look file" }));
+    expect(saveFile).toHaveBeenLastCalledWith("quiet.octant-look.json", expect.any(String));
+    expect(fake.changeLibrary).not.toHaveBeenCalled();
+  });
+
+  it("brings in a look file and says what the host's checks found", async () => {
+    const fake = libraryClient([], () => ({
+      kind: "canvas-library-refused",
+      reason: "check-failed",
+      message: "This look does not pass Octant's checks: text on the ground is too faint.",
+    }));
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={undefined}
+        expectedSequence={1}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+      />,
+    );
+    const input = screen.getByLabelText("Look file to import");
+    const text = '{"kind":"octant-look","version":1,"name":"Faint","brand":{}}';
+    fireEvent.change(input, {
+      target: { files: [new File([text], "faint.octant-look.json", { type: "application/json" })] },
+    });
+    await waitFor(() =>
+      expect(fake.changeLibrary).toHaveBeenCalledWith({ kind: "import-look", text }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("does not pass Octant's checks");
   });
 });

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
+import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
 import {
@@ -155,6 +156,7 @@ const CANVAS_TOOL_DIALOGS = [
   "share",
   "export",
   "design-system",
+  "save-template",
   "network",
 ] as const;
 const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
@@ -2041,6 +2043,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     String(selectedVersionId) !== tipVersionId
       ? []
       : [{ label: "Look…", value: "design-system" }]),
+    // The host keeps the head version, so an older one on screen offers none.
+    ...(props.client?.changeLibrary === undefined ||
+    definition === undefined ||
+    selectedVersionId === undefined ||
+    String(selectedVersionId) !== tipVersionId
+      ? []
+      : [{ label: "Save as template…", value: "save-template" }]),
     ...(exportOffers !== undefined &&
     selectedVersionId !== undefined &&
     String(selectedVersionId) === String(exportOffers.versionId)
@@ -3083,6 +3092,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                     await loadExportOffers();
                   }
                 }}
+              />
+            )}
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "save-template" ? (
+          <OctantDialog label="Save as template" onClose={() => setDialog(undefined)} open>
+            {props.client === undefined || definition === undefined ? null : (
+              <CanvasSaveTemplatePanel
+                canvasId={props.tab.canvasId}
+                client={props.client}
+                definition={definition}
+                onClose={() => setDialog(undefined)}
               />
             )}
           </OctantDialog>

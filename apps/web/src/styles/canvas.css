@@ -6567,3 +6567,20 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   height: var(--oct-space-2);
   border-radius: var(--oct-radius-pill);
 }
+
+/* Keeping a look in the person's library, or passing it on as a file. */
+.canvas-design-system-panel__library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+/* What a template leaves behind with the Canvas it was saved from. */
+.canvas-template-omitted {
+  margin: 0;
+  padding-inline-start: var(--oct-space-4);
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}

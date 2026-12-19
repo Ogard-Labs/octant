@@ -6,6 +6,7 @@ import type {
   CanvasThreadReferenceCard,
 } from "@octant/contracts/canvas-cards";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CreateCanvasDraft,
@@ -36,6 +37,9 @@ export interface CanvasCreatePanelProps {
 export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   const [denial, setDenial] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<ReadonlyArray<CanvasDocumentRecipe>>([]);
+  const [libraryTemplates, setLibraryTemplates] = useState<
+    ReadonlyArray<CanvasLibraryTemplateSummary>
+  >([]);
   // Import HTML… is a quiet button at the start of the create form's footer;
   // pressed, the import form takes the create form's place until it is
   // cancelled, so the dialog holds one form at a time.
@@ -68,11 +72,43 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     };
   }, [client]);
 
+  // The person's own templates join the chooser when the host keeps a
+  // library and lends it to this window; otherwise none are offered.
+  useEffect(() => {
+    if (client.library === undefined) return;
+    let current = true;
+    client.library().then(
+      (result) => {
+        if (current && result.kind === "canvas-library") {
+          setLibraryTemplates(result.library.templates);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [client]);
+
+  const changeLibrary = client.changeLibrary;
+  const removeLibraryTemplate =
+    changeLibrary === undefined
+      ? undefined
+      : async (template: CanvasLibraryTemplateSummary) => {
+          setDenial(null);
+          const result = await changeLibrary({
+            kind: "remove-template",
+            templateId: template.templateId,
+          }).catch(() => undefined);
+          if (result?.kind === "canvas-library") setLibraryTemplates(result.library.templates);
+          else setDenial(result?.message ?? "The template could not be removed. Try again.");
+        };
+
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (panel === null || importing) return;
     return fitTemplateFrame(panel);
-  }, [recipes, importing]);
+  }, [recipes, libraryTemplates, importing]);
 
   if (create === undefined && importHtml === undefined) return null;
 
@@ -88,7 +124,11 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
       {create === undefined || importing ? null : (
         <CreateCanvasDraft
           context={props.context}
+          libraryTemplates={libraryTemplates}
           recipes={recipes}
+          {...(removeLibraryTemplate === undefined
+            ? {}
+            : { onRemoveLibraryTemplate: removeLibraryTemplate })}
           {...(props.onAskAgentToFill === undefined
             ? {}
             : { onAskAgentToFill: props.onAskAgentToFill })}

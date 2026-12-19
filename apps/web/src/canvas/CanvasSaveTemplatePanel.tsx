@@ -1,0 +1,138 @@
+import "../styles/canvas-forms.css";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { CanvasDefinition, CanvasId } from "@octant/contracts/canvas";
+import type { CanvasTemplateOmission } from "@octant/contracts/canvas-library";
+import { canvasTemplateContents } from "@octant/domain/canvas-library-policy";
+import { useId, useMemo, useState } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
+
+export interface CanvasSaveTemplatePanelProps {
+  readonly client: Pick<CanvasClient, "changeLibrary">;
+  readonly canvasId: CanvasId;
+  /** The head version, which is what the host keeps. */
+  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "presentation" | "designSystem">;
+  readonly onClose: () => void;
+}
+
+const OMISSION_KIND: Readonly<Record<CanvasTemplateOmission["what"], string>> = {
+  "project-file": "Project file",
+  "browser-capture": "browser capture",
+  "generated-image": "generated picture",
+  "generated-video": "generated video",
+  "kept-image": "kept picture",
+  "project-source": "cited source",
+  "project-face": "Project face",
+};
+
+type Saving =
+  | { readonly kind: "editing" }
+  | { readonly kind: "saving" }
+  | { readonly kind: "saved"; readonly omitted: ReadonlyArray<CanvasTemplateOmission> }
+  | { readonly kind: "refused"; readonly message: string };
+
+/**
+ * Keep a Canvas as a template in the person's library: its blocks, slide
+ * designs, and look, never its comments, versions, or thread. Everything that
+ * resolves only under this Canvas's Project or thread stays behind, and the
+ * panel names each one before and after the host keeps it.
+ */
+export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
+  const fieldId = useId();
+  const [title, setTitle] = useState(props.definition.title);
+  const [saving, setSaving] = useState<Saving>({ kind: "editing" });
+  // The window's own reading of what stays behind; the host decides again.
+  const leftOut = useMemo(
+    () => canvasTemplateContents(props.definition).omitted,
+    [props.definition],
+  );
+  const omitted = saving.kind === "saved" ? saving.omitted : leftOut;
+
+  async function save(): Promise<void> {
+    const change = props.client.changeLibrary;
+    if (change === undefined) return;
+    setSaving({ kind: "saving" });
+    const trimmed = title.trim();
+    try {
+      const result = await change({
+        kind: "save-template",
+        canvasId: props.canvasId,
+        ...(trimmed.length === 0 ? {} : { title: trimmed }),
+      });
+      setSaving(
+        result.kind === "canvas-library"
+          ? { kind: "saved", omitted: result.omitted ?? [] }
+          : { kind: "refused", message: result.message },
+      );
+    } catch {
+      setSaving({ kind: "refused", message: "The template could not be saved. Try again." });
+    }
+  }
+
+  return (
+    <form
+      aria-label="Save as template"
+      className="canvas-revise-form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (saving.kind !== "saving" && saving.kind !== "saved") void save();
+      }}
+    >
+      <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
+        Template name
+      </label>
+      <OctantInput
+        disabled={saving.kind === "saving" || saving.kind === "saved"}
+        id={`${fieldId}-title`}
+        maxLength={256}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder={props.definition.title}
+        value={title}
+      />
+      <p className="canvas-start-from__note">
+        A template keeps this Canvas's blocks, slide designs, and look, and stays on this computer.
+        Its comments, versions, and thread stay here.
+      </p>
+      {omitted.length === 0 ? null : (
+        <>
+          <p className="canvas-start-from__note">
+            {saving.kind === "saved" ? "Left out" : "Left out, since it belongs to this Canvas"}:
+          </p>
+          <ul aria-label="Left out of the template" className="canvas-template-omitted">
+            {omitted.map((omission, index) => (
+              <li key={`${omission.blockId ?? "look"}-${index}`}>
+                {omission.label} ({OMISSION_KIND[omission.what]})
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {saving.kind === "saved" ? (
+        <p className="canvas-design-system-panel__status" role="status">
+          Saved. Start a Canvas from it under Your templates.
+        </p>
+      ) : saving.kind === "refused" ? (
+        <p className="canvas-design-system-panel__status" role="status">
+          {saving.message}
+        </p>
+      ) : null}
+      <div className="octant-dialog__actions canvas-create__actions">
+        {saving.kind === "saved" ? (
+          <OctantButton onClick={props.onClose} size="sm" type="button">
+            Done
+          </OctantButton>
+        ) : (
+          <>
+            <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+              Cancel
+            </OctantButton>
+            <OctantButton disabled={saving.kind === "saving"} size="sm" type="submit">
+              Save template
+            </OctantButton>
+          </>
+        )}
+      </div>
+    </form>
+  );
+}
