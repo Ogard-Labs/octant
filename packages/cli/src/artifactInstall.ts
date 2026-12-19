@@ -1,9 +1,12 @@
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
 import {
   chmod,
   cp,
   lstat,
   mkdir,
+  readdir,
   readFile,
   readlink,
   rename,
@@ -12,13 +15,15 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import {
   createReleaseFeedVerifier,
   decodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  INSTALLATION_RECORD_FILENAME,
   inspectHeadlessArtifact,
+  isWindowsSystemRoot,
   verifyHeadlessArtifactSignature,
   type HeadlessArtifactManifest,
   type HeadlessArtifactRuntimeFacts,
@@ -41,7 +46,8 @@ export type HeadlessInstallErrorCode =
   | "owner-stop-refused"
   | "restore-failed"
   | "data-confinement"
-  | "confirmation-mismatch";
+  | "confirmation-mismatch"
+  | "uninstall-failed";
 
 export class HeadlessInstallError extends Error {
   override readonly name = "HeadlessInstallError";
@@ -143,14 +149,36 @@ export type HeadlessUpgradeReport =
       readonly guidance: string;
     };
 
+export interface WindowsDeferredUninstallPlan {
+  readonly pid: number;
+  readonly installRoot: string;
+  readonly managedEntries: ReadonlyArray<string>;
+  readonly systemRoot: string;
+}
+
 export interface UninstallHeadlessArtifactOptions {
   readonly installRoot: string;
   readonly dataDirectory: string;
+  /** Test seam; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform;
+  /** Test seam; defaults to the running process executable, entry script, and launcher paths. */
+  readonly runningProcessPaths?: ReadonlyArray<string>;
+  /** Test seam; defaults to `process.pid`. */
+  readonly currentPid?: number;
+  /** Test seam; defaults to `process.env.SystemRoot ?? "C:\\Windows"`. */
+  readonly windowsSystemRoot?: string;
+  /** Test seam for scheduling deferred post-exit removal on Windows. */
+  readonly scheduleWindowsSelfUninstall?: (plan: WindowsDeferredUninstallPlan) => Promise<void>;
 }
 
 export interface HeadlessUninstallReport {
   readonly outcome: "uninstalled";
   readonly dataPreserved: true;
+  /**
+   * True when Windows self-uninstall was invoked from inside `installRoot` and
+   * handed to a detached post-exit cleanup process after verifying safety checks.
+   */
+  readonly deferred?: boolean;
 }
 
 export interface RemoveHeadlessUserDataOptions {
@@ -167,6 +195,20 @@ export interface HeadlessUserDataRemovalReport {
 const CURRENT_LINK = "current";
 const VERSIONS_DIRECTORY = "versions";
 const STAGING_DIRECTORY = "staging";
+const MANAGED_TEMP_LINK = /^\.current-[0-9a-f]{12}$/;
+const MANAGED_TEMP_RECORD = /^\.installation\.json-[0-9a-f-]{36}\.tmp$/i;
+
+/** True only for direct entries inside `installRoot` that Octant creates and owns. */
+export function isManagedInstallRootEntry(name: string): boolean {
+  return (
+    name === CURRENT_LINK ||
+    name === VERSIONS_DIRECTORY ||
+    name === STAGING_DIRECTORY ||
+    name === INSTALLATION_RECORD_FILENAME ||
+    MANAGED_TEMP_LINK.test(name) ||
+    MANAGED_TEMP_RECORD.test(name)
+  );
+}
 
 /**
  * Inspects the artifact, copies it into a private staging directory, verifies
@@ -412,35 +454,494 @@ export async function rollbackHeadlessArtifact(
 }
 
 /**
- * Removes the install root (versions and the current link) while preserving
- * the user data directory. Refuses layouts where removal could touch data.
+ * Refuses uninstall layouts where `dataDirectory` lies inside `installRoot`.
+ * Strips Windows extended-path prefixes (`\\?\`) and compares case-insensitively
+ * on Windows so native profile paths cannot bypass confinement.
+ */
+export function assertUninstallDataConfinement(
+  installRoot: string,
+  dataDirectory: string,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  const rootVariants = expandCanonicalPathVariants(installRoot);
+  const dataVariants = expandCanonicalPathVariants(dataDirectory);
+  for (const rootCandidate of rootVariants) {
+    for (const dataCandidate of dataVariants) {
+      if (isPathInsideOrEqual(rootCandidate, dataCandidate, platform)) {
+        throw new HeadlessInstallError(
+          "data-confinement",
+          "The data directory lies inside the install root; uninstall would destroy user data.",
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Builds the self-contained Windows PowerShell script that waits for the
+ * invoking CLI process to exit and then deletes only Octant's verified managed
+ * entries inside `installRoot` without following symlinks or junctions, removing
+ * `installRoot` itself only if it is empty afterward.
+ */
+export function buildWindowsDeferredUninstallScript(
+  plan: Pick<WindowsDeferredUninstallPlan, "pid" | "installRoot" | "managedEntries">,
+): string {
+  if (!Number.isSafeInteger(plan.pid) || plan.pid <= 0) {
+    throw new HeadlessInstallError(
+      "uninstall-failed",
+      "Cannot schedule Windows uninstall without a valid invoking process id.",
+    );
+  }
+  const managedEntries = plan.managedEntries.filter(isManagedInstallRootEntry);
+  if (managedEntries.length !== plan.managedEntries.length) {
+    throw new HeadlessInstallError(
+      "uninstall-failed",
+      "Refusing to schedule removal of an unmanaged entry inside the install root.",
+    );
+  }
+  const payloadBase64 = Buffer.from(
+    JSON.stringify({
+      pid: plan.pid,
+      installRoot: stripWindowsExtendedPrefix(plan.installRoot),
+      managedEntries,
+    }),
+    "utf8",
+  ).toString("base64");
+  // The payload is pure base64 JSON decoded inside PowerShell; no raw path
+  // bytes are interpolated into PowerShell syntax.
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$cfg = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${payloadBase64}')) | ConvertFrom-Json`,
+    "$targetPid = [int]$cfg.pid",
+    "$installRoot = [string]$cfg.installRoot",
+    "$entries = @($cfg.managedEntries)",
+    "$waitDeadline = [DateTime]::UtcNow.AddSeconds(30)",
+    "while ([DateTime]::UtcNow -lt $waitDeadline) {",
+    "  try {",
+    "    $proc = [System.Diagnostics.Process]::GetProcessById($targetPid)",
+    "    if ($proc.HasExited) { break }",
+    "  } catch {",
+    "    break",
+    "  }",
+    "  Start-Sleep -Milliseconds 100",
+    "}",
+    "Start-Sleep -Milliseconds 250",
+    "function Test-IsReparsePoint([string]$p) {",
+    "  $attr = [System.IO.File]::GetAttributes($p)",
+    "  return (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)",
+    "}",
+    "function Remove-DirectorySafely([string]$dirPath) {",
+    "  if (-not [System.IO.Directory]::Exists($dirPath)) { return }",
+    "  if (Test-IsReparsePoint $dirPath) {",
+    "    [System.IO.Directory]::Delete($dirPath, $false)",
+    "    return",
+    "  }",
+    "  foreach ($file in [System.IO.Directory]::GetFiles($dirPath)) {",
+    "    $attr = [System.IO.File]::GetAttributes($file)",
+    "    $isReparse = (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)",
+    "    if ((-not $isReparse) -and (($attr -band [System.IO.FileAttributes]::ReadOnly) -ne 0)) {",
+    "      [System.IO.File]::SetAttributes($file, ($attr -band (-bnot [System.IO.FileAttributes]::ReadOnly)))",
+    "    }",
+    "    [System.IO.File]::Delete($file)",
+    "  }",
+    "  foreach ($sub in [System.IO.Directory]::GetDirectories($dirPath)) {",
+    "    Remove-DirectorySafely $sub",
+    "  }",
+    "  $dirAttr = [System.IO.File]::GetAttributes($dirPath)",
+    "  if (($dirAttr -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {",
+    "    [System.IO.File]::SetAttributes($dirPath, ($dirAttr -band (-bnot [System.IO.FileAttributes]::ReadOnly)))",
+    "  }",
+    "  [System.IO.Directory]::Delete($dirPath, $false)",
+    "}",
+    "function Remove-ManagedEntry([string]$root, [string]$name) {",
+    "  if ([string]::IsNullOrWhiteSpace($name) -or $name.Contains('\\') -or $name.Contains('/') -or $name -eq '.' -or $name -eq '..') { return }",
+    "  $full = [System.IO.Path]::Combine($root, $name)",
+    "  try {",
+    "    $attr = [System.IO.File]::GetAttributes($full)",
+    "  } catch {",
+    "    return",
+    "  }",
+    "  $isDir = (($attr -band [System.IO.FileAttributes]::Directory) -ne 0)",
+    "  $isReparse = (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)",
+    "  if ($isDir) {",
+    "    if ($isReparse) {",
+    "      [System.IO.Directory]::Delete($full, $false)",
+    "    } else {",
+    "      Remove-DirectorySafely $full",
+    "    }",
+    "  } else {",
+    "    if ((-not $isReparse) -and (($attr -band [System.IO.FileAttributes]::ReadOnly) -ne 0)) {",
+    "      [System.IO.File]::SetAttributes($full, ($attr -band (-bnot [System.IO.FileAttributes]::ReadOnly)))",
+    "    }",
+    "    [System.IO.File]::Delete($full)",
+    "  }",
+    "}",
+    "if (-not [System.IO.Directory]::Exists($installRoot)) { exit 0 }",
+    "if (Test-IsReparsePoint $installRoot) { exit 1 }",
+    "$ordered = @()",
+    "foreach ($n in $entries) { if ($n -eq 'current' -or $n -like '.current-*') { $ordered += $n } }",
+    "foreach ($n in $entries) { if ($n -ne 'current' -and $n -notlike '.current-*') { $ordered += $n } }",
+    "$removeDeadline = [DateTime]::UtcNow.AddSeconds(20)",
+    "while ($true) {",
+    "  $failed = $false",
+    "  foreach ($name in $ordered) {",
+    "    try {",
+    "      Remove-ManagedEntry $installRoot $name",
+    "    } catch {",
+    "      $failed = $true",
+    "    }",
+    "  }",
+    "  if (-not $failed) {",
+    "    try {",
+    "      if ([System.IO.Directory]::Exists($installRoot) -and (-not (Test-IsReparsePoint $installRoot))) {",
+    "        if ([System.IO.Directory]::GetFileSystemEntries($installRoot).Length -eq 0) {",
+    "          [System.IO.Directory]::Delete($installRoot, $false)",
+    "        }",
+    "      }",
+    "      exit 0",
+    "    } catch {",
+    "      $failed = $true",
+    "    }",
+    "  }",
+    "  if ([DateTime]::UtcNow -ge $removeDeadline) { exit 1 }",
+    "  Start-Sleep -Milliseconds 200",
+    "}",
+  ].join("\n");
+}
+
+const WINDOWS_DEFERRED_UNINSTALL_LAUNCHER_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$ps = $env:OCTANT_UNINSTALL_POWERSHELL",
+  "$wd = $env:OCTANT_UNINSTALL_CWD",
+  "$boot = $env:OCTANT_UNINSTALL_BOOTSTRAP",
+  "Remove-Item Env:OCTANT_UNINSTALL_POWERSHELL, Env:OCTANT_UNINSTALL_CWD, Env:OCTANT_UNINSTALL_BOOTSTRAP -ErrorAction SilentlyContinue",
+  "if ([string]::IsNullOrWhiteSpace($ps) -or [string]::IsNullOrWhiteSpace($wd) -or [string]::IsNullOrWhiteSpace($boot) -or [string]::IsNullOrWhiteSpace($env:OCTANT_UNINSTALL_WORKER_B64)) { exit 1 }",
+  "$proc = Start-Process -FilePath $ps -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $boot) -WorkingDirectory $wd -WindowStyle Hidden -PassThru",
+  "if ($null -eq $proc -or $proc.Id -le 0) { exit 1 }",
+].join("\n");
+
+const WINDOWS_DEFERRED_UNINSTALL_BOOTSTRAP_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$b64 = $env:OCTANT_UNINSTALL_WORKER_B64",
+  "Remove-Item Env:OCTANT_UNINSTALL_WORKER_B64 -ErrorAction SilentlyContinue",
+  "if ([string]::IsNullOrWhiteSpace($b64)) { exit 1 }",
+  "& ([ScriptBlock]::Create([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64))))",
+].join("\n");
+
+/**
+ * Launches the detached hidden Windows PowerShell cleanup worker from outside
+ * `installRoot` (using `systemRoot` as cwd so the helper never holds a handle
+ * on `installRoot`) and waits for launch confirmation before returning.
+ *
+ * Uses a short-lived PowerShell launcher calling `Start-Process -WindowStyle Hidden`
+ * rather than direct `spawn(..., { detached: true })` because Bun 1.4.4 on Windows
+ * terminates direct detached child processes when the parent `bun.exe` exits. The
+ * worker script rides in an inherited environment variable so every command line
+ * stays well below Windows `ShellExecuteEx` length limits with no temp files.
+ */
+export async function spawnWindowsDeferredUninstall(
+  plan: WindowsDeferredUninstallPlan,
+): Promise<void> {
+  if (!isWindowsSystemRoot(plan.systemRoot)) {
+    throw new HeadlessInstallError(
+      "uninstall-failed",
+      "Octant could not schedule Windows self-uninstall because SystemRoot is invalid.",
+    );
+  }
+  const powershellPath = win32.join(
+    plan.systemRoot,
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe",
+  );
+  if (!existsSync(powershellPath)) {
+    throw new HeadlessInstallError(
+      "uninstall-failed",
+      `Octant could not schedule Windows self-uninstall because ${powershellPath} is unavailable.`,
+    );
+  }
+  const script = buildWindowsDeferredUninstallScript(plan);
+  const workerBase64 = Buffer.from(script, "utf8").toString("base64");
+  const launcherEncoded = Buffer.from(
+    WINDOWS_DEFERRED_UNINSTALL_LAUNCHER_SCRIPT,
+    "utf16le",
+  ).toString("base64");
+  const bootstrapEncoded = Buffer.from(
+    WINDOWS_DEFERRED_UNINSTALL_BOOTSTRAP_SCRIPT,
+    "utf16le",
+  ).toString("base64");
+
+  const child = spawn(
+    powershellPath,
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-EncodedCommand",
+      launcherEncoded,
+    ],
+    {
+      cwd: plan.systemRoot,
+      env: {
+        ...process.env,
+        OCTANT_UNINSTALL_POWERSHELL: powershellPath,
+        OCTANT_UNINSTALL_CWD: plan.systemRoot,
+        OCTANT_UNINSTALL_BOOTSTRAP: bootstrapEncoded,
+        OCTANT_UNINSTALL_WORKER_B64: workerBase64,
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+    },
+  );
+  let stderrText = "";
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (chunk: string) => {
+    if (stderrText.length < 4096) stderrText += chunk;
+  });
+  await new Promise<void>((resolveLaunch, rejectLaunch) => {
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.off("error", onError);
+      child.off("close", onClose);
+      if (error !== undefined) rejectLaunch(error);
+      else resolveLaunch();
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // Ignore kill failures on timeout.
+      }
+      finish(
+        new HeadlessInstallError(
+          "uninstall-failed",
+          "Timed out scheduling the Windows post-exit uninstall helper.",
+        ),
+      );
+    }, 15_000);
+    const onError = (error: Error) => {
+      finish(
+        new HeadlessInstallError(
+          "uninstall-failed",
+          `Octant could not launch its Windows post-exit uninstall helper: ${error.message}`,
+        ),
+      );
+    };
+    const onClose = (code: number | null) => {
+      if (code === 0) {
+        finish();
+        return;
+      }
+      const detail = stderrText.trim();
+      finish(
+        new HeadlessInstallError(
+          "uninstall-failed",
+          detail.length > 0
+            ? `Octant could not schedule its Windows post-exit uninstall helper (exit ${String(code)}): ${detail}`
+            : `Octant could not schedule its Windows post-exit uninstall helper (exit ${String(code)}).`,
+        ),
+      );
+    };
+    child.once("error", onError);
+    child.once("close", onClose);
+  });
+}
+
+/**
+ * Removes only Octant's managed entries inside `installRoot` (preserving user
+ * data and any unrelated files) and removes `installRoot` itself only when it
+ * is empty. On Windows, when invoked from the installed binary inside
+ * `installRoot`, schedules a detached post-exit cleanup helper so Windows file
+ * locks on the executing `bun.exe` do not cause `EPERM`.
  */
 export async function uninstallHeadlessArtifact(
   options: UninstallHeadlessArtifactOptions,
 ): Promise<HeadlessUninstallReport> {
-  const installRoot = resolve(options.installRoot);
-  const dataDirectory = resolve(options.dataDirectory);
-  if (dataDirectory === installRoot || dataDirectory.startsWith(installRoot + sep)) {
+  const platform = options.platform ?? process.platform;
+  assertUninstallDataConfinement(options.installRoot, options.dataDirectory, platform);
+  const installRoot =
+    process.platform === "win32"
+      ? win32.resolve(stripWindowsExtendedPrefix(options.installRoot))
+      : resolve(stripWindowsExtendedPrefix(options.installRoot));
+
+  let rootMeta: Awaited<ReturnType<typeof lstat>>;
+  try {
+    rootMeta = await lstat(installRoot);
+  } catch (error) {
+    if ((error as { readonly code?: unknown }).code === "ENOENT") {
+      return { outcome: "uninstalled", dataPreserved: true };
+    }
+    throw error;
+  }
+  if (rootMeta.isSymbolicLink() || !rootMeta.isDirectory()) {
     throw new HeadlessInstallError(
       "data-confinement",
-      "The data directory lies inside the install root; uninstall would destroy user data.",
+      "The install root is a symlink or not a directory; refusing to remove it.",
     );
   }
-  if (process.platform === "win32") {
-    await rmdir(join(installRoot, CURRENT_LINK)).catch(() => undefined);
+
+  const entries = await readdir(installRoot);
+  const managedEntries = entries.filter(isManagedInstallRootEntry);
+
+  const installRootVariants = expandCanonicalPathVariants(installRoot);
+  const runningPaths = options.runningProcessPaths ?? defaultRunningProcessPaths();
+  const selfUninstallOnWindows =
+    platform === "win32" &&
+    runningPaths.some((candidate) =>
+      installRootVariants.some((rootVariant) =>
+        isPathInsideOrEqual(rootVariant, candidate, "win32"),
+      ),
+    );
+
+  if (selfUninstallOnWindows && managedEntries.length > 0) {
+    const systemRoot = options.windowsSystemRoot ?? process.env.SystemRoot ?? "C:\\Windows";
+    if (!isWindowsSystemRoot(systemRoot)) {
+      throw new HeadlessInstallError(
+        "uninstall-failed",
+        "Octant could not schedule Windows self-uninstall because SystemRoot is invalid.",
+      );
+    }
+    const schedule = options.scheduleWindowsSelfUninstall ?? spawnWindowsDeferredUninstall;
+    try {
+      await schedule({
+        pid: options.currentPid ?? process.pid,
+        installRoot,
+        managedEntries,
+        systemRoot,
+      });
+    } catch (error) {
+      if (error instanceof HeadlessInstallError) throw error;
+      throw new HeadlessInstallError(
+        "uninstall-failed",
+        `Octant could not schedule Windows self-uninstall: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return { outcome: "uninstalled", dataPreserved: true, deferred: true };
   }
-  await rm(installRoot, { force: true, recursive: true });
+
+  // Remove `current` links first so removing `versions` never touches targets
+  // through a link, and never recurse into symlinked or junctioned entries.
+  const orderedEntries = [
+    ...managedEntries.filter((name) => name === CURRENT_LINK || MANAGED_TEMP_LINK.test(name)),
+    ...managedEntries.filter((name) => name !== CURRENT_LINK && !MANAGED_TEMP_LINK.test(name)),
+  ];
+  for (const name of orderedEntries) {
+    const entryPath = join(installRoot, name);
+    await removeManagedInstallEntry(entryPath, platform);
+  }
+  try {
+    await rmdir(installRoot);
+  } catch (error) {
+    const code = (error as { readonly code?: unknown }).code;
+    if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST") {
+      throw new HeadlessInstallError(
+        "uninstall-failed",
+        `Octant could not remove ${installRoot}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
   return { outcome: "uninstalled", dataPreserved: true };
 }
 
+function stripWindowsExtendedPrefix(path: string): string {
+  return path.startsWith("\\\\?\\") && /^[A-Za-z]:\\/.test(path.slice(4)) ? path.slice(4) : path;
+}
+
+function normalizeComparisonPath(value: string, platform: NodeJS.Platform): string {
+  if (platform === "win32") {
+    return win32
+      .resolve(stripWindowsExtendedPrefix(value))
+      .replace(/[\\/]+$/, "")
+      .toLowerCase();
+  }
+  return resolve(value);
+}
+
+function isPathInsideOrEqual(root: string, candidate: string, platform: NodeJS.Platform): boolean {
+  const normRoot = normalizeComparisonPath(root, platform);
+  const normCandidate = normalizeComparisonPath(candidate, platform);
+  const separator = platform === "win32" ? "\\" : sep;
+  return normCandidate === normRoot || normCandidate.startsWith(normRoot + separator);
+}
+
+function expandCanonicalPathVariants(value: string): ReadonlyArray<string> {
+  const variants: string[] = [value];
+  try {
+    const resolved = realpathSync(value);
+    if (resolved !== value) variants.push(resolved);
+  } catch {
+    // Ignore unresolvable paths; the raw path is still checked.
+  }
+  return variants;
+}
+
+function defaultRunningProcessPaths(): ReadonlyArray<string> {
+  const raw: string[] = [process.execPath];
+  if (process.argv[1] !== undefined && process.argv[1] !== "") raw.push(process.argv[1]);
+  const launcher = process.env.OCTANT_CLI_LAUNCHER;
+  if (launcher !== undefined && launcher !== "") raw.push(launcher);
+  const expanded: string[] = [];
+  for (const item of raw) {
+    expanded.push(...expandCanonicalPathVariants(item));
+  }
+  return expanded;
+}
+
+async function removeManagedInstallEntry(
+  entryPath: string,
+  platform: NodeJS.Platform,
+): Promise<void> {
+  let meta: Awaited<ReturnType<typeof lstat>>;
+  try {
+    meta = await lstat(entryPath);
+  } catch (error) {
+    if ((error as { readonly code?: unknown }).code === "ENOENT") return;
+    throw error;
+  }
+  if (meta.isSymbolicLink()) {
+    if (platform === "win32") {
+      await removeWindowsLink(entryPath);
+    } else {
+      await unlink(entryPath).catch((error: unknown) => {
+        if ((error as { readonly code?: unknown }).code !== "ENOENT") throw error;
+      });
+    }
+    return;
+  }
+  const maxAttempts = platform === "win32" ? 10 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await rm(entryPath, { force: true, recursive: meta.isDirectory() });
+      return;
+    } catch (error) {
+      const code = (error as { readonly code?: unknown }).code;
+      const transientLock = platform === "win32" && (code === "EPERM" || code === "EBUSY");
+      if (transientLock && attempt < maxAttempts) {
+        await new Promise((done) => setTimeout(done, 150));
+        continue;
+      }
+      throw new HeadlessInstallError(
+        "uninstall-failed",
+        transientLock
+          ? `Could not remove ${entryPath} because a process is still holding a file inside it. Stop any running Octant process and try again.`
+          : `Could not remove ${entryPath}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}
+
 /**
- * Destroys the canonical data directory. Requires the confirmation string to
- * equal the exact directory path, and refuses symlinked directories so the
- * removal cannot escape the canonical location.
+ * Validates exact confirmation, canonical path, and non-symlink directory
+ * preconditions for destructive user-data removal without deleting anything.
  */
-export async function removeHeadlessUserData(
+export async function assertRemoveHeadlessUserDataPreconditions(
   options: RemoveHeadlessUserDataOptions,
-): Promise<HeadlessUserDataRemovalReport> {
+): Promise<void> {
   const dataDirectory = options.dataDirectory;
   if (options.confirmation !== dataDirectory) {
     throw new HeadlessInstallError(
@@ -461,8 +962,19 @@ export async function removeHeadlessUserData(
       "The data directory is a symlink or not a directory; removal could escape the canonical location.",
     );
   }
-  await rm(dataDirectory, { force: true, recursive: true });
-  return { outcome: "removed", dataDirectory };
+}
+
+/**
+ * Destroys the canonical data directory. Requires the confirmation string to
+ * equal the exact directory path, and refuses symlinked directories so the
+ * removal cannot escape the canonical location.
+ */
+export async function removeHeadlessUserData(
+  options: RemoveHeadlessUserDataOptions,
+): Promise<HeadlessUserDataRemovalReport> {
+  await assertRemoveHeadlessUserDataPreconditions(options);
+  await rm(options.dataDirectory, { force: true, recursive: true });
+  return { outcome: "removed", dataDirectory: options.dataDirectory };
 }
 
 async function inspectOrReject(

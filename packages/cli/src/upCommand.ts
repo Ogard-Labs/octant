@@ -3,6 +3,11 @@ import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { evaluateInstallationAction, resolveInstallation } from "@octant/host-runtime";
 import {
+  assertRemoveHeadlessUserDataPreconditions,
+  assertUninstallDataConfinement,
+  HeadlessInstallError,
+} from "./artifactInstall";
+import {
   formatLinuxReadiness,
   probeLinuxReadiness,
   type LinuxReadinessReport,
@@ -301,6 +306,21 @@ export async function runOwnedHeadlessUninstall(
   if (!decision.allowed) {
     options.stderr.write(`${decision.message}\n`);
     return 1;
+  }
+  try {
+    assertUninstallDataConfinement(options.installRoot, options.dataDirectory, options.platform);
+    if (options.removeData) {
+      await assertRemoveHeadlessUserDataPreconditions({
+        dataDirectory: options.dataDirectory,
+        confirmation: options.confirmation ?? "",
+      });
+    }
+  } catch (error) {
+    if (error instanceof HeadlessInstallError) {
+      options.stderr.write(`${error.message}\n`);
+      return 1;
+    }
+    throw error;
   }
   await options.manager.stop().catch(() => undefined);
   await options.manager.disable().catch(() => undefined);
