@@ -2495,6 +2495,35 @@ describe("BrowserWorkspace", () => {
     expect(screen.queryByText("This Private page expired.")).not.toBeInTheDocument();
   });
 
+  it("names the address a page did not load from and tries it again", async () => {
+    const browser = client();
+    vi.mocked(browser.create).mockRejectedValueOnce(
+      new BrowserAutomationClientFailure("failed", "The browser action failed."),
+    );
+    render(
+      <BrowserWorkspace
+        client={browser}
+        tab={{
+          kind: "browser",
+          id: "90000000-0000-4000-8000-000000000015" as any,
+          mode: "work",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+
+    enterAddress("http://127.0.0.1:9/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Nothing answered at 127.0.0.1:9. Check the address, or that its server is running.",
+    );
+    expect(alert).not.toHaveTextContent("The browser action failed.");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(vi.mocked(browser.create)).toHaveBeenCalledTimes(2));
+  });
+
   it("lays a Browser notice out as a quiet row with no tinted box", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-workspace.css"), "utf8");
     const rule = styles.slice(styles.indexOf(".browser-workspace__message {"));
@@ -2547,7 +2576,7 @@ describe("BrowserWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
     await screen.findByText("Browser running");
     fireEvent.submit(screen.getByRole("textbox", { name: "Browser URL" }).closest("form")!);
-    expect(await screen.findByRole("alert")).toHaveTextContent("The local Browser action failed.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing answered at example.com.");
 
     expect(await screen.findByText("Agent recovered page", {}, { timeout: 2_000 })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());

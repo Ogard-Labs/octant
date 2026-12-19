@@ -2313,7 +2313,10 @@ is costly to render mounts only while open.
   card is for the thread column and the composer. Words are for the person: a
   host message written for an agent (a call to make, a profile to pass) is
   mapped to one short sentence and an action ("This Private page expired." with
-  Open again), never shown as the host wrote it.
+  Open again; a page that did not load names its address and the likely reason,
+  "Nothing answered at 127.0.0.1:9. Check the address, or that its server is
+  running.", with Try again, where the host's "The browser action failed."
+  named nothing), never shown as the host wrote it.
 - **A pane's state.** A tool pane (in the dock or the bottom panel) that has
   nothing to show, is unavailable or failed as a whole shows one state in its
   middle and nothing else: a 16px mark in the muted ink (never a warning

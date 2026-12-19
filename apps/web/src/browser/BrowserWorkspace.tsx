@@ -1878,7 +1878,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     reopenOffer !== undefined &&
     held === undefined &&
     !activeContext;
-  const notice = (failedReopen ? undefined : message) ?? elementPicking.message ?? captureNotice;
+  const loadFailed = message === PAGE_DID_NOT_LOAD;
+  const notice =
+    (failedReopen ? undefined : loadFailed ? pageDidNotLoadNotice(url) : message) ??
+    elementPicking.message ??
+    captureNotice;
   // The line about a page a restart took takes the pane's one notice row, so it
   // yields to any other notice and the grid keeps its row count.
   const reopenLine =
@@ -2788,7 +2792,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       {notice === undefined ? null : (
         <OctantAlert
           action={
-            message !== undefined && isExpiredPageNotice(message) ? (
+            message !== undefined && (loadFailed || isExpiredPageNotice(message)) ? (
               <OctantButton
                 disabled={starting || url.trim() === ""}
                 onClick={() => void (activeContext ? navigate() : startFromAddress())}
@@ -2796,7 +2800,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 type="button"
                 variant="ghost"
               >
-                Open again
+                {loadFailed ? "Try again" : "Open again"}
               </OctantButton>
             ) : undefined
           }
@@ -3436,7 +3440,27 @@ function failureNotice(category: string, hostMessage: string): string {
     return "That page has closed, for example when Octant restarted. Open it again from Recent or the address bar.";
   }
   if (category === "context-expired") return expiredPageNotice(hostMessage);
+  if (category === "failed") return PAGE_DID_NOT_LOAD;
   return hostMessage;
+}
+
+/**
+ * The host words a page that did not load in one line that names nothing
+ * ("The browser action failed."). The pane says it with the address, the
+ * likely reason and Try again.
+ */
+const PAGE_DID_NOT_LOAD = "The page did not load.";
+
+function pageDidNotLoadNotice(address: string): string {
+  let host: string | undefined;
+  try {
+    host = new URL(normalizeBrowserUrl(address)).host;
+  } catch {
+    host = undefined;
+  }
+  return host === undefined || host === ""
+    ? "The page did not load. Check the address, or that its server is running."
+    : `Nothing answered at ${host}. Check the address, or that its server is running.`;
 }
 
 /**
@@ -3461,6 +3485,7 @@ function snapshotFailureNotice(
 ): string | undefined {
   if (failure === undefined) return undefined;
   if (failure.category === "context-expired") return expiredPageNotice(failure.message);
+  if (failure.category === "failed") return PAGE_DID_NOT_LOAD;
   if (failure.category !== "policy-denied" || failure.reason !== "origin-not-approved") {
     return failure.message;
   }

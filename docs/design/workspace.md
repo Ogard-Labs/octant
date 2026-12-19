@@ -1830,7 +1830,11 @@ breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
 narrowing with the pane to 192px (28% of it; the floor holds a 15-character
 name beside its change mark), at the right with its filter field on top in a 32px row on the pane's 12px inset.
-Filtering keeps the ancestors of each match open. Folders folded in the
+The filter is the shared 28px field with 13px text and one Clear of its own
+(the platform's cancel mark is hidden: the two drew two crosses).
+An opened folder's children stand directly under it, whatever order the
+listing reached the window in (a folder opened later drew its children at the
+tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
 results stay folded for that query only. Each changed row retains its Git
 letter, in one column at the row's end with the name running up to it (4px
 apart), and names the change on hover and keyboard focus. When open files
@@ -1867,7 +1871,10 @@ configured external code editor), while a paired browser or remote session keeps
 the plain notice with no desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
-file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
+file is a 16px glyph by kind and its name. Chevron and glyph each stand in one
+16px lead, so the names at one level share one left edge (a file kept a
+chevron's slot before its glyph, and its name stood 20px right of its sibling
+folders'), and a short name runs straight into its extension: TypeScript, JavaScript, data
 (`json`, `yaml`, `toml`, `xml`), style (`css`, `scss`), document (Markdown and
 text), image, shell, package (`package.json`, lock files, `Cargo.toml`,
 `go.mod`), Git (`.gitignore`, `.gitattributes`), other source, and a plain
@@ -2317,7 +2324,10 @@ session and its shared Browser tab is not on screen (the side panel or bottom
 panel is closed, held back, or showing another tool, and no workspace pane shows
 that thread's Browser), the thread displays a floating Browser
 picture-in-picture card stacked with any Computer Use activity overlay at the
-trailing top corner. Opening the card restores that thread's existing Browser
+trailing top corner. A page that failed to load or shows nothing (a blank
+page) floats no card: it floated as an empty white card, white in dark too,
+over the controls under it, while the Browser tab itself says what went wrong.
+Opening the card restores that thread's existing Browser
 tab in the side panel without creating or rebinding authority; collapsing folds
 it to a compact pill and stops screenshot polling; dismissing hides the card for
 that session without ending the Browser session. From an open Browser tab's
