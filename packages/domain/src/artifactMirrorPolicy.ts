@@ -256,14 +256,26 @@ export function mirrorCommitMessage(title: string): string {
  * all. Collapsing to lowercase words joined by hyphens gives a name that is the
  * same on a case-insensitive filesystem and readable on any of them.
  */
+function trimHyphens(value: string, leading: boolean): string {
+  let start = 0;
+  if (leading) {
+    while (start < value.length && value.charCodeAt(start) === 0x2d) {
+      start += 1;
+    }
+  }
+  let end = value.length;
+  while (end > start && value.charCodeAt(end - 1) === 0x2d) {
+    end -= 1;
+  }
+  return start === 0 && end === value.length ? value : value.slice(start, end);
+}
+
 function slugify(value: string, fallback: string): string {
-  const slug = value
+  const collapsed = value
     .normalize("NFKD")
     .toLocaleLowerCase("en-US")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/g, "");
+    .replace(/[^a-z0-9]+/g, "-");
+  const slug = trimHyphens(trimHyphens(collapsed, true).slice(0, 60), false);
   return slug.length === 0 ? fallback : slug;
 }
 

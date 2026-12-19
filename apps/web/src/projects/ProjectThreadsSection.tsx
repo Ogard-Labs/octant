@@ -20,8 +20,8 @@ export interface ProjectThreadsAccess {
   readonly onSelectThread: (navigationId: string) => void;
   /**
    * The sidebar row's own pin, so a row here is pinned the same way and its
-   * row offers Pin as a Code Project's row does. Absent where the mode's own
-   * overview lists the threads.
+   * row offers Pin as a Code Project's row does. A Chat Project's own page
+   * reads it for its rows too (`useProjectThreadsAccess`).
    */
   readonly onPinThread?: (threadId: string, pinned: boolean) => void;
   readonly status: ProjectThreadListStatus;
@@ -30,6 +30,11 @@ export interface ProjectThreadsAccess {
 }
 
 const ProjectThreadsContext = createContext<ProjectThreadsAccess | undefined>(undefined);
+
+/** The active mode's thread navigation, for a mode's own Project page. */
+export function useProjectThreadsAccess(): ProjectThreadsAccess | undefined {
+  return useContext(ProjectThreadsContext);
+}
 
 export function ProjectThreadsProvider(props: {
   readonly children: ReactNode;

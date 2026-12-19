@@ -1,4 +1,8 @@
-import type { ProviderExecutionPolicy, WindowId } from "@octant/contracts";
+import type {
+  ProviderExecutionPolicy,
+  ProviderModelOptionValues,
+  WindowId,
+} from "@octant/contracts";
 
 export type ThreadSendMode = "auto" | "queue" | "steer" | "restart";
 
@@ -65,6 +69,9 @@ export interface ThreadLaunchSpec {
   readonly workspaceStrategy?: ThreadWorkspaceStrategy;
   readonly providerInstanceId?: string;
   readonly modelId?: string;
+  readonly reasoning?: string;
+  readonly options?: Readonly<Record<string, string | boolean>>;
+  readonly modelOptionValues?: ProviderModelOptionValues;
   /** A Code level in a Code Project, a Work level in a Work Project; never Plan. */
   readonly level?: ThreadLaunchLevel;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
@@ -213,6 +220,7 @@ export interface ThreadLifecycleToolPort {
         readonly providerInstanceId?: string;
         readonly modelId: string;
         readonly reasoning?: string;
+        readonly options?: Readonly<Record<string, string | boolean>>;
       };
     },
     signal?: AbortSignal,

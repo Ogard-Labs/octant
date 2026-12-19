@@ -9,6 +9,7 @@ import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk
 import type { ProviderToolDefinition } from "@octant/provider-sdk/driver";
 import {
   createManagedMcpTools,
+  forwardTransportSendOptions,
   type ManagedToolAnswer,
   type ManagedToolCallContext,
 } from "./managedMcpTools";
@@ -35,7 +36,7 @@ type ExecuteManagedTool = (
  * than its protocol interface under exactOptionalPropertyTypes. Keep the
  * compatibility boundary local while forwarding every lifecycle callback.
  */
-class OpenCodeMcpTransport implements Transport {
+export class OpenCodeMcpTransport implements Transport {
   readonly #inner: StreamableHTTPServerTransport;
   onclose?: () => void;
   onerror?: (error: Error) => void;
@@ -55,7 +56,7 @@ class OpenCodeMcpTransport implements Transport {
   }
 
   send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
-    return this.#inner.send(message, options);
+    return this.#inner.send(message, forwardTransportSendOptions(options));
   }
 
   close(): Promise<void> {

@@ -197,7 +197,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
             destructive
             icon={Archive}
             label="Archive"
-            onClick={each((e) => e.actions.onArchiveThread?.(commandId(e)))}
+            onClick={eachRest((e) => e.actions.onArchiveThread?.(commandId(e)))}
           />
         </>
       ) : null}

@@ -11,7 +11,12 @@ import {
 import { CoordinatorWorkerChoice } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
-import { ProviderExecutionPolicy, ProviderInstanceId, ProviderModelId } from "./providers";
+import {
+  ProviderExecutionPolicy,
+  ProviderInstanceId,
+  ProviderModelId,
+  ProviderModelOptionValues,
+} from "./providers";
 
 export const CodePlannerProposalId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
@@ -91,6 +96,7 @@ const CodePlannerProposalFields = {
     Schema.Struct({
       providerInstanceId: Schema.optional(ProviderInstanceId),
       modelId: Schema.optional(ProviderModelId),
+      modelOptionValues: Schema.optional(ProviderModelOptionValues),
       executionPolicy: ProviderExecutionPolicy,
       /**
        * How the host chose the model from the roles, when it did: the card

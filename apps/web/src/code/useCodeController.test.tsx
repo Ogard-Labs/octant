@@ -5418,6 +5418,101 @@ describe("useCodeController", () => {
     ]);
   });
 
+  it("archives the open thread and restores it right after, as Undo does, each at the version the other answered", async () => {
+    let version: number = bootstrap().threads[0]!.version;
+    let lifecycle: CodeThreadView["thread"]["lifecycle"] = "active";
+    // The host answers a lifecycle change with the lifecycle alone. Its thread
+    // read, which reloads the open thread, reports what it now holds, and its
+    // list reads leave an archived thread out, as the real host does.
+    const execute = vi.fn(
+      async (command: { kind: string; lifecycle?: CodeThreadView["thread"]["lifecycle"] }) => {
+        version += 1;
+        lifecycle = command.lifecycle ?? lifecycle;
+        return {
+          kind: "thread-lifecycle-changed",
+          threadId: ids.thread,
+          lifecycle: command.lifecycle,
+          version,
+        } as never;
+      },
+    );
+    const client = fakeClient({
+      execute,
+      bootstrap: vi.fn(async () => {
+        const read = bootstrap();
+        return {
+          ...read,
+          threads: read.threads.flatMap((listed) =>
+            String(listed.id) !== String(ids.thread)
+              ? [listed]
+              : lifecycle === "archived"
+                ? []
+                : [{ ...listed, version: version as never }],
+          ),
+        };
+      }),
+      thread: vi.fn(async () => ({
+        ...view(1),
+        thread: { ...thread(1), lifecycle, version: version as never },
+      })),
+    });
+    const { result } = renderHook(() => useCodeController({ activeThreadId: ids.thread, client }));
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+
+    const controller = result.current;
+    await act(async () => {
+      expect(await controller.archiveThread(ids.thread)).toEqual({ status: "ok" });
+    });
+    // The open thread says it is archived, so its notice offers Restore.
+    expect(result.current.activeView?.thread.lifecycle).toBe("archived");
+    await act(async () => {
+      expect(await result.current.restoreThread(ids.thread)).toEqual({ status: "ok" });
+    });
+    expect(result.current.activeView?.thread.lifecycle).toBe("active");
+    expect(execute.mock.calls.map(([command]) => command)).toEqual([
+      {
+        kind: "change-code-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        lifecycle: "archived",
+      },
+      {
+        kind: "change-code-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 2,
+        lifecycle: "active",
+      },
+    ]);
+  });
+
+  it("lets an open thread's own controller follow an Archive and Restore the window's list carries, and no older record", async () => {
+    const listed = (version: number, lifecycle: "active" | "archived"): CodeBootstrap => ({
+      ...bootstrap(version),
+      threads: [{ ...thread(version), lifecycle }],
+    });
+    const client = fakeClient();
+    const { result, rerender } = renderHook(
+      ({ navigationBootstrap }) =>
+        useCodeController({
+          activeThreadId: ids.thread,
+          client,
+          navigation: { bootstrap: navigationBootstrap },
+          navigationRefreshMs: 0,
+        }),
+      { initialProps: { navigationBootstrap: listed(1, "active") } },
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+
+    // A row's Archive answers the window's controller, whose list this one reads.
+    rerender({ navigationBootstrap: listed(2, "archived") });
+    expect(result.current.activeView?.thread).toMatchObject({ lifecycle: "archived", version: 2 });
+    // A list read that left before the Archive does not take it back.
+    rerender({ navigationBootstrap: listed(1, "active") });
+    expect(result.current.activeView?.thread).toMatchObject({ lifecycle: "archived", version: 2 });
+    rerender({ navigationBootstrap: listed(3, "active") });
+    expect(result.current.activeView?.thread).toMatchObject({ lifecycle: "active", version: 3 });
+  });
+
   it("moves a thread to another Project with the version it last saw and answers a refusal in the host's words", async () => {
     const destination = "70000000-0000-4000-8000-0000000000aa";
     const execute = vi

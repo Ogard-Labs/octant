@@ -150,6 +150,7 @@ export interface WorkspaceRailLayersProps {
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
   readonly onCloseArchive?: () => void;
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
+  readonly onRestoreArchivedThread?: ArchiveViewProps["onRestoreThread"];
   readonly artifactLibraryOpen: boolean;
   readonly onCloseArtifactLibrary: () => void;
   readonly imageLibraryOpen: boolean;
@@ -415,6 +416,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 : { workClient: props.archiveWorkClient })}
               onClose={props.onCloseArchive}
               onOpenThread={props.onOpenArchivedThread}
+              {...(props.onRestoreArchivedThread === undefined
+                ? {}
+                : { onRestoreThread: props.onRestoreArchivedThread })}
               projects={props.archiveProjects}
             />
           </LazyRailSurface>

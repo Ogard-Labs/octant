@@ -7,6 +7,7 @@ import {
   decodePeerThreadActResponse,
   decodePeerThreadReadResponse,
   decodePeerThreadStateResponse,
+  decodePeerThreadsCapabilitiesResponse,
   decodePeerThreadsGrantResponse,
   decodePeerThreadsListResponse,
   type HubMemberId,
@@ -14,6 +15,8 @@ import {
   type PeerThreadActResponse,
   type PeerThreadReadResponse,
   type PeerThreadStateResponse,
+  type PeerThreadsCapabilitiesRequest,
+  type PeerThreadsCapabilitiesResponse,
   type PeerThreadsGrantResponse,
   type PeerThreadsListResponse,
   type ProjectId,
@@ -84,10 +87,20 @@ export interface RemoteThreadsPort {
    * from before the route answers `unsupported`; it stays listed without it.
    */
   readonly grant: (memberId: HubMemberId) => Promise<RemoteThreadsGrantResult>;
+  readonly capabilities?: (
+    memberId: HubMemberId,
+    request?: PeerThreadsCapabilitiesRequest,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<RemoteThreadsCapabilitiesResult>;
   readonly read: (
     memberId: HubMemberId,
     projectId: ProjectId,
     threadId: SiblingThreadId,
+    options?: {
+      readonly includeDoneForHelper?: boolean;
+      readonly expectedCompletedTurnId?: string;
+      readonly signal?: AbortSignal;
+    },
   ) => Promise<RemoteThreadsReadResult>;
   readonly state: (
     memberId: HubMemberId,
@@ -118,6 +131,18 @@ export interface RemoteThreadsClientOptions {
 
 export type RemoteThreadsGrantResult =
   | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "unreachable"
+        | "unsupported"
+        | "unauthorized"
+        | "rate-limited"
+        | "unavailable";
+    };
+
+export type RemoteThreadsCapabilitiesResult =
+  | { readonly status: "capabilities"; readonly response: PeerThreadsCapabilitiesResponse }
   | {
       readonly status: "refused";
       readonly kind:
@@ -261,12 +286,41 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return { status: "refused", kind: "unavailable" };
       }
     },
-    read: async (memberId, projectId, threadId) => {
+    capabilities: async (memberId, request = {}, callOptions) => {
+      const sent = await send(
+        memberId,
+        PEER_THREADS_ROUTES.capabilities,
+        request,
+        "unreachable",
+        callOptions?.signal,
+      );
+      if (sent.status === "refused") return sent;
+      try {
+        const response = decodePeerThreadsCapabilitiesResponse(JSON.parse(sent.body));
+        sent.used?.();
+        return { status: "capabilities", response };
+      } catch {
+        return { status: "refused", kind: "unavailable" };
+      }
+    },
+    read: async (memberId, projectId, threadId, callOptions) => {
       const sent = await send(
         memberId,
         PEER_THREADS_ROUTES.read,
-        { projectId, threadId },
+        {
+          projectId,
+          threadId,
+          ...(callOptions?.includeDoneForHelper === true ? { includeDoneForHelper: true } : {}),
+          ...(callOptions?.expectedCompletedTurnId === undefined
+            ? {}
+            : { expectedCompletedTurnId: callOptions.expectedCompletedTurnId }),
+        },
         "unavailable",
+        callOptions?.signal,
+        {
+          timeoutMs: callOptions?.includeDoneForHelper === true ? 15_000 : 8_000,
+          maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+        },
       );
       if (sent.status === "refused") return sent;
       try {

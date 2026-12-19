@@ -96,6 +96,7 @@ export interface ReaderPagesContainerProps {
     | "markCodeThreadRead"
     | "markWorkThreadRead"
     | "openArchivedThread"
+    | "restoreArchivedThread"
     | "openCanvas"
     | "openChatThread"
     | "openCodeThread"
@@ -1155,6 +1156,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         archiveProjects={archiveProjects}
         onCloseArchive={() => actions.setArchiveOpen(false)}
         onOpenArchivedThread={actions.openArchivedThread}
+        onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
         onCloseArtifactLibrary={() => actions.setArtifactLibraryOpen(false)}
         imageLibraryOpen={imageLibraryOpen}

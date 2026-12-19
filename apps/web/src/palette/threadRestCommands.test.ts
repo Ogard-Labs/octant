@@ -18,6 +18,10 @@ type Mode = keyof typeof IDS;
 
 function shellActions() {
   return {
+    archiveChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    archiveCodeThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     reopenChatThread: vi.fn(async () => ({ status: "ok" as const })),
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
@@ -121,6 +125,7 @@ describe("the commands for the thread in front", () => {
         "Settle",
         "Never settle automatically",
         ...snoozeTitles(),
+        "Archive",
       ]);
     },
   );
@@ -133,6 +138,7 @@ describe("the commands for the thread in front", () => {
         "Settle",
         "Never settle automatically",
         "Wake",
+        "Archive",
       ]);
     },
   );
@@ -286,5 +292,31 @@ describe("the commands for the thread in front", () => {
       [WORK_ID, { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false }],
     ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("archives the thread in front of each mode through that mode's own command", async () => {
+    const shell = shellActions();
+    run(frontCommands("code", {}, shell), "Archive");
+    run(frontCommands("chat", {}, shell), "Archive");
+    run(frontCommands("work", {}, shell), "Archive");
+    await vi.dynamicImportSettled();
+
+    expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.archiveChatThread).toHaveBeenCalledWith(CHAT_ID);
+    const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map((call) => {
+      const [threadId, command] = call as [string, (version: number) => unknown];
+      return [threadId, command(4)];
+    });
+    expect(built).toEqual([
+      [
+        WORK_ID,
+        {
+          kind: "change-work-thread-lifecycle",
+          threadId: WORK_ID,
+          expectedVersion: 4,
+          lifecycle: "archived",
+        },
+      ],
+    ]);
   });
 });

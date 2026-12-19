@@ -1,7 +1,7 @@
 import { decodeChatThread } from "@octant/contracts/chat";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -155,6 +155,58 @@ describe("ArchiveView", () => {
     );
     await user.click(screen.getByRole("button", { name: /Archived implementation/ }));
     expect(onOpenThread).toHaveBeenCalledWith(codeEntry);
+  });
+
+  it("restores a row with its own button, drops it once the host accepts, and keeps one the host refuses", async () => {
+    const user = userEvent.setup();
+    const onOpenThread = vi.fn();
+    let undoCode = () => {};
+    const onRestoreThread = vi.fn(async (entry: ArchivedThreadEntry, onUndone: () => void) => {
+      if (entry.mode === "code") undoCode = onUndone;
+      return entry.mode === "code";
+    });
+    render(
+      <ArchiveView
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        workClient={{
+          archivedThreads: vi.fn(async () => ({
+            threads: [{ ...(archivedWorkThread as object), completionConfirmed: true } as never],
+          })),
+        }}
+        onClose={vi.fn()}
+        onOpenThread={onOpenThread}
+        onRestoreThread={onRestoreThread}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Restore Archived implementation" }),
+    );
+    expect(onRestoreThread).toHaveBeenCalledWith(codeEntry, expect.any(Function));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Restore Archived implementation" }),
+      ).not.toBeInTheDocument(),
+    );
+    // Its Undo archived it again, so it is back on the page.
+    act(() => undoCode());
+    expect(
+      await screen.findByRole("button", { name: "Restore Archived implementation" }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Restore Archived brief" }));
+    // A Work task marked Done says so, so its Undo can mark it Done again.
+    expect(onRestoreThread).toHaveBeenLastCalledWith(
+      { ...unfiledWorkEntry, workDone: true },
+      expect.any(Function),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Restore Archived brief" })).toBeEnabled(),
+    );
+    // Restore is its own button; the row still opens the thread to read.
+    expect(onOpenThread).not.toHaveBeenCalled();
   });
 
   it("loads older archived threads on request and asks for the next page by its cursor", async () => {

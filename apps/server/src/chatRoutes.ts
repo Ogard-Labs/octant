@@ -18,6 +18,7 @@ import {
   decodeChatThreadWindow,
   decodeChatThreadWindowRequest,
   decodeCodeEvidenceContentId,
+  decodeProjectId,
   MAX_CHAT_NDJSON_LINE_BYTES,
   GlobalSequence,
   type ChatAttachment,
@@ -30,6 +31,7 @@ import {
   type ChatThreadId,
   type ChatThreadView,
   type ChatThreadWindowRequest,
+  type ProjectId,
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -323,11 +325,16 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       if (isArchived) {
         const rawLimit = url.searchParams.get("limit");
         const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
+        const rawProjectId = url.searchParams.get("projectId");
+        const projectId = rawProjectId === null ? undefined : projectIdOrUndefined(rawProjectId);
         if (
           request.method !== "GET" ||
-          [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before") ||
+          [...url.searchParams.keys()].some(
+            (key) => key !== "limit" && key !== "before" && key !== "projectId",
+          ) ||
           !/^\d*$/.test(rawLimit ?? "") ||
-          !isArchivedThreadsLimit(limit)
+          !isArchivedThreadsLimit(limit) ||
+          (rawProjectId !== null && projectId === undefined)
         ) {
           return failureResponse(
             { category: "invalid", message: "Chat request is invalid." },
@@ -338,9 +345,11 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         const before = url.searchParams.get("before");
         return jsonResponse(
           decodeChatArchivedThreads(
-            dependencies.service.archivedThreads(
-              before === null || before === "" ? { limit } : { limit, before },
-            ),
+            dependencies.service.archivedThreads({
+              limit,
+              ...(before === null || before === "" ? {} : { before }),
+              ...(projectId === undefined ? {} : { projectId }),
+            }),
           ),
           200,
           origin,
@@ -1460,4 +1469,13 @@ function readNavigationQuery(
   if (cursor === null) return { pages: true };
   const before = decodeArchivedThreadsCursor(cursor);
   return before === undefined ? undefined : { pages: true, before };
+}
+
+/** A Project id from a query, or nothing when it is not one. */
+function projectIdOrUndefined(raw: string): ProjectId | undefined {
+  try {
+    return decodeProjectId(raw);
+  } catch {
+    return undefined;
+  }
 }

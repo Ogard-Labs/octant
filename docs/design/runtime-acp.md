@@ -753,13 +753,18 @@ in Add provider:
   behavior before this choice existed; an instance saved without a sign-in
   reads as this one. Octant passes nothing and calls no `authenticate`: the
   CLI uses the sign-in it cached from an interactive `agy` session.
-- **Separate Google account** (`isolated-google`). This opt-in uses a distinct
-  directory inside the instance's managed home for sign-in, probes, the
+- **Separate Google account** (`isolated-google`, and `isolated-account` for
+  all other CLI-login ACP agents, with **Add account** enabled across all ACP
+  agent and OpenCode cards in Settings › Providers). This opt-in uses a distinct
+  directory inside the instance's managed home (`google-<hash>` for Antigravity,
+  `account-<hash>` for other ACP profiles) for sign-in, probes, the
   terminal and turns. The host derives it from the exact instance ID.
-  Settings can display the path and a quoted `agy acp --login` command.
+  Settings displays the path and a quoted terminal sign-in command (`agy acp --login`
+  or `HOME=<dir> <binary> [signInArgs]`).
   A client cannot choose the directory. The launcher strips inherited
-  Google account variables, sets the home and Gemini directory for that
-  account, requests file storage and grants no access to the default
+  ambient authentication, home, and XDG variables, points `HOME`, `USERPROFILE`,
+  and `XDG_*` into that account's directory, sets `sessionsFollowHome: true`,
+  and grants no access to the default
   account's files or login keychain in the sandbox. This instance does not
   report limits from the default account. Its refusals therefore stay plain
   failures: Octant cannot yet read this account's own quota. The regular CLI

@@ -5,6 +5,7 @@ import {
 import type { ProviderToolDefinition } from "@octant/provider-sdk/driver";
 import type { ManagedToolAnswer } from "./managedToolAnswer";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { TransportSendOptions } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
@@ -21,6 +22,37 @@ export type { ManagedToolAnswer } from "./managedToolAnswer";
 
 export interface ManagedToolCallContext {
   readonly metadata: Readonly<Record<string, unknown>>;
+}
+
+export interface ForwardedTransportSendOptions {
+  relatedRequestId?: NonNullable<TransportSendOptions["relatedRequestId"]>;
+  resumptionToken?: NonNullable<TransportSendOptions["resumptionToken"]>;
+  onresumptiontoken?: NonNullable<TransportSendOptions["onresumptiontoken"]>;
+}
+
+/**
+ * Strips `undefined`-valued keys from `TransportSendOptions` so bridges satisfy
+ * `exactOptionalPropertyTypes` while preserving every defined send option.
+ */
+export function forwardTransportSendOptions(
+  options: TransportSendOptions | undefined,
+): ForwardedTransportSendOptions | undefined {
+  if (options === undefined) return undefined;
+  const forwarded: ForwardedTransportSendOptions = {};
+  let hasOption = false;
+  if (options.relatedRequestId !== undefined) {
+    forwarded.relatedRequestId = options.relatedRequestId;
+    hasOption = true;
+  }
+  if (options.resumptionToken !== undefined) {
+    forwarded.resumptionToken = options.resumptionToken;
+    hasOption = true;
+  }
+  if (options.onresumptiontoken !== undefined) {
+    forwarded.onresumptiontoken = options.onresumptiontoken;
+    hasOption = true;
+  }
+  return hasOption ? forwarded : undefined;
 }
 
 /** The transport supplies the caller; execution belongs to the app's tool policy. */

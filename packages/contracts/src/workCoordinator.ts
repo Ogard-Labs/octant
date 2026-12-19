@@ -1,9 +1,10 @@
 import { Schema } from "effect";
 import { personDecides } from "./hostAnswer";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { CoordinatorModelOptions } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
-import { ProviderInstanceId, ProviderModelId } from "./providers";
+import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "./providers";
 import { ProjectWorkingFolderId, ThreadWorkingDirectory } from "./workingDirectory";
 import { CreateWorkThreadCommand, WorkThreadCommandResult, WorkThreadId } from "./workThreads";
 
@@ -61,6 +62,7 @@ export type WorkCoordinatorDesignation = typeof WorkCoordinatorDesignation.Type;
 export const WorkCoordinatorWorkerOptions = Schema.Struct({
   providerInstanceId: Schema.optional(ProviderInstanceId),
   modelId: Schema.optional(ProviderModelId),
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   access: WorkCoordinatorWorkerLevel,
   workingDirectory: Schema.optional(ThreadWorkingDirectory),
   workingFolderId: Schema.optional(ProjectWorkingFolderId),
@@ -137,6 +139,8 @@ export const WorkCoordinatorStartInput = Schema.Struct({
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
   modelId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64))),
+  options: Schema.optional(CoordinatorModelOptions),
   /**
    * Accepts Work levels and Code's `approval-gated` alias (normalized to
    * `ask-first` by policy); `plan` is never valid for a worker.

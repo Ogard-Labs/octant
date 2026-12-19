@@ -254,13 +254,18 @@ checkout choices below apply to local workers.
   records it as a person's pick.
 - **Refusals.** A refused call returns one closed reason: `unauthorized` (the
   caller is not a coordinator), `policy` (Plan, a profile without the operation,
-  a malformed input, a level above the ceiling, a raw id or a missing `task` or `size` with
+  a malformed input, a level above the ceiling, a raw id without `why` or a missing `task` or `size` with
   roles set up, an override without `why`, a retry below the tier it must
   climb to), `limit-reached` (the open-worker
   bound), `rate-limited` (the hourly bound), `provider-unavailable`,
-  `model-not-eligible` (the named handle cannot start now), `no-eligible-model`
+  `model-not-eligible` (the named handle or explicit `why` override model cannot start now), `no-eligible-model`
   (nothing in the role or the roles it may borrow can), or `unavailable` (the
-  host could not create or journal the worker). A refusal creates nothing. A
+  host could not create or journal the worker). When roles are configured, an
+  explicit `providerInstanceId` (UUID or unique case-insensitive account
+  `displayName`) plus `modelId` is accepted only with `why`, validated against
+  provider readiness, usage limits, Project provider policy, verified tool
+  support, image-input capability (`needsImages` or Sees images), and per-model
+  `options`/`reasoning`, and recorded with `rank: "chosen"`. A refusal creates nothing. A
   refusal about models lists each model's reason and the role card, so the
   next call can be right.
 
@@ -297,9 +302,12 @@ its original ID. A missing reply never moves the assignment elsewhere.
   A destination that loses its incoming grant during a launch records the
   start, withholds the result and leaves the assignment unconfirmed at the
   caller. The destination rechecks
-  authorization and applies its own launch and access rules. It uses its
-  default model and its Project's folders or, for Code, a fresh managed
-  worktree. Local model routing, folder choices and uncommitted edits never
+  authorization and applies its own launch and access rules. By default it uses
+  its default model, or when `start` passes `providerInstanceId` (UUID or
+  unique account `displayName`), `modelId`, `reasoning`, or `options`, resolves
+  and validates them on the destination computer against that Project's policy
+  and provider catalog, using its Project's folders or, for Code, a fresh managed
+  worktree. Local model-role handles, folder choices and uncommitted edits never
   cross the link.
 - **Tracking.** Before sending, the coordinator records a pending assignment.
   Replay returns the recorded reference or warns if the start was unconfirmed.

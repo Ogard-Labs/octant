@@ -389,6 +389,9 @@ export function buildAgentRunRequestCommand(
           rawReasoning: request.reasoning,
           normalizedReasoning: normalizeReasoning(request.reasoning),
         }),
+    ...(request.modelOptionValues === undefined
+      ? {}
+      : { modelOptionValues: request.modelOptionValues }),
     fallbackCandidates: [],
     ...(poolRoute?.decision.kind === "selected" && poolRoute.decision.selectionKind === "fallback"
       ? {

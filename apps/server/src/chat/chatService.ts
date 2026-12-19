@@ -98,6 +98,7 @@ import {
   type ChatAttemptHandoff,
   type ChatAttemptOutcome,
   type ChatArchivedThreads,
+  type ProjectId,
   type ChatBootstrap,
   type ChatNavigation,
   type ChatNavigationThread,
@@ -1914,6 +1915,8 @@ export class ChatService {
   archivedThreads(request: {
     readonly limit: number;
     readonly before?: string;
+    /** Only this Project's archived threads, for a Chat Project's page. */
+    readonly projectId?: ProjectId;
   }): ChatArchivedThreads {
     this.#assertReady();
     if (!isArchivedThreadsLimit(request.limit)) {
@@ -1928,6 +1931,7 @@ export class ChatService {
       this.#persistence.readArchivedChatThreads({
         excludeIds: [...this.#hiddenThreadIds()],
         ...(before === undefined ? {} : { before }),
+        ...(request.projectId === undefined ? {} : { projectId: String(request.projectId) }),
         limit: request.limit + 1,
       }),
       request.limit,
@@ -3410,6 +3414,13 @@ export class ChatService {
         updatedAt: timestamp,
       };
     } else if (command.kind === "change-chat-thread-lifecycle") {
+      // Restore takes back an Archive; an active thread has nothing to restore.
+      if (command.lifecycle === "active" && current.lifecycle !== "archived") {
+        throw new ChatServiceError({
+          category: "invalid",
+          message: "This thread is not archived.",
+        });
+      }
       next =
         command.lifecycle === "archived"
           ? archiveChatThread(current, {

@@ -36,7 +36,9 @@ import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import type { HostId } from "@octant/contracts/host";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Pin, PinOff } from "../ui/icons";
+import { useProjectThreadsAccess } from "../projects/ProjectThreadsSection";
 import type { ChatController } from "./useChatController";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { ComposerAtTypeahead, useComposerAtMenu } from "../composer/useComposerAtMenu";
@@ -54,6 +56,8 @@ export interface ChatOverviewItem {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
+  /** A thread row's list pin, which the row offers to set or clear. */
+  readonly pinned?: boolean;
 }
 
 type ChatOverviewCompletePath = "project-memory" | "project-threads";
@@ -63,6 +67,8 @@ export interface ChatOverviewSection {
   readonly message?: string;
   readonly items?: ReadonlyArray<ChatOverviewItem>;
   readonly archivedItems?: ReadonlyArray<ChatOverviewItem>;
+  /** Says the archived threads could not be read, in place of their list. */
+  readonly archivedMessage?: string;
   /** A bounded overview must name the authoritative path to omitted items. */
   readonly notice?: string;
   /** The complete source behind a compact section, when its item bound applies. */
@@ -87,6 +93,13 @@ export interface ChatProjectOverviewProps {
     modelOptionValues?: ProviderModelOptionValues,
   ) => boolean | Promise<boolean>;
   readonly onOpenThread?: (threadId: string) => void;
+  /** Opens an archived thread, which the Chat lists do not hold, by what its row names. */
+  readonly onOpenArchivedThread?: (thread: {
+    readonly threadId: string;
+    readonly title: string;
+  }) => void;
+  /** The sidebar row's own pin, so the host decides and Undo is offered. */
+  readonly onPinThread?: (threadId: string, pinned: boolean) => void;
   readonly onViewAllProjectThreads?: () => void;
   readonly onOpenSettings?: () => void;
   readonly onSelectProvider?: (selection: ModelPickerSelection) => void;
@@ -115,6 +128,7 @@ function isVisibleOverviewSection(section: ChatOverviewSection): boolean {
     section.status === "ready" &&
     (section.items === undefined || section.items.length === 0) &&
     (section.archivedItems === undefined || section.archivedItems.length === 0) &&
+    section.archivedMessage === undefined &&
     section.notice === undefined &&
     section.completePath === undefined
   ) {
@@ -125,7 +139,15 @@ function isVisibleOverviewSection(section: ChatOverviewSection): boolean {
 
 export function ChatProjectOverview(props: ChatProjectOverviewProps) {
   const loadedModel = useChatProjectOverviewModel(props);
-  const model = props.model ?? loadedModel;
+  const archive = useChatProjectArchive(
+    props.model === undefined ? props.client : undefined,
+    props.projectId,
+    props.controller?.bootstrap?.threads,
+  );
+  const model = props.model ?? withArchivedThreads(loadedModel, archive);
+  // The sidebar row's own pin reaches this page with the active mode's threads.
+  const projectThreads = useProjectThreadsAccess();
+  const onPinThread = props.onPinThread ?? projectThreads?.onPinThread;
   const input = useRef<ComposerInputElement>(null);
   const inputId = useId();
   const drafts = useContext(NewTaskDraftsContext);
@@ -318,6 +340,18 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
               props.onOpenThread !== undefined
                 ? { onOpenItem: props.onOpenThread }
                 : {})}
+              {...(key === "threads" && onPinThread !== undefined
+                ? { onPinItem: onPinThread }
+                : {})}
+              {...(key === "threads" && props.onOpenArchivedThread !== undefined
+                ? {
+                    onOpenArchivedItem: (item: ChatOverviewItem) =>
+                      props.onOpenArchivedThread?.({ threadId: item.id, title: item.label }),
+                  }
+                : {})}
+              {...(key === "threads" && archive.loadOlder !== undefined
+                ? { onLoadOlderArchived: archive.loadOlder }
+                : {})}
               {...(model[key].completePath === "project-threads" &&
               props.onViewAllProjectThreads !== undefined
                 ? { onViewAllProjectThreads: props.onViewAllProjectThreads }
@@ -374,37 +408,20 @@ function useChatProjectOverviewModel(props: ChatProjectOverviewProps): ChatProje
     const activeThreads = projectThreads.filter(
       (thread) => thread.lifecycle === "active" || thread.lifecycle === undefined,
     );
-    const archivedThreads = projectThreads.filter((thread) => thread.lifecycle === "archived");
     const overviewThreads = activeThreads.slice(0, OVERVIEW_THREAD_LIMIT);
-    const activeSection = boundedSection(
+    // Archived threads are not in the Chat lists; the page reads them from
+    // the host's archive (`useChatProjectArchive`).
+    const threads = boundedSection(
       activeThreads.map((thread) => ({
         id: String(thread.id),
         label: thread.title,
         detail: "Active",
+        pinned: thread.pinned === true,
       })),
       "No Chat threads in this Project yet.",
       "Project threads",
       "project-threads",
     );
-    const archivedItems =
-      archivedThreads.length === 0
-        ? undefined
-        : archivedThreads.map((thread) => ({
-            id: String(thread.id),
-            label: thread.title,
-            detail: "Archived",
-          }));
-    const threads =
-      archivedItems === undefined
-        ? activeSection
-        : {
-            ...activeSection,
-            status: activeSection.status === "empty" ? "ready" : activeSection.status,
-            ...(activeSection.status === "empty"
-              ? { message: "No active Chat threads in this Project." }
-              : {}),
-            archivedItems,
-          };
     const unqueriedThreadsNotice =
       activeThreads.length > overviewThreads.length
         ? `${activeThreads.length - overviewThreads.length} additional Project thread${activeThreads.length - overviewThreads.length === 1 ? " is" : "s are"} outside this compact Overview.`
@@ -565,18 +582,33 @@ function useChatProjectOverviewModel(props: ChatProjectOverviewProps): ChatProje
   return model;
 }
 
-function OverviewSection(props: {
-  readonly onOpenItem?: (itemId: string) => void;
-  readonly onViewAllProjectThreads?: () => void;
-  readonly projectId?: ProjectId;
-  readonly section: ChatOverviewSection;
-  readonly title: string;
-}) {
+interface ArchivedRowActions {
+  readonly onOpenArchivedItem?: (item: ChatOverviewItem) => void;
+  readonly onLoadOlderArchived?: () => void;
+}
+
+function OverviewSection(
+  props: ArchivedRowActions & {
+    readonly onOpenItem?: (itemId: string) => void;
+    readonly onPinItem?: (itemId: string, pinned: boolean) => void;
+    readonly onViewAllProjectThreads?: () => void;
+    readonly projectId?: ProjectId;
+    readonly section: ChatOverviewSection;
+    readonly title: string;
+  },
+) {
   return (
     <section aria-label={props.title} className="chat-project-overview__section">
       <h2>{props.title}</h2>
       <SectionBody
         {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
+        {...(props.onPinItem === undefined ? {} : { onPinItem: props.onPinItem })}
+        {...(props.onOpenArchivedItem === undefined
+          ? {}
+          : { onOpenArchivedItem: props.onOpenArchivedItem })}
+        {...(props.onLoadOlderArchived === undefined
+          ? {}
+          : { onLoadOlderArchived: props.onLoadOlderArchived })}
         {...(props.onViewAllProjectThreads === undefined
           ? {}
           : { onViewAllProjectThreads: props.onViewAllProjectThreads })}
@@ -590,6 +622,7 @@ function OverviewSection(props: {
 function OverviewItemList(props: {
   readonly items: ReadonlyArray<ChatOverviewItem>;
   readonly onOpenItem?: (itemId: string) => void;
+  readonly onPinItem?: (itemId: string, pinned: boolean) => void;
 }) {
   return (
     <ul className="chat-project-overview__items">
@@ -611,19 +644,47 @@ function OverviewItemList(props: {
               {item.detail === undefined ? null : <span>{item.detail}</span>}
             </OctantButton>
           )}
+          {props.onPinItem === undefined || item.pinned === undefined ? null : (
+            <OverviewPinButton
+              pinned={item.pinned}
+              onPin={() => props.onPinItem?.(item.id, item.pinned !== true)}
+            />
+          )}
         </li>
       ))}
     </ul>
   );
 }
 
+/** Pin or Unpin on a thread row, as a Work Project's page offers it. */
+function OverviewPinButton(props: { readonly pinned: boolean; readonly onPin: () => void }) {
+  const label = props.pinned ? "Unpin thread" : "Pin thread";
+  const Icon = props.pinned ? PinOff : Pin;
+  return (
+    <OctantIconButton
+      className="chat-project-overview__pin"
+      label={label}
+      onClick={props.onPin}
+      size="icon-sm"
+      title={label}
+      type="button"
+      variant="bare"
+    >
+      <Icon aria-hidden="true" size={16} />
+    </OctantIconButton>
+  );
+}
+
 function ArchivedThreadDisclosure(props: {
   readonly items: ReadonlyArray<ChatOverviewItem>;
-  readonly onOpenItem?: (itemId: string) => void;
+  readonly onOpenItem?: (item: ChatOverviewItem) => void;
+  /** Present while the host holds older archived threads than the page has read. */
+  readonly onLoadOlder?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const count = props.items.length;
   if (count === 0) return null;
+  const onOpenItem = props.onOpenItem;
   return (
     <div className="chat-project-overview__archived">
       <OctantButton
@@ -633,24 +694,46 @@ function ArchivedThreadDisclosure(props: {
         type="button"
         variant="ghost"
       >
-        {expanded ? "Hide archived threads" : `Show archived threads (${count})`}
+        {expanded
+          ? "Hide archived threads"
+          : `Show archived threads (${count}${props.onLoadOlder === undefined ? "" : "+"})`}
       </OctantButton>
       {expanded ? (
         <OverviewItemList
           items={props.items}
-          {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
+          {...(onOpenItem === undefined
+            ? {}
+            : {
+                onOpenItem: (itemId: string) => {
+                  const item = props.items.find((candidate) => candidate.id === itemId);
+                  if (item !== undefined) onOpenItem(item);
+                },
+              })}
         />
+      ) : null}
+      {expanded && props.onLoadOlder !== undefined ? (
+        <OctantButton
+          className="project-button project-button--quiet"
+          onClick={props.onLoadOlder}
+          type="button"
+          variant="ghost"
+        >
+          Show older
+        </OctantButton>
       ) : null}
     </div>
   );
 }
 
-function SectionBody(props: {
-  readonly onOpenItem?: (itemId: string) => void;
-  readonly onViewAllProjectThreads?: () => void;
-  readonly projectId?: ProjectId;
-  readonly section: ChatOverviewSection;
-}): ReactNode {
+function SectionBody(
+  props: ArchivedRowActions & {
+    readonly onOpenItem?: (itemId: string) => void;
+    readonly onPinItem?: (itemId: string, pinned: boolean) => void;
+    readonly onViewAllProjectThreads?: () => void;
+    readonly projectId?: ProjectId;
+    readonly section: ChatOverviewSection;
+  },
+): ReactNode {
   const message = props.section.message ?? defaultMessage(props.section.status);
   if (props.section.status === "ready" || props.section.status === "stale") {
     const items = props.section.items ?? [];
@@ -667,12 +750,21 @@ function SectionBody(props: {
           <OverviewItemList
             items={items}
             {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
+            {...(props.onPinItem === undefined ? {} : { onPinItem: props.onPinItem })}
           />
         )}
         <ArchivedThreadDisclosure
           items={archivedItems}
-          {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
+          {...(props.onOpenArchivedItem === undefined
+            ? {}
+            : { onOpenItem: props.onOpenArchivedItem })}
+          {...(props.onLoadOlderArchived === undefined
+            ? {}
+            : { onLoadOlder: props.onLoadOlderArchived })}
         />
+        {props.section.archivedMessage === undefined ? null : (
+          <p role="status">{props.section.archivedMessage}</p>
+        )}
         {props.section.notice === undefined ? null : <p role="status">{props.section.notice}</p>}
         {props.section.completePath === "project-threads" &&
         props.onViewAllProjectThreads !== undefined ? (
@@ -694,6 +786,133 @@ function SectionBody(props: {
   const role =
     props.section.status === "loading" || props.section.status === "empty" ? "status" : "alert";
   return <p role={role}>{message}</p>;
+}
+
+const ARCHIVED_THREADS_PAGE = 50;
+
+/**
+ * The Project's archived Chat threads, read from the host a page at a time,
+ * because the Chat lists hold active threads only. The read is made again when
+ * the Project's listed threads change, so a thread archived or restored moves
+ * between the two lists. A host that predates the Project filter refuses the
+ * read, and the page then says so rather than listing the wrong threads. What
+ * was read belongs to its Project, so another Project's page never shows it.
+ */
+function useChatProjectArchive(
+  client: ChatClient | undefined,
+  projectId: ProjectId | undefined,
+  listed: ReadonlyArray<{ readonly id: unknown; readonly projectId?: unknown }> | undefined,
+): ChatProjectArchive {
+  const [pages, setPages] = useState<
+    | {
+        readonly projectId: string;
+        readonly items: ReadonlyArray<ChatOverviewItem>;
+        readonly nextCursor?: string;
+      }
+    | { readonly projectId: string; readonly unreadable: true }
+  >();
+  const members =
+    projectId === undefined
+      ? ""
+      : (listed ?? [])
+          .filter((thread) => String(thread.projectId ?? "") === String(projectId))
+          .map((thread) => String(thread.id))
+          .sort()
+          .join(",");
+  // `members` is a dependency only: a change to the listed threads reads again.
+  useEffect(() => {
+    if (client?.archivedThreads === undefined || projectId === undefined) {
+      setPages(undefined);
+      return;
+    }
+    let live = true;
+    const forProject = String(projectId);
+    void client.archivedThreads({ projectId: forProject, limit: ARCHIVED_THREADS_PAGE }).then(
+      (page) => {
+        if (!live) return;
+        setPages({
+          projectId: forProject,
+          items: page.threads.map(archivedItem),
+          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+        });
+      },
+      () => {
+        if (live) setPages({ projectId: forProject, unreadable: true });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, projectId, members]);
+  const held = pages?.projectId === String(projectId) ? pages : undefined;
+  if (held !== undefined && "unreadable" in held) return { items: [], unreadable: true };
+  const before = held?.nextCursor;
+  return {
+    items: held?.items ?? [],
+    ...(before === undefined || client?.archivedThreads === undefined || projectId === undefined
+      ? {}
+      : {
+          loadOlder: () => {
+            void client
+              .archivedThreads?.({
+                projectId: String(projectId),
+                before,
+                limit: ARCHIVED_THREADS_PAGE,
+              })
+              .then(
+                (page) =>
+                  setPages((current) =>
+                    current === undefined ||
+                    "unreadable" in current ||
+                    current.nextCursor !== before
+                      ? current
+                      : {
+                          projectId: current.projectId,
+                          items: [...current.items, ...page.threads.map(archivedItem)],
+                          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+                        },
+                  ),
+                () => undefined,
+              );
+          },
+        }),
+  };
+}
+
+function archivedItem(thread: { readonly id: unknown; readonly title: string }): ChatOverviewItem {
+  return { id: String(thread.id), label: thread.title, detail: "Archived" };
+}
+
+interface ChatProjectArchive {
+  readonly items: ReadonlyArray<ChatOverviewItem>;
+  /** The host refused the read, as one that predates the Project filter does. */
+  readonly unreadable?: true;
+  readonly loadOlder?: () => void;
+}
+
+/** The threads section with the Project's archived threads under its own disclosure. */
+function withArchivedThreads(
+  model: ChatProjectOverviewModel,
+  archive: ChatProjectArchive,
+): ChatProjectOverviewModel {
+  const active = model.threads;
+  if (
+    (archive.items.length === 0 && archive.unreadable !== true) ||
+    (active.status !== "ready" && active.status !== "empty" && active.status !== "stale")
+  ) {
+    return model;
+  }
+  return {
+    ...model,
+    threads: {
+      ...active,
+      status: active.status === "empty" ? "ready" : active.status,
+      ...(active.status === "empty" ? { message: "No active Chat threads in this Project." } : {}),
+      ...(archive.unreadable === true
+        ? { archivedMessage: "Archived threads could not be read." }
+        : { archivedItems: archive.items }),
+    },
+  };
 }
 
 function sectionFromItems(

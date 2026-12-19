@@ -10,6 +10,7 @@ import {
   projectRow,
   readActiveProjects,
   readAgentThreadState,
+  restoreAgentThread,
   setAgentThreadModel,
   startAgentTurn,
   stopAgentTurn,
@@ -249,7 +250,19 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
     name: "archive_thread",
     title: "Archive an Octant thread",
     description:
-      "Put an Octant thread away by archiving it. The person can restore it in Octant; nothing is deleted. Only for a thread this agent may manage.",
+      "Put an Octant thread away by archiving it. Nothing is deleted: restore_thread or the person in Octant puts it back. Only for a thread this agent may manage.",
+    inputSchema: {
+      type: "object",
+      properties: { threadId: { type: "string" } },
+      required: ["threadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "restore_thread",
+    title: "Restore an archived Octant thread",
+    description:
+      "Put an archived Octant thread back in its list, pinned if it was. Only for a thread this agent may manage.",
     inputSchema: {
       type: "object",
       properties: { threadId: { type: "string" } },
@@ -403,10 +416,20 @@ function asJsonObject(value: unknown): JsonObject {
     : {};
 }
 
+/**
+ * The grant tool that admits a tool. Restore is Archive's own command taken
+ * back, so the tick that lets an agent archive also lets it restore.
+ */
+function grantToolFor(tool: string): string {
+  return tool === "restore_thread" ? "archive_thread" : tool;
+}
+
 /** The tools a caller may see: all of them, or those its policy lists. */
 export function agentToolList(policy?: AgentToolPolicy): ReadonlyArray<JsonObject> {
   if (policy === undefined) return AGENT_MCP_TOOLS;
-  const listed = AGENT_MCP_TOOLS.filter((tool) => policy.tools.has(String(tool["name"])));
+  const listed = AGENT_MCP_TOOLS.filter((tool) =>
+    policy.tools.has(grantToolFor(String(tool["name"]))),
+  );
   if (!policy.allowsFullAccess) return listed;
   return listed.map((tool) => (tool["name"] === "start_work" ? START_WORK_WITH_FULL_ACCESS : tool));
 }
@@ -530,8 +553,11 @@ export async function callAgentTool(
         : "not-in-grant",
   );
   if (parsed.kind === "invalid") return { value: parsed.message, isError: true };
-  if (options.policy !== undefined && !options.policy.tools.has(parsed.call.tool)) {
-    return { value: `This agent's grant does not include ${parsed.call.tool}.`, isError: true };
+  if (options.policy !== undefined && !options.policy.tools.has(grantToolFor(parsed.call.tool))) {
+    return {
+      value: `This agent's grant does not include ${grantToolFor(parsed.call.tool)}.`,
+      isError: true,
+    };
   }
   const session = await options.openSession();
   if (session.kind === "refuses") return { value: session.reason, isError: true };
@@ -581,6 +607,7 @@ type ToolCall =
     }
   | { readonly tool: "stop_turn"; readonly threadId: string }
   | { readonly tool: "archive_thread"; readonly threadId: string }
+  | { readonly tool: "restore_thread"; readonly threadId: string }
   | { readonly tool: "set_thread_model"; readonly threadId: string; readonly model: string }
   | { readonly tool: "list_projects" }
   | { readonly tool: "list_waiting" }
@@ -719,6 +746,8 @@ export function parseToolArguments(
         return { kind: "call", call: { tool: "stop_turn", threadId: required("threadId") } };
       case "archive_thread":
         return { kind: "call", call: { tool: "archive_thread", threadId: required("threadId") } };
+      case "restore_thread":
+        return { kind: "call", call: { tool: "restore_thread", threadId: required("threadId") } };
       case "set_thread_model":
         return {
           kind: "call",
@@ -839,7 +868,17 @@ async function runTool(
         : answered({
             threadId: call.threadId,
             archived: true,
-            next: "The person can restore it in Octant.",
+            next: "restore_thread puts it back; the person can also restore it in Octant.",
+          });
+    }
+    case "restore_thread": {
+      const restored = await restoreAgentThread(session, call.threadId);
+      return restored.kind === "refused"
+        ? refused(restored)
+        : answered({
+            threadId: call.threadId,
+            restored: true,
+            next: "The thread is back in its list; use read_thread or send_message to continue it.",
           });
     }
     case "set_thread_model": {

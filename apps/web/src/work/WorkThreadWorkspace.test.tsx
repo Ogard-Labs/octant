@@ -32,6 +32,7 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { WorkThreadWorkspace } from "./WorkThreadWorkspace";
+import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { CompactingThread } from "../context/compactionTestSupport";
 import {
   ComposerContextMeterGate,
@@ -387,6 +388,41 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByText("This thread is no longer available.")).not.toBeInTheDocument();
     expect(threadClient.thread).toHaveBeenCalledWith(String(threadId), expect.anything());
     expect(threadClient.bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("holds an archived task's sending under a notice whose Restore names the task and its Done mark", async () => {
+    const user = userEvent.setup();
+    const { threadClient, turnClient } = queuedWorkClients("completed");
+    vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
+    threadClient.thread = vi.fn(async () =>
+      workThread({ lifecycle: "archived", completionConfirmed: true }),
+    );
+    const restore = vi.fn(async () => true);
+    render(
+      <ArchivedThreadRestoreContext.Provider value={restore}>
+        <WorkThreadWorkspace
+          providerGroups={[providerGroup()]}
+          threadClient={threadClient}
+          turnClient={turnClient}
+          threadId={threadId}
+          title="Draft brief"
+        />
+      </ArchivedThreadRestoreContext.Provider>,
+    );
+
+    const card = (await screen.findByText("This thread is archived.")).closest(
+      ".callout.composer-notice",
+    );
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    // Its Done line waits for Restore, which clears the mark.
+    expect(screen.queryByText("This thread is marked Done.")).not.toBeInTheDocument();
+    await user.click(within(card as HTMLElement).getByRole("button", { name: "Restore" }));
+    expect(restore).toHaveBeenCalledWith({
+      mode: "work",
+      threadId: String(threadId),
+      title: "Draft brief",
+      workDone: true,
+    });
   });
 
   it("shows a sent message's files as chips: its picture opens in the viewer, and a text file opens as text", async () => {

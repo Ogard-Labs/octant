@@ -23,6 +23,8 @@ import {
   type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderModel,
+  type ProviderModelOption,
+  type ProviderModelOptionValues,
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
@@ -32,9 +34,14 @@ import {
   clampAgentRunAuthority,
   effectiveAgentRunExecutionTarget,
   allowedAgentRunRolesForMode,
+  formatOrchestrationModelOptions,
   modelCanTakeDelegatedWork,
   nativeHarnessJobForRole,
+  type OrchestrationModelOptionSummary,
   redactDiagnosticText,
+  resolveOrchestrationModelOptionValues,
+  resolveProviderInstanceIdentifier,
+  SUBAGENT_REASONING_OPTION_IDS,
   subagentReasoningValues,
 } from "@octant/domain";
 import type {
@@ -57,13 +64,21 @@ import {
 } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
 
-/** Host-filtered targets for this parent, including only supported reasoning values. */
+export interface AgentsToolTargetModel {
+  readonly id: string;
+  readonly label: string;
+  readonly options?: ReadonlyArray<OrchestrationModelOptionSummary>;
+}
+
+/** Host-filtered targets for this parent, including supported reasoning and model options. */
 export interface AgentsToolTarget {
   readonly providerInstanceId: string;
   readonly displayName: string;
   readonly driverKind: string;
   readonly modelIds: ReadonlyArray<string>;
   readonly reasoningByModel?: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly models?: ReadonlyArray<AgentsToolTargetModel>;
+  readonly omittedModels?: number;
 }
 
 /**
@@ -75,7 +90,12 @@ export interface AgentsToolUnavailableTarget {
   readonly providerInstanceId: string;
   readonly displayName: string;
   readonly driverKind: string;
-  readonly reason: "not-ready" | "tools-unsupported" | "project-policy" | "helper-runs-refused";
+  readonly reason:
+    | "disabled"
+    | "not-ready"
+    | "tools-unsupported"
+    | "project-policy"
+    | "helper-runs-refused";
   /** The sentence a refused helper run on it shows, when its sign-in names one. */
   readonly message?: string;
 }
@@ -110,6 +130,7 @@ export interface AgentRunDelegationInput {
   readonly providerInstanceId?: string;
   readonly modelId?: string;
   readonly reasoning?: string;
+  readonly options?: Readonly<Record<string, string | boolean>>;
   readonly includeParentContext?: boolean;
   readonly contextInputPolicy?: ConversationInputPolicy;
   readonly after?: ReadonlyArray<string>;
@@ -198,6 +219,7 @@ export type AgentRunDelegationResult =
         readonly providerInstanceId: string;
         readonly modelId: string;
         readonly reasoning?: string;
+        readonly options?: ProviderModelOptionValues;
       };
       readonly route?: NativeHarnessRouteDecision;
     }
@@ -229,48 +251,135 @@ async function markedDelegationRefused(
  * Why this parent starts no helper at all: its own provider's declared
  * refusal, so capabilities report delegation blocked before the model tries.
  */
-function parentHelperRunRefusal(options: AgentRunDelegationOptions): string | undefined {
+const DEFAULT_CAPABILITY_MODELS_PER_PROVIDER = 25;
+
+function parentFactsOf(options: AgentRunDelegationOptions): AgentRunControlParentFacts | undefined {
   let parentThreadId: AgentRunControlRequest["parentThreadId"];
   try {
     parentThreadId = decodeAgentRunParentThreadId(options.parentThreadId);
   } catch {
-    // An id that does not decode names no parent to report on; delegating
-    // from it is refused when the request decodes.
     return undefined;
   }
-  return options.admission.authorizeCreation({ parentThreadId, windowId: options.windowId })
-    ?.helperRunRefusal;
+  return options.admission.authorizeCreation({ parentThreadId, windowId: options.windowId });
 }
 
-/** The declared refusal of an explicit target its provider keeps from helper runs. */
-function targetHelperRunRefusal(
+function parentHelperRunRefusal(options: AgentRunDelegationOptions): string | undefined {
+  return parentFactsOf(options)?.helperRunRefusal;
+}
+
+/** Filters and bounds advertised targets and unavailable providers for an optional `search` query. */
+export function filterCapabilityTargets<
+  TTarget extends AgentsToolTarget,
+  TUnavailable extends {
+    readonly providerInstanceId: string;
+    readonly displayName: string;
+    readonly driverKind: string;
+  },
+>(
+  targets: ReadonlyArray<TTarget>,
+  unavailableTargets: ReadonlyArray<TUnavailable>,
+  search?: string,
+): {
+  readonly targets: ReadonlyArray<TTarget>;
+  readonly unavailableTargets: ReadonlyArray<TUnavailable>;
+} {
+  const needle = search?.trim().toLowerCase();
+  if (needle === undefined || needle.length === 0) {
+    return {
+      targets: targets.map((target) => {
+        if (
+          target.models === undefined ||
+          target.models.length <= DEFAULT_CAPABILITY_MODELS_PER_PROVIDER
+        ) {
+          return target;
+        }
+        return {
+          ...target,
+          models: target.models.slice(0, DEFAULT_CAPABILITY_MODELS_PER_PROVIDER),
+          omittedModels: target.models.length - DEFAULT_CAPABILITY_MODELS_PER_PROVIDER,
+        };
+      }),
+      unavailableTargets,
+    };
+  }
+  const matchesText = (value: string | undefined): boolean =>
+    value !== undefined && value.toLowerCase().includes(needle);
+  const filteredTargets: Array<TTarget> = [];
+  for (const target of targets) {
+    const providerMatches =
+      matchesText(target.displayName) ||
+      matchesText(target.providerInstanceId) ||
+      matchesText(target.driverKind);
+    if (providerMatches) {
+      filteredTargets.push(target);
+      continue;
+    }
+    const matchingIds = new Set<string>();
+    for (const modelId of target.modelIds) {
+      if (matchesText(modelId)) matchingIds.add(modelId);
+    }
+    for (const model of target.models ?? []) {
+      if (matchesText(model.id) || matchesText(model.label)) {
+        matchingIds.add(model.id);
+      }
+    }
+    if (matchingIds.size === 0) continue;
+    filteredTargets.push({
+      ...target,
+      modelIds: target.modelIds.filter((id) => matchingIds.has(id)),
+      ...(target.reasoningByModel === undefined
+        ? {}
+        : {
+            reasoningByModel: Object.fromEntries(
+              Object.entries(target.reasoningByModel).filter(([id]) => matchingIds.has(id)),
+            ),
+          }),
+      ...(target.models === undefined
+        ? {}
+        : { models: target.models.filter((model) => matchingIds.has(model.id)) }),
+    });
+  }
+  const filteredUnavailable = unavailableTargets.filter(
+    (entry) =>
+      matchesText(entry.displayName) ||
+      matchesText(entry.providerInstanceId) ||
+      matchesText(entry.driverKind),
+  );
+  return {
+    targets: filteredTargets,
+    unavailableTargets: filteredUnavailable,
+  };
+}
+
+export function agentRunDelegationCapabilities(
   options: AgentRunDelegationOptions,
-  providerInstanceId: string | undefined,
-  executionPolicy: ProviderExecutionPolicy | undefined,
-): string | undefined {
-  const target = options
-    .listUnavailableTargets?.(executionPolicy)
-    .find(
-      (candidate) =>
-        candidate.providerInstanceId === providerInstanceId &&
-        candidate.reason === "helper-runs-refused",
-    );
-  // The target list already judged the instance by its sign-in and names
-  // the sentence for an Agent Platform one; otherwise the kind declares it.
-  return target === undefined
-    ? undefined
-    : (target.message ??
-        personalSignInRefusals({ driverKind: target.driverKind })?.refusesHelperRuns);
-}
-
-export function agentRunDelegationCapabilities(options: AgentRunDelegationOptions) {
+  query?: { readonly search?: string },
+) {
   const posture = options.admission.settings.current().creationPosture;
   // A thread that can still ask its person is not blocked: the call asks.
   const tainted = options.isTainted?.() === true && options.askMarkedDelegation === undefined;
   const paused = options.isPaused?.() === true;
-  const refused = parentHelperRunRefusal(options) !== undefined;
+  const parent = parentFactsOf(options);
+  const refused = parent?.helperRunRefusal !== undefined;
+  const filtered = filterCapabilityTargets(
+    options.listTargets(),
+    options.listUnavailableTargets?.() ?? [],
+    query?.search,
+  );
   return {
     posture,
+    ...(parent === undefined
+      ? {}
+      : {
+          inheritedProviderInstanceId: String(parent.parentRoute.providerInstanceId),
+          inheritedModelId: String(parent.parentRoute.modelId),
+          ...(parent.parentRoute.reasoning === undefined
+            ? {}
+            : { inheritedReasoning: parent.parentRoute.reasoning }),
+          ...(parent.parentRoute.modelOptionValues === undefined
+            ? {}
+            : { inheritedOptions: parent.parentRoute.modelOptionValues }),
+        }),
     delegationBlocked: posture !== "automatic" || tainted || paused || refused,
     ...(refused
       ? { reason: "helper-runs-refused" }
@@ -286,12 +395,67 @@ export function agentRunDelegationCapabilities(options: AgentRunDelegationOption
       explicit: true,
       roleSlots: options.routing !== undefined,
       reasoning: "advertised-values-only",
+      options: "advertised-values-only",
     },
     dependencies: true,
     parentContext: options.admission.parentContext !== undefined,
-    targets: options.listTargets(),
-    unavailableTargets: options.listUnavailableTargets?.() ?? [],
+    targets: filtered.targets,
+    unavailableTargets: filtered.unavailableTargets,
   } as const;
+}
+
+/** The declared refusal of an explicit target its provider keeps from helper runs or disables. */
+function targetHelperRunRefusal(
+  options: AgentRunDelegationOptions,
+  providerInstanceId: string | undefined,
+  executionPolicy: ProviderExecutionPolicy | undefined,
+): string | undefined {
+  if (providerInstanceId === undefined) return undefined;
+  const unavailable = options.listUnavailableTargets?.(executionPolicy) ?? [];
+  const matched = resolveProviderInstanceIdentifier(providerInstanceId, unavailable);
+  const target = matched === "ambiguous" ? undefined : matched;
+  if (target === undefined) return undefined;
+  if (target.reason === "disabled") {
+    return target.message ?? `Provider "${target.displayName}" is disabled on this host.`;
+  }
+  if (target.reason !== "helper-runs-refused") return undefined;
+  return (
+    target.message ?? personalSignInRefusals({ driverKind: target.driverKind })?.refusesHelperRuns
+  );
+}
+
+function declaredOptionsFromTarget(
+  target: AgentsToolTarget,
+  modelId: string,
+): ReadonlyArray<ProviderModelOption> | undefined {
+  const modelEntry = target.models?.find((entry) => entry.id === modelId);
+  if (modelEntry !== undefined) {
+    return (modelEntry.options ?? []).map((opt) =>
+      opt.kind === "boolean"
+        ? { id: opt.id, displayName: opt.label, kind: "boolean" as const }
+        : {
+            id: opt.id,
+            displayName: opt.label,
+            kind: "selection" as const,
+            values: opt.values.filter((v): v is string => typeof v === "string") as [
+              string,
+              ...string[],
+            ],
+          },
+    );
+  }
+  const reasoningValues = target.reasoningByModel?.[modelId];
+  if (reasoningValues !== undefined && reasoningValues.length > 0) {
+    return [
+      {
+        id: "reasoning",
+        displayName: "Reasoning",
+        kind: "selection",
+        values: reasoningValues as [string, ...string[]],
+      },
+    ];
+  }
+  return undefined;
 }
 
 /** Both harness transports use the same authorized role route and admission. */
@@ -346,35 +510,70 @@ export async function startAgentRunDelegation(
   // Octant's tools at that level.
   const helperPolicy: ProviderExecutionPolicy | undefined =
     input.level === undefined ? undefined : input.level === "auto" ? "approval-gated" : input.level;
+  const availableTargets = options.listTargets(helperPolicy);
+  const findTarget = (providerIdentifier: string): AgentsToolTarget | "ambiguous" | undefined =>
+    resolveProviderInstanceIdentifier(providerIdentifier, availableTargets);
   const eligible = (providerId: string, modelId: string, reasoning?: string): boolean =>
-    options
-      .listTargets(helperPolicy)
-      .some(
-        (target) =>
-          target.providerInstanceId === providerId &&
-          target.modelIds.includes(modelId) &&
-          (reasoning === undefined ||
-            target.reasoningByModel?.[modelId]?.includes(reasoning) === true),
-      );
+    availableTargets.some(
+      (target) =>
+        target.providerInstanceId === providerId &&
+        target.modelIds.includes(modelId) &&
+        (reasoning === undefined ||
+          target.reasoningByModel?.[modelId]?.includes(reasoning) === true),
+    );
   let explicitTarget: AgentRunControlParentFacts["parentRoute"] | undefined;
   if (explicit) {
+    const resolvedTarget =
+      input.providerInstanceId === undefined ? undefined : findTarget(input.providerInstanceId);
     if (
-      input.providerInstanceId === undefined ||
+      resolvedTarget === undefined ||
+      resolvedTarget === "ambiguous" ||
       input.modelId === undefined ||
-      !eligible(input.providerInstanceId, input.modelId, input.reasoning)
+      !eligible(resolvedTarget.providerInstanceId, input.modelId, input.reasoning)
     ) {
       const refusal = targetHelperRunRefusal(options, input.providerInstanceId, helperPolicy);
       return {
         status: "refused",
         reason: "delegate-target-unavailable",
-        ...(refusal === undefined ? {} : { message: refusal }),
+        ...(refusal === undefined
+          ? resolvedTarget === "ambiguous"
+            ? {
+                message: `Multiple providers match "${String(input.providerInstanceId)}"; pass its exact providerInstanceId.`,
+              }
+            : {}
+          : { message: refusal }),
       };
+    }
+    let resolvedOptions: ProviderModelOptionValues | undefined;
+    let resolvedReasoning = input.reasoning;
+    if (input.options !== undefined || input.reasoning !== undefined) {
+      const declared = declaredOptionsFromTarget(resolvedTarget, input.modelId);
+      if (declared !== undefined || input.options !== undefined) {
+        const optionCheck = resolveOrchestrationModelOptionValues({
+          declaredOptions: declared,
+          modelId: input.modelId,
+          reasoning: input.reasoning,
+          options: input.options,
+        });
+        if (!optionCheck.ok) {
+          return {
+            status: "refused",
+            reason: "delegate-target-unavailable",
+            message: optionCheck.message,
+          };
+        }
+        resolvedOptions = optionCheck.modelOptionValues;
+        resolvedReasoning = optionCheck.reasoning ?? input.reasoning;
+      }
     }
     try {
       explicitTarget = {
-        providerInstanceId: decodeProviderInstanceId(input.providerInstanceId),
+        providerInstanceId: decodeProviderInstanceId(resolvedTarget.providerInstanceId),
         modelId: decodeProviderModelId(input.modelId),
-        ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+        ...(resolvedReasoning === undefined ? {} : { reasoning: resolvedReasoning }),
+        ...(resolvedOptions === undefined || Object.keys(resolvedOptions).length === 0
+          ? {}
+          : { modelOptionValues: resolvedOptions }),
       };
     } catch {
       return { status: "refused", reason: "delegate-target-unavailable" };
@@ -437,12 +636,17 @@ export async function startAgentRunDelegation(
             return undefined;
           }
         }
+        const clearsInheritedOptions =
+          input.options !== undefined &&
+          Object.keys(input.options).length === 0 &&
+          input.reasoning === undefined;
         if (explicitTarget === undefined) {
           if (options.routing === undefined) {
             refusal = "delegate-routing-unavailable";
             return undefined;
           }
-          const parentReasoning = input.reasoning ?? parent.parentRoute.reasoning;
+          const parentReasoning =
+            input.reasoning ?? (clearsInheritedOptions ? undefined : parent.parentRoute.reasoning);
           decision = options.routing.router.resolve({
             job: nativeHarnessJobForRole(controlRequest.role),
             inheritParent: {
@@ -458,14 +662,18 @@ export async function startAgentRunDelegation(
               eligible(
                 String(candidate.providerInstanceId),
                 String(candidate.modelId),
-                input.reasoning ?? candidate.reasoning,
+                clearsInheritedOptions ? undefined : (input.reasoning ?? candidate.reasoning),
               ),
           });
-          if (decision.kind !== "unroutable" && input.reasoning !== undefined)
+          if (decision.kind !== "unroutable" && clearsInheritedOptions) {
+            const { reasoning: _cleared, ...candidateWithoutReasoning } = decision.candidate;
+            decision = { ...decision, candidate: candidateWithoutReasoning };
+          } else if (decision.kind !== "unroutable" && input.reasoning !== undefined) {
             decision = {
               ...decision,
               candidate: { ...decision.candidate, reasoning: input.reasoning },
             };
+          }
           if (decision.kind === "unroutable") {
             options.routing.recordDecision(parent, decision);
             refusal = `delegate-route-${decision.reason}`;
@@ -491,6 +699,52 @@ export async function startAgentRunDelegation(
           refusal = "delegate-target-unavailable";
           return undefined;
         }
+        const inheritsSameModelOptions =
+          String(selected.providerInstanceId) === String(parent.parentRoute.providerInstanceId) &&
+          String(selected.modelId) === String(parent.parentRoute.modelId)
+            ? parent.parentRoute.modelOptionValues
+            : undefined;
+        if (
+          explicitTarget === undefined &&
+          (input.options !== undefined ||
+            selected.reasoning !== undefined ||
+            inheritsSameModelOptions !== undefined)
+        ) {
+          const targetDef = availableTargets.find(
+            (candidate) => candidate.providerInstanceId === String(selected?.providerInstanceId),
+          );
+          const declared =
+            targetDef === undefined
+              ? undefined
+              : declaredOptionsFromTarget(targetDef, String(selected.modelId));
+          if (declared !== undefined || input.options !== undefined) {
+            const optionCheck = resolveOrchestrationModelOptionValues({
+              declaredOptions: declared,
+              modelId: String(selected.modelId),
+              reasoning: clearsInheritedOptions ? undefined : selected.reasoning,
+              options: input.options,
+              baseOptions: inheritsSameModelOptions,
+            });
+            if (!optionCheck.ok) {
+              refusal = "delegate-target-unavailable";
+              refusalMessage = optionCheck.message;
+              return undefined;
+            }
+            const {
+              reasoning: _previousReasoning,
+              modelOptionValues: _previousOptions,
+              ...selectedBase
+            } = selected;
+            selected = {
+              ...selectedBase,
+              ...(optionCheck.reasoning === undefined ? {} : { reasoning: optionCheck.reasoning }),
+              ...(optionCheck.modelOptionValues === undefined ||
+              Object.keys(optionCheck.modelOptionValues).length === 0
+                ? {}
+                : { modelOptionValues: optionCheck.modelOptionValues }),
+            };
+          }
+        }
         let liveAuthority = parent.liveAuthority;
         const narrowed = narrowedTo(
           input.level === "auto" &&
@@ -514,6 +768,9 @@ export async function startAgentRunDelegation(
             providerInstanceId: selected.providerInstanceId,
             modelId: selected.modelId,
             ...(selected.reasoning === undefined ? {} : { reasoning: selected.reasoning }),
+            ...(selected.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: selected.modelOptionValues }),
             ...(parent.parentRoute.projectId === undefined
               ? {}
               : { projectId: parent.parentRoute.projectId }),
@@ -566,6 +823,7 @@ export async function startAgentRunDelegation(
       providerInstanceId: String(selected.providerInstanceId),
       modelId: String(selected.modelId),
       ...(selected.reasoning === undefined ? {} : { reasoning: selected.reasoning }),
+      ...(selected.modelOptionValues === undefined ? {} : { options: selected.modelOptionValues }),
     },
     ...(decision === undefined ? {} : { route: decision }),
   };
@@ -634,12 +892,19 @@ export function agentRunTargetAvailability(input: AgentRunTargetAvailabilityInpu
   const targets: Array<AgentsToolTarget> = [];
   const unavailable: Array<AgentsToolUnavailableTarget> = [];
   for (const instance of input.instances) {
-    if (!instance.enabled) continue;
     const named = {
       providerInstanceId: String(instance.id),
       displayName: instance.displayName,
       driverKind: String(instance.driverKind),
     };
+    if (!instance.enabled) {
+      unavailable.push({
+        ...named,
+        reason: "disabled",
+        message: "Provider instance is disabled.",
+      });
+      continue;
+    }
     // A provider whose personal sign-in does not cover helper runs, or whose
     // sign-in a helper's Strict launch cannot read, is never a target,
     // however ready it is.
@@ -687,6 +952,14 @@ export function agentRunTargetAvailability(input: AgentRunTargetAvailabilityInpu
       reasoningByModel: Object.fromEntries(
         models.map((model) => [String(model.id), subagentReasoningValues(model)]),
       ),
+      models: models.map((model) => {
+        const formattedOptions = formatOrchestrationModelOptions(model.options);
+        return {
+          id: String(model.id),
+          label: model.displayName,
+          ...(formattedOptions.length === 0 ? {} : { options: formattedOptions }),
+        };
+      }),
     });
   }
   return { targets, unavailable };

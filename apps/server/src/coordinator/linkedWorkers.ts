@@ -38,6 +38,10 @@ interface LinkedStart {
   readonly prompt: string;
   readonly level: WorkAccess;
   readonly ask: boolean;
+  readonly providerInstanceId?: string;
+  readonly modelId?: string;
+  readonly reasoning?: string;
+  readonly options?: Readonly<Record<string, string | boolean>>;
 }
 
 type Answer = { readonly result: unknown; readonly isError: boolean };
@@ -168,7 +172,11 @@ export class LinkedWorkers {
     const linkChanged = () => refused("The link changed. Review this computer and start again.");
     if (!selected.current()) return linkChanged();
     if (input.ask) {
-      const summary = `Start a ${mode} worker on ${JSON.stringify(computers.get(member))} (${member}), Project ${JSON.stringify(selected.name)} (${projectId}), at most ${input.level}?\n${input.title}\n${input.prompt}`;
+      const modelNote =
+        input.providerInstanceId !== undefined || input.modelId !== undefined
+          ? ` using ${[input.providerInstanceId, input.modelId].filter((part) => part !== undefined).join(" / ")}`
+          : "";
+      const summary = `Start a ${mode} worker${modelNote} on ${JSON.stringify(computers.get(member))} (${member}), Project ${JSON.stringify(selected.name)} (${projectId}), at most ${input.level}?\n${input.title}\n${input.prompt}`;
       if (Buffer.byteLength(summary) > MAX_CODE_OPERATION_SUMMARY_BYTES)
         return refused("Shorten the worker request so the whole assignment fits in its approval.");
       if ((await linked.askApproval?.(summary, linked.signal)) !== "approved")
@@ -196,6 +204,12 @@ export class LinkedWorkers {
         fields: {
           title: input.title,
           message: input.prompt,
+          ...(input.providerInstanceId === undefined
+            ? {}
+            : { providerInstanceId: input.providerInstanceId }),
+          ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+          ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+          ...(input.options === undefined ? {} : { options: input.options }),
           ...(mode === "code" ? { workspaceStrategy: { type: "worktree" } } : {}),
         },
       },

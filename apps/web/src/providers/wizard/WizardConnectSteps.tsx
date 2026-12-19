@@ -8,6 +8,7 @@ import {
   CLAUDE_ACCOUNT_PROFILE,
   CODEX_ACCOUNT_PROFILE,
   formatAntigravitySignInCommand,
+  formatIsolatedAcpSignInCommand,
   formatProviderAccountSignInCommand,
   formatProviderAccountStatusCommand,
   formatOpenCodeAuthCommand,
@@ -67,19 +68,30 @@ function signInFor(instance: ProviderInstance): {
     };
   }
   if (
-    instance.driverKind === "antigravity" &&
-    instance.configuration.authentication === "isolated-google"
+    isAcpAgentInstance(instance) &&
+    (instance.configuration.authentication === "isolated-google" ||
+      instance.configuration.authentication === "isolated-account")
   ) {
     if (instance.isolatedAccountHome === undefined)
       return { guidance: "Refresh Providers to get the sign-in command for this account." };
-    return {
-      command: formatAntigravitySignInCommand(
-        instance.configuration.binaryPath,
-        instance.isolatedAccountHome,
-      ),
-      guidance:
-        "Run this command in a terminal on the computer running Octant, then sign in to Google.",
-    };
+    const profile = acpAgentProfile(instance.driverKind);
+    return instance.configuration.authentication === "isolated-google"
+      ? {
+          command: formatAntigravitySignInCommand(
+            instance.configuration.binaryPath,
+            instance.isolatedAccountHome,
+          ),
+          guidance:
+            "Run this command in a terminal on the computer running Octant, then sign in to Google.",
+        }
+      : {
+          command: formatIsolatedAcpSignInCommand(
+            instance.configuration.binaryPath,
+            instance.isolatedAccountHome,
+            profile.signInArgs,
+          ),
+          guidance: `Run this command in a terminal on the computer running Octant to sign into ${profile.name} for this separate account.`,
+        };
   }
   if (isAcpAgentInstance(instance)) {
     const profile = acpAgentProfile(instance.driverKind);

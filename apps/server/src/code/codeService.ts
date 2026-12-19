@@ -2973,6 +2973,7 @@ export class CodeService {
       readonly project: Extract<Project, { readonly type: "code" }>;
       readonly title: string;
       readonly model: NonNullable<CodeSettings["defaultModel"]>;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       readonly settings: CodeSettings;
       readonly permissionMode?: PermissionMode;
     },
@@ -2997,6 +2998,9 @@ export class CodeService {
         projectId: project.id,
         title: input.title,
         ...input.model,
+        ...(input.modelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: input.modelOptionValues }),
         bindingRevisionId: prepared.bindingRevisionId,
         repositoryId: prepared.checkout.repositoryId,
         checkoutId: prepared.checkout.id,
@@ -3040,6 +3044,7 @@ export class CodeService {
       readonly permissionMode?: PermissionMode;
       /** A model the agent named; absent gives the default Code model. */
       readonly model?: NonNullable<CodeSettings["defaultModel"]>;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       /**
        * A new worktree for the thread, as Code's own launch makes one: on
        * `branch` (or a derived delivery branch) from `baseRef` (or the
@@ -3079,6 +3084,9 @@ export class CodeService {
       project,
       title: input.title,
       model,
+      ...(input.modelOptionValues === undefined
+        ? {}
+        : { modelOptionValues: input.modelOptionValues }),
       settings,
       ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
     });
@@ -3285,6 +3293,9 @@ export class CodeService {
       title: thread.title,
       providerInstanceId: thread.providerInstanceId,
       modelId: thread.modelId,
+      ...(thread.modelOptionValues === undefined
+        ? {}
+        : { modelOptionValues: thread.modelOptionValues }),
       executionPolicy: thread.executionPolicy,
       permissionPersistence: thread.permissionPersistence,
       ...(thread.autoApprove === true ? { autoApprove: true } : {}),
@@ -4437,6 +4448,15 @@ export class CodeService {
       }
       if (current.version !== command.expectedVersion) {
         throw this.#failure("stale", "Code state changed; reload and retry.");
+      }
+      // Restore takes back an Archive; a thread that is not archived has
+      // nothing to restore, and its lifecycle stays the host's own.
+      if (
+        command.kind === "change-code-thread-lifecycle" &&
+        command.lifecycle === "active" &&
+        current.lifecycle !== "archived"
+      ) {
+        throw this.#failure("invalid", "This thread is not archived.");
       }
       if (command.kind === "mark-code-thread-done") {
         if (current.lifecycle === "archived") {

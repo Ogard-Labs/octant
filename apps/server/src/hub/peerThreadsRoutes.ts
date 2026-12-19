@@ -15,6 +15,8 @@ export const PEER_THREADS_ROUTES = {
   act: "/api/computers/threads/act",
   /** What the asking member's agents may do here: its own grant's items, never another's. */
   grant: "/api/computers/threads/grant",
+  /** Provider profiles, models, per-model options, and unavailable reasons under the asking member's grant. */
+  capabilities: "/api/computers/threads/capabilities",
 } as const;
 
 type RouteValue = (typeof PEER_THREADS_ROUTES)[keyof typeof PEER_THREADS_ROUTES];
@@ -93,6 +95,12 @@ export function createPeerThreadsRouteHandler(
     if (route === PEER_THREADS_ROUTES.grant) {
       const outcome = options.peerThreads.grant(signed);
       return outcome.status === "granted"
+        ? Response.json(outcome.response, { headers: NO_STORE })
+        : refusedWith(outcome);
+    }
+    if (route === PEER_THREADS_ROUTES.capabilities) {
+      const outcome = options.peerThreads.capabilities(signed);
+      return outcome.status === "capabilities"
         ? Response.json(outcome.response, { headers: NO_STORE })
         : refusedWith(outcome);
     }

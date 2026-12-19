@@ -313,6 +313,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsState: "hub-link-peer-threads-state",
   peerThreadsAct: "hub-link-peer-threads-act",
   peerThreadsGrant: "hub-link-peer-threads-grant",
+  peerThreadsCapabilities: "hub-link-peer-threads-capabilities",
   peerThreadsMove: "hub-link-peer-threads-move",
   computerPullRequest: "computer-pull-request",
   computerUsage: "computer-usage",
@@ -924,7 +925,10 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
-    maxResponseBytes: 65_536,
+    // Helper result collection carries up to 65,536 characters in latestReply
+    // alongside the bounded transcript preview, and JSON escaping can expand
+    // control or multibyte characters up to sixfold.
+    maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsState,
@@ -1036,6 +1040,17 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
     maxResponseBytes: 131_072,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsCapabilities,
+    match: { kind: "exact", path: "/api/computers/threads/capabilities" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 262_144,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.personMemory,

@@ -64,6 +64,7 @@ export interface PeerThreadStart {
 /** One action the calling thread asked another member for, before it is decoded. */
 export interface MemberActionSent {
   readonly worker?: ThreadMemberActionSentPayload["worker"];
+  readonly helper?: ThreadMemberActionSentPayload["helper"];
   readonly memberId: string;
   readonly projectId: string;
   readonly targetThreadId?: string;
@@ -73,6 +74,9 @@ export interface MemberActionSent {
 
 export interface PeerThreadActionsJournal {
   readonly workers: (
+    callerThreadId: string,
+  ) => ReadonlyArray<ThreadMemberActionSentPayload & { readonly version: number }>;
+  readonly helpers: (
     callerThreadId: string,
   ) => ReadonlyArray<ThreadMemberActionSentPayload & { readonly version: number }>;
   /** Receiving computer: one action another member's agent asked for. */
@@ -153,6 +157,13 @@ export function createPeerThreadActionsJournal(
      GROUP BY json_extract(payload_json,'$.worker.assignmentId')
      ORDER BY version DESC`,
   );
+  const latestHelpers = options.connection.prepare(
+    `SELECT payload_json, MAX(aggregate_version) AS version FROM event_journal
+     WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+       AND json_extract(payload_json,'$.helper.runId') IS NOT NULL
+     GROUP BY json_extract(payload_json,'$.helper.runId')
+     ORDER BY version DESC`,
+  );
   const workers: PeerThreadActionsJournal["workers"] = (callerThreadId) => {
     const rows = latestWorkers.all(
       THREAD_MEMBER_ACTIONS_AGGREGATE,
@@ -164,8 +175,20 @@ export function createPeerThreadActionsJournal(
       version: row.version,
     }));
   };
+  const helpers: PeerThreadActionsJournal["helpers"] = (callerThreadId) => {
+    const rows = latestHelpers.all(
+      THREAD_MEMBER_ACTIONS_AGGREGATE,
+      callerThreadId,
+      THREAD_MEMBER_ACTION_SENT,
+    ) as ReadonlyArray<{ readonly payload_json: string; readonly version: number }>;
+    return rows.map((row) => ({
+      ...decodeThreadMemberActionSentPayload(JSON.parse(row.payload_json)),
+      version: row.version,
+    }));
+  };
   return {
     workers,
+    helpers,
     recordReceived: (entry) => {
       const payload = decodeHubThreadActionPayload({ ...entry, occurredAt: options.clock() });
       // A refusal changes no thread, and the thread it names may not exist:

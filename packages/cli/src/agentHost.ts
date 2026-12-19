@@ -749,12 +749,42 @@ export async function changeAgentThreadModel(
  */
 export async function archiveAgentThread(
   session: OpenedLocalControlSession,
-  thread: {
-    readonly id: string;
-    readonly version: number;
-    readonly mode: "chat" | "work" | "code";
-  },
+  thread: AgentLifecycleThread,
 ): Promise<HostRefusal | { readonly kind: "archived" }> {
+  const changed = await sendAgentThreadLifecycle(session, thread, "archived");
+  return changed.kind === "changed"
+    ? { kind: "archived" }
+    : {
+        kind: "refused",
+        message: refusalMessage(changed.response, "The thread was not archived."),
+      };
+}
+
+/** Puts an archived thread back: the same command as Archive, with `active`. */
+export async function restoreAgentThread(
+  session: OpenedLocalControlSession,
+  thread: AgentLifecycleThread,
+): Promise<HostRefusal | { readonly kind: "restored" }> {
+  const changed = await sendAgentThreadLifecycle(session, thread, "active");
+  return changed.kind === "changed"
+    ? { kind: "restored" }
+    : {
+        kind: "refused",
+        message: refusalMessage(changed.response, "The thread was not restored."),
+      };
+}
+
+export interface AgentLifecycleThread {
+  readonly id: string;
+  readonly version: number;
+  readonly mode: "chat" | "work" | "code";
+}
+
+async function sendAgentThreadLifecycle(
+  session: OpenedLocalControlSession,
+  thread: AgentLifecycleThread,
+  lifecycle: "archived" | "active",
+) {
   const response = await session.send({
     path:
       thread.mode === "code"
@@ -767,12 +797,12 @@ export async function archiveAgentThread(
       kind: `change-${thread.mode}-thread-lifecycle`,
       threadId: thread.id,
       expectedVersion: thread.version,
-      lifecycle: "archived",
+      lifecycle,
     },
   });
   return response.status === 200
-    ? { kind: "archived" }
-    : { kind: "refused", message: refusalMessage(response, "The thread was not archived.") };
+    ? ({ kind: "changed" } as const)
+    : ({ kind: "refused", response } as const);
 }
 
 const MEDIA_TYPES: Readonly<Record<string, string>> = {

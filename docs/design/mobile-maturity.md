@@ -73,8 +73,11 @@ These rules hold for every phase and are not reopened by any slice:
   disclosure on the row expands the visible details. The device remembers
   Compact, Comfortable (default) or Spacious spacing independently of the
   shared detail choices. Density also sets the gaps in the transcript.
-  Swipe right for eligible actions (Pin or Unpin on
-  Code, Snooze or Wake), left for Settle or Un-settle. A full swipe past the
+  Swipe right for eligible actions (Pin or Unpin, Snooze or Wake), left for
+  Settle or Un-settle. Pin and Unpin reach a Chat, Work or Code thread alike
+  through that mode's own pin command (maintainer request, 2026-12-19); a
+  computer that predates the Chat and Work pin commands refuses them, and the
+  phone shows its sentence. A full swipe past the
   open buttons invokes the outermost action on that side. Snooze opens the
   preset picker and Settle retains Undo. The row menu also offers the actions.
 - **Search and resume.** Go to anything keeps the query across layout

@@ -255,6 +255,28 @@ describe("ChatProjection", () => {
     expect(idsOf(rest)).toEqual([String(archived[2]?.id), String(archived[4]?.id)]);
   });
 
+  it("reads one Project's archived threads when asked", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const project = "82000000-0000-4000-8000-000000000090";
+    const inProject = thread({ id: ids.thread, lifecycle: "archived", projectId: project });
+    const elsewhere = thread({ id: ids.threadB, lifecycle: "archived" });
+    for (const created of [inProject, elsewhere]) {
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      });
+    }
+
+    expect(
+      readArchivedChatThreads(connection, { projectId: project, limit: 10 }).map((row) =>
+        String(row.id),
+      ),
+    ).toEqual([ids.thread]);
+    expect(readArchivedChatThreads(connection, { limit: 10 })).toHaveLength(2);
+  });
+
   it("reads active navigation without scanning archived activity", () => {
     const connection = openConnection();
     const store = journal(connection);

@@ -162,7 +162,7 @@ reads on the host, so it saves bytes and round trips, not host time.
 
 ## Thread pin and archive commands
 
-A row's Pin to sidebar, Unpin from sidebar and Archive go through the
+A row's Pin to sidebar, Unpin from sidebar, Archive and Restore go through the
 thread's own mode, on that mode's command route. The behavior rule is in
 [Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion).
 
@@ -170,6 +170,7 @@ thread's own mode, on that mode's command route. The behavior rule is in
 | ---------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
 | Pin, Unpin | `pin-chat-thread`                           | `pin-work-thread`                           | `pin-code-thread`                           |
 | Archive    | `change-chat-thread-lifecycle` (`archived`) | `change-work-thread-lifecycle` (`archived`) | `change-code-thread-lifecycle` (`archived`) |
+| Restore    | `change-chat-thread-lifecycle` (`active`)   | `change-work-thread-lifecycle` (`active`)   | `change-code-thread-lifecycle` (`active`)   |
 
 Each carries the thread id and the version the client last saw, and a pin
 carries `pinned`. The host journals the mode's ordinary thread update
@@ -181,7 +182,26 @@ bootstrap and the Chat bootstrap carry the thread, a Chat navigation row
 carries `pinned` only when it is set, and the
 [thread list for paired devices](#thread-list-for-paired-devices) carries it
 for every mode. A host that predates the Chat and Work pin commands refuses
-them as unknown commands, and its rows carry no pin.
+them as unknown commands, and its rows carry no pin; the phone then shows that
+refusal's sentence.
+
+Restore is Archive's own command with `active`, so the host admits it exactly
+where it admits Archive, before anything is written: a window on this computer,
+a device the host's person paired, and an agent whose grant includes
+`archive_thread` for a thread the grant may manage
+([Agent access](agent-access.md)). Each mode's service checks the thread, the
+window's Project and the version as it does for Archive, and refuses to
+restore a thread that is not archived. The archive reads
+are not forwarded to a paired computer in any mode, so a window that shows
+another computer's threads lists none of its archived threads and offers no
+Restore on its Archive page or in a notice for them; the Undo of an Archive the
+window sent there is the one Restore it can make, through the same forwarded
+command route as the Archive. Widening the forwarding is not part of this rule.
+
+`GET /api/chat/archived` also takes `projectId`, and then lists that Project's
+archived Chat threads only, a page at a time, for a Chat Project's **Show
+archived threads**. A host that predates the parameter refuses the query, and
+the page then says the archived threads could not be read.
 
 ## Workflows reads and commands
 

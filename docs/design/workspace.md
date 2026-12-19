@@ -231,8 +231,9 @@ on the bar. For the thread in front it also lists that thread's sidebar row
 choices under the row menu's own words and conditions: **Pin** or **Unpin**,
 **Settle**, or **Un-settle** or **Reopen** once the thread is
 closed, **Never settle automatically** or **Settle automatically by default**,
-and **Wake** on a snoozed thread or else one **Snooze · <time>**
-command for each wake time, **Snooze · Indefinitely** and **Snooze · Custom…**.
+**Wake** on a snoozed thread or else one **Snooze · <time>**
+command for each wake time, **Snooze · Indefinitely** and **Snooze · Custom…**,
+and **Archive** in every mode.
 They run the row menu's own actions, so a refusal reads where the
 row's does, and a wake time is worked out when its command runs. An open
 worker keeps these commands when **Show workers** hides its sidebar row.
@@ -540,8 +541,24 @@ An archived thread of any mode leaves the sidebar, the shelves and the
 boards and is listed on the Archive page and in the thread search, where it
 opens to be read; archiving keeps the thread and everything in it. A Chat,
 Work or Code row offers **Archive** in the same places (see
-[Thread menus](#coordinators)), each sending its own
-mode's lifecycle command, so the host decides.
+[Thread menus](#coordinators)), and the command palette offers it for the
+thread in front, each sending its own
+mode's lifecycle command, so the host decides. **Restore** takes an archived
+thread back (maintainer request, 2026-12-19): each row of the Archive page
+offers it, and an archived thread opens with "This thread is archived." and
+**Restore** above its composer, which takes no turn until then. That line is a
+composer notice (`OctantAlert`), not a card in the stack that asks. Restore
+sends the same command with `active`, and the host admits it exactly where it
+admits that mode's Archive
+([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)).
+The thread returns to its list, pinned if it was, and takes a turn again; a
+refusal shows the host's sentence. Restore brings back the thread and its
+record, not what the archive ended with it: the runtime's temporary folder
+([thread data](thread-data.md)) stays gone, and a Code thread's managed
+worktree follows its own rule
+([Code worktrees](code-worktrees.md#rebinding-and-managing-worktrees)). A Work task marked
+Done comes back without its Done mark, which the host clears on Restore so the
+task can take a turn; the Undo of its Archive marks it Done again.
 The Archive page pages archived threads of every mode from the host's archive
 reads (50 at a time, with **Show older**), because navigation does not list
 them ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the
@@ -1080,9 +1097,13 @@ field), set and cleared by the mode's own pin command
 A pinned Chat, Work or Code thread is listed under **Pinned** in Status and
 the Activity feed and among the pins of the flat list, and keeps its place
 there while it runs instead of moving to Active. A Code Project's page marks it
-with the Pinned tag and offers Pin and Unpin on its row, a Work Project's page
-offers Pin and Unpin on its rows, and a Chat Project's page lists thread names
-only and offers neither. Every settle drops the pin, whoever settles: a person's Settle, Mark
+with the Pinned tag and offers Pin and Unpin on its row, and a Work or Chat
+Project's page offers Pin and Unpin on its rows (Chat's since 2026-12-19, by
+maintainer request). A Chat Project's **Show archived threads** lists that
+Project's archived threads from the host's Chat archive read, a page at a time
+([host reads](host-reads-and-commands.md#sidebar-navigation-reads)), because
+the Chat lists it would otherwise filter hold active threads only. Every settle
+drops the pin, whoever settles: a person's Settle, Mark
 done when it settles, and each of the host's own rules. The inactivity rule
 never settles a pinned thread, and a thread folder's rule leaves a pinned
 thread where it is. Snoozing and archiving leave the pin on the
@@ -1377,8 +1398,9 @@ its own to still under reduced motion.
 
 **Undo** (maintainer decision, 2026-11-26). Every sidebar state change the host
 accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Mark
-done, Un-settle or Reopen, snooze and wake, whether it came from the row menu,
-a drag or the palette. Undo is a new person command, never a rewrite: it sends
+done, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
+came from the row menu, a drag, the palette, the Archive page or an archived
+thread's notice. Undo is a new person command, never a rewrite: it sends
 the inverse command (Un-settle for a Settle or Mark done; Mark done again for a
 reopened thread that was marked Done; Wake for a snooze), and the host may
 refuse it like any other, its sentence then showing. Mark done on a thread that
@@ -1388,7 +1410,12 @@ there. Undoing a wake restores an indefinite snooze or a time still ahead.
 If the time has passed, the thread stays awake and the notice says so.
 A newer change replaces the notice.
 Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
-after the reopen. Archive has no Undo, because no command takes it back. While the notice shows,
+after the reopen. Archive is undone by Restore, the same lifecycle command with
+`active` (maintainer request, 2026-12-19), and Restore by Archive; an archived
+Work task that was marked Done is marked Done again after its Restore. Archive
+leaves the pin on the record, so Undo needs no pin of its own, and a Code
+thread's worktree is not removed before Undo has had its time
+([Code worktrees](code-worktrees.md#rebinding-and-managing-worktrees)). While the notice shows,
 ⌘Z (Ctrl+Z off Apple platforms) runs it, but only with focus outside a text
 field, an editor and a terminal, which keep the chord as their own undo; it is
 not a remappable binding.
@@ -1474,9 +1501,13 @@ client with no earlier record takes its baseline from the first such read. A
 first read that lists no activity sets the baseline at zero, so the first turn
 after it reads as unread instead of becoming the baseline. A Chat thread's
 position also counts the thread's own record, so a row command (a pin, a
-snooze, Never settle) moves it. That is nothing new to read: a Chat row that
+snooze, Never settle, Archive, Restore) moves it. That is nothing new to read: a Chat row that
 was read when its person sent the command from this window is read through
-that command, and the host keeps that position for their other devices. Only
+that command, and the host keeps that position for their other devices. An
+archived row was read when its Archive was read through, so Restore and the
+Undo of an Archive bring a read row back read, including when one command
+follows another before the list renders; a thread archived before that rule
+(or archived from elsewhere) may read Finished once after its Restore. Only
 the command is read this way. A reply or any other record that reached the
 thread before the window read it again leaves the row unread.
 

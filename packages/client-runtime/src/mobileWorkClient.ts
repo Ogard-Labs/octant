@@ -1079,6 +1079,11 @@ export async function approveMobileWorkCoordinatorProposal(input: {
     title: proposal.title,
     providerInstanceId,
     modelId,
+    ...(proposal.workerOptions?.modelOptionValues !== undefined &&
+    proposal.workerOptions.providerInstanceId !== undefined &&
+    proposal.workerOptions.modelId !== undefined
+      ? { modelOptionValues: proposal.workerOptions.modelOptionValues }
+      : {}),
     bindingRevisionId,
     workingDirectory,
     ...(workingFolderId === undefined ? {} : { workingFolderId }),

@@ -1,16 +1,21 @@
 import {
+  ChatThreadView,
   CodeNavigation,
+  CodeThreadView,
   NativeHarnessSessionView,
   ProjectBootstrap,
   type OctantMode,
   type ProjectSummary,
   type Questionnaire,
   WorkThreadBootstrap,
+  WorkThreadView,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
 import {
   archiveAgentThread as archiveThread,
+  restoreAgentThread as restoreThread,
+  type AgentLifecycleThread,
   changeAgentThreadModel,
   listAgentModels,
   listAgentThreads,
@@ -275,6 +280,48 @@ export async function archiveAgentThread(
     version: snapshot.version,
     mode: opened.mode,
   });
+}
+
+/**
+ * Puts an archived thread back in its list. Lists leave archived threads out,
+ * so the thread is read by its id in each mode in turn.
+ */
+export async function restoreAgentThread(
+  session: OpenedLocalControlSession,
+  threadId: string,
+): Promise<HostRefusal | { readonly kind: "restored" }> {
+  const found = await readAnyAgentThread(session, threadId);
+  if (found === undefined) {
+    return { kind: "refused", message: `No thread ${threadId} on this host.` };
+  }
+  if (found.lifecycle !== "archived") {
+    return { kind: "refused", message: "This thread is not archived." };
+  }
+  return await restoreThread(session, found);
+}
+
+/** One thread by id, archived or not, with the mode it lives in. */
+async function readAnyAgentThread(
+  session: OpenedLocalControlSession,
+  threadId: string,
+): Promise<(AgentLifecycleThread & { readonly lifecycle: string }) | undefined> {
+  const id = encodeURIComponent(threadId);
+  const code = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
+  if (code.status === 200) {
+    const { thread } = decodeHostAnswer(CodeThreadView)(code.body);
+    return { id: threadId, mode: "code", version: thread.version, lifecycle: thread.lifecycle };
+  }
+  const work = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
+  if (work.status === 200) {
+    const { thread } = decodeHostAnswer(WorkThreadView)(work.body);
+    return { id: threadId, mode: "work", version: thread.version, lifecycle: thread.lifecycle };
+  }
+  const chat = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
+  if (chat.status === 200) {
+    const { thread } = decodeHostAnswer(ChatThreadView)(chat.body);
+    return { id: threadId, mode: "chat", version: thread.version, lifecycle: thread.lifecycle };
+  }
+  return undefined;
 }
 
 /**

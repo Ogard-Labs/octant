@@ -120,6 +120,11 @@ export async function approveCoordinatorProposal(input: {
       bindingRevisionId: prepared.bindingRevisionId,
       title: proposal.title,
       ...named,
+      ...(requested?.modelOptionValues !== undefined &&
+      requested.providerInstanceId !== undefined &&
+      requested.modelId !== undefined
+        ? { modelOptionValues: requested.modelOptionValues }
+        : {}),
       executionPolicy: coordinatorProposalLevel(entry),
       permissionPersistence: "current-session",
       deliveryTarget: {

@@ -1195,13 +1195,24 @@ describe("ProviderSettingsView", () => {
     expect(screen.getByLabelText("Provider name")).toHaveValue("Claude local (3)");
   });
 
-  it("offers Add account on Claude and Codex cards only", async () => {
+  it("offers Add account on Claude, Codex, OpenCode, and ACP agent cards, and omits it on Pi", async () => {
     const user = userEvent.setup();
-    renderProviderSettings(<ProviderSettingsView {...fixture()} />);
+    const first = renderProviderSettings(<ProviderSettingsView {...fixture()} />);
 
     await user.click(screen.getByRole("button", { name: "Details for Existing CLI" }));
-    expect(screen.getByRole("button", { name: "Check connection for Existing CLI" })).toBeVisible();
-    expect(await cardMenuActions(user, "Existing CLI")).not.toContain("Add account");
+    expect(await cardMenuActions(user, "Existing CLI")).toContain("Add account");
+    first.unmount();
+
+    const acp = renderProviderSettings(
+      <ProviderSettingsView {...fixture({ instance: kimiProvider() })} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Details for Kimi local" }));
+    expect(await cardMenuActions(user, "Kimi local")).toContain("Add account");
+    acp.unmount();
+
+    renderProviderSettings(<ProviderSettingsView {...fixture({ instance: piProvider() })} />);
+    await user.click(screen.getByRole("button", { name: "Details for Pi local" }));
+    expect(await cardMenuActions(user, "Pi local")).not.toContain("Add account");
   });
 
   it("keeps two actions and a '…' on a provider, with Sign in first while the account needs it", async () => {

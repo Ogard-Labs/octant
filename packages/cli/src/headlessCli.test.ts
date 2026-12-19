@@ -632,6 +632,54 @@ describe("headless CLI commands", () => {
     }
   });
 
+  it("refuses uninstall before stopping the service when data confinement or --remove-data confirmation fails", async () => {
+    const dir = makeTempDir();
+    const home = join(dir, "home");
+    const installRoot = join(dir, "install");
+    const dataDirectory = join(dir, "data");
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    mkdirSync(join(installRoot, "current", "bin"), { recursive: true });
+    mkdirSync(dataDirectory, { recursive: true });
+    const launcher = join(home, ".local", "bin", "octant");
+    symlinkSync(join(installRoot, "current", "bin", "octant"), launcher);
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+    for (const scenario of [
+      { dataDir: join(installRoot, "nested-data"), removeData: false, confirmation: undefined },
+      { dataDir: dataDirectory, removeData: true, confirmation: join(dir, "wrong-data") },
+    ]) {
+      const stop = vi.fn(async () => undefined);
+      const disable = vi.fn(async () => undefined);
+      const uninstall = vi.fn(async () => undefined);
+      const removeArtifact = vi.fn(async () => 0);
+      const stderr = bufferWriter();
+      const code = await runOwnedHeadlessUninstall({
+        installRoot,
+        dataDirectory: scenario.dataDir,
+        removeData: scenario.removeData,
+        ...(scenario.confirmation === undefined ? {} : { confirmation: scenario.confirmation }),
+        home,
+        platform: "linux",
+        arch: "x64",
+        isDesktopServiceActive: async () => false,
+        manager: { stop, disable, uninstall },
+        removeArtifact,
+        stderr: stderr.writer,
+      });
+      expect(code).toBe(1);
+      expect(stop).not.toHaveBeenCalled();
+      expect(disable).not.toHaveBeenCalled();
+      expect(uninstall).not.toHaveBeenCalled();
+      expect(removeArtifact).not.toHaveBeenCalled();
+      expect(readlinkSync(launcher).length).toBeGreaterThan(0);
+    }
+  });
+
   it("refuses remote CLI connections when no paired device key is stored", async () => {
     const fetchSpy = vi.fn(async () => new Response("should not be called", { status: 200 }));
     await expect(

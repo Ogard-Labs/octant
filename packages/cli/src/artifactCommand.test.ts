@@ -529,6 +529,47 @@ describe("runHeadlessArtifactCliCommand", () => {
     expect(removed).toBe(0);
     expect(existsSync(dataDirectory)).toBe(false);
   });
+
+  it("leaves both the installation and user data intact when --remove-data confirmation does not match", async () => {
+    const base = temporaryRoot("octant-cmd-uninstall-bad-confirm-");
+    const installRoot = join(base, "install");
+    const dataDirectory = join(base, "data");
+    mkdirSync(dataDirectory, { recursive: true });
+    writeFileSync(join(dataDirectory, "octant.sqlite3"), "store-bytes");
+    await runHeadlessArtifactCliCommand({
+      command: {
+        action: "install",
+        artifactRoot: writeArtifact({ version: "1.0.0", storeVersion: 1 }),
+        installRoot,
+        selfBuilt: true,
+      },
+      runtime,
+      dataDirectory,
+      ports: fixturePorts(),
+      stdout: collector(),
+      stderr: collector(),
+    });
+
+    const stderr = collector();
+    const code = await runHeadlessArtifactCliCommand({
+      command: {
+        action: "uninstall",
+        installRoot,
+        dataDirectory,
+        removeData: true,
+        confirmation: "/wrong/path",
+      },
+      runtime,
+      dataDirectory,
+      ports: fixturePorts(),
+      stdout: collector(),
+      stderr,
+    });
+    expect(code).toBe(1);
+    expect(stderr.text()).toContain("exact canonical data directory");
+    expect(existsSync(join(installRoot, "current"))).toBe(true);
+    expect(existsSync(join(dataDirectory, "octant.sqlite3"))).toBe(true);
+  });
 });
 
 describe("createLocalHeadlessUpgradePorts", () => {

@@ -127,6 +127,11 @@ export async function approveWorkCoordinatorProposal(input: {
     title: entry.proposal.title,
     providerInstanceId,
     modelId,
+    ...(entry.proposal.workerOptions?.modelOptionValues !== undefined &&
+    entry.proposal.workerOptions.providerInstanceId !== undefined &&
+    entry.proposal.workerOptions.modelId !== undefined
+      ? { modelOptionValues: entry.proposal.workerOptions.modelOptionValues }
+      : {}),
     bindingRevisionId,
     workingDirectory,
     ...(workingFolderId === undefined ? {} : { workingFolderId }),

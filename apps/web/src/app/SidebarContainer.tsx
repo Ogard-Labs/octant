@@ -117,6 +117,8 @@ export interface SidebarContainerProps {
     ShellActions,
     | "archiveChatThread"
     | "archiveCodeThread"
+    | "restoreChatThread"
+    | "restoreCodeThread"
     | "closeWorkspaceReaders"
     | "completeChatThread"
     | "completeCodeFollowUp"
@@ -509,7 +511,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...leaveNoTraceFromRow("code"),
       ...(exportCodeThread === undefined ? {} : { onExportThread: exportCodeThread }),
       ...(handOffCodeThread === undefined ? {} : { onHandOffThread: handOffCodeThread }),
-      onArchiveThread: (threadId) => void actions.archiveCodeThread(decodeCodeThreadId(threadId)),
+      // Archive is a row change with Undo, as are pin, settle and snooze.
       ...rest.code,
       onCompleteFollowUp: (threadId) =>
         void actions.completeCodeFollowUp(decodeCodeThreadId(threadId)),
@@ -535,14 +537,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     // Chat and Work rows pin and archive as Code rows do, each through its
     // own mode's command. A row has nowhere of its own to report a refusal,
-    // so an archive the host refuses reads where thread notices appear.
+    // so one the host refuses reads where thread notices appear.
     const chat: ThreadRowActions = {
       ...shareThreadFromRow("chat"),
       ...leaveNoTraceFromRow("chat"),
       ...(exportChatThread === undefined ? {} : { onExportThread: exportChatThread }),
       ...(handOffChatThread === undefined ? {} : { onHandOffThread: handOffChatThread }),
-      onArchiveThread: (threadId) =>
-        void actions.archiveChatThread(decodeChatThreadId(threadId)).then(noteChatThreadRest),
       ...rest.chat,
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions
@@ -566,13 +566,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...leaveNoTraceFromRow("work"),
       ...(exportWorkThread === undefined ? {} : { onExportThread: exportWorkThread }),
       ...(handOffWorkThread === undefined ? {} : { onHandOffThread: handOffWorkThread }),
-      onArchiveThread: (threadId) =>
-        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "change-work-thread-lifecycle",
-          threadId: decodeWorkThreadId(threadId),
-          expectedVersion,
-          lifecycle: "archived",
-        })),
       ...rest.work,
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions.runWorkRestCommand(threadId, (expectedVersion) => ({

@@ -142,6 +142,62 @@ export function formatAntigravitySignInCommand(binaryPath: string, accountHome: 
   ].join("; ");
 }
 
+/**
+ * Sign in through an ACP agent's own CLI in the isolated home folder that
+ * every subsequent launch of this account uses.
+ */
+export function formatIsolatedAcpSignInCommand(
+  binaryPath: string,
+  accountHome: string,
+  signInArgs: ReadonlyArray<string> = [],
+): string {
+  if (isPosixAbsolutePath(accountHome)) {
+    const home = shellSingleQuote(accountHome);
+    const config = shellSingleQuote(`${accountHome}/.config`);
+    const data = shellSingleQuote(`${accountHome}/.local/share`);
+    const state = shellSingleQuote(`${accountHome}/.local/state`);
+    const cache = shellSingleQuote(`${accountHome}/.cache`);
+    const copilot = shellSingleQuote(`${accountHome}/.copilot`);
+    const kimiCode = shellSingleQuote(`${accountHome}/.kimi-code`);
+    const grok = shellSingleQuote(`${accountHome}/.grok`);
+    const clineData = shellSingleQuote(`${accountHome}/.cline/data`);
+    const qwen = shellSingleQuote(`${accountHome}/.qwen`);
+    const args = signInArgs.length === 0 ? "" : ` ${signInArgs.map(shellSingleQuote).join(" ")}`;
+    return [
+      `(umask 077 && mkdir -p ${config} ${data} ${state} ${cache} && cd ${home} && env -i PATH="$PATH"`,
+      `HOME=${home} USERPROFILE=${home}`,
+      `XDG_CONFIG_HOME=${config} XDG_DATA_HOME=${data} XDG_STATE_HOME=${state} XDG_CACHE_HOME=${cache}`,
+      `GEMINI_CLI_HOME=${home} COPILOT_HOME=${copilot} KIMI_CODE_HOME=${kimiCode}`,
+      `GROK_HOME=${grok} CLINE_DATA_DIR=${clineData} QWEN_HOME=${qwen}`,
+      `${shellSingleQuote(binaryPath)}${args})`,
+    ].join(" ");
+  }
+  const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+  const argsText = signInArgs.join(" ");
+  return [
+    "& { $p = New-Object System.Diagnostics.ProcessStartInfo",
+    `$p.FileName=${quote(binaryPath)}`,
+    `$p.WorkingDirectory=${quote(accountHome)}`,
+    ...(argsText === "" ? [] : [`$p.Arguments=${quote(argsText)}`]),
+    "$p.UseShellExecute=$false",
+    "$p.EnvironmentVariables.Clear()",
+    "'Path','SystemRoot','TEMP','TMP','WINDIR' | ForEach-Object { $p.EnvironmentVariables[$_] = [Environment]::GetEnvironmentVariable($_) }",
+    "$p.EnvironmentVariables['HOME']=$p.WorkingDirectory",
+    "$p.EnvironmentVariables['USERPROFILE']=$p.WorkingDirectory",
+    "$p.EnvironmentVariables['XDG_CONFIG_HOME']=(Join-Path $p.WorkingDirectory '.config')",
+    "$p.EnvironmentVariables['XDG_DATA_HOME']=(Join-Path $p.WorkingDirectory '.local/share')",
+    "$p.EnvironmentVariables['XDG_STATE_HOME']=(Join-Path $p.WorkingDirectory '.local/state')",
+    "$p.EnvironmentVariables['XDG_CACHE_HOME']=(Join-Path $p.WorkingDirectory '.cache')",
+    "$p.EnvironmentVariables['GEMINI_CLI_HOME']=$p.WorkingDirectory",
+    "$p.EnvironmentVariables['COPILOT_HOME']=(Join-Path $p.WorkingDirectory '.copilot')",
+    "$p.EnvironmentVariables['KIMI_CODE_HOME']=(Join-Path $p.WorkingDirectory '.kimi-code')",
+    "$p.EnvironmentVariables['GROK_HOME']=(Join-Path $p.WorkingDirectory '.grok')",
+    "$p.EnvironmentVariables['CLINE_DATA_DIR']=(Join-Path $p.WorkingDirectory '.cline/data')",
+    "$p.EnvironmentVariables['QWEN_HOME']=(Join-Path $p.WorkingDirectory '.qwen')",
+    "[System.Diagnostics.Process]::Start($p).WaitForExit() }",
+  ].join("; ");
+}
+
 export function formatProviderAccountSignInCommand(input: {
   readonly profile: ProviderAccountProfile;
   readonly binaryPath: string;
