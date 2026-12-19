@@ -842,12 +842,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   min-width: 0;
 }
 
-/* Under a bar the row is a pane's secondary row: the bar's own text size and
-   weight, not a second, larger title. */
+/* Under a bar the row is a tool's head: every tool's title, 13px at 500 in
+   the text ink. In the grey of the sentence under it, it read as body text. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__title {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
+  color: var(--oct-fg);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
 }
 
 .right-utility-dock__tool .side-chat__title > span {
@@ -1778,7 +1778,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .right-utility-dock__tool[data-dock-inset="true"] {
-  padding: var(--oct-space-4);
+  padding: var(--oct-space-3);
   overflow: auto;
 }
 

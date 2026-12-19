@@ -1202,6 +1202,12 @@ each header still holds its title and its own controls; the side panel gives
 first, down to its 280px. Measured (1800px window, two threads, Files open,
 2026-11-16): without that floor the panes stood 409px each.
 
+Every tool in the side panel heads its content the same way: a 12px side
+inset, the title at 13px and 500 in the text ink, and 28px actions (Agents'
+**Pause** is the 28px outline button). Agents stood 28px in, Browser 24px and
+Side Chat 12px with a grey 14px title, so switching tools moved the left edge
+and the head's weight.
+
 The tool columns' handle stands on the dock's own edge. Opening a flexible tool
 widens a narrower tool column to 640px once (the person can drag it back; the
 next such opening widens it again). A terminal in the dock runs edge to edge
@@ -1832,9 +1838,12 @@ reads it uses and the gaps are in
 ## Browser toolbar
 
 The Browser uses a 44px toolbar below the tool tabs. It never wraps. Back,
-forward and reload sit in a single 90×32px group, with a short divider before
-reload. Navigation and trailing icons rest on the toolbar ground and pick up
-a wash on interaction. The rounded address field is 32px high with a visible focus edge. It
+forward and reload sit in a single 90×28px group, with a short divider before
+reload. Navigation and trailing icons are 28px, rest on the toolbar ground and
+pick up a wash on interaction. The address field is the shared field at the
+toolbar's 28px with the field radius and a visible focus edge: a 30px pill and a
+32px Private beside 28px buttons drew three heights in one row, and the other
+tools' fields are not pills. It
 uses the available width between 120px and 720px. Its connection mark
 appears only with a page. Empty, its placeholder shortens to **Address** below
 328px. After the field, in this order and each only when

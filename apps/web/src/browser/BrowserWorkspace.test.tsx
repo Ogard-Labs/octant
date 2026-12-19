@@ -363,7 +363,7 @@ describe("BrowserWorkspace", () => {
     expect(styles).toMatch(/\.browser-workspace__chrome \{[^}]*height:\s*44px/);
     expect(styles).toMatch(/\.browser-page-row > \.panel-tabs \{[^}]*height:\s*36px/);
     expect(field).toMatch(/min-width:\s*120px/);
-    expect(field).toMatch(/height:\s*32px/);
+    expect(field).toMatch(/height:\s*28px/);
   });
 
   it("reattaches the authoritative current thread context without renderer-local identity", async () => {

@@ -422,7 +422,7 @@
 .native-harness-card__head h3,
 .native-harness-card h4 {
   margin: 0;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
@@ -430,6 +430,12 @@
 
 .native-harness-card__head > button {
   margin-inline-start: auto;
+}
+
+/* In the side panel the tool already stands on the panel's 12px inset: the
+   card's own 12px on top of it put Agents' head 28px in from the edge. */
+.right-utility-dock__tool .native-harness-card {
+  padding-inline: 0;
 }
 
 .native-harness-card h4 {
