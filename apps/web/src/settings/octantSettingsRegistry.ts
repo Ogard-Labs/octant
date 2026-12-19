@@ -617,6 +617,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "keybindings keyboard shortcut chord palette zen search rebind json",
         },
+        {
+          id: settingId("keybindings.json"),
+          label: "Keybindings JSON",
+          scope: "app",
+          keywords: "keybindings file json edit raw text reset all defaults",
+        },
         // A key choice, on the page of keys: General is at the thirty-setting cap.
         {
           id: settingId("send-key"),

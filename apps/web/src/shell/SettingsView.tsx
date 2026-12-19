@@ -3409,7 +3409,10 @@ function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetti
       {/* The page title names the shortcuts already: the search is the first
           group's row, then each area is a group of its own and a link in the
           page's "On this page" row. */}
-      <KeybindingSettings focused={focusedSetting === settingId("keybindings")} />
+      <KeybindingSettings
+        focused={focusedSetting === settingId("keybindings")}
+        jsonFocused={focusedSetting === settingId("keybindings.json")}
+      />
       <SettingsSection title="Typing in the composer">
         <div className="setgroup">
           <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />

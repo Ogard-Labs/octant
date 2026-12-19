@@ -35,14 +35,20 @@
   width: 240px;
 }
 
-.keybinding-settings__json {
-  display: grid;
-  gap: var(--oct-space-1);
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+/* An area the search filtered out stays mounted for the page's links, but
+   takes no room: the page's section rhythm would otherwise draw it as a grid. */
+.settings-view .keybinding-settings__area[hidden] {
+  display: none;
 }
 
-.keybinding-settings__actions {
-  display: flex;
-  gap: var(--oct-space-2);
+/* An action with no chord: an empty, dashed cap in the secondary ink, so it
+   does not read as a key called "Not set". */
+.keybinding-settings__unset {
+  display: inline-block;
+  padding: 0 var(--oct-space-1);
+  border: 1px dashed var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }

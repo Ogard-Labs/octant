@@ -756,8 +756,18 @@ slot, and each area (Shell, Composer, Code, Review, Terminal) is its own grey
 group under its heading, the page's **On this page** links (one card the
 height of every shortcut read as a wall). The search filters by what a shortcut
 does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
-(Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓); and raw
-JSON stays behind an advanced disclosure. Below the shortcuts, a **Typing in the
+(Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓), and an
+action with no chord reads **Not set** in a dashed outline in the meta ink, since
+drawn as a keycap it read as a key named "Not set". A search with no match keeps
+the search row and every area's **On this page** link and says **No shortcuts
+match.** with **Clear search** as the group's next row; the areas it hid come
+back with the link, which clears the search. The raw JSON is the page's last
+section, **Keybindings file**, in the one Settings fold (**Edit keybindings
+JSON**), drawn as Appearance's Theme file is: the field at the group's inset and
+its buttons at the end, **Reset all to defaults** before **Save JSON**. A file
+that does not parse is said in one red line under the field, which is marked
+invalid, until the text changes; a plain line and a heading-less fold were a
+second look of the same editor. Below the shortcuts, a **Typing in the
 composer** section (named apart from the shortcuts' Composer area)
 holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Enter by
 default, kept on this device only), which says which key sends a prompt, and

@@ -61,6 +61,8 @@ export function SettingsOutlineRow(props: {
       const top = root.getBoundingClientRect().top + READ_LINE_PX;
       let found: string | undefined = entries[0]?.id;
       for (const entry of entries) {
+        // A section a page's search hides has no box; it is never "reached".
+        if (entry.element.getClientRects().length === 0) continue;
         if (entry.element.getBoundingClientRect().top <= top) found = entry.id;
       }
       setCurrent(found);

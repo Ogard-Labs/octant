@@ -521,6 +521,7 @@ describe("octantSettingsRegistry", () => {
     });
     expect(keybindings?.settings.map((setting) => setting.id)).toEqual([
       "keybindings",
+      "keybindings.json",
       "send-key",
       "markdown-as-you-type",
     ]);

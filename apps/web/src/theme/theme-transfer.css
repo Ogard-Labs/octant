@@ -3,3 +3,25 @@
 .settings-view .settings-view__theme-transfer > .settings-view__actions {
   margin-bottom: var(--oct-space-4);
 }
+
+/* The JSON block (Appearance's Theme file and the Keybindings file) inside the
+   Settings fold stands on the fold's content edge, as the fold's other rows
+   do: the label and field from 496 to the content edge at 1200 (1440 wide),
+   and the buttons ending on that edge, the acting one last. The row's own
+   inset stacked on the fold's put the field at 536 and the buttons at 512. */
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .setfold__body
+  > .settings-view__theme-transfer
+  > .setrow {
+  padding-inline: 0;
+}
+
+.settings-view .setfold__body > .settings-view__theme-transfer > :not(.setrow) {
+  margin-inline: 0;
+}
+
+.settings-view .setfold__body > .settings-view__theme-transfer > .settings-view__actions {
+  justify-content: flex-end;
+}
