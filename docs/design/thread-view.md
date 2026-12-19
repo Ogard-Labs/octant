@@ -1868,8 +1868,9 @@ allowed for. Long notes scroll within half the pane to leave the model
 reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window. The list and the
 rail scroll independently. Searching and browsing providers keep the same
 frame. Selecting a model can change the space its settings need.
-The popup opens 4px above its trigger
-on follow-up composers and below on start screens. Both align to the trigger's
+The popup opens 8px above the composer's top edge
+on follow-up composers (measured from the trigger, it covered the composer's
+top and the prompt's placeholder) and 4px below its trigger on start screens. Both align to the trigger's
 leading edge, shifting to fit the window. An outside press dismisses the picker
 and returns focus to its trigger. It cannot also activate a control behind it,
 even when part of a pending request remains visible. On opening or changing models, a
@@ -1897,7 +1898,8 @@ set of tiers is a row and menu like the rest. The composer's trigger reads
 level in the meta ink, on one line, the name truncating first; a model with no
 reasoning levels reads its name alone, and a picker that cannot set options
 (Settings, a role's model) names only a level someone chose. The mode menu and
-the other composer-row menus open above their button and never over it.
+the other composer-row menus and popovers open 8px above the composer's top
+edge and never over the composer.
 Choosing a model keeps the menu open, since the
 reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
 locally for new threads; model settings are keyed by provider/model and restored only
@@ -1925,8 +1927,8 @@ current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
 the danger ink (or the strong ink when sandboxed). Its name and tooltip say the
 mode and what it does, and that a wider mode applies from the next message
 while a running turn keeps a narrower one. Its menu is a compact 332px float
-opening above the button at the foot of a thread (aligned to the trigger's
-start) and below it on a start screen (aligned to the trigger's end), never
+opening 8px above the composer's top edge at the foot of a thread (aligned to
+the trigger's start) and below it on a start screen (aligned to the trigger's end), never
 wider than the composer. The menu reads, from the top
 ([DESIGN.md: Menus](../../DESIGN.md#menus)):
 
@@ -1982,7 +1984,7 @@ share drawn there read as a spinner, so the quota keeps the ring's alert dot,
 its accessible name and its rows in the popover (2026-12-18). That popover is
 headed **Context and usage**, what the ring is, and gives **In context now**
 when reported and **Used by this thread**. It
-opens an opaque 320px popover: a header with the used and
+opens an opaque 320px popover, 8px above the composer's top edge: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
 provider's limits as a name, a reset countdown or weekday, the share left, and a thin

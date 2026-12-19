@@ -1,6 +1,7 @@
 import { useProjectModels, type ProjectPickerScope } from "./useProjectModels";
 import { useThreadControlNavigation } from "../composer/threadControlNavigation";
 import { useComposerControl } from "../composer/composerControl";
+import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import type {
   ProviderInstanceId,
@@ -197,6 +198,8 @@ function effortSignalBars(level: string | undefined): 1 | 2 | 3 | 4 | undefined 
 
 export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
+  const pickerElement = useRef<HTMLDivElement>(null);
+  const composerOffset = useComposerPopupOffset(open, pickerElement);
   const bound = input.benchmarkScope;
   const projectScope: ProjectPickerScope | undefined =
     input.draftScope ??
@@ -1302,7 +1305,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   }
 
   return (
-    <div className="composer-model-picker">
+    <div className="composer-model-picker" ref={pickerElement}>
       <OctantPopover
         align="start"
         className={menuClass}
@@ -1322,7 +1325,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         }}
         open={open}
         side={props.menuSide ?? "top"}
-        sideOffset={4}
+        // Above a thread's composer it stands 8px clear of the composer's top
+        // edge; from the button it covered the prompt.
+        sideOffset={(props.menuSide ?? "top") === "top" ? composerOffset : 4}
         title="Choose provider and model"
         trigger={
           <>

@@ -47,6 +47,7 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { useSideWithRoom } from "../ui/base/popupSide";
+import { composerPopupOffset } from "../composer/composerPopupOffset";
 
 const PROVIDER_REVIEW_DETAIL = "The provider's reviewer approves each action.";
 const SHIELD_REVIEW_DETAIL = "Octant Shield approves, and asks when unsure.";
@@ -438,6 +439,11 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                 value={props.value}
                 onValueChange={(value) => {
                   if (props.disabled === true || typeof value !== "string") return;
+            // Above a thread's composer it stands 8px clear of the composer's
+            // top edge; from the button it hid the composer's top 42px.
+            sideOffset={() =>
+              popupMenuSide === "top" ? composerPopupOffset(popupTrigger.current) : 4
+            }
                   const next = options.find((option) => option.id === value);
                   if (next === undefined || next.id === props.value) return;
                   warning.guard(next.id, () => props.onChange(next.id));

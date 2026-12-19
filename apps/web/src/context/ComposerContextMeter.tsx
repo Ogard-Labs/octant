@@ -34,6 +34,7 @@ import {
 } from "./composerContextMeterScope";
 import { resetCountdownLabel } from "../lib/relativeTime";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
+import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { readableModelId } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -66,6 +67,8 @@ export function ComposerContextMeter() {
   const snapshot = scope.snapshot;
   const fallback = snapshot === undefined ? scope.fallback : undefined;
   const [open, setOpen] = useState(false);
+  const meterElement = useRef<HTMLDivElement>(null);
+  const composerOffset = useComposerPopupOffset(open, meterElement);
   const [inspecting, setInspecting] = useState(false);
   // The executor the confirm names is the one the host offered when the
   // person asked; a later answer does not rewrite a dialog they are reading.
@@ -166,6 +169,7 @@ export function ComposerContextMeter() {
     <div
       className="composer-context-meter"
       data-health={health}
+      ref={meterElement}
       {...(usedPercent >= NEAR_LIMIT_PERCENT ? { "data-fill": "high" } : {})}
       {...(limitAlert === undefined ? {} : { "data-limit-alert": limitAlert })}
     >
@@ -175,6 +179,8 @@ export function ComposerContextMeter() {
         onOpenChange={setOpen}
         open={open}
         side="top"
+        // 8px above the composer's top edge, clear of the prompt.
+        sideOffset={composerOffset}
         title={panelTitle}
         // The ring alone, in every thread: the share is in its name and its
         // tooltip. A "0%" beside the ring in some threads and none in others
