@@ -146,6 +146,38 @@ describe("useWorkThreadNavigation", () => {
     unmount();
   });
 
+  it("hands a chained command this window's own answer before that answer has rendered", async () => {
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap({ threads: [workThread()] }));
+    const { result } = renderHook(() =>
+      useWorkThreadNavigation({ bootstrap, navigation: vi.fn() }, { navigationRefreshMs: 0 }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const before = result.current;
+    const listedVersion = before.threadNow(threadId)?.version ?? 0;
+    const answered = decodeWorkThread({ ...workThread(), version: listedVersion + 1 });
+
+    act(() => {
+      before.applyThread(answered);
+      // The render that will list the answer has not run: the list this
+      // closure holds still has the older thread.
+      expect(before.bootstrap?.threads[0]?.version).toBe(listedVersion);
+      expect(before.threadNow(threadId)?.version).toBe(listedVersion + 1);
+    });
+
+    expect(result.current.threadNow(threadId)?.version).toBe(listedVersion + 1);
+    expect(result.current.threadNow("no-such-thread")).toBeUndefined();
+
+    // An answer about a thread the list does not hold (an archived one) is
+    // not kept: the host may have moved the thread since, so it is asked.
+    const unlisted = decodeWorkThread({
+      ...workThread(),
+      id: "30000000-0000-4000-8000-0000000009ff",
+      lifecycle: "archived",
+    });
+    act(() => result.current.applyThread(unlisted));
+    expect(result.current.threadNow(String(unlisted.id))).toBeUndefined();
+  });
+
   it("keeps a fresh runtime sidecar when applyThread updates thread metadata", async () => {
     const bootstrap = vi.fn(async () =>
       decodeWorkThreadBootstrap({

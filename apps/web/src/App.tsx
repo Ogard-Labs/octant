@@ -9445,9 +9445,11 @@ function LaunchedShell(
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
   ): Promise<ReviewActionOutcome> {
-    // An archived thread is not in the list; the host still has it.
+    // The thread as the list or this window's last answer holds it, whichever
+    // is newer: a second command of one chain is sent before the first one's
+    // answer has rendered. An archived thread is in neither; the host has it.
     const thread =
-      workNavigation.bootstrap?.threads.find((candidate) => String(candidate.id) === threadId) ??
+      workNavigation.threadNow(threadId) ??
       (await findWorkThread(workThreadClient, threadId).catch(() => undefined));
     if (thread === undefined) {
       return { status: "refused", message: "This thread is no longer in the list." };

@@ -522,4 +522,84 @@ describe("thread rest from the sidebar", () => {
       execute,
     });
   });
+
+  it("puts a Work thread's pin back when its Settle is undone, each command at the version the one before it left", async () => {
+    let held = decodeWorkThread({
+      id: workThreadId,
+      projectId: workProjectId,
+      title: "Draft brief",
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001",
+      modelId: "gpt-5",
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+      workingDirectory: ".",
+      pinned: true,
+      version: 1,
+      createdAt: "2026-07-26T09:30:00.000Z",
+      updatedAt: "2026-07-26T09:30:00.000Z",
+    });
+    // The host's own check: a command that names an older version is refused.
+    const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
+      if (!("expectedVersion" in command) || command.expectedVersion !== held.version) {
+        throw new Error("Work thread changed; reload and retry.");
+      }
+      const { pinned: _pinned, completedAt: _completedAt, ...rest } = held;
+      const version = held.version + 1;
+      if (command.kind === "complete-work-thread") {
+        // Settling drops the pin.
+        held = decodeWorkThread({ ...rest, completedAt: "2026-07-26T10:00:00.000Z", version });
+      } else if (command.kind === "reopen-work-thread") {
+        held = decodeWorkThread({ ...rest, version });
+      } else if (command.kind === "pin-work-thread") {
+        held = decodeWorkThread({ ...rest, ...(command.pinned ? { pinned: true } : {}), version });
+      } else {
+        throw new Error("This fixture serves no such command.");
+      }
+      return decodeWorkThreadCommandResult({ kind: "thread-updated", thread: held });
+    });
+    const notServed = async (): Promise<never> => {
+      throw new Error("This fixture serves no such read.");
+    };
+    const workApi: WorkThreadClient = {
+      bootstrap: vi.fn(async () => decodeWorkThreadBootstrap({ threads: [held] })),
+      navigation: vi.fn(async () => decodeWorkThreadNavigation({ threads: [held], runtime: [] })),
+      execute,
+      queryBoard: vi.fn(notServed),
+      searchTranscript: vi.fn(notServed),
+    };
+    render(
+      <App
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workShellBootstrap())}
+        workThreadClient={workApi}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    const sidebar = await screen.findByRole("navigation", { name: "Projects" });
+    const row = await within(sidebar).findByRole("button", { name: /Draft brief/ });
+    await userEvent.pointer({ target: row, keys: "[MouseRight]" });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "complete-work-thread", expectedVersion: 1 }),
+      ),
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "pin-work-thread", pinned: true, expectedVersion: 3 }),
+      ),
+    );
+    expect(execute).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ kind: "reopen-work-thread", expectedVersion: 2 }),
+    );
+    await waitFor(() => expect(held).toMatchObject({ pinned: true, version: 4 }));
+    expect(screen.queryByText("Work thread changed; reload and retry.")).not.toBeInTheDocument();
+  });
 });

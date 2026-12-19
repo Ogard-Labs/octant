@@ -366,7 +366,27 @@ export function useWorkThreadNavigation(
     [bootstrap, positions, unreadAt],
   );
 
+  // The threads as the list holds them, and this window's own command answers
+  // that have not rendered yet. A chained row command (Undo's reopen, then
+  // pin) is sent before the answer to the one before it has rendered, so it
+  // reads the thread here: the rendered list alone would hand it the version
+  // from before that answer, and the host would refuse it as stale.
+  const listedThreads = useRef<ReadonlyArray<WorkThread>>([]);
+  listedThreads.current = bootstrap?.threads ?? [];
+  const answeredThreads = useRef(new Map<string, WorkThread>());
+  const threadNow = useCallback((threadId: string): WorkThread | undefined => {
+    const listed = listedThreads.current.find((candidate) => String(candidate.id) === threadId);
+    const answered = answeredThreads.current.get(threadId);
+    if (answered === undefined) return listed;
+    if (listed !== undefined && answered.version > listed.version) return answered;
+    // The list caught up, or no longer holds the thread: the caller then asks
+    // the host, which may have moved it since.
+    answeredThreads.current.delete(threadId);
+    return listed;
+  }, []);
+
   const applyThread = useCallback((thread: WorkThread) => {
+    answeredThreads.current.set(String(thread.id), thread);
     setBootstrap((current) => {
       if (current === undefined) return current;
       const index = current.threads.findIndex((candidate) => candidate.id === thread.id);
@@ -402,5 +422,6 @@ export function useWorkThreadNavigation(
     navigation,
     refresh,
     status,
+    threadNow,
   });
 }
