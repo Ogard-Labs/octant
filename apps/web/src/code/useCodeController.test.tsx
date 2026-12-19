@@ -5485,6 +5485,34 @@ describe("useCodeController", () => {
     ]);
   });
 
+  it("lets an open thread's own controller follow an Archive and Restore the window's list carries, and no older record", async () => {
+    const listed = (version: number, lifecycle: "active" | "archived"): CodeBootstrap => ({
+      ...bootstrap(version),
+      threads: [{ ...thread(version), lifecycle }],
+    });
+    const client = fakeClient();
+    const { result, rerender } = renderHook(
+      ({ navigationBootstrap }) =>
+        useCodeController({
+          activeThreadId: ids.thread,
+          client,
+          navigation: { bootstrap: navigationBootstrap },
+          navigationRefreshMs: 0,
+        }),
+      { initialProps: { navigationBootstrap: listed(1, "active") } },
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+
+    // A row's Archive answers the window's controller, whose list this one reads.
+    rerender({ navigationBootstrap: listed(2, "archived") });
+    expect(result.current.activeView?.thread).toMatchObject({ lifecycle: "archived", version: 2 });
+    // A list read that left before the Archive does not take it back.
+    rerender({ navigationBootstrap: listed(1, "active") });
+    expect(result.current.activeView?.thread).toMatchObject({ lifecycle: "archived", version: 2 });
+    rerender({ navigationBootstrap: listed(3, "active") });
+    expect(result.current.activeView?.thread).toMatchObject({ lifecycle: "active", version: 3 });
+  });
+
   it("moves a thread to another Project with the version it last saw and answers a refusal in the host's words", async () => {
     const destination = "70000000-0000-4000-8000-0000000000aa";
     const execute = vi

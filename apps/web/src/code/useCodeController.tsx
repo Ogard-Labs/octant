@@ -105,6 +105,7 @@ import {
   applyEvent,
   applyResult,
   commandReloadsThread,
+  withNewerListedThread,
   withUpdatedThread,
   codeFailure,
   createCodeReadCursorStore,
@@ -2661,6 +2662,9 @@ export function useCodeController(options: CodeControllerOptions) {
     if (ownsNavigation || windowBootstrap === undefined) return;
     bootstrapRef.current = windowBootstrap;
     setBootstrap(windowBootstrap);
+    // The window's own commands, such as a row's Archive, change this thread
+    // through the window's controller; the open view follows the record left.
+    setActiveView((current) => withNewerListedThread(current, windowBootstrap));
     // Window metadata neither reconciles a tab's drafts nor recovers a failed
     // thread read. Only installing a successfully read view clears that failure.
   }, [ownsNavigation, windowBootstrap]);
