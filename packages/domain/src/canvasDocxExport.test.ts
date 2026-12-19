@@ -72,6 +72,53 @@ describe("buildCanvasDocx", () => {
     expect(text).toContain("42ms");
   });
 
+  it("writes a look's faces and colours into the styles, links, and tables", () => {
+    const blocks = [
+      {
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        blockId: "p1",
+        text: "See [the plan](https://example.com/plan).",
+      },
+      {
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "table",
+        blockId: "t1",
+        columns: [{ id: "name", label: "Metric", type: "text" }],
+        rows: [{ id: "r1", cells: ["Latency"] }],
+      },
+    ];
+    const plain = new TextDecoder().decode(buildCanvasDocx(sampleDocument(blocks)));
+    expect(plain).toContain('w:color w:val="1D4ED8"');
+    expect(plain).toContain('w:color="CBD5E1"');
+    expect(plain).toContain('w:ascii="Courier New"');
+    expect(plain).not.toContain("Fraunces");
+
+    const worn = new TextDecoder().decode(
+      buildCanvasDocx(sampleDocument(blocks), undefined, {
+        headingFont: "Fraunces",
+        bodyFont: "Plus Jakarta Sans",
+        monoFont: "Geist Mono",
+        heading: "1F1A14",
+        text: "1F1A14",
+        link: "9A3412",
+        rule: "E2E8F0",
+      }),
+    );
+    expect(worn).toContain(
+      'w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Fraunces"',
+    );
+    expect(worn).toContain('<w:rFonts w:ascii="Plus Jakarta Sans"');
+    expect(worn).toContain('<w:rFonts w:ascii="Geist Mono"');
+    expect(worn).toContain('<w:color w:val="1F1A14"/>');
+    expect(worn).toContain('w:color w:val="9A3412"');
+    expect(worn).not.toContain("1D4ED8");
+    // A look's rule that matches one default colour replaces both, in one pass.
+    expect(worn).toContain('<w:top w:val="single" w:sz="4" w:color="E2E8F0"/>');
+    expect(worn).toContain('<w:insideH w:val="single" w:sz="4" w:color="E2E8F0"/>');
+    expect(worn).not.toContain("CBD5E1");
+  });
+
   it("redacts secret tokens and host file paths before writing OOXML XML", () => {
     const bytes = buildCanvasDocx(
       sampleDocument([

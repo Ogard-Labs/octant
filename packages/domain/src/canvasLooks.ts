@@ -374,6 +374,84 @@ export function canvasLookOf(
   return canvasLook(id)?.id;
 }
 
+const GENERIC_FAMILIES = new Set([
+  "serif",
+  "sans-serif",
+  "monospace",
+  "system-ui",
+  "ui-serif",
+  "ui-sans-serif",
+  "ui-monospace",
+  "ui-rounded",
+  "cursive",
+]);
+
+/** The face a document names for a font token: the first family that is not generic. */
+function documentFace(stack: string | undefined): string | undefined {
+  return stack
+    ?.split(",")
+    .map((family) => family.trim())
+    .find((family) => family.length > 0 && !GENERIC_FAMILIES.has(family.toLowerCase()));
+}
+
+/** A hex colour as an Office file writes it (`RRGGBB`), or undefined for anything else. */
+function documentColor(value: string | undefined): string | undefined {
+  const digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value?.trim() ?? "")?.[1];
+  if (digits === undefined) return undefined;
+  return (
+    digits.length === 3 ? digits.replace(/./g, (digit) => digit + digit) : digits
+  ).toUpperCase();
+}
+
+/**
+ * The faces and colours (`RRGGBB`) a look lends a Word document or an Excel
+ * workbook: heading and text inks, the link colour, the rule under a header
+ * row and between rows, and the band a header row is filled with.
+ */
+export interface CanvasPaperLook {
+  readonly headingFont?: string;
+  readonly bodyFont?: string;
+  readonly monoFont?: string;
+  readonly heading?: string;
+  readonly text?: string;
+  readonly link?: string;
+  readonly rule?: string;
+  readonly band?: string;
+}
+
+/**
+ * What a look lends an Office export. Word and Excel pages are paper, so a
+ * look worn dark lends the colours of its light scheme when it is one of
+ * Octant's looks, and only its faces otherwise. A design system that is not a
+ * look lends nothing, and the file is written as it always was.
+ */
+export function canvasPaperLook(
+  designSystem: Pick<CanvasDesignSystem, "brand" | "source"> | undefined,
+): CanvasPaperLook {
+  const worn = designSystem?.brand;
+  const scheme = canvasBrandScheme(worn);
+  if (worn === undefined || scheme === undefined) return {};
+  const preset = canvasLookOf(designSystem);
+  const paper =
+    scheme === "light"
+      ? worn
+      : preset === undefined
+        ? undefined
+        : canvasLook(preset)?.schemes.light;
+  const color = (name: string) => documentColor(paper?.[name]);
+  const entries: ReadonlyArray<readonly [keyof CanvasPaperLook, string | undefined]> = [
+    ["headingFont", documentFace(worn["font-heading"] ?? worn["font-body"])],
+    ["bodyFont", documentFace(worn["font-body"])],
+    ["monoFont", documentFace(worn["font-mono"])],
+    ["heading", color("color-text")],
+    ["text", color("color-text")],
+    ["link", color("color-primary")],
+    ["rule", color("color-border")],
+    ["band", color("color-surface")],
+  ];
+  return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+}
+
 /** One way a look falls short, as the quality check reports it. */
 export interface CanvasLookFinding {
   readonly check: "token" | "budget" | "scheme" | "contrast" | "distinct";

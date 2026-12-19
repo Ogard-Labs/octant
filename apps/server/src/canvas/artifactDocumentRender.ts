@@ -62,11 +62,16 @@ import { layoutCanvasPlanGantt } from "@octant/domain/canvas-plan-gantt-layout";
 import { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
+import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
 import type { DesignFrameThemeValues } from "@octant/domain";
 import { CanvasExportImages, renderCanvasDesignExportFrames } from "./canvasDesignPage";
 import {
   drawCanvasExportChart,
+  EXPORT_AXIS,
+  EXPORT_GRID,
   EXPORT_INK,
+  EXPORT_MUTED,
+  EXPORT_SECONDARY,
   type CanvasExportDrawing,
   type CanvasExportLegendEntry,
   EXPORT_SERIES_COLORS,
@@ -525,7 +530,10 @@ function renderDocument(
   }
   const title = reading(definition.title) || "Canvas";
   const written = options.pictures === "reading" ? asReading(pieces) : pieces;
-  const body = format === "html" ? htmlDocument(title, written) : markdownDocument(title, written);
+  const body =
+    format === "html"
+      ? htmlDocument(title, written, lookDocumentStyle(definition.designSystem))
+      : markdownDocument(title, written);
   return {
     title,
     body,
@@ -1771,7 +1779,53 @@ const DOCUMENT_STYLE = [
   "iframe{background:#ffffff}",
 ].join("");
 
-function htmlDocument(title: string, pieces: ReadonlyArray<Piece>): string {
+/**
+ * The rules a Canvas wearing a look adds after the document's own: the look's
+ * ground, inks, faces, lines, and tones in place of the default light theme.
+ * The file still loads no font: a look's face stacks end in a generic family,
+ * which draws where the bundled face is not installed. Every value comes from
+ * `canvasLookProperties`, which passes each token through the brand rule.
+ */
+function lookDocumentStyle(designSystem: CanvasDefinition["designSystem"]): string {
+  const roles = new Map(canvasLookProperties(designSystem?.brand ?? {}));
+  if (roles.size === 0) return "";
+  const role = (name: string): string => roles.get(name) ?? "inherit";
+  const heading = roles.get("--oct-font-heading") ?? role("--oct-font-body");
+  return [
+    `:root{color-scheme:${role("color-scheme")}}`,
+    `body{background:${role("--oct-bg")};color:${role("--oct-fg")};font-family:${role("--oct-font-body")}}`,
+    `h1,h2,h3,h4{color:${role("--oct-fg-strong")};font-family:${heading}}`,
+    `figcaption,summary,.muted{color:${role("--oct-meta")}}`,
+    `th,td{border-bottom-color:${role("--oct-border")}}`,
+    `th{color:${role("--oct-muted")};background:${role("--oct-surface")}}`,
+    `pre{background:${role("--oct-surface")};border-color:${role("--oct-border")};font-family:${role("--oct-font-mono")}}`,
+    `details.data,.legend,.image figcaption{color:${role("--oct-muted")}}`,
+    `.callout{border-color:${role("--oct-border")};background:${role("--oct-surface")};border-radius:${role("--oct-radius-md")}}`,
+    `.callout :first-child::before{border-color:${role("--oct-accent-fg")}}`,
+    `.callout--warning :first-child::before{border-color:${role("--oct-warn-fg")}}`,
+    `.callout--danger :first-child::before{border-color:${role("--oct-danger-fg")}}`,
+    `.callout--success :first-child::before{border-color:${role("--oct-success-fg")}}`,
+    `.metric{border-color:${role("--oct-hairline")};background:${role("--oct-fill-4")};border-radius:${role("--oct-radius-sm")}}`,
+    `.metric .value{color:${role("--oct-fg-strong")}}`,
+    `.delta.good,.metric .value.good{color:${role("--oct-success-fg")}}.delta.bad,.metric .value.bad{color:${role("--oct-danger-fg")}}`,
+    `progress{accent-color:${role("--oct-accent")}}`,
+    `.status{background:${role("--oct-surface")}}`,
+    `.status--success{background:${role("--oct-success-soft")};color:${role("--oct-success-fg")}}`,
+    `.status--danger{color:${role("--oct-danger-fg")}}`,
+    // A drawing's inks are written as attributes in the light theme's values;
+    // a rule outranks an attribute, so each ink is redrawn in the look's role
+    // and a chart's labels and lines stay legible on a dark ground.
+    `svg [fill="${EXPORT_INK}"]{fill:${role("--oct-fg")}}`,
+    `svg [fill="${EXPORT_SECONDARY}"]{fill:${role("--oct-muted")}}`,
+    `svg [fill="${EXPORT_MUTED}"]{fill:${role("--oct-meta")}}`,
+    `svg [stroke="${EXPORT_AXIS}"]{stroke:${role("--oct-chart-axis")}}`,
+    `svg [fill="${EXPORT_AXIS}"]{fill:${role("--oct-chart-axis")}}`,
+    `svg [stroke="${EXPORT_GRID}"]{stroke:${role("--oct-chart-grid")}}`,
+    `@media print{body{background:${role("--oct-bg")};color:${role("--oct-fg")};-webkit-print-color-adjust:exact;print-color-adjust:exact}}`,
+  ].join("");
+}
+
+function htmlDocument(title: string, pieces: ReadonlyArray<Piece>, look = ""): string {
   // Consecutive metric tiles share one responsive row, as on screen.
   const parts: string[] = [];
   let tiles: string[] = [];
@@ -1785,7 +1839,7 @@ function htmlDocument(title: string, pieces: ReadonlyArray<Piece>): string {
     parts.push(htmlPiece(piece));
   }
   if (tiles.length > 0) parts.push(`<div class="metrics">${tiles.join("")}</div>`);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${documentPolicy(pieces)}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(title)}</title><style>${DOCUMENT_STYLE}@media print{@page{margin:16mm;}body{background:#fff;color:#111;}main{max-width:none;padding:0;}h1,h2,h3,h4{break-after:avoid;}table,figure,pre,blockquote,aside{break-inside:avoid;}details.data{display:none;}}</style></head><body><main><h1>${escapeXml(title)}</h1>${parts.join("")}</main></body></html>\n`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${documentPolicy(pieces)}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(title)}</title><style>${DOCUMENT_STYLE}@media print{@page{margin:16mm;}body{background:#fff;color:#111;}main{max-width:none;padding:0;}h1,h2,h3,h4{break-after:avoid;}table,figure,pre,blockquote,aside{break-inside:avoid;}details.data{display:none;}}${look}</style></head><body><main><h1>${escapeXml(title)}</h1>${parts.join("")}</main></body></html>\n`;
 }
 
 /**

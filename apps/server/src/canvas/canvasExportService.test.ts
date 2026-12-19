@@ -32,6 +32,7 @@ import {
   decodeUtcTimestamp,
   type EventEnvelope,
 } from "@octant/contracts";
+import { canvasLookDesignSystem } from "@octant/domain";
 import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { ExtensionEffectiveState } from "@octant/contracts/extensions";
@@ -667,6 +668,37 @@ describe("canvas export service", () => {
       provenance,
       { canvasId, versionId: doc.versionId, marks: "labelled" },
     );
+    connection.close();
+  });
+
+  it("draws a PNG or PDF of a Canvas wearing a dark look in that look, whatever window asked", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const heading = { blockId: "h", schemaVersion: 35, kind: "heading", level: 1, text: "Plan" };
+    const designSystem = canvasLookDesignSystem("editorial", "dark");
+    const doc = {
+      ...document(),
+      blocks: [heading] as unknown as ReadonlyArray<CanvasBlock>,
+      definition: {
+        title: "Launch plan",
+        blocks: [heading],
+        designSystem,
+        provenance: { mode: "work", projectId: "p", threadId: "t" },
+      } as never,
+    };
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests) },
+    );
+    for (const format of ["png", "pdf"] as const) {
+      expect(await service.prepare(pictureRequest(format), true)).toMatchObject({
+        kind: "approval",
+      });
+    }
+    expect(requests.map((request) => request.theme)).toEqual(["dark", "dark"]);
+    const subject = requests[1]?.subject;
+    if (subject?.kind !== "document") throw new Error("expected a document subject");
+    expect(subject.definition.designSystem?.source).toBe("octant-look:editorial");
     connection.close();
   });
 

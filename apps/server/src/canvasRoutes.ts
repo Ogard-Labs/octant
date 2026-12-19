@@ -116,6 +116,7 @@ import {
   canvasExportPlannedName,
   canvasLookChoiceOf,
   canvasLookDesignSystem,
+  canvasPaperLook,
   filterCanvasInventoryEntries,
   projectInventoryEntryFromProjection,
   referencedBundledDesignFonts,
@@ -3333,7 +3334,11 @@ async function renderCanvasHtmlFileForReader(
     };
   }
   if (input.form === "docx") {
-    const bytes = buildCanvasDocx(definition, new Date(read.version.createdAt));
+    const bytes = buildCanvasDocx(
+      definition,
+      new Date(read.version.createdAt),
+      canvasPaperLook(definition.designSystem),
+    );
     if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
       return {
         kind: "refused",
@@ -3378,7 +3383,11 @@ async function renderCanvasHtmlFileForReader(
         base64: Buffer.from(bytes).toString("base64"),
       };
     }
-    const bytes = buildCanvasSpreadsheetXlsx(spreadsheet, new Date(read.version.createdAt));
+    const bytes = buildCanvasSpreadsheetXlsx(
+      spreadsheet,
+      new Date(read.version.createdAt),
+      canvasPaperLook(definition.designSystem),
+    );
     if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
       return {
         kind: "refused",

@@ -4,6 +4,7 @@ import {
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
+import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 
 function escapeXml(value: string): string {
@@ -131,7 +132,7 @@ function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
                 const id = `rId${String(links.length + 2)}`;
                 links.push({ id, href });
                 runs.push(
-                  `<w:hyperlink r:id="${id}"><w:r><w:rPr><w:color w:val="1D4ED8"/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">${escapeXml(label)}</w:t></w:r></w:hyperlink>`,
+                  `<w:hyperlink r:id="${id}"><w:r><w:rPr><w:color w:val="${LINK_COLOR}"/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">${escapeXml(label)}</w:t></w:r></w:hyperlink>`,
                 );
               } else {
                 runs.push(plainRun(label));
@@ -172,7 +173,7 @@ function tableXml(
   const bodyRows = rows
     .map((row) => `<w:tr>${row.map((v) => cell(v, false)).join("")}</w:tr>`)
     .join("");
-  return `<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="E2E8F0"/></w:tblBorders></w:tblPr>${headerRow}${bodyRows}</w:tbl>`;
+  return `<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="${TABLE_EDGE}"/><w:bottom w:val="single" w:sz="4" w:color="${TABLE_EDGE}"/><w:insideH w:val="single" w:sz="4" w:color="${TABLE_RULE}"/></w:tblBorders></w:tblPr>${headerRow}${bodyRows}</w:tbl>`;
 }
 
 function renderRichTextLines(text: string, links: DocxLinkRef[]): ReadonlyArray<string> {
@@ -304,18 +305,38 @@ const ROOT_RELS_XML =
   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
   "</Relationships>";
 
-const STYLES_XML =
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-  '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-  '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="22"/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:sz w:val="40"/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:rPr><w:b/><w:sz w:val="22"/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="360"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>' +
-  '<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>' +
-  "</w:styles>";
+// The link and table colours a document is written with, which a look replaces
+// in one pass, so one look colour never stands in for another.
+const LINK_COLOR = "1D4ED8";
+const TABLE_EDGE = "CBD5E1";
+const TABLE_RULE = "E2E8F0";
+const LOOK_INKS = /(w:color(?: w:val)?=")(1D4ED8|CBD5E1|E2E8F0)"/g;
+
+function runProperties(font: string | undefined, color: string | undefined, rest = ""): string {
+  const fonts =
+    font === undefined
+      ? ""
+      : `<w:rFonts w:ascii="${escapeXml(font)}" w:hAnsi="${escapeXml(font)}" w:cs="${escapeXml(font)}"/>`;
+  return `<w:rPr>${fonts}${rest}${color === undefined ? "" : `<w:color w:val="${color}"/>`}</w:rPr>`;
+}
+
+function stylesXml(look: CanvasPaperLook): string {
+  const heading = (id: string, name: string, size: number) =>
+    `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${runProperties(look.headingFont, look.heading, `<w:b/><w:sz w:val="${String(size)}"/>`)}</w:style>`;
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>${runProperties(look.bodyFont, look.text, '<w:sz w:val="22"/>')}</w:style>` +
+    heading("Title", "Title", 40) +
+    heading("Heading1", "heading 1", 32) +
+    heading("Heading2", "heading 2", 28) +
+    heading("Heading3", "heading 3", 24) +
+    heading("Heading4", "heading 4", 22) +
+    '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="360"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>' +
+    `<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/>${runProperties(look.monoFont ?? "Courier New", undefined, '<w:sz w:val="20"/>')}</w:style>` +
+    "</w:styles>"
+  );
+}
 
 /**
  * Build a pure, dependency-free OOXML `.docx` archive from a Canvas definition.
@@ -324,17 +345,27 @@ const STYLES_XML =
 export function buildCanvasDocx(
   definition: Pick<CanvasDefinition, "title" | "blocks">,
   modifiedAt: Date = new Date("2026-01-01T00:00:00.000Z"),
+  look: CanvasPaperLook = {},
 ): Uint8Array {
   const links: DocxLinkRef[] = [];
   const bodyNodes: string[] = [paragraphXml(definition.title, links, "Title")];
   for (const block of definition.blocks) {
     bodyNodes.push(...renderBlockXml(block, links));
   }
-  const documentXml =
+  // Text is escaped, so a quoted attribute can only be one the writer made.
+  const documentXml = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    `<w:body>${bodyNodes.join("")}<w:sectPr/></w:body></w:document>`;
+    `<w:body>${bodyNodes.join("")}<w:sectPr/></w:body></w:document>`
+  ).replace(LOOK_INKS, (_match, attribute: string, ink: string) => {
+    const worn = new Map([
+      [LINK_COLOR, look.link],
+      [TABLE_EDGE, look.rule],
+      [TABLE_RULE, look.rule],
+    ]);
+    return `${attribute}${worn.get(ink) ?? ink}"`;
+  });
 
   const relEntries = [
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
@@ -352,7 +383,7 @@ export function buildCanvasDocx(
       { path: "[Content_Types].xml", contents: CONTENT_TYPES_XML },
       { path: "_rels/.rels", contents: ROOT_RELS_XML },
       { path: "word/_rels/document.xml.rels", contents: documentRelsXml },
-      { path: "word/styles.xml", contents: STYLES_XML },
+      { path: "word/styles.xml", contents: stylesXml(look) },
       { path: "word/document.xml", contents: documentXml },
     ],
     modifiedAt,

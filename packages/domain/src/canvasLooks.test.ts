@@ -6,6 +6,7 @@ import {
   canvasContrastRatio,
   canvasLookDesignSystem,
   canvasLookOf,
+  canvasPaperLook,
   checkCanvasLook,
 } from "./canvasLooks";
 import { designBrandDeclarations } from "./canvasDesignFrameKit";
@@ -53,6 +54,37 @@ describe("Octant's looks", () => {
     expect(canvasLookOf(system)).toBe("editorial");
     expect(canvasLookOf({ source: "DESIGN.md" })).toBeUndefined();
     expect(canvasLookDesignSystem("neon", "dark")).toBeUndefined();
+  });
+
+  it("lends an Office export the look's faces, and paper colours even when worn dark", () => {
+    const paper = {
+      headingFont: "Fraunces",
+      bodyFont: "Plus Jakarta Sans",
+      monoFont: "Geist Mono",
+      heading: "1F1A14",
+      text: "1F1A14",
+      link: "9A3412",
+      rule: "DDD3C4",
+      band: "F3EDE3",
+    };
+    expect(canvasPaperLook(canvasLookDesignSystem("editorial", "light"))).toEqual(paper);
+    expect(canvasPaperLook(canvasLookDesignSystem("editorial", "dark"))).toEqual(paper);
+    expect(
+      canvasPaperLook({
+        source: "DESIGN.md",
+        brand: { "color-scheme": "dark", "color-text": "#fff", "font-body": "system-ui, Geist" },
+      }),
+    ).toEqual({ headingFont: "Geist", bodyFont: "Geist" });
+    expect(
+      canvasPaperLook({
+        source: "DESIGN.md",
+        brand: { "color-scheme": "light", "color-text": "#abc", "color-primary": "teal" },
+      }),
+    ).toEqual({ heading: "AABBCC", text: "AABBCC" });
+    expect(canvasPaperLook({ source: "DESIGN.md", brand: { "color-text": "#111111" } })).toEqual(
+      {},
+    );
+    expect(canvasPaperLook(undefined)).toEqual({});
   });
 
   it("reports what a look falls short on", () => {
