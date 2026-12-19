@@ -1,17 +1,20 @@
+import "../styles/project-folder-fields.css";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { GithubRepositoryRow } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { Download, FolderOpen, X } from "../ui/icons";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Download, FolderOpen } from "../ui/icons";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import type { GithubCloneDestinationChoice } from "../code/GitHubRepositoryOnboarding";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AddFoldersDialog } from "./AddFoldersDialog";
@@ -74,6 +77,70 @@ export interface ProjectCreateDialogProps {
   readonly onOpenGithubSettings?: () => void;
 }
 
+/** The host's limit on a Project's name (`ServerProjectName`). */
+const PROJECT_NAME_MAX = 120;
+
+/** What is wrong with a Project's name, said under its field. */
+function projectNameProblem(name: string): string | undefined {
+  const trimmed = name.trim();
+  if (trimmed === "") return "Give the Project a name.";
+  if (trimmed.length > PROJECT_NAME_MAX) {
+    return `A Project name is at most ${String(PROJECT_NAME_MAX)} characters.`;
+  }
+  return undefined;
+}
+
+/**
+ * The name field with its label and its one red line. A blank name is said
+ * once the person leaves the field; a name past the limit is said at once,
+ * since typing more cannot mend it.
+ */
+function ProjectNameField(props: {
+  readonly name: string;
+  readonly onChange: (name: string) => void;
+  readonly inputRef: React.RefObject<HTMLInputElement | null>;
+  readonly autoFocus?: boolean;
+}) {
+  const errorId = useId();
+  const [left, setLeft] = useState(false);
+  const problem = projectNameProblem(props.name);
+  const shown = problem !== undefined && (left || props.name.trim() !== "") ? problem : undefined;
+  return (
+    <>
+      <label className="project-dialog__field-label" htmlFor="project-name">
+        Project name
+      </label>
+      <OctantInput
+        aria-describedby={shown === undefined ? undefined : errorId}
+        aria-invalid={shown === undefined ? undefined : true}
+        autoFocus={props.autoFocus === true}
+        id="project-name"
+        onBlur={() => setLeft(true)}
+        onChange={(event) => props.onChange(event.target.value)}
+        placeholder="Untitled Project"
+        ref={props.inputRef}
+        required
+        value={props.name}
+      />
+      {shown === undefined ? null : <OctantFieldError id={errorId}>{shown}</OctantFieldError>}
+    </>
+  );
+}
+
+/** Why Create Project waits, said once at the footer's leading edge. */
+function createHeldReason(name: string, folderChosen: boolean): string | undefined {
+  const problem = projectNameProblem(name);
+  if (!folderChosen) {
+    return problem === undefined
+      ? "Choose the Project's folder."
+      : "Name the Project and choose its folder.";
+  }
+  if (problem === undefined) return undefined;
+  return name.trim() === ""
+    ? "Name the Project to create it."
+    : "Shorten the name to create the Project.";
+}
+
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
   if (props.mode === "chat") {
     return <ChatProjectCreateDialog {...props} />;
@@ -106,7 +173,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const normalized = name.trim();
-    if (normalized === "" || submitting) return;
+    if (projectNameProblem(name) !== undefined || submitting) return;
     const operation = ++operationGeneration.current;
     setSubmitting(true);
     setStatus("");
@@ -129,6 +196,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
     }
   }
 
+  const chatHeld = createHeldReason(name, true);
   return (
     <OctantDialog
       className="project-dialog"
@@ -139,34 +207,11 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
       open
       popupId="create-project-dialog"
     >
-      <div className="project-dialog__header">
-        <div>
-          <h1 id="create-project-title">Create Project</h1>
-        </div>
-        <OctantButton
-          aria-label="Close new Project"
-          disabled={submitting}
-          onClick={requestClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title="Create Project" titleId="create-project-title" />
       <p>A place for chats and what they remember. It cannot open files or run commands.</p>
       <form noValidate onSubmit={submit}>
-        <label htmlFor="project-name">Project name</label>
-        <OctantInput
-          autoFocus
-          id="project-name"
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Untitled Project"
-          ref={nameInputRef}
-          required
-          value={name}
-        />
-        <div className="project-dialog__actions">
+        <ProjectNameField autoFocus inputRef={nameInputRef} name={name} onChange={setName} />
+        <OctantDialogFooter reason={chatHeld} reasonId="create-project-reason">
           <OctantButton
             disabled={submitting}
             onClick={requestClose}
@@ -175,10 +220,14 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
           >
             Cancel
           </OctantButton>
-          <OctantButton disabled={submitting || name.trim() === ""} type="submit">
+          <OctantButton
+            {...(chatHeld === undefined ? {} : { "aria-describedby": "create-project-reason" })}
+            disabled={submitting || chatHeld !== undefined}
+            type="submit"
+          >
             Create Project
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
       <p aria-live="polite" className="project-dialog__status">
         {status}
@@ -253,6 +302,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   );
 
   const github = mode === "code" ? props.github : undefined;
+  // The GitHub picker has its footer and Cancel; its later steps draw their
+  // own answers, so there the dialog keeps its close mark.
+  const [githubPicking, setGithubPicking] = useState(true);
+  // The repository search takes the first focus on the GitHub side; the
+  // first tabbable control was the close mark.
+  const githubSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     alive.current = true;
@@ -333,7 +388,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     event.preventDefault();
     const normalized = name.trim();
     const chosen = folder;
-    if (chosen === undefined || normalized === "" || submitting) return;
+    if (chosen === undefined || projectNameProblem(name) !== undefined || submitting) return;
     void createProject(chosen.receiptId, normalized, mode === "code" && initializeGit);
   }
 
@@ -412,9 +467,9 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
-  // A second way in, so it stands on its own line under the fields rather
-  // than in the answers' row: beside Cancel and Create Project the row needed
-  // 394px in a 348px dialog and the buttons were cut off.
+  // A second way in, at the end of the Folder label's line: in the answers'
+  // row it took the leading edge, where the footer says why Create Project
+  // waits.
   const addSeveral =
     addCodeFolders === undefined ? null : (
       <OctantButton
@@ -422,27 +477,23 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         disabled={choosing || submitting}
         onClick={() => setAddingSeveral(true)}
         type="button"
-        variant="ghost"
+        variant="link"
       >
         Add several folders…
       </OctantButton>
     );
+  const createHeld = createHeldReason(name, folder !== undefined);
 
   const folderBody =
     props.hostBridge !== undefined ? (
       <form noValidate onSubmit={submit}>
-        <label htmlFor="project-name">Project name</label>
-        <OctantInput
-          id="project-name"
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Untitled Project"
-          ref={nameInputRef}
-          required
-          value={name}
-        />
-        <p className="project-dialog__field-label" id="project-folder-label">
-          Folder
-        </p>
+        <ProjectNameField inputRef={nameInputRef} name={name} onChange={setName} />
+        <div className="project-dialog__folder-head">
+          <p className="project-dialog__field-label" id="project-folder-label">
+            Folder
+          </p>
+          {addSeveral}
+        </div>
         <OctantButton
           aria-describedby="project-folder-label"
           className="project-dialog__folder oct-field rounded-lg"
@@ -473,18 +524,21 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             <span>Initialize as a Git repository</span>
           </label>
         ) : null}
-        <div className="project-dialog__actions">
-          {addSeveral}
+        <OctantDialogFooter
+          reason={submitting || choosing ? undefined : createHeld}
+          reasonId="create-project-reason"
+        >
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
           <OctantButton
-            disabled={submitting || choosing || folder === undefined || name.trim() === ""}
+            {...(createHeld === undefined ? {} : { "aria-describedby": "create-project-reason" })}
+            disabled={submitting || choosing || createHeld !== undefined}
             type="submit"
           >
             Create Project
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     ) : (
       <>
@@ -509,12 +563,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             </span>
           </OctantButton>
         </div>
-        <div className="project-dialog__actions">
-          {addSeveral}
+        {addSeveral}
+        <OctantDialogFooter>
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </>
     );
 
@@ -533,20 +587,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
           open
           popupId="create-project-dialog"
         >
-          <div className="project-dialog__header">
-            <div>
-              <h1 id="create-project-title">Create Project</h1>
-            </div>
-            <OctantButton
-              aria-label="Close new Project"
-              onClick={requestClose}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <X aria-hidden="true" size={16} />
-            </OctantButton>
-          </div>
+          <OctantDialogHeader title="Create Project" titleId="create-project-title" />
           <p>
             {mode === "code"
               ? "One folder for this Code Project. Set up Git here so Code threads can start now."
@@ -581,29 +622,16 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         open
         popupId="create-project-dialog"
       >
-        <div className="project-dialog__header">
-          <div>
-            <h1 id="create-project-title">Create Project</h1>
-          </div>
-          <OctantButton
-            aria-label="Close new Project"
-            onClick={props.onClose}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" size={16} />
-          </OctantButton>
-        </div>
+        <OctantDialogHeader title="Create Project" titleId="create-project-title" />
         <OctantAlert tone="warning">
           You cannot pick a folder here. The signed-in web app needs this computer's folder browser;
           Electron needs the native picker bridge.
         </OctantAlert>
-        <div className="project-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             Close
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </OctantDialog>
     );
   }
@@ -621,27 +649,18 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             ? "project-dialog project-dialog--wide"
             : "project-dialog"
         }
-        {...(source === "folder" ? { initialFocus: nameInputRef } : {})}
+        initialFocus={source === "folder" ? nameInputRef : githubSearchRef}
         label={dialogTitle}
         labelledBy="create-project-title"
         onClose={requestClose}
         open
         popupId="create-project-dialog"
       >
-        <div className="project-dialog__header">
-          <div>
-            <h1 id="create-project-title">{dialogTitle}</h1>
-          </div>
-          <OctantButton
-            aria-label="Close new Project"
-            onClick={requestClose}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" size={16} />
-          </OctantButton>
-        </div>
+        <OctantDialogHeader
+          {...(source === "github" && !githubPicking ? { onClose: requestClose } : {})}
+          title={dialogTitle}
+          titleId="create-project-title"
+        />
         <div className="project-dialog__source">
           <OctantToggleGroup<"folder" | "github">
             aria-label="Project source"
@@ -691,6 +710,9 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
                 ? {}
                 : { initialRepository: props.initialGithubRepository })}
               onBulkActiveChange={setBulkActive}
+              onPickingChange={setGithubPicking}
+              focusSearch
+              searchRef={githubSearchRef}
               onDone={props.onClose}
               {...(props.onOpenGithubSettings === undefined
                 ? {}

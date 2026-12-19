@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import "../styles/project-folder-fields.css";
 import "./github-onboarding.css";
 import { FolderOpen, X } from "../ui/icons";
 import type { GithubClient } from "@octant/client-runtime/github-client";
@@ -20,6 +21,7 @@ import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { GITHUB_VISIBILITY_LABELS, GitHubRepositoryPicker } from "./GitHubRepositoryPicker";
 import {
@@ -78,6 +80,15 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly allowDiskOnly?: boolean;
   /** Notifies the hosting dialog whenever the wider bulk layout is active. */
   readonly onBulkActiveChange?: (active: boolean) => void;
+  /**
+   * Notifies the hosting dialog whether the picker, with its own footer and
+   * Cancel, is showing; the later steps draw their own answers.
+   */
+  readonly onPickingChange?: (picking: boolean) => void;
+  /** Puts the keyboard in the repository search when the picker shows. */
+  readonly focusSearch?: boolean;
+  /** The repository search, for a dialog that gives it the first focus. */
+  readonly searchRef?: RefObject<HTMLInputElement | null>;
   /** Opens GitHub's Settings page from the notice that GitHub is not connected. */
   readonly onOpenSettings?: () => void;
   /** Done on the completed step; the owner closes whatever holds the flow. */
@@ -256,6 +267,12 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   useEffect(() => {
     onBulkActiveChange?.(bulkActive);
   }, [bulkActive, onBulkActiveChange]);
+
+  const onPickingChange = props.onPickingChange;
+  const picking = phase.kind === "pick";
+  useEffect(() => {
+    onPickingChange?.(picking);
+  }, [picking, onPickingChange]);
 
   // Discover all signed-in `gh` profiles on mount (optional on older mocks).
   useEffect(() => {
@@ -1017,6 +1034,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       <GitHubRepositoryPicker
         allowedHosts={allowedHosts}
         {...(allReadyProfileList.length > 0 ? { allProfiles: allReadyProfileList } : {})}
+        {...(props.focusSearch === true ? { autoFocus: true } : {})}
+        {...(props.searchRef === undefined ? {} : { searchRef: props.searchRef })}
         client={props.client}
         multiSelect={bulkActive}
         onSelect={(row) => {
@@ -1040,11 +1059,25 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     );
 
     if (!bulkActive) {
+      // The same footer as the Folder side and Clone repositories: Cancel,
+      // then Create Project, held until a repository is chosen. Choosing one
+      // goes on to where it is cloned.
       return (
         <div className="github-onboarding__body">
           <h2 className="github-onboarding__heading">Choose a GitHub repository</h2>
           {profileSwitcher}
           {pickerElement}
+          <OctantDialogFooter
+            reason="Choose a repository to clone it into the new Project."
+            reasonId="github-single-pick-reason"
+          >
+            <OctantButton onClick={props.onDone} type="button" variant="outline">
+              Cancel
+            </OctantButton>
+            <OctantButton aria-describedby="github-single-pick-reason" disabled type="button">
+              Create Project
+            </OctantButton>
+          </OctantDialogFooter>
         </div>
       );
     }
@@ -1072,6 +1105,13 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       });
     const canReview =
       queue.length > 0 && folderCollisions.size === 0 && !hasInvalidSubfolder && !needsFolderChoice;
+    const reviewHeldReason = canReview
+      ? undefined
+      : queue.length === 0
+        ? "Tick the repositories to clone."
+        : needsFolderChoice
+          ? "Choose a destination folder to continue."
+          : "Give each repository its own folder name to continue.";
 
     return (
       <div className="github-onboarding__body github-bulk">
@@ -1191,8 +1231,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
             {queue.length === 0 ? (
               <p className="github-onboarding__note github-bulk__empty">
-                Tick one or more repositories on the left. Each repository gets its own subfolder
-                inside the chosen folder.
+                Nothing in the queue yet. Each repository gets its own subfolder inside the chosen
+                folder.
               </p>
             ) : (
               <ul aria-label="Selected repositories to clone" className="github-bulk__list">
@@ -1371,12 +1411,6 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               </ul>
             )}
 
-            {queue.length > 0 && needsFolderChoice ? (
-              <p className="github-onboarding__note" id="github-bulk-review-hint">
-                Choose a destination folder to continue.
-              </p>
-            ) : null}
-
             <label className="project-dialog__git-init" htmlFor="github-bulk-add-projects">
               <OctantCheckbox
                 checked={addAsCodeProjects}
@@ -1388,22 +1422,23 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
           </div>
         </div>
         {/* The dialog's way out stands in its footer, before the step, across
-            both columns: under the queue alone it read as the queue's own. */}
-        <div className="github-onboarding__actions github-onboarding__actions--footer">
+            both columns: under the queue alone it read as the queue's own.
+            Why the step waits is said once, at the footer's leading edge. */}
+        <OctantDialogFooter reason={reviewHeldReason} reasonId="github-bulk-review-hint">
           <OctantButton onClick={props.onDone} type="button" variant="outline">
             Cancel
           </OctantButton>
           <OctantButton
-            {...(queue.length > 0 && needsFolderChoice
-              ? { "aria-describedby": "github-bulk-review-hint" }
-              : {})}
+            {...(reviewHeldReason === undefined
+              ? {}
+              : { "aria-describedby": "github-bulk-review-hint" })}
             disabled={!canReview}
             onClick={() => void requestBatch()}
             type="button"
           >
             Review clone plan ({String(queue.length)})
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </div>
     );
   }

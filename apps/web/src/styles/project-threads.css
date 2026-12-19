@@ -764,11 +764,11 @@
 }
 
 .project-dialog h1 {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--oct-fg-strong);
-  /* Whole-pixel lines in a dialog, so what stands under them does not sit on
-     a fraction. */
-  line-height: var(--oct-line-tight);
+  /* The dialog title role (OctantDialogHeader): this family's title stood
+     2px lower on a shorter line, so titles sat at two heights. */
+  line-height: 1.35;
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
@@ -821,92 +821,12 @@
   resize: vertical;
 }
 
-/* The caption above the folder chooser. It is a paragraph rather than a label
-   because the control it names is a button, and a label element names a form
-   control; it is drawn to match the real field labels beside it. */
-.project-dialog__field-label {
-  margin: var(--oct-space-1) 0 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-/* The Folder | GitHub source switch sits between the header and the body the
-   chosen side draws, at the enclosed-track segment grammar. */
-.project-dialog__source {
-  margin: var(--oct-space-3) 0 var(--oct-space-4);
-}
-
-.project-dialog__source .segment {
-  flex: 1 1 0;
-}
-
-/* The chooser reads as a field, not as a second submit button: same height,
-   border, and radius as the name input directly above it, so the two facts the
-   dialog is about sit at the same weight. */
-.project-dialog__folder {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  /* The shared field's height and inset, so it lines up with the name field. */
-  min-height: 2rem;
-  padding: 0 var(--oct-space-2);
-  cursor: default;
-  font: inherit;
-  font-size: var(--oct-text-sm);
-  text-align: left;
-}
-
-/* Until a folder is chosen the label is a placeholder, in the fields' one
-   hint ink: in the secondary ink it read as a chosen value under the name
-   field's lighter placeholder. */
-.project-dialog__folder[data-chosen="false"] .project-dialog__folder-name {
-  color: var(--oct-field-hint, var(--octant-text-muted));
-}
-
-.project-dialog__folder:disabled {
-  opacity: var(--oct-disabled-opacity);
-}
-
-.project-dialog__folder svg {
-  flex: none;
-  color: var(--oct-muted);
-}
-
-.project-dialog__folder-name {
-  flex: 1 1 auto;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.project-dialog__folder-change {
-  flex: none;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-/* Two classes, so the dialog's grid for a field label does not stack the box
-   on its own line above its words. */
-.project-dialog .project-dialog__git-init {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
-  margin: 0.75rem 0 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-base);
-  line-height: 1.35;
-}
-
-.project-dialog__git-init input {
-  margin-top: 0.15rem;
-}
-
 .project-dialog__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
+  margin-top: var(--oct-space-4);
 }
 
 /* The remote folder body leads with its chooser instead of trailing with it. */
@@ -1002,6 +922,8 @@
   width: 100%;
   height: auto;
   padding: var(--oct-space-1) var(--oct-space-2);
+  /* The focus edge follows the row's own rounded shape, not a square box. */
+  border-radius: var(--oct-radius-sm);
   text-align: left;
 }
 
@@ -1829,12 +1751,4 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-/* Adding several folders is a second way in: the quiet action at the start
-   of the footer, as Import HTML… is in New Canvas. On its own line in the
-   small outline it was a third button look between the chooser and the
-   footer. */
-.project-dialog__add-several {
-  margin-inline-end: auto;
 }

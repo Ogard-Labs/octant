@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import "./github-repository-picker.css";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
@@ -43,6 +43,10 @@ export { loadGithubRecentRepositories, loadGithubRepositories };
 
 export interface GitHubRepositoryPickerProps {
   readonly client: GithubClient;
+  /** Puts the keyboard in the search field when the picker mounts. */
+  readonly autoFocus?: boolean;
+  /** The search field, for a dialog that gives it the first focus. */
+  readonly searchRef?: RefObject<HTMLInputElement | null>;
   readonly onSelect: (repository: GithubRepositoryRow) => void;
   /** The pointer or the keyboard is on a repository: a chance to read ahead what choosing it will show. */
   readonly onPreview?: (repository: GithubRepositoryRow) => void;
@@ -651,6 +655,8 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
             <Search aria-hidden="true" size={16} />
             <OctantInput
               aria-label="Search GitHub repositories"
+              autoFocus={props.autoFocus === true}
+              {...(props.searchRef === undefined ? {} : { ref: props.searchRef })}
               onChange={(event) => {
                 setQuery(event.target.value);
                 setActiveIndex(undefined);

@@ -70,6 +70,40 @@ describe("ProjectCreateDialog renderer flows", () => {
     expect(onCreated).toHaveBeenCalledWith(projectId, "chat", "Research");
   });
 
+  it("says why Create Project waits and what is wrong with the name under its field", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectCreateDialog
+        hostBridge={hostBridge(selectsDocuments())}
+        mode="code"
+        onClose={vi.fn()}
+        onCreate={vi.fn()}
+        onCreated={vi.fn()}
+      />,
+    );
+    const create = screen.getByRole("button", { name: "Create Project" });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription("Name the Project and choose its folder.");
+
+    const name = screen.getByLabelText("Project name");
+    await user.click(name);
+    await user.tab();
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(name).toHaveAccessibleDescription("Give the Project a name.");
+
+    await user.type(name, "x".repeat(121));
+    expect(name).toHaveAccessibleDescription("A Project name is at most 120 characters.");
+    await user.clear(name);
+    await user.type(name, "Fieldwork");
+    expect(name).not.toHaveAttribute("aria-invalid");
+    expect(create).toHaveAccessibleDescription("Choose the Project's folder.");
+
+    await user.click(screen.getByRole("button", { name: "Choose a folder" }));
+    await screen.findByRole("button", { name: /Documents/ });
+    expect(screen.getByRole("button", { name: "Create Project" })).toBeEnabled();
+    expect(screen.queryByText("Choose the Project's folder.")).toBeNull();
+  });
+
   it("waits for the person to ask before opening the folder chooser", () => {
     const bridge = hostBridge(selectsDocuments());
     render(
@@ -361,7 +395,8 @@ describe("ProjectCreateDialog renderer flows", () => {
 
     const cancel = screen.getByRole("button", { name: "Cancel" });
     expect(cancel).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Close new Project" })).toBeEnabled();
+    // Cancel is the one way out: a dialog with a dismissing answer has no close mark.
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     fireEvent.click(cancel);
     expect(onClose).toHaveBeenCalledOnce();
     view.unmount();
