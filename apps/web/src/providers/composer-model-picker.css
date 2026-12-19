@@ -356,6 +356,11 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(456px, calc(100vw - 24px));
   height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
+  /* The positioner keeps itself 5px inside the window; these 3px past the
+     popup's end keep the popup 8px from the edge it meets when it opens from
+     a side panel, as the Navigator's picker does. Its start stays on the
+     trigger's. */
+  margin-inline-end: 3px;
   padding: 0;
   overflow: hidden;
 }
@@ -390,10 +395,18 @@
   --picker-rows: 6;
 }
 .composer-model-picker__menu--short:not(:has(> .composer-model-picker__benchmark-hint)) {
-  max-height: calc(72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px));
+  max-height: calc(
+    72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px) +
+      var(--picker-note, 0px)
+  );
   &:has(> .composer-model-picker__settings) {
     --picker-footer: max(50px, 3.5 * var(--oct-type-row-label));
   }
+}
+/* The endpoint models' note and their group's name: about 56px at the
+   default size. */
+.composer-model-picker__menu--short-with-note {
+  --picker-note: max(56px, 3.75em);
 }
 
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {

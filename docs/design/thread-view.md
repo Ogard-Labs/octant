@@ -1863,14 +1863,16 @@ of an expanded list fades over the last 12px while more rows remain below.
 The popup is at most 456px wide and 352px tall. A short catalogue sizes
 to the longest unfiltered provider list plus its settings. At the default
 size, three models take 174px, or 224px with effort. A list past five models,
-grouped catalogues, runtime notes and benchmark advice use the full frame,
-with the single-model exceptions below. Each extra setting takes another
+grouped catalogues, a provider's unavailable note and benchmark advice use the
+full frame, with the single-model exceptions below. The endpoint models' note
+and their group's name add their own room to a short list instead (given the
+full frame, three endpoint models stood over 120px of nothing). Each extra setting takes another
 row until the frame reaches its height limit.
 A single model without benchmark advice is as tall as its rows, with or
 without a runtime note, up to the full frame: a fixed floor left blank space
 under the model and down the rail whenever the note was shorter than the floor
 allowed for. Long notes scroll within half the pane to leave the model
-reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window. The list and the
+reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window, and the popup keeps 8px from the edge it meets. The list and the
 rail scroll independently. Searching and browsing providers keep the same
 frame. Selecting a model can change the space its settings need.
 The popup opens 8px above the composer's top edge

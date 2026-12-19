@@ -1288,8 +1288,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       group.sections.reduce((count, section) => count + section.models.length, 0),
     ),
   );
-  const hasRuntimeNote =
-    harnessGroups.length > 0 || props.groups.some((group) => group.unavailableNote !== undefined);
+  const unavailableNote = props.groups.some((group) => group.unavailableNote !== undefined);
+  const hasRuntimeNote = harnessGroups.length > 0 || unavailableNote;
   let menuClass = "composer-model-picker__menu";
   if (props.groups.length === 1 && longestList === 1 && settingRows.length === 0) {
     menuClass += hasRuntimeNote
@@ -1298,14 +1298,18 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   } else if (
     longestList > 0 &&
     longestList <= FIRST_ROWS &&
-    !hasRuntimeNote &&
+    !unavailableNote &&
     props.groups.every((group) => pickerCatalogs(group).length <= 1)
   ) {
     // Two rows leave room for the rail. Each setting after the first
-    // takes another row, up to the full frame.
+    // takes another row, up to the full frame. The endpoint models' note and
+    // their group's name add their own room: given the full frame, three
+    // endpoint models stood over 120px of nothing.
     const rows = Math.max(2, longestList) + Math.max(0, settingRows.length - 1);
-    if (rows <= 6)
+    if (rows <= 6) {
       menuClass += ` composer-model-picker__menu--short composer-model-picker__menu--rows-${rows}`;
+      if (harnessGroups.length > 0) menuClass += " composer-model-picker__menu--short-with-note";
+    }
   }
 
   return (

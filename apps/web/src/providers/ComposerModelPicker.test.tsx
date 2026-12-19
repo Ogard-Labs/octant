@@ -2305,6 +2305,36 @@ function routerGroups() {
 }
 
 describe("ComposerModelPicker with the native harness", () => {
+  it("sizes a short list of endpoint models to its rows and their note", async () => {
+    const user = userEvent.setup();
+    const endpoint = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b3");
+    const railGroups = buildModelPickerGroups({
+      instances: [endpointInstance("openai-compatible", endpoint, "My OpenAI key")],
+      observedByInstance: new Map<
+        ReturnType<typeof decodeProviderInstanceId>,
+        ProviderObservedState
+      >([
+        [
+          endpoint,
+          observation(endpoint, [
+            model(decodeProviderModelId("large"), "Large"),
+            model(decodeProviderModelId("small"), "Small"),
+            model(decodeProviderModelId("code"), "Code"),
+          ]),
+        ],
+      ]),
+      mode: "chat",
+    });
+    render(<ComposerModelPicker groups={railGroups} onSelect={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+    expect(menu).toHaveClass(
+      "composer-model-picker__menu--short",
+      "composer-model-picker__menu--rows-3",
+      "composer-model-picker__menu--short-with-note",
+    );
+  });
+
   it("shows every harness endpoint under one Octant entry and still selects the real endpoint", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
