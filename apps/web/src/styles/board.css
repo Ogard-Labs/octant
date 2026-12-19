@@ -725,7 +725,10 @@ ul.board-col-body {
   align-items: center;
   left: auto;
   right: 0;
+  /* As wide as its longest row, so "Group by" stays on one line. */
+  width: max-content;
   min-width: 220px;
+  max-width: none;
   padding: var(--oct-space-3);
   gap: var(--oct-space-2) var(--oct-space-4);
 }
