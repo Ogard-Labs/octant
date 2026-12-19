@@ -341,11 +341,8 @@ describe("the side panel's + menu", () => {
     const trigger = screen.getByRole("button", { name: "Add tool" });
     await user.click(trigger);
     const field = await screen.findByRole("searchbox", { name: "Find a tool or pull request" });
-    await waitFor(() =>
-      expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true),
-    );
-    await user.keyboard("/");
-    expect(field).toHaveFocus();
+    // The cursor waits in the field: "t" types there instead of opening Terminal.
+    await waitFor(() => expect(field).toHaveFocus());
     await user.keyboard("tests{Enter}");
     expect(field).toHaveValue("tests");
     expect(screen.getByRole("menuitem", { name: "Tests" })).toHaveAttribute(
@@ -402,16 +399,21 @@ describe("the side panel's + menu", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add tool" }));
     const menu = await screen.findByRole("menu", { name: "Add tool" });
-    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Find a tool or pull request" })).toHaveFocus(),
+    );
+    // Letters are shortcuts once the keyboard is on the rows, not in the field.
+    await user.keyboard("{ArrowDown}");
     const before = document.activeElement;
+    expect(before).toHaveAttribute("role", "menuitem");
     // T is Terminal's, which cannot open yet: the menu stays as it was. The
     // menu's type-to-find also answered the letter, and moved to Terminal.
     await user.keyboard("t");
     expect(onChoose).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(before);
-    for (const item of within(menu).getAllByRole("menuitem")) {
-      expect(item).not.toHaveAttribute("data-highlighted");
-    }
+    expect(within(menu).getByRole("menuitem", { name: "Terminal" })).not.toHaveAttribute(
+      "data-highlighted",
+    );
   });
 
   it("opens the tool whose letter is pressed and closes the menu", async () => {
@@ -424,9 +426,11 @@ describe("the side panel's + menu", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Add tool" }));
-    const menu = await screen.findByRole("menu", { name: "Add tool" });
-    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
-    await user.keyboard("t");
+    await screen.findByRole("menu", { name: "Add tool" });
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Find a tool or pull request" })).toHaveFocus(),
+    );
+    await user.keyboard("{ArrowDown}t");
     expect(onChoose).toHaveBeenCalledTimes(1);
     expect(onChoose).toHaveBeenCalledWith("terminal");
     await waitFor(() => expect(screen.queryByRole("menu", { name: "Add tool" })).toBeNull());

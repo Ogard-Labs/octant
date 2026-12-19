@@ -1402,10 +1402,15 @@ without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
 A tool the thread cannot use yet stays disabled with its reason. A tool
 already open shows a check in a slot every row keeps, and is described as open:
-the word "Open" on every row of a panel with every tool open said nothing.
+the word "Open" on every row of a panel with every tool open said nothing, and
+for the same reason a list whose every tool is open draws no check at all. The
+menu is as tall as its rows, up to the window's room under the +; capped
+shorter, it cut Devices and Related pull requests off at its foot.
 
 **Find a tool or pull request** searches all groups by tool name, request
-number, title or repository. Tab or `/` reaches the field. Down moves to
+number, title or repository. The menu opens with the cursor in the field, so
+typing searches; with the menu holding focus, "ter" fired the letter shortcuts
+and opened Review. Tab or `/` returns to the field. Down moves to
 the first enabled result, Enter chooses it and Escape clears a search before
 leaving a group or closing the menu. Outside the field, **B** opens Browser,
 **T** Terminal, **F** Files, **R** Review, **P** Pull requests and **S** Side
