@@ -316,6 +316,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         : undefined;
   const selectedId = readerIssueId(detail);
   const filtered = debouncedSearch.trim() !== "" || !isEmptyFilter(query.filter);
+  const onlySearch = isEmptyFilter(query.filter);
   const busy = list.status === "loading" || list.status === "loading-more";
   const startThread = props.onStartThread;
   // Issues, Linear and Pull requests share one list page: the list column, its
@@ -488,26 +489,20 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
               <OctantEmpty
                 layout="line"
                 {...(filtered
-                  ? { icon: <Ticket size={20} />, title: "No issues match" }
+                  ? {
+                      // The one no-match line, with the way back as a link.
+                      title: "No issues match.",
+                      action: (
+                        <OctantButton onClick={clearFilters} type="button" variant="link">
+                          {onlySearch ? "Clear search" : "Clear filters"}
+                        </OctantButton>
+                      ),
+                    }
                   : {
                       detail: "Issues created in this Linear workspace are listed here.",
                       icon: <Ticket size={20} />,
                       title: "No issues in this workspace",
                     })}
-                {...(filtered
-                  ? {
-                      action: (
-                        <OctantButton
-                          onClick={clearFilters}
-                          size="sm"
-                          type="button"
-                          variant="outline"
-                        >
-                          Clear filters
-                        </OctantButton>
-                      ),
-                    }
-                  : {})}
               />
             ) : (
               <WorkList ariaLabel="Linear issues">

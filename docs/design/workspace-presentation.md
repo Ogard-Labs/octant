@@ -2278,7 +2278,13 @@ buttons. A Linear row, and the reader's header, show the workflow state as the
 same chip in the same tone, and the identifier in the one meta ink; green for
 three states and purple for one said little, and the reader's purple pill gave
 Done a second colour.
-A list left with no rows clears the reader to its empty state. Every attention chip
+A list left with no rows clears the reader to its empty state. An empty Issues
+list says what it holds under its title ("Issues opened in this repository
+are listed here."), as Linear's does, and a search or filter that matches
+nothing on either says "No issues match." with **Clear search** (or **Clear
+filters**) as a link. The issue being read wears the selected wash the pull
+request list uses, and a label is an ink wash: in dark the selection fill and
+the labels' control fill stood level with or darker than the page. Every attention chip
 on a pull request row carries a glyph, Conflicts included.
 
 Each pull request has one hover and selection surface. Its state glyph,

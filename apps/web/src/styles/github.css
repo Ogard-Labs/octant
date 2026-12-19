@@ -254,7 +254,10 @@
   max-width: 100%;
 }
 
+/* A label is an ink wash over whatever ground it is on, as a chip is: the
+   control fill it took stood level with the dark page and lost its edge. */
 .github-issue-browser__labels [data-slot="badge"] {
+  background: var(--oct-fill-4);
   height: auto;
   min-height: round(1.143rem, 2px);
   line-height: 1.2;
@@ -273,4 +276,11 @@
   align-items: baseline;
   gap: var(--oct-space-2);
   margin: 0;
+}
+
+/* The issue being read wears the selected wash the pull request list uses,
+   in the Issues and Linear lists alike: the selection fill it took stood
+   darker than the page in dark. Increased contrast keeps its own fill. */
+:is(.github-issue-browser, .linear-issue-browser) .work-list__row[aria-current="true"] {
+  background: var(--oct-wash-selected);
 }
