@@ -56,12 +56,16 @@ export function babysitDescription(noun: string): string {
 }
 
 /**
- * The line over a dialog's held-back start that says what it waits for, so the
+ * The line in a dialog's footer that says what its held-back start waits for, so the
  * grey button is never the only sign that a choice is missing.
  */
-export function BabysitMissing(props: { readonly children: string }) {
+export function BabysitMissing(props: {
+  readonly children: string;
+  /** A line too long to sit beside the buttons takes the row above them. */
+  readonly ownRow?: boolean;
+}) {
   return (
-    <p className="babysit-dialog__missing" role="status">
+    <p className="babysit-dialog__missing" data-own-row={props.ownRow} role="status">
       {props.children}
     </p>
   );
@@ -256,7 +260,7 @@ export function BulkBabysitDialog(props: {
       <BabysitRuleFields all={all} label={label} busy={busy} setAll={setAll} setLabel={setLabel} />
       <div className="octant-dialog__actions">
         {!busy && pending.some((row) => !owner(row)) ? (
-          <BabysitMissing>
+          <BabysitMissing ownRow>
             {`Choose the thread that repairs each ${requestNoun(pending.filter((row) => !owner(row)))}.`}
           </BabysitMissing>
         ) : null}

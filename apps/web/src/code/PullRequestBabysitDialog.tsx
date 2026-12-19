@@ -113,7 +113,7 @@ export function PullRequestBabysitDialog(props: {
       title={`Babysit a ${noun}`}
       field={`Linked ${noun}`}
       placeholder={`Choose a linked ${noun}`}
-      missing={`Choose the ${noun} this thread babysits.`}
+      missing={`Choose a ${noun} first.`}
       empty={
         props.onCreatePullRequest === undefined
           ? `Link an open ${noun} to this Code thread to start babysitting.`
@@ -161,7 +161,7 @@ export function OverviewBabysitDialog(props: {
       detail={pullRequestRef(row)}
       field="Repairing Code thread"
       placeholder="Choose the thread for repairs"
-      missing={`Choose the thread that repairs this ${noun}.`}
+      missing="Choose a thread first."
       // The list has no action that links a thread, so the sentence names the
       // places that do: the Code thread that made the request, or a new one
       // started from its branch.

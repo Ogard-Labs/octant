@@ -269,13 +269,13 @@ describe("CodeProjectPullRequests", () => {
     // The form stands whole before a thread is chosen, its start held back
     // under a line that says what it waits for.
     expect(screen.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
-    expect(screen.getByText("Choose the thread that repairs this pull request.")).toBeVisible();
+    expect(screen.getByText("Choose a thread first.")).toBeVisible();
     expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
     const start = screen.getByRole("button", { name: "Start babysitting" });
     await waitFor(() => expect(start).toBeEnabled());
-    expect(screen.queryByText("Choose the thread that repairs this pull request.")).toBeNull();
+    expect(screen.queryByText("Choose a thread first.")).toBeNull();
     await user.click(start);
     expect(write).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
