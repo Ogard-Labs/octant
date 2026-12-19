@@ -2052,6 +2052,25 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   content: "\2026";
 }
 
+/* A bracketed ending stands against that ellipsis, and any ending too long
+   beside it gives up the space before it, then its first letters, under its
+   own ellipsis in place of the title's (`fitHeadWords`): clipped, it lost its
+   last letter unmarked. */
+.sidebar-navigation__thread-title:is([data-head-gone="tight"], [data-head-gone="cut"])
+  > .middle-truncated-text__tail {
+  white-space: nowrap;
+}
+
+.sidebar-navigation__thread-title[data-head-gone="cut"]::before {
+  content: none;
+}
+
+.sidebar-navigation__thread-title[data-head-gone="cut"] > .middle-truncated-text__tail {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: calc(100% - 1em);
+}
+
 /* The metadata already has one line. Reserve the measured word and mark
    before its wrapping chips, leaving the age in its original trailing slot. */
 .sidebar-navigation__thread-copy[data-status-below] {

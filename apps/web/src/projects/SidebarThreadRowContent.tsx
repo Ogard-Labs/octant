@@ -251,8 +251,13 @@ function ellipsisWidth(element: HTMLElement): number {
  * a space ("Keep the sidebar …"). The leftover room is never more than the
  * next word, and it sits after the title, where a short title's room is.
  * When not even the first word fits beside a kept ending, the start is the
- * ellipsis alone ("… (phone size)"), never a cut word ("Car… (phone size)");
- * a title with no kept ending keeps the line's own cut.
+ * ellipsis alone ("…(phone size)"), never a cut word ("Car… (phone size)");
+ * a title with no kept ending keeps the line's own cut. An ending too long
+ * for the line beside that ellipsis was clipped at its end with nothing to
+ * show it ("… (document size" in a 127px line): it first gives up the space
+ * before it ("tight"), then its first letters under its own ellipsis ("cut").
+ * A bracket needs no space after the ellipsis, so a bracketed ending is always
+ * tight: one row with the space over one without read as two styles.
  */
 function fitHeadWords(title: HTMLElement) {
   const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
@@ -267,7 +272,9 @@ function fitHeadWords(title: HTMLElement) {
     return range.getBoundingClientRect().width;
   };
   const room = head.clientWidth;
-  if (room <= 0 || widthTo(text.data.length) <= room + 0.5) return;
+  // A kept ending as wide as the line leaves the start no room at all.
+  const crowded = room <= 0 && head !== title && title.clientWidth > 0;
+  if (!crowded && (room <= 0 || widthTo(text.data.length) <= room + 0.5)) return;
   const ellipsis = ellipsisWidth(head);
   let cut: number | undefined;
   for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
@@ -278,7 +285,11 @@ function fitHeadWords(title: HTMLElement) {
   if (cut !== undefined) head.style.maxWidth = `${cut}px`;
   else if (head !== title) {
     head.style.maxWidth = "0";
-    title.setAttribute("data-head-gone", "");
+    const bracket = title.lastElementChild?.textContent?.startsWith(" (") === true;
+    for (const fit of bracket ? ["tight", "cut"] : ["", "tight", "cut"]) {
+      title.setAttribute("data-head-gone", fit);
+      if (title.scrollWidth <= title.clientWidth) break;
+    }
   }
 }
 

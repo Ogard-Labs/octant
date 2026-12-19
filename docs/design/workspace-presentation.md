@@ -436,9 +436,14 @@ group use for the same wait. A one-line title cuts on a whole word and its
 ellipsis follows that word directly, never a space; a long title keeps its
 ending whole, never wrapped to its last word beside blank room, so two titles
 that differ only at the end stay apart. The start is whole words or nothing: when not
-even its first word fits before the kept ending, it is the ellipsis alone
-("… (phone size)"), never a cut word ("Car… (phone size)"); only an ending
-too wide on its own falls to the line's end cut. The fit is made again
+even its first word fits before the kept ending, it is the ellipsis alone,
+never a cut word ("Car… (phone size)"), and it stands against a bracketed
+ending with no space ("…(phone size)", "…(document size)"): with the space the
+longer one was 3px too wide for the narrowest sidebar and lost its last
+bracket unmarked, and one row with the space over one without read as two
+styles. Any other ending too wide beside that ellipsis gives up its space too,
+and only one still too wide loses its first letters, under one ellipsis, so an
+ending is never clipped at the line's end. The fit is made again
 whenever the title's room changes, by the window or by a word, mark or
 action at the row's end: kept from before a row gained "Finished", it read
 "Keep th… modes.". The list's heading names the view as

@@ -574,6 +574,60 @@ describe("SidebarThreadRowContent default layout", () => {
     }
   });
 
+  it.each([
+    // What the title measures with the space before its ending, without it,
+    // and the fit it settles on in a 127px line. A bracketed ending never
+    // keeps the space.
+    ["Cart prototype (phone size)", 104, 100, "tight"],
+    ["Cart prototype (document size)", 130, 127, "tight"],
+    ["Cart prototype (document size)", 150, 146, "cut"],
+    ["Weekly signups brief", 120, 116, ""],
+    ["Weekly signups brief", 130, 127, "tight"],
+  ])(
+    "never clips the kept ending of %j, %ipx wide (%ipx without its space), in a 127px line",
+    (name, spaced, tight, fit) => {
+      const resizes: Array<() => void> = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            resizes.push(callback);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+      Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+        configurable: true,
+        value(this: Range) {
+          return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
+        },
+      });
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+      try {
+        const { container } = defaultRow({ title: name });
+        const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
+        const title = head?.parentElement;
+        if (!head || !title) throw new Error("Missing the title's start");
+        // The ending takes the whole line, so the start has no room.
+        Object.defineProperty(head, "clientWidth", { value: 0 });
+        Object.defineProperty(title, "clientWidth", { value: 127 });
+        Object.defineProperty(title, "scrollWidth", {
+          get: () => (title.getAttribute("data-head-gone") === "" ? spaced : tight),
+        });
+        for (const resize of resizes) resize();
+        expect(head.style.maxWidth).toBe("0px");
+        expect(title.getAttribute("data-head-gone")).toBe(fit);
+      } finally {
+        if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+        else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("cuts a title that was stored cut short at its end, once", () => {
     const title = "Why does the sidebar jump when a new search result arrive…";
     const { container } = defaultRow({ title });
