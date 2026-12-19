@@ -268,7 +268,15 @@ export function AgentRunSettingsPanel(props: {
 }
 
 const PLAYBOOK_LIMIT_ROWS: Readonly<
-  Record<keyof PlaybookLimits, { readonly label: string; readonly description: string }>
+  Record<
+    keyof PlaybookLimits,
+    {
+      readonly label: string;
+      readonly description: string;
+      /** Shown and typed in this unit; stored in the limit's own. */
+      readonly unit?: { readonly suffix: string; readonly factor: number };
+    }
+  >
 > = {
   stepsPerPlaybook: {
     label: "Steps per playbook",
@@ -278,9 +286,11 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
     label: "Playbooks per Project",
     description: "How many playbooks one Project may keep.",
   },
+  // In KB: 32768 with no unit in an 88px field read as a count of something.
   resultBytes: {
-    label: "Bytes per step result",
+    label: "Step result size",
     description: "How large one step's result may be.",
+    unit: { suffix: "KB", factor: 1024 },
   },
 };
 
@@ -292,6 +302,7 @@ function PlaybookLimitRow(props: {
   readonly onChange: (limit: keyof PlaybookLimits, value: number) => void;
 }) {
   const row = PLAYBOOK_LIMIT_ROWS[props.limit];
+  const factor = row.unit?.factor ?? 1;
   return (
     <SettingRow
       description={row.description}
@@ -302,10 +313,11 @@ function PlaybookLimitRow(props: {
       <OctantNumberStepper
         field
         label={row.label}
-        max={Number.MAX_SAFE_INTEGER}
+        max={Math.floor(Number.MAX_SAFE_INTEGER / factor)}
         min={1}
-        onChange={(value) => props.onChange(props.limit, value)}
-        value={props.value}
+        onChange={(value) => props.onChange(props.limit, value * factor)}
+        suffix={row.unit?.suffix}
+        value={Math.max(1, Math.round(props.value / factor))}
       />
     </SettingRow>
   );

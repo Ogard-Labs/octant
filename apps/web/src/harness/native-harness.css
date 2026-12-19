@@ -626,3 +626,11 @@
   display: block;
   overflow-wrap: anywhere;
 }
+
+/* Which job uses which role: its rows start at the fold's title, where Other
+   roles' rows do, and its selects take the 288px of the model choosers above
+   them, since 180px selects at the group's edge read as another table. */
+.native-harness-job > .settings-view__select,
+.native-harness-job > .contents > [data-slot="select-trigger"] {
+  width: calc(1.6 * var(--oct-settings-control));
+}

@@ -1246,7 +1246,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("playbook-result-bytes"),
-          label: "Bytes per step result",
+          label: "Step result size",
           scope: "app",
           keywords: "coordinator playbooks playbook step result size bytes limit maximum",
         },
