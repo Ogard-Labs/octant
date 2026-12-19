@@ -1480,6 +1480,32 @@ describe("ComposerModelPicker", () => {
     expect(within(menu).queryByRole("button", { name: "All" })).not.toBeInTheDocument();
   });
 
+  it("clears a search from its grey control or from the no-match line", async () => {
+    const user = userEvent.setup();
+    render(<ComposerModelPicker groups={routerGroups()} onSelect={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+    const search = within(menu).getByRole("searchbox", { name: "Search models" });
+    expect(within(menu).queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+
+    await user.type(search, "zzq");
+    expect(within(menu).getByText(/^No models match\./)).toHaveTextContent(
+      "No models match. Clear search",
+    );
+    const clears = within(menu).getAllByRole("button", { name: "Clear search" });
+    expect(clears).toHaveLength(2);
+
+    await user.click(clears[1]!);
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(menu).queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+
+    await user.type(search, "qwen");
+    await user.click(within(menu).getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+  });
+
   it("names the chosen reasoning level on its row and chooses another from the row's menu", async () => {
     const user = userEvent.setup();
     const onModelOptionChange = vi.fn();

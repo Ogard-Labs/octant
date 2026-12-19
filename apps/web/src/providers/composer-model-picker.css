@@ -162,13 +162,17 @@
 }
 
 /* The field's own clear control drew the system's accent blue, the only blue
-   over the composer; the picker draws its own in the meta ink instead. */
+   over the composer; the picker draws its own × in the meta ink instead, which
+   stays grey while the field, and so the label's ink, is focused. */
 .composer-model-picker__search input::-webkit-search-cancel-button {
   appearance: none;
 }
 
 .composer-model-picker__clear {
   flex: none;
+}
+
+.composer-model-picker__clear-icon {
   color: var(--oct-meta);
 }
 

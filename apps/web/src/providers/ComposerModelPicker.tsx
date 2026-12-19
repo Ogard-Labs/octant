@@ -1426,7 +1426,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               size="icon-sm"
               type="button"
             >
-              <X aria-hidden="true" size={16} />
+              <X aria-hidden="true" className="composer-model-picker__clear-icon" size={16} />
             </OctantIconButton>
           )}
         </label>
