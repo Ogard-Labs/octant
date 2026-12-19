@@ -1167,6 +1167,12 @@ p.provider-limits__warning {
    primary ink as Spending's and every other page's are: Requests, Turn health
    and Benchmarks kept the page-kit label's grey, a second heading colour on
    one page. */
-.settings-view .settings-usage-stack .surface-section .oct-section-label {
+.settings-view .settings-usage-stack .surface-section .oct-section-label,
+.settings-view .settings-usage-stack .provider-limits > .oct-section-label,
+.settings-view
+  .settings-usage-stack
+  .provider-limits
+  > .surface-section__head
+  > .oct-section-label {
   color: var(--octant-text-primary);
 }
