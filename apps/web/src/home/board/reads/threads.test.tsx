@@ -259,7 +259,7 @@ describe("Working now on Home", () => {
 });
 
 describe("Pinned threads on Home", () => {
-  it("lists pinned active Code threads in Chat, Work, and Code modes without reading mode-filtered working threads", async () => {
+  it("lists the pinned active threads of every mode, whichever mode is in front, without reading mode-filtered working threads", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     const onOpenList = vi.fn();
@@ -314,6 +314,24 @@ describe("Pinned threads on Home", () => {
             projectConversation: true,
             updatedAt: new Date(NOW - 60_000).toISOString(),
           },
+          {
+            mode: "work",
+            threadId: "work-1",
+            title: "Weekly brief",
+            projectId: "proj-2",
+            pinned: true,
+            lifecycle: "active",
+            updatedAt: new Date(NOW - 8 * 60_000).toISOString(),
+          },
+          {
+            // A Chat thread filed under no Project names none.
+            mode: "chat",
+            threadId: "chat-1",
+            title: "Naming ideas",
+            pinned: true,
+            lifecycle: "active",
+            updatedAt: new Date(NOW - 9 * 60_000).toISOString(),
+          },
         ],
         projectNames: new Map([
           ["proj-1", "Octant"],
@@ -324,13 +342,20 @@ describe("Pinned threads on Home", () => {
       },
     });
 
-    renderWidget("pinned-threads", "wide", sources);
+    // Large holds all four; Wide shows the newest three.
+    renderWidget("pinned-threads", "large", sources);
     const tile = await findWidget("Pinned threads");
 
     const titles = [...tile.querySelectorAll(".home-tile__row-title")].map(
       (element) => element.textContent,
     );
-    expect(titles).toEqual(["Review release checklist", "Ship Home widgets"]);
+    expect(titles).toEqual([
+      "Review release checklist",
+      "Ship Home widgets",
+      "Weekly brief",
+      "Naming ideas",
+    ]);
+    expect(within(tile).getByText("Docs · 8m")).toBeVisible();
     expect(within(tile).getByText("Docs · release/1.2 · 2m")).toBeVisible();
     expect(within(tile).getByText("Octant · feature/home-widgets · 5m")).toBeVisible();
     // The same glyph and tone the sidebar row gives the state, under a name
@@ -348,13 +373,18 @@ describe("Pinned threads on Home", () => {
     expect(within(tile).queryByText("Project conversation")).toBeNull();
 
     await user.click(within(tile).getByRole("button", { name: /Ship Home widgets/ }));
-    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("code-1");
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("code-1", "code");
+    // A Chat or Work thread opens in its own mode.
+    await user.click(within(tile).getByRole("button", { name: /Weekly brief/ }));
+    await user.click(within(tile).getByRole("button", { name: /Naming ideas/ }));
+    expect(onOpenThread).toHaveBeenNthCalledWith(2, "work-1", "work");
+    expect(onOpenThread).toHaveBeenNthCalledWith(3, "chat-1", "chat");
 
     await user.click(within(tile).getByRole("button", { name: "See all of Pinned threads" }));
     expect(onOpenList).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps its fixed box and says so when no Code threads are pinned", async () => {
+  it("keeps its fixed box and says so when no threads are pinned", async () => {
     renderWidget("pinned-threads", "small", boardSources());
     const tile = await findWidget("Pinned threads");
 

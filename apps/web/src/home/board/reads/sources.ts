@@ -149,11 +149,14 @@ export interface BranchesToPushReadSource {
   readonly onPush: (branch: CodeBranchToPush) => void;
 }
 
-/** One active Code thread entry already in window memory, for Pinned threads. */
-export interface PinnedCodeThreadEntry {
+/** One active thread already in window memory, for Pinned threads. */
+export interface PinnedThreadEntry {
+  /** The mode the thread opens in; a Code thread when absent. */
+  readonly mode?: OctantMode;
   readonly threadId: string;
   readonly title: string;
-  readonly projectId: string;
+  /** Absent on a Chat thread filed under no Project. */
+  readonly projectId?: string;
   readonly pinned?: boolean;
   readonly lifecycle: CodeThread["lifecycle"];
   readonly projectConversation?: true;
@@ -167,10 +170,10 @@ export interface PinnedCodeThreadEntry {
 }
 
 export interface PinnedThreadsReadSource {
-  /** Active Code threads held in window memory regardless of active mode. */
-  readonly threads: ReadonlyArray<PinnedCodeThreadEntry>;
+  /** Active threads of every mode held in window memory, whichever mode is in front. */
+  readonly threads: ReadonlyArray<PinnedThreadEntry>;
   readonly projectNames: ReadonlyMap<string, string>;
-  readonly onOpenThread: (threadId: string) => void;
+  readonly onOpenThread: (threadId: string, mode: OctantMode) => void;
   /** Back to the workspace, where the sidebar lists every thread. */
   readonly onOpenList: () => void;
 }

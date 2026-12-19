@@ -7883,6 +7883,21 @@ function LaunchedShell(
           ],
     [activeMode, chatController.status, navigationModel],
   );
+  // Home's Pinned threads lists the pinned Chat and Work rows whichever mode
+  // is in front, as it lists the pinned Code threads.
+  const pinnableThreads = useMemo<ReadonlyArray<WorkingNowThread>>(
+    () =>
+      [
+        ...(chatController.status === "ready"
+          ? navigationModel.markedChatNavigation.map((thread) => ({
+              mode: "chat" as const,
+              thread,
+            }))
+          : []),
+        ...navigationModel.workProjectThreads.map((thread) => ({ mode: "work" as const, thread })),
+      ].filter(({ thread }) => thread.pinned === true),
+    [chatController.status, navigationModel],
+  );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () => projectNamesWithNoProject(projectController.allProjects),
@@ -8591,6 +8606,7 @@ function LaunchedShell(
     workingNowProjectNames,
     workingNowProviders,
     workingNowThreads,
+    pinnableThreads,
     workRequestClient,
     workTurnClient,
     workspace: controller.workspace,
