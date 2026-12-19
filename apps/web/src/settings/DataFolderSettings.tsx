@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import type {
@@ -251,14 +251,17 @@ export function DataFolderMoveConfirm(props: {
 
 /**
  * Settings › Data & storage › Your data › Data folder: where this computer's
- * Octant keeps its data, and moving it to another folder or disk. With `rows`
- * it draws only its rows, for the group of Your data that it leads; without,
- * a section of its own, where Your data's other rows are not offered.
+ * Octant keeps its data, and moving it to another folder or disk. With
+ * `frame` it hands its rows and its notice to the section that holds them:
+ * Your data leads its group with the rows and puts the notice after the
+ * group, as every Settings notice sits (null for both where the folder cannot
+ * be moved). Without, it draws a section of its own, where Your data's other
+ * rows are not offered.
  */
 export function DataFolderSettings(props: {
   readonly bridge: DataFolderBridge | undefined;
   readonly focusedSetting?: string | undefined;
-  readonly rows?: boolean;
+  readonly frame?: (parts: { readonly rows: ReactNode; readonly notice: ReactNode }) => ReactNode;
 }) {
   const move = useDataFolderMove(props.bridge);
   const [confirmingTrash, setConfirmingTrash] = useState(false);
@@ -279,7 +282,9 @@ export function DataFolderSettings(props: {
       </OctantButton>
     );
 
-  if (state === undefined || state.status === "unsupported") return null;
+  if (state === undefined || state.status === "unsupported") {
+    return props.frame === undefined ? null : props.frame({ rows: null, notice: null });
+  }
 
   if (state.status === "named-by-environment") {
     const row = (
@@ -296,8 +301,8 @@ export function DataFolderSettings(props: {
         </div>
       </SettingRow>
     );
-    return props.rows === true ? (
-      row
+    return props.frame !== undefined ? (
+      props.frame({ rows: row, notice: null })
     ) : (
       <SettingsSection title="Your data">
         <div className="setgroup">{row}</div>
@@ -357,6 +362,11 @@ export function DataFolderSettings(props: {
           </div>
         </SettingRow>
       )}
+    </>
+  );
+  // A notice and its dialogs follow the group, never a row inside it.
+  const notice = (
+    <>
       {message === undefined &&
       (state.removal === undefined || state.removal === "trashed") ? null : (
         <OctantAlert layout="row" tone="danger">
@@ -384,14 +394,15 @@ export function DataFolderSettings(props: {
       )}
     </>
   );
-  return props.rows === true ? (
-    rows
+  return props.frame !== undefined ? (
+    props.frame({ rows, notice })
   ) : (
     <SettingsSection
       description="Where Octant keeps your threads, their history, settings and caches on this computer."
       title="Your data"
     >
       <div className="setgroup">{rows}</div>
+      {notice}
     </SettingsSection>
   );
 }

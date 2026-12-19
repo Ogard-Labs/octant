@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { DataFolderState } from "../shell/hostBridge";
 import { DataFolderSettings } from "./DataFolderSettings";
@@ -155,5 +156,32 @@ describe("DataFolderSettings", () => {
     );
     expect(trashPreviousDataFolder).toHaveBeenCalledOnce();
     expect(screen.queryByText("Previous data folder")).toBeNull();
+  });
+
+  it("hands a holding section its rows for the group and its notice for after it", async () => {
+    const stuck: DataFolderState = {
+      status: "available",
+      current: "/Volumes/Data/Octant",
+      usual: false,
+      previous: "/Users/ada/Library/Application Support/Octant",
+      removal: "in-use",
+    };
+    const frame = vi.fn(({ rows, notice }: { rows: ReactNode; notice: ReactNode }) => (
+      <section aria-label="Your data">
+        <div className="setgroup" data-testid="group">
+          {rows}
+        </div>
+        {notice}
+      </section>
+    ));
+    render(<DataFolderSettings bridge={{ readDataFolder: async () => stuck }} frame={frame} />);
+
+    // Drawn while the folder loads, so the section's other rows do not wait.
+    expect(frame).toHaveBeenCalledWith({ rows: null, notice: null });
+    const alert = await screen.findByText(/still running on the previous data folder/);
+    const group = screen.getByTestId("group");
+    expect(within(group).getByText("Previous data folder")).toBeInTheDocument();
+    expect(group).not.toContainElement(alert);
+    expect(screen.getByRole("region", { name: "Your data" })).toContainElement(alert);
   });
 });

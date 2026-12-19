@@ -545,12 +545,15 @@ export function HostSettingsSection({
 export function HostDataSettingsSection({
   client,
   dataFolder,
+  dataFolderNotice,
   focusedSetting,
   threads = [],
 }: {
   readonly client: HostControlClient;
   /** The data folder's rows, first in Your data; absent where it cannot be moved. */
   readonly dataFolder?: ReactNode;
+  /** The data folder's notice and dialogs, after Your data's group. */
+  readonly dataFolderNotice?: ReactNode;
   readonly focusedSetting?: string | undefined;
   readonly threads?: ReadonlyArray<PrivacyTarget>;
 }) {
@@ -693,6 +696,7 @@ export function HostDataSettingsSection({
           </SettingRow>
           <HostPrivacyExportRow exporter={exporter} />
         </div>
+        {dataFolderNotice}
         {backupState.kind === "done" ? <BackupOutcomeView outcome={backupState.outcome} /> : null}
         {backupState.kind === "error" ? (
           <SettingsState kind="error">{backupState.message}</SettingsState>

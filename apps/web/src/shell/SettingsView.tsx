@@ -2252,21 +2252,25 @@ function ActiveSectionContent({
         </div>
       );
     case "data":
-    case "todos":
+    case "todos": {
+      const hostControlClient = props.hostControlClient;
       return (
         <div className="settings-section-stack" id="settings-data">
-          {props.hostControlClient !== undefined ? (
-            <HostDataSettingsSection
-              client={props.hostControlClient}
-              dataFolder={
-                <DataFolderSettings
-                  bridge={props.hostBridge}
-                  focusedSetting={focusedSetting}
-                  rows
+          {hostControlClient !== undefined ? (
+            // The data folder's rows lead Your data's group and its notice
+            // follows the group; the section is drawn while the folder loads.
+            <DataFolderSettings
+              bridge={props.hostBridge}
+              focusedSetting={focusedSetting}
+              frame={({ rows, notice }) => (
+                <HostDataSettingsSection
+                  client={hostControlClient}
+                  dataFolder={rows}
+                  dataFolderNotice={notice}
+                  threads={privacyThreadsFromSettings(props)}
+                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
                 />
-              }
-              threads={privacyThreadsFromSettings(props)}
-              {...(focusedSetting === undefined ? {} : { focusedSetting })}
+              )}
             />
           ) : (
             <>
@@ -2282,6 +2286,7 @@ function ActiveSectionContent({
           <TodoListHostSettings focusedSetting={focusedSetting} />
         </div>
       );
+    }
     case "browser":
       return (
         <div className="settings-section-stack" id="settings-browser">

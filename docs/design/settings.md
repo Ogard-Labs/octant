@@ -186,7 +186,8 @@ Octant's desktop app on macOS and Linux, is where this
 computer's Octant keeps its data, with **Show in Finder** on a Mac and
 **Move…**, a line while a move waits
 for the next launch (**Don't move**, **Relaunch now**), and after a move
-**Previous data folder** with **Move to Trash**; its rules are in [Desktop and
+**Previous data folder** with **Move to Trash**, and why that folder stays
+follows Your data's group as every Settings notice does; its rules are in [Desktop and
 host lifecycle](host-lifecycle.md#data-folder-location). It ends on
 **To-dos**, the computer that keeps the list. A link to a folded page opens
 the page that holds its settings now, and the command palette finds a page by
