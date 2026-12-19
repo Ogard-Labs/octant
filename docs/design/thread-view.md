@@ -1982,14 +1982,17 @@ and from 80% used or exhausted it turns danger red. A thread whose window no
 one named shows the full faint track alone, never an arc: an account quota's
 share drawn there read as a spinner, so the quota keeps the ring's alert dot,
 its accessible name and its rows in the popover (2026-12-18). That popover is
-headed **Context and usage**, what the ring is, and gives **In context now**
+headed **Context and usage**, what the ring is, at the 14px medium title of the
+other popovers, and gives **In context now**
 when reported and **Used by this thread**. It
 opens an opaque 320px popover, 8px above the composer's top edge: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
 provider's limits as a name, a reset countdown or weekday, the share left, and a thin
 bar each, and a footer action to the fuller surface (the context inspector, or
-Usage for a provider the host does not plan). If all buckets and the quota
+Usage for a provider the host does not plan). The footer's rows (that action,
+**Compact session** and **Turn details**) are one group under one rule: 28px
+ghost rows, each with a trailing chevron, since each opens something further. If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
 Until a window size or an account reading has arrived at all, the popover is

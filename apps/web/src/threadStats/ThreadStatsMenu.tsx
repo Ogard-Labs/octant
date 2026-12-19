@@ -15,7 +15,6 @@ export function ThreadStatsMenu(props: { readonly onOpenDetail: () => void }) {
           props.onOpenDetail();
           scope.openDetail();
         }}
-        size="sm"
         type="button"
         variant="ghost"
       >

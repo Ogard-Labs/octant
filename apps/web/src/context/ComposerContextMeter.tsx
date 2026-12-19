@@ -1068,7 +1068,6 @@ function PopoverFooter(props: {
         <OctantButton
           className="context-window-popover__footer-action"
           onClick={props.action.onClick}
-          size="sm"
           type="button"
           variant="ghost"
         >
