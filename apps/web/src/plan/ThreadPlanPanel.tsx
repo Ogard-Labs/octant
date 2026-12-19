@@ -1,8 +1,9 @@
 import "../styles/thread-plan.css";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { PaneBar } from "../shell/PaneBar";
 import { TriangleAlert, CloudOff, ListChecks, LoaderCircle, ShieldAlert } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PlanCard } from "./PlanCard";
@@ -40,6 +41,7 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
   const [title, setTitle] = useState("");
   const [stepText, setStepText] = useState("");
   const [revising, setRevising] = useState(false);
+  const reasonId = useId();
 
   // Outside a thread there is no plan to show, and a panel that invented an
   // empty one would read as "this thread has no plan".
@@ -64,6 +66,17 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
   const artifactOnly = props.artifactOnly === true;
   // In the composer's New plan sheet the sheet names itself and owns Cancel.
   const inSheet = props.onCancelProposal !== undefined;
+  const stepCount = parseSteps(stepText).length;
+  // Why Propose plan waits, said once at the sheet footer's leading edge.
+  const heldReason = controller.pending
+    ? undefined
+    : title.trim() === ""
+      ? stepCount === 0
+        ? "Add a title and at least one step."
+        : "Add a title to propose the plan."
+      : stepCount === 0
+        ? "Add at least one step to propose the plan."
+        : undefined;
   if (artifactOnly && (plan === null || plan.status === "withdrawn")) {
     return (
       <section aria-label="Plan" className="thread-plan">
@@ -171,7 +184,11 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
               value={stepText}
             />
           </label>
-          <div className="thread-plan__actions">
+          <PlanActions
+            inSheet={inSheet && !revising}
+            reason={inSheet && !revising ? heldReason : undefined}
+            reasonId={reasonId}
+          >
             {inSheet || revising ? (
               <OctantButton
                 onClick={() => {
@@ -187,15 +204,16 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
               </OctantButton>
             ) : null}
             <OctantButton
-              disabled={
-                controller.pending || title.trim() === "" || parseSteps(stepText).length === 0
-              }
+              {...(inSheet && !revising && heldReason !== undefined
+                ? { "aria-describedby": reasonId }
+                : {})}
+              disabled={controller.pending || title.trim() === "" || stepCount === 0}
               type="submit"
               variant="default"
             >
               {revising ? "Save revision" : "Propose plan"}
             </OctantButton>
-          </div>
+          </PlanActions>
         </form>
       )}
       {controller.commandMessage === undefined ? null : (
@@ -206,6 +224,29 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * The form's answers. In the New plan sheet they are the dialog's footer,
+ * with the reason Propose plan waits at its leading edge; a revision in the
+ * panel keeps its own row.
+ */
+function PlanActions(props: {
+  readonly inSheet: boolean;
+  readonly reason: string | undefined;
+  readonly reasonId: string;
+  readonly children: ReactNode;
+}) {
+  if (!props.inSheet) return <div className="thread-plan__actions">{props.children}</div>;
+  return (
+    <OctantDialogFooter
+      className="thread-plan__actions"
+      reason={props.reason}
+      reasonId={props.reasonId}
+    >
+      {props.children}
+    </OctantDialogFooter>
   );
 }
 
