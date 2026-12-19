@@ -260,7 +260,7 @@ function YoursSection(props: {
           Yours
         </h3>
         {props.onStartMake === undefined || props.making ? null : (
-          <OctantButton onClick={props.onStartMake} size="sm" type="button" variant="outline">
+          <OctantButton onClick={props.onStartMake} type="button" variant="outline">
             Make a widget
           </OctantButton>
         )}
@@ -308,7 +308,6 @@ function YoursSection(props: {
                     className="home-gallery__add"
                     disabled={props.full || props.onAdd === undefined}
                     onClick={() => props.onAdd?.(widget)}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >
@@ -495,10 +494,8 @@ function MakeWidgetForm(props: {
         </OctantToggleGroup>
       </div>
       <div className="home-gallery__maker-actions">
-        <OctantButton size="sm" type="submit">
-          Create &amp; add
-        </OctantButton>
-        <OctantButton onClick={props.onCancel} size="sm" type="button" variant="ghost">
+        <OctantButton type="submit">Create &amp; add</OctantButton>
+        <OctantButton onClick={props.onCancel} type="button" variant="ghost">
           Cancel
         </OctantButton>
       </div>
@@ -550,7 +547,6 @@ function GallerySection(props: {
                     className="home-gallery__add"
                     disabled={props.full}
                     onClick={() => props.onAdd(widget)}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >

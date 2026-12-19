@@ -417,7 +417,9 @@ and Code open the same board.
   the workspace it covers, where a draft's unsent words still are. Home keeps
   that arrow although it is the first page a window opens: it is the one-step
   way back to the draft under it, and the other reader pages have it too.
-  Customize Home draws none, since **Done** leaves it.
+  Customize Home draws none, since **Done** leaves it, but its title keeps
+  Home's place 30px in, so it does not jump sideways as Customize opens and
+  closes.
 - **Focus.** Opened from New thread's foot line, or by the chord typed in its
   composer, Home's title takes focus, as a page heading does when a page
   opens; opened from the rail, focus stays on the rail. Back returns focus to
@@ -1120,9 +1122,13 @@ to the workspace and its sidebar.
 ### Customize Home
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag widgets to reorder them or choose a size.", **Add a widget**
-and **Done**. **Reset** comes first while the board is the person's own. The instructions
+and **Done**, at the header's 28px like every page's. **Reset** comes first while the board is the person's own. The instructions
 stand under the title at every width, as every page's detail does. Focus goes to Done on the
-way in and back to Customize Home on the way out. Each tile's head then holds:
+way in and back to Customize Home on the way out. Each tile's head then holds
+the grip, and the size and Remove fade in over the room kept for them while the
+pointer is on the tile, focus is in it or its size menu is open (always shown
+where the pointer cannot hover): eight heads that each repeated the same three
+controls read as a toolbar rather than a board. The head holds:
 
 - a **grip** in the glyph's place ("Arrange {name}"), so the name does not
   move when arranging starts. Every tile keeps one head, grip, name, the size's
@@ -1163,7 +1169,10 @@ gallery is up to 308px wide and follows Done in keyboard order.
 Its header names it ("Widgets", a side sheet's 15px/600 title in the strong
 ink, so it reads above its section labels) with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
-scrolls under them. Escape closes it and focus returns to Add. Its sections are
+scrolls under them and fades its last 16px, so a row cut by the gallery's
+foot reads as more to scroll. Its edge is the strong hairline, which holds in
+a dark theme where the plain one faded into the page, and its buttons are
+28px, as the header's are. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
 widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
 widgets enabled plugins offer. Each row shows the glyph in one mark of the

@@ -1860,7 +1860,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-page .home-page__action {
-  height: 32px;
+  height: 28px;
   padding-inline: var(--oct-space-3);
   font-size: var(--oct-text-detail);
 }
