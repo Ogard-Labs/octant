@@ -43,6 +43,7 @@ import {
   nextCoordinatorDoneWhenCheck,
   nextWorkerFallback,
   readsAsCoordinator,
+  requestedWorkerRole,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
   WORKER_ROLE_CALL_NAMES,
@@ -50,6 +51,7 @@ import {
   WORKER_ROLE_ORDER,
   workerClockTime,
   workerModelHandles,
+  workerRoleAbove,
   workerRolesConfigured,
   workAccessOfPosture,
   type CoordinatorDoneWhenEvaluation,
@@ -765,6 +767,24 @@ export class CoordinatorService {
       }
     | { readonly status: "refused"; readonly answer: ToolAnswer } {
     const card = () => this.#roleCard(caller, project, roles).join("\n");
+    const retried = call.retries === undefined ? undefined : this.#ownWorker(caller, call.retries);
+    if (call.retries !== undefined && retried === undefined) {
+      return {
+        status: "refused",
+        answer: refusedAnswer("policy", "retries names no worker this coordinator started."),
+      };
+    }
+    const reviewed = call.reviews === undefined ? undefined : this.#ownWorker(caller, call.reviews);
+    if (call.reviews !== undefined && reviewed === undefined) {
+      return {
+        status: "refused",
+        answer: refusedAnswer("policy", "reviews names no worker this coordinator started."),
+      };
+    }
+    const reviewedKind =
+      reviewed === undefined
+        ? undefined
+        : this.#ports.candidateFacts?.(project, reviewed).providerKind;
     // With roles set up the host chooses unless the coordinator provides an
     // explicit `why` override naming both providerInstanceId and modelId.
     if (call.providerInstanceId !== undefined || call.modelId !== undefined) {
@@ -828,14 +848,24 @@ export class CoordinatorService {
         providerInstanceId: resolvedProviderId as ProviderInstanceId,
         modelId: call.modelId as ProviderModelId,
       };
+      const choiceFacts = this.#choiceFacts(project, roles);
       const fact = this.#ports.candidateFacts?.(project, candidateRef);
       if (fact !== undefined) {
+        if (fact.notReady === "model-not-offered") {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "model-not-eligible",
+              `${fact.label} (${fact.providerName}) is not offered by its provider.\n${card()}`,
+            ),
+          };
+        }
         if (fact.notReady !== undefined) {
           return {
             status: "refused",
             answer: refusedAnswer(
               "provider-unavailable",
-              `${fact.providerName} is not ready (${fact.notReady}).`,
+              `${fact.providerName} is not ready (${fact.notReady}).\n${card()}`,
             ),
           };
         }
@@ -844,7 +874,7 @@ export class CoordinatorService {
             status: "refused",
             answer: refusedAnswer(
               "model-not-eligible",
-              `This Project's provider rule does not allow ${fact.label} (${fact.providerName}).`,
+              `This Project's provider rule does not allow ${fact.label} (${fact.providerName}).\n${card()}`,
             ),
           };
         }
@@ -853,12 +883,43 @@ export class CoordinatorService {
             status: "refused",
             answer: refusedAnswer(
               "rate-limited",
-              `${fact.label} (${fact.providerName}) is at its usage limit.`,
+              `${fact.label} (${fact.providerName}) is at its usage limit.\n${card()}`,
+            ),
+          };
+        }
+        if (!fact.toolsVerified) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "model-not-eligible",
+              `${fact.label} (${fact.providerName}) cannot start a worker because its tools are not verified.\n${card()}`,
+            ),
+          };
+        }
+        if (call.needsImages === true && !fact.readsImages && !choiceFacts.seesImagesAvailable) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "model-not-eligible",
+              `${fact.label} (${fact.providerName}) cannot read images and Sees images is unavailable for this Project.\n${card()}`,
             ),
           };
         }
       }
-      const roleFromCall: CoordinatorWorkerRole =
+      const roleTier: Readonly<Record<CoordinatorWorkerRole, number>> = {
+        quick: 0,
+        default: 1,
+        slow: 1,
+        deep: 2,
+      };
+      const sizedRole = requestedWorkerRole({
+        task: call.task ?? "feature",
+        size: call.size ?? "normal",
+        risk: call.risk,
+      });
+      const retryFloor =
+        retried === undefined ? undefined : workerRoleAbove(retried.coordinatorChoice?.role);
+      const explicitRole: CoordinatorWorkerRole | undefined =
         call.role === "quick-edit"
           ? "quick"
           : call.role === "hard-problems"
@@ -867,18 +928,58 @@ export class CoordinatorService {
               ? "slow"
               : call.role === "builder"
                 ? "default"
-                : call.task === "review"
-                  ? "slow"
-                  : call.size === "hard"
-                    ? "deep"
-                    : call.size === "quick"
-                      ? "quick"
-                      : "default";
-      const asksFirst = effectiveWorkerRoleSlot(roles, roleFromCall)?.askBeforeUsing === true;
+                : undefined;
+      if (
+        explicitRole !== undefined &&
+        retryFloor !== undefined &&
+        roleTier[explicitRole] < roleTier[retryFloor]
+      ) {
+        return {
+          status: "refused",
+          answer: refusedAnswer(
+            "policy",
+            `A retry starts at ${WORKER_ROLE_NAMES[retryFloor]} or above; it never goes down a tier.\n${card()}`,
+          ),
+        };
+      }
+      const askedRole: CoordinatorWorkerRole =
+        explicitRole !== undefined
+          ? explicitRole
+          : retryFloor !== undefined && roleTier[retryFloor] > roleTier[sizedRole]
+            ? retryFloor
+            : sizedRole;
+      const askedSlot = effectiveWorkerRoleSlot(roles, askedRole);
+      const roleFromCall: CoordinatorWorkerRole =
+        askedSlot === undefined || askedSlot.candidates.length === 0 ? "default" : askedRole;
+      const asksFirst =
+        effectiveWorkerRoleSlot(roles, askedRole)?.askBeforeUsing === true ||
+        effectiveWorkerRoleSlot(roles, roleFromCall)?.askBeforeUsing === true ||
+        WORKER_ROLE_ORDER.some((slotRole) => {
+          const slot = effectiveWorkerRoleSlot(roles, slotRole);
+          return (
+            slot?.askBeforeUsing === true &&
+            slot.candidates.some(
+              (candidate) =>
+                String(candidate.providerInstanceId) === resolvedProviderId &&
+                String(candidate.modelId) === call.modelId,
+            )
+          );
+        });
       const request: WorkerChoiceRequest = {
         task: call.task ?? "feature",
         size: call.size ?? "normal",
         why: call.why,
+        ...(retried === undefined
+          ? {}
+          : {
+              retries:
+                retried.coordinatorChoice === undefined
+                  ? {}
+                  : { role: retried.coordinatorChoice.role },
+            }),
+        ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+        ...(call.risk === undefined ? {} : { risk: call.risk }),
+        ...(call.role === undefined ? {} : { role: call.role }),
         ...(call.needsImages === undefined ? {} : { needsImages: call.needsImages }),
       };
       return {
@@ -891,9 +992,13 @@ export class CoordinatorService {
             rank: "chosen",
             why: call.why,
             ...(call.needsImages === true ? { needsImages: true as const } : {}),
+            ...(reviewedKind === undefined
+              ? {}
+              : { reviewedProviderKind: reviewedKind.slice(0, 128) }),
           },
           ...(fact?.label === undefined ? {} : { modelName: fact.label.slice(0, 256) }),
           ...(call.needsImages === true ? { needsImages: true as const } : {}),
+          ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
         },
         request,
         asksFirst,
@@ -905,24 +1010,6 @@ export class CoordinatorService {
         answer: refusedAnswer("policy", `Name task and size.\n${card()}`),
       };
     }
-    const retried = call.retries === undefined ? undefined : this.#ownWorker(caller, call.retries);
-    if (call.retries !== undefined && retried === undefined) {
-      return {
-        status: "refused",
-        answer: refusedAnswer("policy", "retries names no worker this coordinator started."),
-      };
-    }
-    const reviewed = call.reviews === undefined ? undefined : this.#ownWorker(caller, call.reviews);
-    if (call.reviews !== undefined && reviewed === undefined) {
-      return {
-        status: "refused",
-        answer: refusedAnswer("policy", "reviews names no worker this coordinator started."),
-      };
-    }
-    const reviewedKind =
-      reviewed === undefined
-        ? undefined
-        : this.#ports.candidateFacts?.(project, reviewed).providerKind;
     const request: WorkerChoiceRequest = {
       task: call.task,
       size: call.size,

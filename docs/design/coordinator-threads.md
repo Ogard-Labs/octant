@@ -263,7 +263,8 @@ checkout choices below apply to local workers.
   host could not create or journal the worker). When roles are configured, an
   explicit `providerInstanceId` (UUID or unique case-insensitive account
   `displayName`) plus `modelId` is accepted only with `why`, validated against
-  provider readiness, usage limits, Project provider policy, and per-model
+  provider readiness, usage limits, Project provider policy, verified tool
+  support, image-input capability (`needsImages` or Sees images), and per-model
   `options`/`reasoning`, and recorded with `rank: "chosen"`. A refusal creates nothing. A
   refusal about models lists each model's reason and the role card, so the
   next call can be right.

@@ -580,6 +580,89 @@ describe("choosing a worker's model from the roles", () => {
       },
     });
   });
+
+  it("refuses an explicit provider and model override when tools are not verified or image input is unavailable", async () => {
+    const AURORA = "60000000-0000-4000-8000-000000000009";
+    const h = harness(standardRoles, {
+      seesImagesAvailable: () => false,
+      providerModels: () => [
+        {
+          providerInstanceId: AURORA,
+          displayName: "Claude Aurora",
+          enabled: true,
+          ready: true,
+          modelIds: ["claude-opus-5-5"],
+        },
+      ],
+    });
+    h.facts.set("claude-opus-5-5", { toolsVerified: false });
+
+    const unverifiedTools = await h.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        why: "user asked for Claude Aurora",
+      }),
+    );
+    expect(unverifiedTools.isError).toBe(true);
+    expect(unverifiedTools.result).toMatchObject({
+      status: "refused",
+      reason: "model-not-eligible",
+    });
+    expect(String((unverifiedTools.result as { message: string }).message)).toContain(
+      "tools are not verified",
+    );
+    expect(created(h)).toBeUndefined();
+
+    h.facts.set("claude-opus-5-5", { toolsVerified: true, readsImages: false });
+    const missingImages = await h.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        needsImages: true,
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        why: "user asked for Claude Aurora",
+      }),
+    );
+    expect(missingImages.isError).toBe(true);
+    expect(missingImages.result).toMatchObject({
+      status: "refused",
+      reason: "model-not-eligible",
+    });
+    expect(String((missingImages.result as { message: string }).message)).toContain(
+      "cannot read images",
+    );
+    expect(created(h)).toBeUndefined();
+
+    const withSeesImages = harness(standardRoles, {
+      seesImagesAvailable: () => true,
+      providerModels: () => [
+        {
+          providerInstanceId: AURORA,
+          displayName: "Claude Aurora",
+          enabled: true,
+          ready: true,
+          modelIds: ["claude-opus-5-5"],
+        },
+      ],
+    });
+    withSeesImages.facts.set("claude-opus-5-5", { toolsVerified: true, readsImages: false });
+    const allowedViaSeesImages = await withSeesImages.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        needsImages: true,
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        why: "user asked for Claude Aurora",
+      }),
+    );
+    expect(allowedViaSeesImages.isError).toBe(false);
+    expect(allowedViaSeesImages.result).toMatchObject({ status: "started" });
+  });
 });
 
 const WORKER = "20000000-0000-4000-8000-0000000000bb";
