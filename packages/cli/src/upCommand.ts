@@ -1,11 +1,7 @@
 import { lstat, readlink, rm } from "node:fs/promises";
-import { userInfo } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import {
-  evaluateInstallationAction,
-  resolveInstallation,
-  type HostRuntimePaths,
-} from "@octant/host-runtime";
+import { evaluateInstallationAction, resolveInstallation } from "@octant/host-runtime";
 import {
   formatLinuxReadiness,
   probeLinuxReadiness,
@@ -52,9 +48,17 @@ interface OutputWriter {
   write(chunk: string): unknown;
 }
 
+export interface UpPaths {
+  readonly dataDirectory: string;
+  readonly configDirectory: string;
+  readonly stateDirectory: string;
+  readonly uid?: number;
+  readonly runtimeDirectory?: string;
+}
+
 export interface RunUpCliCommandOptions {
   readonly command: UpCliCommand;
-  readonly paths: HostRuntimePaths;
+  readonly paths: UpPaths;
   readonly installRoot: string;
   readonly home: string;
   readonly platform: NodeJS.Platform;
@@ -62,6 +66,7 @@ export interface RunUpCliCommandOptions {
   readonly interactive: boolean;
   readonly stdout: OutputWriter;
   readonly stderr: OutputWriter;
+  readonly isDesktopServiceActive?: () => Promise<boolean>;
   readonly probeReadiness?: () => Promise<LinuxReadinessReport>;
   readonly enableAndStart: (installRoot: string) => Promise<number>;
   readonly runPairing?: (options: ServerPairingOptions) => Promise<number>;
@@ -102,10 +107,14 @@ export async function runUpCliCommand(options: RunUpCliCommandOptions): Promise<
     return 2;
   }
 
-  const desktopServiceActive = await installedUserServiceIsDesktop({
-    home: options.home,
-    platform: options.platform,
-  });
+  const desktopServiceActive = await (
+    options.isDesktopServiceActive ??
+    (() =>
+      installedUserServiceIsDesktop({
+        home: options.home,
+        platform: options.platform,
+      }))
+  )();
   const installation = await resolveInstallation({
     installRoot: options.installRoot,
     desktopServiceActive,
@@ -135,10 +144,10 @@ export async function runUpCliCommand(options: RunUpCliCommandOptions): Promise<
             probeLinuxReadiness({
               platform: options.platform,
               arch: options.arch,
-              uid: options.paths.uid,
+              uid: options.paths.uid ?? process.getuid?.() ?? 0,
               dataDirectory: options.paths.dataDirectory,
               installRoot: options.installRoot,
-              temporaryDirectory: options.paths.runtimeDirectory,
+              temporaryDirectory: options.paths.runtimeDirectory ?? tmpdir(),
             }))
         )()
       : undefined;
@@ -296,12 +305,14 @@ export async function runOwnedHeadlessUninstall(
   await options.manager.stop().catch(() => undefined);
   await options.manager.disable().catch(() => undefined);
   await options.manager.uninstall().catch(() => undefined);
-  const launcher = join(options.home, ".local", "bin", "octant");
-  const launcherStat = await lstat(launcher).catch(() => undefined);
-  if (launcherStat?.isSymbolicLink()) {
-    const target = await readlink(launcher).catch(() => "");
-    if (resolve(dirname(launcher), target).startsWith(`${resolve(options.installRoot)}/`)) {
-      await rm(launcher, { force: true }).catch(() => undefined);
+  if (options.platform !== "win32") {
+    const launcher = join(options.home, ".local", "bin", "octant");
+    const launcherStat = await lstat(launcher).catch(() => undefined);
+    if (launcherStat?.isSymbolicLink()) {
+      const target = await readlink(launcher).catch(() => "");
+      if (resolve(dirname(launcher), target).startsWith(`${resolve(options.installRoot)}/`)) {
+        await rm(launcher, { force: true }).catch(() => undefined);
+      }
     }
   }
   return await options.removeArtifact();

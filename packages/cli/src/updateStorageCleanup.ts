@@ -61,12 +61,18 @@ export async function planUpdateStorageCleanup(
   const stagingDir = join(options.installRoot, "staging");
 
   const activeTarget = await readlink(join(options.installRoot, "current")).catch(() => undefined);
+  const cleanedActiveTarget =
+    activeTarget !== undefined &&
+    activeTarget.startsWith("\\\\?\\") &&
+    /^[A-Za-z]:\\/.test(activeTarget.slice(4))
+      ? activeTarget.slice(4)
+      : activeTarget;
   const resolvedActive =
-    activeTarget === undefined
+    cleanedActiveTarget === undefined
       ? undefined
-      : isAbsolute(activeTarget)
-        ? resolve(activeTarget)
-        : resolve(options.installRoot, activeTarget);
+      : isAbsolute(cleanedActiveTarget)
+        ? resolve(cleanedActiveTarget)
+        : resolve(options.installRoot, cleanedActiveTarget);
 
   const record = await readInstallationRecord(options.installRoot);
   const lastHealthyVersion = record.status === "ok" ? record.record.lastHealthyVersion : undefined;
@@ -100,7 +106,12 @@ export async function planUpdateStorageCleanup(
       continue;
     }
     const bytes = await measureDirectoryBytes(entryPath);
-    const active = resolvedActive === resolve(entryPath);
+    const resolvedEntry = resolve(entryPath);
+    const active =
+      resolvedActive !== undefined &&
+      (process.platform === "win32"
+        ? resolvedActive.toLowerCase() === resolvedEntry.toLowerCase()
+        : resolvedActive === resolvedEntry);
     if (active) {
       retained.push({
         version: entry.name,

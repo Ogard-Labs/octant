@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { AggregateId } from "@octant/contracts";
 import type { AppReleaseRing, HeadlessBuildTarget } from "@octant/contracts/app-updates";
@@ -27,6 +27,7 @@ import {
   evaluateInstallationAction,
   hostUpdatePolicyPath,
   HostUpdatePolicyStore,
+  isWindowsSystemRoot,
   resolveInstallation,
   resolveUpdateFeedBaseUrl,
   type HostRuntimePaths,
@@ -309,7 +310,7 @@ interface OutputWriter {
 
 export interface RunUpdateCliCommandOptions {
   readonly command: UpdateCliCommand;
-  readonly paths: HostRuntimePaths;
+  readonly paths: Pick<HostRuntimePaths, "configDirectory" | "dataDirectory">;
   readonly home: string;
   readonly platform: NodeJS.Platform;
   readonly arch: string;
@@ -318,6 +319,7 @@ export interface RunUpdateCliCommandOptions {
   readonly interactive: boolean;
   readonly stdout: OutputWriter;
   readonly stderr: OutputWriter;
+  readonly isDesktopServiceActive?: () => Promise<boolean>;
   readonly openSession: () => Promise<OpenedLocalControlSession | undefined>;
   readonly ports: HeadlessUpgradePorts;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -397,10 +399,14 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     return 0;
   }
 
-  const desktopServiceActive = await installedUserServiceIsDesktop({
-    home: options.home,
-    platform: options.platform,
-  });
+  const desktopServiceActive = await (
+    options.isDesktopServiceActive ??
+    (() =>
+      installedUserServiceIsDesktop({
+        home: options.home,
+        platform: options.platform,
+      }))
+  )();
   const installation = await resolveInstallation({
     installRoot: command.installRoot,
     desktopServiceActive,
@@ -743,7 +749,10 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     );
   }
   const cacheDir = join(options.paths.dataDirectory, "headless-builds");
-  await mkdir(cacheDir, { recursive: true, mode: 0o700 });
+  await mkdir(
+    cacheDir,
+    options.platform === "win32" ? { recursive: true } : { recursive: true, mode: 0o700 },
+  );
   const downloaded = await downloadVerifiedHeadlessTarball({
     release: checked.release,
     destinationDirectory: cacheDir,
@@ -754,7 +763,15 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
   }
   const unpackDir = await mkdtemp(join(tmpdir(), "octant-update-unpack-"));
   try {
-    await execFileAsync("tar", ["-xzf", downloaded.tarPath, "-C", unpackDir, "--no-same-owner"]);
+    if (options.platform === "win32") {
+      const systemRoot = options.environment.SystemRoot ?? "C:\\Windows";
+      const tarExe = isWindowsSystemRoot(systemRoot)
+        ? win32.join(systemRoot, "System32", "tar.exe")
+        : "tar.exe";
+      await execFileAsync(tarExe, ["-xzf", downloaded.tarPath, "-C", unpackDir]);
+    } else {
+      await execFileAsync("tar", ["-xzf", downloaded.tarPath, "-C", unpackDir, "--no-same-owner"]);
+    }
     const [top] = await readdir(unpackDir);
     if (top === undefined) {
       return emitError(command.json, stdout, stderr, "Unpacked archive was empty.", 1);
