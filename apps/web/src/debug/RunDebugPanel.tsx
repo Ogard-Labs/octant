@@ -647,7 +647,7 @@ function Configurations(props: {
         }
         className="shell-state outline-0"
         icon={<Bug aria-hidden="true" size={16} />}
-        message="No debug adapter is switched on for Code."
+        message="Switch one on in Skills & Extensions, then check again."
         role="status"
         title="No debug adapter"
       />

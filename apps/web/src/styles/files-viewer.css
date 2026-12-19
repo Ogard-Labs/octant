@@ -522,12 +522,25 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   margin: 0;
   padding: var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
   text-align: center;
+}
+
+/* The mark, a title and one muted line, as every tool's empty state draws
+   them: the sentence alone was the one empty state with no title. */
+.code-files-viewer__empty > svg {
+  margin-bottom: var(--oct-space-1);
+  color: var(--oct-muted);
+}
+
+.code-files-viewer__empty > strong {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* 260px, narrowing with the pane to 192px (28% of it), so a narrow window

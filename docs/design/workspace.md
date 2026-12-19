@@ -1831,7 +1831,10 @@ then the editor filling the tool, and the file tree as a column 260px wide,
 narrowing with the pane to 192px (28% of it; the floor holds a 15-character
 name beside its change mark), at the right with its filter field on top in a 32px row on the pane's 12px inset.
 The filter is the shared 28px field with 13px text and one Clear of its own
-(the platform's cancel mark is hidden: the two drew two crosses).
+(the platform's cancel mark is hidden: the two drew two crosses). With no
+file open the editor shows the mark, **No file open** and the line "Choose a
+file to open it here.", as every tool's empty state does; the sentence alone was
+the one empty state with no title.
 An opened folder's children stand directly under it, whatever order the
 listing reached the window in (a folder opened later drew its children at the
 tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
