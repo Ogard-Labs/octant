@@ -269,7 +269,10 @@ describe("CodeProjectPullRequests", () => {
     // The form stands whole before a thread is chosen, its start held back
     // under a line that says what it waits for.
     expect(screen.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
-    expect(screen.getByText("Choose a thread first.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start babysitting" })).toHaveAccessibleDescription(
+      "Choose a thread first.",
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
@@ -496,13 +499,19 @@ describe("CodeProjectPullRequests", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Babysit pull requests" }));
     const dialog = within(screen.getByRole("dialog"));
+    // Focus starts on the way out.
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus());
     for (const number of [12, 13, 14, 15])
       expect(dialog.getByRole("checkbox", { name: new RegExp("#" + number) })).toBeChecked();
     await user.click(dialog.getByRole("checkbox", { name: /#15/ }));
     expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toBeDisabled();
-    expect(dialog.getByText("Choose the thread that repairs each pull request.")).toBeVisible();
-    // An unticked row keeps its thread field, held back, and the line says what
-    // starting does instead of going away.
+    expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toHaveAccessibleDescription(
+      "Choose a repairing thread.",
+    );
+    // A request with one linked thread names it where the chooser would be.
+    expect(dialog.getAllByText(/^Repaired in /)).toHaveLength(3);
+    // An unticked row keeps its thread field, held back, and the reason goes
+    // with the held start.
     await user.click(dialog.getByRole("checkbox", { name: /#13/ }));
     expect(dialog.getByRole("combobox", { name: /Repairing thread/ })).toBeDisabled();
     expect(
@@ -512,12 +521,12 @@ describe("CodeProjectPullRequests", () => {
     for (const number of [12, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
     expect(dialog.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
-    expect(dialog.getByText("Tick a pull request to babysit it.")).toBeVisible();
+    expect(dialog.getByText("Tick a pull request first.")).toBeVisible();
     for (const number of [12, 13, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
-    expect(dialog.queryByText("Choose the thread that repairs each pull request.")).toBeNull();
+    expect(dialog.queryByText("Choose a repairing thread.")).toBeNull();
     expect(
       dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
     ).toBeVisible();

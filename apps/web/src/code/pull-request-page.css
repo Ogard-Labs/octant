@@ -177,12 +177,6 @@
   white-space: nowrap;
 }
 
-/* A Babysit dialog's title runs the dialog's width: balanced like every
-   heading, a long request's name broke after its third word. */
-.pr-page__watch-title {
-  text-wrap: wrap;
-}
-
 /* Filter and Sort end the count row. */
 .pr-page__list-tools {
   display: flex;
