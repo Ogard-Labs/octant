@@ -24,7 +24,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsEmptyRow, SettingsSection } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -66,6 +66,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
   );
   const resolved = resolveImageCustomSources(props.settings.customSources, instances);
   const atLimit = props.settings.customSources.length >= IMAGE_GENERATION_MAX_CUSTOM_SOURCES;
+  const limitId = useId();
   const [adding, setAdding] = useState(false);
 
   const apply = (customSources: ReadonlyArray<ImageGenerationCustomSource>) =>
@@ -151,31 +152,36 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                   </SettingRow>
                 );
               })}
-              <SettingRow
-                description={
-                  eligible.length === 0
+              {/* Add image source stands at the group's end, as Add image
+                  provider and Add video provider do: a row named for it with
+                  an "Add…" button was a fourth way to draw an add action. */}
+              {resolved.length === 0 ? (
+                <SettingsEmptyRow>
+                  {eligible.length === 0
                     ? "Add an OpenAI-compatible custom endpoint above, then choose its model here."
-                    : atLimit
-                      ? `Up to ${IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are supported. Remove one to add another.`
-                      : resolved.length === 0
-                        ? "No custom image sources are configured."
-                        : "Another model on an OpenAI-compatible endpoint."
-                }
-                label="Add image source"
-                more="Saved profiles in Image generator choose defaults for a generation, such as the model, size, and quality."
-                scope="app"
-                settingId="custom-image-sources"
-              >
-                <OctantButton
-                  disabled={eligible.length === 0 || atLimit}
-                  onClick={() => setAdding(true)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Add…
-                </OctantButton>
-              </SettingRow>
+                    : "No custom image source yet."}
+                </SettingsEmptyRow>
+              ) : null}
+              {eligible.length === 0 ? null : (
+                <div className="image-sources__foot" data-setting-id="custom-image-sources">
+                  {atLimit ? (
+                    <span className="oct-row-detail" id={`${limitId}-reason`}>
+                      Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are
+                      supported. Remove one to add another.
+                    </span>
+                  ) : null}
+                  <OctantButton
+                    {...(atLimit ? { "aria-describedby": `${limitId}-reason` } : {})}
+                    disabled={atLimit}
+                    onClick={() => setAdding(true)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Add image source
+                  </OctantButton>
+                </div>
+              )}
             </div>
             {eligible.length === 0 ? null : (
               <CustomImageSourceForm
@@ -391,7 +397,7 @@ function CustomImageSourceForm(props: {
 
   return (
     <SettingsFormDialog
-      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it."
+      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it. Saved profiles in Image generator choose defaults for a generation, such as the model, size, and quality."
       onClose={() => {
         setProblem(undefined);
         props.onClose();

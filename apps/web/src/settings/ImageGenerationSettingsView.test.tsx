@@ -111,8 +111,7 @@ describe("ImageGenerationSettingsView", () => {
       />,
     );
     expect(screen.getByText(/Connect an OpenAI-compatible image API/)).toBeVisible();
-    // The note on what a saved profile chooses waits behind the add row's More.
-    expect(screen.getByText(/Saved profiles in Image generator/)).toBeInTheDocument();
+    expect(screen.getByText("No custom image source yet.")).toBeVisible();
   });
 
   it("does not count a configured image profile as needing setup", () => {
@@ -129,7 +128,7 @@ describe("ImageGenerationSettingsView", () => {
     // The image profile has no runtime observation to grade (probing one is
     // refused); the summary's one setup-needed row is the custom endpoint.
     expect(screen.getByRole("status", { name: "Provider readiness summary" })).toHaveTextContent(
-      "0 ready · 1 needs setup · 0 off",
+      "1 needs setup",
     );
   });
 
@@ -200,8 +199,10 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Add…" }));
+    await user.click(screen.getByRole("button", { name: "Add image source" }));
     const form = screen.getByRole("form", { name: "Add image source" });
+    // The note on what a saved profile chooses is in the dialog's sentence.
+    expect(within(form).getByText(/Saved profiles in Image generator/)).toBeVisible();
 
     await user.click(within(form).getByRole("button", { name: "Add image source" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a label.");
@@ -239,7 +240,7 @@ describe("ImageGenerationSettingsView", () => {
         settings={settings}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Add…" }));
+    await user.click(screen.getByRole("button", { name: "Add image source" }));
     const form = screen.getByRole("form", { name: "Add image source" });
     await user.type(within(form).getByRole("textbox", { name: "Image source label" }), "Again");
     await user.type(within(form).getByRole("textbox", { name: "Image source model" }), "recraftv3");

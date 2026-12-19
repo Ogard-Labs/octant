@@ -96,18 +96,22 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
           <SettingsSection title="Speech to text">
             <div className="setgroup">
               <SettingRow
+                // The row says what the choice does now in one sentence; what
+                // the row is for and how to name a model wait behind More,
+                // since all three ran to three lines beside a 180px select.
                 description={
-                  <>
-                    Where your speech is turned into text.{" "}
-                    <TranscriptionStatus
-                      current={props.settings.transcription}
-                      instances={instances}
-                      local={local}
-                      localChosen={props.settings.transcriptionEngine !== undefined}
-                      noChoices={choices.length === 0}
-                    />
-                  </>
+                  <TranscriptionStatus
+                    current={props.settings.transcription}
+                    instances={instances}
+                    local={local}
+                    localChosen={props.settings.transcriptionEngine !== undefined}
+                  />
                 }
+                more={`Where your speech is turned into text.${
+                  choices.length === 0 && props.settings.transcription === undefined
+                    ? " No endpoint lists a transcription model yet; Other model… takes one by name."
+                    : ""
+                }`}
                 focused={props.focusedSetting === settingId("transcription")}
                 label="Transcribe with"
                 scope="app"
@@ -385,18 +389,13 @@ function useLocalFallback(): string | undefined {
 function TranscriptionStatus(props: {
   readonly current: SpeechEndpointRef | undefined;
   readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
-  readonly noChoices: boolean;
   readonly local: LocalEngine;
   readonly localChosen: boolean;
 }) {
   const fallback = useLocalFallback();
   const sentence = props.localChosen
     ? localEngineState(props.local, fallback).sentence
-    : `${describeResolution("transcription", resolveSpeechEndpoint(props.current, props.instances))}${
-        props.noChoices && props.current === undefined
-          ? " No endpoint lists a transcription model yet; you can still enter one by name."
-          : ""
-      }`;
+    : describeResolution("transcription", resolveSpeechEndpoint(props.current, props.instances));
   return <span role="status">{sentence}</span>;
 }
 
@@ -467,6 +466,7 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
       <OctantSelectField
         aria-label="Transcribe with"
         className="settings-view__select window-no-drag"
+        popupAlign="end"
         onValueChange={(value) => {
           if (value === OTHER) {
             setOtherOpen(true);

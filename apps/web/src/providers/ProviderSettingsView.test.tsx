@@ -1564,9 +1564,10 @@ describe("ProviderSettingsView", () => {
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("status", { name: "Provider readiness summary" })).toHaveTextContent(
-      /0 ready/,
-    );
+    // An updating provider is not counted ready, and a zero count is left out.
+    expect(
+      screen.getByRole("status", { name: "Provider readiness summary" }),
+    ).not.toHaveTextContent(/ready/);
   });
 
   it("names the CLI update once, for a provider whose own name already ends in CLI", async () => {

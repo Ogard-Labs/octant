@@ -393,8 +393,10 @@ which Projects can connect. Octant Harness
 opens with model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models. Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
-Other model…, a select at the row's end whose sentence says what the choice
-does now, since stacked under its sentence it read as a second row style;
+Other model…, a select at the row's end whose one sentence says what the choice
+does now, since stacked under its sentence it read as a second row style; what
+the row is for and how to name a model wait behind More, since all three ran
+to three lines beside the select, and its list lines up with the select's end;
 Apple Speech says whether its model is on this Mac, with a
 Download model button beside the select that fetches it on request), the dictation Language and Your
 dictionary, speech (one **Read aloud with** row that says which voice reads,
@@ -402,10 +404,11 @@ this computer's or an endpoint's, with **Choose a voice…** or **Change…**), 
 Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image
-sources (a row per source that says what it runs, then **Add image source**),
-with **Add image provider** and **Add video provider** at their groups' end
-like every other add action on the page, since at the start they were the
-page's one add action on the other side,
+sources (a row per source that says what it runs, the group's grey line while
+there is none, then **Add image source** at the group's end), with **Add image
+provider** and **Add video provider** at their groups' end the same way, since
+at the start they were the page's one add action on the other side and a row
+named for the action with an "Add…" button was a fourth look,
 and, once two image profiles are ready, **Used without asking** with one
 select, **Image profile used without asking** (First ready profile, then each ready
 profile by name), the profile a thread at Full access, or outside Strict,

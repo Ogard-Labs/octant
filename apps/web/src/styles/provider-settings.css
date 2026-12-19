@@ -1555,3 +1555,15 @@
   padding-inline: var(--oct-settings-row-start) var(--oct-settings-row-inset);
   border-top: 0;
 }
+
+/* Add image source ends its group on the controls' edge, as Add image
+   provider and Add video provider end theirs; a reason it is held stands
+   before it. */
+.image-sources__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}

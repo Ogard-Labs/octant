@@ -529,8 +529,17 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
                 className="provider-settings__summary"
                 role="status"
               >
-                {readinessSummary.ready} ready · {readinessSummary.needsSetup} needs setup ·{" "}
-                {readinessSummary.off} off
+                {/* Only what is there: "1 ready · 0 needs setup · 0 off" spent
+                    two counts on nothing. */}
+                {[
+                  readinessSummary.ready === 0 ? undefined : `${readinessSummary.ready} ready`,
+                  readinessSummary.needsSetup === 0
+                    ? undefined
+                    : `${readinessSummary.needsSetup} ${readinessSummary.needsSetup === 1 ? "needs" : "need"} setup`,
+                  readinessSummary.off === 0 ? undefined : `${readinessSummary.off} off`,
+                ]
+                  .filter((part): part is string => part !== undefined)
+                  .join(" · ")}
               </span>
             )}
           </>
