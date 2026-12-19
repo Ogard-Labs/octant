@@ -520,9 +520,10 @@
   white-space: pre;
 }
 
-/* Under 680px a long line wraps rather than scrolling sideways: beside a side
-   panel the column cut the first line mid-word behind a sideways bar. */
-@container (width < 680px) {
+/* Under 480px a long line wraps rather than scrolling sideways: beside a side
+   panel the column cut the first line mid-word behind a sideways bar. Wider
+   columns scroll and keep the code's shape: at 680 a 900 window wrapped. */
+@container (width < 480px) {
   .code-block__pre code {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

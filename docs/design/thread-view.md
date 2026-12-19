@@ -388,9 +388,11 @@ then mono one step below the reply on the application ground, in the Files edito
 colours: the block draws plain, and colours once the editor's engine has
 loaded, which it does on the first fenced block with a language and never with
 the window; a language the editor does not know, or an engine that fails to
-load, stays plain. A block narrower than 680px wraps its long lines instead
+load, stays plain. A block narrower than 480px wraps its long lines instead
 of scrolling sideways: beside a side panel the column cut the first line
-mid-word behind a sideways bar. Tool summaries have 4px above and 12px below the group.
+mid-word behind a sideways bar. A wider block scrolls sideways inside its box
+and keeps the code's shape (wrapping under 680px broke a 900px window's code
+into lines its author never wrote). Tool summaries have 4px above and 12px below the group.
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
