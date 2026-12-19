@@ -215,6 +215,11 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         lastReadRef.current = { query, accountRef: activeAccountRef, page };
         setList({ status: "ready", page });
         setUpdatedAt(Date.now());
+        setDetail((current) => {
+          const next = listedReader(current, page.rows);
+          if (next !== current) detailGenerationRef.current += 1;
+          return next;
+        });
       },
       (error: unknown) => {
         if (!active || generation !== listGenerationRef.current) return;
@@ -251,6 +256,15 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
     }
   }
 
+  // The reader keeps an issue only while the list still lists it: after a
+  // refresh that no longer had it, the reader went on showing it.
+  const keepListedIssue = (rows: ReadonlyArray<LinearIssueRow>) =>
+    setDetail((current) => {
+      const next = listedReader(current, rows);
+      if (next !== current) detailGenerationRef.current += 1;
+      return next;
+    });
+
   async function openIssue(id: string): Promise<void> {
     const generation = ++detailGenerationRef.current;
     setDetail({ status: "loading", id });
@@ -277,6 +291,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         lastReadRef.current = { query, accountRef: activeAccountRef, page: next };
         setList({ status: "ready", page: next });
         setUpdatedAt(Date.now());
+        keepListedIssue(next.rows);
       },
       (error: unknown) => {
         if (generation !== listGenerationRef.current) return;
@@ -299,12 +314,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       : list.status === "error"
         ? list.page
         : undefined;
-  const selectedId =
-    detail.status === "ready"
-      ? detail.detail.id
-      : detail.status === "loading" || detail.status === "error"
-        ? detail.id
-        : undefined;
+  const selectedId = readerIssueId(detail);
   const filtered = debouncedSearch.trim() !== "" || !isEmptyFilter(query.filter);
   const busy = list.status === "loading" || list.status === "loading-more";
   const startThread = props.onStartThread;
@@ -313,6 +323,14 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   // An empty workspace dropped the column, so two pages of one kind looked
   // different when empty.
   const listHasRows = page !== undefined && page.rows.length > 0;
+  // One failure says so once. When the list and the open issue both failed,
+  // the reader holds the one notice over the rows still listed, and its Retry
+  // reads both again; two blocks said "unavailable" with two Retry buttons.
+  const readerFailed = detail.status === "error" && listHasRows;
+  const retryAll = () => {
+    if (list.status === "error") retryList();
+    if (detail.status === "error") void openIssue(detail.id);
+  };
 
   return (
     <section
@@ -459,11 +477,11 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
             {list.status === "loading" ? (
               <OctantEmpty layout="line" title="Loading issues…" />
             ) : null}
-            {list.status === "error" ? (
+            {list.status === "error" && !readerFailed ? (
               <IssueListNotice
                 loadedAt={listHasRows ? updatedAt : undefined}
                 message={list.message}
-                onRetry={retryList}
+                onRetry={retryAll}
               />
             ) : null}
             {page === undefined ? null : page.rows.length === 0 ? (
@@ -534,10 +552,11 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
           ) : null}
           {/* The notice Issues draws, with its Retry: without one the only
               way to ask again was to choose another row and come back. */}
-          {detail.status === "error" ? (
+          {readerFailed ? (
             <IssueListNotice
               message={detail.message}
-              onRetry={() => void openIssue(detail.id)}
+              onRetry={retryAll}
+              placement="reader"
               title="Issue unavailable"
             />
           ) : null}
@@ -561,6 +580,18 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       </div>
     </section>
   );
+}
+
+/** The reader as it stands while its issue is listed; closed once it is not. */
+function listedReader(detail: DetailState, rows: ReadonlyArray<LinearIssueRow>): DetailState {
+  const id = readerIssueId(detail);
+  return id === undefined || rows.some((row) => row.id === id) ? detail : { status: "idle" };
+}
+
+/** The issue the reader holds or is reading, if any. */
+function readerIssueId(detail: DetailState): string | undefined {
+  if (detail.status === "ready") return detail.detail.id;
+  return detail.status === "idle" ? undefined : detail.id;
 }
 
 /** The header's freshness, in the words Issues and Pull requests use. */
@@ -691,9 +722,6 @@ function IssueDetail(props: {
   readonly onStartThread?: () => void;
 }) {
   const { detail } = props;
-  const state = linearStateGlyph(detail.state);
-  const { Icon } = state;
-  const forgeState = state.forgeState ?? state.tone;
   return (
     <article
       aria-label={detail.identifier}
@@ -703,10 +731,11 @@ function IssueDetail(props: {
       <div className="pr-detail__body" data-tab="summary">
         <header className="pr-detail__head">
           <div className="pr-detail__kicker">
-            <span className="pr-state-pill" data-forge-state={forgeState}>
-              <Icon aria-hidden="true" size={16} />
+            {/* The list's chip, so a state wears one colour in both places:
+                Done was a green chip in the list and a purple pill here. */}
+            <OctantStatusChip tone={linearStateTone(detail.state.type)}>
               {detail.state.name}
-            </span>
+            </OctantStatusChip>
             {/* The identifier keeps the meta ink, as in the list: the state
                 chip before it already says the state. */}
             <span className="oct-meta">{detail.identifier}</span>

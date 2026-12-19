@@ -2255,15 +2255,20 @@ press at once. Linear keeps the rows it last read under the notice as Issues
 does, when the failed read asked for the same list. Its Retry is the outline
 button every Retry beside a failure wears. Refreshing the Linear list keeps
 the issue being read open, since it is the same list read again; another
-search, filter or workspace is another list and closes it. An issue that
-cannot be read shows the same notice in the reader ("Issue unavailable") with
-its own Retry, as Issues does: Refresh closed the open issue, and a failed
-read could only be asked again by choosing another row and coming back. A Linear row, and the reader's header,
-show the workflow state as a chip and the identifier in the one meta ink;
-green for three states and purple for one said little, and the reader once
-still coloured it.
-While the list carries that notice, the reader does not repeat it, and a list
-left with no rows clears the reader to its empty state. Every attention chip
+search, filter or workspace is another list and closes it, and a read that no
+longer lists the open issue closes the reader too: an emptied list once stood
+beside an issue it did not hold. An issue that cannot be read shows the
+reader's one line, centred where "Select an issue to read it" stands, with the
+warning mark, "Issue unavailable", the reason and its own Retry: Refresh
+closed the open issue, and a failed read could only be asked again by choosing
+another row and coming back. A failure is said once: when the list and the
+issue opened from its kept rows both fail, the reader holds the one notice and
+its Retry reads both again; two blocks said "unavailable" with two Retry
+buttons. A Linear row, and the reader's header, show the workflow state as the
+same chip in the same tone, and the identifier in the one meta ink; green for
+three states and purple for one said little, and the reader's purple pill gave
+Done a second colour.
+A list left with no rows clears the reader to its empty state. Every attention chip
 on a pull request row carries a glyph, Conflicts included.
 
 Each pull request has one hover and selection surface. Its state glyph,
