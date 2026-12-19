@@ -76,17 +76,22 @@ A **look** is a preset for the existing `theme: "brand"`
 ([Canvas: Presentation and schema versions](canvas.md#presentation-and-schema-versions)),
 applied to a whole Canvas rather than one design.
 
-- **`brand` gains four things**, each behind a Canvas schema version:
-  - `scheme`: `light` (the default, so every brand design drawn today is
-    unchanged) or `dark`. A dark brand starts from a neutral dark base for each
-    role. It still never reads the workspace theme, so every surface draws it
-    identically.
-  - `font-*` tokens may name the bundled faces Octant installs into a frame
-    itself (Fraunces, Plus Jakarta Sans, Geist, and Geist Mono), ending in a
-    generic family so that an export without Octant's fonts falls back.
-  - `color-series-1` to `color-series-6`, so a look sets the chart palette as a
-    design system already can.
-  - A brand may be applied to a running design: the host writes its tokens and
+- **`brand` gains three things**, each behind a Canvas schema version:
+  - A `color-scheme` token: `light` (the default, so every brand design drawn
+    today is unchanged) or `dark`. A dark brand starts from a neutral dark base
+    for each role. It still never reads the workspace theme, so every surface
+    draws it identically. A brand that names its scheme is a complete look, so
+    typed blocks take all of its roles (background, surfaces, text, borders,
+    status tones, faces), where a design system without one lends typed blocks
+    only its chart colours and accent, as today.
+  - `font-*` tokens may name the bundled faces Octant installs itself
+    (Fraunces, Plus Jakarta Sans, Geist, and Geist Mono), ending in a generic
+    family so that an export without Octant's fonts falls back. `font-heading`
+    becomes a kit role, so headings take it.
+  - The chart colours a design system already names (`color-chart-1` to
+    `color-chart-6`) reach a brand frame's series roles too, as they reach typed
+    blocks.
+  - A brand may also be applied to a running design: the host writes its tokens and
     the frame kit into the running page it serves, which lifts
     `design-brand-refused` for running designs. Today the host writes nothing
     into a running page, so this ships with the library kit in phase 9, after
@@ -745,7 +750,7 @@ as [Canvas public links](canvas-public-links.md#the-service) requires. A phase
 that changes what people can do links a user guide PR.
 
 1. **Looks.** `brand` gains the dark scheme, the bundled and cached faces, and
-   series tokens. The six presets, the **Look** menu, the typography ladder,
+   chart colours in frames. The six presets, the **Look** menu, the typography ladder,
    looks for maps, plans, math, and diagram tones, looks on the public link, and
    contrast and visual checks across every preset. No new dependency.
 2. **Decks and the kit.** Deck craft in `describe`, the slide kit, the kit's
