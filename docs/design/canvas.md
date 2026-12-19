@@ -910,7 +910,13 @@ Zoom in) either side of the zoom it reads, then Fit. The reading is the
 scale the picture draws at, a board pixel to a screen pixel ("56%" when a
 fitted flow's screens draw at about half their size), so it changes as the
 board's box does; counted from Fit, it read "100%" whatever size the screens
-were drawn at.
+were drawn at. The row is the toolbar's 28px: its segments are 28px buttons
+under one hairline edge, 4px stand between the reading and the buttons beside
+it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
+is as tall as its drawn screens, edges and labels with a 24px margin, at the
+scale a 16:9 box draws the whole layout: a phone screen's layout box is a
+whole phone tall while its mockup is as tall as its content, which left about
+200px empty above and below the cards.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's

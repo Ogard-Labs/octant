@@ -2441,11 +2441,23 @@
   align-items: center;
 }
 
+/* The group is the toolbar's 28px: its segments are 28px buttons and its
+   edge is drawn over them rather than around them, which stood it 26px tall
+   on 24px segments. */
 .canvas-board__zoom-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
+}
+
+.canvas-board__zoom-group::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oct-border);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .canvas-board__zoom-group > button {
@@ -2470,6 +2482,7 @@
 
 .canvas-board__zoom {
   min-width: 4ch;
+  padding-inline: var(--oct-space-1);
   font-size: var(--oct-text-xs);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -2490,6 +2503,17 @@
    proportions so a tall flow is not reduced into a widescreen thumbnail. */
 
 .canvas-view--thread .canvas-board__svg {
+  aspect-ratio: var(--octant-diagram-aspect-ratio);
+}
+
+/* A flow board is as tall as its drawn screens and their margin, at the scale
+   a 16:9 box draws the whole layout (FlowBoard measures the ratio); in a
+   thread it keeps the picture's own proportions. */
+.canvas-flow-board > .canvas-board__svg {
+  aspect-ratio: var(--canvas-flow-crop-ratio, 16 / 9);
+}
+
+.canvas-view--thread .canvas-flow-board > .canvas-board__svg {
   aspect-ratio: var(--octant-diagram-aspect-ratio);
 }
 
