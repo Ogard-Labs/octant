@@ -2119,7 +2119,7 @@ describe("CodeProjectPullRequests", () => {
 
     const search = screen.getByRole("searchbox", { name: "Search pull requests" });
     await user.type(search, "missing title");
-    expect(screen.getByText("No pull requests match “missing title”")).toBeVisible();
+    expect(screen.getByText(/No pull requests match\./)).toBeVisible();
     expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear pull-request search" }));
@@ -2127,6 +2127,29 @@ describe("CodeProjectPullRequests", () => {
     expect(search).toHaveFocus();
     expect(load).toHaveBeenCalledTimes(1);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the side panel's search in place and says a search found nothing in the list's place", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <CodeProjectPullRequests
+        presentation="dock"
+        projectId={projectAId}
+        load={async () => view()}
+        refresh={async () => view()}
+      />,
+    );
+    await screen.findByText("List active pull requests");
+    const search = screen.getByRole("searchbox", { name: "Search pull requests" });
+    await user.type(search, "zzzz");
+    const line = screen.getByText(/No pull requests match\./);
+    // The line follows the search in the list's place; a centred empty state
+    // stood over the field in the side panel.
+    expect(search.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".surface-empty")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(await screen.findByText("List active pull requests")).toBeVisible();
+    expect(search).toHaveFocus();
   });
 
   it("opens the chosen pull request beside the list, and counts the status chips", async () => {

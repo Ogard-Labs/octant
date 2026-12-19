@@ -1069,10 +1069,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   line-height: var(--oct-leading-body);
 }
 
-.code-project-pull-requests__status[data-state="stale"] {
-  color: var(--oct-meta);
-}
-
 .code-project-pull-requests__search input {
   height: 30px;
   padding-right: 32px;
@@ -1158,7 +1154,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-pull-requests[data-bar-hosted="true"] .surface-toolbar__search input {
-  height: 24px;
+  height: 28px;
+  font-size: var(--oct-text-detail);
 }
 
 .guardrail-level {

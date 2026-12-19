@@ -1074,20 +1074,22 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 </p>
               ))}
           {visibleRows.length === 0 && normalizedSearch !== "" ? (
-            <OctantEmpty
-              layout="line"
-              action={
-                <OctantButton
-                  onClick={() => setSearch("")}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Clear search
-                </OctantButton>
-              }
-              title={`No pull requests match “${search.trim()}”`}
-            />
+            // The line stands where the rows would be, under the search that
+            // found nothing: a centred empty state moved the field and, in
+            // the side panel, was drawn over it.
+            <p className="code-project-pull-requests__empty" role="status">
+              No pull requests match.{" "}
+              <OctantButton
+                onClick={() => {
+                  setSearch("");
+                  searchInput.current?.focus();
+                }}
+                type="button"
+                variant="link"
+              >
+                Clear search
+              </OctantButton>
+            </p>
           ) : null}
           {visibleRows.length === 0 &&
           normalizedSearch === "" &&
@@ -2091,6 +2093,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   readonly onSelect: (key: string) => void;
 }) {
   const { row, stack } = props;
+  const placement = useDockBarPlacement();
   const stackSentence =
     stack === undefined ? undefined : `${stackPlaceSentence(stack, row.forge)}.`;
   const parts = pullRequestStatusParts(row);
@@ -2137,6 +2140,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
       selection="pressed"
       state={stateGlyph(row)}
       title={row.title}
+      tooltipSide={placement === "side" ? "left" : "top"}
       tooltip={
         <span className="work-list__tooltip">
           <span>
