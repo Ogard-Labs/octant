@@ -2700,7 +2700,11 @@ threads** in both Work and Code. **Filters** opens a bar under the toolbar
 that pushes the lanes down, with focus on its first status chip; Escape in it
 closes it and returns focus to Filters. As a popover it covered the first
 lanes' cards. Each status chip keeps one dot form, on or off, and a check marks
-the ones that are on. Inside the bar, **Reset filters** keeps it open and
+the ones that are on; one that is off keeps the chip's edge as a quiet hairline,
+so its dot stands inside a chip as the others' do. A status the filters leave
+out has no lane and is not named among the empty ones. **Filters** carries no
+count: the row of active filters under the toolbar names each one, and a count
+beside it said the same thing twice. Inside the bar, **Reset filters** keeps it open and
 focuses the first status chip as Reset becomes disabled. **Refresh** is named
 in words beside View; it was the toolbar's one unnamed icon. In side-by-side columns an empty lane says "No threads" in one quiet
 line, read as a status by assistive technology. In a tight

@@ -108,7 +108,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".bell .bell-count",
   // The rail's count on a destination's face.
   ".sidebar-rail__badge",
-  ".code-board__filter-count",
   ".first-run__rail-marker",
   ".first-run__session-total",
   ".endpoint-flow__step-number",

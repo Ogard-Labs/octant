@@ -2005,7 +2005,8 @@ its narrow layout. Project grouping and Code's List layout keep their own presen
 Search, Filters, View and Refresh stay on one compact toolbar where space
 allows. View holds grouping, the empty-group preference and Code's layout, and
 is a named button like Filters, since an unnamed sliders mark beside Refresh
-said nothing. Filters opens under its button at every width and shifts along
+said nothing. Its popover sets the labels in one column and the switches in
+the next, so both switches start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
 the toolbar rather than leaving it; a chosen status in it is a filled chip
 and one left out is its outline.
 
@@ -2035,8 +2036,11 @@ stacked lanes and the narrow grouped list, Focus puts work first and names
 the remaining empty statuses together below it when empty groups are enabled.
 All columns keeps every heading in workflow order.
 
-The card uses the shared depth shadow and sheen, a hairline, `--oct-radius-md`
-and 12px of padding. Its first line pairs the Project mark and name with the
+The card uses the in-page card fill (`--octant-card-surface`), the shared depth
+shadow and sheen, a hairline, `--oct-radius-md` and 12px of padding, and takes
+the row's hover wash over its whole shape under the pointer. On the page's card
+token the cards stood darker than the page in dark and read as holes, and an
+underlined title was the only sign of the pointer. Its first line pairs the Project mark and name with the
 age. The title leads into live activity (a turning arc and the latest subagent
 line, or "Working…"), or the [waiting request](workspace.md#boards-and-integrations).
 Active runs, failing checks and linked pull request previews follow. The
