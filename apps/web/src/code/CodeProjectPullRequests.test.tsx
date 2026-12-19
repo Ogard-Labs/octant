@@ -508,7 +508,13 @@ describe("CodeProjectPullRequests", () => {
     expect(
       dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
     ).toBeVisible();
-    await user.click(dialog.getByRole("checkbox", { name: /#13/ }));
+    // With nothing ticked the held-back start still has its reason.
+    for (const number of [12, 14])
+      await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
+    expect(dialog.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
+    expect(dialog.getByText("Tick a pull request to babysit it.")).toBeVisible();
+    for (const number of [12, 13, 14])
+      await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
     expect(dialog.queryByText("Choose the thread that repairs each pull request.")).toBeNull();

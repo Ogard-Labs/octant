@@ -1549,7 +1549,8 @@ CI or reviewers should be woken, not left polling; maintainer request,
   choice ("Choose a thread first."), beside the buttons so the dialog keeps
   one height once the thread is chosen. The bulk dialog's line has a row of
   its own above the buttons and always holds a sentence: "Choose the thread
-  that repairs each pull request." while a ticked row has no thread, otherwise
+  that repairs each pull request." while a ticked row has no thread, "Tick a
+  pull request to babysit it." while none is ticked, otherwise
   "Each thread repairs its pull request until it is ready to merge."; an
   unticked row keeps its thread field, held back, so ticking, unticking and
   choosing never change the dialog's height.

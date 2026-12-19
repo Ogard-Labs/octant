@@ -152,6 +152,9 @@ export function BulkBabysitDialog(props: {
     (row) => selected.has(projectPullRequestKey(row)) && !results[projectPullRequestKey(row)]?.done,
   );
   const unowned = pending.filter((row) => !owner(row));
+  const started = Object.values(results).some((result) => result.done);
+  // "pull or merge request" would wrap the footer's line in a 420px dialog.
+  const one = noun.includes(" or ") ? "request" : noun;
   async function start() {
     const write = props.client.setProjectPullRequestAutoFix?.bind(props.client);
     if (
@@ -264,14 +267,15 @@ export function BulkBabysitDialog(props: {
       <BabysitRuleFields all={all} label={label} busy={busy} setAll={setAll} setLabel={setLabel} />
       <div className="octant-dialog__actions">
         {/* The row always holds a sentence, so the dialog keeps one height as
-            threads are chosen: what is missing while a thread is, then what
-            starting does. An empty row read as a gap; a row that went away
-            moved the title and the buttons. */}
+            threads are chosen: what is missing while a thread or every tick
+            is, then what starting does. An empty row read as a gap; a row
+            that went away moved the title and the buttons. */}
         <BabysitMissing ownRow>
           {!busy && unowned.length > 0
             ? `Choose the thread that repairs each ${requestNoun(unowned)}.`
-            : // "pull or merge request" would wrap the line in a 420px dialog.
-              `Each thread repairs its ${noun.includes(" or ") ? "request" : noun} until it is ready to merge.`}
+            : !busy && pending.length === 0 && !started
+              ? `Tick a ${one} to babysit it.`
+              : `Each thread repairs its ${one} until it is ready to merge.`}
         </BabysitMissing>
         <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
           {pending.length === 0 ? "Close" : "Cancel"}
