@@ -409,11 +409,13 @@
 
 /* The presets hug their labels and wrap in a row. Laid in even columns, a
    short one stretched to the width of the long one above it, so the pills
-   came in two sizes. */
+   came in two sizes. The row is held to three presets, so five wrap three
+   and two: at the dialog's width four fitted and the fifth stood alone. */
 .routine-composer__suggestions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  max-width: 30rem;
+  gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -423,7 +425,14 @@
   font-size: var(--oct-text-xs);
 }
 
-/* What Octant understood, read back in a quiet well with the dialog's inset. */
+/* The room for what Octant read: the well's two lines, kept while it is
+   empty, so the dialog does not grow when the reading appears. */
+.routine-composer__reading {
+  min-height: calc(2 * 1.5 * var(--oct-text-sm) + var(--oct-space-1) + 2 * var(--oct-space-3));
+}
+
+/* What Octant understood, read back in a quiet well with the dialog's inset,
+   one line each. */
 .routine-composer__draft {
   display: flex;
   flex-direction: column;
@@ -435,13 +444,21 @@
   font-size: var(--oct-text-sm);
 }
 
-.routine-composer__draft-schedule {
+.routine-composer__draft-schedule,
+.routine-composer__draft-work {
+  max-width: 100%;
   margin: 0;
+  overflow: hidden;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routine-composer__draft-schedule {
   color: var(--oct-fg);
 }
 
 .routine-composer__draft-work {
-  margin: 0;
   color: var(--oct-muted);
 }
 
