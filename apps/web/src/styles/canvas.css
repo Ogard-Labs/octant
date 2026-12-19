@@ -2401,8 +2401,11 @@
 /* A plan: a head with progress and the view switch, then phases of task rows,
    a board of status columns, or the timeline. */
 
+/* One column that may shrink below its content, so a wide Gantt scrolls in
+   its own region instead of widening the block past a narrow Canvas. */
 .canvas-plan {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
 }
 
