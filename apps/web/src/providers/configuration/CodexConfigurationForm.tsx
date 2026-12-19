@@ -78,7 +78,6 @@ export function CodexConfigurationForm(props: CodexConfigurationFormProps) {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Codex settings for ${props.instance.displayName}`}
         >
           Save

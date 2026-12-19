@@ -9,8 +9,8 @@ import {
 } from "@octant/contracts";
 import { formatAntigravitySignInCommand, formatIsolatedAcpSignInCommand } from "@octant/domain";
 import { useRef, useState, type RefObject } from "react";
-import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { SettingRow } from "../../settings/primitives";
@@ -349,15 +349,30 @@ export function AcpAgentConfigurationForm(props: {
             settingId={`provider-${props.instance.id}-google-cloud-project`}
           >
             <OctantInput
-              aria-invalid={googleCloudProblem?.field === "project" ? true : undefined}
+              {...(googleCloudProblem?.field === "project"
+                ? {
+                    "aria-describedby": `provider-${props.instance.id}-google-cloud-project-error`,
+                    "aria-invalid": true,
+                  }
+                : {})}
               aria-label={`Google Cloud project for ${props.instance.displayName}`}
               className="settings-view__text-input"
               defaultValue={props.instance.configuration.googleCloud?.project ?? ""}
               id={`provider-${props.instance.id}-google-cloud-project-control`}
               name="googleCloudProject"
+              onChange={(event) => {
+                // The line goes as soon as the value is there.
+                if (googleCloudProblem?.field === "project" && event.currentTarget.value.trim() !== "")
+                  setGoogleCloudProblem(undefined);
+              }}
               required
               spellCheck={false}
             />
+            {googleCloudProblem?.field === "project" ? (
+              <OctantFieldError id={`provider-${props.instance.id}-google-cloud-project-error`}>
+                {googleCloudProblem.message}
+              </OctantFieldError>
+            ) : null}
           </SettingRow>
           <SettingRow
             htmlFor={`provider-${props.instance.id}-google-cloud-location-control`}
@@ -366,16 +381,31 @@ export function AcpAgentConfigurationForm(props: {
             settingId={`provider-${props.instance.id}-google-cloud-location`}
           >
             <OctantInput
-              aria-invalid={googleCloudProblem?.field === "location" ? true : undefined}
+              {...(googleCloudProblem?.field === "location"
+                ? {
+                    "aria-describedby": `provider-${props.instance.id}-google-cloud-location-error`,
+                    "aria-invalid": true,
+                  }
+                : {})}
               aria-label={`Google Cloud location for ${props.instance.displayName}`}
               className="settings-view__text-input"
               defaultValue={props.instance.configuration.googleCloud?.location ?? ""}
               id={`provider-${props.instance.id}-google-cloud-location-control`}
               name="googleCloudLocation"
+              onChange={(event) => {
+                // The line goes as soon as the value is there.
+                if (googleCloudProblem?.field === "location" && event.currentTarget.value.trim() !== "")
+                  setGoogleCloudProblem(undefined);
+              }}
               placeholder="us-central1"
               required
               spellCheck={false}
             />
+            {googleCloudProblem?.field === "location" ? (
+              <OctantFieldError id={`provider-${props.instance.id}-google-cloud-location-error`}>
+                {googleCloudProblem.message}
+              </OctantFieldError>
+            ) : null}
           </SettingRow>
         </>
       ) : null}
@@ -402,17 +432,11 @@ export function AcpAgentConfigurationForm(props: {
           />
         </SettingRow>
       ) : null}
-      {authentication === "agent-platform" && googleCloudProblem !== undefined ? (
-        <OctantAlert className="provider-settings__alert" tone="warning">
-          {googleCloudProblem.message}
-        </OctantAlert>
-      ) : null}
       <div className="provider-card__edit-actions">
         <OctantButton
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save ${profile.name} settings for ${props.instance.displayName}`}
         >
           Save
@@ -461,7 +485,6 @@ export function OllamaConfigurationForm(props: {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Ollama settings for ${props.instance.displayName}`}
         >
           Save
