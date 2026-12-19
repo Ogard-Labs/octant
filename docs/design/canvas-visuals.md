@@ -507,10 +507,10 @@ Elsewhere headings inherit the body face, as before. A brand design's frame
 installs the bundled faces its tokens name under their plain names.
 
 Under a look, the Canvas's own typed text reads as the kit's article: one
-heading ladder (h1 at the `3xl` step with tight tracking, h2 at `xl`, h3 at
-`lg`, and h4 at `base`, each in the strong ink and weight on the heading
-leading, with balanced lines), paragraphs and list items that avoid a lone last
-word, and the 72ch measure on the running text rather than on the block, so a
+heading ladder (h1 at the `3xl` step with tight tracking, h2 at `xl` with
+snug tracking, h3 at `lg` and h4 at `base` in the face's own spacing, each in
+the strong ink and weight on the heading leading, with balanced lines),
+paragraphs and list items that avoid a lone last word, and the 72ch measure on the running text rather than on the block, so a
 typed document and a designed article read as the same kind of page. A deck's
 slides keep their own layout. Without a look, typed text keeps the
 transcript's prose recipe and the block's own measure.

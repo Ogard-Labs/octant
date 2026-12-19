@@ -93,7 +93,8 @@
    (`oct-article`): one heading ladder with its spacing, and a 72-character
    measure on the running text rather than the block, so a typed document and
    a designed article read as the same kind of page. Headings balance their
-   lines and paragraphs avoid a lone last word. A deck's slides keep their own
+   lines and paragraphs avoid a lone last word. Only the display steps, h1
+   and h2, tighten their letters; h3 and h4 keep the face's own spacing. A deck's slides keep their own
    layout. Without a look, typed text keeps the transcript's prose recipe. */
 :is(.canvas-view, .canvas-share__snapshot-document)[data-look]
   .canvas-block:is([data-block-kind="heading"], [data-block-kind="rich-text"]):not(
@@ -121,7 +122,6 @@
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-leading-heading);
-  letter-spacing: var(--oct-tracking-snug);
   text-wrap: balance;
 }
 
@@ -136,6 +136,7 @@
   :is(h2.canvas-block__heading, .canvas-block__rich-text h2):not([data-block-kind="deck"] *) {
   margin: var(--oct-space-8) 0 var(--oct-space-3);
   font-size: var(--oct-text-xl);
+  letter-spacing: var(--oct-tracking-snug);
 }
 
 :is(.canvas-view, .canvas-share__snapshot-document)[data-look]
@@ -488,17 +489,11 @@
 }
 
 /* Under a look the bar is the look's accent on a fill of its ink: the native
-   bar kept its own green whatever `accent-color` named. Forced colours keep
-   the system parts below. */
+   bar kept its own green whatever `accent-color` named. Only a Canvas, its
+   deck player, a pinned block, and a share's snapshot carry `data-look`.
+   Forced colours keep the system parts below. */
 @media (forced-colors: none) {
-  :is(
-      .canvas-view,
-      .canvas-deck-player__body,
-      .home-canvas-block,
-      .canvas-share__snapshot-document
-    )[data-look]
-    .canvas-block__progress
-    progress {
+  [data-look] .canvas-block__progress progress {
     appearance: none;
     border: 0;
     border-radius: var(--oct-radius-pill);
@@ -506,36 +501,15 @@
     overflow: hidden;
   }
 
-  :is(
-      .canvas-view,
-      .canvas-deck-player__body,
-      .home-canvas-block,
-      .canvas-share__snapshot-document
-    )[data-look]
-    .canvas-block__progress
-    progress::-webkit-progress-bar {
+  [data-look] .canvas-block__progress progress::-webkit-progress-bar {
     background: var(--oct-fill-1);
   }
 
-  :is(
-      .canvas-view,
-      .canvas-deck-player__body,
-      .home-canvas-block,
-      .canvas-share__snapshot-document
-    )[data-look]
-    .canvas-block__progress
-    progress::-webkit-progress-value {
+  [data-look] .canvas-block__progress progress::-webkit-progress-value {
     background: var(--oct-accent);
   }
 
-  :is(
-      .canvas-view,
-      .canvas-deck-player__body,
-      .home-canvas-block,
-      .canvas-share__snapshot-document
-    )[data-look]
-    .canvas-block__progress
-    progress::-moz-progress-bar {
+  [data-look] .canvas-block__progress progress::-moz-progress-bar {
     background: var(--oct-accent);
   }
 }

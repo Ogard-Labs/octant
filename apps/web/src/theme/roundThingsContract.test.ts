@@ -130,6 +130,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".design-studio__swatch",
   ".provider-history__swatch",
   ".provider-history__token-swatch",
+  // The chips in a look's swatch in the Canvas's Look menu.
+  ".canvas-look-swatch__chip",
   // Meters, progress bars, and their fills.
   ".meter",
   ".zen-timer-bar",
@@ -148,6 +150,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".environment-move__bar",
   ".environment-context__meter, .environment-context__mini",
   ".thread-move-frozen__progress",
+  // A progress block under a look, drawn in the look's accent on its fill.
+  "[data-look] .canvas-block__progress progress",
   ".provider-limits__window meter",
   ".provider-limits__window meter::-webkit-meter-bar",
   ".provider-limits__window meter::-webkit-meter-optimum-value",
