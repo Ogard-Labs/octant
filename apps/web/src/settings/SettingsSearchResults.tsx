@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsDeepLink, SettingsSectionId } from "@octant/contracts";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { settingsQueryWords, type SettingsSearchResult } from "./registry";
-import { scopeLabel } from "./primitives";
+import { OctantButton } from "../ui/base/OctantButton";
+import { SettingsEmptyRow, scopeLabel } from "./primitives";
 
 export interface SettingsSearchResultsProps {
   readonly query: string;
@@ -67,11 +68,21 @@ export function SettingsSearchResults({
   const queryWords = settingsQueryWords(query);
   const isEmpty = query.trim() !== "" && results.length === 0;
   if (query.trim() === "") return null;
+  // No match says so as every empty list in Settings does: one grey line as
+  // a one-row group, with the one way back. A loose 13px line under the title
+  // was a look of its own.
   if (isEmpty) {
     return (
-      <p className="settings-search-results__empty" role="status">
-        No settings match “{query.trim()}”. Try another word, or browse the pages on the left.
-      </p>
+      <div className="settings-card-section settings-card-section--open settings-search-results__none">
+        <SettingsEmptyRow>
+          No settings match.{" "}
+          {onEscape === undefined ? null : (
+            <OctantButton onClick={onEscape} type="button" variant="link">
+              Clear search
+            </OctantButton>
+          )}
+        </SettingsEmptyRow>
+      </div>
     );
   }
 
@@ -119,11 +130,20 @@ export function SettingsSearchResults({
                   <span className="settings-search-results__label">
                     <MatchedLabel label={resultLabel(result)} words={queryWords} />
                   </span>
-                  <span className="settings-search-results__section">
-                    {result.kind === "section"
-                      ? "Page"
-                      : `in ${sectionLabels[result.sectionId] ?? result.sectionId}`}
-                  </span>
+                  {/* A row names the page it is on; a page needs no note,
+                      its name is the result (a "Page" tag beside "in X" on
+                      every other row read as a second kind of note). */}
+                  {result.kind === "section" ? (
+                    <span className="sr-only">, page</span>
+                  ) : (
+                    <span className="settings-search-results__section">
+                      in{" "}
+                      <MatchedLabel
+                        label={sectionLabels[result.sectionId] ?? result.sectionId}
+                        words={queryWords}
+                      />
+                    </span>
+                  )}
                 </OctantListboxOption>
               );
             })}
@@ -135,8 +155,9 @@ export function SettingsSearchResults({
 }
 
 /**
- * The result's name with the start of each word the query matched marked, so
- * a person sees why it came up.
+ * The result's name with each word the query matched marked whole, so a person
+ * sees why it came up. Marking only the typed part split a word in two weights
+ * ("Model|s").
  */
 function MatchedLabel(props: { readonly label: string; readonly words: ReadonlyArray<string> }) {
   const parts = props.label.split(/([\p{L}\p{N}]+)/u);
@@ -147,10 +168,9 @@ function MatchedLabel(props: { readonly label: string; readonly words: ReadonlyA
         const word = props.words.find((candidate) => lower.startsWith(candidate));
         if (word === undefined || word.length === 0) return part;
         return (
-          <span key={index}>
-            <mark className="settings-search-results__match">{part.slice(0, word.length)}</mark>
-            {part.slice(word.length)}
-          </span>
+          <mark className="settings-search-results__match" key={index}>
+            {part}
+          </mark>
         );
       })}
     </>

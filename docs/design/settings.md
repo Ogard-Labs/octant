@@ -709,11 +709,17 @@ a row's name, keywords, or page, in any order; filler words ("my", "the")
 are ignored, and everyday words map to the rows' own (dark mode → colour
 scheme presets, password → credentials, delete → purge, telemetry → what
 leaves this machine, connector → MCP). Results rank a row named by the query
-above one that only lists it as a keyword, mark the matched part of each
-name in weight rather than a fill, and name the page. A page whose own name
-holds the query ("browser", "diagnos") is the first result, marked **Page**,
-its rows lead their tier, and it leads the rail, its group moved first; the
-rail lists exactly the pages the results name. When a page's name answers the
+above one that only lists it as a keyword, mark each matched word whole in
+weight rather than a fill (marking only the typed letters split a word in two
+weights), and name the page a row is on ("in Sync", its matched word marked
+too, so a row found by its page shows why). A page whose own name holds the
+query ("browser", "diagnos") is the first result, with no note beside it (a
+**Page** tag beside "in X" on every other row read as a second kind of note),
+and its rows lead their tier; the rail lists exactly the pages the results
+name, in the rail's own order (moving the page's group first put Data & devices
+above Safety). A query nothing matches keeps the field and draws one grey line,
+**No settings match.**, with a **Clear search** link, as a one-row group like
+every empty list in Settings. When a page's name answers the
 query, a result that matches only in its hidden keywords is dropped, since a
 person cannot see why it came up ("browser" no longer offers Desktop
 notifications); elsewhere keywords keep finding rows by the words people use. The results are
