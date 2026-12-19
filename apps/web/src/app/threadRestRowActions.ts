@@ -95,6 +95,7 @@ export type ThreadRestShellActions = Pick<
   | "snoozeCodeThread"
   | "wakeCodeThread"
   | "setCodeThreadPin"
+  | "setChatThreadPin"
   | "setCodeThreadAutoSettle"
   | "setChatThreadAutoSettle"
   | "markCodeThreadDone"
@@ -114,7 +115,8 @@ export type ThreadRestShellActions = Pick<
  *
  * Each change is numbered and its row read as it is made; sending it, and the
  * Undo, load with the first change (`threadRestRun`), so the window's first
- * load does not carry them. List pin and Mark done are Code-only.
+ * load does not carry them. Every mode has the list pin; Mark done from a
+ * row is Code-only.
  */
 export function threadRestRowActions(
   actions: ThreadRestShellActions,
@@ -158,6 +160,7 @@ export function threadRestRowActions(
     });
   };
   const rowActions = (mode: OctantMode): ThreadRestRowActions => ({
+    onPinThread: (threadId, pinned) => run(mode, threadId, { kind: pinned ? "pin" : "unpin" }),
     onSetAutoSettle: (threadId, autoSettle) => setAutoSettle(mode, threadId, autoSettle),
     onCompleteThread: (threadId) => run(mode, threadId, { kind: "settle" }),
     onReopenThread: (threadId) => run(mode, threadId, { kind: "reopen" }),
@@ -167,7 +170,6 @@ export function threadRestRowActions(
   return {
     code: {
       ...rowActions("code"),
-      onPinThread: (threadId, pinned) => run("code", threadId, { kind: pinned ? "pin" : "unpin" }),
       onMarkThreadDone: (threadId) => run("code", threadId, { kind: "mark-done" }),
     },
     chat: rowActions("chat"),

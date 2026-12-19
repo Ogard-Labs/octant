@@ -12,6 +12,7 @@ import { inverseThreadRestChange } from "./threadRestRun";
 
 const CODE_ID = "00000000-0000-4000-8000-0000000000c1";
 const WORK_ID = "00000000-0000-4000-8000-0000000000d1";
+const CHAT_ID = "00000000-0000-4000-8000-0000000000e1";
 
 function shellActions() {
   // The notices the window's Undo store shows, in the order it shows them.
@@ -43,6 +44,14 @@ function shellActions() {
     snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadPin: vi.fn(
+      async (
+        _id: string,
+        _pinned: boolean,
+      ): Promise<
+        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
+      > => ({ status: "ok" }),
+    ),
+    setChatThreadPin: vi.fn(
       async (
         _id: string,
         _pinned: boolean,
@@ -220,6 +229,77 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.offered).toHaveLength(0);
   });
 
+  it("pins a Chat and a Work thread through their own commands, with no refusal, and Undo unpins them", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    actions.chat.onPinThread?.(CHAT_ID, true);
+    actions.work.onPinThread?.(WORK_ID, true);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+    expect(shell.offered.map((notice) => notice.title)).toEqual(["Pinned", "Pinned"]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+
+    for (const notice of shell.offered) notice.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    expect(shell.setChatThreadPin.mock.calls).toEqual([
+      [CHAT_ID, true],
+      [CHAT_ID, false],
+    ]);
+    const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
+      call[1](4 as never, { title: "Quarterly report" } as never),
+    );
+    expect(built).toEqual([
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false },
+    ]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("puts a Chat and a Work thread's pin back when their Settle is undone", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({ title: "Quarterly report", pinned: true });
+    const actions = threadRestRowActions(shell);
+    actions.chat.onCompleteThread?.(CHAT_ID);
+    actions.work.onCompleteThread?.(WORK_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+
+    for (const notice of shell.offered) notice.undo();
+    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true));
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(3));
+    // Reopen first: the pin goes back onto a thread that is in play again.
+    expect(shell.reopenChatThread.mock.invocationCallOrder[0]).toBeLessThan(
+      shell.setChatThreadPin.mock.invocationCallOrder[0] ?? 0,
+    );
+    const built = shell.tryWorkRestCommand.mock.calls.map(
+      (call) => call[1](4 as never, { title: "Quarterly report" } as never).kind,
+    );
+    expect(built).toEqual(["complete-work-thread", "reopen-work-thread", "pin-work-thread"]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("shows the host's sentence when a Chat or Work pin is refused, and offers no Undo", async () => {
+    const shell = shellActions();
+    shell.setChatThreadPin.mockResolvedValueOnce({
+      status: "refused",
+      message: "Chat thread changed; reload and retry.",
+    });
+    shell.tryWorkRestCommand.mockResolvedValueOnce({
+      status: "refused",
+      message: "Work Project is unavailable for this window.",
+    });
+    const actions = threadRestRowActions(shell);
+    actions.chat.onPinThread?.(CHAT_ID, true);
+    actions.work.onPinThread?.(WORK_ID, true);
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice.mock.calls).toEqual(
+        expect.arrayContaining([
+          [couldNotDo("Chat thread changed; reload and retry.")],
+          [couldNotDo("Work Project is unavailable for this window.")],
+        ]),
+      ),
+    );
+    expect(shell.offered).toHaveLength(0);
+  });
+
   it("marks a reopened Work thread Done again on Undo", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Quarterly report", workDone: true });
@@ -294,6 +374,38 @@ describe("Undo after one change to several selected threads", () => {
     expect(shell.reopenCodeThread.mock.invocationCallOrder[reopened]).toBeLessThan(
       shell.setCodeThreadPin.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it("pins a Code, a Chat and a Work thread chosen together, each through its own command, and one Undo unpins all three", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    runAsOneThreadRestBatch(() => {
+      actions.code.onPinThread?.(CODE_ID, true);
+      actions.chat.onPinThread?.(CHAT_ID, true);
+      actions.work.onPinThread?.(WORK_ID, true);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]).toMatchObject({ title: "Pinned 3", detail: "3 threads" });
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    expect(shell.setCodeThreadPin.mock.calls).toEqual([
+      [CODE_ID, true],
+      [CODE_ID, false],
+    ]);
+    expect(shell.setChatThreadPin.mock.calls).toEqual([
+      [CHAT_ID, true],
+      [CHAT_ID, false],
+    ]);
+    const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
+      call[1](4 as never, { title: "Quarterly report" } as never),
+    );
+    expect(built).toEqual([
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false },
+    ]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
   });
 
   it("shows the refusals and no Undo when the host refuses every thread", async () => {

@@ -2252,8 +2252,8 @@ describe("App", () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
-      if (url.includes("/api/chat/search")) {
-        return new Response(JSON.stringify([archivedChatThread()]), {
+      if (url.includes("/api/chat/archived")) {
+        return new Response(JSON.stringify({ threads: [archivedChatThread()] }), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -2285,7 +2285,7 @@ describe("App", () => {
     expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
     expect(screen.getByText("Chat")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/chat/search?q="),
+      expect.stringContaining("/api/chat/archived?limit=50"),
       expect.objectContaining({ method: "GET" }),
     );
   });

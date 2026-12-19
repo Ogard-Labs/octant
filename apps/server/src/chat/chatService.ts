@@ -97,6 +97,7 @@ import {
   type AccountMoveTextHandoffCause,
   type ChatAttemptHandoff,
   type ChatAttemptOutcome,
+  type ChatArchivedThreads,
   type ChatBootstrap,
   type ChatNavigation,
   type ChatNavigationThread,
@@ -221,6 +222,8 @@ import {
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
+  withThreadPin,
+  withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
@@ -363,7 +366,12 @@ import {
   type ThreadWorkCommandResult,
 } from "./threadWorkService";
 import { MultiModelRouteService } from "./multiModelRouteService";
-import { pageOfArchivedThreads, type ArchivedThreadsPosition } from "../archivedThreadsPage";
+import {
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  pageOfArchivedThreads,
+  type ArchivedThreadsPosition,
+} from "../archivedThreadsPage";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
   INHERITED_MARK_REFUSAL,
@@ -1898,6 +1906,39 @@ export class ChatService {
   }
 
   /**
+   * One page of archived threads, newest first, without hidden sidecars: what
+   * the Archive page lists. Bootstrap and navigation list active threads only
+   * and the title search answers nothing for an empty query, so archived
+   * threads are read here, a page at a time.
+   */
+  archivedThreads(request: {
+    readonly limit: number;
+    readonly before?: string;
+  }): ChatArchivedThreads {
+    this.#assertReady();
+    if (!isArchivedThreadsLimit(request.limit)) {
+      throw new ChatServiceError({ category: "invalid", message: "Archive page size is invalid." });
+    }
+    const before =
+      request.before === undefined ? undefined : decodeArchivedThreadsCursor(request.before);
+    if (request.before !== undefined && before === undefined) {
+      throw new ChatServiceError({ category: "invalid", message: "Archive cursor is invalid." });
+    }
+    const page = pageOfArchivedThreads(
+      this.#persistence.readArchivedChatThreads({
+        excludeIds: [...this.#hiddenThreadIds()],
+        ...(before === undefined ? {} : { before }),
+        limit: request.limit + 1,
+      }),
+      request.limit,
+    );
+    return {
+      threads: page.threads.map((thread) => this.#withAggregateHeadVersion(thread)),
+      ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+    };
+  }
+
+  /**
    * Running Chat threads for lightweight fleet/status polling without computing
    * subagent counts or formatting idle rows.
    */
@@ -2351,6 +2392,7 @@ export class ChatService {
         case "rename-chat-thread":
         case "move-chat-thread":
         case "change-chat-thread-lifecycle":
+        case "pin-chat-thread":
         case "complete-chat-thread":
         case "set-chat-thread-auto-settle":
         case "reopen-chat-thread":
@@ -3324,13 +3366,21 @@ export class ChatService {
       return { kind: "settings-updated", settings };
     }
 
+    // A pin is admitted as Archive is: it adds no refusal of its own, so an
+    // archived thread keeps a pin the person can still set or lift.
     const current =
-      command.kind === "change-chat-thread-lifecycle"
+      command.kind === "change-chat-thread-lifecycle" || command.kind === "pin-chat-thread"
         ? this.#requireLifecycleMutableThread(threadId)
         : this.#requireActiveThread(threadId);
     const timestamp = decodeTimestamp(this.#clock());
     let next = current;
-    if (command.kind === "rename-chat-thread") {
+    if (command.kind === "pin-chat-thread") {
+      next = {
+        ...withThreadPin(current, command.pinned),
+        version: (command.expectedVersion + 1) as AggregateVersion,
+        updatedAt: timestamp,
+      };
+    } else if (command.kind === "rename-chat-thread") {
       next = {
         ...current,
         title: command.title,
@@ -3392,7 +3442,8 @@ export class ChatService {
         });
       }
       next = {
-        ...withoutThreadRest(current),
+        // Settling drops the pin, as it drops a snooze.
+        ...withoutThreadPin(withoutThreadRest(current)),
         completedAt: timestamp,
         settledBy: "person",
         version: (command.expectedVersion + 1) as AggregateVersion,
@@ -9979,7 +10030,7 @@ export class ChatService {
         lifecycle: thread.lifecycle,
         completedAt: thread.completedAt,
         snooze: thread.snooze,
-        pinned: false,
+        pinned: thread.pinned === true,
         autoSettle: thread.autoSettle,
         lastActivityAt: input.readLastActivityAt(),
         unsettledAt: thread.unsettledAt,
@@ -10007,7 +10058,7 @@ export class ChatService {
     const current = this.#withAggregateHeadVersion(thread);
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeChatThread({
-      ...withoutThreadRest(current),
+      ...withoutThreadPin(withoutThreadRest(current)),
       completedAt: updatedAt,
       settledBy: "inactivity",
       version: (current.version + 1) as AggregateVersion,

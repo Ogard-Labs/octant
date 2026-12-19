@@ -7,6 +7,7 @@ import {
   type ChatAttempt,
   type OctantMode,
   type ChatTurn,
+  decodeChatArchivedThreads,
   decodeChatAttachmentId,
   decodeChatCitedFileRequest,
   decodeChatCitedFileResultEnvelope,
@@ -32,7 +33,12 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { decodeArchivedThreadsCursor, type ArchivedThreadsPosition } from "./archivedThreadsPage";
+import {
+  DEFAULT_ARCHIVED_THREADS_PAGE,
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  type ArchivedThreadsPosition,
+} from "./archivedThreadsPage";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
@@ -189,6 +195,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
 
     const isBootstrap = url.pathname === "/api/chat/bootstrap";
     const isNavigation = url.pathname === "/api/chat/navigation";
+    const isArchived = url.pathname === "/api/chat/archived";
     const isSearch = url.pathname === "/api/chat/search";
     const isTranscriptSearch = url.pathname === "/api/chat/transcript-search";
     const fileAnswer = url.pathname === "/api/chat/question-files";
@@ -213,6 +220,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     if (
       !isBootstrap &&
       !isNavigation &&
+      !isArchived &&
       !isSearch &&
       !isTranscriptSearch &&
       !isCommands &&
@@ -308,6 +316,32 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
               () => dependencies.readPositions?.("chat"),
             ),
           },
+          200,
+          origin,
+        );
+      }
+      if (isArchived) {
+        const rawLimit = url.searchParams.get("limit");
+        const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
+        if (
+          request.method !== "GET" ||
+          [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before") ||
+          !/^\d*$/.test(rawLimit ?? "") ||
+          !isArchivedThreadsLimit(limit)
+        ) {
+          return failureResponse(
+            { category: "invalid", message: "Chat request is invalid." },
+            400,
+            origin,
+          );
+        }
+        const before = url.searchParams.get("before");
+        return jsonResponse(
+          decodeChatArchivedThreads(
+            dependencies.service.archivedThreads(
+              before === null || before === "" ? { limit } : { limit, before },
+            ),
+          ),
           200,
           origin,
         );

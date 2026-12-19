@@ -2368,8 +2368,7 @@ function LaunchedShell(
       const row = sidebarDragRows.current.get(source.dragKey);
       const rules = sidebarRowDropRules.current;
       if (row === undefined || rules === undefined) return null;
-      const mode = sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
-      return rules.sidebarRowDropDestination({ point, row, canPin: mode === "code" });
+      return rules.sidebarRowDropDestination({ point, row });
     },
     onDrop: (source, destination) => {
       const row = sidebarDragRows.current.get(source.dragKey);
@@ -7884,6 +7883,21 @@ function LaunchedShell(
           ],
     [activeMode, chatController.status, navigationModel],
   );
+  // Home's Pinned threads lists the pinned Chat and Work rows whichever mode
+  // is in front, as it lists the pinned Code threads.
+  const pinnableThreads = useMemo<ReadonlyArray<WorkingNowThread>>(
+    () =>
+      [
+        ...(chatController.status === "ready"
+          ? navigationModel.markedChatNavigation.map((thread) => ({
+              mode: "chat" as const,
+              thread,
+            }))
+          : []),
+        ...navigationModel.workProjectThreads.map((thread) => ({ mode: "work" as const, thread })),
+      ].filter(({ thread }) => thread.pinned === true),
+    [chatController.status, navigationModel],
+  );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () => projectNamesWithNoProject(projectController.allProjects),
@@ -8128,6 +8142,7 @@ function LaunchedShell(
       addZenProjectTerminal,
       addZenTerminal,
       aimDraftAtThisComputer,
+      archiveChatThread: chatController.archiveThread,
       archiveCodeThread: codeController.archiveThread,
       clearFocus: controller.clearFocus,
       closeBottomPanel,
@@ -8256,6 +8271,7 @@ function LaunchedShell(
       pinChatThreadInPane,
       pinCodeThread: codeController.pinThread,
       setCodeThreadPin: codeController.setThreadPin,
+      setChatThreadPin: chatController.setThreadPin,
       pinCodeThreadInPane,
       pinWorkThreadInPane,
       previewSplitResize: controller.previewSplitResize,
@@ -8590,6 +8606,7 @@ function LaunchedShell(
     workingNowProjectNames,
     workingNowProviders,
     workingNowThreads,
+    pinnableThreads,
     workRequestClient,
     workTurnClient,
     workspace: controller.workspace,
@@ -9428,9 +9445,11 @@ function LaunchedShell(
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
   ): Promise<ReviewActionOutcome> {
-    // An archived thread is not in the list; the host still has it.
+    // The thread as the list or this window's last answer holds it, whichever
+    // is newer: a second command of one chain is sent before the first one's
+    // answer has rendered. An archived thread is in neither; the host has it.
     const thread =
-      workNavigation.bootstrap?.threads.find((candidate) => String(candidate.id) === threadId) ??
+      workNavigation.threadNow(threadId) ??
       (await findWorkThread(workThreadClient, threadId).catch(() => undefined));
     if (thread === undefined) {
       return { status: "refused", message: "This thread is no longer in the list." };
@@ -9678,6 +9697,9 @@ function LaunchedShell(
       onRetry: () => void workNavigation.refresh(),
       onSelectThread: selectWorkThread,
       threads: workProjectThreads,
+      // The same handler as the sidebar row, so the host decides and Undo is offered.
+      onPinThread: (threadId, pinned) =>
+        threadRestRowActions(actions).work.onPinThread?.(threadId, pinned),
     },
   });
 
@@ -14127,6 +14149,12 @@ function StableProjectThreadsProvider(props: {
       ...latest.current,
       onRetry: () => latest.current.onRetry?.(),
       onSelectThread: (navigationId: string) => latest.current.onSelectThread(navigationId),
+      ...(latest.current.onPinThread === undefined
+        ? {}
+        : {
+            onPinThread: (threadId: string, pinned: boolean) =>
+              latest.current.onPinThread?.(threadId, pinned),
+          }),
     }),
     [status, errorMessage, threads],
   );

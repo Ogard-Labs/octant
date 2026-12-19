@@ -790,7 +790,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         projectId,
         ...(projectName === undefined ? {} : { projectName }),
         environmentId: "local",
-        pinned: false,
+        pinned: thread.pinned === true,
         updatedAt: thread.updatedAt,
         status: {
           working,
@@ -824,7 +824,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         ...(projectId === undefined ? {} : { projectId }),
         ...(projectName === undefined ? {} : { projectName }),
         environmentId: "local",
-        pinned: false,
+        pinned: thread.pinned === true,
         updatedAt: thread.updatedAt,
         status: {
           working,

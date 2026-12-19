@@ -114,6 +114,8 @@ export function projectThreadsAccessForMode(input: {
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (navigationId: string) => void;
+    /** The sidebar row's own pin; the Work Project page lists its threads with the shared section. */
+    readonly onPinThread?: (threadId: string, pinned: boolean) => void;
     readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
   };
 }): ProjectThreadsAccess {
@@ -155,6 +157,7 @@ export function projectThreadsAccessForMode(input: {
       : {}),
     onRetry: input.work.onRetry,
     onSelectThread: input.work.onSelectThread,
+    ...(input.work.onPinThread === undefined ? {} : { onPinThread: input.work.onPinThread }),
     status:
       input.work.status === "unavailable"
         ? "unavailable"

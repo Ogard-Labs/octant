@@ -90,6 +90,9 @@ function senders(actions: ThreadRestShellActions) {
   const sendChat = async (threadId: string, change: ThreadRestChange): Promise<RestOutcome> => {
     const id = decodeChatThreadId(threadId);
     switch (change.kind) {
+      case "pin":
+      case "unpin":
+        return actions.setChatThreadPin(id, change.kind === "pin");
       case "settle":
         return actions.completeChatThread(id);
       case "reopen":
@@ -98,22 +101,26 @@ function senders(actions: ThreadRestShellActions) {
         return actions.snoozeChatThread(id, change.until);
       case "wake":
         return actions.wakeChatThread(id);
-      case "pin":
-      case "unpin":
+      // No Chat row offers Mark done, so nothing sends this; it is refused
+      // here rather than sent as some other command.
       case "mark-done":
-        return { status: "refused", message: "A Chat thread has no pin or Done mark." };
+        return { status: "refused", message: "A Chat thread has no Done mark." };
     }
   };
   // Work has no controller of its own for thread metadata: a rest command
   // goes straight to the client with the version the sidebar last saw.
-  // Each change names its own command; Work has no list pin, so a pin is
-  // refused here rather than sent as some other command.
+  // Each change names its own command.
   const sendWork = async (threadId: string, change: ThreadRestChange): Promise<RestOutcome> => {
     const workThreadId = decodeWorkThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
-        return { status: "refused", message: "A Work thread cannot be pinned." };
+        return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
+          kind: "pin-work-thread",
+          threadId: workThreadId,
+          expectedVersion,
+          pinned: change.kind === "pin",
+        }));
       case "settle":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "complete-work-thread",

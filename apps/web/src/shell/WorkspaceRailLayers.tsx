@@ -11,7 +11,6 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
@@ -145,7 +144,7 @@ export interface WorkspaceRailLayersProps {
   /** Lets a waiting Board card answer its thread's question; absent without a reader. */
   readonly boardPendingRequests?: BoardPendingRequestSource;
   readonly archiveOpen?: boolean;
-  readonly archiveChatClient?: ChatClient;
+  readonly archiveChatClient?: ArchiveViewProps["chatClient"];
   readonly archiveCodeClient?: ArchiveViewProps["codeClient"];
   readonly archiveWorkClient?: ArchiveViewProps["workClient"];
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
