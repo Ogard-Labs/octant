@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -153,6 +153,55 @@ describe("package-headless-deb and container Dockerfile invariants", () => {
     },
   );
 
+  it.runIf(process.platform === "linux")(
+    "refuses a second container writer until the first exits and leaves control commands available",
+    () => {
+      const data = mkdtempSync(join(tmpdir(), "octant-container-"));
+      tempDirs.push(data);
+      const entrypoint = resolve(import.meta.dirname, "../deploy/headless/entrypoint.sh");
+      const cli = join(data, "octant");
+      writeFileSync(cli, '#!/bin/sh\nprintf "%s\\n" "$*"\n', { mode: 0o700 });
+      const options = {
+        env: { ...process.env, OCTANT_DATA_DIR: data },
+        encoding: "utf8" as const,
+        timeout: 3000,
+      };
+      const contender = (args: string[]) =>
+        spawnSync("flock", [data, "sh", entrypoint, cli, ...args], options);
+
+      const refused = contender(["server", "run", "--port", "4260"]);
+      expect(refused.status).toBe(75);
+      expect(refused.stderr).toContain("already in use");
+      expect(refused.stdout).toBe("");
+      expect(contender(["server", "--port", "4260", "run"]).status).toBe(75);
+      expect(contender(["server", "--port", "--port", "4260", "run"]).status).toBe(75);
+      expect(contender(["web", "--no-open"]).status).toBe(75);
+      expect(contender(["server", "status", "--hostname", "run"]).stdout).toBe(
+        "server status --hostname run\n",
+      );
+      const missing = spawnSync("sh", [entrypoint, cli, "server", "run"], {
+        ...options,
+        env: { ...options.env, OCTANT_DATA_DIR: join(data, "missing") },
+      });
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toBe("");
+
+      // The CLI runs in place of the entrypoint and must still hold the lock.
+      writeFileSync(
+        cli,
+        `#!/bin/sh
+flock -n -E 75 "$OCTANT_DATA_DIR" true
+test "$?" = 75 || exit 1
+echo "started with exclusive access"
+`,
+      );
+      const replacement = spawnSync("sh", [entrypoint, cli, "server", "run"], options);
+      expect(replacement.status).toBe(0);
+      expect(replacement.stdout).toBe("started with exclusive access\n");
+      execFileSync("flock", ["-n", data, "true"], options);
+    },
+  );
+
   it("enforces non-root, digest verification, and container ownership in deploy/headless/Dockerfile", () => {
     const dockerfile = readFileSync(
       resolve(import.meta.dirname, "..", "deploy", "headless", "Dockerfile"),
@@ -165,6 +214,11 @@ describe("package-headless-deb and container Dockerfile invariants", () => {
     expect(dockerfile).toContain("HEALTHCHECK");
     expect(dockerfile).toContain("${OCTANT_SERVER_PORT:-4096}/health");
     expect(dockerfile).toContain("EXPOSE 8443");
+    expect(dockerfile).toContain("util-linux");
+    expect(dockerfile).toContain("COPY entrypoint.sh /usr/local/bin/octant-entrypoint");
+    expect(dockerfile).toContain(
+      'ENTRYPOINT ["/usr/local/bin/octant-entrypoint", "/opt/octant-headless/current/bin/octant"]',
+    );
     expect(dockerfile).toContain('CMD ["server", "run"]');
     expect(dockerfile).toContain("STOPSIGNAL SIGTERM");
     expect(dockerfile).toContain("libatomic1");
