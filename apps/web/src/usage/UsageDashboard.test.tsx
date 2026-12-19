@@ -186,7 +186,7 @@ describe("UsageDashboard", () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     expect(await screen.findByText("Total requests")).toBeInTheDocument();
-    expect(screen.getByText(/^1 exact/)).toBeInTheDocument();
+    expect(screen.getByText("All measured exactly")).toBeInTheDocument();
     expect(screen.getByLabelText("Usage by provider")).toBeInTheDocument();
   });
 

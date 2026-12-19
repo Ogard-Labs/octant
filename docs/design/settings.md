@@ -1545,7 +1545,11 @@ cost. **Requests** shows the requests and tokens Octant counted itself.
 offers it. Spending and Requests stay separate sources; the two totals are
 never added. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13", under **Total requests**,
-the count it qualifies (on a line of its own it read as a stray note). The state of a read rides
+the count it qualifies (on a line of its own it read as a stray note); when every
+request was exact it says **All measured exactly**, since "4 exact" alone left the
+reader to ask of what. Requests' filters read their empty value as **Any
+provider**, **Any model**, **Any computer** (an id placeholder asked for a value
+nobody knows), and its dates use the app's one date field. The state of a read rides
 on one line in the 24px between the toolbar and Overview, so an empty state
 leaves no gap there. A period change replaces the query, cancels the previous read, and cannot
 render a late result under the new period. A refresh keeps the previous reading
@@ -1578,15 +1582,26 @@ so they are one row of equal selects right under the toolbar, edge to edge, each
 value (Last 7 days, All modes, All providers, By day) with no label above it;
 labels over full-width selects read as a form. In Top consumers and By provider
 the subject or model takes the widest column on one line, its whole name in the
-tooltip. The tabs stay a segmented control, because they switch
+tooltip; in Top consumers the kind, one short word, gives the subject the room it
+left, since a thread title was cut with space beside it. The tabs stay a segmented control, because they switch
 the view rather than jump to a section as page chips do. Inside Settings each
 table, and the Activity chart over its table, sits on the grey group ground
-with the card's 16px inset, and the section labels above them carry no rule,
-as Settings labels have none. History leads with the total and provider
+with the card's 16px inset, its text and hairlines on the rows' 472–1200 edges at
+1440 (8px outside them, the tables were a second inset), the section labels above
+them carry no rule, as Settings labels have none, and every section label on the
+four tabs is a Settings section head in the primary ink, as Spending's were; the
+other three tabs kept the page kit's grey label. A
+section's own actions (**Refresh**, **Import suite**) end on the rows' control
+edge too. A dated reading (Provider limits' last update, Octant health's peaks)
+uses the short date, the full date in the tooltip. History leads with the total and provider
 list beside a daily chart. A period with no recorded request says so once, as
 one quiet line (**No usage in this period**) in place of the total, Totals and
 the breakdown, with Source coverage kept below it; it led with a 36px
-**Unavailable** over a row of zeros. Keep the estimate label and info mark together.
+**Unavailable** over a row of zeros. A read that failed with nothing to show says
+so once, in a danger notice (**History could not be read. Refresh to try
+again.**), with no total, tiles or empty breakdown under it: a grey line, an
+**Unavailable** total and six Unavailable tiles said it four times. Totals stand
+three to a row in Settings, so the six tiles' labels wrap alike. Keep the estimate label and info mark together.
 Each row shows the swatch, provider glyph and full name, with the primary
 reading aligned at the end. The session count, share and other measure sit
 below the name.
@@ -1604,7 +1619,9 @@ named with its readings.
 
 Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
-Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row leads with its rank by the selected measure, its provider glyph and model name, and draws a proportional provider-coloured share bar directly beneath the model name. Individual chart readings also have a disclosed table. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
+Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row leads with its rank by the selected measure, its provider glyph and model name in words (the id in its tooltip), and draws a proportional provider-coloured share bar directly beneath the model name. Individual chart readings also have a disclosed table, at the row label's size,
+its first column left-aligned and its figures right-aligned, and in Settings it
+grows with its rows rather than scroll inside the card. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
 
 Explanations wait behind an info mark that opens on hover or a press: where the
 history comes from, that costs are in USD and are not a subscription invoice,
@@ -1623,8 +1640,11 @@ slow first token, typical and slow turn length, retries, provider-reported cost
 and likely cache misses. Both groups keep sparklines where measured and, for a
 bounded range, each reading's change against the same span before, toned by
 which way is good. The charts use Canvas visuals with hover readings and a
-disclosed table. They cover How turns ended (finished, stopped, and
-failed stacked by day or hour, beside the share that failed or stopped; finished
+disclosed table, in the sans face with headers and names on one line and figures
+right-aligned under right-aligned headers, as Benchmarks by model has them (in the
+monospace face "Category" broke as "Catego/ry"). They cover How turns ended (its
+chart titled **Finished, stopped and failed, by day**, so it does not repeat the
+heading over it; finished, stopped, and failed stacked by day or hour, beside the share that failed or stopped; finished
 is drawn in the success colour, stopped, a person's own choice, in quiet ink and
 failed in danger, never in the order of the categorical palette, which drew
 finished turns brown and stopped ones green); Speed over time (typical first token and speed); Model
@@ -1664,7 +1684,8 @@ Every Usage table, chart and drill-down names a model in words, as the composer 
 catalogue has described ("atlas-large" reads "Atlas Large"), with the id in its tooltip: the Model
 filter takes the id, and a raw id stood beside providers and threads that were already named. The
 line that says when Turn health was read uses the short date, since the reading is a moment old and
-its year said nothing.
+its year said nothing. A note every turn of a thread shares (as "Speed was not
+measured") is said once under its turns, not under each.
 
 The following canonical map applies to the Usage flow and its Settings entry:
 

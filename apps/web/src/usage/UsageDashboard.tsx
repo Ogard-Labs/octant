@@ -628,7 +628,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                 : (event.currentTarget.value.trim() as ProviderInstanceId),
             )
           }
-          placeholder="provider instance id"
+          placeholder="Any provider"
           type="search"
           value={filter.providerInstanceId ?? ""}
         />
@@ -646,7 +646,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                 : (event.currentTarget.value.trim() as ProviderModelId),
             )
           }
-          placeholder="model id"
+          placeholder="Any model"
           type="search"
           value={filter.modelId ?? ""}
         />
@@ -664,7 +664,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                 : (event.currentTarget.value.trim() as HostId),
             )
           }
-          placeholder="computer ID"
+          placeholder="Any computer"
           type="search"
           value={filter.hostId ?? ""}
         />
@@ -697,7 +697,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                 : event.currentTarget.value.trim(),
             )
           }
-          placeholder="project id"
+          placeholder="Any Project"
           type="search"
           value={filter.projectId ?? ""}
         />
@@ -718,7 +718,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
               subjectAggregateId: value,
             });
           }}
-          placeholder="thread id"
+          placeholder="Any thread"
           type="search"
           value={filter.subjectAggregateId ?? ""}
         />
@@ -736,7 +736,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                 : event.currentTarget.value.trim(),
             )
           }
-          placeholder="request shape"
+          placeholder="Any request shape"
           type="search"
           value={filter.requestShape ?? ""}
         />
@@ -975,7 +975,7 @@ function TopConsumersSection({
     <SurfaceSection className="usage-dashboard__section" label="Top consumers">
       <div className="usage-dashboard__table-card">
         <table
-          className="usage-dashboard__table usage-dashboard__table--two-labels"
+          className="usage-dashboard__table usage-dashboard__table--two-labels usage-dashboard__table--consumers"
           aria-label="Top usage consumers"
         >
           <thead>
