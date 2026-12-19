@@ -865,6 +865,10 @@ describe("uninstallHeadlessArtifact", () => {
     // Raw path characters must never be interpolated into PowerShell syntax.
     expect(script).not.toContain("O'Neil");
     expect(script).not.toContain("Octant;dir");
+    expect(script).toContain("$proc.WaitForExit()");
+    expect(script.indexOf("$proc.WaitForExit()")).toBeLessThan(
+      script.indexOf("$removeDeadline = [DateTime]::UtcNow.AddSeconds(20)"),
+    );
     expect(script).toContain("ReparsePoint");
     expect(script).toContain("GetFileSystemEntries($installRoot).Length -eq 0");
 

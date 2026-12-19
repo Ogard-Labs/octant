@@ -515,15 +515,22 @@ export function buildWindowsDeferredUninstallScript(
     "$targetPid = [int]$cfg.pid",
     "$installRoot = [string]$cfg.installRoot",
     "$entries = @($cfg.managedEntries)",
-    "$waitDeadline = [DateTime]::UtcNow.AddSeconds(30)",
-    "while ([DateTime]::UtcNow -lt $waitDeadline) {",
+    "$proc = $null",
+    "try {",
+    "  $proc = [System.Diagnostics.Process]::GetProcessById($targetPid)",
+    "} catch {",
+    "  $proc = $null",
+    "}",
+    "if ($null -ne $proc) {",
     "  try {",
-    "    $proc = [System.Diagnostics.Process]::GetProcessById($targetPid)",
-    "    if ($proc.HasExited) { break }",
-    "  } catch {",
-    "    break",
+    "    try {",
+    "      $proc.WaitForExit()",
+    "    } catch [System.ArgumentException] {",
+    "    } catch [System.InvalidOperationException] {",
+    "    }",
+    "  } finally {",
+    "    $proc.Dispose()",
     "  }",
-    "  Start-Sleep -Milliseconds 100",
     "}",
     "Start-Sleep -Milliseconds 250",
     "function Test-IsReparsePoint([string]$p) {",
@@ -707,7 +714,9 @@ export async function spawnWindowsDeferredUninstall(
       settled = true;
       clearTimeout(timer);
       child.off("error", onError);
+      child.off("exit", onExit);
       child.off("close", onClose);
+      child.stderr?.destroy();
       if (error !== undefined) rejectLaunch(error);
       else resolveLaunch();
     };
@@ -732,6 +741,13 @@ export async function spawnWindowsDeferredUninstall(
         ),
       );
     };
+    const onExit = (code: number | null) => {
+      // Resolve immediately on exit 0 so an inherited stderr pipe handle on the
+      // detached worker can never delay or deadlock the invoking CLI process.
+      if (code === 0) {
+        finish();
+      }
+    };
     const onClose = (code: number | null) => {
       if (code === 0) {
         finish();
@@ -748,6 +764,7 @@ export async function spawnWindowsDeferredUninstall(
       );
     };
     child.once("error", onError);
+    child.once("exit", onExit);
     child.once("close", onClose);
   });
 }
