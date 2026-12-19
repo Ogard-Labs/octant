@@ -96,9 +96,7 @@ it("reloads every kind with its one Refresh", async () => {
 
 it("holds New permission and says why in the row's sentence while nothing can take one", async () => {
   render(<BrowserAutomationPermissionsSection client={clients(false)} profiles={personal} />);
-  expect(
-    await screen.findByText(/No automation or managed child in this Project can take one yet\.$/),
-  ).toBeVisible();
+  expect(await screen.findByText(/Nothing in this Project can take one yet\.$/)).toBeVisible();
   expect(screen.getByRole("button", { name: "New permission…" })).toBeDisabled();
   expect(screen.getByText("No automation permissions.")).toBeVisible();
 });

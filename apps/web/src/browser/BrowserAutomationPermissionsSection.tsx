@@ -118,13 +118,12 @@ export function BrowserAutomationPermissionsSection(props: {
   };
   const noneOffered = loaded && offered.every(({ kind }) => blocked(kind));
   // Why New permission… stays off, said in the row's own sentence beside it.
-  const purpose =
-    "Lets an automation or managed child use a sign-in, or move files, on sites you approve.";
+  const purpose = "Lets an automation use your sign-ins, or move files, on sites you approve.";
   const blockedReason = !noneOffered
     ? undefined
     : props.profiles.length === 0
       ? "This computer has no Browser profile to grant one in."
-      : "No automation or managed child in this Project can take one yet.";
+      : "Nothing in this Project can take one yet.";
   const part = (kind: AutomationPermissionKind): AutomationPermissionsPart => ({
     editing: editing === kind,
     onEditingChange: (next) =>
