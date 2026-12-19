@@ -231,7 +231,9 @@ export function ThreadMessageQueue({
               <OctantButton
                 type="button"
                 variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
-                size="sm"
+                // Resume answers a stop at the 28px of every answer; Pause
+                // queue keeps the queue line's size inside the card above.
+                size={held ? "default" : "sm"}
                 disabled={disabled}
                 onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
               >
@@ -387,49 +389,59 @@ export function ThreadMessageQueue({
                 ) : (
                   <div className="thread-message-queue__bubble">
                     <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
-                    <div className="thread-message-queue__actions">
-                      <p className="thread-message-queue__facts">
-                        {attachments > 0 && (
-                          <span>
-                            {attachments} {attachments === 1 ? "attachment" : "attachments"}
-                          </span>
+                    {/* A row under the text only when it has words to say: what
+                        the message waits on, and Send now. */}
+                    {!hasFacts(item, attachments) && (held || item.steering === true) ? null : (
+                      <div className="thread-message-queue__actions">
+                        <p className="thread-message-queue__facts">
+                          {attachments > 0 && (
+                            <span>
+                              {attachments} {attachments === 1 ? "attachment" : "attachments"}
+                            </span>
+                          )}
+                          {item.status !== "queued" && (
+                            <span role="status">
+                              {item.status === "dispatching"
+                                ? "Starting"
+                                : "Accepted on this computer"}
+                            </span>
+                          )}
+                          {item.status === "queued" && item.steering === true && (
+                            <span role="status">Sending into the running turn</span>
+                          )}
+                          {item.status === "queued" && item.waitsForNextTurn === true && (
+                            <span>Waits for the next turn</span>
+                          )}
+                        </p>
+                        {held || item.steering === true ? null : (
+                          // The message goes first and may steer the running turn
+                          // where its runtime steers (maintainer decision,
+                          // 2026-12-13, for Chat). One already going into the
+                          // running turn offers no Send now: the two read as
+                          // contradicting each other.
+                          <OctantButton
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Send queued message ${index + 1} now`}
+                            disabled={disabled || !editable}
+                            onClick={() =>
+                              void (sendNow === undefined
+                                ? queue.change({ kind: "send-now", messageId: item.messageId })
+                                : sendNow(item.messageId))
+                            }
+                          >
+                            <ArrowUp aria-hidden="true" />
+                            Send now
+                          </OctantButton>
                         )}
-                        {item.status !== "queued" && (
-                          <span role="status">
-                            {item.status === "dispatching"
-                              ? "Starting"
-                              : "Accepted on this computer"}
-                          </span>
-                        )}
-                        {item.status === "queued" && item.steering === true && (
-                          <span role="status">Sending into the running turn</span>
-                        )}
-                        {item.status === "queued" && item.waitsForNextTurn === true && (
-                          <span>Waits for the next turn</span>
-                        )}
-                      </p>
-                      {held || item.steering === true ? null : (
-                        // The message goes first and may steer the running turn
-                        // where its runtime steers (maintainer decision,
-                        // 2026-12-13, for Chat). One already going into the
-                        // running turn offers no Send now: the two read as
-                        // contradicting each other.
-                        <OctantButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Send queued message ${index + 1} now`}
-                          disabled={disabled || !editable}
-                          onClick={() =>
-                            void (sendNow === undefined
-                              ? queue.change({ kind: "send-now", messageId: item.messageId })
-                              : sendNow(item.messageId))
-                          }
-                        >
-                          <ArrowUp aria-hidden="true" />
-                          Send now
-                        </OctantButton>
-                      )}
+                      </div>
+                    )}
+                    {/* Beside the bubble's first line at its leading edge, shown
+                        on hover and keyboard focus over room kept for them:
+                        inside the bubble they gave a one-line message a second
+                        line, and under it they read as the next message's. */}
+                    <div className="thread-message-queue__tools">
                       {/* One waiting message has no order to change. */}
                       {snapshot.items.length > 1 && (
                         <>
@@ -498,5 +510,17 @@ export function ThreadMessageQueue({
         </ol>
       </section>
     </InCardFoot>
+  );
+}
+
+type QueuedItem = NonNullable<QueueState["snapshot"]>["items"][number];
+
+/** Whether a waiting message has something to say under its text. */
+function hasFacts(item: QueuedItem, attachments: number): boolean {
+  return (
+    attachments > 0 ||
+    item.status !== "queued" ||
+    item.steering === true ||
+    item.waitsForNextTurn === true
   );
 }

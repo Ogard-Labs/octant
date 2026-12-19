@@ -2121,16 +2121,17 @@ written (maintainer request, 2026-11-30: inside the box, three queued
 messages and their controls made it a panel five rows tall with the prompt as
 its last line). Each waiting message is drawn where it will be sent: a
 person's bubble at the trailing edge, at the sent bubble's measure and type,
-with a dashed edge and no fill while it waits, and always shown. Under each
-bubble, at its trailing edge, one quiet row says what the message waits on
-and holds its controls. Chat, Work and Code offer **Send now** with the send arrow
-when the queue is free. Edit, Move up, Move down and Remove are icon buttons
-with labels and tooltips. Edit and Remove sit together inside the bubble, at
-its trailing edge under the text, and their accessible names include its
-position (outside it, they read as controls of the message above). For multiple
-messages the move controls appear on
-hover and keyboard focus, and stay visible on touch. Edit turns the bubble
-into a field in place with **Save message** and **Cancel edit**.
+with a dashed edge and no fill while it waits, and always shown. Inside each
+bubble, under the text at its trailing edge, one quiet row says what the
+message waits on and offers **Send now** with the send arrow when the queue is
+free (Chat, Work and Code); a message with neither has no such row and is as
+tall as its text. Move up, Move down (for multiple messages), Edit and Remove
+are icon buttons with labels and tooltips, one group beside the bubble's first
+line, outside it at its leading edge, shown on hover and keyboard focus over
+room kept for them and always shown on touch. Their accessible names include
+the message's position. Inside the bubble they gave a one-line message a second
+line, 68px tall; under it they read as controls of the next message. Edit turns
+the bubble into a field in place with **Save message** and **Cancel edit**.
 
 The count precedes the bubbles and ends at their trailing edge, so the line
 and the messages under it share one edge. While a card that asks stands above
@@ -2145,8 +2146,8 @@ which left 56px between a stopped turn's time and the messages it held. A held q
 then the host's reason and recovery instructions beside **Resume queue**.
 A queue held because the person stopped the turn is not a fault: one quiet
 line in the meta ink reads "1 message waiting", then "Nothing is sent until
-you resume.", beside one outline **Resume**, with no danger colour, and the
-transcript's "You stopped this turn" says why.
+you resume.", beside one outline **Resume** at the 28px of every answer, with
+no danger colour, and the transcript's "You stopped this turn" says why.
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the
