@@ -925,7 +925,10 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
-    maxResponseBytes: 65_536,
+    // Helper result collection carries up to 65,536 characters in latestReply
+    // alongside the bounded transcript preview, and JSON escaping can expand
+    // control or multibyte characters up to sixfold.
+    maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsState,

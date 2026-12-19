@@ -317,12 +317,10 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         },
         "unavailable",
         callOptions?.signal,
-        callOptions?.includeDoneForHelper === true
-          ? {
-              timeoutMs: 15_000,
-              maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
-            }
-          : undefined,
+        {
+          timeoutMs: callOptions?.includeDoneForHelper === true ? 15_000 : 8_000,
+          maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+        },
       );
       if (sent.status === "refused") return sent;
       try {

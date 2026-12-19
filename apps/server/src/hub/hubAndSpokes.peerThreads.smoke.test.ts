@@ -3220,6 +3220,13 @@ describe("the act route through the receiving computer's real thread-actions hos
       } as PeerThreadsStateSummary,
     };
     const longReply = `FINAL_JSON:${"R".repeat(6_500)}:END`;
+    let currentTranscript = [
+      {
+        role: "assistant" as const,
+        text: longReply,
+        occurredAt: decodeTs("2026-11-29T11:59:00.000Z"),
+      },
+    ];
     const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.1",
@@ -3263,13 +3270,7 @@ describe("the act route through the receiving computer's real thread-actions hos
         readTranscript: async (projectId, threadId) =>
           String(projectId) === String(grantedProjectId) &&
           String(threadId) === String(remoteThreadId)
-            ? [
-                {
-                  role: "assistant",
-                  text: longReply,
-                  occurredAt: decodeTs("2026-11-29T11:59:00.000Z"),
-                },
-              ]
+            ? currentTranscript
             : undefined,
       },
     });
@@ -3356,6 +3357,46 @@ describe("the act route through the receiving computer's real thread-actions hos
       expect(helperRead.response.latestReplyTruncated).toBe(false);
       expect(helperRead.response.latestReplyTurnId).toBe(completedTurnId);
       expect(helperRead.response.transcript[0]?.text.length).toBe(4_000);
+    }
+
+    // Even a 65,536-character reply AND heavily JSON-escaped multibyte replies alongside 12 full
+    // transcript entries fit cleanly within `/api/computers/threads/read`'s transport budget.
+    const full64kAscii = "X".repeat(65_536);
+    currentTranscript = [
+      {
+        role: "assistant",
+        text: full64kAscii,
+        occurredAt: decodeTs("2026-11-29T11:59:10.000Z"),
+      },
+    ];
+    const full64kRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(full64kRead.status).toBe("read");
+    if (full64kRead.status === "read") {
+      expect(full64kRead.response.latestReply).toBe(full64kAscii);
+      expect(full64kRead.response.latestReplyTruncated).toBe(false);
+    }
+
+    const heavyEscaped = "\u0007😀".repeat(30_000);
+    currentTranscript = Array.from({ length: 12 }, (_, idx) => ({
+      role: "assistant" as const,
+      text: idx === 11 ? heavyEscaped : "\u0007".repeat(4_000),
+      occurredAt: decodeTs("2026-11-29T11:59:20.000Z"),
+    }));
+    const heavyRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(heavyRead.status).toBe("read");
+    if (heavyRead.status === "read") {
+      expect(heavyRead.response.latestReplyTruncated).toBe(true);
+      expect((heavyRead.response.latestReply ?? "").length).toBeGreaterThan(20_000);
     }
 
     // If another turn later runs on Studio, a read bound to the earlier completedTurnId flags latestReplyTurnMismatch and omits latestReply.

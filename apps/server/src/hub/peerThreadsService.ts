@@ -7,6 +7,7 @@
 
 import {
   AggregateId,
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
   MAX_PEER_THREAD_HELPER_REPLY_CHARS,
   MAX_SIBLING_THREAD_LIST_ROWS,
   decodeHubThreadsReadPayload,
@@ -322,11 +323,7 @@ export class PeerThreadsService {
           .reverse()
           .find((entry) => entry.role === "assistant" && entry.text.trim().length > 0)?.text
       : undefined;
-    const latestReply =
-      rawLatestReply === undefined
-        ? undefined
-        : boundedCodeUnits(rawLatestReply, MAX_PEER_THREAD_HELPER_REPLY_CHARS);
-    const response = decodePeerThreadReadResponse({
+    const baseResponse = {
       reference: remoteSiblingThreadReference({
         threadId: request.threadId,
         projectId: request.projectId,
@@ -342,6 +339,13 @@ export class PeerThreadsService {
       ...(request.includeDoneForHelper === true && !turnMatches
         ? { latestReplyTurnMismatch: true }
         : {}),
+    };
+    const latestReply =
+      rawLatestReply === undefined
+        ? undefined
+        : fitPeerThreadReadLatestReply(baseResponse, rawLatestReply);
+    const response = decodePeerThreadReadResponse({
+      ...baseResponse,
       ...(latestReply === undefined
         ? {}
         : {
@@ -877,6 +881,51 @@ function boundedTitle(title: string): string {
 
 function bounded(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+const MAX_PEER_THREAD_READ_RESPONSE_BYTES = MAX_PEER_THREAD_ACT_BODY_BYTES - 1_024;
+
+function fitPeerThreadReadLatestReply(
+  basePayload: Readonly<Record<string, unknown>>,
+  rawLatestReply: string,
+): { readonly text: string; readonly truncated: boolean } | undefined {
+  const charBounded = boundedCodeUnits(rawLatestReply, MAX_PEER_THREAD_HELPER_REPLY_CHARS);
+  if (
+    byteLength({
+      ...basePayload,
+      latestReply: charBounded.text,
+      latestReplyTruncated: charBounded.truncated,
+    }) <= MAX_PEER_THREAD_READ_RESPONSE_BYTES
+  ) {
+    return charBounded;
+  }
+  if (
+    byteLength({ ...basePayload, latestReply: "…", latestReplyTruncated: true }) >
+    MAX_PEER_THREAD_READ_RESPONSE_BYTES
+  ) {
+    return undefined;
+  }
+  const sourcePoints = Array.from(
+    charBounded.truncated ? charBounded.text.slice(0, -1) : charBounded.text,
+  );
+  let low = 0;
+  let high = sourcePoints.length;
+  while (low < high) {
+    const mid = Math.floor((low + high + 1) / 2);
+    const candidate = `${sourcePoints.slice(0, mid).join("")}…`;
+    if (
+      byteLength({
+        ...basePayload,
+        latestReply: candidate,
+        latestReplyTruncated: true,
+      }) <= MAX_PEER_THREAD_READ_RESPONSE_BYTES
+    ) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return { text: `${sourcePoints.slice(0, low).join("")}…`, truncated: true };
 }
 
 function boundedCodeUnits(
