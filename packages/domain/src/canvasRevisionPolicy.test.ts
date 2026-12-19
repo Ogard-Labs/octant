@@ -16,6 +16,7 @@ import {
   previewCanvasRestoreConflicts,
   projectVersionHistoryEntry,
 } from "./canvasRevisionPolicy";
+import { canvasLookDesignSystem } from "./canvasLooks";
 
 const ids = {
   canvas: "11111111-1111-4111-8111-111111111111",
@@ -157,6 +158,32 @@ describe("canvasRevisionPolicy", () => {
         message: expect.stringContaining("frame home uses a <script> element"),
       }),
     );
+  });
+
+  it("dresses a revision in the look its author chose, brand designs too, as one version", () => {
+    const look = canvasLookDesignSystem("keynote", "dark")!;
+    const slide = {
+      blockId: "slide",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design" as const,
+      title: "Slide",
+      size: "slide" as const,
+      theme: "brand" as const,
+      brand: { "color-primary": "#000000" },
+      frames: [{ frameId: "one", title: "One", html: "<h1>One</h1>" }],
+    };
+    const result = admitCanvasRevise({
+      request: reviseRequest(),
+      current: version(),
+      receiptId: ids.receipt,
+      nextVersionId: ids.version2,
+      now: later as never,
+      blocks: [slide] as never,
+      designSystem: look,
+    });
+    expect(result.next.sequence).toBe(2);
+    expect(result.next.definition.designSystem).toEqual(look);
+    expect(result.next.definition.blocks[0]).toMatchObject({ brand: look.brand });
   });
 
   it("rejects stale expected sequence during admission", () => {

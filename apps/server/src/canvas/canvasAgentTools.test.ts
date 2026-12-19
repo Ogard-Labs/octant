@@ -19,6 +19,7 @@ import {
   createChildCanvasAgentTools,
 } from "./canvasAgentTools";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";
+import { CANVAS_SAVE_REFUSAL } from "./canvasAuthoringGuides";
 import { createCanvasPreviewService } from "./canvasPreviewService";
 
 const windowId = "11111111-1111-4111-8111-111111111111" as never;
@@ -369,8 +370,9 @@ describe("createCanvasAgentTools", () => {
       // Every definition serialized to about 15,250 bytes while it carried each
       // block kind's guidance. That guidance is answered by describe now; the
       // budget catches it growing back into every turn's tool prefix. The
-      // designEdits input added about 250 bytes to it.
-      expect(JSON.stringify(definition).length).toBeLessThanOrEqual(6_300);
+      // designEdits input added about 250 bytes to it, and the look and
+      // template guides about 150.
+      expect(JSON.stringify(definition).length).toBeLessThanOrEqual(6_425);
     }
   });
 
@@ -617,6 +619,107 @@ describe("createCanvasAgentTools", () => {
       }),
     });
     expect(refused.isError).toBe(true);
+  });
+
+  it("makes a look of its own, checked as a kept look is, and changes it on revise", async () => {
+    const { create, set } = tools();
+    const guide = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", guide: "look" }),
+      })
+    ).result as {
+      lookGuide?: string;
+      tokens?: ReadonlyArray<{ token: string }>;
+      presets?: ReadonlyArray<{ look: string; dark: Record<string, string> }>;
+    };
+    expect(guide.lookGuide).toContain("Save this look");
+    expect(guide.tokens?.map((entry) => entry.token)).toContain("color-chart-6");
+    expect(guide.presets).toHaveLength(6);
+
+    const studio = guide.presets?.find((preset) => preset.look === "studio")?.dark ?? {};
+    const harbour = { name: "Harbour", brand: { ...studio, "color-primary": "#7dd3fc" } };
+    const note = {
+      blockId: "a",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "A",
+    };
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", look: harbour, blocks: [note] }),
+    });
+    expect(created.isError).not.toBe(true);
+    // The agent's own look names no source: no file or preset is behind it.
+    expect(create.mock.calls[0]?.[6]).toEqual(harbour);
+
+    const faint = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        look: { name: "Faint", brand: { ...studio, "color-text": "#2a2a2a" } },
+        blocks: [note],
+      }),
+    });
+    expect(faint.isError).toBe(true);
+    expect((faint.result as { error: string }).error).toMatch(
+      /^This look does not pass Octant's checks: color-text on color-background/,
+    );
+
+    const revise = vi.fn((..._args: ReadonlyArray<unknown>) => ({
+      kind: "accepted" as const,
+      receipt: { versionId: "version-3", sequence: 3 },
+    }));
+    const get = vi.fn(() => ({
+      kind: "ready" as const,
+      version: { sequence: 2, definition: { title: "Specimen", blocks: [note] } },
+    }));
+    const revising = tools({
+      canvas: { create: vi.fn(), revise, get },
+      markReader: vi.fn(() => ({ status: "nothing-to-mark" as const })),
+    });
+    const switched = await revising.set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "revise",
+        canvasId: "77777777-7777-4777-8777-777777777777",
+        expectedSequence: 2,
+        look: { look: "editorial", scheme: "light" },
+      }),
+    });
+    expect(switched.isError).not.toBe(true);
+    // The look alone changes; the blocks stay as they stand, in one version.
+    expect(revise).toHaveBeenCalledOnce();
+    expect(revise.mock.calls[0]?.[3]).toEqual([note]);
+    expect(revise.mock.calls[0]?.[6]).toMatchObject({
+      name: "Editorial",
+      source: "octant-look:editorial",
+    });
+  });
+
+  it("refuses to save a look or a template, and says the person does", async () => {
+    const { set } = tools();
+    for (const operation of ["save-look", "save-template", "save"]) {
+      const refused = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation, canvasId: "canvas-1" }),
+      });
+      expect(refused.isError).toBe(true);
+      expect((refused.result as { error: string }).error).toBe(CANVAS_SAVE_REFUSAL);
+    }
+    const template = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", guide: "template" }),
+      })
+    ).result as { templateGuide?: string; kinds?: ReadonlyArray<{ kind: string }> };
+    expect(template.templateGuide).toContain("Save as template");
+    expect(template.kinds?.map((entry) => entry.kind)).toEqual([
+      "deck",
+      "document",
+      "dashboard",
+      "sheet",
+    ]);
   });
 
   it("says nothing about a brand kit when the Project has none", async () => {

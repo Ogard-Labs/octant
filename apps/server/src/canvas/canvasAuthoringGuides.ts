@@ -1,0 +1,101 @@
+import {
+  CANVAS_BRAND_BUNDLED_FACES,
+  CANVAS_MAX_DESIGN_BRAND_TOKENS,
+} from "@octant/contracts/canvas";
+import { CANVAS_LOOKS } from "@octant/domain/canvas-looks";
+import { CANVAS_LOOK_TOKENS } from "@octant/domain/canvas-library-policy";
+
+// What the Canvas tool's `describe` returns for guide "look" and guide
+// "template": how an agent makes a look or a template for the person to keep.
+// These answers are read only when asked for, so they stay out of the tool's
+// always-visible definition and its size budget.
+
+/** The kinds of template the generator asks for, and how each is made. */
+export const CANVAS_TEMPLATE_KINDS = ["deck", "document", "dashboard", "sheet"] as const;
+export type CanvasTemplateKind = (typeof CANVAS_TEMPLATE_KINDS)[number];
+
+/**
+ * Only the person keeps a look or a template, in their own window. The tool
+ * refuses every save an agent tries, with this sentence, so the agent hands
+ * the step to the person rather than claiming it is done.
+ */
+export const CANVAS_SAVE_REFUSAL =
+  "Only the person saves a look or a template, in their own window. When the Canvas is right, ask them to open its Look panel and choose Save this look, or to choose Save as template… in its More menu.";
+
+const TOKEN_ROLES: Readonly<Record<string, string>> = {
+  "color-scheme": "light or dark: the scheme the look is made for",
+  "color-background": "the page ground",
+  "color-surface": "cards, table heads, and code on the ground",
+  "color-text": "body text",
+  "color-muted": "captions, labels, and secondary text",
+  "color-border": "rules and outlines",
+  "color-primary": "the accent: links, the first series, a slide's emphasis",
+  "color-on-primary": "text on the accent",
+  "color-secondary": "a second accent",
+  "color-success": "a good status, as text and tone",
+  "color-warning": "a caution status, as text and tone",
+  "color-danger": "a bad status, as text and tone",
+  "color-chart-1": "chart series one; six in all, in the order a chart uses them",
+  "font-heading": "headings and slide titles",
+  "font-body": "running text",
+  "font-mono": "optional: code and figures",
+  "radius-sm": "optional: small corners, such as a tag",
+  "radius-md": "optional: card and frame corners",
+};
+
+const LOOK_STEPS = [
+  "1. Read the person's description for what the look is for and how it should feel. Start from the preset closest to it (presets below) rather than from nothing, and change what the description asks for.",
+  `2. Write the whole brand: every token in tokens, as hex colours. A look holds at most ${String(CANVAS_MAX_DESIGN_BRAND_TOKENS)} tokens. Name faces from faces only, each stack ending in a generic family.`,
+  '3. Create a specimen Canvas wearing it: create with look: { name, brand }, and blocks that show every role: a heading ladder (levels 1 to 3) and paragraphs, a metric row, a chart with six series, a table, callouts in the success, warning, and danger tones, a code excerpt, and a slide (a design with "size": "slide" and "theme": "brand"). Describe those block kinds for their shapes.',
+  "4. Check it with preview, and fix what you see as well as what the host refuses: text that is hard to read, series that look alike, an accent that shouts. To change the look, revise with canvasId, expectedSequence, and look (blocks optional); the blocks and the look land as one version.",
+  "5. A look names one scheme. When the person wants both, make the other as its own look on its own specimen Canvas.",
+  "6. When it is right, say what you made and why, and ask the person to save it: they open the Canvas's Look panel and choose Save this look. Only they can.",
+].join("\n");
+
+const LOOK_CHECKS =
+  "The host checks a look before it dresses a Canvas, and again when the person saves it: every token above is present and every colour is hex; text, muted text, and the status tones reach 4.5:1 on the background and the surface; the accent reaches 4.5:1 on the background and its own text 4.5:1 on it; each chart colour reaches 3:1 on both grounds; and the status tones and the chart colours are each distinct. A look that fails is refused with each finding named.";
+
+/** The guide `describe` returns for guide "look". */
+export function canvasLookAuthoringGuide() {
+  return {
+    lookGuide: `A look is a brand a whole Canvas wears: every typed block draws in it, and a design with "theme": "brand" takes it as its brand. It follows the Canvas into Present, a share, and every export.\n${LOOK_STEPS}`,
+    tokens: [...CANVAS_LOOK_TOKENS, "font-mono", "radius-sm", "radius-md"].map((token) => ({
+      token,
+      role: TOKEN_ROLES[token] ?? TOKEN_ROLES["color-chart-1"],
+    })),
+    checks: LOOK_CHECKS,
+    faces: {
+      bundled: CANVAS_BRAND_BUNDLED_FACES,
+      also: "system faces such as Georgia, Helvetica, and Menlo, and the generic families serif, sans-serif, monospace, system-ui, ui-serif, ui-sans-serif, and ui-monospace",
+    },
+    presets: CANVAS_LOOKS.map((look) => ({
+      look: look.id,
+      name: look.name,
+      character: look.character,
+      madeFor: look.madeFor,
+      light: look.schemes.light,
+      dark: look.schemes.dark,
+    })),
+  };
+}
+
+const TEMPLATE_KEEPS =
+  "A template is a Canvas the person keeps as a starting point: its blocks, slide designs, and look. It leaves out what resolves only in this Project or thread (pictures from files, captures, generated or kept images and videos, cited sources, Project faces) and marks where each was, so use none of them: write placeholder text that says what goes there, and draw pictures as shapes or leave a captioned callout.";
+
+const TEMPLATE_KIND_GUIDES: Readonly<Record<CanvasTemplateKind, string>> = {
+  deck: 'A deck: a deck block and one design per slide ("size": "slide", "theme": "brand"), with a title slide, a section divider, a content slide with a short list, a two-column slide, a chart or metric slide, and a closing slide. Keep text in the kit classes so the look carries it, and give each slide a speaker note that says what it is for.',
+  document:
+    "A document: a title heading, a short summary, then sections on the article heading ladder (levels 2 and 3), each with a sentence saying what belongs there. Use callouts for decisions and risks, a table where the work compares things, and a sources section left as a placeholder.",
+  dashboard:
+    "A dashboard: a metric row with the four or five numbers that matter, then charts in columns (a trend, a breakdown, a comparison), a table of the detail, and a callout for what changed. Name each figure's unit and period, and use sample values that look real but are clearly marked as samples.",
+  sheet:
+    "A sheet: a spreadsheet block with a header row, labelled input cells, formulas that compute from them, and a totals row, then a chart that reads its ranges. Say in a callout above it which cells the person fills in.",
+};
+
+/** The guide `describe` returns for guide "template". */
+export function canvasTemplateAuthoringGuide() {
+  return {
+    templateGuide: `${TEMPLATE_KEEPS}\nCreate the template as a Canvas with a look (a preset, or your own { name, brand }; describe with guide "look"), check it with preview at the width it will be read, and fix what you see. When it is right, ask the person to save it: they choose Save as template… in the Canvas's More menu. Only they can.`,
+    kinds: CANVAS_TEMPLATE_KINDS.map((kind) => ({ kind, make: TEMPLATE_KIND_GUIDES[kind] })),
+  };
+}

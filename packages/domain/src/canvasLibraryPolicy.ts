@@ -279,15 +279,63 @@ export function canvasSavedLookOf(
 }
 
 /**
- * What keeps a design system out of the library: it must be a look (its brand
- * names a scheme), and it passes the same checks as Octant's own looks, in the
- * scheme it names. The six presets pass; High contrast holds itself to 7:1 in
- * its own tests.
+ * The tokens every look names, as Octant's own do: its scheme, its grounds
+ * and text, its accent and status tones, six chart colours, and its heading
+ * and body faces. Mono and the radii fall back to the workspace's.
+ */
+export const CANVAS_LOOK_TOKENS: ReadonlyArray<string> = [
+  "color-scheme",
+  "color-background",
+  "color-surface",
+  "color-text",
+  "color-muted",
+  "color-border",
+  "color-primary",
+  "color-on-primary",
+  "color-secondary",
+  "color-success",
+  "color-warning",
+  "color-danger",
+  ...Array.from({ length: 6 }, (_, index) => `color-chart-${String(index + 1)}`),
+  "font-heading",
+  "font-body",
+];
+
+const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * What keeps a look out of the library, or off a Canvas an agent makes: it
+ * names every look token, each colour is a hex value the checks can measure,
+ * and it passes the same checks as Octant's own looks in the scheme it names.
+ * The six presets pass; High contrast holds itself to 7:1 in its own tests.
  */
 export function canvasLibraryLookFindings(
   designSystem: Pick<CanvasDesignSystem, "brand" | "fonts">,
 ): ReadonlyArray<CanvasLookFinding> {
-  return checkCanvasLook(designSystem.brand);
+  const brand = designSystem.brand;
+  const missing = CANVAS_LOOK_TOKENS.filter((name) => brand[name] === undefined);
+  const unmeasured = Object.entries(brand).flatMap(([name, value]) =>
+    name.startsWith("color-") && name !== "color-scheme" && !HEX_COLOUR.test(value.trim())
+      ? [name]
+      : [],
+  );
+  return [
+    ...(missing.length === 0
+      ? []
+      : [{ check: "token" as const, message: `names no ${missing.join(", ")}` }]),
+    ...(unmeasured.length === 0
+      ? []
+      : [
+          {
+            check: "token" as const,
+            message:
+              unmeasured.length === 1
+                ? `${unmeasured.join("")} is not a hex colour the checks can measure`
+                : `${unmeasured.join(", ")} are not hex colours the checks can measure`,
+          },
+        ]),
+    ...checkCanvasLook(brand),
+  ];
 }
 
 /** The refusal a person reads for a look that falls short, naming each check it broke. */

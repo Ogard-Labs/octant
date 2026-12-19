@@ -544,6 +544,12 @@ export class CanvasService {
     presentation?: CanvasPresentation,
     /** A device the host's own person paired, which the journal names; absent, the store's actor. */
     deviceActor?: EventActor,
+    /**
+     * A look the agent tool checked and dressed the Canvas in with these
+     * blocks, so both land as one version. A route never passes it: a person
+     * switches looks through `applyDesignSystem`.
+     */
+    designSystem?: CanvasDesignSystem,
   ): CanvasReviseResult {
     let request;
     try {
@@ -609,6 +615,7 @@ export class CanvasService {
         now: this.#clock(),
         ...(blocks === undefined ? {} : { blocks }),
         ...(presentation === undefined ? {} : { presentation }),
+        ...(designSystem === undefined ? {} : { designSystem }),
         ...(checkpoint === undefined ? {} : { checkpoint }),
       });
       this.#eventStore.appendVersion({

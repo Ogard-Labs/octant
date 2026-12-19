@@ -16,7 +16,7 @@ import {
   canvasTemplateContents,
   readCanvasLookFile,
 } from "./canvasLibraryPolicy";
-import { canvasLookDesignSystem } from "./canvasLooks";
+import { CANVAS_LOOKS, canvasLookDesignSystem } from "./canvasLooks";
 import { validateCanvasDefinition } from "./canvasPolicy";
 
 const ids = {
@@ -186,21 +186,33 @@ describe("the person's looks", () => {
   });
 
   it("admits every preset and names what a weak look falls short on", () => {
-    for (const scheme of ["light", "dark"] as const) {
-      expect(canvasLibraryLookFindings(canvasLookDesignSystem("studio", scheme)!)).toEqual([]);
+    for (const look of CANVAS_LOOKS) {
+      for (const scheme of ["light", "dark"] as const) {
+        expect(canvasLibraryLookFindings(canvasLookDesignSystem(look.id, scheme)!)).toEqual([]);
+      }
     }
-    const weak = {
-      brand: {
-        "color-scheme": "light",
-        "color-background": "#ffffff",
-        "color-text": "#dddddd",
-      },
-    };
-    const refusal = canvasLibraryLookRefusal(canvasLibraryLookFindings(weak));
-    expect(refusal).toMatch(
+    const studio = canvasLookDesignSystem("studio", "light")!.brand;
+    const faint = { brand: { ...studio, "color-text": "#dddddd" } };
+    expect(canvasLibraryLookRefusal(canvasLibraryLookFindings(faint))).toMatch(
       /^This look does not pass Octant's checks: color-text on color-background/,
     );
+    const partial = {
+      brand: { "color-scheme": "light", "color-background": "#ffffff", "color-text": "#111111" },
+    };
+    expect(canvasLibraryLookRefusal(canvasLibraryLookFindings(partial))).toMatch(
+      /names no color-surface, color-muted,/,
+    );
     expect(canvasLibraryLookRefusal([])).toBeUndefined();
+  });
+
+  it("refuses a colour the checks cannot measure", () => {
+    const studio = canvasLookDesignSystem("studio", "dark")!.brand;
+    const findings = canvasLibraryLookFindings({
+      brand: { ...studio, "color-text": "rgb(250 250 250)" },
+    });
+    expect(findings).toEqual([
+      { check: "token", message: "color-text is not a hex colour the checks can measure" },
+    ]);
   });
 
   it("drops a family from a font stack, and a stack it empties", () => {
