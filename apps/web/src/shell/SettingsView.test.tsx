@@ -2286,9 +2286,9 @@ describe("SettingsView", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "This computer" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reset active mode layout" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveFocus();
     expect(
-      screen.getByText("Resets this mode's panes, sidebar, and dock to defaults."),
+      screen.getByText("Puts this mode's panes, sidebar and dock back to their defaults."),
     ).toBeVisible();
     expect(screen.getByText("Threads and data are kept.")).toBeInTheDocument();
     expect(onDeepLinkApplied).toHaveBeenCalledOnce();
@@ -2297,9 +2297,9 @@ describe("SettingsView", () => {
   it("hides native-only controls in browser mode and shows them in native mode", () => {
     const { rerender } = renderSettings({ nativeBoundsAvailable: false });
     navigateTo("This computer");
-    expect(screen.getByRole("button", { name: "Reset active mode layout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Reset native window bounds" }),
+      screen.queryByRole("button", { name: "Reset window size and position" }),
     ).not.toBeInTheDocument();
 
     rerender(
@@ -2315,7 +2315,9 @@ describe("SettingsView", () => {
       />,
     );
     navigateTo("This computer");
-    expect(screen.getByRole("button", { name: "Reset native window bounds" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset window size and position" }),
+    ).toBeInTheDocument();
   });
 
   it("announces no results when a search matches nothing", () => {
@@ -3438,10 +3440,10 @@ describe("SettingsView", () => {
     fireEvent.click(within(modeSwitcher).getByRole("button", { name: "Dropdown" }));
     expect(onSettingsChange).toHaveBeenCalledWith({ modeSwitcherPresentation: "dropdown" });
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
-    expect(screen.getByRole("button", { name: "Reset active mode layout" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveClass(
       "settings-view__action",
     );
-    expect(screen.getByRole("button", { name: "Reset native window bounds" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Reset window size and position" })).toHaveClass(
       "settings-view__action",
     );
   });
@@ -3462,7 +3464,7 @@ describe("SettingsView", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
-    await user.click(screen.getByRole("button", { name: "Reset active mode layout" }));
+    await user.click(screen.getByRole("button", { name: "Reset this mode's layout" }));
     expect(onResetLayout).toHaveBeenCalledOnce();
   });
 

@@ -153,14 +153,16 @@ export function capabilityLabel(capability: string): string {
 }
 
 const policyUpdatedFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
+  month: "short",
+  day: "numeric",
 });
 
 /**
- * When the startup policy last changed, as a person would say it. The row used
- * to print the host's ISO timestamp as it arrived ("2026-08-11T12:00:00.000Z").
- * A value that is not a date is shown as it is rather than hidden.
+ * When the startup policy last changed, as a person would say it: the short
+ * date the rest of the app writes ("Aug 11"). The row used to print the host's
+ * ISO timestamp as it arrived ("2026-08-11T12:00:00.000Z"), then a long date
+ * with the year and the minute. A value that is not a date is shown as it is
+ * rather than hidden.
  */
 function policyUpdatedLabel(updatedAt: string): string {
   const date = new Date(updatedAt);
@@ -410,11 +412,7 @@ export function HostSettingsSection({
           <SettingRow
             description={
               policy.kind === "known" ? (
-                policy.enabled ? (
-                  `Automatic startup is enabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                ) : (
-                  `Automatic startup is disabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                )
+                `${policy.enabled ? "On" : "Off"} since ${policyUpdatedLabel(policy.updatedAt)}.`
               ) : (
                 <>
                   Startup policy is unavailable. <CommandWords text={policy.reason} />
@@ -425,17 +423,23 @@ export function HostSettingsSection({
             scope="host"
             settingId="host-automatic-startup"
           >
+            {/* The button says only the action: the row's label already
+                names what it acts on, and "Disable automatic startup" beside
+                "Automatic startup" said it twice. The spoken name keeps it. */}
             <OctantButton
               aria-describedby="host-automatic-startup-description"
+              aria-label={
+                policyToggleAction === "disable"
+                  ? "Disable automatic startup"
+                  : "Enable automatic startup"
+              }
               disabled={lifecycleBusy || policyToggle.kind === "unavailable"}
               onClick={() => void runLifecycle(policyToggleAction)}
               size="sm"
               type="button"
               variant="secondary"
             >
-              {policyToggleAction === "disable"
-                ? "Disable automatic startup"
-                : "Enable automatic startup"}
+              {policyToggleAction === "disable" ? "Disable" : "Enable"}
             </OctantButton>
           </SettingRow>
         </div>
@@ -476,22 +480,24 @@ export function HostSettingsSection({
           >
             <div className="host-settings__controls">
               <OctantButton
+                aria-label="Stop service"
                 disabled={lifecycleBusy || status.lifecycle.stop.kind === "unavailable"}
                 onClick={() => void runLifecycle("stop")}
                 size="sm"
                 type="button"
                 variant="secondary"
               >
-                Stop service
+                Stop
               </OctantButton>
               <OctantButton
+                aria-label="Restart service"
                 disabled={lifecycleBusy || status.lifecycle.restart.kind === "unavailable"}
                 onClick={() => void runLifecycle("restart")}
                 size="sm"
                 type="button"
                 variant="secondary"
               >
-                Restart service
+                Restart
               </OctantButton>
             </div>
           </SettingRow>

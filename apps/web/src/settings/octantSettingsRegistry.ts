@@ -2662,15 +2662,15 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("reset-layout"),
-          label: "Reset active mode layout",
+          label: "This mode's layout",
           scope: "app",
-          keywords: "reset active mode layout workspace",
+          keywords: "reset active mode layout workspace panes sidebar dock",
         },
         {
           id: settingId("reset-window-bounds"),
-          label: "Reset native window bounds",
+          label: "Window size and position",
           scope: "app",
-          keywords: "reset native window bounds",
+          keywords: "reset window size position native bounds",
           nativeRequired: "nativeBoundsAvailable",
         },
         {

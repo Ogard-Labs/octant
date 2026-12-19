@@ -4324,39 +4324,44 @@ function MaintenanceSection({
   return (
     <SettingsSection id="settings-maintenance" title="Maintenance">
       <div className="setgroup">
+        {/* Each row names what it resets and its button says only Reset:
+            "Reset active mode layout" on the row and again on its button
+            said it twice. The spoken name keeps the whole phrase. */}
         <SettingRow
-          description="Resets this mode's panes, sidebar, and dock to defaults."
+          description="Puts this mode's panes, sidebar and dock back to their defaults."
           more="Threads and data are kept."
           focused={focusedSetting === settingId("reset-layout")}
-          label="Reset active mode layout"
+          label="This mode's layout"
           scope="app"
           settingId="reset-layout"
         >
           <OctantButton
+            aria-label="Reset this mode's layout"
             className="settings-view__action"
             onClick={props.onResetLayout}
             type="button"
             variant="secondary"
           >
-            Reset active mode layout
+            Reset
           </OctantButton>
         </SettingRow>
         {resetBoundsAvailable ? (
           <SettingRow
-            description="Moves and resizes the window to its default size."
+            description="Puts the window back at its default size and place."
             more="Your data is kept."
             focused={focusedSetting === settingId("reset-window-bounds")}
-            label="Reset native window bounds"
+            label="Window size and position"
             scope="app"
             settingId="reset-window-bounds"
           >
             <OctantButton
+              aria-label="Reset window size and position"
               className="settings-view__action"
               onClick={props.onResetNativeBounds}
               type="button"
               variant="secondary"
             >
-              Reset native window bounds
+              Reset
             </OctantButton>
           </SettingRow>
         ) : null}

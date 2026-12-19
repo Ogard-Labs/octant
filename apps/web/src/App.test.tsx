@@ -8013,7 +8013,7 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "This computer" }));
-    await user.click(await screen.findByRole("button", { name: "Reset native window bounds" }));
+    await user.click(await screen.findByRole("button", { name: "Reset window size and position" }));
     expect(hostBridge.resetBounds).toHaveBeenCalledOnce();
     // The shell stays mounted under the page with live regions of its own,
     // so the announcement is looked for inside Settings.

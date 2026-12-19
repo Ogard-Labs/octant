@@ -338,11 +338,15 @@ describe("HostSettingsSection", () => {
     render(<HostSettingsSection client={makeClient()} />);
 
     expect(await screen.findByText("Managed service")).toBeInTheDocument();
-    const startup = screen.getByText(/Automatic startup is enabled/);
+    const startup = screen.getByText(/^On since /);
     expect(startup).toBeInTheDocument();
-    // The host's ISO timestamp is said as a date and time, not printed raw.
+    // The host's ISO timestamp is said as the app's short date, not printed raw.
     expect(startup).not.toHaveTextContent("2026-08-11T12:00:00.000Z");
-    expect(startup).toHaveTextContent(/2026/);
+    const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+    expect(startup).toHaveTextContent(
+      `On since ${shortDate.format(new Date("2026-08-11T12:00:00.000Z"))}.`,
+    );
+    expect(startup).not.toHaveTextContent(/2026/);
     expect(screen.getByText("1.2.3")).toBeInTheDocument();
     expect(screen.queryByText("host-1")).toBeNull();
     expect(screen.queryByText("instance-1")).toBeNull();
