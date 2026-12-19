@@ -211,8 +211,17 @@ function RowMeta(props: { readonly summary: Summary }) {
         <>
           {" "}
           <span className="environment-thread-pr__diffstat">
-            <span className="environment-thread-pr__insertions">{`+${lines.added}`}</span>{" "}
-            <span className="environment-thread-pr__deletions">{`\u2212${lines.removed}`}</span>
+            {/* A zero side keeps the muted ink: a red "−0" read as lines removed. */}
+            <span
+              {...(lines.added === 0 ? {} : { className: "environment-thread-pr__insertions" })}
+            >
+              {`+${lines.added}`}
+            </span>{" "}
+            <span
+              {...(lines.removed === 0 ? {} : { className: "environment-thread-pr__deletions" })}
+            >
+              {`\u2212${lines.removed}`}
+            </span>
           </span>
         </>
       )}

@@ -333,6 +333,9 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(meta("Open +2,173 \u2212296")).toBeVisible();
     expect(meta("Merged +0 \u22120")).toBeVisible();
+    // A zero side keeps the muted ink; only a count with lines in it is coloured.
+    expect(meta("Merged +0 \u22120").querySelector("[class$='__deletions']")).toBeNull();
+    expect(meta("Open +2,173 \u2212296").querySelector("[class$='__deletions']")).not.toBeNull();
     // Absent is not zero: nothing is drawn.
     expect(meta("Open")).toBeVisible();
     expect(

@@ -1783,6 +1783,8 @@ open pull requests, so one in the queue beyond them reads as open. A snapshot fr
 pull request known only from a thread, and a failed queue read send nothing for
 it, and an absent fact draws nothing (never a zero, never "0/0"). A merged or
 closed pull request keeps its line counts and has no checks or merging state.
+A side of a line count with nothing on it, here and on the Changes row, keeps
+the muted ink: a red "−0" read as lines removed.
 Pressing a row
 opens that pull request as a tab of the thread's pane, named by its number
 (#917), drawn with the Pull requests page's reading view (Summary, Changes and

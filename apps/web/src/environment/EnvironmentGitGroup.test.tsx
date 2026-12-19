@@ -99,6 +99,16 @@ describe("EnvironmentGitGroup", () => {
     expect(screen.getByText(`−${(621).toLocaleString()}`)).toBeVisible();
   });
 
+  it("keeps a side with nothing on it in the muted ink", () => {
+    // A red "−0" beside "+2" read as lines removed.
+    renderGroup({
+      observation: { ...readyObservation, changes: "dirty", insertions: 2, deletions: 0 },
+    });
+
+    expect(screen.getByText("+2")).toHaveClass("environment-git-group__insertions");
+    expect(screen.getByText("−0")).not.toHaveClass("environment-git-group__deletions");
+  });
+
   it("keeps a clean tree clean even when the host reported zero counts", () => {
     renderGroup({
       observation: { ...readyObservation, changes: "clean", insertions: 0, deletions: 0 },
