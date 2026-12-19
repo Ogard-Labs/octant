@@ -2801,7 +2801,8 @@ Surface (measure 880px, or wide)
   after the empty part (Turn health's Octant health) is not empty: its line
   stands where the missing rows would, since a box laid over the page stood
   over that section. The line's button is the 32px outline a dock tool's
-  empty state and the state card wear, whatever size the page asks for: a
+  empty state and the state card wear, whatever size the page asks for, on
+  such a line too (Artifacts' list above File mirroring): a
   page's small button beside another page's 32px one read as two kinds of
   next step, and a page that switched to the card for the larger button left
   the shared height.
