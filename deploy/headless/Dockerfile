@@ -5,11 +5,21 @@
 # verified signed headless release tarball (see scripts/build-headless-container.sh),
 # so repository files and local secrets can never enter an image layer.
 #
-# Run (no --privileged required):
+# Run on Linux (no --privileged required):
+#   The local HTTP server stays loopback-only (127.0.0.1:${OCTANT_SERVER_PORT:-4096}),
+#   never 0.0.0.0, so Docker bridge port publishing cannot forward into it.
+#   Use `--network host` so local HTTP stays on host loopback 127.0.0.1 and the
+#   authenticated HTTPS remote listener (port 8443) binds your real private LAN
+#   or Tailscale address directly:
+#
 #   docker run -d --name octant-headless \
-#     -p 127.0.0.1:4096:4096 \
+#     --network host \
 #     -v octant-data:/data -v octant-config:/config -v octant-state:/state \
 #     ghcr.io/ogard-labs/octant-headless:<version>
+#
+#   Then enable authenticated remote access and pair a device:
+#     docker exec octant-headless octant listener enable --hostname <private-or-tailscale-ip> --port 8443
+#     docker exec octant-headless octant pair
 FROM debian:bookworm-slim
 
 ARG OCTANT_VERSION
@@ -81,12 +91,12 @@ ENV OCTANT_DATA_DIR=/data \
 
 USER 10001:10001
 WORKDIR /data
-EXPOSE 4096
+EXPOSE 8443
 VOLUME ["/data", "/config", "/state"]
 STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD ["curl", "-fsS", "http://127.0.0.1:4096/health"]
+  CMD ["sh", "-c", "curl -fsS \"http://127.0.0.1:${OCTANT_SERVER_PORT:-4096}/health\""]
 
 ENTRYPOINT ["/opt/octant-headless/current/bin/octant"]
-CMD ["server", "run", "--port", "4096"]
+CMD ["server", "run"]

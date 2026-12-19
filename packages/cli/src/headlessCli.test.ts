@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import {
   chmodSync,
   existsSync,
@@ -14,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  desktopIdentity,
   encodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HostUpdatePolicyStore,
@@ -25,6 +27,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { HostUpdateClientError } from "@octant/client-runtime/host-update-client";
+import { runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
 import { resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
@@ -698,5 +701,54 @@ describe("headless CLI commands", () => {
       offerAutoUpdateOptIn: offer,
     });
     expect(offer).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads OCTANT_SERVER_PORT in `octant status` when --port is omitted", async () => {
+    if (process.platform === "win32") return;
+    const server = createServer((req, res) => {
+      if (req.url === "/health") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            product: "Octant",
+            status: "ok",
+            storage: "ready",
+            version: "0.9.9-container",
+            instanceId: "container-instance",
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("Expected ephemeral TCP port");
+    }
+    const previousPort = process.env.OCTANT_SERVER_PORT;
+    const chunks: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    });
+    try {
+      process.env.OCTANT_SERVER_PORT = String(address.port);
+      const code = await runCli(["status", "--json"], desktopIdentity("stable"));
+      expect(code).toBe(0);
+      const payload = JSON.parse(chunks.join("")) as {
+        readonly status?: string;
+        readonly url?: string;
+        readonly version?: string;
+      };
+      expect(payload.status).toBe("ready");
+      expect(payload.url).toBe(`http://127.0.0.1:${address.port}/`);
+      expect(payload.version).toBe("0.9.9-container");
+    } finally {
+      writeSpy.mockRestore();
+      if (previousPort === undefined) delete process.env.OCTANT_SERVER_PORT;
+      else process.env.OCTANT_SERVER_PORT = previousPort;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

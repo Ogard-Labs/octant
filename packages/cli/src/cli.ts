@@ -419,8 +419,7 @@ export async function runCli(
     }
     const report = await runStatusCommand({
       hostname: typeof args.flags.hostname === "string" ? args.flags.hostname : undefined,
-      port:
-        portFlag ?? (context.target.kind === "test-host" ? context.target.serverPort : undefined),
+      port: resolveStatusPort(portFlag, context),
     });
     return report.status === "ready" ? 0 : 1;
   }
@@ -1056,8 +1055,7 @@ export async function runCli(
     const installation = await resolveInstallation({ installRoot }).catch(() => undefined);
     const report = await runStatusCommand({
       hostname: typeof args.flags.hostname === "string" ? args.flags.hostname : undefined,
-      port:
-        portFlag ?? (context.target.kind === "test-host" ? context.target.serverPort : undefined),
+      port: resolveStatusPort(portFlag, context),
       json: args.flags.json === true,
       owner: installation?.owner,
       selectedVersion: installation?.selectedVersion,
@@ -1066,6 +1064,13 @@ export async function runCli(
   }
   printUsage(context.identity);
   return 1;
+}
+
+function resolveStatusPort(portFlag: number | undefined, context: CliContext): number | undefined {
+  if (portFlag !== undefined) return portFlag;
+  if (context.target.kind === "test-host") return context.target.serverPort;
+  const envPort = parseOptionalPortFlag(context.environment.OCTANT_SERVER_PORT);
+  return typeof envPort === "number" ? envPort : undefined;
 }
 
 /** Missing host programs are told once, up front, and never installed or fatal. */

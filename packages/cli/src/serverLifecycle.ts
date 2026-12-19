@@ -119,12 +119,23 @@ async function executeServerLifecycleCommand(input: {
       });
     }
     const logs = await readLogs(serviceManager, control, dependencies.logs);
-    const report = await buildReport({ policy, serviceManager, control, logs });
+    const report = await buildReport({
+      policy,
+      serviceManager,
+      control,
+      logs,
+      allowUnavailableManager: true,
+    });
     return writeReport(report, dependencies.stdout);
   }
 
   if (dependencies.action === "status") {
-    const report = await buildReport({ policy, serviceManager, control });
+    const report = await buildReport({
+      policy,
+      serviceManager,
+      control,
+      allowUnavailableManager: true,
+    });
     return writeReport(report, dependencies.stdout);
   }
 
@@ -161,16 +172,21 @@ async function executeServerLifecycleCommand(input: {
   if (dependencies.action === "stop") {
     const stopAccepted = await requestStop(control, serviceManager, dependencies.sleep);
     if (stopAccepted === "rejected") {
-      const manager = await serviceManager.status();
+      const manager = await readManagerStatusOrUnavailable(serviceManager);
       const report = await buildReport({ policy, serviceManager, manager, control });
       return writeReport(
         { ...report, state: "unauthorized", message: messageFor("unauthorized") },
         dependencies.stdout,
       );
     }
-    const managerBeforeStop = await serviceManager.status();
+    const managerBeforeStop =
+      stopAccepted === "acknowledged"
+        ? await readManagerStatusOrUnavailable(serviceManager)
+        : await serviceManager.status();
     if (managerBeforeStop.active) await serviceManager.stop();
-    const manager = managerBeforeStop.active ? await serviceManager.status() : managerBeforeStop;
+    const manager = managerBeforeStop.active
+      ? await readManagerStatusOrUnavailable(serviceManager)
+      : managerBeforeStop;
     const report = await buildReport({ policy, serviceManager, manager, control });
     return writeReport(
       { ...report, state: "stopped", message: messageFor("stopped") },
@@ -214,6 +230,26 @@ export function createLocalHostLifecycleControl(paths: HostRuntimePaths): HostLi
   };
 }
 
+function isUnavailableManagerError(error: unknown): boolean {
+  return (
+    error instanceof ServiceManagerError &&
+    (error.code === "manager-unavailable" || error.code === "manager-failed")
+  );
+}
+
+async function readManagerStatusOrUnavailable(
+  serviceManager: UserServiceManager,
+): Promise<UserServiceStatus> {
+  try {
+    return await serviceManager.status();
+  } catch (error) {
+    if (isUnavailableManagerError(error)) {
+      return unavailableManagerStatus(serviceManager.kind);
+    }
+    throw error;
+  }
+}
+
 async function buildReport(input: {
   readonly policy: HostServicePolicy;
   readonly serviceManager: UserServiceManager;
@@ -222,9 +258,25 @@ async function buildReport(input: {
   readonly ownerResponse?: HostRuntimeControlResponse;
   readonly readinessDiagnostics?: HostRuntimeDiagnostics;
   readonly requireReadyDiagnostics?: boolean;
+  readonly allowUnavailableManager?: boolean;
   readonly logs?: HostLogReadResult;
 }): Promise<ServerLifecycleReport> {
-  const manager = input.manager ?? (await input.serviceManager.status());
+  let manager: UserServiceStatus;
+  let managerAvailable = true;
+  if (input.manager !== undefined) {
+    manager = input.manager;
+  } else {
+    try {
+      manager = await input.serviceManager.status();
+    } catch (error) {
+      if (input.allowUnavailableManager === true && isUnavailableManagerError(error)) {
+        manager = unavailableManagerStatus(input.serviceManager.kind);
+        managerAvailable = false;
+      } else {
+        throw error;
+      }
+    }
+  }
   const ownerResponse =
     input.ownerResponse ?? (await input.control.request({ type: "status", principal: "local" }));
   const diagnosticsResponse =
@@ -245,17 +297,37 @@ async function buildReport(input: {
   ) {
     diagnostics = diagnosticsFromOwner(ownerResponse.owner);
   }
+  const owner =
+    input.manager?.ownerState ??
+    ownerObservation(
+      ownerResponse,
+      diagnostics,
+      manager.active === true,
+      input.requireReadyDiagnostics === true,
+    );
+  // In a container or SSH session without a per-user service manager, a live
+  // foreground `octant server run` owner still answers the authenticated local
+  // control socket; report its observed state and diagnostics rather than
+  // masking the live host behind `manager-unavailable`.
+  if (!managerAvailable && owner !== "none") {
+    return {
+      state: owner,
+      policy: input.policy,
+      manager,
+      ...(diagnostics === undefined
+        ? {}
+        : { diagnostics: boundHostRuntimeDiagnostics(diagnostics) }),
+      ...(input.logs === undefined ? {} : { logs: input.logs }),
+      message:
+        owner === "ready"
+          ? "The authenticated foreground owner is ready (per-user service manager unavailable)."
+          : messageFor(owner),
+    };
+  }
   const stateInput = {
     enabled: input.policy.enabled,
-    manager: "available" as const,
-    owner:
-      input.manager?.ownerState ??
-      ownerObservation(
-        ownerResponse,
-        diagnostics,
-        input.manager?.active === true,
-        input.requireReadyDiagnostics === true,
-      ),
+    manager: managerAvailable ? ("available" as const) : ("unavailable" as const),
+    owner,
     crashLoop: manager.crashLoop === true || (manager.restartFailures ?? 0) >= 5,
   };
   const state = deriveHostServiceState(stateInput);
@@ -426,7 +498,13 @@ async function followServerLogs(input: {
       ...(since === undefined ? {} : { since }),
     };
     const logs = await readLogs(serviceManager, control, options);
-    lastReport = await buildReport({ policy, serviceManager, control, logs });
+    lastReport = await buildReport({
+      policy,
+      serviceManager,
+      control,
+      logs,
+      allowUnavailableManager: true,
+    });
     if (logs.entries.length > 0) writeReport(lastReport, dependencies.stdout);
     if (logs.nextSince !== undefined) since = logs.nextSince;
     if (dependencies.signal?.aborted) break;
@@ -437,7 +515,13 @@ async function followServerLogs(input: {
     ...dependencies.logs,
     follow: true,
   });
-  const report = await buildReport({ policy, serviceManager, control, logs });
+  const report = await buildReport({
+    policy,
+    serviceManager,
+    control,
+    logs,
+    allowUnavailableManager: true,
+  });
   return writeReport(report, dependencies.stdout);
 }
 
