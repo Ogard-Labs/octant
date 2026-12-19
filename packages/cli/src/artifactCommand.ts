@@ -12,6 +12,7 @@ import {
   HostRuntimeOwnershipError,
   isInstallationOrigin,
   isPathConfinedWithin,
+  prepareHostRuntimePaths,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
   readInstallationRecord,
@@ -730,6 +731,11 @@ export function createHostHeadlessUpgradePorts(
       stop: () => serviceManager.stop(),
     },
     acquireMaintenance: async () => {
+      // Ensure private runtime directories (including `/tmp/octant-<uid>`) exist
+      // and pass safety checks before binding the maintenance control socket, so
+      // upgrades and rollbacks succeed before a host has ever started or after a
+      // reboot clears `/tmp`.
+      await prepareHostRuntimePaths(paths);
       const acquisition = await acquireHostRuntimeOwner({
         paths,
         hostId: deriveHostRuntimeHostId(paths.dataDirectory),

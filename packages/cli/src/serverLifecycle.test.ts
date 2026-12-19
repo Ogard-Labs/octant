@@ -397,4 +397,68 @@ describe("server lifecycle commands", () => {
     expect(deps.stdout.write).toHaveBeenCalledWith(expect.stringContaining("second bounded entry"));
     expect(report.logs?.nextSince).toBe(secondTimestamp);
   });
+
+  it("reports a live foreground owner on status when the service manager is unavailable", async () => {
+    const deps = await setup();
+    deps.serviceManager.status = vi.fn(async () => {
+      throw new ServiceManagerError("manager-unavailable", "systemd --user unavailable");
+    });
+
+    const report = await runServerLifecycleCommand({ action: "status", ...deps });
+
+    expect(report.state).toBe("ready");
+    expect(report.message).toContain("foreground owner is ready");
+    expect(report.diagnostics?.identity.hostId).toBe("11111111-1111-4111-8111-111111111111");
+    expect(report.diagnostics?.store).toEqual({ state: "current", integrity: "ok" });
+  });
+
+  it("keeps manager-unavailable on status when both the service manager and any owner are absent", async () => {
+    const deps = await setup();
+    deps.serviceManager.status = vi.fn(async () => {
+      throw new ServiceManagerError("manager-unavailable", "systemd --user unavailable");
+    });
+    deps.control = { request: vi.fn(async () => undefined) };
+
+    const report = await runServerLifecycleCommand({ action: "status", ...deps });
+
+    expect(report.state).toBe("manager-unavailable");
+    expect(report.diagnostics).toBeUndefined();
+  });
+
+  it("reads logs and stops a live foreground owner cleanly when the service manager is unavailable", async () => {
+    const deps = await setup();
+    deps.serviceManager.status = vi.fn(async () => {
+      throw new ServiceManagerError("manager-unavailable", "systemd --user unavailable");
+    });
+    const baseControl = control();
+    deps.control = {
+      request: vi.fn(async (request) => {
+        if (request.type === "logs") {
+          return {
+            ok: true,
+            logs: {
+              entries: [
+                {
+                  timestamp: "2026-12-19T10:00:00.000Z",
+                  level: "info" as const,
+                  event: "ready",
+                  message: "container foreground ready",
+                },
+              ],
+              follow: false,
+            },
+          };
+        }
+        return baseControl.request(request);
+      }),
+    };
+
+    const logsReport = await runServerLifecycleCommand({ action: "logs", ...deps });
+    expect(logsReport.state).toBe("ready");
+    expect(logsReport.logs?.entries[0]?.message).toBe("container foreground ready");
+
+    const stopReport = await runServerLifecycleCommand({ action: "stop", ...deps });
+    expect(stopReport.state).toBe("stopped");
+    expect(deps.serviceManager.stop).not.toHaveBeenCalled();
+  });
 });
