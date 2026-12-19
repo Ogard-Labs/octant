@@ -1,4 +1,3 @@
-import "./octant-dialog-parts.css";
 import type { ReactNode } from "react";
 import { X } from "../icons";
 import { cn } from "../shadcn/utils";

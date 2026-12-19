@@ -829,6 +829,68 @@
   margin-top: var(--oct-space-4);
 }
 
+/* The dialog's title block and the footer's leading edge (OctantDialogParts),
+   for every dialog. The title, the head row and the answers' row are in
+   dock.css with the dialog frame. Here because this start-up file gave up
+   more bytes than these take. */
+
+.octant-dialog__header {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin-bottom: var(--oct-space-2);
+}
+
+/* The body's first paragraph starts at the block's own 8px, not 8px more. */
+.octant-dialog__popup .octant-dialog__header + p {
+  margin-top: 0;
+}
+
+.octant-dialog__description {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+/* The close mark keeps the title's line at the title's height and its glyph
+   on the content's trailing edge, so a dialog with one has its title where
+   every other dialog has it. */
+.octant-dialog__close {
+  flex: none;
+  margin-block: -2px;
+  margin-inline-end: -6px;
+}
+
+/* The reason a held answer waits, and anything else the footer leads with,
+   take the room before the answers and push them to the trailing edge. */
+.octant-dialog__reason,
+.octant-dialog__lead {
+  flex: 1 1 12rem;
+  min-width: 0;
+  align-self: center;
+  margin: 0 auto 0 0;
+}
+
+.octant-dialog__reason {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.octant-dialog__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* A filled answer's focus ring stands just outside it in the focus edge, as
+   on the other controls. Drawn inside the fill in the page colour, the
+   Download ring was a thin pale line the eye lost against the dialog. */
+.octant-dialog__popup .octant-button-ink:focus-visible {
+  outline-color: var(--oct-focus-edge);
+  outline-offset: 2px;
+}
+
 /* The remote folder body leads with its chooser instead of trailing with it. */
 .project-dialog__actions--leading {
   justify-content: flex-start;
