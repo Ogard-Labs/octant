@@ -176,7 +176,13 @@ steps and Octant's own limits (see below), among them a **Workflows** section
 with the four workflow limits (see [Workflows](workflows.md#settings)). Four
 search entries would have put the page past thirty settings, so the runs-at-once
 row is found through the steps row's search words. **Data & storage** opens on
-**Data folder** in Octant's desktop app on macOS and Linux: where this
+**Your data**, one section of four rows: **Data folder**, **Backup** (a label
+field, 180px as every Settings field, with **Create backup** beside it, and a
+label it cannot use said in red under the field), **Restore** and **Export
+my data** (its button says Export). As four sections of one row each they cost
+a screen, and the export was named three ways (section, row and button); with
+three sections the page has no "On this page" row. **Data folder**, in
+Octant's desktop app on macOS and Linux, is where this
 computer's Octant keeps its data, with **Show in Finder** on a Mac and
 **Move…**, a line while a move waits
 for the next launch (**Don't move**, **Relaunch now**), and after a move

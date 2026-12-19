@@ -28,7 +28,6 @@ export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "limits",
   "memory",
   "secret-stores",
-  "data",
   "browser",
   "remote-access",
   "host",

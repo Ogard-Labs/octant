@@ -2255,20 +2255,29 @@ function ActiveSectionContent({
     case "todos":
       return (
         <div className="settings-section-stack" id="settings-data">
-          <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
           {props.hostControlClient !== undefined ? (
             <HostDataSettingsSection
               client={props.hostControlClient}
+              dataFolder={
+                <DataFolderSettings
+                  bridge={props.hostBridge}
+                  focusedSetting={focusedSetting}
+                  rows
+                />
+              }
               threads={privacyThreadsFromSettings(props)}
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             />
           ) : (
-            <section aria-label="Data & storage">
-              <p>
-                Backup, recovery, and retention controls are available on the computer running
-                Octant only.
-              </p>
-            </section>
+            <>
+              <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
+              <section aria-label="Data & storage">
+                <p>
+                  Backup, recovery, and retention controls are available on the computer running
+                  Octant only.
+                </p>
+              </section>
+            </>
           )}
           <TodoListHostSettings focusedSetting={focusedSetting} />
         </div>

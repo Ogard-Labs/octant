@@ -2188,7 +2188,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-backup"),
-          label: "Snapshot",
+          label: "Backup",
           scope: "host",
           keywords: "snapshot backup restore before risky changes",
         },
@@ -2200,7 +2200,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-export"),
-          label: "Data export",
+          label: "Export my data",
           scope: "host",
           keywords: "export my data download everything this computer holds readable file privacy",
         },

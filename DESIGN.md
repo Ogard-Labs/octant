@@ -2890,8 +2890,8 @@ The kit is `settings/primitives.tsx`; contents are in
 - **On this page**: one rule. Every page of four sections or more (General,
   Notifications, Appearance, Keybindings, Chat & Work, Code, Worktrees,
   Providers & Models, Octant Harness, Compaction, Voice & images, Computer use,
-  Integrations, Permissions, Limits, Memory, Secret stores, Data & storage,
-  Browser, Remote access, This computer, Diagnostics; the list is
+  Integrations, Permissions, Limits, Memory, Secret stores, Browser, Remote
+  access, This computer, Diagnostics; the list is
   `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carries
   a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
   `--oct-fill-4`, a hover wash, the section in view marked as the page

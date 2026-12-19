@@ -250,12 +250,15 @@ export function DataFolderMoveConfirm(props: {
 }
 
 /**
- * Settings › Data & storage › Data folder: where this computer's Octant keeps
- * its data, and moving it to another folder or disk.
+ * Settings › Data & storage › Your data › Data folder: where this computer's
+ * Octant keeps its data, and moving it to another folder or disk. With `rows`
+ * it draws only its rows, for the group of Your data that it leads; without,
+ * a section of its own, where Your data's other rows are not offered.
  */
 export function DataFolderSettings(props: {
   readonly bridge: DataFolderBridge | undefined;
   readonly focusedSetting?: string | undefined;
+  readonly rows?: boolean;
 }) {
   const move = useDataFolderMove(props.bridge);
   const [confirmingTrash, setConfirmingTrash] = useState(false);
@@ -279,83 +282,81 @@ export function DataFolderSettings(props: {
   if (state === undefined || state.status === "unsupported") return null;
 
   if (state.status === "named-by-environment") {
-    return (
-      <SettingsSection title="Data folder">
-        <div className="setgroup">
-          <SettingRow
-            description="Octant was started with this folder named for this launch, so Settings does not move it."
-            focused={props.focusedSetting === "data-folder"}
-            label="Data folder"
-            scope="app"
-            settingId="data-folder"
-          >
-            <div className="data-folder-settings">
-              <DataFolderName path={state.current} />
-              {revealButton}
-            </div>
-          </SettingRow>
+    const row = (
+      <SettingRow
+        description="Octant was started with this folder named for this launch, so Settings does not move it."
+        focused={props.focusedSetting === "data-folder"}
+        label="Data folder"
+        scope="app"
+        settingId="data-folder"
+      >
+        <div className="data-folder-settings">
+          <DataFolderName path={state.current} />
+          {revealButton}
         </div>
+      </SettingRow>
+    );
+    return props.rows === true ? (
+      row
+    ) : (
+      <SettingsSection title="Your data">
+        <div className="setgroup">{row}</div>
       </SettingsSection>
     );
   }
 
-  return (
-    <SettingsSection
-      description="Where Octant keeps your threads, their history, settings and caches on this computer."
-      title="Data folder"
-    >
-      <div className="setgroup">
+  const rows = (
+    <>
+      <SettingRow
+        description={
+          state.usual ? "Octant's usual folder on this computer." : "A folder you moved it to."
+        }
+        focused={props.focusedSetting === "data-folder"}
+        label="Data folder"
+        more="Move copies everything to the folder you choose while Octant is closed, checks every file, and opens Octant from there. Worktrees and files in your Projects stay where they are; worktrees have their own location under Worktrees. On a disk set to ignore ownership (macOS sets external disks that way by default), other accounts on this computer can open the folder."
+        scope="app"
+        settingId="data-folder"
+      >
+        <div className="data-folder-settings">
+          <DataFolderName path={state.current} />
+          {revealButton}
+          <OctantButton
+            disabled={busy || move.pick === undefined}
+            onClick={move.pick}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Move…
+          </OctantButton>
+        </div>
+      </SettingRow>
+      {state.moveTo === undefined ? null : (
+        <DataFolderPendingMove move={move} moveTo={state.moveTo} />
+      )}
+      {state.previous === undefined ? null : (
         <SettingRow
-          description={
-            state.usual ? "Octant's usual folder on this computer." : "A folder you moved it to."
-          }
-          focused={props.focusedSetting === "data-folder"}
-          label="Data folder"
-          more="Move copies everything to the folder you choose while Octant is closed, checks every file, and opens Octant from there. Worktrees and files in your Projects stay where they are; worktrees have their own location under Worktrees. On a disk set to ignore ownership (macOS sets external disks that way by default), other accounts on this computer can open the folder."
+          description="Octant no longer uses this folder, which holds your data as it was before the move."
+          more="Moving it to the Trash frees its space once you empty the Trash."
+          focused={props.focusedSetting === "data-folder-previous"}
+          label="Previous data folder"
           scope="app"
-          settingId="data-folder"
+          settingId="data-folder-previous"
         >
           <div className="data-folder-settings">
-            <DataFolderName path={state.current} />
-            {revealButton}
+            <DataFolderPath path={state.previous} />
             <OctantButton
-              disabled={busy || move.pick === undefined}
-              onClick={move.pick}
+              disabled={busy || move.trashPrevious === undefined}
+              onClick={() => setConfirmingTrash(true)}
               size="sm"
               type="button"
               variant="secondary"
             >
-              Move…
+              Move to Trash
             </OctantButton>
           </div>
         </SettingRow>
-        {state.moveTo === undefined ? null : (
-          <DataFolderPendingMove move={move} moveTo={state.moveTo} />
-        )}
-        {state.previous === undefined ? null : (
-          <SettingRow
-            description="Octant no longer uses this folder, which holds your data as it was before the move."
-            more="Moving it to the Trash frees its space once you empty the Trash."
-            focused={props.focusedSetting === "data-folder-previous"}
-            label="Previous data folder"
-            scope="app"
-            settingId="data-folder-previous"
-          >
-            <div className="data-folder-settings">
-              <DataFolderPath path={state.previous} />
-              <OctantButton
-                disabled={busy || move.trashPrevious === undefined}
-                onClick={() => setConfirmingTrash(true)}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Move to Trash
-              </OctantButton>
-            </div>
-          </SettingRow>
-        )}
-      </div>
+      )}
       {message === undefined &&
       (state.removal === undefined || state.removal === "trashed") ? null : (
         <OctantAlert layout="row" tone="danger">
@@ -381,6 +382,16 @@ export function DataFolderSettings(props: {
           {state.previous} holds your data as it was before the move. Octant no longer uses it.
         </OctantConfirmDialog>
       )}
+    </>
+  );
+  return props.rows === true ? (
+    rows
+  ) : (
+    <SettingsSection
+      description="Where Octant keeps your threads, their history, settings and caches on this computer."
+      title="Your data"
+    >
+      <div className="setgroup">{rows}</div>
     </SettingsSection>
   );
 }

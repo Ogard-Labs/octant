@@ -403,9 +403,10 @@ describe("HostSettingsSection", () => {
     render(<HostDataSettingsSection client={makeClient()} />);
     await screen.findByText("Thread retention");
     const dataHeadings = screen.getAllByRole("heading").map((h) => h.textContent);
-    expect(dataHeadings).toEqual(
-      expect.arrayContaining(["Backup", "Recovery", "Thread retention"]),
-    );
+    expect(dataHeadings).toEqual(expect.arrayContaining(["Your data", "Thread retention"]));
+    // Backup, restore and the export are rows of Your data, not sections of one row each.
+    expect(dataHeadings).not.toContain("Backup");
+    expect(dataHeadings).not.toContain("Export my data");
   });
 
   it("shows an honest unavailable state and recovers through the retry control", async () => {
@@ -611,6 +612,23 @@ describe("HostSettingsSection", () => {
     });
     expect(screen.getByText(/journal head 42/)).toBeInTheDocument();
     expect(backup).toHaveBeenCalledWith("pre-upgrade");
+  });
+
+  it("says under the label field why a label cannot be used, and drops it once it can", async () => {
+    const backup = vi.fn();
+    render(<HostDataSettingsSection client={makeClient({ backup })} />);
+
+    const label = await screen.findByLabelText("Backup label");
+    fireEvent.change(label, { target: { value: "Before Upgrade" } });
+    expect(label).toHaveAttribute("aria-invalid", "true");
+    expect(label).toHaveAccessibleDescription(/lowercase letters and digits/);
+    expect(screen.getByRole("button", { name: "Create backup" })).toBeDisabled();
+
+    fireEvent.change(label, { target: { value: "before-upgrade" } });
+    expect(label).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText(/lowercase letters and digits/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Create backup" })).toBeEnabled();
+    expect(backup).not.toHaveBeenCalled();
   });
 
   it("reports a failed backup honestly", async () => {
