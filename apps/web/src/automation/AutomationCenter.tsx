@@ -397,7 +397,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       New automation
                     </>
                   }
-                  triggerClassName={octantButtonClassName({ variant: "default", size: "sm" })}
+                  triggerClassName={octantButtonClassName({ variant: "default" })}
                   triggerLabel="New automation"
                   value=""
                 />

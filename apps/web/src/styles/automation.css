@@ -105,18 +105,27 @@
   padding: 0.7rem;
   border: 0;
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
+  /* The in-page card's fill, a step lighter than the page in dark: the page's
+     card token is darker than this page's ground there, and the cards read as
+     holes. The hairline is drawn inside as a shadow, so the outline stays free
+     for the shared focus ring, which the hairline's outline had covered. */
+  background: var(--octant-card-surface);
+  box-shadow: inset 0 0 0 1px var(--oct-border);
   text-align: left;
   white-space: normal;
+}
+
+/* The row's hover wash over the card's whole shape. */
+.automation-center__suggestion:hover {
+  background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));
 }
 
 /* The blank card is open: a dashed edge and no fill, with a plus before its
    name, so it does not read as one more ready-made suggestion. */
 .automation-center__suggestion--new {
-  background: transparent;
-  outline: 1px dashed var(--oct-hairline-strong);
+  background-color: transparent;
+  box-shadow: none;
+  border: 1px dashed var(--oct-hairline-strong);
 }
 
 .automation-center__suggestion--new strong {
