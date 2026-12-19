@@ -42,7 +42,7 @@ import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { threadWakeTitle } from "./threadRowShortAge";
-import { threadRowState } from "./threadRowState";
+import { THREAD_FINISHED_WORD, threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
   linkedIssueKey,
@@ -55,13 +55,12 @@ import {
 /**
  * The states worth naming at the top of the card, most actionable first. A row
  * can hold several at once, so each is its own marker rather than a joined
- * phrase. While a turn runs or waits on the person, that live state is the
- * thread's state: the card said "Ready for review" over "Working 1m".
+ * phrase. A turn that ended unread is not among them: it is the thread's
+ * state, drawn as its row draws it (`threadStateFact`).
  */
-function threadRowStates(thread: ChatThreadNavigationItem, live: boolean): ReadonlyArray<string> {
+function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string> {
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
-  if (thread.unread === true && !live) states.push("Ready for review");
   if (thread.pinned === true) states.push("Pinned");
   if (thread.woke === true) states.push("Snooze ended");
   if (thread.shelf === "completed") states.push("Settled");
@@ -104,14 +103,17 @@ interface ThreadRowFact {
 }
 
 /**
- * The thread's live state in the words its row uses, with the running turn's
- * step or what it waits on. A thread that is neither working nor waiting on the
- * person has none: unread and a snooze's end are markers of their own above.
+ * The thread's state in the word and mark its row uses: Working or Needs you
+ * with the running turn's step or what it waits on, or Finished for a turn
+ * that ended unread. While a turn runs or waits on the person that live state
+ * is the thread's state, so the card never says Finished over "Working 1m". A
+ * thread in none of the three has no such line; a snooze's end is a marker of
+ * its own above.
  */
-function threadLiveFact(thread: ChatThreadNavigationItem):
+function threadStateFact(thread: ChatThreadNavigationItem):
   | {
       readonly mark: ReactNode;
-      readonly status: "working" | "attention";
+      readonly status: "working" | "attention" | "unread";
       readonly label: string;
       readonly step?: string;
     }
@@ -124,7 +126,13 @@ function threadLiveFact(thread: ChatThreadNavigationItem):
     awaitingKind: thread.awaitingKind,
   });
   if (state === undefined || (state.status !== "working" && state.status !== "attention")) {
-    return undefined;
+    return thread.unread === true
+      ? {
+          mark: <StatusGlyph glyph="check-circle" size={16} />,
+          status: "unread",
+          label: THREAD_FINISHED_WORD,
+        }
+      : undefined;
   }
   const step =
     thread.liveStep !== undefined
@@ -498,8 +506,8 @@ export function ThreadRowInfoCard(props: {
   readonly thread: ChatThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
-  const live = threadLiveFact(props.thread);
-  const states = threadRowStates(props.thread, live !== undefined);
+  const live = threadStateFact(props.thread);
+  const states = threadRowStates(props.thread);
   const format = useTimestampFormat();
   const snoozed = props.thread.shelf === "snoozed" && !props.thread.woke;
   const issues = threadCardIssues(props.thread);

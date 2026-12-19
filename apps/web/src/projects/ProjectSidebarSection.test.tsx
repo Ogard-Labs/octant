@@ -415,7 +415,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(screen.queryByRole("button", { name: "Collapse No Project" })).toBeNull();
     const chats = screen.getByRole("region", { name: "Chats" });
     expect(within(chats).getByRole("button", { name: /Loose chat/ })).toBeVisible();
-    expect(within(chats).getByTitle("Ready")).toBeVisible();
+    expect(within(chats).getByTitle("Finished")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Projects" })).getByRole("button", {
         name: /Planning/,
@@ -2092,7 +2092,7 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Finished, Follow-up$/,
         }),
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);

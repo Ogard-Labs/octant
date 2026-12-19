@@ -931,12 +931,18 @@ else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
 with a spinner, the glyph alone for Needs you (a shield, or a question
 mark, named Needs you: permission or Needs you: question; a wait on the person is not a failure, so the alert mark is kept for
-Limited), Limited, Failed with a crossed circle, Ready with a check mark for
+Limited), Limited, Failed with a crossed circle, Finished with a check mark for
 Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
-since the thread last moved, or until a limit resets, and for Ready and Failed
+since the thread last moved, or until a limit resets, and for Finished and Failed
 the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
-says Ready for review and, for a wait on the person, Needs you: permission or
-Needs you: question.
+says, for a wait on the person, Needs you: permission or
+Needs you: question. A turn that ended unread is Finished wherever one thread's
+state is said: on its row, in the row's tooltip and accessible name, in its
+hover card and on its Project's page, each with the row's check mark in the
+row's ink. Ready for review names the group such threads are listed under and
+the filter that keeps them; said of one thread too, the card beside a row that
+read Finished said Ready for review, and the Project page drew a dot and a grey
+word for the state the row drew with a green check.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
@@ -949,7 +955,7 @@ and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
 of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
-drop out of a view saved for Ready for review, so the row says Ready until the
+drop out of a view saved for Ready for review, so the row says Finished until the
 person reads it. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,

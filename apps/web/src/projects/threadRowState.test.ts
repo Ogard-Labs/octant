@@ -55,17 +55,17 @@ describe("a sidebar row stopped on a usage limit", () => {
     );
   });
 
-  it("says Ready, with a check mark, for a finished turn nobody has looked at", () => {
+  it("says Finished, with a check mark, for a finished turn nobody has looked at", () => {
     const reading = threadRowState({ ...row, activity: "unread", unread: true });
     expect(reading.state).toMatchObject({
       status: "unread",
-      text: "Ready",
-      word: "Ready",
+      text: "Finished",
+      word: "Finished",
       tone: "positive",
       glyph: "check-circle",
     });
     expect(reading.state?.age).toBeUndefined();
-    expect(reading.label).toBe("Ready for review");
+    expect(reading.label).toBe("Finished");
   });
 });
 
@@ -135,7 +135,7 @@ describe("a sidebar row's accessible name", () => {
         updatedAt: "2026-07-19T10:59:00.000Z",
         limited: {},
       }).label,
-    ).toBe("Needs you: permission, 1 minute, Limited, Ready for review");
+    ).toBe("Needs you: permission, 1 minute, Limited, Finished");
   });
 });
 
@@ -154,7 +154,7 @@ describe("a sidebar row whose latest turn failed", () => {
     expect(threadRowState({ ...row, failed: true, limited: {} }).state?.status).toBe("limited");
   });
 
-  it("keeps the row's plain age beside Failed, as Ready does, so the row still says when it moved", () => {
+  it("keeps the row's plain age beside Failed, as Finished does, so the row still says when it moved", () => {
     const { state } = threadRowState({ ...row, failed: true });
     expect(threadRowTime(state, { label: "3h" }, true)).toEqual({ label: "3h" });
   });

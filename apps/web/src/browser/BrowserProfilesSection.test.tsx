@@ -369,7 +369,7 @@ describe("BrowserProfilesSection", () => {
       expect(
         await screen.findByText(/Full Disk Access is a broad macOS permission/),
       ).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Show app in Finder" }));
+      await user.click(screen.getByRole("button", { name: "Show in Finder" }));
       expect(revealAppInFinder).toHaveBeenCalledOnce();
       await user.click(screen.getByRole("button", { name: "Open System Settings" }));
       expect(openFullDiskAccessSettings).toHaveBeenCalledOnce();

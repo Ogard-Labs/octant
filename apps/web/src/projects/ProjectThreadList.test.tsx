@@ -93,6 +93,33 @@ describe("ProjectThreadList nesting", () => {
   });
 });
 
+describe("ProjectThreadList look-alike titles", () => {
+  it("keeps the endings of two titles that start alike in different checkouts", () => {
+    const primary = { threadId: "primary", title: "Fix the sidebar scroll position" };
+    const worktree = {
+      threadId: "worktree",
+      title: "Fix the sidebar title cut rule",
+      checkoutChip: { checkoutKind: "managed-worktree" as const, label: "feature/rows" },
+    };
+    const alone = { threadId: "alone", title: "Write the notes for the preview" };
+    render(
+      <ProjectThreadList
+        groupByCheckout
+        onSelectThread={vi.fn()}
+        threads={[primary, worktree, alone]}
+      />,
+    );
+    const ending = (threadId: string) =>
+      document.querySelector(`[data-thread-id="${threadId}"] .middle-truncated-text__tail`);
+    // Each sits in a group of rows of its own, and both belong to one list.
+    expect(document.querySelectorAll(".project-checkout")).toHaveLength(2);
+    expect(ending("primary")).not.toBeNull();
+    expect(ending("worktree")).not.toBeNull();
+    // A title with no look-alike is one run of text, cut at its end.
+    expect(ending("alone")).toBeNull();
+  });
+});
+
 describe("ProjectThreadRows", () => {
   it("shows a thread's age and its pull request on the row itself, not only in the card", () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
@@ -254,21 +281,21 @@ describe("ProjectThreadRows", () => {
       unread: true,
       woke: true,
       word: "Working",
-      label: "Controller foundation, Working, Snooze ended, Ready for review, Thinking",
+      label: "Controller foundation, Working, Snooze ended, Finished, Thinking",
     },
     {
       activity: "attention",
       unread: true,
       woke: false,
       word: "Permission",
-      label: "Controller foundation, Needs you: permission, Ready for review",
+      label: "Controller foundation, Needs you: permission, Finished",
     },
     {
       activity: "unread",
       unread: true,
       woke: true,
       word: "Snooze ended",
-      label: "Controller foundation, Snooze ended, Ready for review",
+      label: "Controller foundation, Snooze ended, Finished",
     },
   ] as const)(
     "shows the strongest state, gives its detail on hover and names every state: $label",
@@ -384,8 +411,8 @@ describe("ProjectThreadRows", () => {
       />,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
-    expect(within(row).getByTitle("Ready")).toHaveTextContent("Ready");
-    expect(row).toHaveAccessibleName("Controller foundation, Ready for review, Waiting");
+    expect(within(row).getByTitle("Finished")).toHaveTextContent("Finished");
+    expect(row).toHaveAccessibleName("Controller foundation, Finished, Waiting");
 
     rerender(
       <ProjectThreadRows
@@ -398,7 +425,7 @@ describe("ProjectThreadRows", () => {
     expect(row).toHaveAccessibleName("Controller foundation, Waiting, 6 minutes");
   });
 
-  it("says Ready for an unread thread, beside its time, and clears it when read", () => {
+  it("says Finished for an unread thread, beside its time, and clears it when read", () => {
     const { rerender } = render(
       <ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, unread: true }]} />,
     );
@@ -407,9 +434,9 @@ describe("ProjectThreadRows", () => {
       "data-activity",
       "unread",
     );
-    expect(within(row).getByTitle("Ready")).toHaveTextContent("Ready");
+    expect(within(row).getByTitle("Finished")).toHaveTextContent("Finished");
     expect(row.querySelector(".sidebar-navigation__thread-unread-dot")).toBeNull();
-    expect(row).toHaveAccessibleName("Controller foundation, Ready for review");
+    expect(row).toHaveAccessibleName("Controller foundation, Finished");
 
     rerender(
       <ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, unread: false }]} />,
@@ -1228,8 +1255,12 @@ describe("ProjectThreadRows", () => {
     expect(card).toHaveTextContent("Controller foundation");
     expect(card).toHaveTextContent("Core Project");
     expect(card).toHaveTextContent("Pinned");
-    // The card names the state in the row's own word for it.
-    expect(card).toHaveTextContent("Ready for review");
+    // The card names the state in the row's own word for it, with its mark.
+    expect(card).toHaveTextContent("Finished");
+    expect(card).not.toHaveTextContent("Ready for review");
+    expect(
+      card.querySelector('.thread-row-info-card__fact[data-live="unread"] svg'),
+    ).not.toBeNull();
     expect(card.querySelector(".thread-row-info-card__header")).toHaveTextContent(
       "Controller foundation",
     );
@@ -1269,7 +1300,7 @@ describe("ProjectThreadRows", () => {
     expect(card).not.toHaveTextContent("Completed");
   });
 
-  it("names one live state in the info card: a running turn is Working, not also Ready for review", async () => {
+  it("names one live state in the info card: a running turn is Working, not also Finished", async () => {
     const user = userEvent.setup();
     const twoMinutesAgo = new Date(Date.now() - 2 * 60_000).toISOString();
     render(
@@ -1283,7 +1314,7 @@ describe("ProjectThreadRows", () => {
 
     const card = await findThreadDetails();
     expect(card).toHaveTextContent("Working");
-    expect(card).not.toHaveTextContent("Ready for review");
+    expect(card).not.toHaveTextContent("Finished");
   });
 
   it("lets keyboard users reach and activate the pin action", async () => {
@@ -2161,14 +2192,14 @@ describe("completing and snoozing from a thread row", () => {
     const row = screen.getByRole("button", { name: /Controller foundation/ });
     expect(row).toHaveAttribute("data-shelf", "snoozed");
     expect(row).toHaveTextContent("23h");
-    expect(row).toHaveAccessibleName(/Ready.*Wakes /);
+    expect(row).toHaveAccessibleName(/Finished.*Wakes /);
     await userEvent.hover(row);
     const details = await findThreadDetails();
     expect(within(details).getByText(/^Wakes /).textContent).toBe(
       within(row).getByText("23h").title,
     );
     expect(within(details).getByText("Last active 2m ago")).toBeVisible();
-    expect(within(details).getByText("Ready for review")).toBeVisible();
+    expect(within(details).getByText("Finished")).toBeVisible();
     await userEvent.unhover(row);
     expect(screen.getByRole("button", { name: "Wake thread" })).toBeVisible();
     await userEvent.pointer({ target: row, keys: "[MouseRight]" });
