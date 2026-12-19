@@ -3348,13 +3348,28 @@ describe("the act route through the receiving computer's real thread-actions hos
       studioEndpoint.id,
       grantedProjectId,
       remoteThreadId,
-      { includeDoneForHelper: true },
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
     );
     expect(helperRead.status).toBe("read");
     if (helperRead.status === "read") {
       expect(helperRead.response.latestReply).toBe(longReply);
       expect(helperRead.response.latestReplyTruncated).toBe(false);
+      expect(helperRead.response.latestReplyTurnId).toBe(completedTurnId);
       expect(helperRead.response.transcript[0]?.text.length).toBe(4_000);
+    }
+
+    // If another turn later runs on Studio, a read bound to the earlier completedTurnId flags latestReplyTurnMismatch and omits latestReply.
+    state.current = { state: "done", lastCompletedTurnId: "50000000-0000-4000-8000-000000000099" };
+    const movedTurnRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(movedTurnRead.status).toBe("read");
+    if (movedTurnRead.status === "read") {
+      expect(movedTurnRead.response.latestReplyTurnMismatch).toBe(true);
+      expect(movedTurnRead.response.latestReply).toBeUndefined();
     }
   });
 });

@@ -3887,6 +3887,18 @@ describe("named provider profiles, per-model options, and cross-computer delegat
         text: expect.stringContaining(fullSixKilobyteReply),
       });
 
+      // If a person subsequently runs another turn on that remote thread before follow-up,
+      // waiting on generation 1 refuses rather than mislabeling the newer turn as generation 1.
+      lastCompletedTurnId = "10000000-0000-4000-8000-000000000902";
+      const staleGen1Wait = await call(instance.set, {
+        operation: "wait",
+        runId: remoteRunId,
+        timeoutMs: 0,
+      });
+      expect(staleGen1Wait.isError).toBe(true);
+      expect(staleGen1Wait.result).toMatchObject({ error: "result-unavailable" });
+      lastCompletedTurnId = "10000000-0000-4000-8000-000000000901";
+
       // 3. Follow-up starts generation 2; if generation 2 stops idle with generation 1's lastCompletedTurnId,
       // wait reports generation 2 as failed rather than returning generation 1's stale reply.
       const statusDone = await call(instance.set, { operation: "status", runId: remoteRunId });

@@ -291,6 +291,10 @@ export class PeerThreadsService {
       (helperOwned ? this.#options.host.readSettledThread?.(projectId, threadId) : undefined);
     const before = readTarget(request.projectId, request.threadId);
     if (before === undefined) return { status: "refused", kind: "unauthorized" };
+    const beforeState =
+      request.includeDoneForHelper === true
+        ? this.#options.host.readThreadState(request.projectId, request.threadId)
+        : undefined;
     const entries = await this.#options.host.readTranscript(request.projectId, request.threadId);
     // Re-check Project policy and thread availability after reading the transcript.
     if (sender.current?.() === false || !this.#projectAdmitted(request.projectId)) {
@@ -300,15 +304,24 @@ export class PeerThreadsService {
     if (after === undefined || entries === undefined) {
       return { status: "refused", kind: "unauthorized" };
     }
+    const afterState =
+      request.includeDoneForHelper === true
+        ? this.#options.host.readThreadState(request.projectId, request.threadId)
+        : undefined;
     const windowed = boundThreadMentionTranscript(
       entries.map((entry) => ({ ...entry, text: bounded(entry.text, MAX_ENTRY_CHARACTERS) })),
     );
-    const rawLatestReply =
-      request.includeDoneForHelper === true
-        ? [...entries]
-            .reverse()
-            .find((entry) => entry.role === "assistant" && entry.text.trim().length > 0)?.text
-        : undefined;
+    const turnMatches =
+      request.includeDoneForHelper === true &&
+      afterState?.state !== "working" &&
+      beforeState?.lastCompletedTurnId === afterState?.lastCompletedTurnId &&
+      (request.expectedCompletedTurnId === undefined ||
+        afterState?.lastCompletedTurnId === request.expectedCompletedTurnId);
+    const rawLatestReply = turnMatches
+      ? [...entries]
+          .reverse()
+          .find((entry) => entry.role === "assistant" && entry.text.trim().length > 0)?.text
+      : undefined;
     const latestReply =
       rawLatestReply === undefined
         ? undefined
@@ -323,6 +336,12 @@ export class PeerThreadsService {
       state: after.state,
       transcript: windowed.transcript,
       truncated: windowed.truncated,
+      ...(request.includeDoneForHelper === true && afterState?.lastCompletedTurnId !== undefined
+        ? { latestReplyTurnId: afterState.lastCompletedTurnId }
+        : {}),
+      ...(request.includeDoneForHelper === true && !turnMatches
+        ? { latestReplyTurnMismatch: true }
+        : {}),
       ...(latestReply === undefined
         ? {}
         : {

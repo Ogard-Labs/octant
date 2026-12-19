@@ -75,6 +75,14 @@ export const PeerThreadReadRequest = Schema.Struct({
    * up to {@link MAX_PEER_THREAD_HELPER_REPLY_CHARS} characters.
    */
   includeDoneForHelper: Schema.optional(Schema.Boolean),
+  /**
+   * When present with `includeDoneForHelper`, returns `latestReply` only if the
+   * remote thread's latest completed turn still matches this identifier and no
+   * newer turn is running.
+   */
+  expectedCompletedTurnId: Schema.optional(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  ),
 });
 export type PeerThreadReadRequest = typeof PeerThreadReadRequest.Type;
 
@@ -92,6 +100,10 @@ export const PeerThreadReadResponse = Schema.Struct({
     Schema.String.check(Schema.isMaxLength(MAX_PEER_THREAD_HELPER_REPLY_CHARS)),
   ),
   latestReplyTruncated: Schema.optional(Schema.Boolean),
+  latestReplyTurnId: Schema.optional(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  ),
+  latestReplyTurnMismatch: Schema.optional(Schema.Boolean),
 });
 export type PeerThreadReadResponse = typeof PeerThreadReadResponse.Type;
 

@@ -96,7 +96,11 @@ export interface RemoteThreadsPort {
     memberId: HubMemberId,
     projectId: ProjectId,
     threadId: SiblingThreadId,
-    options?: { readonly includeDoneForHelper?: boolean; readonly signal?: AbortSignal },
+    options?: {
+      readonly includeDoneForHelper?: boolean;
+      readonly expectedCompletedTurnId?: string;
+      readonly signal?: AbortSignal;
+    },
   ) => Promise<RemoteThreadsReadResult>;
   readonly state: (
     memberId: HubMemberId,
@@ -307,6 +311,9 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
           projectId,
           threadId,
           ...(callOptions?.includeDoneForHelper === true ? { includeDoneForHelper: true } : {}),
+          ...(callOptions?.expectedCompletedTurnId === undefined
+            ? {}
+            : { expectedCompletedTurnId: callOptions.expectedCompletedTurnId }),
         },
         "unavailable",
         callOptions?.signal,

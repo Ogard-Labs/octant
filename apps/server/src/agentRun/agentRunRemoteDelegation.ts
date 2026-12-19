@@ -1202,21 +1202,53 @@ export async function collectRemoteHelperResult(input: {
       message: "The remote helper's thread reference is unavailable.",
     };
   }
-  const readRes = await input.port.remote.read(
-    helper.memberId,
-    helper.projectId,
-    decodeSiblingThreadId(helper.targetThreadId),
-    {
-      includeDoneForHelper: true,
-      ...(input.signal === undefined ? {} : { signal: input.signal }),
-    },
-  );
+  const targetThreadId = decodeSiblingThreadId(helper.targetThreadId);
+  const readRes = await input.port.remote.read(helper.memberId, helper.projectId, targetThreadId, {
+    includeDoneForHelper: true,
+    ...(helper.completedTurnId === undefined
+      ? {}
+      : { expectedCompletedTurnId: helper.completedTurnId }),
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
   if (readRes.status === "refused") {
     return {
       ok: false,
       reason: "result-unavailable",
       message: "The remote computer could not return the helper's transcript.",
     };
+  }
+  const turnMoved =
+    readRes.response.latestReplyTurnMismatch === true ||
+    readRes.response.state === "working" ||
+    (readRes.response.latestReplyTurnId !== undefined &&
+      readRes.response.latestReplyTurnId !== helper.completedTurnId);
+  if (turnMoved) {
+    return {
+      ok: false,
+      reason: "result-unavailable",
+      message:
+        "Another turn ran on the remote helper thread after this generation completed; read the remote thread directly.",
+    };
+  }
+  if (readRes.response.latestReplyTurnId === undefined && helper.completedTurnId !== undefined) {
+    const liveState = await input.port.remote.state(
+      helper.memberId,
+      helper.projectId,
+      targetThreadId,
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (
+      liveState.status === "refused" ||
+      liveState.response.state === "working" ||
+      liveState.response.lastCompletedTurnId !== helper.completedTurnId
+    ) {
+      return {
+        ok: false,
+        reason: "result-unavailable",
+        message:
+          "Another turn ran on the remote helper thread after this generation completed; read the remote thread directly.",
+      };
+    }
   }
   const assistantEntries = readRes.response.transcript.filter(
     (entry) => entry.role === "assistant" && entry.text.trim().length > 0,
