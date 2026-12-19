@@ -1793,10 +1793,12 @@ beside the thread rather than in a tab. A Chat Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open
 artifact has one bar under the dock's tabs: its name, version and **All
 artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
-second bar of tools above or below it. The name takes the bar's room first:
-where name, version and tools do not fit on one row, the tools move whole to a
-second row inside the same bar rather than cut the name, so only a name wider
-than the panel itself is shortened. An artifact with nothing in it shows
+second bar of tools above or below it. The bar has one layout at every
+width: the name, its version right after it on the first row, and the tools
+at the row's end where they fit, else whole on a second row inside the same
+bar. The name leaves the version its room, so it is shortened only where it is
+longer than the rest of the row (the bar once drew the version beside the name
+at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
 the shared empty card inside the panel. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past

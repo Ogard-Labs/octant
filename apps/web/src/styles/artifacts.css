@@ -37,50 +37,26 @@
   margin-inline-start: auto;
 }
 
-/* The Canvas's own tools close the artifact's bar, after its name. The name
-   asks for its whole width when the row is laid out, so where name, version
-   and tools do not fit on one row the tools take a second row whole and the
-   name keeps the first: counted as six letters, it was cut to "Why does
-   the …" in the floating panel and to half its length in a wide dock while
-   the tools sat beside it. Only a name wider than the bar itself is cut. */
+/* One bar at every width: the artifact's name, its version right after it,
+   then the Canvas's own tools on the same row where they fit and on a row of
+   their own, at its end, where they do not. The name leaves the version its
+   room, so the two always share the first row; it is cut only where it is
+   longer than the rest of the row, whole in its tooltip. The bar once drew
+   three ways (the version beside the name at 550px, under it at 480px, the
+   name gone at 360px). */
 .pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
   flex-wrap: wrap;
 }
 
 .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 6ch;
-  max-width: max-content;
+  max-width: calc(100% - 6rem);
 }
 
 .dock-artifacts__tools {
   flex: none;
   margin-inline-start: auto;
-}
-
-/* In a narrow side panel the name, version and tools keep one row under the
-   panel's tabs: Comments and Share wait in the "…" menu there
-   (CanvasWorkspaceTab), Directions keeps its word, and a long name gives way
-   before the tools take a row of their own, whole in its tooltip. Three
-   stacked bars pushed the canvas down to a third of the sheet, and the three
-   tools as bare icons said nothing. */
-.pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
-  container-type: inline-size;
-}
-
-@container (max-width: 30rem) {
-  .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
-    flex-basis: 0;
-  }
-
-  /* Where the page names itself in its own title right below, the bar leaves
-     the name to it and keeps the version and the tools: in the 360px sheet
-     the name was cut to "Why does the sidebar j…" over the whole title. */
-  .dock-canvas-tool:has(.canvas-view__header h1)
-    .dock-artifacts__selection:has(> .dock-artifacts__tools)
-    > .pane-bar__title {
-    display: none;
-  }
 }
 
 .dock-artifacts__bar {
