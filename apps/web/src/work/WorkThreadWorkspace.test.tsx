@@ -108,11 +108,13 @@ describe("Work host queue", () => {
       />,
     );
     const composer = await screen.findByLabelText("Work prompt");
+    // With nothing written while the turn runs, Stop stands in Send's place.
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Send into the running turn" }),
-      ).toBeInTheDocument(),
+      expect(screen.getByRole("button", { name: "Stop turn" })).toBeInTheDocument(),
     );
+    expect(
+      screen.queryByRole("button", { name: "Send into the running turn" }),
+    ).not.toBeInTheDocument();
     await user.type(composer, "First");
     fireEvent.paste(composer, {
       clipboardData: {

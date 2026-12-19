@@ -2689,9 +2689,9 @@ narrowest pane's width.
   (`--octant-text-strong`) with the page colour as its arrow, resting at a quiet
   ink-8% fill with secondary ink while nothing is ready to send, and growing to
   106% on hover (not under reduced motion); Stop takes the same 8px corner shape.
-  While a turn runs and nothing is ready to send, Stop takes Send's place and
-  look; with something to send it is a ghost beside Send, so the row never
-  holds two filled buttons.
+  While a turn runs and nothing is written, Stop takes Send's place and
+  look; with something written it is a ghost beside Send, even while Send is
+  held for another reason, so the row never holds two filled buttons.
   - In a narrow composer, shorten the model name before moving Send. Keep
     the effort bars in place of the level name when space is tight. The
     provider setup label can shorten to **Set up** while its accessible name

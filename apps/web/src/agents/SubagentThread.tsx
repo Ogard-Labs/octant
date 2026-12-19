@@ -251,6 +251,7 @@ export function SubagentThread(props: {
           ariaLabel: "Send steering note",
           disabled: sending || message.length === 0 || tooLong !== undefined,
           disabledReason: tooLong,
+          empty: message.length === 0,
           onSend: () => void send(),
         },
         stop: {

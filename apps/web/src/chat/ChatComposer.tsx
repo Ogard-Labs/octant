@@ -1056,6 +1056,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   ? "Queue message"
                   : "Send message",
             disabledReason: sendDisabledReason,
+            empty: trimmedDraft.length === 0,
             onSend: () => send(),
           },
           stop: {

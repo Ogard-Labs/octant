@@ -2117,9 +2117,10 @@ and Code, by this client's **While a turn runs** setting; maintainer decision,
 2026-12-13 for Chat)
 and shows a
 **Stop turn** control; that control stays disabled until the host has
-admitted the turn. While there is nothing to send, Stop stands in Send's place
+admitted the turn. While nothing is written, Stop stands in Send's place
 in Send's filled look; once something is written, Send is back at the row's end
-and Stop is a quiet control beside it (a filled stop beside a resting send read
+(held, and named for what it will do, when the queue cannot take it yet) and
+Stop is a quiet control beside it (a filled stop beside a resting send read
 as two main buttons). The idle action
 sends normally when there are no pending messages or queue holds.
 

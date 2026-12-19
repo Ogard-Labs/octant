@@ -762,7 +762,7 @@ describe("ThreadComposer", () => {
 
   it("puts Stop in Send's place while a response streams and there is nothing to send", () => {
     const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
-    const send = { ariaLabel: "Send message", disabled: true, onSend: vi.fn() };
+    const send = { ariaLabel: "Send message", disabled: true, empty: true, onSend: vi.fn() };
     const row = (current: typeof send) => ({
       actions: {
         kind: "send-or-stop" as const,
@@ -782,13 +782,22 @@ describe("ThreadComposer", () => {
     rerender(
       <ThreadComposer
         input={<textarea className="composer-input" />}
-        row={row({ ...send, disabled: false })}
+        row={row({ ...send, disabled: false, empty: false })}
       />,
     );
     const buttons = screen
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
     expect(buttons.slice(-2)).toEqual(["Stop response", "Send message"]);
+
+    // A written message whose Send is held for another reason keeps Send.
+    rerender(
+      <ThreadComposer
+        input={<textarea className="composer-input" />}
+        row={row({ ...send, disabled: true, empty: false })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
   });
 
   it("stops the running turn on Mod+Period through the Stop button's own handler, and not in the code editor or while stopping is refused", () => {

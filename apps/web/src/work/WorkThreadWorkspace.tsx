@@ -4975,6 +4975,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       ? "Create artifact"
                       : "Send follow-up",
                   disabled: !canSubmit,
+                  empty: trimmed.length === 0,
                   onSend: () => void submit(),
                 },
                 stop: {

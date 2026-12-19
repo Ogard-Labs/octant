@@ -447,6 +447,7 @@ describe("ChatComposer", () => {
 
   it("tells assistive technology what Send does while a turn runs, as the send button does", () => {
     const { unmount } = renderComposer({
+      draft: "Also check the footer",
       isSending: true,
       onStop: vi.fn(),
       whileTurnRuns: "steer",
@@ -457,7 +458,12 @@ describe("ChatComposer", () => {
     expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeVisible();
     unmount();
 
-    renderComposer({ isSending: true, onStop: vi.fn(), whileTurnRuns: "queue" });
+    renderComposer({
+      draft: "Also check the footer",
+      isSending: true,
+      onStop: vi.fn(),
+      whileTurnRuns: "queue",
+    });
     expect(screen.getByRole("status")).toHaveTextContent(
       "Response is streaming. Sending queues your message for the next turn.",
     );

@@ -4416,6 +4416,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? "Queue for the next turn"
                         : "Send into the running turn",
                   disabled: !canSend,
+                  empty: trimmed.length === 0,
                   onSend: () => void submitFollowUp(),
                 },
                 stop: {

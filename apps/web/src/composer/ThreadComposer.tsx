@@ -69,6 +69,12 @@ export interface ThreadComposerSend {
   readonly disabled?: boolean | undefined;
   readonly disabledReason?: string | undefined;
   /**
+   * True while nothing is written: with a turn running, Stop then stands in
+   * Send's place. A Send held for another reason (no durable queue, a message
+   * still going out) stays where it is, named for what it will do.
+   */
+  readonly empty?: boolean | undefined;
+  /**
    * Omitted when the enclosing `<form>` owns submission — the control then
    * renders as the form's submit button instead of calling back.
    */
@@ -672,7 +678,7 @@ function ComposerSendCell(props: {
   // Send's look: a filled stop beside a resting send read as two main
   // buttons. Once there is something to send, Send is back at the end and
   // Stop steps back to a quiet control beside it.
-  const stopInPlace = sending && refused;
+  const stopInPlace = sending && send.empty === true;
   return (
     <div className="composer-field__actions">
       {props.dictate}
