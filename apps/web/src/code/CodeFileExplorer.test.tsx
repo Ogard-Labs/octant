@@ -172,6 +172,13 @@ describe("CodeFileExplorer", () => {
     expect(folder.querySelector("svg")).toHaveAttribute("width", "12");
     const row = screen.getByRole("treeitem", { name: /app\.ts/ });
     expect(row.querySelector("svg[data-file-kind]")).toHaveAttribute("width", "16");
+    // Chevron and glyph each stand in one 16px lead, so names at one level
+    // start at one edge.
+    for (const entry of [folder, row, screen.getByRole("treeitem", { name: /README/ })]) {
+      expect(entry.firstElementChild).toHaveClass("code-file-explorer__lead");
+      expect(entry.querySelectorAll(".code-file-explorer__lead")).toHaveLength(1);
+    }
+    expect(codeStylesheet).toMatch(/\.code-file-explorer__lead \{[^}]*flex:\s*0 0 16px/);
   });
 
   it("draws each file kind with its own glyph, named by file or extension", () => {
@@ -395,6 +402,44 @@ describe("CodeFileExplorer", () => {
     expect(screen.queryByText("Available")).not.toBeInTheDocument();
   });
 
+  it("draws an opened folder's children directly under it, not after the rest of the tree", async () => {
+    const user = userEvent.setup();
+    render(
+      <CodeFileExplorer
+        entries={[
+          file("check-notes.txt"),
+          { kind: "directory", path: "docs" as never },
+          file("package.json"),
+          file("README.md"),
+          { kind: "directory", path: "src" as never },
+          { kind: "directory", path: "test" as never },
+          // A folder's listing arrives after the top level it belongs to.
+          file("docs/notes.md"),
+          file("src/list.ts"),
+          file("src/restore.ts"),
+          file("test/list.test.ts"),
+        ]}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("treeitem", { name: "docs" }));
+    await user.click(screen.getByRole("treeitem", { name: "src" }));
+    const rows = within(screen.getByRole("tree", { name: "Repository files" }))
+      .getAllByRole("treeitem")
+      .map((row) => row.getAttribute("data-path"));
+    expect(rows).toEqual([
+      "check-notes.txt",
+      "docs",
+      "docs/notes.md",
+      "package.json",
+      "README.md",
+      "src",
+      "src/list.ts",
+      "src/restore.ts",
+      "test",
+    ]);
+  });
+
   it("names an empty checkout instead of reporting a filter that is not set", () => {
     render(<CodeFileExplorer entries={[]} onOpenFile={vi.fn()} />);
 
@@ -545,7 +590,7 @@ describe("CodeFileExplorer", () => {
     expect(head).toMatch(/border-bottom:\s*1px solid var\(--oct-border\)/);
   });
 
-  it("keeps the docked head at the sheet's header height, the shared 24px field centred and the hairline drawn inside it", () => {
+  it("keeps the docked head at the sheet's header height, the shared 28px field centred and the hairline drawn inside it", () => {
     // Padded over a border, the head was 36px and its rule stood 4px under
     // its neighbours'; inside the 32px header the rules meet at one y.
     const hosted =
@@ -568,7 +613,7 @@ describe("CodeFileExplorer", () => {
     // The filter is the shared field at the Pull requests search's size, with
     // no paint of its own.
     const field = /\.code-file-explorer__search input \{([^}]*)\}/.exec(codeStylesheet)?.[1];
-    expect(field).toMatch(/height:\s*24px/);
+    expect(field).toMatch(/height:\s*28px/);
     expect(field).not.toMatch(/background|border-color/);
   });
 
