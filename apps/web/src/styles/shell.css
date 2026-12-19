@@ -2040,40 +2040,20 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
-/* The ending is whole and unwrapped; the start gives up whole words, down to
-   the ellipsis alone, which the title draws: a browser keeps a first letter
-   (`fitTitleWords`). Held to a share of the title, which the fit narrows, the
+/* The ending is whole and unwrapped; the start gives up letters at its end,
+   down to three (`fitTitleWords`). Held to a share of the title, the
    ending lost letters ("…ocument size)"). */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
   max-width: 100%;
 }
 
-.sidebar-navigation__thread-title[data-head-gone]::before {
-  content: "\2026";
-}
-
-/* A bracketed ending stands against that ellipsis with no space, and one too
-   long beside it gives up its first letters under its own ellipsis in place
-   of the title's (`fitHeadWords`): clipped, it lost its last letter unmarked.
-   A plain last word gives way to the start instead ("Keep the…", not
-   "… modes."). */
-.sidebar-navigation__thread-title:is([data-head-gone="tight"], [data-head-gone="cut"])
-  > .middle-truncated-text__tail {
-  white-space: nowrap;
-}
-
-.sidebar-navigation__thread-title[data-head-gone="cut"]::before {
-  content: none;
-}
-
-.sidebar-navigation__thread-title[data-head-gone="cut"] > .middle-truncated-text__tail {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: calc(100% - 1em);
+/* With no room for those, the ending gives way: one run cut at its end. */
+.sidebar-navigation__thread-title[data-ending-gone] {
+  display: block;
 }
 
 .sidebar-navigation__thread-title[data-ending-gone] > .middle-truncated-text__tail {
-  max-width: 0;
+  direction: ltr;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark

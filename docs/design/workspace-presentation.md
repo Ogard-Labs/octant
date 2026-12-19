@@ -393,8 +393,10 @@ the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
 Show a single-line title in full whenever it fits. Otherwise cut it at its
-end, after a whole word, so the row reads as its title starts ("Keep the
-sidebar…"). A title keeps its ending instead, with the missing middle marked
+end, at the end of its room, which runs to 8px before the age, so the row
+reads as its title starts ("Keep the sidebar scr…"): cut after a whole word,
+a title left up to a word's width blank before its age ("Keep the…" stood
+59px short of "1d" in the narrowest sidebar). A title keeps its ending instead, with the missing middle marked
 by an ellipsis, only when it has a look-alike: another thread in the same
 list, with a different title, starts with the same two words. The list is one
 Project's threads in the tree, under whichever checkout or coordinator they
@@ -434,7 +436,8 @@ line that carries the state is one fixed order, never changed by hover, focus
 or an open menu: the state word and mark, then the slot (the age, or the row's
 hover actions, which fade in over the age inside a slot sized for them). The
 provider mark ends the last line, and a thread with no provider keeps the
-mark's empty 12px place there, so on a one-line row its age ends where every
+mark's empty 12px place there, as does a provider with no drawn logo, whose
+letters at 12px were a 7px "A" nobody could read (its hover card names it), so on a one-line row its age ends where every
 other row's does and its title has the same room (a row with a mark ended its
 age 24px short of the rows without one). The provider mark and the title's truncation
 never move when the pointer arrives. The Project tree and the Activity feed draw
@@ -446,20 +449,15 @@ person is the one exception, its kind's glyph alone in the attention ink, named
 **Needs you: question** for an answer and **Needs you: permission** for an
 approval in its tooltip and accessible name, because the word took room the
 title needs and "Needs you" is the one name the thread's own side and the
-group use for the same wait. A one-line title cuts on a whole word and its
-ellipsis follows that word directly, never a space; a long title keeps its
-ending whole, never wrapped to its last word beside blank room, so two titles
-that differ only at the end stay apart. The start is whole words or nothing.
-When not even its first word fits before a kept bracketed ending, it is the
-ellipsis alone, never a cut word ("Car… (phone size)"), and the ellipsis
-stands against the bracket with no space ("…(phone size)",
-"…(document size)"): with the space the longer one was 3px too wide for the
-narrowest sidebar and lost its last bracket unmarked, and one row with the
-space over one without read as two styles. A bracketed ending still too wide
-loses its first letters, under one ellipsis, so it is never clipped at the
-line's end. A plain last word is not kept at that price: beside "Finished" in
-the narrowest sidebar a row read "… modes." and named nothing, so the title
-gives up the ending instead and is cut after a whole word ("Keep the…"). The fit is made again
+group use for the same wait. A long title keeps its ending whole, never
+wrapped to its last word beside blank room, so two titles that differ only at
+the end stay apart. Its start gives up letters at its own end, under its own
+ellipsis, down to its first three letters ("Cart prot… (phone size)", "Car…
+(phone size)"): kept to a whole first word, both look-alikes gave way in the
+narrowest sidebar and read the same. When not even three letters fit beside
+the ending, the ending gives way and the title is cut at its end like any other
+("Cart prototype (do…"): an ending alone ("…(phone size)", "… modes.") named
+no thread. The fit is made again
 whenever the title's room changes, by the window or by a word, mark or
 action at the row's end: kept from before a row gained "Finished", it read
 "Keep th… modes.". The list's heading names the view as
