@@ -97,6 +97,7 @@ import {
   type AccountMoveTextHandoffCause,
   type ChatAttemptHandoff,
   type ChatAttemptOutcome,
+  type ChatArchivedThreads,
   type ChatBootstrap,
   type ChatNavigation,
   type ChatNavigationThread,
@@ -365,7 +366,12 @@ import {
   type ThreadWorkCommandResult,
 } from "./threadWorkService";
 import { MultiModelRouteService } from "./multiModelRouteService";
-import { pageOfArchivedThreads, type ArchivedThreadsPosition } from "../archivedThreadsPage";
+import {
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  pageOfArchivedThreads,
+  type ArchivedThreadsPosition,
+} from "../archivedThreadsPage";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
   INHERITED_MARK_REFUSAL,
@@ -1896,6 +1902,39 @@ export class ChatService {
       ...(options.pages !== true || page.nextCursor === undefined
         ? {}
         : { truncated: true, nextCursor: page.nextCursor }),
+    };
+  }
+
+  /**
+   * One page of archived threads, newest first, without hidden sidecars: what
+   * the Archive page lists. Bootstrap and navigation list active threads only
+   * and the title search answers nothing for an empty query, so archived
+   * threads are read here, a page at a time.
+   */
+  archivedThreads(request: {
+    readonly limit: number;
+    readonly before?: string;
+  }): ChatArchivedThreads {
+    this.#assertReady();
+    if (!isArchivedThreadsLimit(request.limit)) {
+      throw new ChatServiceError({ category: "invalid", message: "Archive page size is invalid." });
+    }
+    const before =
+      request.before === undefined ? undefined : decodeArchivedThreadsCursor(request.before);
+    if (request.before !== undefined && before === undefined) {
+      throw new ChatServiceError({ category: "invalid", message: "Archive cursor is invalid." });
+    }
+    const page = pageOfArchivedThreads(
+      this.#persistence.readArchivedChatThreads({
+        excludeIds: [...this.#hiddenThreadIds()],
+        ...(before === undefined ? {} : { before }),
+        limit: request.limit + 1,
+      }),
+      request.limit,
+    );
+    return {
+      threads: page.threads.map((thread) => this.#withAggregateHeadVersion(thread)),
+      ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     };
   }
 

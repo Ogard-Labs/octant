@@ -34,6 +34,7 @@ import {
   readChatThreadWindow,
   CHAT_THREAD_WINDOW_BYTES,
   CHAT_TURN_ORDER_SQL,
+  readArchivedChatThreads,
   readChatNavigation,
   readPendingChatPurges,
   readThreadFollowUp,
@@ -223,6 +224,37 @@ describe("ChatProjection at scale", () => {
 });
 
 describe("ChatProjection", () => {
+  it("pages archived threads in the listing's order, each once, when they share an update time", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const archived = [0, 1, 2, 3, 4].map((n) =>
+      thread({ id: `82000000-0000-4000-8000-0000000001${n}0`, lifecycle: "archived" }),
+    );
+    for (const created of [
+      thread(),
+      ...archived,
+      thread({ id: ids.threadB, lifecycle: "deleted" }),
+    ]) {
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      });
+    }
+    const idsOf = (rows: ReadonlyArray<ChatThread>) => rows.map((row) => String(row.id));
+
+    const first = readArchivedChatThreads(connection, { limit: 2 });
+    expect(idsOf(first)).toEqual(idsOf(archived.slice(0, 2)));
+    const last = first.at(-1);
+    if (last === undefined) throw new Error("the first page must hold rows");
+    const rest = readArchivedChatThreads(connection, {
+      before: { updatedAt: last.updatedAt, id: String(last.id) },
+      excludeIds: [String(archived[3]?.id)],
+      limit: 10,
+    });
+    expect(idsOf(rest)).toEqual([String(archived[2]?.id), String(archived[4]?.id)]);
+  });
+
   it("reads active navigation without scanning archived activity", () => {
     const connection = openConnection();
     const store = journal(connection);

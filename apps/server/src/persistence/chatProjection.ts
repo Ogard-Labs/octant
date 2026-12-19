@@ -970,25 +970,72 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
       WHERE t.lifecycle != 'deleted'
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
-    .all() as ReadonlyArray<{
-    readonly thread_id: string;
-    readonly aggregate_version: number;
-    readonly schema_version: number;
-    readonly thread_json: string;
-    readonly ur_resume_json: string | null;
-    readonly ur_status: string | null;
-    readonly ur_detail: string | null;
-  }>;
-  return rows.map((row) => {
-    const thread = decodeKeptChatThreadRow(connection, row);
-    const usageResume = decodeUsageResumeRow({
-      resume_json: row.ur_resume_json,
-      status: row.ur_status,
-      detail: row.ur_detail,
+    .all() as ReadonlyArray<ListedChatThreadRow>;
+  return rows.map((row) => listedChatThread(connection, row));
+}
+
+/**
+ * One page of archived threads, newest first, for the Archive page. The page,
+ * the cursor and hidden sidecars cut in SQL, as the navigation read cuts them,
+ * so an archive of any size decodes only the rows it answers.
+ */
+export function readArchivedChatThreads(
+  connection: SqliteConnection,
+  options: {
+    readonly excludeIds?: ReadonlyArray<string>;
+    /** Only rows older than this one, in the listing's order. */
+    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly limit: number;
+  },
+): ReadonlyArray<ChatThread> {
+  const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
+  if (options.excludeIds !== undefined && options.excludeIds.length > 0) {
+    where.push({
+      sql: "t.thread_id NOT IN (SELECT value FROM json_each(?))",
+      values: [JSON.stringify(options.excludeIds)],
     });
-    const { usageResume: _embedded, ...rest } = thread;
-    return usageResume === undefined ? rest : { ...rest, usageResume };
+  }
+  if (options.before !== undefined) {
+    where.push({
+      sql: "(t.updated_at < ? OR (t.updated_at = ? AND t.thread_id > ?))",
+      values: [options.before.updatedAt, options.before.updatedAt, options.before.id],
+    });
+  }
+  const rows = connection
+    .prepare(`
+      SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
+             r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      FROM chat_thread_projection AS t
+      LEFT JOIN usage_resume_projection AS r
+        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
+      WHERE t.lifecycle = 'archived'
+        ${where.map((condition) => `AND ${condition.sql}`).join("\n        ")}
+      ORDER BY t.updated_at DESC, t.thread_id ASC
+      LIMIT ?
+    `)
+    .all(
+      ...where.flatMap((condition) => condition.values),
+      options.limit,
+    ) as ReadonlyArray<ListedChatThreadRow>;
+  return rows.map((row) => listedChatThread(connection, row));
+}
+
+interface ListedChatThreadRow extends ChatThreadJsonRow {
+  readonly ur_resume_json: string | null;
+  readonly ur_status: string | null;
+  readonly ur_detail: string | null;
+}
+
+/** A listed thread with the usage-resume projection's state in place of its embedded copy. */
+function listedChatThread(connection: SqliteConnection, row: ListedChatThreadRow): ChatThread {
+  const thread = decodeKeptChatThreadRow(connection, row);
+  const usageResume = decodeUsageResumeRow({
+    resume_json: row.ur_resume_json,
+    status: row.ur_status,
+    detail: row.ur_detail,
   });
+  const { usageResume: _embedded, ...rest } = thread;
+  return usageResume === undefined ? rest : { ...rest, usageResume };
 }
 
 /**
