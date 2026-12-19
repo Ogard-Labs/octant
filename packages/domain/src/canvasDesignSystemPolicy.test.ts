@@ -9,6 +9,7 @@ import {
   admitCanvasDesignSystemApply,
   canvasDesignSystemProperties,
   canvasDesignSystemSeries,
+  canvasLookFrameTheme,
 } from "./canvasDesignSystemPolicy";
 
 const ids = {
@@ -154,6 +155,20 @@ describe("a Canvas's design system", () => {
     // A role the look leaves out comes from its scheme's base.
     expect(properties.get("--oct-surface")).toBe("#1c1c21");
     for (const [, value] of properties) expect(value).not.toMatch(/[;{}<>]/);
+  });
+
+  it("draws a workspace-themed design in the look, and leaves other design systems to the window", () => {
+    const theme = canvasLookFrameTheme({
+      brand: { "color-scheme": "dark", "color-background": "#101014", "font-heading": "Fraunces" },
+    });
+    expect(theme?.scheme).toBe("dark");
+    const tokens = new Map(theme?.tokens);
+    expect(tokens.get("--oct-bg")).toBe("#101014");
+    expect(tokens.get("--oct-font-heading")).toBe("Fraunces");
+    // Only frame tokens are handed over, never the app's own roles.
+    expect(tokens.has("--octant-workspace")).toBe(false);
+    expect(canvasLookFrameTheme(acme)).toBeUndefined();
+    expect(canvasLookFrameTheme(undefined)).toBeUndefined();
   });
 
   it("writes no property a value could escape from", () => {

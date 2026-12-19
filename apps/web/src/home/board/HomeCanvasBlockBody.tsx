@@ -48,6 +48,7 @@ export function HomeCanvasBlockBody(props: {
       <div
         className="home-canvas-block"
         data-block-kind={props.block.kind}
+        data-look={designSystemStyle?.colorScheme}
         style={designSystemStyle}
       >
         <CanvasBlockRenderer allBlocks={props.allBlocks} block={props.block} />

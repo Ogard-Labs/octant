@@ -121,6 +121,7 @@ import {
   referencedBundledDesignFonts,
 } from "@octant/domain";
 import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
+import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
 import type {
@@ -3430,9 +3431,11 @@ async function renderCanvasHtmlFileForReader(
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
+  // A Canvas wearing a look draws its themed designs in the look.
+  const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
-    ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
+    ...(frameTheme === undefined ? {} : { frameTheme }),
     designAssets,
     ...(designFonts.size === 0 ? {} : { designFonts }),
   });

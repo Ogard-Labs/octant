@@ -268,8 +268,7 @@ function haystackMentionsFontFamily(haystack: string, familyLower: string): bool
   // A longer bundled name that starts with this one (`fraunces variable`,
   // `geist mono`) is matched by its own entry, not as this one.
   const longer = BUNDLED_DESIGN_FONT_MATCHERS.filter(
-    (candidate) =>
-      candidate.lower !== familyLower && candidate.lower.startsWith(`${familyLower} `),
+    (candidate) => candidate.lower !== familyLower && candidate.lower.startsWith(`${familyLower} `),
   ).map((candidate) => candidate.lower);
   let idx = haystack.indexOf(familyLower);
   while (idx !== -1) {

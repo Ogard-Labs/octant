@@ -2071,12 +2071,12 @@ function canvasToolSet(options: {
           input.look !== undefined
             ? canvasLookDesignSystem(input.look.look, input.look.scheme)
             : projectBrand?.source === "design-system"
-            ? {
-                name: projectBrand.name.slice(0, 128) || "Design system",
-                source: projectBrand.path.slice(0, 1024),
-                brand: projectBrand.brand,
-              }
-            : undefined;
+              ? {
+                  name: projectBrand.name.slice(0, 128) || "Design system",
+                  source: projectBrand.path.slice(0, 1024),
+                  brand: projectBrand.brand,
+                }
+              : undefined;
         // A design the agent puts in the brand theme wears the look it named.
         const blocks =
           input.look === undefined || designSystem === undefined

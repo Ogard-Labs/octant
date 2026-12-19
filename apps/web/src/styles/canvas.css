@@ -57,6 +57,21 @@
    and pushed the toolbar's More button and the drawer's Close off the edge.
    A heading breaks inside a word before it widens anything. */
 
+/* A Canvas wearing a look paints the look's ground and sets its text in the
+   look's faces, so it reads the same in every window, theme, and export. The
+   app's own controls around it keep the app's face. */
+.canvas-view[data-look] {
+  background: var(--oct-bg);
+}
+
+:is(.canvas-view, .canvas-deck-player__body, .home-canvas-block)[data-look] {
+  font-family: var(--oct-font-body);
+}
+
+:is(.canvas-view, .canvas-deck-player__body, .home-canvas-block)[data-look] :is(h1, h2, h3, h4) {
+  font-family: var(--oct-font-heading, var(--oct-font-body));
+}
+
 .canvas-view__header h1 {
   margin: 0 0 var(--oct-space-5);
   font-size: var(--oct-text-xl);
@@ -6380,4 +6395,57 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
     overflow: visible;
     padding: 0;
   }
+}
+
+/* The Look panel: each look on a row, with a swatch of its own colours in
+   each scheme. The swatch shows the look, not the app, so it keeps the look's
+   colours whatever theme the app is in. */
+
+.canvas-look-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-look-list__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--oct-space-3);
+}
+
+.canvas-look-list__name {
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+}
+
+.canvas-look-list__character {
+  grid-column: 1;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.canvas-look-list__schemes {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: var(--oct-space-1);
+}
+
+.canvas-look-swatch {
+  display: inline-flex;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
+.canvas-look-swatch__chip {
+  width: var(--oct-space-2);
+  height: var(--oct-space-2);
+  border-radius: var(--oct-radius-pill);
 }

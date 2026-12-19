@@ -62,6 +62,7 @@ import {
 } from "@octant/plugin-host/canvas-export-contributions";
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
 import { canvasExportPictureFileNames, referencedBundledDesignFonts } from "@octant/domain";
+import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { Schema } from "effect";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
@@ -396,12 +397,16 @@ export class CanvasExportService {
     }
 
     const binding = this.#soleTargetBinding(offer.targetId, document.canvasId);
+    // A Canvas wearing a look draws its themed designs in the look, not in
+    // the theme of the window that asked.
+    const frameTheme =
+      canvasLookFrameTheme(document.definition?.designSystem) ?? request.frameTheme;
     const rendered = isCanvasExportPictureFormat(request.format)
-      ? await this.#renderPictures(document, request.format, request.frameTheme)
+      ? await this.#renderPictures(document, request.format, frameTheme)
       : renderText(
           document,
           request.format,
-          request.frameTheme,
+          frameTheme,
           this.#clock(),
           request.format === "share-document" &&
             document.definition !== undefined &&

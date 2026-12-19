@@ -2033,14 +2033,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ]
       : []),
     // A switch is a version of the head, like a drag; an older version on
-    // screen offers none.
+    // screen offers none. A look needs no Project, so a Canvas without one
+    // offers the looks alone.
     ...(props.client?.applyDesignSystem === undefined ||
     definition === undefined ||
-    definition.provenance.projectId === null ||
     selectedVersionId === undefined ||
     String(selectedVersionId) !== tipVersionId
       ? []
-      : [{ label: "Design system…", value: "design-system" }]),
+      : [{ label: "Look…", value: "design-system" }]),
     ...(exportOffers !== undefined &&
     selectedVersionId !== undefined &&
     String(selectedVersionId) === String(exportOffers.versionId)
@@ -3068,13 +3068,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "design-system" ? (
-          <OctantDialog label="Design system" onClose={() => setDialog(undefined)} open>
+          <OctantDialog label="Look" onClose={() => setDialog(undefined)} open>
             {props.client === undefined || definition === undefined ? null : (
               <CanvasDesignSystemPanel
                 canvasId={props.tab.canvasId}
                 client={props.client}
                 current={definition.designSystem}
                 expectedSequence={expectedSequence}
+                hasProject={definition.provenance.projectId !== null}
                 onApplied={async () => {
                   const loaded = await loadCanvas();
                   if (loaded.kind !== "unavailable") {

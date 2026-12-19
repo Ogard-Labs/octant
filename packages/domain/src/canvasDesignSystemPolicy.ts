@@ -11,7 +11,13 @@ import {
   type CanvasDesignSystemApplyCommand,
 } from "@octant/contracts/canvas-board";
 import type { UtcTimestamp } from "@octant/contracts";
-import { designBrandRoleValues, designBrandTokenRefusal } from "./canvasDesignFrameKit";
+import {
+  DESIGN_FRAME_THEME_TOKENS,
+  designBrandRoleValues,
+  designBrandTokenRefusal,
+  designFrameTokenValueIsSafe,
+  type DesignFrameThemeValues,
+} from "./canvasDesignFrameKit";
 import { validateCanvasDefinition } from "./canvasPolicy";
 import type { CanvasDiagramLayoutRevisionAdmitResult } from "./canvasBoardPolicy";
 
@@ -175,6 +181,27 @@ export function canvasLookProperties(
   const heading = roles.get("--oct-font-heading");
   if (heading !== undefined) properties.push(["--oct-font-heading", heading]);
   return properties.filter(([, value]) => value.length > 0);
+}
+
+/**
+ * The theme a design that follows the workspace is drawn in inside a Canvas
+ * wearing a look: the look's scheme and roles in place of the window's, so
+ * a themed document or screen in the Canvas matches the blocks around it, in
+ * the window and in every export. Undefined when the design system is not a
+ * look, and the window's theme applies as before.
+ */
+export function canvasLookFrameTheme(
+  designSystem: Pick<CanvasDesignSystem, "brand"> | undefined,
+): DesignFrameThemeValues | undefined {
+  const scheme = canvasBrandScheme(designSystem?.brand);
+  if (designSystem === undefined || scheme === undefined) return undefined;
+  const frameTokens = new Set(DESIGN_FRAME_THEME_TOKENS);
+  return {
+    scheme,
+    tokens: canvasLookProperties(designSystem.brand).filter(
+      ([name, value]) => frameTokens.has(name) && designFrameTokenValueIsSafe(value),
+    ),
+  };
 }
 
 /**

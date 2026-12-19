@@ -1,5 +1,6 @@
 import type { CanvasBlock, CanvasBlockId, CanvasDefinition } from "@octant/contracts/canvas";
-import { canvasDesignSystemStyle } from "./canvasDesignSystemStyle";
+import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
+import { CanvasLookContext } from "./canvasLookContext";
 import type { ReactNode } from "react";
 import { MessageSquare, Pin } from "../ui/icons";
 import type { CanvasActionBlock } from "@octant/contracts/canvas-actions";
@@ -162,6 +163,7 @@ export function CanvasDocument({
     definition.blocks[0].size === "document" &&
     String(definition.blocks[0].blockId) === "inline-visual";
   const designSystemStyle = canvasDesignSystemStyle(definition.designSystem);
+  const lookScheme = canvasLookScheme(definition.designSystem);
   // What comments add to a block: its marker in the margin and the marks
   // people drew on it.
   const commentMarks = (block: CanvasDefinition["blocks"][number]) =>
@@ -325,42 +327,47 @@ export function CanvasDocument({
       );
     });
   return (
-    <article
-      className={
-        inlineStudio
-          ? "canvas-view canvas-view--studio"
-          : placement === "thread"
-            ? "canvas-view canvas-view--thread"
-            : "canvas-view"
-      }
-      aria-label={definition.title}
-      data-design-system={definition.designSystem?.name}
-      style={designSystemStyle}
+    <CanvasLookContext.Provider
+      value={lookScheme === undefined ? undefined : definition.designSystem}
     >
-      {placement === "thread" || inlineStudio ? null : (
-        <header className="canvas-view__header">
-          <h1>{definition.title}</h1>
-        </header>
-      )}
-      <div className="canvas-view__body">
-        {content.length === 0 && actions.length === 0 ? (
-          <OctantEmpty
-            message="Ask in its thread for what it should hold."
-            title="Nothing in this artifact yet"
-          />
-        ) : (
-          flow(canvasReadingOrder(content))
+      <article
+        className={
+          inlineStudio
+            ? "canvas-view canvas-view--studio"
+            : placement === "thread"
+              ? "canvas-view canvas-view--thread"
+              : "canvas-view"
+        }
+        aria-label={definition.title}
+        data-design-system={definition.designSystem?.name}
+        data-look={lookScheme}
+        style={designSystemStyle}
+      >
+        {placement === "thread" || inlineStudio ? null : (
+          <header className="canvas-view__header">
+            <h1>{definition.title}</h1>
+          </header>
         )}
-      </div>
-      {actionRuntime !== undefined && actions.length > 0 ? (
-        <CanvasActionPanel
-          actions={actions}
-          availability={actionRuntime.availability}
-          onExecute={actionRuntime.onExecute}
-          {...(actionRuntime.onCancel === undefined ? {} : { onCancel: actionRuntime.onCancel })}
-        />
-      ) : null}
-    </article>
+        <div className="canvas-view__body">
+          {content.length === 0 && actions.length === 0 ? (
+            <OctantEmpty
+              message="Ask in its thread for what it should hold."
+              title="Nothing in this artifact yet"
+            />
+          ) : (
+            flow(canvasReadingOrder(content))
+          )}
+        </div>
+        {actionRuntime !== undefined && actions.length > 0 ? (
+          <CanvasActionPanel
+            actions={actions}
+            availability={actionRuntime.availability}
+            onExecute={actionRuntime.onExecute}
+            {...(actionRuntime.onCancel === undefined ? {} : { onCancel: actionRuntime.onCancel })}
+          />
+        ) : null}
+      </article>
+    </CanvasLookContext.Provider>
   );
 }
 

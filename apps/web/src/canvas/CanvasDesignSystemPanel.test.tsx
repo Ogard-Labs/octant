@@ -1,8 +1,10 @@
 import {
   CANVAS_DESIGN_SYSTEM_SCHEMA_VERSION,
+  CANVAS_SCHEMA_VERSION,
   decodeCanvasDefinition,
   decodeCanvasId,
 } from "@octant/contracts/canvas";
+import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -91,12 +93,72 @@ describe("a Canvas's design system", () => {
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent("now follows Site");
-    await userEvent.click(screen.getByRole("button", { name: "Use no design system" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use the workspace colours" }));
     await waitFor(() =>
       expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
         expect.objectContaining({ designSystem: null }),
       ),
     );
+  });
+
+  it("draws every typed block in a look, on the look's own ground and scheme", () => {
+    const look = canvasLookDesignSystem("technical", "dark");
+    const definition = decodeCanvasDefinition({
+      ...canvasFixture,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      designSystem: look,
+    });
+    render(<CanvasDocument definition={definition} />);
+    const article = screen.getByRole("article");
+    expect(article).toHaveAttribute("data-look", "dark");
+    expect(article.style.colorScheme).toBe("dark");
+    expect(article.style.getPropertyValue("--oct-bg")).toBe(look?.brand["color-background"]);
+    expect(article.style.getPropertyValue("--octant-card")).toBe(look?.brand["color-surface"]);
+    expect(article.style.getPropertyValue("--oct-font-heading")).toBe(look?.brand["font-heading"]);
+  });
+
+  it("offers the six looks in both schemes and applies one by name", async () => {
+    const fake = client();
+    const onApplied = vi.fn(async () => undefined);
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={canvasLookDesignSystem("quiet", "light")}
+        expectedSequence={1}
+        onApplied={onApplied}
+      />,
+    );
+    const looks = screen.getByRole("list", { name: "Looks" });
+    expect(looks.children).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Quiet, light" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Editorial, dark" }));
+    await waitFor(() =>
+      expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
+        expect.objectContaining({ designSystem: { look: "editorial", scheme: "dark" } }),
+      ),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("now wears Editorial, dark");
+  });
+
+  it("offers the looks alone to a Canvas without a Project", () => {
+    const fake = client();
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={undefined}
+        expectedSequence={1}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+      />,
+    );
+    expect(screen.getByRole("list", { name: "Looks" })).toBeInTheDocument();
+    expect(fake.listDesignSystems).not.toHaveBeenCalled();
+    expect(screen.queryByText(/DESIGN\.md/)).toBeNull();
   });
 
   it("says why a switch was refused and reloads a stale head", async () => {
