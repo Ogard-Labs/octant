@@ -76,6 +76,7 @@ import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
 import {
   CodeEvidenceReference,
+  MAX_ARCHIVED_THREADS_PAGE,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   PreviewableImageMediaType,
 } from "./code";
@@ -1502,6 +1503,17 @@ export const ChatNavigation = Schema.Struct({
 });
 export type ChatNavigation = typeof ChatNavigation.Type;
 
+/**
+ * One page of archived Chat threads, newest first; see `CodeArchivedThreads`.
+ * Navigation and bootstrap list active threads only, and the title search
+ * answers nothing for an empty query, so the Archive page reads them here.
+ */
+export const ChatArchivedThreads = Schema.Struct({
+  threads: Schema.Array(ChatThread).check(Schema.isMaxLength(MAX_ARCHIVED_THREADS_PAGE)),
+  nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+});
+export type ChatArchivedThreads = typeof ChatArchivedThreads.Type;
+
 export const ChatSettingsUpdated = Schema.Struct({
   kind: Schema.Literal("settings-updated"),
   settings: ChatSettings,
@@ -1845,6 +1857,10 @@ export const decodeChatNavigationThread = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeChatNavigation = Schema.decodeUnknownSync(ChatNavigation, STRICT_DECODE_OPTIONS);
+export const decodeChatArchivedThreads = Schema.decodeUnknownSync(
+  ChatArchivedThreads,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeChatSettings = Schema.decodeUnknownSync(ChatSettings, STRICT_DECODE_OPTIONS);
 export const decodeChatCommand = Schema.decodeUnknownSync(ChatCommand, STRICT_DECODE_OPTIONS);
 export const decodeChatFailure = Schema.decodeUnknownSync(ChatFailure, STRICT_DECODE_OPTIONS);

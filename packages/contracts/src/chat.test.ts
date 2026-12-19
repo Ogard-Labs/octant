@@ -16,6 +16,7 @@ import {
   decodeChatFailure,
   decodeChatPublicEvent,
   decodeChatResearchRouting,
+  decodeChatArchivedThreads,
   decodeChatBootstrap,
   decodeChatNavigation,
   ChatSettings,
@@ -340,6 +341,19 @@ describe("chat contracts", () => {
       settings: settingsFixture,
       threads: [threadFixture],
     });
+  });
+
+  it("decodes a page of archived threads, with a cursor only while older ones remain", () => {
+    const archived = { ...threadFixture, lifecycle: "archived" };
+    expect(
+      decodeChatArchivedThreads({ threads: [archived], nextCursor: `${now}|${ids.thread}` }),
+    ).toEqual({ threads: [archived], nextCursor: `${now}|${ids.thread}` });
+    expect(decodeChatArchivedThreads({ threads: [] })).toEqual({ threads: [] });
+    expect(() =>
+      decodeChatArchivedThreads({ threads: Array.from({ length: 101 }, () => archived) }),
+    ).toThrow();
+    expect(() => decodeChatArchivedThreads({ threads: [], nextCursor: "c".repeat(301) })).toThrow();
+    expect(() => decodeChatArchivedThreads({ threads: [{ ...archived, turns: [] }] })).toThrow();
   });
 
   it("decodes navigation rows without admitting transcript-shaped fields", () => {
