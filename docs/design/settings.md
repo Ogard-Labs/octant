@@ -660,7 +660,11 @@ request, and none ticked leaves a member's window nothing to start here
 whose closed state was a list of rows each saying "turn it on first"). Closed,
 it is the **Open the public entrance** switch alone, the row named for what it
 does under the section's name (titled "Public entrance" too, it repeated the
-heading; Settings search still finds it by those words). Once it is open it offers
+heading; Settings search still finds it by those words), with the section's
+line above it saying what the door is for ("One door from the internet to this
+computer, for visitor links, webhooks and your devices while away."), since a
+switch that opens this computer to the internet says so before it is on and
+the single row said nothing else. Once it is open it offers
 **Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
 endpoints** and **Device relay**
 ([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
