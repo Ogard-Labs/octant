@@ -1841,9 +1841,11 @@ is costly to render mounts only while open.
 - **Anatomy.** `title`, body, `details`, `confirmLabel`, `cancelLabel`,
   `destructive`, `pending`, `confirmDisabled`, `restoreFocus`, `onCancel`,
   `onConfirm`; built on `OctantDialog`.
-- **Tokens.** Title 17/600; body 14px secondary at 1.5; answers in one row at
-  the trailing edge, 8px apart, 16px under the body: Cancel (outline) then the
-  confirm answer (default or `destructive`), both 28px. A `destructive`
+- **Tokens.** Title in the dialog title role (18/600 at the 14px default,
+  `--oct-text-lg`), as every dialog's; body 14px secondary at 1.5; answers in
+  one row at the trailing edge, 8px apart, 16px under the body: Cancel
+  (outline) then the confirm answer (default or `destructive`), both 28px. The
+  entry once said 17/600, the size token's step, while the code drew 18. A `destructive`
   answer is the outline button with its label in the danger ink, the one
   danger look shared with Settings rows and destructive menu rows.
 - **States.** `pending` disables both and ignores Escape and the scrim.
@@ -1883,8 +1885,13 @@ is costly to render mounts only while open.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
   returns as the exit starts (`useLeavingFocus`).
-- **Do** use `--octant-dialog-width` for wider dialogs and the compact Snooze
-  chooser. **Don't** override the shared viewport clamp, title size or answer height.
+- **Parts.** `OctantDialogHeader` (`title`, `titleId`, `description`,
+  `descriptionId`, `onClose` only for a dialog without answers) and
+  `OctantDialogFooter` (`reason`, `reasonId`, `leading`, the answers as
+  children), in `OctantDialogParts.tsx`; see [Dialogs and sheets](#dialogs-and-sheets).
+- **Do** use `--octant-dialog-width` for wider dialogs (560px for a form with a
+  sentence-wide field or a list to search) and the compact Snooze chooser.
+  **Don't** override the shared viewport clamp, title size or answer height.
 
 ### OctantDialogPresence
 
@@ -2937,11 +2944,34 @@ The kit is `settings/primitives.tsx`; contents are in
 
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
-answer filled last, both 28px). A paragraph in a dialog fills the dialog's
-width (`text-wrap: wrap` over the page's `pretty`): balanced breaks left a
-short last line under a wider list or field and read as ragged. A dialog that draws to its edges sets its inset
-with one class. Every dialog stands on one ground and dims the page the same
-way:
+answer filled last, both 28px). Dialog families each drew their own title and
+footer, so titles stood at three heights and answers at three; one title
+block and one footer now serve them all:
+
+- **Title block** (`OctantDialogHeader`). The title role 16px from the
+  popup's top and leading edge, then at most one line in the detail role
+  (14px, secondary) saying what the dialog is for, 8px above the body. A
+  family's own heading (`.project-dialog h1`) draws the same role at the same
+  place.
+- **Close mark.** A dialog whose footer holds a dismissing answer (Cancel,
+  Close) has no close mark: a second way out in the corner was one too many.
+  A dialog with no answers has one, the 28px ghost icon button named Close at
+  the end of the title's line, its glyph on the content's trailing edge.
+- **Footer** (`OctantDialogFooter`). The answers' one row, 16px under the
+  body, with no rule over it (a long form whose body scrolls keeps its answers
+  in view on a bar with a hairline). Its leading edge holds the one line that
+  says why the acting answer is held back, in the detail role, with the
+  answer's `aria-describedby` on it; nothing else in the dialog says it.
+- **What is wrong.** A wrong or missing value gets one red line under its own
+  field (`OctantFieldError`, with the field's `aria-invalid`), shown when the
+  person leaves the field or presses the acting answer (at once for a
+  character the value can never hold, such as a space in a branch name) and
+  gone as soon as the value is valid. A grey note, a red card or silence is
+  not a field's error. A paragraph in a dialog fills the dialog's
+  width (`text-wrap: wrap` over the page's `pretty`): balanced breaks left a
+  short last line under a wider list or field and read as ragged. A dialog that draws to its edges sets its inset
+  with one class. Every dialog stands on one ground and dims the page the same
+  way:
 
 - **Ground.** The float (`--octant-float`), solid in the desktop app, with the
   strong hairline and the dialog shadow; no family paints its own.
@@ -2954,7 +2984,7 @@ way:
   (see [OctantDialog](#octantdialog)); a dialog over a dialog adds none.
 - **Held answer.** An acting answer that cannot be given yet is the quiet
   disabled primary (see [OctantButton](#octantbutton-and-octanticonbutton)),
-  never a dimmed ink slab. A sheet is for a page-sized surface with the app live behind it;
+  never a dimmed ink slab, with the reason at the footer's leading edge. A sheet is for a page-sized surface with the app live behind it;
   a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
   sheets share `--oct-z-floating`; popups stand above them.
 
