@@ -52,6 +52,7 @@ import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
 import { refreshLinuxNightlyReceipt } from "./nightlyInstaller";
+import { createDesktopTrash } from "./trashItem";
 import { createPortableImagePort } from "./portableImageUpdate";
 import { createPackagedWindowsInstallerPort } from "./windowsInstallerUpdate";
 import { resolveUpdateFeedBaseUrl } from "./appUpdateFeed";
@@ -430,7 +431,7 @@ export async function runNightlyClient(
       appDataDirectory: app.getPath("appData"),
       windowStorageDirectory: app.getPath("userData"),
       env: process.env,
-      trashItem: (path) => shell.trashItem(path),
+      trashItem: createDesktopTrash((path) => shell.trashItem(path)),
       clearTestDataSecrets: () => clearSecretServiceTestData(),
       requestRelaunch: () => relaunch.request(),
     });
