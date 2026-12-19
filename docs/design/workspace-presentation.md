@@ -259,9 +259,15 @@ with Relink required, Unverified or Archived after it and a healthy Project
 saying nothing more, its mode, and how many threads it holds, 0 included (a
 blank cell read as unknown). Canvases are not threads and are not counted. With no
 Projects the page is its empty state alone. A view or a search that matches
-no Project says so under a folder mark, with one sentence on what to do and
-**Clear filters**, as Artifacts and Automations do: a title alone beside a
-button read as a page that had failed to load. The name column stops at 32rem, so
+no Project keeps the header, the search and the modes where they stand and
+says "No Projects match." in the rows' place, with **Clear search** (or
+**Clear filters** when a mode narrows it) as a link, the one no-match the
+pages share; a folder mark, a sentence and a 32px button over a near-empty
+page were a second pattern. Every row is the height of a row with a second
+line, the rows' words stand on the content's edge under the search field's
+with their wash 12px past it, the Project being read is named to assistive
+technology rather than filled at rest (a grey first row on arrival read as a
+choice already made), and the header's buttons are 28px. The name column stops at 32rem, so
 the mode and the count stay beside the name and the room after them is empty.
 Until December 2026 it was a list
 of full-width rows whose name and thread count stood the window's width apart,

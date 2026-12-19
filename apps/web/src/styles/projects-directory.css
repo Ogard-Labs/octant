@@ -26,6 +26,25 @@
   --surface-table-columns: minmax(0, 1fr) 8rem 6rem;
 
   container-type: inline-size;
+  /* The rows' words stand on the content's edge, under the search field's,
+     and their wash reaches 12px past it as a list row's does: inset, the
+     column heads and names stood at a third left edge. */
+  margin-inline: calc(-1 * var(--oct-space-3));
+}
+
+/* The Project being read is named to assistive technology (aria-current), not
+   filled at rest: a grey first row on arrival read as a choice already made. */
+.projects-table__row[data-selected="true"]:not(:hover) {
+  background: transparent;
+}
+
+/* Every row is the height of a row with a second line: a name alone stood in
+   a row 14px shorter than its neighbours. */
+.projects-table__name:not(:has(> .surface-table__meta))::after {
+  display: block;
+  height: var(--oct-line-meta);
+  font-size: var(--oct-type-meta);
+  content: "";
 }
 
 .projects-table__open {
@@ -78,4 +97,16 @@
   .projects-table :is(.surface-table__head > :nth-child(2), .projects-table__mode) {
     display: none;
   }
+}
+
+/* The no-match line's way back is a link, not the 32px button a page's empty
+   line wears (components.css): a link padded to a button read as neither. */
+.projects-directory
+  .surface__inner
+  > .surface-empty
+  .surface-empty__action
+  > [data-slot="button"][data-variant="link"] {
+  min-height: 0;
+  padding-inline: 0;
+  font-size: var(--oct-type-row-label);
 }
