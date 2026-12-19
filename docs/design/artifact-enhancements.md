@@ -88,81 +88,27 @@ specified in [Canvas: Looks](canvas.md#looks),
   phase 9, after the
   [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
   is updated for it.
-- **Faces beyond the bundled ones.** No further faces are bundled. A look may
-  also name a face from the two font sources designs already have: a Project's
-  `.woff2` file, or a Google font the host has already downloaded and cached
-  ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
-  Where a face cannot travel (a Project file on a public link, an export with no
-  fonts), the look's generic family draws instead.
-  This arrives in phase 3 with your looks and the generator, the first ways to
-  make a look that names such a face; the six presets use only the bundled
-  faces.
+- **Faces beyond the bundled ones** were built in phase 3: a look may declare
+  a cached Google face or a Project `.woff2` file
+  ([Canvas: Looks](canvas.md#looks)). No further faces are bundled, and the six
+  presets use only the bundled ones.
 
 ### Look and template generator
 
-People and agents should be able to make a new look or a new template as easily
-as they make a Canvas, with whichever provider they prefer.
+**Built in phase 3.** Your looks, look files, templates, and the generator
+dialog with its provider picker and authoring guides are specified in
+[Canvas: Your looks and templates](canvas.md#your-looks-and-templates) and
+[Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent).
+The library stays on the host. Still to come:
 
-- **Templates.** A template is a Canvas saved as a starting point: its look, its
-  blocks, its slide designs, and their text. **Save as template** in a Canvas's
-  More menu adds it to a host-wide template library, and the Create Canvas
-  chooser lists **Your templates** beside the recipes. Creating from a template
-  copies its blocks and look into a new Canvas, never its comments, versions,
-  or thread, and it keeps any outside-content mark the template carries.
-  References to Project files and browser captures are left out of a template,
-  and the person is told which, because they do not resolve outside their
-  Project or thread.
-- **Your looks.** A look can be saved on its own to the same host-wide library.
-  The **Look** menu lists the presets, your looks, the Project's brand kit, and
-  its design systems. A look can be exported and imported as a small JSON file
-  that the same policy checks, so a team can pass looks around.
-- **The generator.** **New look…** and **New template…** sit in the Look menu,
-  the Create Canvas chooser, and the Artifacts library header. The dialog asks
-  for:
-  - a description ("a dark keynote look for a fintech launch"),
-  - optional reference pictures the thread's mode can show (generated images,
-    and Project files in Work and Code),
-  - what to make: a look, or a document, deck, dashboard, or sheet template,
-  - the provider and model, from the same picker a new thread uses. It offers
-    only providers that are set up, enabled, and allowed in that mode, and that
-    can call tools.
-
-  The generator starts an ordinary thread, in the current Project or as a Chat
-  thread, with the chosen provider under that thread's ordinary authority. It
-  adds no tool and no authority.
-
-- **Every provider gets the same craft.** The generator's thread is given a
-  built-in recipe (`look`, `deck-template`, `document-template`,
-  `dashboard-template`, or `sheet-template`), and `describe` for that recipe
-  returns the authoring guide:
-  - the brand token schema and its rules,
-  - contrast, series, and status-tone rules,
-  - the six presets as worked examples,
-  - the slide kit's classes and layouts,
-  - [deck craft](#presentations),
-  - the quality checks,
-  - a specimen to draw.
-
-  The guide lives in Octant rather than in any provider's prompt, so a look made
-  with one provider and a look made with another follow the same rules.
-
-- **The agent draws, checks, and revises.** The agent writes the look into a
-  specimen Canvas, drawn in light and in dark:
-  - type ramp and palette,
-  - a document page,
-  - a table, a chart, and metric tiles,
-  - title, section, content, big-number, and closing slides.
-
-  Then it calls `preview`, which returns pictures and warnings, and revises
-  until the checks pass. A template's specimen is the template itself.
-
-- **Saving is the person's act.** The agent ends by asking, with a choice
-  block, whether to save. Only the person's answer, or **Save look** or
-  **Save as template** on the specimen, saves to the library. An agent never
-  saves to the library on its own, as it never publishes a public link.
-- **The same checks admit every look.** A saved, imported, or skill-contributed
-  look passes the brand token rule, contrast in both schemes, and the token
-  budget. A refusal names the rule it broke, so the agent can fix it.
+- **Reference pictures** in the generator dialog: generated images, and
+  Project files in Work and Code.
+- **The current Project.** The generator starts a Chat thread. Starting it in
+  the current Work or Code Project, with that Project's files in reach, is
+  still to come.
+- **More ways in.** **New look…** and **New template…** in the Artifacts
+  library header, and saving from the person's answer to a choice block. Today
+  the person saves from the **Look** panel or the More menu.
 - **Skills can contribute.** A trusted, enabled skill may contribute looks and
   templates through its existing Canvas contribution. These pass the same
   checks and cannot replace an in-tree preset.
@@ -718,10 +664,11 @@ that changes what people can do links a user guide PR.
    entrances (diagram nodes and edges included), transitions, presenter view,
    image focus, video posters, decks on the public link, and deck and diagram
    checks. No new dependency.
-3. **Generator and library.** Templates, your looks, look files, cached and
-   Project faces in a look, the generator dialog with its provider picker, the
-   generator recipes and authoring guide, and skill-contributed looks and
-   templates. No new dependency.
+3. **Generator and library (built).** Templates, your looks, look files,
+   cached and Project faces in a look, the generator dialog with its provider
+   picker, and the authoring guides. No new dependency. Skill-contributed looks
+   and templates, reference pictures, and the other ways in remain
+   ([Look and template generator](#look-and-template-generator)).
 4. **Documents without a new dependency.** The document header, figures and
    cross-references, footnotes, coloured code, reading view, page setup, PDF
    breaks, contents, Word styles, and document checks.
@@ -774,7 +721,7 @@ Maintainer decisions, 2026-12-19:
    with values that pass the checks, drawn in every look's visual check
    scene, for the maintainer to settle from those pictures.
 2. Should templates and saved looks travel to other computers through artifact
-   replica sync, or stay on the host?
+   replica sync? Phase 3 keeps them on the host.
 3. Should reviewers on a public link be able to comment, with their comments
    coming back to the host? That would bring anonymous input into the host, so
    it needs its own rule for identity, limits, and abuse.

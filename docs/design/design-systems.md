@@ -55,7 +55,10 @@ this sense too.
   Octant's bundled faces (Fraunces, Plus Jakarta Sans, Geist, and Geist Mono,
   drawn from the app's own files), and generic families Canvas can draw, and
   says which faces it left out, because no design loads a web font; a stack
-  with none left is refused. At most 32 tokens are carried, in file order. Every token is reported as `carried`,
+  with none left is refused. A design's own brand, and a look, may also name
+  a face it declares in its `fonts`, with the family quoted whole when its
+  name needs quotes; a stray quote is refused
+  ([Canvas: Looks](canvas.md#looks)). At most 32 tokens are carried, in file order. Every token is reported as `carried`,
   `adjusted` (a font stack shortened), or `refused` with the reason, so the
   person sees exactly what reaches Canvas. The pure reader is
   `readDesignSystem` in `@octant/domain/design-system-policy`; the host parses

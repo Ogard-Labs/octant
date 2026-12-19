@@ -182,6 +182,9 @@ uses:
 - a design's frames only with the card's acknowledgement;
 - the Canvas's look, when its design system's brand names its scheme, as
   `look`: the brand's tokens, never a Project font file, at share version 22.
+  A face the look declares, a cached Google face or a Project file, is not
+  carried: its family leaves the look's stacks, and a brand design's declared
+  families leave its brand, so each stack falls back to the faces after it.
   A design system without a scheme is not carried, as before.
 
 The document is self-contained: the service draws it from its typed blocks
