@@ -405,7 +405,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                 </OctantButton>
               )
             }
-            detail="Add a model endpoint above, then choose which of its models does which job."
+            detail="Add a model endpoint, then choose which of its models does which job."
             title="No model endpoint yet"
             tone="page"
           />
