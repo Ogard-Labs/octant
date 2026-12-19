@@ -883,7 +883,7 @@ token.
 | Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                  |
 | ------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                      |
-| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                               |
+| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a notice's action, a control inside a field                                                                                                                                            |
 | 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
 | 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
 | 42     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
@@ -2534,7 +2534,8 @@ navigation row described [separately](docs/design/workspace-presentation.md#brow
 The bar
 has insets of 12px leading and 8px trailing, 4px between controls, on the bar
 surface (the sheet a step toward the ground) with its hairline drawn inside it.
-Controls are 24px with 16px glyphs; a view choice is a 28px word tray of 24px
+Controls are 28px with 16px glyphs, as the [height table](#heights) gives a
+pane's actions; a view choice is a 28px word tray of 24px
 segments; an action everyone knows is an icon button with a tooltip. The bar
 carries no Arrange, Minimise or Close: a tool is moved and closed from its tab
 (its context menu, or dragging it along the tab bar). At most one 32px secondary row
