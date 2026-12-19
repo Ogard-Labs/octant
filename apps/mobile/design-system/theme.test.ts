@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { labelSurfaces, workspaceSurfaces } from "@octant/theme/contrast";
 import { contrastRatio } from "@octant/theme/color";
 import { getDefaultToken } from "@octant/theme/tokens";
+import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { canvasLookThemeSettings } from "./lookTheme";
 import { resolveThemeScheme } from "./resolveThemeScheme";
 import { colorsForScheme, darkColors, lightColors } from "./tokens";
 
@@ -28,6 +30,22 @@ describe("mobile theme resolution", () => {
       }
     }
     expect(colorsForScheme("light", "colour", settings).primary).toBe(lightColors.primary);
+  });
+
+  it("paints a Canvas's own blocks in its look, whatever the phone's scheme", () => {
+    const look = canvasLookThemeSettings(canvasLookDesignSystem("editorial", "dark")?.brand);
+    expect(look?.scheme).toBe("dark");
+    if (look === undefined) return;
+    const colors = colorsForScheme(look.scheme, "colour", look.settings);
+    expect(colors.canvas).toBe("#17130f");
+    expect(colors.primary).toBe("#f0a36b");
+    for (const ink of [colors.textPrimary, colors.textSecondary, colors.accent]) {
+      expect(contrastRatio(ink, colors.canvas)).toBeGreaterThanOrEqual(4.5);
+    }
+    const light = canvasLookThemeSettings(canvasLookDesignSystem("quiet", "light")?.brand);
+    expect(light?.scheme).toBe("light");
+    expect(canvasLookThemeSettings({ "color-primary": "#0f766e" })).toBeUndefined();
+    expect(canvasLookThemeSettings(undefined)).toBeUndefined();
   });
 
   it("resolves system preference from device scheme", () => {

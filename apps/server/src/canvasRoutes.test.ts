@@ -30,6 +30,7 @@ import {
 import { EventActor, ReplayCursor } from "@octant/contracts/events";
 import {
   canvasChoiceQuestionFingerprint,
+  canvasLookDesignSystem,
   defaultShellSettings,
   defaultWindowWorkspace,
 } from "@octant/domain";
@@ -2324,6 +2325,35 @@ describe("canvas routes", () => {
     expect((await run(asked)).body).toEqual({ kind: "unauthorized", canvasId: String(canvasId) });
     active = { mode: "work", projectId };
     expect((await run(asked)).body.kind).not.toBe("ready");
+
+    // A Canvas wearing a look runs its themed prototype in the look, not in
+    // the theme of the device that asked.
+    active = { mode: "chat", projectId };
+    const lookVersionId = "34343434-3434-4434-8434-343434343434";
+    projection.applyVersionAppended({
+      canvasId,
+      version: {
+        ...current,
+        versionId: lookVersionId as never,
+        sequence: 3,
+        definition: {
+          ...current.definition,
+          blocks: [inlineVisual],
+          designSystem: canvasLookDesignSystem("editorial", "dark"),
+        },
+      },
+    });
+    const worn = await run({
+      canvasId: String(canvasId),
+      versionId: lookVersionId,
+      blockId: "inline-visual",
+      frameTheme: { scheme: "light", tokens: [["--oct-bg", "#ffffff"]] },
+    });
+    expect(worn.status).toBe(200);
+    const wornHtml = await (await load(worn.body.page as string)).text();
+    expect(wornHtml).toContain("color-scheme: dark;");
+    expect(wornHtml).toContain("--oct-bg: #17130f;");
+    expect(wornHtml).not.toContain("--oct-bg: #ffffff;");
   });
 
   it("revises an authorized canvas and lists opaque version history", async () => {

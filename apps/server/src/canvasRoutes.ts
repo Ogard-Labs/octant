@@ -3504,6 +3504,7 @@ async function issueDesignRun(
   ) {
     return unavailable("That screen is not in this prototype.");
   }
+  const runTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
   const ticket = tickets.issue({
     canvasId: input.canvasId,
     versionId: read.version.versionId,
@@ -3516,7 +3517,9 @@ async function issueDesignRun(
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
       ? { network: true as const }
       : {}),
-    ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
+    // A Canvas wearing a look runs its themed prototypes in the look, on
+    // every device, rather than in the theme of the one that asked.
+    ...(runTheme === undefined ? {} : { frameTheme: runTheme }),
     ...(issuedTo === undefined ? {} : { issuedTo }),
   });
   return {
