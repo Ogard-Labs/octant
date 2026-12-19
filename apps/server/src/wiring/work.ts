@@ -78,6 +78,7 @@ import {
   RUNTIME_STARTED_TURN_PROMPT,
   type OctantMode,
   type ProjectId,
+  type ProviderModelOptionValues,
   type WindowId,
   type WorkAccess,
   type WorkThread,
@@ -452,6 +453,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "codeBoardEventStore"
     | "codeRepository"
     | "externalLinkedWorktrees"
+    | "isProjectPolicyTargetAllowed"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
@@ -989,11 +991,18 @@ export function wireWork(deps: WorkDependencies) {
             access: thread.access,
             providerInstanceId: thread.providerInstanceId,
             modelId: thread.modelId,
+            ...(thread.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: thread.modelOptionValues }),
             hostId: LOCAL_HOST_ID,
             bindingRevisionId: binding.revisionId,
           });
           return "kind" in created && created.kind === "thread-created";
         },
+        readModelOptions: (providerInstanceId, modelId) =>
+          providerRuntimeRegistry
+            .observedState(providerInstanceId)
+            ?.models.find((model) => String(model.id) === String(modelId))?.options,
         startTurn: async (windowId, turn) => {
           const thread = readThread(turn.threadId);
           if (thread === undefined || thread.bindingRevisionId === undefined) return "refused";
@@ -3341,6 +3350,7 @@ export function wireWork(deps: WorkDependencies) {
       readonly level?: WorkAccess;
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       readonly worktree?: {
         readonly branch?: string;
         readonly baseRef?: string;
@@ -3406,6 +3416,9 @@ export function wireWork(deps: WorkDependencies) {
                     modelId: decodeProviderModelId(String(modelId)),
                   },
                 }),
+            ...(input.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: input.modelOptionValues }),
           });
           return {
             status: "started",
@@ -3440,6 +3453,9 @@ export function wireWork(deps: WorkDependencies) {
           ...(input.level === undefined ? {} : { access: input.level }),
           providerInstanceId,
           modelId,
+          ...(input.modelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: input.modelOptionValues }),
           hostId: LOCAL_HOST_ID,
           bindingRevisionId: binding.revisionId,
         });
@@ -3494,6 +3510,26 @@ export function wireWork(deps: WorkDependencies) {
             };
       },
       providerModels: providerModelsNow,
+      isTargetAllowed: (project, providerInstanceId, modelId) => {
+        try {
+          return deps.isProjectPolicyTargetAllowed(
+            project,
+            decodeProviderInstanceId(providerInstanceId),
+            decodeProviderModelId(modelId),
+          );
+        } catch {
+          return false;
+        }
+      },
+      readModelOptions: (providerInstanceId, modelId) => {
+        try {
+          return providerRuntimeRegistry
+            .observedState(decodeProviderInstanceId(providerInstanceId))
+            ?.models.find((model) => String(model.id) === modelId)?.options;
+        } catch {
+          return undefined;
+        }
+      },
       startProjectThread: async (input) => {
         const started = await startProjectThread(input);
         return started.status === "started"
@@ -4227,6 +4263,16 @@ export function wireWork(deps: WorkDependencies) {
           );
         } catch {
           return false;
+        }
+      },
+      providerModels: providerModelsNow,
+      readModelOptions: (providerInstanceId, modelId) => {
+        try {
+          return providerRuntimeRegistry
+            .observedState(decodeProviderInstanceId(providerInstanceId))
+            ?.models.find((model) => String(model.id) === modelId)?.options;
+        } catch {
+          return undefined;
         }
       },
       isMarked: (threadId) =>

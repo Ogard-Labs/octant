@@ -273,7 +273,7 @@ export function providerRefusalCopy(
     return {
       reason: `${label} authentication is required.`,
       nextStep:
-        signIn === "isolated-google"
+        signIn === "isolated-google" || signIn === "isolated-account"
           ? "Run this account's sign-in command from its settings, then check the connection again."
           : signIn === "api-key"
             ? "Check the API key, then check the connection again."

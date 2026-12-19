@@ -7,6 +7,7 @@ import {
   decodePeerThreadActResponse,
   decodePeerThreadReadResponse,
   decodePeerThreadStateResponse,
+  decodePeerThreadsCapabilitiesResponse,
   decodePeerThreadsGrantResponse,
   decodePeerThreadsListResponse,
   type HubMemberId,
@@ -14,6 +15,8 @@ import {
   type PeerThreadActResponse,
   type PeerThreadReadResponse,
   type PeerThreadStateResponse,
+  type PeerThreadsCapabilitiesRequest,
+  type PeerThreadsCapabilitiesResponse,
   type PeerThreadsGrantResponse,
   type PeerThreadsListResponse,
   type ProjectId,
@@ -84,6 +87,11 @@ export interface RemoteThreadsPort {
    * from before the route answers `unsupported`; it stays listed without it.
    */
   readonly grant: (memberId: HubMemberId) => Promise<RemoteThreadsGrantResult>;
+  readonly capabilities?: (
+    memberId: HubMemberId,
+    request?: PeerThreadsCapabilitiesRequest,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<RemoteThreadsCapabilitiesResult>;
   readonly read: (
     memberId: HubMemberId,
     projectId: ProjectId,
@@ -118,6 +126,18 @@ export interface RemoteThreadsClientOptions {
 
 export type RemoteThreadsGrantResult =
   | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "unreachable"
+        | "unsupported"
+        | "unauthorized"
+        | "rate-limited"
+        | "unavailable";
+    };
+
+export type RemoteThreadsCapabilitiesResult =
+  | { readonly status: "capabilities"; readonly response: PeerThreadsCapabilitiesResponse }
   | {
       readonly status: "refused";
       readonly kind:
@@ -257,6 +277,23 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
           status: "granted",
           response: decodePeerThreadsGrantResponse(JSON.parse(sent.body)),
         };
+      } catch {
+        return { status: "refused", kind: "unavailable" };
+      }
+    },
+    capabilities: async (memberId, request = {}, callOptions) => {
+      const sent = await send(
+        memberId,
+        PEER_THREADS_ROUTES.capabilities,
+        request,
+        "unreachable",
+        callOptions?.signal,
+      );
+      if (sent.status === "refused") return sent;
+      try {
+        const response = decodePeerThreadsCapabilitiesResponse(JSON.parse(sent.body));
+        sent.used?.();
+        return { status: "capabilities", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }

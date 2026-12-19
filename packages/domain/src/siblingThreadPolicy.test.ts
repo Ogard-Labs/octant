@@ -21,6 +21,7 @@ import {
   parseRemoteSiblingThreadReference,
   parseSiblingThreadReference,
   remoteSiblingThreadReference,
+  resolveProviderInstanceIdentifier,
   siblingThreadAccessible,
   siblingThreadActionable,
   siblingThreadActionIngestsContent,
@@ -821,5 +822,94 @@ describe("the model a launched thread runs on", () => {
         offered: unready,
       }),
     ).toEqual({ status: "named", providerInstanceId: "openai-1", modelId: "gpt-a" });
+  });
+
+  it("matches a unique profile displayName case-insensitively and refuses disabled or duplicate profile names", () => {
+    const profiles = [
+      {
+        providerInstanceId: "claude-default",
+        displayName: "Claude",
+        enabled: true,
+        ready: true,
+        modelIds: ["claude-opus-5-5"],
+      },
+      {
+        providerInstanceId: "claude-aurora",
+        displayName: "Claude Aurora",
+        enabled: true,
+        ready: true,
+        modelIds: ["claude-opus-5-5"],
+      },
+      {
+        providerInstanceId: "claude-archive",
+        displayName: "Claude Archive",
+        enabled: false,
+        ready: false,
+        modelIds: ["claude-opus-5-5"],
+      },
+    ];
+    expect(resolveProviderInstanceIdentifier("claude aurora", profiles)).toMatchObject({
+      providerInstanceId: "claude-aurora",
+    });
+    expect(
+      launchModelPair({
+        providerInstanceId: "claude aurora",
+        modelId: "claude-opus-5-5",
+        fallback: undefined,
+        offered: profiles,
+      }),
+    ).toEqual({
+      status: "named",
+      providerInstanceId: "claude-aurora",
+      modelId: "claude-opus-5-5",
+    });
+    expect(
+      launchModelPair({
+        providerInstanceId: "Claude Archive",
+        modelId: "claude-opus-5-5",
+        fallback: undefined,
+        offered: profiles,
+      }),
+    ).toEqual({
+      status: "refused",
+      message: 'Provider "Claude Archive" is disabled on this host.',
+    });
+    const duplicate = [
+      ...profiles,
+      {
+        providerInstanceId: "claude-aurora-2",
+        displayName: "Claude Aurora",
+        enabled: true,
+        ready: true,
+        modelIds: ["claude-opus-5-5"],
+      },
+    ];
+    expect(resolveProviderInstanceIdentifier("Claude Aurora", duplicate)).toBe("ambiguous");
+    expect(
+      launchModelPair({
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        fallback: undefined,
+        offered: duplicate,
+      }),
+    ).toEqual({
+      status: "refused",
+      message: 'Multiple providers match "Claude Aurora"; name its exact providerInstanceId.',
+    });
+  });
+
+  it("includes capabilities in threadsToolOperations when capability reads are wired", () => {
+    expect(
+      threadsToolOperations({
+        mode: "code",
+        posture: "plan",
+        profileAllowsRead: true,
+        profileAllowsSend: false,
+        profileAllowsBoard: false,
+        messagingCarried: true,
+        plannerThread: false,
+        capabilitiesOffered: true,
+      }),
+    ).toContain("capabilities");
   });
 });

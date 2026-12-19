@@ -1,5 +1,9 @@
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
-import { isAgentRunActiveStatus } from "@octant/domain";
+import {
+  isAgentRunActiveStatus,
+  resolveOrchestrationModelOptionValues,
+  workThreadAccessOf,
+} from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -90,7 +94,11 @@ import {
   admittedParentWorkContext,
   admittedChatConversationContext,
 } from "../agentRun/agentRunParentContext";
-import { createAgentsManagedTools } from "../agentRun/agentRunManagedTools";
+import {
+  createAgentsManagedTools,
+  type RemoteAgentRunDelegationPort,
+} from "../agentRun/agentRunManagedTools";
+import { filterCapabilityTargets } from "../agentRun/agentRunDelegation";
 import {
   answerChildQuestionAsAgent,
   childQuestion,
@@ -1430,19 +1438,27 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       resolveModelOptionValues: (run) => {
         const target = effectiveAgentRunExecutionTarget(run.routingReceipt);
+        const storedOptions = run.routingReceipt.modelOptionValues;
         const reasoning = run.routingReceipt.rawReasoning;
-        if (reasoning === undefined) return undefined;
+        if (reasoning === undefined && storedOptions === undefined) return undefined;
         const model = providerRuntimeRegistry
           .observedState(target.providerInstanceId)
           ?.models.find((model) => String(model.id) === String(target.modelId));
-        const supported = model?.options.filter(
-          (option) =>
-            option.kind === "selection" &&
-            (option.id === "reasoning" || option.id === "effort") &&
-            option.values.includes(reasoning),
-        );
-        const option = supported?.length === 1 ? supported[0] : undefined;
-        return option === undefined ? undefined : { [option.id]: reasoning };
+        if (model === undefined) {
+          return storedOptions !== undefined && Object.keys(storedOptions).length > 0
+            ? storedOptions
+            : undefined;
+        }
+        const resolved = resolveOrchestrationModelOptionValues({
+          declaredOptions: model.options,
+          modelId: String(target.modelId),
+          reasoning,
+          options: storedOptions,
+        });
+        if (!resolved.ok || resolved.modelOptionValues === undefined) return undefined;
+        return Object.keys(resolved.modelOptionValues).length > 0
+          ? resolved.modelOptionValues
+          : undefined;
       },
       supportsResume: (providerInstanceId) =>
         providerRuntimeRegistry.observedState(providerInstanceId)?.capabilities.resume ===
@@ -1853,6 +1869,16 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       isTargetAllowed: (project, instanceId, modelId) =>
         isProjectPolicyTargetAllowed(project, instanceId, modelId),
     });
+  const readHostCapabilities = (input: {
+    readonly projectId?: ProjectId;
+    readonly search?: string;
+    readonly ceiling?: WorkAccess;
+  }) => {
+    const executionPolicy =
+      input.ceiling === undefined ? undefined : workThreadAccessOf(input.ceiling).executionPolicy;
+    const raw = agentRunTargetsFor(input.projectId, executionPolicy);
+    return filterCapabilityTargets(raw.targets, raw.unavailable, input.search);
+  };
   const nativeHarnessRoutingStore = new NativeHarnessRoutingStore({
     journal: persistence.journal,
     uuid: randomUUID,
@@ -1884,6 +1910,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         readonly reachable: boolean;
       }>
     >;
+    remoteDelegation?: RemoteAgentRunDelegationPort;
   } = {};
   const structuredOutputs = new StructuredOutputStore();
   // Which parent turn `wait` told about which helper's pending question; a
@@ -2161,6 +2188,23 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           question,
           signal,
         ),
+      remoteDelegation: () => computerLinksHolder.remoteDelegation,
+      recordRemoteResultIngestion: () => {
+        const marked = externalContentIngestionStore.record({
+          threadId: input.parentThreadId,
+          provenance: { origin: "external-content", sourceLabel: "remote-helper" },
+          contentReference: `remote-helper-${randomUUID()}`,
+          correlationId: randomUUID(),
+          authorized: true,
+        });
+        return marked.kind === "recorded" || marked.kind === "already-recorded";
+      },
+      ...(askToAnswer === undefined
+        ? {}
+        : {
+            askRemoteQuestionAnswer: async (summary, signal) =>
+              (await askToAnswer(summary, signal)) === "approved",
+          }),
       uuid: randomUUID,
     });
   };
@@ -2451,6 +2495,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     nativeHarnessRouter,
     nativeHarnessRoutingStore,
     computerLinksHolder,
+    readHostCapabilities,
     helperQuestions,
     runtimeOutsideContentMarks,
     sideTasks,

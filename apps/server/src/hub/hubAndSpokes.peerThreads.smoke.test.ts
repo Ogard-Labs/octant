@@ -1164,6 +1164,35 @@ describe("standalone computers", () => {
             { projectId: ungrantedProjectId, name: "Private" },
           ],
         }),
+        capabilities: ({ search }) => ({
+          targets:
+            search !== undefined && !"claude aurora".includes(search.toLowerCase())
+              ? []
+              : [
+                  {
+                    providerInstanceId: String(allowedProviderId),
+                    displayName: "Claude Aurora",
+                    driverKind: "claude",
+                    modelIds: ["claude-opus-5-5"],
+                    reasoningByModel: { "claude-opus-5-5": ["low", "high"] },
+                    models: [
+                      {
+                        id: "claude-opus-5-5",
+                        label: "Claude Opus 5.5",
+                        options: [
+                          {
+                            id: "effort",
+                            label: "Effort",
+                            kind: "selection",
+                            values: ["low", "high"],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+          unavailableTargets: [],
+        }),
       },
     });
     const third = await startHubTestHost({
@@ -1245,6 +1274,27 @@ describe("standalone computers", () => {
         workerProjects: { projects: [{ projectId: grantedProjectId, name: "Billing" }] },
       },
     });
+    expect(
+      await laptop.remoteThreads.capabilities?.(b.id, {
+        projectId: grantedProjectId,
+        search: "aurora",
+        callerLevel: "auto",
+      }),
+    ).toMatchObject({
+      status: "capabilities",
+      response: {
+        platform: "darwin",
+        ceiling: "ask-first",
+        projects: [{ projectId: grantedProjectId, name: "Billing", mode: "code" }],
+        targets: [{ displayName: "Claude Aurora", models: [{ id: "claude-opus-5-5" }] }],
+      },
+    });
+    expect(
+      await laptop.remoteThreads.capabilities?.(b.id, {
+        projectId: ungrantedProjectId,
+        callerLevel: "auto",
+      }),
+    ).toEqual({ status: "refused", kind: "unauthorized" });
     const workers = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
     const input = {
       callerThreadId,

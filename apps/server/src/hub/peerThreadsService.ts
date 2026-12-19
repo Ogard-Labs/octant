@@ -15,6 +15,8 @@ import {
   decodePeerThreadStateResponse,
   decodePeerThreadActRequest,
   decodeSiblingThreadId,
+  decodePeerThreadsCapabilitiesRequest,
+  decodePeerThreadsCapabilitiesResponse,
   decodePeerThreadsGrantResponse,
   decodePeerThreadsListRequest,
   decodePeerThreadsListResponse,
@@ -22,6 +24,7 @@ import {
   type HubThreadsReadPayload,
   type PeerThreadActOperation,
   type PeerThreadActResponse,
+  type PeerThreadsCapabilitiesResponse,
   type PeerThreadsGrantResponse,
   type WorkAccess,
   type PeerThreadReadResponse,
@@ -82,6 +85,14 @@ export interface PeerThreadsHostPort {
     readonly platform: "darwin" | "linux" | "win32" | "other";
     readonly load: "light" | "busy" | "heavy";
     readonly projects: ReadonlyArray<{ readonly projectId: ProjectId; readonly name: string }>;
+  };
+  readonly capabilities?: (input: {
+    readonly projectId?: ProjectId;
+    readonly search?: string;
+    readonly ceiling?: WorkAccess;
+  }) => {
+    readonly targets: PeerThreadsCapabilitiesResponse["targets"];
+    readonly unavailableTargets: PeerThreadsCapabilitiesResponse["unavailableTargets"];
   };
   readonly readProject: (projectId: ProjectId) => PeerThreadsProjectFacts | undefined;
   /** The open rows in Projects `admits` lets through; it is asked once per Project. */
@@ -182,6 +193,10 @@ export type PeerThreadsGrantOutcome =
 
 export type PeerThreadsStateOutcome =
   | { readonly status: "state"; readonly response: PeerThreadStateResponse }
+  | PeerThreadsRefusal;
+
+export type PeerThreadsCapabilitiesOutcome =
+  | { readonly status: "capabilities"; readonly response: PeerThreadsCapabilitiesResponse }
   | PeerThreadsRefusal;
 
 export class PeerThreadsService {
@@ -396,6 +411,87 @@ export class PeerThreadsService {
       return { status: "refused", kind: "unavailable" };
     }
     return { status: "granted", response };
+  }
+
+  capabilities(signed: MemberSignedRequest): PeerThreadsCapabilitiesOutcome {
+    const sender = this.#authenticateAndRateLimit(signed);
+    if (sender.status === "refused") return sender;
+    const request = parseJsonBody(signed.body, decodePeerThreadsCapabilitiesRequest);
+    if (request === undefined) return { status: "refused", kind: "invalid" };
+    if (sender.readThreads === undefined && sender.mayDo.threadActions === undefined) {
+      return { status: "refused", kind: "unauthorized" };
+    }
+    const requestedLevel = request.callerLevel ?? "full-access";
+    let ceiling: WorkAccess | undefined;
+    if (request.projectId !== undefined) {
+      const actDecision = sender.threadActions({
+        projectId: request.projectId,
+        callerLevel: requestedLevel,
+      });
+      const canReadProject =
+        sender.readThreads !== undefined &&
+        readThreadsScopeAllowsProject(sender.readThreads, request.projectId, "status") &&
+        this.#projectAdmitted(request.projectId);
+      if (
+        (actDecision.status !== "allowed" || !this.#projectAdmitted(request.projectId)) &&
+        !canReadProject
+      ) {
+        return { status: "refused", kind: "unauthorized" };
+      }
+      ceiling = actDecision.status === "allowed" ? actDecision.ceiling : undefined;
+    } else if (sender.mayDo.threadActions !== undefined) {
+      const grantLevel = sender.mayDo.threadActions.level;
+      ceiling =
+        request.callerLevel !== undefined && workAccessWithin(request.callerLevel, grantLevel)
+          ? request.callerLevel
+          : grantLevel;
+    }
+    let response: PeerThreadsCapabilitiesResponse;
+    try {
+      const rawOffered = this.#options.host.workerProjects?.();
+      const projects =
+        this.#options.actions === undefined ||
+        sender.mayDo.threadActions === undefined ||
+        sender.readThreads?.depth !== "status-and-text"
+          ? []
+          : (rawOffered?.projects.flatMap(({ projectId, name }) => {
+              const mode = this.#workerMode(sender, projectId);
+              return mode === undefined ? [] : [{ projectId, name: boundedTitle(name), mode }];
+            }) ?? []);
+      const discovered = this.#options.host.capabilities?.({
+        ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+        ...(request.search === undefined ? {} : { search: request.search }),
+        ...(ceiling === undefined ? {} : { ceiling }),
+      }) ?? { targets: [], unavailableTargets: [] };
+      const hostPlatform: PeerThreadsCapabilitiesResponse["platform"] =
+        rawOffered?.platform ??
+        (process.platform === "darwin" ||
+        process.platform === "linux" ||
+        process.platform === "win32"
+          ? process.platform
+          : "other");
+      response = decodePeerThreadsCapabilitiesResponse({
+        platform: hostPlatform,
+        load: rawOffered?.load ?? "light",
+        ...(ceiling === undefined ? {} : { ceiling }),
+        projects: projects.slice(0, 256),
+        targets: discovered.targets.slice(0, 256),
+        unavailableTargets: discovered.unavailableTargets.slice(0, 256),
+      });
+    } catch {
+      return { status: "refused", kind: "unavailable" };
+    }
+    const recorded = this.#record({
+      action: "capabilities",
+      actingPrincipal: sender.actingPrincipal,
+      memberId: sender.member.memberId,
+      ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+      rowCount: response.targets.length,
+      returnedBytes: byteLength(response),
+    });
+    if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
+    return { status: "capabilities", response };
   }
 
   /**

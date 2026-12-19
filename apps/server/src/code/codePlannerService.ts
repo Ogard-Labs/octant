@@ -28,6 +28,7 @@ import {
   type CoordinatorWorkerChoice,
   type EventActor,
   type ProjectId,
+  type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -387,6 +388,7 @@ export class CodePlannerService {
     workerOptions?: {
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;

@@ -101,7 +101,11 @@ function countStore() {
 
 function harness(
   slots: ReadonlyArray<NativeHarnessSlot>,
-  options: { readonly seesImagesAvailable?: () => boolean } = {},
+  options: {
+    readonly seesImagesAvailable?: () => boolean;
+    readonly providerModels?: CoordinatorServicePorts["providerModels"];
+    readonly readModelOptions?: CoordinatorServicePorts["readModelOptions"];
+  } = {},
 ) {
   const threads = new Map<string, CodeThread>([
     [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
@@ -136,6 +140,10 @@ function harness(
     threadState: () => "idle",
     latestTurnId: (id) => self.latest.get(id),
     providerKnown: () => true,
+    ...(options.providerModels === undefined ? {} : { providerModels: options.providerModels }),
+    ...(options.readModelOptions === undefined
+      ? {}
+      : { readModelOptions: options.readModelOptions }),
     executeCode: async (_window, command, context) => {
       executed.push({ command, context });
       if (command.kind === "prepare-code-project-checkout") {
@@ -520,6 +528,56 @@ describe("choosing a worker's model from the roles", () => {
     expect(h.proposals[0]?.workerOptions).toMatchObject({
       needsImages: true,
       reviewedProviderKind: "claude-code",
+    });
+  });
+
+  it("allows overriding roles with a named account profile, model, why, and model options", async () => {
+    const AURORA = "60000000-0000-4000-8000-000000000009";
+    const h = harness(standardRoles, {
+      providerModels: () => [
+        {
+          providerInstanceId: AURORA,
+          displayName: "Claude Aurora",
+          enabled: true,
+          ready: true,
+          modelIds: ["claude-opus-5-5"],
+        },
+      ],
+      readModelOptions: (providerId, modelId) =>
+        providerId === AURORA && modelId === "claude-opus-5-5"
+          ? [
+              {
+                id: "thought_level",
+                displayName: "Thought level",
+                kind: "selection",
+                values: ["low", "medium", "high"],
+              },
+            ]
+          : undefined,
+    });
+
+    const answer = await h.service.start(
+      start({
+        task: "review",
+        size: "normal",
+        providerInstanceId: "claude aurora",
+        modelId: "claude-opus-5-5",
+        options: { thought_level: "high" },
+        why: "the maintainer asked for Claude Aurora Opus 5.5 High",
+      }),
+    );
+
+    expect(answer.isError).toBe(false);
+    expect(answer.result).toMatchObject({ status: "started" });
+    expect(created(h)?.command).toMatchObject({
+      providerInstanceId: AURORA,
+      modelId: "claude-opus-5-5",
+      modelOptionValues: { thought_level: "high" },
+    });
+    expect(created(h)?.context).toMatchObject({
+      coordinatorChoice: {
+        why: "the maintainer asked for Claude Aurora Opus 5.5 High",
+      },
     });
   });
 });

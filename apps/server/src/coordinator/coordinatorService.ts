@@ -15,11 +15,16 @@ import {
   type CoordinatorStartInput,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerNotice,
+  type CoordinatorWorkerRole,
   type CoordinatorWorkerState,
   type NativeHarnessSlotCandidate,
   type Project,
   type ProjectId,
   type ProviderExecutionPolicy,
+  type ProviderInstanceId,
+  type ProviderModelId,
+  type ProviderModelOption,
+  type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
 import type { PlaybookRun } from "@octant/contracts/playbook";
@@ -38,6 +43,8 @@ import {
   nextCoordinatorDoneWhenCheck,
   nextWorkerFallback,
   readsAsCoordinator,
+  resolveOrchestrationModelOptionValues,
+  resolveProviderInstanceIdentifier,
   WORKER_ROLE_CALL_NAMES,
   WORKER_ROLE_NAMES,
   WORKER_ROLE_ORDER,
@@ -50,6 +57,7 @@ import {
   type CoordinatorDoneWhenScheduleState,
   type CoordinatorDoneWhenThreadFact,
   type MessageWakeDefaults,
+  type OfferedProviderModels,
   type WorkerCandidateVerdict,
   type WorkerChoiceRequest,
   type WorkerModelChoice,
@@ -115,6 +123,13 @@ export interface CoordinatorServicePorts {
   readonly latestTurnId: (threadId: string) => string | undefined;
   /** Whether a provider instance this host knows exists, for a named worker provider. */
   readonly providerKnown: (providerInstanceId: string) => boolean;
+  /** Live provider instances and models, used to resolve account display names such as "Claude Aurora". */
+  readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
+  /** Declared options of one model, used to validate `reasoning` and `options` on `start`. */
+  readonly readModelOptions?: (
+    providerInstanceId: string,
+    modelId: string,
+  ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** The ordinary Code command path, with host-only execution context. */
   readonly executeCode: (
     windowId: WindowId,
@@ -173,6 +188,7 @@ export interface CoordinatorServicePorts {
     workerOptions: {
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;
@@ -270,6 +286,7 @@ export function continuedOnFallbackPrompt(input: {
 interface ResolvedWorkerModel {
   readonly providerInstanceId: string;
   readonly modelId: string;
+  readonly modelOptionValues?: ProviderModelOptionValues;
   readonly choice?: CoordinatorWorkerChoice;
   readonly modelName?: string;
   /** The request's filters a later Use Builder instead must keep. */
@@ -499,8 +516,6 @@ export class CoordinatorService {
       if (workersPort === undefined)
         return refusedAnswer("unavailable", "Linked workers are unavailable.");
       if (
-        call.providerInstanceId !== undefined ||
-        call.modelId !== undefined ||
         call.task !== undefined ||
         call.size !== undefined ||
         call.role !== undefined ||
@@ -513,8 +528,11 @@ export class CoordinatorService {
       )
         return refusedAnswer(
           "policy",
-          "A linked worker runs on the other computer's default model. Omit local worker and model options.",
+          "A linked worker does not use this computer's local model roles. Omit task, size, role, model, retries, reviews, risk, needsImages and why (you may pass providerInstanceId, modelId, reasoning and options for the target computer).",
         );
+      if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
+        return refusedAnswer("policy", "Name a provider and a model together, or neither.");
+      }
       const ask =
         decision.status === "propose" || this.#ports.isStrict?.(input.callerThreadId) !== false;
       this.#ports.counts.recordStart(input.callerThreadId, now);
@@ -553,6 +571,12 @@ export class CoordinatorService {
         prompt: call.prompt,
         level: workAccessOfPosture(decision.level),
         ask,
+        ...(call.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: call.providerInstanceId }),
+        ...(call.modelId === undefined ? {} : { modelId: call.modelId }),
+        ...(call.reasoning === undefined ? {} : { reasoning: call.reasoning }),
+        ...(call.options === undefined ? {} : { options: call.options }),
       });
     }
     const roles = this.#ports.readRoles?.(caller.projectId);
@@ -572,22 +596,68 @@ export class CoordinatorService {
           "No model roles are set up on this host, so role and model cannot be named. Leave them out.",
         );
       }
-      if (
-        call.providerInstanceId !== undefined &&
-        !this.#ports.providerKnown(call.providerInstanceId)
-      ) {
-        return refusedAnswer(
-          "provider-unavailable",
-          "That provider is not available on this host.",
-        );
-      }
       if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
         return refusedAnswer("policy", "Name a provider and a model together, or neither.");
       }
+      let resolvedProviderId = String(caller.providerInstanceId);
+      if (call.providerInstanceId !== undefined) {
+        if (this.#ports.providerModels !== undefined) {
+          const matched = resolveProviderInstanceIdentifier(
+            call.providerInstanceId,
+            this.#ports.providerModels(),
+          );
+          if (matched === "ambiguous") {
+            return refusedAnswer(
+              "provider-unavailable",
+              `Multiple providers match "${call.providerInstanceId}"; name its exact providerInstanceId.`,
+            );
+          }
+          if (matched === undefined) {
+            return refusedAnswer(
+              "provider-unavailable",
+              `No provider "${call.providerInstanceId}" is set up on this host.`,
+            );
+          }
+          if (matched.enabled === false) {
+            return refusedAnswer(
+              "provider-unavailable",
+              `Provider "${matched.displayName ?? matched.providerInstanceId}" is disabled on this host.`,
+            );
+          }
+          resolvedProviderId = matched.providerInstanceId;
+        } else if (!this.#ports.providerKnown(call.providerInstanceId)) {
+          return refusedAnswer(
+            "provider-unavailable",
+            "That provider is not available on this host.",
+          );
+        } else {
+          resolvedProviderId = call.providerInstanceId;
+        }
+      }
       resolved = {
-        providerInstanceId: call.providerInstanceId ?? String(caller.providerInstanceId),
+        providerInstanceId: resolvedProviderId,
         modelId: call.modelId ?? String(caller.modelId),
       };
+    }
+    if (call.reasoning !== undefined || call.options !== undefined) {
+      if (this.#ports.readModelOptions === undefined) {
+        return refusedAnswer("policy", "Model option resolution is unavailable on this host.");
+      }
+      const resolvedOpt = resolveOrchestrationModelOptionValues({
+        declaredOptions: this.#ports.readModelOptions(
+          resolved.providerInstanceId,
+          resolved.modelId,
+        ),
+        modelId: resolved.modelId,
+        reasoning: call.reasoning,
+        options: call.options,
+      });
+      if (!resolvedOpt.ok) {
+        return refusedAnswer("policy", resolvedOpt.message);
+      }
+      if (resolvedOpt.modelOptionValues !== undefined) {
+        resolved = { ...resolved, modelOptionValues: resolvedOpt.modelOptionValues };
+      }
     }
     this.#ports.counts.recordStart(input.callerThreadId, now);
     if (decision.status === "propose" || asksFirst) {
@@ -599,6 +669,9 @@ export class CoordinatorService {
           ...(named
             ? { providerInstanceId: resolved.providerInstanceId, modelId: resolved.modelId }
             : {}),
+          ...(resolved.modelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: resolved.modelOptionValues }),
           executionPolicy: decision.level,
           ...(resolved.choice === undefined ? {} : { choice: resolved.choice }),
           ...(resolved.modelName === undefined ? {} : { modelName: resolved.modelName }),
@@ -689,15 +762,138 @@ export class CoordinatorService {
       }
     | { readonly status: "refused"; readonly answer: ToolAnswer } {
     const card = () => this.#roleCard(caller, project, roles).join("\n");
-    // With roles set up the host chooses; a raw id from the agent would skip
-    // every filter the roles apply.
+    // With roles set up the host chooses unless the coordinator provides an
+    // explicit `why` override naming both providerInstanceId and modelId.
     if (call.providerInstanceId !== undefined || call.modelId !== undefined) {
+      if (
+        call.providerInstanceId === undefined ||
+        call.modelId === undefined ||
+        call.why === undefined
+      ) {
+        return {
+          status: "refused",
+          answer: refusedAnswer(
+            "policy",
+            `Raw provider and model ids are not accepted without why: name task and size, or role or model (a handle) or providerInstanceId + modelId with a why.\n${card()}`,
+          ),
+        };
+      }
+      let resolvedProviderId = call.providerInstanceId;
+      if (this.#ports.providerModels !== undefined) {
+        const matched = resolveProviderInstanceIdentifier(
+          call.providerInstanceId,
+          this.#ports.providerModels(),
+        );
+        if (matched === "ambiguous") {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "provider-unavailable",
+              `Multiple providers match "${call.providerInstanceId}"; name its exact providerInstanceId.`,
+            ),
+          };
+        }
+        if (matched === undefined) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "provider-unavailable",
+              `No provider "${call.providerInstanceId}" is set up on this host.`,
+            ),
+          };
+        }
+        if (matched.enabled === false) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "provider-unavailable",
+              `Provider "${matched.displayName ?? matched.providerInstanceId}" is disabled on this host.`,
+            ),
+          };
+        }
+        resolvedProviderId = matched.providerInstanceId;
+      } else if (!this.#ports.providerKnown(call.providerInstanceId)) {
+        return {
+          status: "refused",
+          answer: refusedAnswer(
+            "provider-unavailable",
+            "That provider is not available on this host.",
+          ),
+        };
+      }
+      const candidateRef: WorkerModelRef = {
+        providerInstanceId: resolvedProviderId as ProviderInstanceId,
+        modelId: call.modelId as ProviderModelId,
+      };
+      const fact = this.#ports.candidateFacts?.(project, candidateRef);
+      if (fact !== undefined) {
+        if (fact.notReady !== undefined) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "provider-unavailable",
+              `${fact.providerName} is not ready (${fact.notReady}).`,
+            ),
+          };
+        }
+        if (!fact.allowed) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "model-not-eligible",
+              `This Project's provider rule does not allow ${fact.label} (${fact.providerName}).`,
+            ),
+          };
+        }
+        if (fact.usageLimit !== undefined) {
+          return {
+            status: "refused",
+            answer: refusedAnswer(
+              "rate-limited",
+              `${fact.label} (${fact.providerName}) is at its usage limit.`,
+            ),
+          };
+        }
+      }
+      const roleFromCall: CoordinatorWorkerRole =
+        call.role === "quick-edit"
+          ? "quick"
+          : call.role === "hard-problems"
+            ? "deep"
+            : call.role === "reviewer"
+              ? "slow"
+              : call.role === "builder"
+                ? "default"
+                : call.task === "review"
+                  ? "slow"
+                  : call.size === "hard"
+                    ? "deep"
+                    : call.size === "quick"
+                      ? "quick"
+                      : "default";
+      const asksFirst = effectiveWorkerRoleSlot(roles, roleFromCall)?.askBeforeUsing === true;
+      const request: WorkerChoiceRequest = {
+        task: call.task ?? "feature",
+        size: call.size ?? "normal",
+        why: call.why,
+        ...(call.needsImages === undefined ? {} : { needsImages: call.needsImages }),
+      };
       return {
-        status: "refused",
-        answer: refusedAnswer(
-          "policy",
-          `Raw provider and model ids are not accepted: name task and size, or role or model (a handle) with a why.\n${card()}`,
-        ),
+        status: "chosen",
+        resolved: {
+          providerInstanceId: resolvedProviderId,
+          modelId: call.modelId,
+          choice: {
+            role: roleFromCall,
+            rank: "chosen",
+            why: call.why,
+            ...(call.needsImages === true ? { needsImages: true as const } : {}),
+          },
+          ...(fact?.label === undefined ? {} : { modelName: fact.label.slice(0, 256) }),
+          ...(call.needsImages === true ? { needsImages: true as const } : {}),
+        },
+        request,
+        asksFirst,
       };
     }
     if (call.task === undefined || call.size === undefined) {
@@ -1432,6 +1628,9 @@ export class CoordinatorService {
         title: call.title,
         providerInstanceId: resolved.providerInstanceId,
         modelId: resolved.modelId,
+        ...(resolved.modelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: resolved.modelOptionValues }),
         executionPolicy: level,
         permissionPersistence: "current-session",
         ...(caller.autoApprove === true && level === caller.executionPolicy

@@ -28,7 +28,7 @@ import { WorkAccess } from "./workThreads";
 export const HUB_THREADS_READ_AGGREGATE = "hub-threads-read";
 export const HUB_THREADS_READ = "hub-and-spokes.threads-read@1" as const;
 
-export const HubThreadsReadAction = Schema.Literals(["list", "read", "state"]);
+export const HubThreadsReadAction = Schema.Literals(["list", "read", "state", "capabilities"]);
 export type HubThreadsReadAction = typeof HubThreadsReadAction.Type;
 
 export const HubThreadsReadPayload = Schema.Struct({
@@ -113,6 +113,97 @@ export const decodePeerThreadStateRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodePeerThreadStateResponse = decodeHostAnswer(PeerThreadStateResponse);
+
+export const PeerCapabilityModelOption = Schema.Union([
+  Schema.Struct({
+    id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    kind: Schema.Literal("selection"),
+    values: Schema.Array(Schema.String.check(Schema.isMaxLength(256))).check(
+      Schema.isMaxLength(64),
+    ),
+    defaultValue: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  }),
+  Schema.Struct({
+    id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    kind: Schema.Literal("boolean"),
+    values: Schema.Array(Schema.Boolean).check(Schema.isMaxLength(4)),
+    defaultValue: Schema.optional(Schema.Boolean),
+  }),
+]);
+export type PeerCapabilityModelOption = typeof PeerCapabilityModelOption.Type;
+
+export const PeerCapabilityModel = Schema.Struct({
+  id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+  label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+  options: Schema.optional(Schema.Array(PeerCapabilityModelOption).check(Schema.isMaxLength(32))),
+});
+export type PeerCapabilityModel = typeof PeerCapabilityModel.Type;
+
+export const PeerCapabilityTarget = Schema.Struct({
+  providerInstanceId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+  driverKind: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  modelIds: Schema.Array(Schema.String.check(Schema.isMaxLength(256))).check(
+    Schema.isMaxLength(512),
+  ),
+  reasoningByModel: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Array(Schema.String.check(Schema.isMaxLength(64))).check(Schema.isMaxLength(32)),
+    ),
+  ),
+  models: Schema.optional(Schema.Array(PeerCapabilityModel).check(Schema.isMaxLength(512))),
+  omittedModels: Schema.optional(NonNegativeInt),
+});
+export type PeerCapabilityTarget = typeof PeerCapabilityTarget.Type;
+
+export const PeerCapabilityUnavailableTarget = Schema.Struct({
+  providerInstanceId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+  driverKind: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  reason: Schema.Literals([
+    "disabled",
+    "not-ready",
+    "tools-unsupported",
+    "project-policy",
+    "helper-runs-refused",
+  ]),
+  message: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512))),
+});
+export type PeerCapabilityUnavailableTarget = typeof PeerCapabilityUnavailableTarget.Type;
+
+export const PeerThreadsCapabilitiesRequest = Schema.Struct({
+  projectId: Schema.optional(ProjectId),
+  search: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
+  callerLevel: Schema.optional(WorkAccess),
+});
+export type PeerThreadsCapabilitiesRequest = typeof PeerThreadsCapabilitiesRequest.Type;
+
+export const PeerThreadsCapabilitiesResponse = Schema.Struct({
+  platform: Schema.Literals(["darwin", "linux", "win32", "other"]),
+  load: Schema.Literals(["light", "busy", "heavy"]),
+  ceiling: Schema.optional(WorkAccess),
+  projects: Schema.Array(
+    Schema.Struct({
+      projectId: ProjectId,
+      name: PeerThreadTitle,
+      mode: Schema.Literals(["work", "code"]),
+    }),
+  ).check(Schema.isMaxLength(256)),
+  targets: Schema.Array(PeerCapabilityTarget).check(Schema.isMaxLength(256)),
+  unavailableTargets: Schema.Array(PeerCapabilityUnavailableTarget).check(Schema.isMaxLength(256)),
+});
+export type PeerThreadsCapabilitiesResponse = typeof PeerThreadsCapabilitiesResponse.Type;
+
+export const decodePeerThreadsCapabilitiesRequest = Schema.decodeUnknownSync(
+  PeerThreadsCapabilitiesRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodePeerThreadsCapabilitiesResponse = decodeHostAnswer(
+  PeerThreadsCapabilitiesResponse,
+);
 
 /**
  * The largest act request a member accepts: room for a message of 120,000
@@ -222,7 +313,7 @@ export const ThreadMemberActionSentPayload = Schema.Struct({
   memberId: HubMemberId,
   projectId: ProjectId,
   targetThreadId: Schema.optional(AggregateId),
-  action: Schema.Literals([...PEER_THREAD_ACT_OPERATIONS, "worker-state"]),
+  action: Schema.Literals([...PEER_THREAD_ACT_OPERATIONS, "worker-state", "helper-state"]),
   outcome: Schema.Literals(["done", "refused", "unreachable", "unsupported", "failed", "pending"]),
   worker: Schema.optional(
     Schema.Struct({
@@ -236,6 +327,29 @@ export const ThreadMemberActionSentPayload = Schema.Struct({
         "done",
         "unavailable",
       ]),
+    }),
+  ),
+  helper: Schema.optional(
+    Schema.Struct({
+      runId: GuidString,
+      role: Schema.Literals(["research", "implementation", "review", "custom"]),
+      state: Schema.Literals([
+        "unconfirmed",
+        "working",
+        "waiting-for-person",
+        "completed",
+        "cancelled",
+        "failed",
+      ]),
+      generation: Schema.optional(NonNegativeInt),
+      providerInstanceId: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+      ),
+      modelId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+      reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64))),
+      compareGroup: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+      ),
     }),
   ),
   occurredAt: UtcTimestamp,

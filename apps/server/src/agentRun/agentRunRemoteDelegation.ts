@@ -1,0 +1,1239 @@
+import {
+  HubMemberId as HubMemberIdSchema,
+  decodeAgentRunParentThreadId,
+  decodeProjectId,
+  decodeSiblingThreadId,
+  type AgentRunRole,
+  type HubMemberId,
+  type OctantMode,
+  type ProjectId,
+  type ThreadMemberActionSentPayload,
+  type WorkAccess,
+} from "@octant/contracts";
+import {
+  allowedAgentRunRolesForMode,
+  parseRemoteSiblingThreadReference,
+  remoteSiblingThreadReference,
+  workAccessOfPosture,
+  workAccessWithin,
+  type AgentRunHelperLevel,
+} from "@octant/domain";
+import { Schema } from "effect";
+
+const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
+import { frameExternalContentForModel } from "../context/externalContentFraming";
+import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
+import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
+import {
+  HELPER_QUESTION_WORDS_BYTES,
+  LEAD_STEER_PREFIX,
+  MAX_LEAD_STEER_MESSAGE_LENGTH,
+  QUESTION_WORDS_WITHHELD_MESSAGE,
+  type AgentRunDelegationOptions,
+} from "./agentRunDelegation";
+
+const REMOTE_SOURCE_LABEL = "remote-helper";
+export const REMOTE_HELPER_POLL_MS = 1_000;
+
+export interface RemoteAgentRunDelegationPort {
+  readonly remote: RemoteThreadsPort;
+  readonly journal: Pick<PeerThreadActionsJournal, "helpers" | "recordSent">;
+  /** False when this parent thread was started by another computer below Full access (fenced). */
+  readonly mayReachMembers: (parentThreadId: string) => boolean;
+}
+
+export type JournaledRemoteHelper = NonNullable<ThreadMemberActionSentPayload["helper"]>;
+
+export interface RemoteHelperEntry {
+  readonly runId: string;
+  readonly memberId: HubMemberId;
+  readonly projectId: ProjectId;
+  readonly targetThreadId?: string;
+  readonly role: AgentRunRole;
+  readonly state: JournaledRemoteHelper["state"];
+  readonly generation: number;
+  readonly version: number;
+  readonly providerInstanceId?: string;
+  readonly modelId?: string;
+  readonly reasoning?: string;
+  readonly compareGroup?: string;
+  readonly occurredAt: string;
+}
+
+export interface RemotePendingQuestionSummary {
+  readonly requestId: string;
+  readonly text?: string;
+  readonly secret?: boolean;
+}
+
+function toRemoteHelperEntry(
+  row: ThreadMemberActionSentPayload & { readonly version: number },
+): RemoteHelperEntry | undefined {
+  if (row.helper === undefined) return undefined;
+  return {
+    runId: row.helper.runId,
+    memberId: row.memberId,
+    projectId: row.projectId,
+    ...(row.targetThreadId === undefined ? {} : { targetThreadId: String(row.targetThreadId) }),
+    role: row.helper.role,
+    state: row.helper.state,
+    generation: row.helper.generation ?? 1,
+    version: row.version,
+    ...(row.helper.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: row.helper.providerInstanceId }),
+    ...(row.helper.modelId === undefined ? {} : { modelId: row.helper.modelId }),
+    ...(row.helper.reasoning === undefined ? {} : { reasoning: row.helper.reasoning }),
+    ...(row.helper.compareGroup === undefined ? {} : { compareGroup: row.helper.compareGroup }),
+    occurredAt: row.occurredAt,
+  };
+}
+
+export function findRemoteHelper(
+  port: RemoteAgentRunDelegationPort | undefined,
+  parentThreadId: string,
+  runId: string,
+): RemoteHelperEntry | undefined {
+  if (port === undefined) return undefined;
+  for (const row of port.journal.helpers(parentThreadId)) {
+    if (row.helper?.runId === runId) return toRemoteHelperEntry(row);
+  }
+  return undefined;
+}
+
+export function listRemoteHelpers(
+  port: RemoteAgentRunDelegationPort | undefined,
+  parentThreadId: string,
+  filterRunId?: string,
+): ReadonlyArray<RemoteHelperEntry> {
+  if (port === undefined) return [];
+  return port.journal.helpers(parentThreadId).flatMap((row) => {
+    const entry = toRemoteHelperEntry(row);
+    if (entry === undefined) return [];
+    if (filterRunId !== undefined && entry.runId !== filterRunId) return [];
+    return [entry];
+  });
+}
+
+function parentWorkAccess(
+  options: AgentRunDelegationOptions,
+  requestedLevel?: AgentRunHelperLevel,
+):
+  | { readonly ok: true; readonly level: WorkAccess }
+  | { readonly ok: false; readonly reason: string; readonly message: string } {
+  if (options.mode === "chat") {
+    if (requestedLevel !== undefined && requestedLevel !== "plan") {
+      return {
+        ok: false,
+        reason: "level-exceeds-parent",
+        message: "Chat threads can only start read-only research helpers.",
+      };
+    }
+    return { ok: true, level: "plan" };
+  }
+  try {
+    const parent = options.admission.authorizeCreation({
+      parentThreadId: decodeAgentRunParentThreadId(options.parentThreadId),
+      windowId: options.windowId,
+    });
+    const requestedWork: WorkAccess | undefined =
+      requestedLevel === undefined
+        ? undefined
+        : requestedLevel === "approval-gated"
+          ? "ask-first"
+          : requestedLevel;
+    if (parent === undefined) {
+      return { ok: true, level: requestedWork ?? "ask-first" };
+    }
+    const ceilingWork: WorkAccess = workAccessOfPosture(parent.liveAuthority.executionPolicy);
+    if (requestedWork !== undefined) {
+      if (!workAccessWithin(requestedWork, ceilingWork)) {
+        return {
+          ok: false,
+          reason: "level-exceeds-parent",
+          message: `Helper level "${requestedLevel}" exceeds this thread's live level "${parent.liveAuthority.executionPolicy}".`,
+        };
+      }
+      return { ok: true, level: requestedWork };
+    }
+    return { ok: true, level: ceilingWork };
+  } catch {
+    return { ok: true, level: "ask-first" };
+  }
+}
+
+export async function listLinkedCapabilityMembers(
+  port: RemoteAgentRunDelegationPort | undefined,
+  parentThreadId: string,
+): Promise<
+  ReadonlyArray<{
+    readonly memberId: string;
+    readonly name: string;
+    readonly reachable: boolean;
+    readonly ceiling?: WorkAccess;
+    readonly projects?: ReadonlyArray<{
+      readonly projectId: string;
+      readonly name: string;
+      readonly mode: "work" | "code";
+    }>;
+  }>
+> {
+  if (port === undefined || !port.mayReachMembers(parentThreadId)) return [];
+  const members = port.remote.members();
+  return await Promise.all(
+    members.map(async (member) => {
+      const grant = await port.remote.grant(member.memberId);
+      if (grant.status === "refused") {
+        return {
+          memberId: String(member.memberId),
+          name: member.name,
+          reachable: grant.kind !== "unreachable",
+        };
+      }
+      const projects = grant.response.workerProjects?.projects.map((project) => ({
+        projectId: String(project.projectId),
+        name: project.name,
+        mode: project.mode,
+      }));
+      return {
+        memberId: String(member.memberId),
+        name: member.name,
+        reachable: true,
+        ...(grant.response.threadActions?.level === undefined
+          ? {}
+          : { ceiling: grant.response.threadActions.level }),
+        ...(projects === undefined || projects.length === 0 ? {} : { projects }),
+      };
+    }),
+  );
+}
+
+export async function remoteDelegationCapabilities(input: {
+  readonly port: RemoteAgentRunDelegationPort | undefined;
+  readonly options: AgentRunDelegationOptions;
+  readonly member: string;
+  readonly projectId?: string;
+  readonly search?: string;
+  readonly signal?: AbortSignal;
+}): Promise<
+  | { readonly ok: true; readonly value: Record<string, unknown> }
+  | { readonly ok: false; readonly message: string }
+> {
+  const { port, options } = input;
+  if (port === undefined || !port.mayReachMembers(options.parentThreadId)) {
+    return { ok: false, message: "This thread cannot inspect capabilities on another computer." };
+  }
+  let memberId: HubMemberId;
+  try {
+    memberId = decodeHubMemberId(input.member);
+  } catch {
+    return { ok: false, message: "Invalid linked computer member id." };
+  }
+  let projectId: ProjectId | undefined;
+  if (input.projectId !== undefined) {
+    try {
+      projectId = decodeProjectId(input.projectId);
+    } catch {
+      return { ok: false, message: "Invalid projectId for that computer." };
+    }
+  }
+  const levelDecision = parentWorkAccess(options);
+  const callerLevel = levelDecision.ok
+    ? levelDecision.level
+    : workAccessOfPosture("approval-gated");
+  if (port.remote.capabilities === undefined) {
+    return { ok: false, message: "That computer does not support capability inspection yet." };
+  }
+  const fetched = await port.remote.capabilities(
+    memberId,
+    {
+      ...(projectId === undefined ? {} : { projectId }),
+      ...(input.search === undefined ? {} : { search: input.search }),
+      callerLevel,
+    },
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  if (fetched.status === "refused") {
+    const message =
+      fetched.kind === "unreachable"
+        ? "That computer is unreachable right now."
+        : fetched.kind === "unsupported"
+          ? "That computer does not support capability inspection yet."
+          : fetched.kind === "rate-limited"
+            ? "Too many requests to that computer; wait a moment and try again."
+            : fetched.kind === "unauthorized"
+              ? "That computer's Direct Computer Link grant does not allow inspecting capabilities there."
+              : "That computer could not report its capabilities.";
+    return { ok: false, message };
+  }
+  const posture = options.admission.settings.current().creationPosture;
+  const tainted = options.isTainted?.() === true && options.askMarkedDelegation === undefined;
+  const paused = options.isPaused?.() === true;
+  return {
+    ok: true,
+    value: {
+      status: "ok",
+      member: String(memberId),
+      platform: fetched.response.platform,
+      load: fetched.response.load,
+      ...(fetched.response.ceiling === undefined ? {} : { ceiling: fetched.response.ceiling }),
+      posture,
+      delegationBlocked:
+        posture !== "automatic" || tainted || paused || fetched.response.ceiling === undefined,
+      roles: [...allowedAgentRunRolesForMode(options.mode)],
+      projects: fetched.response.projects,
+      targets: fetched.response.targets,
+      unavailableTargets: fetched.response.unavailableTargets,
+    },
+  };
+}
+
+function boundedHelperTitle(task: string): string {
+  const line = (task.split(/\r?\n/u)[0] ?? task).replace(/\s+/gu, " ").trim();
+  if (line.length === 0) return "Delegated helper";
+  return line.length <= 72 ? line : `${line.slice(0, 71)}…`;
+}
+
+export async function startRemoteAgentRunDelegation(input: {
+  readonly port: RemoteAgentRunDelegationPort | undefined;
+  readonly options: AgentRunDelegationOptions;
+  readonly member: string;
+  readonly projectId?: string;
+  readonly task: string;
+  readonly role?: AgentRunRole;
+  readonly providerInstanceId?: string;
+  readonly modelId?: string;
+  readonly reasoning?: string;
+  readonly optionsRecord?: Readonly<Record<string, string | boolean>>;
+  readonly level?: AgentRunHelperLevel;
+  readonly isolation?: "worktree" | "shared";
+  readonly compareGroup?: string;
+  readonly after?: ReadonlyArray<string>;
+  readonly signal?: AbortSignal;
+}): Promise<
+  | { readonly ok: true; readonly result: Record<string, unknown> }
+  | {
+      readonly ok: false;
+      readonly error?: "delegate-tainted" | "delegate-target-unavailable" | "invalid-agents-input";
+      readonly result?: Record<string, unknown>;
+      readonly message: string;
+    }
+> {
+  const { port, options } = input;
+  if (port === undefined || !port.mayReachMembers(options.parentThreadId)) {
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message: "This thread cannot start helpers on another computer.",
+    };
+  }
+  if ((input.providerInstanceId === undefined) !== (input.modelId === undefined)) {
+    return {
+      ok: false,
+      error: "invalid-agents-input",
+      message:
+        "Pass providerInstanceId and modelId together, or omit both to use that computer's default model.",
+    };
+  }
+  if (input.after !== undefined && input.after.length > 0) {
+    return {
+      ok: false,
+      error: "invalid-agents-input",
+      message: "Wait for 'after' runs to finish before delegating across computers.",
+    };
+  }
+  let memberId: HubMemberId;
+  try {
+    memberId = decodeHubMemberId(input.member);
+  } catch {
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message: "Invalid linked computer member id.",
+    };
+  }
+  let callerThreadId: ReturnType<typeof decodeSiblingThreadId>;
+  try {
+    callerThreadId = decodeSiblingThreadId(options.parentThreadId);
+  } catch {
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message: "Only a persisted thread with a UUID can delegate across computers.",
+    };
+  }
+  const posture = options.admission.settings.current().creationPosture;
+  if (posture !== "automatic") {
+    return {
+      ok: false,
+      result: {
+        status: "refused",
+        reason: "creation-posture-off",
+        message: "Helper delegation is turned off in Settings.",
+      },
+      message: "Helper delegation is turned off in Settings.",
+    };
+  }
+  if (options.isPaused?.() === true) {
+    return {
+      ok: false,
+      result: {
+        status: "refused",
+        reason: "session-paused",
+        message: "This thread is paused and cannot start helpers.",
+      },
+      message: "This thread is paused and cannot start helpers.",
+    };
+  }
+  if (options.isTainted?.() === true) {
+    const allowed =
+      options.askMarkedDelegation !== undefined &&
+      (await options.askMarkedDelegation(input.signal));
+    if (!allowed) {
+      return {
+        ok: false,
+        error: "delegate-tainted",
+        message:
+          "This thread has read outside content, so it cannot start helpers without the person's approval.",
+      };
+    }
+  }
+  const levelDecision = parentWorkAccess(options, input.level);
+  if (!levelDecision.ok) {
+    return {
+      ok: false,
+      result: {
+        status: "refused",
+        reason: levelDecision.reason,
+        message: levelDecision.message,
+      },
+      message: levelDecision.message,
+    };
+  }
+  const callerLevel = levelDecision.level;
+  const allowedRoles = allowedAgentRunRolesForMode(options.mode);
+  const role: AgentRunRole = input.role ?? allowedRoles[0] ?? "research";
+  if (!allowedRoles.includes(role)) {
+    return {
+      ok: false,
+      error: "invalid-agents-input",
+      message: `Role "${role}" is not available in ${options.mode} mode.`,
+    };
+  }
+
+  let projectId: ProjectId | undefined;
+  let targetMode: "code" | "work" | undefined;
+  const caps =
+    port.remote.capabilities === undefined
+      ? { status: "refused" as const, kind: "unsupported" as const }
+      : await port.remote.capabilities(
+          memberId,
+          { callerLevel },
+          input.signal === undefined ? undefined : { signal: input.signal },
+        );
+  const offeredProjects = caps.status === "capabilities" ? caps.response.projects : [];
+  if (input.projectId !== undefined) {
+    try {
+      projectId = decodeProjectId(input.projectId);
+    } catch {
+      return {
+        ok: false,
+        error: "invalid-agents-input",
+        message: "Invalid projectId for that computer.",
+      };
+    }
+    targetMode = offeredProjects.find((entry) => entry.projectId === projectId)?.mode;
+  } else {
+    if (caps.status === "refused") {
+      return {
+        ok: false,
+        error: "delegate-target-unavailable",
+        message:
+          caps.kind === "unreachable"
+            ? "That computer is unreachable right now."
+            : "That computer refused Project discovery under its Direct Computer Link grant.",
+      };
+    }
+    const modeFilter: OctantMode = options.mode;
+    const modeMatches =
+      modeFilter === "code" || modeFilter === "work"
+        ? offeredProjects.filter((entry) => entry.mode === modeFilter)
+        : offeredProjects;
+    const candidates = modeMatches.length > 0 ? modeMatches : offeredProjects;
+    if (candidates.length === 0) {
+      return {
+        ok: false,
+        error: "delegate-target-unavailable",
+        message: "That computer exposes no eligible Projects under its Direct Computer Link grant.",
+      };
+    }
+    if (candidates.length > 1) {
+      return {
+        ok: false,
+        error: "invalid-agents-input",
+        message: "That computer exposes multiple Projects; pass projectId from capabilities.",
+      };
+    }
+    projectId = candidates[0]?.projectId;
+    targetMode = candidates[0]?.mode;
+  }
+  if (projectId === undefined) {
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message: "No Project could be selected on that computer.",
+    };
+  }
+
+  const runId = options.uuid();
+  const helperMetadata = {
+    runId,
+    role,
+    generation: 1,
+    ...(input.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: input.providerInstanceId }),
+    ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+    ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+    ...(input.compareGroup === undefined ? {} : { compareGroup: input.compareGroup }),
+  };
+  port.journal.recordSent(options.parentThreadId, {
+    memberId,
+    projectId,
+    action: "launch",
+    outcome: "pending",
+    helper: { ...helperMetadata, state: "unconfirmed" },
+  });
+
+  const isolation = input.isolation ?? "worktree";
+  const effectiveLevel: WorkAccess =
+    role === "research" || role === "review" ? "plan" : callerLevel;
+  const sent = await port.remote.act(
+    memberId,
+    {
+      operation: "launch",
+      projectId,
+      callerThreadId,
+      callerLevel: effectiveLevel,
+      fields: {
+        title: boundedHelperTitle(input.task),
+        message: input.task,
+        ...(effectiveLevel === "plan" ? {} : { level: effectiveLevel }),
+        ...(input.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: input.providerInstanceId }),
+        ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+        ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+        ...(input.optionsRecord === undefined ? {} : { options: input.optionsRecord }),
+        ...(targetMode === "work"
+          ? {}
+          : {
+              workspaceStrategy: isolation === "shared" ? { type: "root" } : { type: "worktree" },
+            }),
+      },
+    },
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  if (sent.status === "refused" || sent.response.isError) {
+    const ambiguous =
+      sent.status === "refused" &&
+      (sent.kind === "no-answer" || sent.kind === "unreachable" || sent.kind === "unavailable");
+    if (!ambiguous) {
+      port.journal.recordSent(options.parentThreadId, {
+        memberId,
+        projectId,
+        action: "launch",
+        outcome: "refused",
+        helper: { ...helperMetadata, state: "failed" },
+      });
+    }
+    const remoteMsg =
+      sent.status === "acted" &&
+      typeof sent.response.result === "object" &&
+      sent.response.result !== null &&
+      "message" in sent.response.result &&
+      typeof sent.response.result.message === "string"
+        ? sent.response.result.message
+        : undefined;
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message:
+        remoteMsg ??
+        (ambiguous
+          ? "That computer did not answer in time; inspect its threads before retrying."
+          : "That computer refused the helper launch. Check capabilities, Project policy, and its Direct Computer Link grant."),
+    };
+  }
+
+  const launched =
+    typeof sent.response.result === "object" &&
+    sent.response.result !== null &&
+    "threads" in sent.response.result &&
+    Array.isArray(sent.response.result.threads) &&
+    sent.response.result.threads.length === 1
+      ? (sent.response.result.threads[0] as unknown)
+      : undefined;
+  if (
+    typeof launched !== "object" ||
+    launched === null ||
+    !("reference" in launched) ||
+    typeof launched.reference !== "string" ||
+    !("status" in launched) ||
+    (launched.status !== "started" && launched.status !== "created")
+  ) {
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message: "That computer returned an unrecognized launch receipt.",
+    };
+  }
+  const parsed = parseRemoteSiblingThreadReference(launched.reference);
+  if (parsed === undefined || parsed.memberId !== memberId || parsed.projectId !== projectId) {
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message: "That computer returned a mismatched thread reference.",
+    };
+  }
+  if (launched.status !== "started") {
+    port.journal.recordSent(options.parentThreadId, {
+      memberId,
+      projectId,
+      targetThreadId: parsed.threadId,
+      action: "launch",
+      outcome: "failed",
+      helper: { ...helperMetadata, state: "failed" },
+    });
+    return {
+      ok: false,
+      error: "delegate-target-unavailable",
+      message:
+        "The remote thread was created, but its turn did not start under that computer's grant.",
+    };
+  }
+
+  port.journal.recordSent(options.parentThreadId, {
+    memberId,
+    projectId,
+    targetThreadId: parsed.threadId,
+    action: "launch",
+    outcome: "done",
+    helper: { ...helperMetadata, state: "working" },
+  });
+
+  return {
+    ok: true,
+    result: {
+      status: "accepted",
+      runId,
+      lifecycleStatus: "running",
+      member: String(memberId),
+      projectId: String(projectId),
+      reference: launched.reference,
+      target: {
+        ...(input.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: input.providerInstanceId }),
+        ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+        ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+        ...(input.optionsRecord === undefined ? {} : { options: input.optionsRecord }),
+      },
+    },
+  };
+}
+
+async function readRemotePendingQuestions(
+  port: RemoteAgentRunDelegationPort,
+  parentThreadId: string,
+  helper: RemoteHelperEntry,
+  signal?: AbortSignal,
+): Promise<ReadonlyArray<RemotePendingQuestionSummary>> {
+  if (helper.targetThreadId === undefined) return [];
+  let callerThreadId: ReturnType<typeof decodeSiblingThreadId>;
+  let targetThreadId: ReturnType<typeof decodeSiblingThreadId>;
+  try {
+    callerThreadId = decodeSiblingThreadId(parentThreadId);
+    targetThreadId = decodeSiblingThreadId(helper.targetThreadId);
+  } catch {
+    return [];
+  }
+  const res = await port.remote.act(
+    helper.memberId,
+    {
+      operation: "pending-requests",
+      projectId: helper.projectId,
+      threadId: targetThreadId,
+      callerThreadId,
+      callerLevel: "plan",
+      fields: { action: "list" },
+    },
+    signal === undefined ? undefined : { signal },
+  );
+  if (res.status !== "acted" || res.response.isError) return [];
+  const raw = res.response.result;
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    !("requests" in raw) ||
+    !Array.isArray(raw.requests)
+  ) {
+    return [];
+  }
+  return raw.requests.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null) return [];
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.requestId !== "string") return [];
+    return [
+      {
+        requestId: rec.requestId,
+        ...(typeof rec.text === "string" ? { text: rec.text } : {}),
+        ...(rec.secret === true ? { secret: true } : {}),
+      },
+    ];
+  });
+}
+
+export async function refreshRemoteHelperState(
+  port: RemoteAgentRunDelegationPort,
+  parentThreadId: string,
+  helper: RemoteHelperEntry,
+  signal?: AbortSignal,
+): Promise<RemoteHelperEntry> {
+  if (
+    helper.targetThreadId === undefined ||
+    (helper.state !== "working" && helper.state !== "waiting-for-person")
+  ) {
+    return helper;
+  }
+  let targetThreadId: ReturnType<typeof decodeSiblingThreadId>;
+  try {
+    targetThreadId = decodeSiblingThreadId(helper.targetThreadId);
+  } catch {
+    return helper;
+  }
+  const stateRes = await port.remote.state(
+    helper.memberId,
+    helper.projectId,
+    targetThreadId,
+    signal === undefined ? undefined : { signal },
+  );
+  if (stateRes.status === "refused") {
+    if (stateRes.kind === "unauthorized" || stateRes.kind === "unsupported") {
+      port.journal.recordSent(parentThreadId, {
+        memberId: helper.memberId,
+        projectId: helper.projectId,
+        targetThreadId,
+        action: "helper-state",
+        outcome: "refused",
+        helper: {
+          runId: helper.runId,
+          role: helper.role,
+          state: "failed",
+          generation: helper.generation,
+          ...(helper.providerInstanceId === undefined
+            ? {}
+            : { providerInstanceId: helper.providerInstanceId }),
+          ...(helper.modelId === undefined ? {} : { modelId: helper.modelId }),
+          ...(helper.reasoning === undefined ? {} : { reasoning: helper.reasoning }),
+          ...(helper.compareGroup === undefined ? {} : { compareGroup: helper.compareGroup }),
+        },
+      });
+      return findRemoteHelper(port, parentThreadId, helper.runId) ?? { ...helper, state: "failed" };
+    }
+    return helper;
+  }
+  const nextState: JournaledRemoteHelper["state"] =
+    stateRes.response.state === "working"
+      ? "working"
+      : stateRes.response.state === "waiting"
+        ? "waiting-for-person"
+        : stateRes.response.state === "done" || stateRes.response.lastCompletedTurnId !== undefined
+          ? "completed"
+          : "failed";
+  if (nextState === helper.state) return helper;
+  port.journal.recordSent(parentThreadId, {
+    memberId: helper.memberId,
+    projectId: helper.projectId,
+    targetThreadId,
+    action: "helper-state",
+    outcome: nextState === "failed" ? "failed" : "done",
+    helper: {
+      runId: helper.runId,
+      role: helper.role,
+      state: nextState,
+      generation: helper.generation,
+      ...(helper.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: helper.providerInstanceId }),
+      ...(helper.modelId === undefined ? {} : { modelId: helper.modelId }),
+      ...(helper.reasoning === undefined ? {} : { reasoning: helper.reasoning }),
+      ...(helper.compareGroup === undefined ? {} : { compareGroup: helper.compareGroup }),
+    },
+  });
+  return findRemoteHelper(port, parentThreadId, helper.runId) ?? { ...helper, state: nextState };
+}
+
+export function remoteLifecycleStatusOf(
+  state: JournaledRemoteHelper["state"],
+): "running" | "waiting" | "completed" | "cancelled" | "failed" {
+  switch (state) {
+    case "working":
+      return "running";
+    case "waiting-for-person":
+      return "waiting";
+    case "completed":
+      return "completed";
+    case "cancelled":
+      return "cancelled";
+    case "unconfirmed":
+    case "failed":
+      return "failed";
+  }
+}
+
+export async function remoteWaitingOnValue(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly parentThreadId: string;
+  readonly helper: RemoteHelperEntry;
+  readonly recordExternalContent: () => boolean;
+  readonly roomBytes?: number;
+  readonly signal?: AbortSignal;
+}): Promise<Readonly<Record<string, unknown>>> {
+  const questions = await readRemotePendingQuestions(
+    input.port,
+    input.parentThreadId,
+    input.helper,
+    input.signal,
+  );
+  const first = questions[0];
+  if (first === undefined) {
+    return { kind: "approval" };
+  }
+  if (first.secret === true || first.text === undefined) {
+    return {
+      kind: "question",
+      requestId: first.requestId,
+      ...(first.secret === true ? { secret: true } : {}),
+    };
+  }
+  const maxBytes = Math.min(
+    HELPER_QUESTION_WORDS_BYTES,
+    input.roomBytes ?? HELPER_QUESTION_WORDS_BYTES,
+  );
+  const candidate = {
+    kind: "question" as const,
+    requestId: first.requestId,
+    prompt: frameExternalContentForModel({
+      origin: "external-content",
+      sourceLabel: REMOTE_SOURCE_LABEL,
+      body: first.text,
+      section: "tool-results",
+    }).text,
+  };
+  if (Buffer.byteLength(JSON.stringify(candidate), "utf8") > maxBytes) {
+    return {
+      kind: "question",
+      requestId: first.requestId,
+      wordsWithheld: true,
+      message: QUESTION_WORDS_WITHHELD_MESSAGE,
+    };
+  }
+  if (!input.recordExternalContent()) {
+    return { kind: "question", requestId: first.requestId };
+  }
+  return candidate;
+}
+
+export async function collectRemoteHelperResult(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly parentThreadId: string;
+  readonly helper: RemoteHelperEntry;
+  readonly recordExternalContent: () => boolean;
+  readonly waitingMessage: string;
+  readonly roomBytes?: number;
+  readonly signal?: AbortSignal;
+}): Promise<
+  | { readonly ok: true; readonly result: Record<string, unknown> }
+  | {
+      readonly ok: false;
+      readonly reason: "result-unavailable" | "result-delivery-unavailable" | "result-too-large";
+      readonly message: string;
+    }
+> {
+  const { helper } = input;
+  const reference =
+    helper.targetThreadId === undefined
+      ? undefined
+      : remoteSiblingThreadReference({
+          threadId: decodeSiblingThreadId(helper.targetThreadId),
+          projectId: helper.projectId,
+          memberId: helper.memberId,
+        });
+  if (helper.state === "waiting-for-person") {
+    const waitingOn = await remoteWaitingOnValue(input);
+    return {
+      ok: true,
+      result: {
+        status: "waiting-on-person",
+        lifecycleStatus: "waiting",
+        runId: helper.runId,
+        version: helper.version,
+        member: String(helper.memberId),
+        ...(reference === undefined ? {} : { reference }),
+        waitingOn,
+        message: input.waitingMessage,
+      },
+    };
+  }
+  if (helper.state === "cancelled" || helper.state === "failed" || helper.state === "unconfirmed") {
+    return {
+      ok: true,
+      result: {
+        status: helper.state === "cancelled" ? "cancelled" : "failed",
+        runId: helper.runId,
+        version: helper.version,
+        generation: helper.generation,
+        member: String(helper.memberId),
+        ...(reference === undefined ? {} : { reference }),
+      },
+    };
+  }
+  if (helper.targetThreadId === undefined) {
+    return {
+      ok: false,
+      reason: "result-unavailable",
+      message: "The remote helper's thread reference is unavailable.",
+    };
+  }
+  const readRes = await input.port.remote.read(
+    helper.memberId,
+    helper.projectId,
+    decodeSiblingThreadId(helper.targetThreadId),
+  );
+  if (readRes.status === "refused") {
+    return {
+      ok: false,
+      reason: "result-unavailable",
+      message: "The remote computer could not return the helper's transcript.",
+    };
+  }
+  const assistantEntries = readRes.response.transcript.filter(
+    (entry) => entry.role === "assistant" && entry.text.trim().length > 0,
+  );
+  const replyText = assistantEntries.at(-1)?.text ?? "";
+  const framed = frameExternalContentForModel({
+    origin: "external-content",
+    sourceLabel: REMOTE_SOURCE_LABEL,
+    body: replyText,
+    section: "tool-results",
+  }).text;
+  if (
+    input.roomBytes !== undefined &&
+    Buffer.byteLength(JSON.stringify(framed), "utf8") > input.roomBytes
+  ) {
+    return {
+      ok: false,
+      reason: "result-too-large",
+      message:
+        "This remote helper's reply exceeds the remaining response budget; wait on it alone.",
+    };
+  }
+  if (!input.recordExternalContent()) {
+    return {
+      ok: false,
+      reason: "result-delivery-unavailable",
+      message:
+        "The host could not record outside-content provenance before returning the remote helper's reply.",
+    };
+  }
+  return {
+    ok: true,
+    result: {
+      status: "completed",
+      runId: helper.runId,
+      version: helper.version,
+      generation: helper.generation,
+      member: String(helper.memberId),
+      ...(reference === undefined ? {} : { reference }),
+      text: framed,
+    },
+  };
+}
+
+export async function steerRemoteHelper(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly options: AgentRunDelegationOptions;
+  readonly helper: RemoteHelperEntry;
+  readonly message: string;
+  readonly signal?: AbortSignal;
+}): Promise<Record<string, unknown>> {
+  if (input.message.length > MAX_LEAD_STEER_MESSAGE_LENGTH) {
+    return {
+      status: "refused",
+      reason: "steer-message-too-long",
+      runId: input.helper.runId,
+      message: `Steer messages must be at most ${String(MAX_LEAD_STEER_MESSAGE_LENGTH)} characters.`,
+    };
+  }
+  if (input.helper.targetThreadId === undefined) {
+    return {
+      status: "refused",
+      reason: "run-not-active",
+      runId: input.helper.runId,
+      message: "This remote helper never confirmed its remote thread.",
+    };
+  }
+  const levelDecision = parentWorkAccess(input.options);
+  const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+  const sent = await input.port.remote.act(
+    input.helper.memberId,
+    {
+      operation: "send",
+      projectId: input.helper.projectId,
+      threadId: decodeSiblingThreadId(input.helper.targetThreadId),
+      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+      callerLevel,
+      fields: {
+        message: `${LEAD_STEER_PREFIX}${input.message}`,
+        mode: "steer",
+      },
+    },
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  if (sent.status === "refused" || sent.response.isError) {
+    return {
+      status: "refused",
+      reason: "remote-steer-refused",
+      runId: input.helper.runId,
+      message: "The remote computer refused steering that helper.",
+    };
+  }
+  return {
+    status: "steered",
+    runId: input.helper.runId,
+    version: input.helper.version,
+  };
+}
+
+export async function followUpRemoteHelper(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly options: AgentRunDelegationOptions;
+  readonly helper: RemoteHelperEntry;
+  readonly expectedVersion: number;
+  readonly message: string;
+  readonly signal?: AbortSignal;
+}): Promise<Record<string, unknown>> {
+  if (input.expectedVersion !== input.helper.version) {
+    return {
+      status: "refused",
+      reason: "version-conflict",
+      runId: input.helper.runId,
+      currentVersion: input.helper.version,
+      message: "The remote helper's version changed; check status or wait and retry.",
+    };
+  }
+  if (input.helper.targetThreadId === undefined) {
+    return {
+      status: "refused",
+      reason: "run-not-resumable",
+      runId: input.helper.runId,
+      message: "This remote helper has no remote thread to continue.",
+    };
+  }
+  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
+  const levelDecision = parentWorkAccess(input.options);
+  const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+  const sent = await input.port.remote.act(
+    input.helper.memberId,
+    {
+      operation: "send",
+      projectId: input.helper.projectId,
+      threadId: targetThreadId,
+      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+      callerLevel,
+      fields: {
+        message: input.message,
+        mode: "auto",
+      },
+    },
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  if (sent.status === "refused" || sent.response.isError) {
+    return {
+      status: "refused",
+      reason: "remote-followup-refused",
+      runId: input.helper.runId,
+      message: "The remote computer refused the follow-up message.",
+    };
+  }
+  const nextGeneration = input.helper.generation + 1;
+  input.port.journal.recordSent(input.options.parentThreadId, {
+    memberId: input.helper.memberId,
+    projectId: input.helper.projectId,
+    targetThreadId,
+    action: "send",
+    outcome: "done",
+    helper: {
+      runId: input.helper.runId,
+      role: input.helper.role,
+      state: "working",
+      generation: nextGeneration,
+      ...(input.helper.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: input.helper.providerInstanceId }),
+      ...(input.helper.modelId === undefined ? {} : { modelId: input.helper.modelId }),
+      ...(input.helper.reasoning === undefined ? {} : { reasoning: input.helper.reasoning }),
+      ...(input.helper.compareGroup === undefined
+        ? {}
+        : { compareGroup: input.helper.compareGroup }),
+    },
+  });
+  return {
+    status: "accepted",
+    runId: input.helper.runId,
+    lifecycleStatus: "running",
+    generation: nextGeneration,
+  };
+}
+
+export async function cancelRemoteHelper(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly options: AgentRunDelegationOptions;
+  readonly helper: RemoteHelperEntry;
+  readonly signal?: AbortSignal;
+}): Promise<Record<string, unknown>> {
+  if (input.helper.targetThreadId !== undefined) {
+    const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
+    const levelDecision = parentWorkAccess(input.options);
+    const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+    const sent = await input.port.remote.act(
+      input.helper.memberId,
+      {
+        operation: "interrupt",
+        projectId: input.helper.projectId,
+        threadId: targetThreadId,
+        callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+        callerLevel,
+        fields: {},
+      },
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (sent.status === "refused" || sent.response.isError) {
+      return {
+        status: "refused",
+        reason: "remote-cancel-refused",
+        message: "The remote computer refused interrupting that helper.",
+      };
+    }
+    input.port.journal.recordSent(input.options.parentThreadId, {
+      memberId: input.helper.memberId,
+      projectId: input.helper.projectId,
+      targetThreadId,
+      action: "interrupt",
+      outcome: "done",
+      helper: {
+        runId: input.helper.runId,
+        role: input.helper.role,
+        state: "cancelled",
+        generation: input.helper.generation,
+        ...(input.helper.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: input.helper.providerInstanceId }),
+        ...(input.helper.modelId === undefined ? {} : { modelId: input.helper.modelId }),
+        ...(input.helper.reasoning === undefined ? {} : { reasoning: input.helper.reasoning }),
+        ...(input.helper.compareGroup === undefined
+          ? {}
+          : { compareGroup: input.helper.compareGroup }),
+      },
+    });
+  }
+  return { status: "cancelled", runId: input.helper.runId };
+}
+
+export async function answerRemoteHelperQuestion(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly options: AgentRunDelegationOptions;
+  readonly helper: RemoteHelperEntry;
+  readonly requestId: string;
+  readonly answer: string;
+  readonly strict?: () => boolean;
+  readonly ask?: (summary: string, signal?: AbortSignal) => Promise<boolean>;
+  readonly signal?: AbortSignal;
+}): Promise<
+  "answered" | "request-not-found" | "secret-question-forbidden" | "invalid-answer" | "declined"
+> {
+  if (input.helper.targetThreadId === undefined) return "request-not-found";
+  const pending = await readRemotePendingQuestions(
+    input.port,
+    input.options.parentThreadId,
+    input.helper,
+    input.signal,
+  );
+  const found = pending.find((entry) => entry.requestId === input.requestId);
+  if (found === undefined) return "request-not-found";
+  if (found.secret === true) return "secret-question-forbidden";
+  if (input.strict?.() === true) {
+    if (input.ask === undefined) return "declined";
+    const approved = await input.ask(
+      `Let this thread answer pending question ${input.requestId} on remote helper ${input.helper.runId}?\nAnswer: ${input.answer}`,
+      input.signal,
+    );
+    if (!approved) return "declined";
+  }
+  let answersPayload: Record<string, unknown> = { answer: input.answer };
+  if (input.answer.startsWith("{")) {
+    try {
+      const parsed: unknown = JSON.parse(input.answer);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        answersPayload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return "invalid-answer";
+    }
+  }
+  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
+  const levelDecision = parentWorkAccess(input.options);
+  const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+  const sent = await input.port.remote.act(
+    input.helper.memberId,
+    {
+      operation: "pending-requests",
+      projectId: input.helper.projectId,
+      threadId: targetThreadId,
+      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+      callerLevel,
+      fields: {
+        action: "respond",
+        requestId: input.requestId,
+        answers: answersPayload,
+      },
+    },
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  if (sent.status === "refused" || sent.response.isError) {
+    return "request-not-found";
+  }
+  input.port.journal.recordSent(input.options.parentThreadId, {
+    memberId: input.helper.memberId,
+    projectId: input.helper.projectId,
+    targetThreadId,
+    action: "pending-requests",
+    outcome: "done",
+    helper: {
+      runId: input.helper.runId,
+      role: input.helper.role,
+      state: "working",
+      generation: input.helper.generation,
+      ...(input.helper.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: input.helper.providerInstanceId }),
+      ...(input.helper.modelId === undefined ? {} : { modelId: input.helper.modelId }),
+      ...(input.helper.reasoning === undefined ? {} : { reasoning: input.helper.reasoning }),
+      ...(input.helper.compareGroup === undefined
+        ? {}
+        : { compareGroup: input.helper.compareGroup }),
+    },
+  });
+  return "answered";
+}
