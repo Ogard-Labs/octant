@@ -171,6 +171,18 @@
   list-style: none;
 }
 
+/* A refusal under an add line is as wide as the line and wraps under it,
+   and the row's name and sentence stay at its top. The shared error line gives
+   itself no width (`contain: inline-size`), so at the line's end it shrank
+   to one word a line, and the row's name sank to the middle of a tall row. */
+#settings-permissions .setadd > [data-slot="field-error"] {
+  justify-self: stretch;
+}
+
+#settings-permissions .setrow:has(> .setrow-control > .setadd > [data-slot="field-error"]) {
+  grid-template-rows: auto auto 1fr;
+}
+
 /* A field you type a name into and add is 180px on every row of the page,
    in the wider group too: 240, 180 and 140px fields read as three forms. */
 #settings-permissions .sandbox-policy .setadd {
