@@ -968,8 +968,17 @@ export function createPackagerOptions(
     // retains the full preview/candidate version used by the application.
     appVersion: target.platform === "win32" ? version.replace(/-.*/, "") : version,
     arch: target.arch,
+    // ASAR matches globs containing a slash against the absolute staging path,
+    // where ** skips hidden TMPDIR ancestors. Match basenames here and enforce
+    // the full archive paths in readDesktopArchive.
     asar:
-      target.platform === "darwin" ? { unpack: `**/{${desktopUnpackedFiles().join(",")}}` } : false,
+      target.platform === "darwin"
+        ? {
+            unpack: `{${desktopUnpackedFiles()
+              .map((path) => basename(path))
+              .join(",")}}`,
+          }
+        : false,
     // Both apps keep the worker host tree out of the trusted archive: Nightly
     // runs this same host for its own test data.
     ...(target.platform === "darwin" ? { ignore: /^\/apps\/server(?:\/|$)/ } : {}),
@@ -2250,14 +2259,15 @@ export async function resolvePackagePasskeys(input: {
 }
 
 async function validatePackagedArm64(path: string): Promise<void> {
-  const process = Bun.spawn(["/usr/bin/file", "-b", path], {
+  // Without -E, file can exit successfully and print a missing path containing "arm64".
+  const process = Bun.spawn(["/usr/bin/file", "-E", "-b", path], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
   });
   const description = await new Response(process.stdout).text();
   if ((await process.exited) !== 0 || !description.includes("arm64")) {
-    throw new Error("Packaged native runtime payload is not Apple Silicon.");
+    throw new Error(`Packaged native runtime payload is missing or not Apple Silicon: ${path}.`);
   }
 }
 

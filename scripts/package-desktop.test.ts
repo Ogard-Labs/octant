@@ -1,4 +1,5 @@
-import { packagedNativePath } from "./desktop-client-runtime";
+import { createPackageWithOptions, statFile } from "@electron/asar";
+import { desktopUnpackedFiles, packagedNativePath } from "./desktop-client-runtime";
 import { execFileSync } from "node:child_process";
 import {
   readFile,
@@ -270,24 +271,41 @@ describe("desktop packaging boundary", () => {
       DESKTOP_PACKAGE_TARGETS["darwin-arm64"],
       desktopIdentity("nightly"),
     );
-    expect(nightly.asar).toEqual({
-      unpack: expect.stringContaining(
-        "apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
-      ),
-    });
-    expect(nightly.asar).toEqual({ unpack: expect.not.stringContaining("*.js") });
-    expect(nightly.asar).toEqual({ unpack: expect.not.stringContaining("apps/server/") });
     expect(nightly.ignore).toEqual(/^\/apps\/server(?:\/|$)/);
     const stable = createPackagerOptions("/tmp/stage", "/tmp/out", "0.1.0");
-    expect(stable.asar).toEqual({
-      unpack: expect.stringContaining("cua_driver_node_runtime.node"),
-    });
+    expect(stable.asar).toEqual(nightly.asar);
     expect(stable.ignore).toEqual(nightly.ignore);
     expect(
       packagedNativePath(
         "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/pty.node",
       ),
     ).toBe("Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/pty.node");
+  });
+
+  it("unpacks only the desktop natives under hidden temporary directories", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), ".desktop-build-"));
+    try {
+      const stage = resolve(root, ".tmp", "stage");
+      const archive = resolve(root, "app.asar");
+      for (const path of desktopUnpackedFiles()) {
+        await mkdir(dirname(resolve(stage, path)), { recursive: true });
+        await writeFile(resolve(stage, path), path);
+      }
+      const packed = ["entry.js", "entry.mjs", "better_sqlite3.node"];
+      for (const path of packed) await writeFile(resolve(stage, path), path);
+      const { asar } = createPackagerOptions(stage, root, "0.1.0");
+      if (typeof asar !== "object") throw new Error("Expected desktop archive options.");
+      await createPackageWithOptions(stage, archive, asar);
+      for (const path of desktopUnpackedFiles()) {
+        expect(statFile(archive, path)).toHaveProperty("unpacked", true);
+        expect(await readFile(resolve(`${archive}.unpacked`, path), "utf8")).toBe(path);
+      }
+      for (const path of packed) {
+        expect(statFile(archive, path)).not.toHaveProperty("unpacked", true);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("resolves packaging targets from the host or an explicit override", () => {
