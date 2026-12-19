@@ -1115,6 +1115,16 @@ describe("desktop packaging boundary", () => {
       expect(await readFile(written)).toEqual(payload);
       expect((await stat(written)).mode & 0o777).toBe(0o644);
 
+      const executableTool = await ensurePinnedAppImageFile(
+        toolsRoot,
+        { ...artifact, fileName: "appimagetool-x86_64-test.AppImage" },
+        {
+          executable: true,
+          fetchImpl: async () => new Response(payload, { status: 200 }),
+        },
+      );
+      expect((await stat(executableTool)).mode & 0o777).toBe(0o755);
+
       // Reusing a matching cached file does not refetch.
       const cached = await ensurePinnedAppImageFile(toolsRoot, artifact, {
         executable: false,
@@ -1123,14 +1133,14 @@ describe("desktop packaging boundary", () => {
       expect(cached).toBe(written);
       expect(fetches).toBe(1);
 
-      // Tampering with the cached file fails closed.
+      // Tampering with the cached file fails closed and names the cached path.
       await writeFile(written, Buffer.from("tampered"));
       await expect(
         ensurePinnedAppImageFile(toolsRoot, artifact, {
           executable: false,
           fetchImpl: fetchOk,
         }),
-      ).rejects.toThrow(/SHA-256 mismatch/);
+      ).rejects.toThrow(written);
 
       // A mismatched download fails before writing to disk.
       const mismatchedPath = resolve(toolsRoot, "runtime-bad");

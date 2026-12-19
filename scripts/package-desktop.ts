@@ -15,7 +15,7 @@ import {
 import { DESKTOP_TERMINAL_SWITCH } from "../apps/desktop/src/desktopLaunch";
 import { rebuild, type RebuildOptions } from "@electron/rebuild";
 import { execFile, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import {
   access,
@@ -1971,8 +1971,8 @@ export const APPIMAGE_TOOL_URL = APPIMAGE_TOOLS.x64.url;
 export const APPIMAGE_TOOL_SHA256 = APPIMAGE_TOOLS.x64.sha256;
 
 /**
- * Pin the immutable AppImage type2-runtime 20251108 release per architecture
- * so appimagetool embeds a SHA-256-verified runtime via `--runtime-file`
+ * Pin the dated AppImage type2-runtime 20251108 release per architecture by
+ * SHA-256 so appimagetool embeds a verified runtime via `--runtime-file`
  * instead of fetching AppImage's mutable `continuous` runtime release.
  */
 export const APPIMAGE_RUNTIMES: Readonly<Record<"x64" | "arm64", PinnedAppImageTool>> = {
@@ -2065,9 +2065,10 @@ export async function ensurePinnedAppImageFile(
 ): Promise<string> {
   const destination = join(toolsRoot, artifact.fileName);
   const existing = await stat(destination).catch(() => undefined);
+  const mode = options.executable ? 0o755 : 0o644;
   if (existing?.isFile()) {
-    assertPinnedAppImageDigest(await readFile(destination), artifact);
-    await chmod(destination, options.executable ? 0o755 : 0o644);
+    assertPinnedAppImageDigest(await readFile(destination), artifact, destination);
+    await chmod(destination, mode);
     return destination;
   }
   await mkdir(toolsRoot, { recursive: true });
@@ -2079,16 +2080,29 @@ export async function ensurePinnedAppImageFile(
   }
   const bytes = Buffer.from(await response.arrayBuffer());
   assertPinnedAppImageDigest(bytes, artifact);
-  await writeFile(destination, bytes, { mode: options.executable ? 0o755 : 0o644 });
-  await chmod(destination, options.executable ? 0o755 : 0o644);
+  const temporary = join(toolsRoot, `.${artifact.fileName}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, bytes, { mode });
+    await chmod(temporary, mode);
+    await rename(temporary, destination);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
   return destination;
 }
 
-function assertPinnedAppImageDigest(bytes: Buffer, artifact: PinnedAppImageTool): void {
+function assertPinnedAppImageDigest(
+  bytes: Buffer,
+  artifact: PinnedAppImageTool,
+  cachedPath?: string,
+): void {
   const digest = createHash("sha256").update(bytes).digest("hex");
   if (digest !== artifact.sha256) {
+    const remediation =
+      cachedPath === undefined ? "" : ` Remove the cached file at ${cachedPath} and retry.`;
     throw new Error(
-      `${artifact.fileName} SHA-256 mismatch (got ${digest}, expected ${artifact.sha256}). Refusing to use.`,
+      `${artifact.fileName} SHA-256 mismatch (got ${digest}, expected ${artifact.sha256}). Refusing to use.${remediation}`,
     );
   }
 }

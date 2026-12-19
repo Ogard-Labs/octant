@@ -260,7 +260,7 @@ async function sanitizeTreeAndMeasureKiB(root: string): Promise<number> {
       return;
     }
     if (entry.isFile()) {
-      const sanitized = (entry.mode & 0o100) !== 0 ? 0o755 : 0o644;
+      const sanitized = (entry.mode & 0o111) !== 0 ? 0o755 : 0o644;
       if ((entry.mode & 0o7777) !== sanitized) {
         await chmod(current, sanitized);
       }
@@ -348,7 +348,10 @@ export async function stageLinuxDeb(input: {
   const installedSizeKiB = await sanitizeTreeAndMeasureKiB(stagingDirectory);
   const control = createLinuxDebControl({ identity, version, target, installedSizeKiB });
   await mkdir(debianDir, { recursive: true, mode: 0o755 });
-  await writeFile(join(debianDir, "control"), control, { mode: 0o644 });
+  await chmod(debianDir, 0o755);
+  const controlPath = join(debianDir, "control");
+  await writeFile(controlPath, control, { mode: 0o644 });
+  await chmod(controlPath, 0o644);
   return { control, installedSizeKiB };
 }
 

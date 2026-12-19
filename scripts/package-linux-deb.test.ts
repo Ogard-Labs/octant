@@ -169,7 +169,12 @@ describe("package-linux-deb", () => {
     await writeFile(join(pkgDir, "resources/app/apps/desktop/resources/icon.png"), "png", {
       mode: 0o664,
     });
-    // Mirror @electron/packager, which creates its staging folder via mkdtemp (0700).
+    await mkdir(join(pkgDir, "setgid-dir/nested-private"), { recursive: true });
+    await writeFile(join(pkgDir, "setgid-dir/nested-private/data.txt"), "ok", { mode: 0o600 });
+    // Mirror @electron/packager, which creates its staging folder via mkdtemp (0700),
+    // and ensure setgid/private directories normalize to 0755 with 0644 data files.
+    await chmod(join(pkgDir, "setgid-dir/nested-private"), 0o700);
+    await chmod(join(pkgDir, "setgid-dir"), 0o2755);
     await chmod(pkgDir, 0o700);
     await chmod(join(pkgDir, "resources"), 0o700);
 
@@ -184,6 +189,15 @@ describe("package-linux-deb", () => {
 
     expect((await stat(join(staging, "opt/Octant"))).mode & 0o7777).toBe(0o755);
     expect((await stat(join(staging, "opt/Octant/resources"))).mode & 0o7777).toBe(0o755);
+    expect((await stat(join(staging, "opt/Octant/setgid-dir"))).mode & 0o7777).toBe(0o755);
+    expect((await stat(join(staging, "opt/Octant/setgid-dir/nested-private"))).mode & 0o7777).toBe(
+      0o755,
+    );
+    expect(
+      (await stat(join(staging, "opt/Octant/setgid-dir/nested-private/data.txt"))).mode & 0o7777,
+    ).toBe(0o644);
+    expect((await stat(join(staging, "DEBIAN"))).mode & 0o7777).toBe(0o755);
+    expect((await stat(join(staging, "DEBIAN/control"))).mode & 0o7777).toBe(0o644);
     expect((await stat(join(staging, "opt/Octant/chrome-sandbox"))).mode & 0o7777).toBe(0o755);
     expect((await stat(join(staging, "opt/Octant/Octant"))).mode & 0o7777).toBe(0o755);
     expect((await stat(join(staging, "opt/Octant/helper"))).mode & 0o7777).toBe(0o755);

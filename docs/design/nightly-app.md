@@ -1713,7 +1713,10 @@ so the link scheme does not appear in it.
     directory refuses install and remove while still detecting and opening an
     already-installed copy. The downloaded image is staged in a sibling folder,
     made executable, flushed, re-hashed from disk, and renamed into place; a
-    previous installed copy goes to the Trash. Main records a private
+    previous installed copy goes to the Trash. (On Linux, when native Trash via
+    `gio` is unavailable, desktop Trash operations fall back to the FreeDesktop
+    home Trash `$XDG_DATA_HOME/Trash` on the same filesystem and fail closed
+    across filesystems without deleting.) Main records a private
     `installed-image.json` receipt (`0600`, written atomically) in Nightly's
     window-storage directory holding the product, version, SHA-256, path,
     device, and inode, and Nightly refreshes that receipt if it later

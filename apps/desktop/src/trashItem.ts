@@ -28,8 +28,7 @@ export interface DesktopTrashOptions {
 
 function errnoCode(error: unknown): string | undefined {
   if (typeof error === "object" && error !== null && "code" in error) {
-    const code = (error as { readonly code?: unknown }).code;
-    if (typeof code === "string") return code;
+    if (typeof error.code === "string") return error.code;
   }
   return undefined;
 }
@@ -158,10 +157,11 @@ export async function moveToFreeDesktopTrash(
   }
 
   const targetStat = await lstat(normalizedTarget, { bigint: true });
-  const targetParentStat = await lstat(dirname(normalizedTarget), { bigint: true });
+  const targetParentStat = await stat(dirname(normalizedTarget), { bigint: true });
 
   const env = options.env ?? process.env;
-  const home = options.home ?? homedir();
+  const envHome = env.HOME?.trim() ?? "";
+  const home = options.home ?? (envHome !== "" ? envHome : homedir());
   const expectedUid = options.uid ?? process.getuid?.();
   if (expectedUid === undefined) {
     throw new Error("Cannot verify Linux Trash directory ownership without a user ID.");
@@ -253,6 +253,8 @@ export async function moveToFreeDesktopTrash(
     }
 
     try {
+      // Spec-compliant trashers claim `info/<candidate>.trashinfo` with O_EXCL
+      // before touching `files/<candidate>`, and Node exposes no RENAME_NOREPLACE.
       await rename(normalizedTarget, filePath);
       return { filePath, infoPath };
     } catch (error) {
@@ -279,16 +281,23 @@ export function createDesktopTrash(
     try {
       await electronTrash(itemPath);
       return;
-    } catch (error) {
+    } catch (nativeError) {
       if (platform !== "linux") {
-        throw error;
+        throw nativeError;
       }
-      await moveToFreeDesktopTrash(itemPath, {
-        ...(options.env === undefined ? {} : { env: options.env }),
-        ...(options.home === undefined ? {} : { home: options.home }),
-        ...(options.uid === undefined ? {} : { uid: options.uid }),
-        ...(options.now === undefined ? {} : { now: options.now() }),
-      });
+      try {
+        await moveToFreeDesktopTrash(itemPath, {
+          ...(options.env === undefined ? {} : { env: options.env }),
+          ...(options.home === undefined ? {} : { home: options.home }),
+          ...(options.uid === undefined ? {} : { uid: options.uid }),
+          ...(options.now === undefined ? {} : { now: options.now() }),
+        });
+      } catch (fallbackError) {
+        throw new AggregateError(
+          [nativeError, fallbackError],
+          "Failed to move item to Trash via native shell and FreeDesktop Trash fallback.",
+        );
+      }
     }
   };
 }
