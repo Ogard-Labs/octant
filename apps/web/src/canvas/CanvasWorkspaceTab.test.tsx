@@ -1771,14 +1771,13 @@ describe("CanvasWorkspaceTab", () => {
     expect(share).toHaveAccessibleDescription("Loading this version…");
   });
 
-  it("shows keyboard focus on a block's comment marker with the hover fill", () => {
-    // A marker with open threads is always visible, so revealing it on focus
-    // is no cue; without a fill, focus on it could not be seen at all.
+  it("leaves a block's comment marker to the ghost button's hover fill and focus ring", () => {
+    // Focus shows the marker; the shared ghost button draws its fill and ring,
+    // so the canvas stylesheet paints neither.
     const focus = cssDeclarations(".canvas-block__comment-marker:focus-visible");
-    expect(focus.background).toBe(
-      cssDeclarations(".canvas-block__comment-marker:hover").background,
-    );
-    expect(focus.background).toBe("var(--oct-fill-2)");
+    expect(focus.opacity).toBe("1");
+    expect(focus.background).toBeUndefined();
+    expect(cssDeclarations(".canvas-block__comment-marker:hover", canvasCss, false)).toEqual({});
   });
 
   it("holds Compare until a version just picked has loaded, then compares that version", async () => {

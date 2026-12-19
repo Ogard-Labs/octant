@@ -4149,13 +4149,7 @@
   position: absolute;
   top: 0;
   right: calc(-1 * (var(--oct-rail-button-h) + var(--oct-space-1)));
-  display: inline-flex;
-  align-items: center;
   gap: 2px;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   cursor: default;
   opacity: 0;
@@ -4167,18 +4161,11 @@
   opacity: 1;
 }
 
-.canvas-block__comment-marker[data-has-comments="true"] {
+/* The ghost button paints both, hover and focus ring included; a marker with
+   comments and a pinned block mark their state in the glyph and count. */
+.canvas-block__comment-marker[data-has-comments="true"] > *,
+.canvas-block__pin-home[data-pinned="true"] > svg {
   color: var(--oct-accent-fg);
-}
-
-/* Focus takes the hover fill: a marker that already shows its count has no
-   other cue, so keyboard focus on it was invisible. The fill is translucent
-   ink because the marker overlaps the edge of a card drawn in the surface
-   colour, where a surface fill does not show. */
-
-.canvas-block__comment-marker:hover,
-.canvas-block__comment-marker:focus-visible {
-  background: var(--oct-fill-2);
 }
 
 @media (hover: none) {
@@ -4227,19 +4214,7 @@
   top: calc(var(--oct-rail-button-h) + var(--oct-space-1));
   right: calc(-1 * (var(--oct-rail-button-h) + var(--oct-space-1)));
   z-index: 2;
-  display: inline-flex;
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-muted);
   opacity: 0;
-}
-
-.canvas-block__pin-home:hover,
-.canvas-block__pin-home:focus-visible {
-  background: var(--oct-fill-2);
-}
-
-.canvas-block__pin-home[data-pinned="true"] {
-  color: var(--oct-accent-fg);
 }
 
 /* Inside a dashboard cell the comment marker moves into the corner; the pin
