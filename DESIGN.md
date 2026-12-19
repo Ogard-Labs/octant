@@ -2681,17 +2681,20 @@ narrowest pane's width.
 - **Bottom bar** (`.composer-row`, inside the box): 28px controls
   (`--oct-composer-cell`) with 8px corners (`--oct-radius-sm`), inset
   8px (`--oct-composer-inset`) inside the 20px box (maintainer decision,
-  2026-12-06). Attach is a quiet fill (ink 6%) with a hover step (11%). The
+  2026-12-06). Attach is a quiet fill (ink 6%) with a hover step (11%), and
+  Chat's web research toggle rests on the same fill, taking the strong ink and
+  a 1px inset ring when on (a bare globe beside the filled controls was a
+  third look in one row). The
   microphone is a ghost with a hover fill (8%). Send is the strong ink fill
   (`--octant-text-strong`) with the page colour as its arrow, resting at a quiet
   ink-8% fill with secondary ink while nothing is ready to send, and growing to
   106% on hover (not under reduced motion); Stop takes the same 8px corner shape.
-  - In a narrow composer, shorten the model name before moving Send. Keep
-    the effort bars in place of the level name when space is tight. The
-    provider setup label can shorten to **Set up** while its accessible name
   While a turn runs and nothing is ready to send, Stop takes Send's place and
   look; with something to send it is a ghost beside Send, so the row never
   holds two filled buttons.
+  - In a narrow composer, shorten the model name before moving Send. Keep
+    the effort bars in place of the level name when space is tight. The
+    provider setup label can shorten to **Set up** while its accessible name
     stays **Set up a provider**. Wrap controls when their targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment

@@ -862,7 +862,7 @@ export function ChatComposer(props: ChatComposerProps) {
           size="icon"
           title="Web research"
           type="button"
-          variant={props.research.enabled ? "secondary" : "ghost"}
+          variant="secondary"
         >
           <Globe aria-hidden="true" size={16} />
         </OctantButton>
