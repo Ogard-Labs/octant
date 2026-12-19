@@ -450,12 +450,18 @@ export function canvasLookFileText(
 
 /** A file name for a look: its name in lower case, then `.octant-look.json`. */
 export function canvasLookFileName(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
+  const words = withoutEdgeDashes(name.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+  const slug = withoutEdgeDashes(words.slice(0, 64));
   return `${slug.length === 0 ? "look" : slug}.octant-look.json`;
+}
+
+/** The text without dashes at either end, in one pass over each end. */
+function withoutEdgeDashes(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === "-") start += 1;
+  while (end > start && text[end - 1] === "-") end -= 1;
+  return text.slice(start, end);
 }
 
 export type CanvasLookFileReading =

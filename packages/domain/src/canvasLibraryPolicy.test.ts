@@ -337,6 +337,9 @@ describe("look files", () => {
     expect(read).toEqual({ kind: "look", designSystem: { name: "Keynote", brand: look.brand } });
     expect(canvasLookFileName("Fintech launch, dark")).toBe("fintech-launch-dark.octant-look.json");
     expect(canvasLookFileName("!!!")).toBe("look.octant-look.json");
+    // A long run of punctuation reads in one pass, and a cut name never ends in a dash.
+    expect(canvasLookFileName(`${"-!".repeat(50_000)}x`)).toBe("x.octant-look.json");
+    expect(canvasLookFileName(`${"a".repeat(63)} b`)).toBe(`${"a".repeat(63)}.octant-look.json`);
   });
 
   it("refuses a file that is not JSON, not a look file, or names no scheme", () => {
