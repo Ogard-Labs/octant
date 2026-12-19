@@ -160,12 +160,11 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The navigation group role, as a menu's group label draws it. */
+/* The navigation group role, as a menu's group label draws it: 12px under the
+   group before it and 6px over its own first row (4px and the rows' 2px), so
+   groups read as groups. */
 .command-palette__group-label {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  margin: 0;
+  margin: 0 0 4px;
   color: var(--oct-muted);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
@@ -178,6 +177,10 @@
   gap: 2px;
 }
 
+.command-palette__group + .command-palette__group {
+  margin-top: 8px;
+}
+
 .command-palette__results {
   display: flex;
   flex-direction: column;
@@ -187,12 +190,12 @@
   overflow-y: auto;
 }
 
+/* No match: one line where the rows were, at the rows' words. */
 .command-palette__empty {
-  margin: auto 0;
-  padding: var(--oct-space-4);
+  margin: 0;
+  padding: 12px 44px;
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-  text-align: center;
 }
 
 /* Rows are the shared menu row. */
@@ -226,13 +229,33 @@
   color: var(--oct-muted);
 }
 
-.command-palette__result-title {
+/* A described row: the name over its detail in grey, 44px as a menu's. */
+.command-palette__result:has(> * > .command-palette__result-detail) {
+  min-height: var(--oct-menu-row-two-h);
+}
+
+.command-palette__result-copy {
+  display: flex;
+  min-width: 0;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.command-palette__result-title,
+.command-palette__result-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette__result-title {
   color: var(--oct-fg);
 }
 
 .command-palette__result-detail {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -261,7 +284,6 @@
 
 /* New thread's Project list: two-line rows, a mark, then name over path. */
 .new-thread-projects__row {
-  min-height: var(--oct-menu-row-two-h);
   padding: var(--oct-space-2) var(--oct-space-3);
   gap: var(--oct-space-3);
 }
@@ -282,35 +304,15 @@
   color: var(--oct-muted);
 }
 
-.new-thread-projects__copy {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 1px;
-}
-
 .new-thread-projects__name {
-  min-width: 0;
-  overflow: hidden;
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .new-thread-projects__row[data-row-kind="no-project"] .new-thread-projects__name,
 .new-thread-projects__row[data-row-kind="add-project"] .new-thread-projects__name {
   color: var(--oct-fg);
   font-weight: var(--oct-weight-regular);
-}
-
-.new-thread-projects__meta {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--oct-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .new-thread-projects__trail {

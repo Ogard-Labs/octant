@@ -5,6 +5,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 export { shortFolderPath } from "../lib/homeRelativePath";
 import { isApplePlatform } from "../platform";
 import { ProjectMark } from "../projects/ProjectMark";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import {
@@ -143,6 +144,11 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
     onActivate: (index) => pick(rows[index]),
   });
   const active = listbox.activeIndex;
+  const clearSearch = () => {
+    setQuery("");
+    listbox.setActiveIndex(0);
+    inputRef.current?.focus();
+  };
   const numbered: ReadonlyArray<Row> = rows.filter((row) => row.kind === "project").slice(0, 9);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const mod = apple ? event.metaKey : event.ctrlKey;
@@ -193,99 +199,110 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
           value={query}
         />
       </div>
-      <OctantListbox
-        activeDescendantId={active >= 0 && rows.length > 0 ? optionId(active) : undefined}
-        aria-label="Projects"
-        className="command-palette__results new-thread-projects__list"
-        id={RESULTS_ID}
-      >
-        {rows.length === 0 ? <p className="command-palette__empty">No Project matches.</p> : null}
-        {rows.map((row, index) => {
-          const number = row.kind === "project" ? numbered.indexOf(row) + 1 : 0;
-          const current =
-            row.kind === "project" &&
-            props.currentProjectId !== undefined &&
-            String(row.project.id) === String(props.currentProjectId);
-          const locationPath =
-            row.kind === "project"
-              ? row.project.folder === ""
-                ? row.project.location
-                : `${row.project.location} · ${folderName(row.project.folder)}`
-              : "";
-          const detail =
-            row.kind === "no-project"
-              ? "Start without a project"
-              : row.kind === "add-project"
-                ? "Choose a folder or clone a repository"
-                : current
-                  ? `Current · ${locationPath}`
-                  : locationPath;
-          const rowKey =
-            row.kind === "project"
-              ? String(row.project.id)
-              : row.kind === "no-project"
-                ? "no-project"
-                : "add-project";
-          return (
-            <OctantListboxOption
-              as="div"
-              className="command-palette__result new-thread-projects__row"
-              data-active={index === active}
-              data-row-kind={row.kind}
-              id={optionId(index)}
-              key={rowKey}
-              onClick={() => pick(row)}
-              onMouseMove={() => listbox.setActiveIndex(index)}
-              selected={index === active}
-              {...(row.kind === "project" && row.project.folder !== ""
-                ? { title: row.project.folder }
-                : {})}
-            >
-              <span aria-hidden="true" className="new-thread-projects__icon">
-                {row.kind === "project" ? (
-                  <ProjectMark name={row.project.name} projectId={String(row.project.id)} />
-                ) : row.kind === "no-project" ? (
-                  <CircleDashed size={16} />
-                ) : (
-                  <Plus size={16} />
-                )}
-              </span>
-              <span className="new-thread-projects__copy">
-                <span className="command-palette__result-title new-thread-projects__name">
-                  {row.kind === "project"
-                    ? row.project.name
-                    : row.kind === "no-project"
-                      ? NO_PROJECT_LABEL
-                      : ADD_PROJECT_LABEL}
+      {/* The command palette's empty line, outside the list, which holds options only. */}
+      {rows.length === 0 ? (
+        <p className="command-palette__empty">
+          No Projects match.{" "}
+          <OctantButton onClick={clearSearch} type="button" variant="link">
+            Clear search
+          </OctantButton>
+        </p>
+      ) : (
+        <OctantListbox
+          activeDescendantId={active >= 0 && rows.length > 0 ? optionId(active) : undefined}
+          aria-label="Projects"
+          className="command-palette__results new-thread-projects__list"
+          id={RESULTS_ID}
+        >
+          {rows.map((row, index) => {
+            const number = row.kind === "project" ? numbered.indexOf(row) + 1 : 0;
+            const current =
+              row.kind === "project" &&
+              props.currentProjectId !== undefined &&
+              String(row.project.id) === String(props.currentProjectId);
+            // A folder named as its Project is said once, by the name above it.
+            const folder = row.kind === "project" ? folderName(row.project.folder) : "";
+            const locationPath =
+              row.kind === "project"
+                ? folder === "" || folder === row.project.name
+                  ? row.project.location
+                  : `${row.project.location} · ${folder}`
+                : "";
+            const detail =
+              row.kind === "no-project"
+                ? "Start without a project"
+                : row.kind === "add-project"
+                  ? "Choose a folder or clone a repository"
+                  : current
+                    ? `Current · ${locationPath}`
+                    : locationPath;
+            const rowKey =
+              row.kind === "project"
+                ? String(row.project.id)
+                : row.kind === "no-project"
+                  ? "no-project"
+                  : "add-project";
+            return (
+              <OctantListboxOption
+                as="div"
+                className="command-palette__result new-thread-projects__row"
+                data-active={index === active}
+                data-row-kind={row.kind}
+                id={optionId(index)}
+                key={rowKey}
+                onClick={() => pick(row)}
+                onMouseMove={() => listbox.setActiveIndex(index)}
+                selected={index === active}
+                {...(row.kind === "project" && row.project.folder !== ""
+                  ? { title: row.project.folder }
+                  : {})}
+              >
+                <span aria-hidden="true" className="new-thread-projects__icon">
+                  {row.kind === "project" ? (
+                    <ProjectMark name={row.project.name} projectId={String(row.project.id)} />
+                  ) : row.kind === "no-project" ? (
+                    <CircleDashed size={16} />
+                  ) : (
+                    <Plus size={16} />
+                  )}
                 </span>
-                <span className="command-palette__result-detail new-thread-projects__meta">
-                  {detail}
+                <span className="command-palette__result-copy">
+                  <span className="command-palette__result-title new-thread-projects__name">
+                    {row.kind === "project"
+                      ? row.project.name
+                      : row.kind === "no-project"
+                        ? NO_PROJECT_LABEL
+                        : ADD_PROJECT_LABEL}
+                  </span>
+                  <span className="command-palette__result-detail">{detail}</span>
                 </span>
-              </span>
-              <span className="new-thread-projects__trail">
-                {number > 0 ? (
-                  <OctantKbd className="command-palette__shortcut" form="bare">
-                    {apple ? `⌘${number}` : `Ctrl+${number}`}
-                  </OctantKbd>
-                ) : row.kind === "no-project" ? (
-                  <OctantKbd className="command-palette__shortcut" form="bare">
-                    {apple ? "⌥⌘N" : "Alt+Ctrl+N"}
-                  </OctantKbd>
-                ) : null}
-              </span>
-            </OctantListboxOption>
-          );
-        })}
-      </OctantListbox>
+                <span className="new-thread-projects__trail">
+                  {number > 0 ? (
+                    <OctantKbd className="command-palette__shortcut">
+                      {apple ? `⌘${number}` : `Ctrl+${number}`}
+                    </OctantKbd>
+                  ) : row.kind === "no-project" ? (
+                    <OctantKbd className="command-palette__shortcut">
+                      {apple ? "⌥⌘N" : "Alt+Ctrl+N"}
+                    </OctantKbd>
+                  ) : null}
+                </span>
+              </OctantListboxOption>
+            );
+          })}
+        </OctantListbox>
+      )}
       <footer className="command-palette__footer">
         <p className="command-palette__scope" role="note">
           Nothing starts until you send the first message.
         </p>
         <span aria-hidden="true" className="command-palette__footer-keys">
-          <span className="command-palette__close-hint">
-            <OctantKbd>↵</OctantKbd>
-            <span>Select</span>
-          </span>
+          {rows.length === 0 ? null : (
+            <span className="command-palette__close-hint">
+              <OctantKbd>↵</OctantKbd>
+              <span>Select</span>
+            </span>
+          )}
           <span className="command-palette__close-hint">
             <OctantKbd>Esc</OctantKbd>
             <span>{props.closeHint ?? "Close"}</span>

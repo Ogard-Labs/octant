@@ -1979,8 +1979,9 @@ is costly to render mounts only while open.
 
 - **Purpose.** Every keyboard chord the interface shows.
 - **Anatomy.** A `kbd` in one of two forms. **cap** (the default) is the boxed
-  key: in a sentence, a tooltip, a field, Review's actions and the command
-  palette's shortcut badge. **bare** is the quiet chord at the end of a row (a
+  key: in a sentence, a tooltip, a field, Review's actions and the shortcut
+  badge of the command palette and the New thread Project list, whose rows and
+  footer then draw one chord one way. **bare** is the quiet chord at the end of a row (a
   sidebar row, the model picker), where a box on every row would read as a
   column of buttons. `decorative` hides it from a screen reader where the
   control's own name or description already says the chord.
@@ -2420,7 +2421,13 @@ the restatement and a case in `floatContrastContract.test.ts`. The command palet
 take the same tokens: a palette row is the 13/400 menu option, its group labels
 the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
-what it will do. The palette's footer shows the keys that move (↑ ↓) and close
+what it will do. A group label stands 12px under the group before it and 6px
+over its first row; a row's end holds keys only, and what a command does (a
+sentence, a snooze target) is its second line in the meta ink, 44px as a
+described menu row. A search with no match draws "No commands match." (in the
+New thread list "No Projects match.") with a link **Clear search** where the
+rows were, and the footer drops the keys that would act on a row. The palette's
+footer shows the keys that move (↑ ↓) and close
 (Esc): a line naming where its commands came from told a person nothing they
 could act on. The composer's typeaheads (`/`, `@`, `#`) are floats like
 every other menu: the float fill, `--oct-radius-lg`, `--octant-shadow-pop`, as

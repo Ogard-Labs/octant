@@ -2045,8 +2045,9 @@ and reads are specified in [Start screen](start-screen.md).
   [Start screen: New thread](start-screen.md#new-thread).
 - **New thread starts from a list of Projects.** The compose button, Mod+N and
   the palette open a palette-shaped list of the mode's Projects (search, each
-  with its computer and folder, the current one first and marked, Mod+1 to
-  Mod+9, No project where the mode allows it). Enter picks a Project.
+  with its computer and folder, a folder named as its Project said once, by the
+  name; the current one first and marked, Mod+1 to Mod+9 in the palette's
+  keycaps, No project where the mode allows it). Enter picks a Project.
   Escape opens an ordinary draft directly. **New coordinator** requires a Code
   Project and Escape cancels. Each action resumes a draft of its own kind
   that holds words. Switching kinds keeps the words in Drafts before starting
