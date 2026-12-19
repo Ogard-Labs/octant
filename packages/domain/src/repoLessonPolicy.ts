@@ -13,6 +13,7 @@ interface MarkdownLine {
 function parseAtxHeading(
   text: string,
 ): { readonly level: number; readonly name: string } | undefined {
+  if (text.includes("\u2028") || text.includes("\u2029")) return undefined;
   let index = 0;
   while (index < text.length && text.charCodeAt(index) === 0x20) {
     index += 1;
@@ -37,7 +38,6 @@ function parseAtxHeading(
     return separatorLength >= 2 ? { level, name: "" } : undefined;
   }
   const rest = text.slice(index).trimEnd();
-  if (rest.includes("\u2028") || rest.includes("\u2029")) return undefined;
   let hashEnd = rest.length;
   while (hashEnd > 0 && rest.charCodeAt(hashEnd - 1) === 0x23) {
     hashEnd -= 1;

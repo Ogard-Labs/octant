@@ -45,6 +45,15 @@ describe("repoLessonHeadings", () => {
     ]);
     expect(performance.now() - start).toBeLessThan(500);
   });
+
+  it("rejects ATX heading lines containing U+2028 or U+2029 line/paragraph separators", () => {
+    expect(repoLessonHeadings("## \u2028")).toEqual([]);
+    expect(repoLessonHeadings("## \u2029")).toEqual([]);
+    expect(repoLessonHeadings("## \u2028   ")).toEqual([]);
+    expect(repoLessonHeadings("##   \u2029   ")).toEqual([]);
+    expect(repoLessonHeadings("## Heading\u2028Tail")).toEqual([]);
+    expect(repoLessonHeadings("## Heading\u2029")).toEqual([]);
+  });
 });
 
 describe("repoLessonInsertion and normalization", () => {
