@@ -15,7 +15,7 @@ import {
 import { DESKTOP_TERMINAL_SWITCH } from "../apps/desktop/src/desktopLaunch";
 import { rebuild, type RebuildOptions } from "@electron/rebuild";
 import { execFile, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import {
   access,
@@ -1970,6 +1970,42 @@ export const APPIMAGE_TOOLS: Readonly<Record<"x64" | "arm64", PinnedAppImageTool
 export const APPIMAGE_TOOL_URL = APPIMAGE_TOOLS.x64.url;
 export const APPIMAGE_TOOL_SHA256 = APPIMAGE_TOOLS.x64.sha256;
 
+/**
+ * Pin the dated AppImage type2-runtime 20251108 release per architecture by
+ * SHA-256 so appimagetool embeds a verified runtime via `--runtime-file`
+ * instead of fetching AppImage's mutable `continuous` runtime release.
+ */
+export const APPIMAGE_RUNTIMES: Readonly<Record<"x64" | "arm64", PinnedAppImageTool>> = {
+  x64: {
+    fileName: "runtime-x86_64-20251108",
+    appImageArch: "x86_64",
+    url: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+    sha256: "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
+  },
+  arm64: {
+    fileName: "runtime-aarch64-20251108",
+    appImageArch: "aarch64",
+    url: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64",
+    sha256: "00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444",
+  },
+};
+
+export function createAppImageToolCommand(input: {
+  readonly appImageTool: string;
+  readonly runtimeFile: string;
+  readonly appDir: string;
+  readonly appImagePath: string;
+}): ReadonlyArray<string> {
+  return [
+    input.appImageTool,
+    "--no-appstream",
+    "--runtime-file",
+    input.runtimeFile,
+    input.appDir,
+    input.appImagePath,
+  ];
+}
+
 async function buildLinuxAppImage(input: {
   readonly identity: DesktopIdentity;
   readonly repositoryRoot: string;
@@ -1993,48 +2029,80 @@ async function buildLinuxAppImage(input: {
   });
   await validateLinuxAppDirIdentity(appDir, input.identity);
   const pinnedTool = APPIMAGE_TOOLS[input.target.arch];
-  const appImageTool = await ensureAppImageTool(toolsRoot, pinnedTool);
-  await runCommand([appImageTool, "--no-appstream", appDir, input.appImagePath], {
-    env: {
-      ...process.env,
-      ARCH: pinnedTool.appImageArch,
-      APPIMAGE_EXTRACT_AND_RUN: "1",
-    },
+  const pinnedRuntime = APPIMAGE_RUNTIMES[input.target.arch];
+  const appImageTool = await ensurePinnedAppImageFile(toolsRoot, pinnedTool, { executable: true });
+  const runtimeFile = await ensurePinnedAppImageFile(toolsRoot, pinnedRuntime, {
+    executable: false,
   });
+  await runCommand(
+    createAppImageToolCommand({
+      appImageTool,
+      runtimeFile,
+      appDir,
+      appImagePath: input.appImagePath,
+    }),
+    {
+      env: {
+        ...process.env,
+        ARCH: pinnedTool.appImageArch,
+        APPIMAGE_EXTRACT_AND_RUN: "1",
+      },
+    },
+  );
   await access(input.appImagePath, 1);
   await chmod(input.appImagePath, 0o755);
   await rm(appDir, { recursive: true, force: true });
   return input.appImagePath;
 }
 
-async function ensureAppImageTool(toolsRoot: string, tool: PinnedAppImageTool): Promise<string> {
-  const destination = join(toolsRoot, tool.fileName);
+export async function ensurePinnedAppImageFile(
+  toolsRoot: string,
+  artifact: PinnedAppImageTool,
+  options: {
+    readonly executable: boolean;
+    readonly fetchImpl?: (url: string) => Promise<Response>;
+  },
+): Promise<string> {
+  const destination = join(toolsRoot, artifact.fileName);
   const existing = await stat(destination).catch(() => undefined);
+  const mode = options.executable ? 0o755 : 0o644;
   if (existing?.isFile()) {
-    await assertAppImageToolDigest(destination, tool.sha256);
-    await chmod(destination, 0o755);
+    assertPinnedAppImageDigest(await readFile(destination), artifact, destination);
+    await chmod(destination, mode);
     return destination;
   }
   await mkdir(toolsRoot, { recursive: true });
-  const response = await fetch(tool.url);
+  const response = await (options.fetchImpl ?? fetch)(artifact.url);
   if (!response.ok) {
     throw new Error(
-      `Failed to download ${tool.fileName} (${response.status}). Install it locally or retry with network access.`,
+      `Failed to download ${artifact.fileName} (${response.status}). Install it locally or retry with network access.`,
     );
   }
-  await writeFile(destination, Buffer.from(await response.arrayBuffer()));
-  await assertAppImageToolDigest(destination, tool.sha256);
-  await chmod(destination, 0o755);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assertPinnedAppImageDigest(bytes, artifact);
+  const temporary = join(toolsRoot, `.${artifact.fileName}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, bytes, { mode });
+    await chmod(temporary, mode);
+    await rename(temporary, destination);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
   return destination;
 }
 
-async function assertAppImageToolDigest(toolPath: string, expectedSha256: string): Promise<void> {
-  const digest = createHash("sha256")
-    .update(await readFile(toolPath))
-    .digest("hex");
-  if (digest !== expectedSha256) {
+function assertPinnedAppImageDigest(
+  bytes: Buffer,
+  artifact: PinnedAppImageTool,
+  cachedPath?: string,
+): void {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== artifact.sha256) {
+    const remediation =
+      cachedPath === undefined ? "" : ` Remove the cached file at ${cachedPath} and retry.`;
     throw new Error(
-      `appimagetool SHA-256 mismatch (got ${digest}, expected ${expectedSha256}). Refusing to execute.`,
+      `${artifact.fileName} SHA-256 mismatch (got ${digest}, expected ${artifact.sha256}). Refusing to use.${remediation}`,
     );
   }
 }

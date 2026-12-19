@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -967,5 +968,59 @@ describe("createLocalHeadlessUpgradePorts", () => {
     });
     await inactivePorts.startService();
     expect(inactiveCalls).toEqual(["status", "install", "start"]);
+  });
+
+  it("prepares missing private runtime directories before acquiring maintenance ownership and refuses unsafe ones", async () => {
+    const base = mkdtempSync(join(realpathSync(tmpdir()), "oct-m-"));
+    roots.push(base);
+    const dataDirectory = join(base, "d");
+    const runtimeDirectory = join(base, "r");
+    const resolved = resolveHostRuntimePaths(
+      {
+        env: { OCTANT_DATA_DIR: dataDirectory },
+        platform: runtime.platform,
+        home: join(base, "h"),
+        temporaryDirectory: realpathSync(tmpdir()),
+        uid: process.getuid?.() ?? 0,
+      },
+      { createDataDirectory: false },
+    );
+    const paths = {
+      ...resolved,
+      runtimeDirectory,
+      socketPath: join(runtimeDirectory, "m.sock"),
+      controlSecretPath: join(runtimeDirectory, "m.secret"),
+      windowsSocketPath: join(runtimeDirectory, "m.windows.v1.sock"),
+      launcherRecordPath: join(runtimeDirectory, "m.launcher.json"),
+      threadSecretsDirectory: join(runtimeDirectory, "thread-secrets", "m"),
+    };
+    const stubServiceManager = {
+      status: async () => ({
+        kind: "systemd" as const,
+        installed: false,
+        enabled: false,
+        active: false,
+        session: "active" as const,
+        lingering: "unknown" as const,
+      }),
+      install: async () => undefined,
+      start: async () => undefined,
+      stop: async () => undefined,
+    };
+
+    expect(existsSync(runtimeDirectory)).toBe(false);
+    const ports = createHostHeadlessUpgradePorts(paths, stubServiceManager);
+    const lease = await ports.acquireMaintenanceOwner();
+    try {
+      expect(existsSync(runtimeDirectory)).toBe(true);
+      expect(statSync(runtimeDirectory).mode & 0o777).toBe(0o700);
+    } finally {
+      await lease.release();
+    }
+
+    chmodSync(runtimeDirectory, 0o755);
+    await expect(ports.acquireMaintenanceOwner()).rejects.toMatchObject({
+      code: "unsafe-mode",
+    });
   });
 });

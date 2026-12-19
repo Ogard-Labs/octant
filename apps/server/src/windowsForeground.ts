@@ -1,7 +1,7 @@
 import { THREAD_SECRETS_FOLDER } from "./threadSecrets/threadSecretFiles";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { lstatSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { win32 } from "node:path";
 import { Cause, Effect, Exit, Option } from "effect";
 import {
@@ -45,6 +45,38 @@ class WindowsForegroundStartupFailed extends Error {
   }
 }
 
+/**
+ * Resolves the native Windows host-owner binding and credential helper for
+ * either a packaged headless build (`lib/server/native/...` beside
+ * `lib/server/main.mjs`) or the desktop app layout (`resources/native/...`).
+ */
+export function resolveWindowsForegroundNativePaths(
+  moduleUrl: string,
+  exists: (path: string) => boolean = existsSync,
+): { readonly nativePath: string; readonly helperPath: string } {
+  const headlessNativePath = win32.normalize(
+    fileURLToPath(new URL("./native/octant-windows-host-owner.node", moduleUrl), { windows: true }),
+  );
+  const headlessHelperPath = win32.normalize(
+    fileURLToPath(new URL("./native/octant-credential-helper.exe", moduleUrl), { windows: true }),
+  );
+  if (exists(headlessNativePath) && exists(headlessHelperPath)) {
+    return { nativePath: headlessNativePath, helperPath: headlessHelperPath };
+  }
+  return {
+    nativePath: win32.normalize(
+      fileURLToPath(new URL("../../../../native/octant-windows-host-owner.node", moduleUrl), {
+        windows: true,
+      }),
+    ),
+    helperPath: win32.normalize(
+      fileURLToPath(new URL("../../../../native/octant-credential-helper.exe", moduleUrl), {
+        windows: true,
+      }),
+    ),
+  };
+}
+
 /** Windows composes native authority directly; it never manufactures Unix runtime paths. */
 export async function runWindowsForeground(
   launchConfig: ServerLaunchConfig,
@@ -53,12 +85,7 @@ export async function runWindowsForeground(
 ): Promise<void> {
   let phase: WindowsStartupPhase = "artifacts";
   try {
-    const nativePath = fileURLToPath(
-      new URL("../../../../native/octant-windows-host-owner.node", import.meta.url),
-    );
-    const helperPath = fileURLToPath(
-      new URL("../../../../native/octant-credential-helper.exe", import.meta.url),
-    );
+    const { nativePath, helperPath } = resolveWindowsForegroundNativePaths(import.meta.url);
     const helperMetadata = lstatSync(helperPath);
     if (!helperMetadata.isFile() || helperMetadata.isSymbolicLink())
       throw new Error("The native Windows credential artifact is unavailable.");

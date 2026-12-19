@@ -96,6 +96,18 @@ const config: ExpoConfig = {
     // status App Group's defaults; App Store Connect wants a stated reason for
     // each (ITMS-91053), and neither is in that manifest by default.
     privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyCollectedDataTypes: [
+        "DeviceID",
+        "OtherUserContent",
+        "PhotosorVideos",
+        "AudioData",
+      ].map((type) => ({
+        NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+      })),
       NSPrivacyAccessedAPITypes: [
         {
           NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace",

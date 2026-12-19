@@ -12,6 +12,7 @@ import {
   HostRuntimeOwnershipError,
   isInstallationOrigin,
   isPathConfinedWithin,
+  prepareHostRuntimePaths,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
   readInstallationRecord,
@@ -234,6 +235,7 @@ export async function runHeadlessArtifactCliCommand(
       const resolvedStateDirectory =
         stateDirectory === undefined ? undefined : resolve(stateDirectory);
       if (
+        process.platform !== "win32" &&
         resolvedStateDirectory !== undefined &&
         (resolvedInstallRoot === resolvedStateDirectory ||
           resolvedInstallRoot.startsWith(resolvedStateDirectory + sep))
@@ -729,6 +731,11 @@ export function createHostHeadlessUpgradePorts(
       stop: () => serviceManager.stop(),
     },
     acquireMaintenance: async () => {
+      // Ensure private runtime directories (including `/tmp/octant-<uid>`) exist
+      // and pass safety checks before binding the maintenance control socket, so
+      // upgrades and rollbacks succeed before a host has ever started or after a
+      // reboot clears `/tmp`.
+      await prepareHostRuntimePaths(paths);
       const acquisition = await acquireHostRuntimeOwner({
         paths,
         hostId: deriveHostRuntimeHostId(paths.dataDirectory),

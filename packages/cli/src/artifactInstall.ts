@@ -1,5 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { chmod, cp, lstat, mkdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises";
+import {
+  chmod,
+  cp,
+  lstat,
+  mkdir,
+  readFile,
+  readlink,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  unlink,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   createReleaseFeedVerifier,
@@ -414,6 +426,9 @@ export async function uninstallHeadlessArtifact(
       "The data directory lies inside the install root; uninstall would destroy user data.",
     );
   }
+  if (process.platform === "win32") {
+    await rmdir(join(installRoot, CURRENT_LINK)).catch(() => undefined);
+  }
   await rm(installRoot, { force: true, recursive: true });
   return { outcome: "uninstalled", dataPreserved: true };
 }
@@ -510,9 +525,13 @@ async function readCurrentInstallation(
       "No Octant version is currently installed at this install root.",
     );
   }
-  const resolvedRoot = isAbsolute(versionRoot)
-    ? versionRoot
-    : resolve(optionsInstallRoot, versionRoot);
+  const cleanedTarget =
+    versionRoot.startsWith("\\\\?\\") && /^[A-Za-z]:\\/.test(versionRoot.slice(4))
+      ? versionRoot.slice(4)
+      : versionRoot;
+  const resolvedRoot = isAbsolute(cleanedTarget)
+    ? cleanedTarget
+    : resolve(optionsInstallRoot, cleanedTarget);
   const manifest = decodeHeadlessArtifactManifest(
     await readFile(join(resolvedRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),
   );
@@ -538,13 +557,14 @@ async function switchCurrentLink(installRoot: string, versionRoot: string): Prom
   if (process.platform === "win32") {
     // Windows directory junctions require neither elevation nor Developer Mode,
     // unlike symbolic links. Because rename cannot overwrite an existing
-    // junction, remove the old link inside the already-held maintenance lock.
+    // junction and `rm(..., { recursive: false })` throws EISDIR on junctions,
+    // remove the old junction with `rmdir` inside the held maintenance lock.
     await symlink(versionRoot, temporary, "junction");
     try {
-      await rm(linkPath, { recursive: false, force: true }).catch(() => undefined);
+      await removeWindowsLink(linkPath);
       await rename(temporary, linkPath);
     } catch (error) {
-      await rm(temporary, { recursive: false, force: true }).catch(() => undefined);
+      await removeWindowsLink(temporary);
       throw error;
     }
     return;
@@ -555,6 +575,15 @@ async function switchCurrentLink(installRoot: string, versionRoot: string): Prom
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
+  }
+}
+
+async function removeWindowsLink(path: string): Promise<void> {
+  try {
+    await rmdir(path);
+  } catch (error) {
+    if ((error as { readonly code?: unknown }).code === "ENOENT") return;
+    await unlink(path).catch(() => undefined);
   }
 }
 

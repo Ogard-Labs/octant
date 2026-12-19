@@ -181,7 +181,7 @@ describe("turning phone notifications on for a computer", () => {
       reason: "host-missing-android-credential",
     });
     expect(formatEnableRefusal("host-missing-android-credential", "Studio Mac")).toBe(
-      "Add a Google service account in Settings › General on Studio Mac to notify Android devices.",
+      "Add a Google service account in Settings › Notifications on Studio Mac to notify Android devices.",
     );
     expect(androidOnAppleOnly.bodies).toHaveLength(0);
     expect(await androidBook.list()).toEqual([]);
@@ -202,7 +202,7 @@ describe("turning phone notifications on for a computer", () => {
       reason: "host-missing-ios-credential",
     });
     expect(formatEnableRefusal("host-missing-ios-credential", "Studio Mac")).toBe(
-      "Add an Apple push key in Settings › General on Studio Mac to notify iPhones and iPads.",
+      "Add an Apple push key in Settings › Notifications on Studio Mac to notify iPhones and iPads.",
     );
     expect(iosOnGoogleOnly.bodies).toHaveLength(0);
     expect(await iosBook.list()).toEqual([]);

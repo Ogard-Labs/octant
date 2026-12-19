@@ -1,17 +1,26 @@
 import { createHash } from "node:crypto";
-import { win32 } from "node:path";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, win32 } from "node:path";
+import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import {
   encodeOwnerReceipt,
+  HostRuntimeOwnershipError,
   type HostRuntimeOwnerReceipt,
   type WindowsHostProfileNative,
 } from "@octant/host-runtime";
+import { HeadlessInstallError } from "./artifactInstall";
 import { runServerLifecycleCommand } from "./serverLifecycle";
 import type { UserServiceManager, UserServiceStatus } from "./serviceManager";
 import {
+  createWindowsHeadlessUpgradePorts,
   createWindowsHostOwnerPort,
+  defaultWindowsHeadlessInstallRootFromProfile,
   openWindowsCliHost,
+  runWindowsMaintenanceHold,
   runWindowsWebCommand,
+  spawnWindowsMaintenanceHoldProcess,
   windowsLogonEntryPolicy,
   windowsNativeHostOwnerPath,
   type WindowsCliHost,
@@ -281,5 +290,232 @@ describe("opening the web client on Windows", () => {
 
     expect(outcome.kind).toBe("opened");
     expect(chunks.join("")).toContain("Octant web client opened at http://127.0.0.1:13773/");
+  });
+});
+
+describe("Windows headless install root and upgrade ports", () => {
+  it("derives the headless install root from LOCALAPPDATA or the native profile ancestor", () => {
+    expect(
+      defaultWindowsHeadlessInstallRootFromProfile(paths, {
+        LOCALAPPDATA: "C:\\Users\\fixture\\AppData\\Local",
+      }),
+    ).toBe("C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install");
+    expect(defaultWindowsHeadlessInstallRootFromProfile(paths, {})).toBe(
+      "C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install",
+    );
+  });
+
+  it("holds native maintenance ownership in the helper process until stdin closes and then releases it", async () => {
+    let closedHandle = false;
+    let claimedReceipt: { readonly serviceMode?: unknown } | undefined;
+    const binding: WindowsHostProfileNative = {
+      ...native({ status: "missing" }),
+      prepare: () => ({
+        status: "prepared",
+        pid: 4242,
+        processStart: "win32:0000000100000002",
+        endpoint: `\\\\.\\pipe\\Octant-host-${"a".repeat(64)}`,
+      }),
+      claim: (raw) => {
+        claimedReceipt = JSON.parse(raw.toString("utf8")) as { readonly serviceMode?: unknown };
+        return { status: "owned" };
+      },
+      close: () => {
+        closedHandle = true;
+        return { status: "closed" };
+      },
+    };
+    const stdin = new PassThrough();
+    const chunks: string[] = [];
+    const run = runWindowsMaintenanceHold({
+      env: {},
+      stdin,
+      stdout: { write: (chunk) => void chunks.push(chunk) },
+      host: { status: "ready", native: binding },
+    });
+
+    await vi.waitFor(() => {
+      expect(chunks.join("")).toBe('{"status":"owned"}\n');
+    });
+    expect(claimedReceipt?.serviceMode).toBe("maintenance");
+    expect(closedHandle).toBe(false);
+
+    stdin.end();
+    await expect(run).resolves.toBe(0);
+    expect(closedHandle).toBe(true);
+  });
+
+  it("distinguishes transient draining-owner unavailability from permanent profile refusals in the helper", async () => {
+    const host = { status: "ready" as const, native: native() };
+
+    const unavailableChunks: string[] = [];
+    await expect(
+      runWindowsMaintenanceHold({
+        env: {},
+        stdin: new PassThrough(),
+        stdout: { write: (chunk) => void unavailableChunks.push(chunk) },
+        host,
+        acquireOwner: async () => ({ status: "refused", reason: "owner-unavailable" }),
+      }),
+    ).resolves.toBe(1);
+    expect(unavailableChunks.join("")).toBe('{"status":"owner-unavailable"}\n');
+
+    const refusedChunks: string[] = [];
+    await expect(
+      runWindowsMaintenanceHold({
+        env: {},
+        stdin: new PassThrough(),
+        stdout: { write: (chunk) => void refusedChunks.push(chunk) },
+        host: { status: "refused", message: "elevated prompt" },
+      }),
+    ).resolves.toBe(1);
+    expect(refusedChunks.join("")).toBe('{"status":"refused"}\n');
+  });
+
+  it("waits for the maintenance helper OS process to exit before resolving release", async () => {
+    const sandbox = await mkdtemp(join(tmpdir(), "octant-win-maint-"));
+    const markerPath = join(sandbox, "exited.txt");
+    try {
+      const childScript = [
+        'const fs = require("node:fs");',
+        'process.stdout.write(JSON.stringify({ status: "owned" }) + "\\n");',
+        "process.stdin.resume();",
+        'process.stdin.once("end", () => {',
+        "  setTimeout(() => {",
+        "    fs.writeFileSync(process.env.MARKER_PATH, String(process.pid));",
+        "    process.exit(0);",
+        "  }, 40);",
+        "});",
+      ].join("\n");
+
+      const acquisition = await spawnWindowsMaintenanceHoldProcess({
+        env: { ...process.env, MARKER_PATH: markerPath },
+        executable: process.execPath,
+        args: ["-e", childScript],
+      });
+      expect(acquisition.kind).toBe("owner");
+      if (acquisition.kind !== "owner") return;
+
+      await acquisition.release();
+      const childPid = Number((await readFile(markerPath, "utf8")).trim());
+      expect(Number.isSafeInteger(childPid)).toBe(true);
+      expect(() => process.kill(childPid, 0)).toThrow();
+    } finally {
+      await rm(sandbox, { recursive: true, force: true });
+    }
+  });
+
+  it("maps helper statuses to retryable owner-unhealthy, attached, and fatal refusals", async () => {
+    await expect(
+      spawnWindowsMaintenanceHoldProcess({
+        env: process.env,
+        executable: process.execPath,
+        args: ["-e", 'process.stdout.write(JSON.stringify({ status: "attached" }) + "\\n");'],
+      }),
+    ).resolves.toEqual({ kind: "attached" });
+
+    let unavailableError: unknown;
+    try {
+      await spawnWindowsMaintenanceHoldProcess({
+        env: process.env,
+        executable: process.execPath,
+        args: [
+          "-e",
+          'process.stdout.write(JSON.stringify({ status: "owner-unavailable" }) + "\\n"); process.exit(1);',
+        ],
+      });
+    } catch (error) {
+      unavailableError = error;
+    }
+    expect(unavailableError).toBeInstanceOf(HostRuntimeOwnershipError);
+    expect(unavailableError instanceof HostRuntimeOwnershipError && unavailableError.code).toBe(
+      "owner-unhealthy",
+    );
+
+    let refusedError: unknown;
+    try {
+      await spawnWindowsMaintenanceHoldProcess({
+        env: process.env,
+        executable: process.execPath,
+        args: [
+          "-e",
+          'process.stdout.write(JSON.stringify({ status: "refused" }) + "\\n"); process.exit(1);',
+        ],
+      });
+    } catch (error) {
+      refusedError = error;
+    }
+    expect(refusedError).toBeInstanceOf(HeadlessInstallError);
+    expect(refusedError instanceof HeadlessInstallError && refusedError.code).toBe(
+      "owner-stop-refused",
+    );
+  });
+
+  it("retries transient maintenance unavailability, releases the child before restarting, and refuses permanent failures", async () => {
+    const events: string[] = [];
+    let attempts = 0;
+    const serviceManager = {
+      status: vi.fn(async () => ({
+        kind: "task-scheduler" as const,
+        installed: true,
+        enabled: true,
+        active: true,
+        session: "active" as const,
+        lingering: "disabled" as const,
+      })),
+      install: vi.fn(async () => {
+        events.push("install");
+      }),
+      start: vi.fn(async () => {
+        events.push("start");
+      }),
+      stop: vi.fn(async () => {
+        events.push("stop");
+      }),
+    };
+    const ports = createWindowsHeadlessUpgradePorts({
+      host: { native: native({ status: "missing" }), paths },
+      env: { SystemRoot: "C:\\Windows", USERDOMAIN: "DEVBOX" },
+      installRoot: "C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install",
+      username: "fixture",
+      serviceManager,
+      acquireMaintenance: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new HostRuntimeOwnershipError("owner-unhealthy", "previous owner exiting");
+        }
+        events.push("acquire");
+        return {
+          kind: "owner",
+          release: async () => {
+            events.push("release-exited");
+          },
+        };
+      },
+    });
+
+    await expect(ports.requestOwnerStop()).resolves.toBe(true);
+    const maintenance = await ports.acquireMaintenanceOwner();
+    await maintenance.release();
+    await ports.startService();
+    expect(attempts).toBe(2);
+    expect(events).toEqual(["acquire", "release-exited", "stop", "install", "start"]);
+
+    const refusingPorts = createWindowsHeadlessUpgradePorts({
+      host: { native: native({ status: "missing" }), paths },
+      env: {},
+      installRoot: "C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install",
+      username: "fixture",
+      serviceManager,
+      acquireMaintenance: async () => {
+        throw new HeadlessInstallError(
+          "owner-stop-refused",
+          "Octant could not acquire Windows maintenance ownership.",
+        );
+      },
+    });
+    await expect(refusingPorts.acquireMaintenanceOwner()).rejects.toThrow(
+      /Windows maintenance ownership/,
+    );
   });
 });

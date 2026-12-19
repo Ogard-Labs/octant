@@ -1137,10 +1137,21 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   `debian:bookworm-slim`) runs as unprivileged UID/GID `10001:10001` with
   `installation.json` `owner: "container"` (root-owned, read-only to the host
   process), `VOLUME ["/data", "/config", "/state"]`, `STOPSIGNAL SIGTERM`,
-  and a `/health` probe. `octant doctor` detects container execution and probes
-  `bwrap --unshare-user`; when unprivileged user namespaces are blocked by the
-  container runtime, confined sandboxes stay closed and Octant never requests
-  `--privileged` or falls back to unconfined execution.
+  and a `/health` probe on `127.0.0.1:${OCTANT_SERVER_PORT:-4096}`. Because
+  the local HTTP server remains strictly loopback-only (`127.0.0.1`, never
+  `0.0.0.0`), Docker bridge `-p 127.0.0.1:4096:4096` cannot forward into it;
+  Linux container deployments use `--network host` so local HTTP stays on host
+  loopback and the authenticated HTTPS remote listener (`EXPOSE 8443`, enabled
+  via `octant listener enable --hostname <private-or-tailscale-ip> --port 8443`
+  followed by `octant pair`) binds the real private/Tailscale interface directly. When
+  the per-user service manager is unavailable (such as inside a container),
+  `octant server status`, `octant server logs`, and `octant server stop` still
+  report and stop a live authenticated foreground owner over the local control
+  socket, and `octant status` honors `OCTANT_SERVER_PORT`. `octant doctor`
+  detects container execution and probes `bwrap --unshare-user`; when
+  unprivileged user namespaces are blocked by the container runtime, confined
+  sandboxes stay closed and Octant never requests `--privileged` or falls back
+  to unconfined execution.
 - **Compatibility recovery:** When a host's work wire version is older than a
   client's, clients probe `capabilities` (only after verifying identity, pin,
   revocation, and Full authorization) and recover the host through the narrow

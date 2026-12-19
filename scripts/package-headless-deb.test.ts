@@ -163,13 +163,18 @@ describe("package-headless-deb and container Dockerfile invariants", () => {
     expect(dockerfile).toContain('"owner":"container"');
     expect(dockerfile).toContain("sha256sum");
     expect(dockerfile).toContain("HEALTHCHECK");
+    expect(dockerfile).toContain("${OCTANT_SERVER_PORT:-4096}/health");
+    expect(dockerfile).toContain("EXPOSE 8443");
+    expect(dockerfile).toContain('CMD ["server", "run"]');
     expect(dockerfile).toContain("STOPSIGNAL SIGTERM");
     expect(dockerfile).toContain("libatomic1");
     expect(dockerfile).toContain("procps");
+    expect(dockerfile).not.toContain("-p 127.0.0.1:4096:4096");
     const instructions = dockerfile
       .split("\n")
       .filter((line) => !line.trimStart().startsWith("#"))
       .join("\n");
+    expect(instructions).not.toContain("EXPOSE 4096");
     expect(instructions).not.toContain("--privileged");
     expect(instructions).not.toContain("--self-built");
   });
