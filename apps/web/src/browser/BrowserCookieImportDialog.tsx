@@ -190,7 +190,7 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
                     Access.
                   </li>
                   <li>
-                    Switch on <strong>Octant</strong>. If it is not listed, reveal it in Finder and
+                    Switch on <strong>Octant</strong>. If it is not listed, show it in Finder and
                     drag it in.
                     {revealAppInFinder === undefined ? null : (
                       <div className="browser-cookie-import__step-action">
@@ -200,7 +200,7 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
                           type="button"
                           variant="secondary"
                         >
-                          Show app in Finder
+                          Show in Finder
                         </OctantButton>
                       </div>
                     )}
