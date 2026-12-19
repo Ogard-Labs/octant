@@ -21,7 +21,8 @@ const REMEDIES: Readonly<Record<RemoteSetupCheckReason, string>> = {
     "Run server checks at this computer or from a device its person paired. Restricted sessions cannot probe servers.",
   "needs-local-window":
     "Run server checks in the Octant window on the computer running Octant. A paired client cannot administer its servers.",
-  "server-not-registered": "Register this server under Permissions › Servers before checking it.",
+  "server-not-registered":
+    "Register this server under Permissions › Your servers before checking it.",
   "registration-changed":
     "The registered server changed during the check. Inspect its alias and login user, then check again.",
   "missing-agent":
@@ -231,8 +232,8 @@ export function RemoteSetupChecks(props: {
               : servers === undefined && !loadFailed
                 ? "Loading registered servers…"
                 : servers !== undefined && servers.length === 0
-                  ? "Register a server under Permissions › Servers, then return here to check it."
-                  : "The SSH alias and login user registered under Permissions › Servers."
+                  ? "Register a server under Permissions › Your servers, then return here to check it."
+                  : "The SSH alias and login user registered under Permissions › Your servers."
           }
           htmlFor={`${id}-server`}
           label="Registered server to check"
@@ -349,10 +350,14 @@ export function RemoteSetupChecks(props: {
         <div className="host-settings__controls">
           {/* The state is the row's meta text, as Computer use's Working test
               says it: a chip of the same 7% fill beside the button read as a
-              second, dimmed button. */}
-          <span aria-busy={busy} aria-live="polite" className="oct-meta">
-            {phaseWord}
-          </span>
+              second, dimmed button. Once a check has answered, the answer
+              under the row says it, so the word gives way: "Stopped" beside
+              the button and again in the answer said one thing twice. */}
+          {answer.length > 0 && !busy ? null : (
+            <span aria-busy={busy} aria-live="polite" className="oct-meta">
+              {phaseWord}
+            </span>
+          )}
           {busy ? (
             <OctantButton
               size="sm"
@@ -383,7 +388,7 @@ export function RemoteSetupChecks(props: {
                   (props.intent === "server-folder" && !folder.trim().startsWith("/")))
             }
           >
-            {phase === "idle" ? "Run read-only checks" : "Recheck read-only"}
+            {phase === "idle" ? "Run read-only checks" : "Check again"}
           </OctantButton>
         </div>
       </SettingRow>

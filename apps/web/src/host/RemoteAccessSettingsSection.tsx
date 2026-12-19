@@ -29,6 +29,7 @@ import { PrepareShutdownContext } from "../environment/threadMove/prepareShutdow
 import { failureMessage } from "../lib/failureMessage";
 import {
   SettingRow,
+  SettingsEmptyRow,
   SettingsFactList,
   SettingsSection,
   SettingsState,
@@ -47,7 +48,7 @@ import type {
   RemotePendingPairingRequest,
 } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -280,6 +281,7 @@ export function RemoteAccessSettingsSection({
   const listenerOpener = useRef<HTMLButtonElement>(null);
   const revokeAllOpener = useRef<HTMLButtonElement>(null);
   const hostnameId = useId();
+  const [hostnameLeft, setHostnameLeft] = useState(false);
   const certificateId = useId();
   const certificateChoiceId = useId();
   const keyId = useId();
@@ -330,6 +332,11 @@ export function RemoteAccessSettingsSection({
   // not exist while the listener is off; once it is up they are read again,
   // so enabling the listener shows them without reopening the page.
   const listenerReady = status?.state === "ready";
+  const listenerNeverSet =
+    status !== undefined &&
+    status.state !== "ready" &&
+    status.state !== "failed" &&
+    status.hostname === null;
   useEffect(() => {
     if (listenerReady) void refreshInventory();
   }, [listenerReady, refreshInventory]);
@@ -343,6 +350,19 @@ export function RemoteAccessSettingsSection({
       ? undefined
       : remoteListenerOrigin(draft.hostname.trim(), draftPort);
   const draftExposure = classifyRemoteListenerAddress(draft.hostname);
+  // What is wrong with a typed address is said under its field once the person
+  // leaves it, and goes as soon as the address is one Octant listens on.
+  const hostnameProblem =
+    !hostnameLeft ||
+    draft.hostname.trim() === "" ||
+    draftExposure === "lan-private" ||
+    draftExposure === "tailscale"
+      ? undefined
+      : draftExposure === "loopback"
+        ? "A loopback address cannot be reached by another device."
+        : draftExposure === "public"
+          ? "Octant does not listen on public addresses."
+          : "Enter a private LAN or Tailscale address.";
   const certificateChoice =
     draft.certificate ?? (status?.certificateSource === "pasted" ? "pasted" : "self-made");
   const draftComplete =
@@ -631,18 +651,7 @@ export function RemoteAccessSettingsSection({
           <SettingsState kind="loading">Reading the remote listener…</SettingsState>
         ) : listener.kind === "error" ? (
           <SettingsState kind="error">{listener.message}</SettingsState>
-        ) : listener.status.state !== "ready" &&
-          listener.status.state !== "failed" &&
-          listener.status.hostname === null ? (
-          // Off and never set up, every fact would be a dash: one line says so instead.
-          <div className="settings-panel__body">
-            <OctantEmpty
-              detail="Enable it below to give paired devices an address to connect to."
-              layout="line"
-              title="The remote listener is off"
-            />
-          </div>
-        ) : (
+        ) : listenerNeverSet ? null : (
           <SettingsFactList
             facts={[
               {
@@ -703,6 +712,14 @@ export function RemoteAccessSettingsSection({
             trailing edge like every other Settings row; labels over full-width
             fields read as a second form style (review, 2026-12-18). */}
         <div className="setgroup">
+          {/* Off and never set up, every fact would be a dash: the group's
+              first row says so instead, as every empty line in Settings does. */}
+          {listenerNeverSet ? (
+            <SettingsEmptyRow>
+              The remote listener is off. Enable it below to give paired devices an address to
+              connect to.
+            </SettingsEmptyRow>
+          ) : null}
           <SettingRow
             description="A private network or Tailscale name or address."
             // A link to the listener lands on its first field.
@@ -713,13 +730,23 @@ export function RemoteAccessSettingsSection({
             settingId="remote-listener-hostname"
           >
             <OctantInput
+              aria-invalid={hostnameProblem === undefined ? undefined : true}
+              {...(hostnameProblem === undefined
+                ? {}
+                : { "aria-describedby": `${hostnameId}-error` })}
               autoComplete="off"
               className="settings-view__text-input"
               id={hostnameId}
+              onBlur={() => {
+                if (draft.hostname.trim() !== "") setHostnameLeft(true);
+              }}
               onChange={(event) => setDraft({ ...draft, hostname: event.target.value })}
               placeholder="mac.tailnet.ts.net"
               value={draft.hostname}
             />
+            {hostnameProblem === undefined ? null : (
+              <OctantFieldError id={`${hostnameId}-error`}>{hostnameProblem}</OctantFieldError>
+            )}
           </SettingRow>
           <SettingRow
             description="The port paired devices connect to."
@@ -796,17 +823,6 @@ export function RemoteAccessSettingsSection({
               </SettingRow>
             </>
           )}
-          {draft.hostname.trim() !== "" &&
-          draftExposure !== "lan-private" &&
-          draftExposure !== "tailscale" ? (
-            <OctantAlert layout="row" tone="warning">
-              {draftExposure === "loopback"
-                ? "A loopback address cannot be reached by another device."
-                : draftExposure === "public"
-                  ? "Octant does not listen on public addresses."
-                  : "Enter a private LAN or Tailscale address."}
-            </OctantAlert>
-          ) : null}
           <SettingRow
             description="The address paired devices connect to."
             more="Use a private network or Tailscale address. A certificate made by this computer pairs the Octant apps through a pairing code; to pair a browser, use your own certificate that browsers trust. Loopback and public addresses are refused."

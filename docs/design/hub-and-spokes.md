@@ -627,7 +627,9 @@ the CLI. The hub depends on that:
   pasting one ([decision H14](#decisions)). Tailscale obtains that
   certificate from a public certificate authority, so the machine's tailnet
   name appears in public certificate-transparency logs; the hub says so
-  before it asks. The phone and desktop apps keep using the pinned self-made
+  before it asks, in a confirmation its switch opens, and confirming is the
+  acknowledgement (a checkbox under the switch was the one row of its kind
+  among Settings' switches). The phone and desktop apps keep using the pinned self-made
   certificate and need none of this. The listener serves the self-made
   certificate by default, to every client that sends no server name, an
   address, or any other name, and serves the Tailscale certificate only to a

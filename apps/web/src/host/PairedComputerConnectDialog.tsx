@@ -1,11 +1,12 @@
 import { useCallback, useId, useState } from "react";
 import type { RemotePairingClient } from "@octant/client-runtime";
 import { failureMessage } from "../lib/failureMessage";
-import { SettingsFactList, SettingsState } from "../settings/primitives";
+import { SettingsFactList } from "../settings/primitives";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import type { HostFederationStack } from "./useHostFederationLifecycle";
@@ -44,6 +45,7 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
   } = props;
   const codeId = useId();
   const titleId = useId();
+  const reasonId = useId();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -86,6 +88,8 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
     }
   };
 
+  const codeMissing = !busy && code.trim().length === 0;
+
   const finishClaim = useCallback(
     (outcome: "paired" | "left") => {
       const finished = claiming;
@@ -114,10 +118,8 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
       onClose={resetAndClose}
       open={open}
     >
+      <OctantDialogHeader title={`Connect to ${hostName}`} titleId={titleId} />
       <div className="settings-panel__stack">
-        <h2 className="octant-dialog__title" id={titleId}>
-          Connect to {hostName}
-        </h2>
         <SettingsFactList
           facts={[
             { label: "Computer", value: hostName },
@@ -135,7 +137,7 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
         {claiming === undefined ? (
           <>
             <p className="settings-section-line">
-              Paste the pairing code created on {hostName} (in Settings → Remote access or with{" "}
+              Paste the pairing code created on {hostName} (in Settings › Remote access or with{" "}
               <code>octant pair</code>). Both computers still confirm the comparison code.
             </p>
             <OctantField>
@@ -143,22 +145,33 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
               {/* One line, as Settings' pairing field is: a three-line code
                   block was the heaviest thing in the dialog. */}
               <OctantInput
+                {...(errorMessage === undefined
+                  ? {}
+                  : { "aria-describedby": `${codeId}-error`, "aria-invalid": true })}
                 autoComplete="off"
                 id={codeId}
-                onChange={(event) => setCode(event.target.value)}
+                onChange={(event) => {
+                  setCode(event.target.value);
+                  setErrorMessage(undefined);
+                }}
                 placeholder="Paste the pairing code"
                 spellCheck={false}
                 value={code}
               />
+              {/* What was wrong with the code, under the field it is about: a
+                  red card under the field read as the dialog's own failure. */}
+              {errorMessage === undefined ? null : (
+                <OctantFieldError id={`${codeId}-error`}>{errorMessage}</OctantFieldError>
+              )}
             </OctantField>
-            {errorMessage === undefined ? null : (
-              <SettingsState kind="error">{errorMessage}</SettingsState>
-            )}
-            <div className="octant-dialog__actions">
+            <OctantDialogFooter
+              {...(codeMissing ? { reason: "Paste a pairing code.", reasonId } : {})}
+            >
               <OctantButton onClick={resetAndClose} type="button" variant="outline">
                 Stay watching
               </OctantButton>
               <OctantButton
+                {...(codeMissing ? { "aria-describedby": reasonId } : {})}
                 disabled={busy || code.trim().length === 0}
                 onClick={() => void startConnect()}
                 type="button"
@@ -166,7 +179,7 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
               >
                 Connect
               </OctantButton>
-            </div>
+            </OctantDialogFooter>
           </>
         ) : (
           <PairedComputerClaim

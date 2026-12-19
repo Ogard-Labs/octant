@@ -81,13 +81,16 @@ describe("read-only guided setup checks", () => {
     await user.click(screen.getByRole("button", { name: "Stop check" }));
     expect(check.mock.calls[0]?.[1]?.aborted).toBe(true);
     await act(async () => finish?.({ status: "connected", reason: "ready", folder: "/srv/app" }));
-    expect(screen.getByText("Stopped")).toBeVisible();
-    expect(screen.queryByText("Connected")).toBeNull();
+    // The answer says it stopped; the state word beside the button does not
+    // say it a second time.
+    expect(screen.getByText(/The check stopped/)).toBeVisible();
+    expect(screen.queryByText("Stopped")).toBeNull();
+    expect(screen.queryByText(/The read-only SSH check completed/)).toBeNull();
     expect(check).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Recheck read-only" }));
+    await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(screen.getByText("Reconnecting…")).toBeVisible();
     await act(async () => finish?.({ status: "connected", reason: "ready", folder: "/srv/app" }));
-    expect(await screen.findByText("Connected")).toBeVisible();
+    expect(await screen.findByText(/The read-only SSH check completed/)).toBeVisible();
   });
   it("refuses to claim host reachability from a local listener status", async () => {
     const user = userEvent.setup();

@@ -564,8 +564,12 @@ ordinary row with a **Prepare…** button (it was a button the width of the
 page); without load balancing the row stands in a section of its own.
 
 Remote access says plainly what is not set up: while the remote listener is
-off and has no address, its facts are one line, "The remote listener is off",
-not a table of dashes. **What do you want to do remotely?** is one grey group.
+off and has no address, its facts are the listener group's first row, the one
+grey line "The remote listener is off. Enable it below to give paired devices
+an address to connect to.", not a table of dashes. Every empty line on the page
+is that one line ending on a period (Access activity, Paired devices,
+Connections, Agent access): a bold title over a sentence, a box with and
+without a period and a plain row read as four empty styles on one page. **What do you want to do remotely?** is one grey group.
 Its first row is a segmented control of the three journeys, with one line in
 the meta ink saying what stays where: as buttons they looked exactly like the
 page's section chips above them. Control an Octant computer is chosen until
@@ -573,16 +577,19 @@ the person picks another, since a segmented control with no segment chosen
 read as no choice at all; choosing starts nothing. Then come **How it works**,
 a fold holding the journey's steps and notes; for a server journey, the server
 (and folder and runtime) to check as rows; **Read-only checks**, a row whose
-state (Not checked, Checking…, Reconnecting…, Ready, Connected, Disconnected,
-Stopped) is plain meta text before its button at the row's end, as Computer
-use's Working test says its state, because a chip with the button's fill read
-as a second, dimmed button, with what it found
-as the row under it; **Next step**, a row whose Continue is the secondary
+state (Not checked, Checking…, Reconnecting…) is plain meta text before its
+button at the row's end, as Computer use's Working test says its state, because
+a chip with the button's fill read as a second, dimmed button, with what it
+found as the row under it; once a check answers, that answer says the state in
+its tone and the word gives way, and the button reads **Check again** ("Stopped
+· Recheck read-only" over a notice saying it stopped said one thing twice); **Next step**, a row whose Continue is the secondary
 button; and the two server setup guides, **Connect with Tailscale** and **Set
 up Cloudflare private routing**, as folds whose closed line says what each
 holds. The steps stood open as a page of text, with the checks' buttons and
 "Not checked" loose under them. **Pair with another computer** is the shared
-add form, the code field with **Pair** beside it at the row's end; making a code from a terminal (`octant pair`) waits
+add form, the code field with **Pair** beside it at the row's end, and a code
+the desktop app refuses is said in red under the field until it is edited (a
+red card under the group sat apart from the field it was about); making a code from a terminal (`octant pair`) waits
 behind the row's More, since a command in the row's sentence read as running
 text. A row's action is the Settings secondary button and a destructive one the
 destructive button; the solid one is kept for **Approve** where a request waits
@@ -593,17 +600,30 @@ edge, and the last row, Enable the listener, holds its buttons: labels over
 full-width fields read as a second form style. Port is the shared 88px number
 field and Certificate the shared 180px select (**Made by Octant** or **My own
 certificate**); a text field a select's width and a select grown past it left
-two ragged edges. A link to the listener lands on
-Hostname. **Pair a device** is one group: **Pairing network** (while the
+two ragged edges. An address Octant will not listen on (loopback, public, or
+not an address) is said in red under Hostname, with the field
+`aria-invalid`, once the person leaves the field, and goes as soon as the
+address is private; it was a neutral row three rows below the field. A link to
+the listener lands on Hostname. **Pair a device** is one group: **Pairing network** (while the
 listener runs), **Pairing link** (or **Pairing code** for a listener serving
 its own certificate) with its Create button at the row's end, and **Keep
 devices paired for**, which was a section of its own; the network was a select
 the card's width over an empty band. With no other computer, **Connections**
-is its group with the one line "No other computers"; the search, Map and List,
+is its group with the one line "No other computers. Add one to pair with it and
+see here how they connect."; the search, Map and List,
 zoom and Link selected come with a second computer, in one group with the map,
 since a toolbar and a count loose above an empty map read as unfinished. The connected-computers strip names a known reason in words after the
 state ("Not allowed · credential expired") and leaves out a code it cannot
-name. A Settings form dialog whose body scrolls, such as **New agent grant**,
+name. **New agent grant** is a 560px form on the shared dialog frame, its fields
+two to a line (Name and Days until it ends, the Projects and the Modes
+checklists, the two levels, then what else it may do), every group named at the
+field label's 15/500, so the whole grant shows at a desktop size: in one
+420px column it ran past the 640px cap and scrolled at 1440. Why **Make
+grant** waits is the footer's one line ("Add a name for this grant.", "Choose a
+Project for Code or Work.", "Fix the number of days."), and a number of days it
+cannot take is said in red under its field. **Connect to** a computer from a
+watching thread says a refused pairing code under its field the same way, and
+why **Connect** waits in its footer. A Settings form dialog whose body scrolls
 draws a hairline over its answers, saying the rows go on beneath, and its rows
 fade into the footer while more wait under it; every scrolling form dialog
 does both, since one dialog with the fade beside others without it read as two
@@ -667,8 +687,11 @@ app: this computer's loopback address, and when Tailscale HTTPS is on also
 `https://<name>.ts.net:<port>/api/agent-access/mcp`. Under each grant, **signed-in
 apps** list what each calls itself ("Calls itself Claude Code"), when it signed
 in, its last use and where from, and when it expires, with **Sign out** where
-the person may end it. A grant with none shows nothing extra. **Connect an app**
-is the last row of the grants' group, whose **Set up an app…** opens a dialog: the person picks Claude Code, Codex, OpenCode,
+the person may end it. A grant with none shows nothing extra. The grants lead
+the section's group, so with none "No agent has a grant." is its first row,
+as every empty line is; the **Agents on other computers** row with **New agent
+grant…** follows them. **Connect an app**
+is the group's last row, whose **Set up an app…** opens a dialog: the person picks Claude Code, Codex, OpenCode,
 Hermes Agent, OpenClaw, Other MCP client (the address and "sign in with
 OAuth") or Bridge (no OAuth), and sees that client's own command or config for
 a remote Streamable HTTP server with OAuth sign-in, each block with its own
@@ -696,7 +719,7 @@ device added at its level, changed from one level to another, or removed
 expired), with a meta line naming who did it (you on this computer, a device
 by its label, an agent by its name, or this computer) and how long ago. With
 nothing recorded the section is the one line "No devices added, removed or
-re-leveled yet". It refreshes as each change is journaled. Above the list,
+re-leveled yet.". It refreshes as each change is journaled. Above the list,
 each change notice, a paired device or an agent raising a thread's level or
 adding or replacing a provider key, is a row naming who changed what, with
 **Undo**, **Revoke** the device (or **End** the agent's access) and
