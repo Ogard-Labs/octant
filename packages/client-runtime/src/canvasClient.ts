@@ -60,6 +60,7 @@ import {
   type PublishedSnapshotRunRequest,
 } from "@octant/contracts";
 import { DesignSystemList } from "@octant/contracts/design-systems";
+import { CanvasLibraryResult, type CanvasLibraryCommand } from "@octant/contracts/canvas-library";
 import type {
   ConnectorAppRunOutcome,
   ConnectorAppRunRequest,
@@ -279,6 +280,10 @@ export interface CanvasClient {
   listDesignSystems?(canvasId: string): Promise<DesignSystemList>;
   /** Switch the design system the Canvas follows; the host reads the file itself. */
   applyDesignSystem?(body: unknown): Promise<CanvasDiagramLayoutReviseResult>;
+  /** The person's own looks and templates on this host. */
+  library?(): Promise<CanvasLibraryResult>;
+  /** Save, import, or remove a look or a template; the host reads a saved Canvas itself. */
+  changeLibrary?(command: CanvasLibraryCommand): Promise<CanvasLibraryResult>;
   /**
    * The folder a Canvas exports to, and the host identity and browse mode a
    * person chooses one with. A host without the route offers no folder
@@ -700,6 +705,26 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    library() {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/library", options.baseUrl).toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasLibraryResult),
+      );
+    },
+    changeLibrary(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/library", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
+        },
+        decodeHostAnswer(CanvasLibraryResult),
       );
     },
     refresh(body, signal) {

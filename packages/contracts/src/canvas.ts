@@ -4338,7 +4338,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
   {
     since: CANVAS_LOOKS_SCHEMA_VERSION,
     carries: canvasUsesLookFields,
-    requirement: `A brand that names its color-scheme or a bundled face requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
+    requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
   },
 ];
 
@@ -4348,7 +4348,9 @@ export function canvasUsesLookFields(definition: CanvasVersionGateInput): boolea
   if (
     typeof system === "object" &&
     system !== null &&
-    canvasBrandUsesLookFields((system as Record<string, unknown>).brand)
+    (canvasBrandUsesLookFields((system as Record<string, unknown>).brand) ||
+      (Array.isArray((system as Record<string, unknown>).fonts) &&
+        ((system as Record<string, unknown>).fonts as ReadonlyArray<unknown>).length > 0))
   ) {
     return true;
   }
@@ -4470,6 +4472,14 @@ export const CanvasDesignSystem = Schema.Struct({
   name: boundedNonEmptyText(128),
   source: Schema.optional(boundedNonEmptyText(1024)),
   brand: CanvasDesignBrand,
+  /**
+   * The faces a look's `font-*` tokens may name beyond the bundled ones: a
+   * Google font the host has cached, or a Project `.woff2` file, declared as
+   * a design declares its own. From Canvas schema version 35.
+   */
+  fonts: Schema.optional(
+    Schema.Array(CanvasDesignFont).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_FONTS)),
+  ),
 });
 export type CanvasDesignSystem = typeof CanvasDesignSystem.Type;
 

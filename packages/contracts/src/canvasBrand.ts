@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { GuidString } from "./schemaPrimitives";
 
 // A brand is a handful of named values (a palette, two font stacks, a radius,
 // a spacing step), not a stylesheet.
@@ -65,6 +66,14 @@ export const CanvasLookChoice = Schema.Struct({
   scheme: Schema.Literals(CANVAS_BRAND_SCHEMES),
 });
 export type CanvasLookChoice = typeof CanvasLookChoice.Type;
+
+/** A look the person saved to the host's library, by id. */
+export const CanvasLibraryLookId = GuidString.pipe(Schema.brand("CanvasLibraryLookId"));
+export type CanvasLibraryLookId = typeof CanvasLibraryLookId.Type;
+
+/** One of the person's saved looks, as the Look menu chooses it. */
+export const CanvasSavedLookChoice = Schema.Struct({ savedLook: CanvasLibraryLookId });
+export type CanvasSavedLookChoice = typeof CanvasSavedLookChoice.Type;
 
 /**
  * The scheme a brand names, or undefined for a brand that names none. A brand

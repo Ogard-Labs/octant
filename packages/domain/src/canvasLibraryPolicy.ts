@@ -1,0 +1,371 @@
+import {
+  canvasBrandScheme,
+  type CanvasBlock,
+  type CanvasDefinition,
+  type CanvasDesignSystem,
+  type CanvasLibraryLookId,
+} from "@octant/contracts/canvas";
+import {
+  decodeCanvasLookFile,
+  type CanvasLookFile,
+  type CanvasTemplateOmission,
+} from "@octant/contracts/canvas-library";
+import { checkCanvasLook, type CanvasLookFinding } from "./canvasLooks";
+
+// The person's library of looks and templates: what a template keeps of the
+// Canvas it was saved from, how a saved look is named and checked, and the
+// look file people pass around. The server journals the library; these rules
+// are pure so the window, the server, and the tests read them alike.
+
+/** What a template keeps of a Canvas, and what it had to leave out. */
+export interface CanvasTemplateContents {
+  readonly blocks: ReadonlyArray<CanvasBlock>;
+  readonly presentation?: CanvasDefinition["presentation"];
+  readonly designSystem?: CanvasDesignSystem;
+  readonly omitted: ReadonlyArray<CanvasTemplateOmission>;
+}
+
+/**
+ * A plain grey picture that stands where a template left a design's image
+ * out, so the frame keeps its layout and names nothing to load.
+ */
+export const CANVAS_TEMPLATE_PICTURE_PLACEHOLDER = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#d9d9de"/></svg>',
+)}`;
+
+/**
+ * The blocks, presentation, and look a template keeps. Every picture a
+ * Canvas names resolves only under its own Project or thread (a Project file,
+ * a browser capture, a generated or kept image, a generated video), and so
+ * does a source a block cites and a Project face, so each is left out and
+ * named: a picture block or a reference becomes a note saying what went
+ * there, a design's image becomes a plain placeholder, and an excerpt keeps
+ * its text without its source. Each block keeps its id, so the blocks still
+ * place one another.
+ */
+export function canvasTemplateContents(
+  definition: Pick<CanvasDefinition, "blocks" | "presentation" | "designSystem">,
+): CanvasTemplateContents {
+  const omitted: CanvasTemplateOmission[] = [];
+  const blocks = definition.blocks.map((block) => templateBlock(block, omitted));
+  const designSystem =
+    definition.designSystem === undefined
+      ? undefined
+      : templateDesignSystem(definition.designSystem, omitted);
+  return {
+    blocks,
+    ...(definition.presentation === undefined ? {} : { presentation: definition.presentation }),
+    ...(designSystem === undefined ? {} : { designSystem }),
+    omitted,
+  };
+}
+
+function templateBlock(block: CanvasBlock, omitted: CanvasTemplateOmission[]): CanvasBlock {
+  const leftOut = (what: CanvasTemplateOmission["what"], label: string) =>
+    omitted.push({ blockId: block.blockId, what, label: clip(label) });
+  switch (block.kind) {
+    case "image": {
+      leftOut(
+        block.sourceId !== undefined
+          ? "project-file"
+          : block.browserCaptureId !== undefined
+            ? "browser-capture"
+            : block.generatedImageId !== undefined
+              ? "generated-image"
+              : "kept-image",
+        block.title ?? block.alt,
+      );
+      return pictureNote(block, block.title ?? "Picture", block.alt);
+    }
+    case "video": {
+      leftOut("generated-video", block.alt);
+      return pictureNote(block, "Video", block.alt);
+    }
+    case "code-excerpt":
+    case "diff": {
+      // An excerpt keeps its text; only the Project source it came from goes.
+      if (block.sourceId === undefined) return block;
+      const { sourceId: _sourceId, ...rest } = block;
+      leftOut("project-source", blockLabel(block));
+      return rest as CanvasBlock;
+    }
+    case "citation":
+    case "source-reference":
+    case "artifact-reference":
+    case "file-reference":
+    case "preview-reference":
+    case "browser-reference":
+    case "evidence-reference": {
+      // A reference is its source, so it becomes a note that keeps its words.
+      const label = (block as { readonly label: string }).label;
+      const words =
+        (block as { readonly quote?: string }).quote ??
+        (block as { readonly detail?: string }).detail;
+      leftOut("project-source", label);
+      return {
+        blockId: block.blockId,
+        schemaVersion: block.schemaVersion,
+        kind: "callout",
+        tone: "info",
+        title: clip(label),
+        text: words === undefined || words.trim().length === 0 ? "A source goes here." : words,
+      } as CanvasBlock;
+    }
+    case "plan": {
+      if (!block.tasks.some((task) => task.sourceIds !== undefined)) return block;
+      leftOut("project-source", blockLabel(block));
+      return {
+        ...block,
+        tasks: block.tasks.map(
+          ({ sourceIds: _sourceIds, ...task }) => task,
+        ) as unknown as typeof block.tasks,
+      };
+    }
+    case "treemap": {
+      if (!block.nodes.some((node) => node.sourceId !== undefined)) return block;
+      leftOut("project-source", blockLabel(block));
+      return {
+        ...block,
+        nodes: block.nodes.map(
+          ({ sourceId: _sourceId, ...node }) => node,
+        ) as unknown as typeof block.nodes,
+      };
+    }
+    case "bar-list": {
+      if (!block.rows.some((row) => row.sourceId !== undefined)) return block;
+      leftOut("project-source", blockLabel(block));
+      return {
+        ...block,
+        rows: block.rows.map(
+          ({ sourceId: _sourceId, ...row }) => row,
+        ) as unknown as typeof block.rows,
+      };
+    }
+    case "design": {
+      const assets = block.assets ?? [];
+      const projectFonts = (block.fonts ?? []).filter(
+        (font) => font.source.kind === "project-file",
+      );
+      if (assets.length === 0 && projectFonts.length === 0) return block;
+      for (const asset of assets) {
+        leftOut(
+          asset.source.kind,
+          asset.description ?? `A picture in ${block.title ?? "a design"}`,
+        );
+      }
+      for (const font of projectFonts) {
+        omitted.push({ blockId: block.blockId, what: "project-face", label: clip(font.family) });
+      }
+      const placeholder = (text: string) =>
+        assets.reduce(
+          (written, asset) =>
+            written.replace(
+              assetAddress(String(asset.assetId)),
+              CANVAS_TEMPLATE_PICTURE_PLACEHOLDER,
+            ),
+          text,
+        );
+      const { assets: _assets, fonts, ...rest } = block;
+      const keptFonts = (fonts ?? []).filter((font) => font.source.kind !== "project-file");
+      return {
+        ...rest,
+        ...(keptFonts.length === 0 ? {} : { fonts: keptFonts }),
+        ...(block.styles === undefined ? {} : { styles: placeholder(block.styles) }),
+        frames: block.frames.map((frame) => ({ ...frame, html: placeholder(frame.html) })),
+      } as CanvasBlock;
+    }
+    default:
+      return block;
+  }
+}
+
+/** Every reference to one declared asset, and not to a longer id it begins. */
+function assetAddress(assetId: string): RegExp {
+  const escaped = assetId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`octant-asset:${escaped}(?![A-Za-z0-9._:-])`, "g");
+}
+
+function pictureNote(block: CanvasBlock, title: string, alt: string): CanvasBlock {
+  return {
+    blockId: block.blockId,
+    schemaVersion: block.schemaVersion,
+    kind: "callout",
+    tone: "info",
+    title: clip(title),
+    text: `A picture goes here: ${alt}`,
+  } as CanvasBlock;
+}
+
+function templateDesignSystem(
+  designSystem: CanvasDesignSystem,
+  omitted: CanvasTemplateOmission[],
+): CanvasDesignSystem {
+  const projectFaces = (designSystem.fonts ?? []).filter(
+    (font) => font.source.kind === "project-file",
+  );
+  if (projectFaces.length === 0) return designSystem;
+  for (const font of projectFaces) {
+    omitted.push({ what: "project-face", label: clip(font.family) });
+  }
+  const kept = (designSystem.fonts ?? []).filter((font) => font.source.kind !== "project-file");
+  const { fonts: _fonts, ...rest } = designSystem;
+  return {
+    ...rest,
+    brand: canvasBrandWithoutFaces(
+      designSystem.brand,
+      projectFaces.map((font) => font.family),
+    ),
+    ...(kept.length === 0 ? {} : { fonts: kept }),
+  };
+}
+
+/**
+ * The brand with these families taken out of its font stacks, so each stack
+ * falls back to the faces after them. A stack left with nothing is dropped,
+ * and the role takes its base face.
+ */
+export function canvasBrandWithoutFaces(
+  brand: Readonly<Record<string, string>>,
+  families: ReadonlyArray<string>,
+): Readonly<Record<string, string>> {
+  const gone = new Set(families.map((family) => family.trim().toLowerCase()));
+  if (gone.size === 0) return brand;
+  const kept: Record<string, string> = {};
+  for (const [name, value] of Object.entries(brand)) {
+    if (!name.startsWith("font-")) {
+      kept[name] = value;
+      continue;
+    }
+    const stack = value
+      .split(",")
+      .map((family) => family.trim())
+      .filter((family) => !gone.has(unquoted(family).toLowerCase()));
+    if (stack.length > 0) kept[name] = stack.join(", ");
+  }
+  return kept;
+}
+
+function unquoted(family: string): string {
+  return family.replace(/^(["'])(.*)\1$/, "$2");
+}
+
+function blockLabel(block: CanvasBlock): string {
+  const title = (block as { readonly title?: unknown }).title;
+  if (typeof title === "string" && title.trim().length > 0) return title;
+  return `A ${block.kind.replace(/-/g, " ")} block`;
+}
+
+function clip(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return "Untitled";
+  return trimmed.length <= 256 ? trimmed : `${trimmed.slice(0, 255)}…`;
+}
+
+const SAVED_LOOK_SOURCE_PREFIX = "octant-library:";
+
+/** The `source` a design system made from one of the person's saved looks carries. */
+export function canvasSavedLookSource(lookId: CanvasLibraryLookId | string): string {
+  return `${SAVED_LOOK_SOURCE_PREFIX}${String(lookId)}`;
+}
+
+/** The saved look a design system was made from, read from its source, or undefined. */
+export function canvasSavedLookOf(
+  designSystem: Pick<CanvasDesignSystem, "source"> | undefined,
+): string | undefined {
+  const source = designSystem?.source;
+  if (source === undefined || !source.startsWith(SAVED_LOOK_SOURCE_PREFIX)) return undefined;
+  const id = source.slice(SAVED_LOOK_SOURCE_PREFIX.length);
+  return id.length === 0 ? undefined : id;
+}
+
+/**
+ * What keeps a design system out of the library: it must be a look (its brand
+ * names a scheme), and it passes the same checks as Octant's own looks, in the
+ * scheme it names. The six presets pass; High contrast holds itself to 7:1 in
+ * its own tests.
+ */
+export function canvasLibraryLookFindings(
+  designSystem: Pick<CanvasDesignSystem, "brand" | "fonts">,
+): ReadonlyArray<CanvasLookFinding> {
+  return checkCanvasLook(designSystem.brand);
+}
+
+/** The refusal a person reads for a look that falls short, naming each check it broke. */
+export function canvasLibraryLookRefusal(
+  findings: ReadonlyArray<CanvasLookFinding>,
+): string | undefined {
+  if (findings.length === 0) return undefined;
+  const listed = findings
+    .slice(0, 4)
+    .map((finding) => finding.message)
+    .join("; ");
+  const more = findings.length > 4 ? `; and ${String(findings.length - 4)} more` : "";
+  return `This look does not pass Octant's checks: ${listed}${more}.`;
+}
+
+/** A look file's text: the look's name, brand, and faces, as people pass it around. */
+export function canvasLookFileText(
+  designSystem: Pick<CanvasDesignSystem, "name" | "brand" | "fonts">,
+): string {
+  const file: CanvasLookFile = {
+    kind: "octant-look",
+    version: 1,
+    name: designSystem.name,
+    brand: designSystem.brand,
+    ...(designSystem.fonts === undefined || designSystem.fonts.length === 0
+      ? {}
+      : { fonts: designSystem.fonts }),
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** A file name for a look: its name in lower case, then `.octant-look.json`. */
+export function canvasLookFileName(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return `${slug.length === 0 ? "look" : slug}.octant-look.json`;
+}
+
+export type CanvasLookFileReading =
+  | { readonly kind: "look"; readonly designSystem: CanvasDesignSystem }
+  | { readonly kind: "refused"; readonly message: string };
+
+/**
+ * A look read from a file's text: valid JSON in the look file's shape, whose
+ * brand names a scheme. The caller still runs the library's checks on it.
+ */
+export function readCanvasLookFile(text: string): CanvasLookFileReading {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { kind: "refused", message: "That file is not a look file: it is not JSON." };
+  }
+  let file: CanvasLookFile;
+  try {
+    file = decodeCanvasLookFile(parsed);
+  } catch {
+    return {
+      kind: "refused",
+      message:
+        'That file is not a look file: it needs "kind": "octant-look", "version": 1, a name, and a brand.',
+    };
+  }
+  if (canvasBrandScheme(file.brand) === undefined) {
+    return {
+      kind: "refused",
+      message: "That look names no color-scheme of light or dark, so it is not a look.",
+    };
+  }
+  return {
+    kind: "look",
+    designSystem: {
+      name: file.name,
+      brand: file.brand,
+      ...(file.fonts === undefined || file.fonts.length === 0 ? {} : { fonts: file.fonts }),
+    },
+  };
+}

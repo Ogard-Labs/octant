@@ -104,6 +104,7 @@
     "./design-system-policy": "./src/designSystemPolicy.ts",
     "./canvas-design-system-policy": "./src/canvasDesignSystemPolicy.ts",
     "./canvas-looks": "./src/canvasLooks.ts",
+    "./canvas-library-policy": "./src/canvasLibraryPolicy.ts",
     "./work-research-policy": "./src/workResearchPolicy.ts",
     "./event-policy": "./src/eventPolicy.ts",
     "./thread-retention-policy": "./src/threadRetentionPolicy.ts",

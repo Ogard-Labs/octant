@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasDefinition,
+  type CanvasDefinition,
+} from "@octant/contracts/canvas";
+import {
+  CANVAS_TEMPLATE_PICTURE_PLACEHOLDER,
+  canvasBrandWithoutFaces,
+  canvasLibraryLookFindings,
+  canvasLibraryLookRefusal,
+  canvasLookFileName,
+  canvasLookFileText,
+  canvasSavedLookOf,
+  canvasSavedLookSource,
+  canvasTemplateContents,
+  readCanvasLookFile,
+} from "./canvasLibraryPolicy";
+import { canvasLookDesignSystem } from "./canvasLooks";
+import { validateCanvasDefinition } from "./canvasPolicy";
+
+const ids = {
+  project: "44444444-4444-4444-8444-444444444444",
+  thread: "55555555-5555-4555-8555-555555555555",
+  provider: "66666666-6666-4666-8666-666666666666",
+  actor: "77777777-7777-4777-8777-777777777777",
+  source: "88888888-8888-4888-8888-888888888888",
+} as const;
+
+function definition(blocks: ReadonlyArray<unknown>, extras: Record<string, unknown> = {}) {
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Launch review",
+    provenance: {
+      mode: "work",
+      hostId: "local",
+      projectId: ids.project,
+      threadId: ids.thread,
+      actor: { kind: "local-user", actorId: ids.actor },
+      providerInstanceId: ids.provider,
+      modelId: "octant-test-model",
+      createdAt: "2026-12-19T12:00:00.000Z",
+    },
+    sourceManifest: [
+      {
+        sourceId: ids.source,
+        kind: "artifact",
+        hostId: "local",
+        projectId: ids.project,
+        opaqueRef: "notes.md",
+        displayName: "Notes",
+      },
+    ],
+    blocks,
+    ...extras,
+  });
+}
+
+const design = {
+  blockId: "cover",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "design",
+  title: "Cover",
+  size: "slide",
+  assets: [
+    {
+      assetId: "hero",
+      source: { kind: "project-file", path: "brand/hero.png" },
+      description: "The launch photo",
+    },
+    { assetId: "hero2", source: { kind: "project-file", path: "brand/hero2.png" } },
+  ],
+  fonts: [
+    { family: "Inter", source: { kind: "google-font" } },
+    { family: "House Serif", source: { kind: "project-file", path: "fonts/house.woff2" } },
+  ],
+  styles: ".hero { background: url(octant-asset:hero2) center / cover; }",
+  frames: [
+    {
+      frameId: "one",
+      title: "One",
+      html: '<img src="octant-asset:hero" alt="Launch"><div class="hero"></div>',
+    },
+  ],
+};
+
+describe("what a template keeps", () => {
+  it("keeps typed blocks, the deck that places them, and the look", () => {
+    const look = canvasLookDesignSystem("editorial", "dark");
+    const source = definition(
+      [
+        { blockId: "title", schemaVersion: 1, kind: "heading", level: 1, text: "Launch" },
+        { blockId: "note", schemaVersion: 1, kind: "rich-text", text: "Plan" },
+      ],
+      { designSystem: look, presentation: "sidebar" },
+    );
+    const kept = canvasTemplateContents(source);
+    expect(kept.blocks).toEqual(source.blocks);
+    expect(kept.designSystem).toEqual(look);
+    expect(kept.presentation).toBe("sidebar");
+    expect(kept.omitted).toEqual([]);
+  });
+
+  it("leaves out every picture and source that resolves only in its own Project, and names each", () => {
+    const source = definition([
+      {
+        blockId: "photo",
+        schemaVersion: 1,
+        kind: "image",
+        sourceId: ids.source,
+        alt: "The team at the launch",
+        title: "Team",
+      },
+      {
+        blockId: "quote",
+        schemaVersion: 1,
+        kind: "citation",
+        sourceId: ids.source,
+        label: "Customer note",
+        quote: "It just works.",
+      },
+      design,
+    ]);
+    const kept = canvasTemplateContents(source);
+    expect(kept.omitted.map((omission) => [omission.what, omission.label])).toEqual([
+      ["project-file", "Team"],
+      ["project-source", "Customer note"],
+      ["project-file", "The launch photo"],
+      ["project-file", "A picture in Cover"],
+      ["project-face", "House Serif"],
+    ]);
+    const [photo, quote, cover] = kept.blocks;
+    // A picture becomes a note saying what went there, under its own id, so
+    // anything that placed it still does.
+    expect(photo).toMatchObject({ blockId: "photo", kind: "callout", title: "Team" });
+    expect(quote).toEqual({
+      blockId: "quote",
+      schemaVersion: 1,
+      kind: "callout",
+      tone: "info",
+      title: "Customer note",
+      text: "It just works.",
+    });
+    if (cover?.kind !== "design") throw new Error("expected the design");
+    expect(cover.assets).toBeUndefined();
+    expect(cover.fonts).toEqual([{ family: "Inter", source: { kind: "google-font" } }]);
+    // Each image reference becomes the placeholder; a longer id is not taken
+    // for a shorter one.
+    expect(cover.frames[0]?.html).toBe(
+      `<img src="${CANVAS_TEMPLATE_PICTURE_PLACEHOLDER}" alt="Launch"><div class="hero"></div>`,
+    );
+    expect(cover.styles).toContain(`url(${CANVAS_TEMPLATE_PICTURE_PLACEHOLDER})`);
+    // What is kept is still a Canvas the host admits, with no sources left.
+    const { sourceManifest: _manifest, ...rest } = source;
+    expect(() =>
+      validateCanvasDefinition({ ...rest, sourceManifest: [], blocks: kept.blocks }),
+    ).not.toThrow();
+  });
+
+  it("takes a Project face out of the look and out of the stacks that name it", () => {
+    const look = {
+      ...canvasLookDesignSystem("quiet", "light")!,
+      fonts: [
+        { family: "House Serif", source: { kind: "project-file", path: "fonts/house.woff2" } },
+      ],
+    };
+    const kept = canvasTemplateContents({
+      blocks: [],
+      designSystem: {
+        ...look,
+        brand: { ...look.brand, "font-heading": "House Serif, Georgia, serif" },
+      },
+    } as unknown as CanvasDefinition);
+    expect(kept.designSystem?.fonts).toBeUndefined();
+    expect(kept.designSystem?.brand["font-heading"]).toBe("Georgia, serif");
+    expect(kept.omitted).toEqual([{ what: "project-face", label: "House Serif" }]);
+  });
+});
+
+describe("the person's looks", () => {
+  it("names a saved look in its design system's source", () => {
+    const source = canvasSavedLookSource("11111111-1111-4111-8111-111111111111");
+    expect(canvasSavedLookOf({ source })).toBe("11111111-1111-4111-8111-111111111111");
+    expect(canvasSavedLookOf({ source: "octant-look:quiet" })).toBeUndefined();
+    expect(canvasSavedLookOf(undefined)).toBeUndefined();
+  });
+
+  it("admits every preset and names what a weak look falls short on", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      expect(canvasLibraryLookFindings(canvasLookDesignSystem("studio", scheme)!)).toEqual([]);
+    }
+    const weak = {
+      brand: {
+        "color-scheme": "light",
+        "color-background": "#ffffff",
+        "color-text": "#dddddd",
+      },
+    };
+    const refusal = canvasLibraryLookRefusal(canvasLibraryLookFindings(weak));
+    expect(refusal).toMatch(
+      /^This look does not pass Octant's checks: color-text on color-background/,
+    );
+    expect(canvasLibraryLookRefusal([])).toBeUndefined();
+  });
+
+  it("drops a family from a font stack, and a stack it empties", () => {
+    expect(
+      canvasBrandWithoutFaces(
+        { "font-body": "'House Sans', system-ui", "font-mono": "House Sans", "color-text": "#111" },
+        ["house sans"],
+      ),
+    ).toEqual({ "font-body": "system-ui", "color-text": "#111" });
+  });
+});
+
+describe("look files", () => {
+  it("round-trips a look through its file", () => {
+    const look = canvasLookDesignSystem("keynote", "dark")!;
+    const text = canvasLookFileText(look);
+    expect(JSON.parse(text)).toMatchObject({ kind: "octant-look", version: 1, name: "Keynote" });
+    const read = readCanvasLookFile(text);
+    expect(read).toEqual({ kind: "look", designSystem: { name: "Keynote", brand: look.brand } });
+    expect(canvasLookFileName("Fintech launch, dark")).toBe("fintech-launch-dark.octant-look.json");
+    expect(canvasLookFileName("!!!")).toBe("look.octant-look.json");
+  });
+
+  it("refuses a file that is not JSON, not a look file, or names no scheme", () => {
+    expect(readCanvasLookFile("not json")).toMatchObject({ kind: "refused" });
+    expect(readCanvasLookFile('{"kind":"theme"}')).toMatchObject({
+      kind: "refused",
+      message: expect.stringContaining('"kind": "octant-look"'),
+    });
+    expect(
+      readCanvasLookFile(
+        JSON.stringify({
+          kind: "octant-look",
+          version: 1,
+          name: "Flat",
+          brand: { "color-text": "#111" },
+        }),
+      ),
+    ).toMatchObject({ kind: "refused", message: expect.stringContaining("color-scheme") });
+  });
+});

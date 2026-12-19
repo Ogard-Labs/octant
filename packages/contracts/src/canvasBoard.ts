@@ -21,7 +21,7 @@ import {
 } from "./canvas";
 import { UtcTimestamp } from "./events";
 import { DesignSystemLocation } from "./designSystems";
-import { CanvasLookChoice } from "./canvasBrand";
+import { CanvasLookChoice, CanvasSavedLookChoice } from "./canvasBrand";
 
 export { CANVAS_SCHEMA_VERSION };
 
@@ -529,9 +529,10 @@ export type CanvasDeckProposeCommand = typeof CanvasDeckProposeCommand.Type;
 
 /**
  * A person's switch of the design system a Canvas follows: one of its
- * Project's `DESIGN.md` files, one of Octant's looks in a scheme, or `null` to
- * stop following one. The host reads the file or the look itself, so the
- * request carries a location or a look's id, never tokens.
+ * Project's `DESIGN.md` files, one of Octant's looks in a scheme, one of the
+ * person's saved looks, or `null` to stop following one. The host reads the
+ * file or the look itself, so the request carries a location or a look's id,
+ * never tokens.
  */
 export const CanvasDesignSystemApplyCommand = Schema.Struct({
   kind: Schema.Literal("canvas-design-system-apply"),
@@ -541,7 +542,9 @@ export const CanvasDesignSystemApplyCommand = Schema.Struct({
   expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,
   issuedAt: UtcTimestamp,
-  designSystem: Schema.NullOr(Schema.Union([DesignSystemLocation, CanvasLookChoice])),
+  designSystem: Schema.NullOr(
+    Schema.Union([DesignSystemLocation, CanvasLookChoice, CanvasSavedLookChoice]),
+  ),
 });
 export type CanvasDesignSystemApplyCommand = typeof CanvasDesignSystemApplyCommand.Type;
 

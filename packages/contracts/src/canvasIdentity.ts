@@ -109,6 +109,9 @@ export type CanvasId = typeof CanvasId.Type;
 export const decodeCanvasId = Schema.decodeUnknownSync(CanvasId, STRICT_DECODE_OPTIONS);
 export const CanvasVersionId = brandedUuid("CanvasVersionId");
 export type CanvasVersionId = typeof CanvasVersionId.Type;
+/** A Canvas the person saved to the host's library as a starting point. */
+export const CanvasLibraryTemplateId = brandedUuid("CanvasLibraryTemplateId");
+export type CanvasLibraryTemplateId = typeof CanvasLibraryTemplateId.Type;
 export const CanvasSourceId = brandedUuid("CanvasSourceId");
 export type CanvasSourceId = typeof CanvasSourceId.Type;
 export const CanvasBlockId = boundedToken("CanvasBlockId");

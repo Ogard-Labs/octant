@@ -59,6 +59,7 @@ import {
 import { liveWorkFilesystem } from "./work/workFilesystemPort";
 import { CanvasProjection } from "./canvas/canvasProjection";
 import { CanvasService } from "./canvas/canvasService";
+import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canvasLibraryService";
 import { CanvasDesignRunTickets } from "./canvas/canvasDesignPage";
 import { CanvasShareEventStore, registerCanvasShareEvents } from "./canvas/canvasShareEventStore";
 import {
@@ -166,6 +167,8 @@ function createRevisionRoute(
     readonly resolveShareImages?: CanvasRouteDependencies["resolveShareImages"];
     readonly shareImages?: CanvasRouteDependencies["shareImages"];
     readonly canvasMapTileService?: CanvasRouteDependencies["canvasMapTileService"];
+    /** Give the route the person's library, on the route's own journal. */
+    readonly library?: true;
   } = {},
 ) {
   const canvasProjectId = options.threadOwned === true ? null : projectId;
@@ -223,18 +226,20 @@ function createRevisionRoute(
   directories.push(directory);
   const connection = openSqlite(join(directory, "events.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
-  const registry = registerCanvasOutsideContentEvents(
-    registerCanvasExportEvents(
-      registerCanvasNetworkAccessEvents(
-        registerCanvasExportFolderEvents(
-          registerCanvasChoiceAnswerEvents(
-            registerCanvasCommentEvents(
-              registerCanvasShareEvents(
-                registerCanvasPublicShareEvents(new EventRegistry())
-                  .register(CANVAS_CREATED, 1, CanvasCreated)
-                  .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
-                  .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded)
-                  .register(CANVAS_ACTION_RECEIPT_RECORDED, 1, CanvasActionReceiptRecorded),
+  const registry = registerCanvasLibraryEvents(
+    registerCanvasOutsideContentEvents(
+      registerCanvasExportEvents(
+        registerCanvasNetworkAccessEvents(
+          registerCanvasExportFolderEvents(
+            registerCanvasChoiceAnswerEvents(
+              registerCanvasCommentEvents(
+                registerCanvasShareEvents(
+                  registerCanvasPublicShareEvents(new EventRegistry())
+                    .register(CANVAS_CREATED, 1, CanvasCreated)
+                    .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
+                    .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded)
+                    .register(CANVAS_ACTION_RECEIPT_RECORDED, 1, CanvasActionReceiptRecorded),
+                ),
               ),
             ),
           ),
@@ -455,6 +460,17 @@ function createRevisionRoute(
     ...(options.canvasMapTileService === undefined
       ? {}
       : { canvasMapTileService: options.canvasMapTileService }),
+    ...(options.library === true
+      ? {
+          canvasLibrary: new CanvasLibraryService({
+            journal,
+            uuid: () => `e1e1e1e1-e1e1-4e1e-8e1e-${(counter += 1).toString(16).padStart(12, "0")}`,
+            clock: () => later as never,
+            actor,
+          }),
+          canvasCarriesOutsideContent: () => false,
+        }
+      : {}),
     canvasShareService,
     canvasPublicShareService: new CanvasPublicShareService({
       journal,
@@ -2540,6 +2556,86 @@ describe("canvas routes", () => {
       }),
     );
     expect(JSON.parse(await unknown!.text())).toMatchObject({ kind: "denied" });
+  });
+
+  it("keeps the person's looks and templates, and dresses a Canvas in a saved look", async () => {
+    const route = createRevisionRoute(new CanvasProjection(), { library: true });
+    const send = (path: string, body?: unknown, capability: string | null = windowCapability) =>
+      route(
+        new Request(`http://127.0.0.1/api/canvas/${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: {
+            ...(body === undefined ? {} : { "content-type": "application/json" }),
+            ...(capability === null ? {} : { "x-octant-window-capability": capability }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+    const json = async (response: Response | undefined) => JSON.parse(await response!.text());
+    const apply = (designSystem: unknown, sequence: number, versionId: string) =>
+      send("design-system-apply", {
+        kind: "canvas-design-system-apply",
+        canvasId,
+        versionId,
+        actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+        expectedSequence: sequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: now,
+        designSystem,
+      });
+
+    expect((await send("library", undefined, null))?.status).toBe(401);
+    expect(await json(await send("library"))).toEqual({
+      kind: "canvas-library",
+      library: { looks: [], templates: [] },
+    });
+    expect(await json(await send("library", { kind: "save-look", canvasId }))).toMatchObject({
+      kind: "canvas-library-refused",
+      reason: "not-a-look",
+    });
+    expect(await json(await send("library", { kind: "save-look" }))).toMatchObject({
+      reason: "malformed",
+    });
+
+    await apply({ look: "editorial", scheme: "dark" }, 1, "44444444-4444-4444-8444-444444444444");
+    const saved = await json(await send("library", { kind: "save-look", canvasId, name: "Night" }));
+    expect(saved.library.looks).toHaveLength(1);
+    const lookId = saved.library.looks[0].lookId;
+    expect(saved.library.looks[0].designSystem).toMatchObject({
+      name: "Night",
+      brand: { "color-scheme": "dark" },
+    });
+
+    // Back to none, then the saved look by its id: the host reads its tokens.
+    await apply(null, 2, "55555555-5555-4555-8555-555555555555");
+    expect(
+      await json(await apply({ savedLook: lookId }, 3, "66666666-6666-4666-8666-666666666666")),
+    ).toMatchObject({ kind: "accepted", sequence: 4 });
+    const worn = await json(await send(`get?canvasId=${String(canvasId)}`));
+    expect(worn.version.definition.designSystem).toMatchObject({
+      name: "Night",
+      source: `octant-library:${String(lookId)}`,
+      brand: { "color-scheme": "dark" },
+    });
+    expect(
+      await json(
+        await apply(
+          { savedLook: "99999999-9999-4999-8999-999999999999" },
+          4,
+          "77777777-7777-4777-8777-777777777777",
+        ),
+      ),
+    ).toMatchObject({ kind: "denied", message: "That look is no longer in your library." });
+
+    const template = await json(
+      await send("library", { kind: "save-template", canvasId, title: "Quarterly starter" }),
+    );
+    expect(template).toMatchObject({ kind: "canvas-library", omitted: [] });
+    expect(template.library.templates[0]).toMatchObject({
+      title: "Quarterly starter",
+      blockCount: 2,
+      lookName: "Night",
+    });
   });
 
   it("journals a proposed deck for the host window and refuses it without a window, on a stale head, or with too little to present", async () => {
