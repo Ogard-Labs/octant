@@ -80,8 +80,8 @@ export function canvasDesignSystemProperties(
 /**
  * The properties a Canvas wearing a look sets on its document, so every typed
  * block draws in the look rather than the workspace theme: its scheme, the
- * `--oct-*` roles the blocks read, and the app roles a few of them read
- * directly. The app derives its fills, hairlines, and chart chrome from its
+ * `--oct-*` roles the blocks read, and the app and control roles a few of
+ * them read directly. The app derives its fills, hairlines, and chart chrome from its
  * own ink where they are declared, so a look restates each of them from its
  * own colours; inheriting them would keep the workspace's.
  */
@@ -129,6 +129,24 @@ export function canvasLookProperties(
     ["--octant-success-text", success],
     ["--octant-warning-text", warning],
     ["--octant-danger-text", danger],
+    // The names the app's shared controls read (a table's filter and
+    // grouping), which the app also resolves at the root.
+    ["--background", bg],
+    ["--foreground", text],
+    ["--card", surface],
+    ["--card-foreground", text],
+    ["--primary", accent],
+    ["--primary-foreground", onAccent],
+    ["--secondary", control],
+    ["--secondary-foreground", text],
+    ["--muted", control],
+    ["--muted-foreground", meta],
+    ["--accent", ink(11)],
+    ["--accent-foreground", text],
+    ["--destructive", danger],
+    ["--border", border],
+    ["--input", border],
+    ["--ring", `color-mix(in srgb, ${text} 62%, transparent)`],
     // The roles typed blocks draw with.
     ["--oct-bg", bg],
     ["--oct-surface", surface],

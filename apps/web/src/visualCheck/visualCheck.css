@@ -19,6 +19,19 @@ body,
   overflow: auto;
 }
 
+/* A look's light and dark schemes side by side, each a Canvas of its own. */
+.visual-check__looks {
+  display: grid;
+  height: 100%;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+
+.visual-check__look {
+  min-width: 0;
+  overflow: hidden;
+}
+
 /* A tool pane (Terminal, Files, Review, Browser) filling the window, as the
    dock or the bottom panel gives it its whole box. */
 .visual-check__tool {
