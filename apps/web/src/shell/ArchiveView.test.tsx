@@ -59,7 +59,7 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(async () => [archivedChatThread()]) }}
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
         codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
         workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
         onClose={vi.fn()}
@@ -94,7 +94,7 @@ describe("ArchiveView", () => {
   it("shows only the empty line while nothing is archived, with no filter to frame it", async () => {
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(async () => []) }}
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -108,7 +108,7 @@ describe("ArchiveView", () => {
   it("holds the list's place in outline while the archive loads, with no filter yet", () => {
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(() => new Promise<never>(() => {})) }}
+        chatClient={{ archivedThreads: vi.fn(() => new Promise<never>(() => {})) }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -123,7 +123,7 @@ describe("ArchiveView", () => {
   it("says the archive could not be read, not that nothing is archived, when its reads fail", async () => {
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(async () => []) }}
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         codeClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
         workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
         onClose={vi.fn()}
@@ -142,7 +142,7 @@ describe("ArchiveView", () => {
     const onOpenThread = vi.fn();
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(async () => []) }}
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
         onClose={vi.fn()}
         onOpenThread={onOpenThread}
@@ -174,7 +174,7 @@ describe("ArchiveView", () => {
       });
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(async () => []) }}
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         codeClient={{ archivedThreads }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
@@ -189,6 +189,56 @@ describe("ArchiveView", () => {
     expect(await screen.findByRole("button", { name: /Older implementation/ })).toBeVisible();
     expect(archivedThreads).toHaveBeenLastCalledWith({ before: "cursor-1", limit: 50 });
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
+  });
+
+  it("pages archived Chat threads from the host's archive read, the next page by its cursor", async () => {
+    const user = userEvent.setup();
+    const archivedThreads = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [archivedChatThread()], nextCursor: "chat-cursor-1" })
+      .mockResolvedValueOnce({
+        threads: [
+          {
+            ...archivedChatThread(),
+            id: "20000000-0000-4000-8000-000000000002",
+            title: "Older conversation",
+            updatedAt: "2026-07-01T10:00:00.000Z",
+          },
+        ],
+      });
+    render(
+      <ArchiveView
+        chatClient={{ archivedThreads }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /Archived conversation/ })).toBeVisible();
+    expect(archivedThreads).toHaveBeenLastCalledWith({ limit: 50 });
+    await user.click(screen.getByRole("button", { name: "Show older" }));
+
+    expect(await screen.findByRole("button", { name: /Older conversation/ })).toBeVisible();
+    expect(archivedThreads).toHaveBeenLastCalledWith({ before: "chat-cursor-1", limit: 50 });
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
+  });
+
+  it("says the Chat archive is unavailable, and still lists the other modes, when its read fails", async () => {
+    render(
+      <ArchiveView
+        chatClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /Archived implementation/ })).toBeVisible();
+    expect(
+      screen.getByText("Chat archive is unavailable for now. Work and Code results still show."),
+    ).toBeVisible();
   });
 
   it("holds back older threads of other modes until a mode's next page loads, so no later row lands above one already shown", async () => {
@@ -218,7 +268,7 @@ describe("ArchiveView", () => {
       });
     render(
       <ArchiveView
-        chatClient={{ search: vi.fn(async () => [archivedChatThread()]) }}
+        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
         codeClient={{ archivedThreads: codeArchivedThreads }}
         workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
         onClose={vi.fn()}

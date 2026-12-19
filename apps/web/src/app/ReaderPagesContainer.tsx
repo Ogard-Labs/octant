@@ -754,6 +754,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     [chatThreadRows, codeNavigationRows, codeThreads, workThreads],
   );
 
+  const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
   const archiveProjects = useMemo(
@@ -1148,7 +1149,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           );
         }}
         archiveOpen={archiveOpen}
-        archiveChatClient={chatClient}
+        {...(archiveChatReader === undefined ? {} : { archiveChatClient: archiveChatReader })}
         {...(archiveCodeReader === undefined ? {} : { archiveCodeClient: archiveCodeReader })}
         {...(archiveWorkReader === undefined ? {} : { archiveWorkClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
