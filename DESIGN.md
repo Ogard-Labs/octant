@@ -2443,7 +2443,9 @@ repeated on every row.
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox
 do; it is at most `--oct-menu-max-w` (360px) wide, and its sub-menus the same
-(maintainer request, 2026-11-16). The composer's mode menu is the one exception:
+(maintainer request, 2026-11-16). A thread row's menu and its sub-menus stand
+at least 248px wide, the room Code's longest row needs, so the same menu is one
+width in every mode. The composer's mode menu is the one exception:
 it is as wide as its longest line and never wider than its composer, so each
 mode's description stays on its name's line. Every popup that opens from a control (menu,
 popover, select, combobox) stands 4px from its trigger; a caller passes no

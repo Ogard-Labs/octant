@@ -2563,11 +2563,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 /* Thread menus are action palettes, not generic context popups. The menu is
    as wide as its longest row up to a bound, so a checked switch's tick widens
    the menu instead of cutting its label (a fixed 248px showed "Wake when a
-   message arr..." once checked). The positioner's available width keeps a
+   message arr..." once checked). Its floor holds Code's longest row, so a
+   menu and its More stand one width in every mode (Code's More drew 242px
+   beside Chat's 224). The positioner's available width keeps a
    submenu on screen when neither side of its parent has room. */
 .thread-row-context-menu {
   width: max-content;
-  min-width: min(224px, calc(100vw - 24px));
+  min-width: min(248px, calc(100vw - 24px));
   max-width: min(320px, var(--available-width, 100vw), calc(100vw - 24px));
 }
 
