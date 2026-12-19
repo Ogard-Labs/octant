@@ -2149,8 +2149,9 @@ grey, named "Draft pull request"; merged and closed cannot occur. On the
 Inbox page the number stands on the title's line, as on Issues and Pull
 requests, and each source tab counts its unseen rows as Needs you counts its
 own (a count on one tab and a dot on the next read as two kinds of news).
-Every tab has the same controls: the named **Filter** beside the tabs and
-Refresh in the header. Needs you filters by what waits; GitHub and Linear
+Every tab has the same controls: the named **Filter** and Refresh at the end
+of the tabs' row, both 28px. Refresh stood alone on the title's row, and its
+tooltip fell over Filter under it. Needs you filters by what waits; GitHub and Linear
 filter to **All** or **Unseen**. A Linear row's identifier is in the one meta
 ink, and its state is its glyph's.
 

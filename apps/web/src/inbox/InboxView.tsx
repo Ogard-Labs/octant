@@ -314,22 +314,6 @@ export function InboxView(props: InboxViewProps) {
           {...(counts.all === 0
             ? {}
             : { detail: inboxStateSentence(counts.all, counts.urgent, today.getTime()) })}
-          {...(externalSectionsPresent
-            ? {
-                actions: (
-                  <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"}>
-                    <OctantIconButton
-                      label={refreshing ? "Refreshing…" : "Refresh"}
-                      onClick={() => setRefreshNonce((nonce) => nonce + 1)}
-                      title=""
-                      type="button"
-                    >
-                      <RefreshCw aria-hidden="true" size={16} />
-                    </OctantIconButton>
-                  </OctantTooltip>
-                ),
-              }
-            : {})}
         />
       }
     >
@@ -360,21 +344,36 @@ export function InboxView(props: InboxViewProps) {
               />
             )}
           </OctantTabsList>
-          <OctantButton
-            aria-expanded={filtersOpen}
-            aria-label="Inbox filters"
-            className="inbox-page__filter"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Filter aria-hidden="true" size={16} />
-            <span>Filter</span>
-            {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
-              <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-            )}
-          </OctantButton>
+          {/* Filter and Refresh share the tabs' row at one height. Refresh on
+              the title's row alone put its tooltip over Filter below it. */}
+          <div className="inbox-page__actions">
+            <OctantButton
+              aria-expanded={filtersOpen}
+              aria-label="Inbox filters"
+              className="inbox-page__filter"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              type="button"
+              variant="ghost"
+            >
+              <Filter aria-hidden="true" size={16} />
+              <span>Filter</span>
+              {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
+                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+              )}
+            </OctantButton>
+            {externalSectionsPresent ? (
+              <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"} side="top">
+                <OctantIconButton
+                  label={refreshing ? "Refreshing…" : "Refresh"}
+                  onClick={() => setRefreshNonce((nonce) => nonce + 1)}
+                  title=""
+                  type="button"
+                >
+                  <RefreshCw aria-hidden="true" size={16} />
+                </OctantIconButton>
+              </OctantTooltip>
+            ) : null}
+          </div>
         </div>
         <InboxCard
           actions={

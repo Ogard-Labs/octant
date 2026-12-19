@@ -44,10 +44,9 @@
   flex-wrap: wrap;
 }
 
+/* A tab keeps the recipe's 24px: at 30px it stood taller than the 28px
+   Filter and Refresh on its own row. */
 .inbox-page__toolbar [role="tab"] {
-  min-height: 30px;
-  height: auto;
-  padding-block: var(--oct-space-1);
   gap: var(--oct-space-2);
   font-size: var(--octant-ui-font-size);
 }
@@ -59,6 +58,13 @@
   background: transparent;
   color: var(--oct-fg);
   pointer-events: none;
+}
+
+.inbox-page__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
 }
 
 /* Filter is named, as on Artifacts; its dot marks a filter in use. */
