@@ -1143,7 +1143,7 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   Linux container deployments use `--network host` so local HTTP stays on host
   loopback and the authenticated HTTPS remote listener (`EXPOSE 8443`, enabled
   via `octant listener enable --hostname <private-or-tailscale-ip> --port 8443`
-  + `octant pair`) binds the real private/Tailscale interface directly. When
+  followed by `octant pair`) binds the real private/Tailscale interface directly. When
   the per-user service manager is unavailable (such as inside a container),
   `octant server status`, `octant server logs`, and `octant server stop` still
   report and stop a live authenticated foreground owner over the local control
