@@ -232,7 +232,7 @@ export function ThreadMessageQueue({
                 type="button"
                 variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
                 // Resume answers a stop at the 28px of every answer; Pause
-                // queue keeps the queue line's size inside the card above.
+                // queue keeps the size of the queue line inside the card above.
                 size={held ? "default" : "sm"}
                 disabled={disabled}
                 onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
