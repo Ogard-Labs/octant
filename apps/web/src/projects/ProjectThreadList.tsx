@@ -71,7 +71,11 @@ import {
 import { readFoldedCoordinators, writeFoldedCoordinators } from "../shell/activityViewModel";
 import { useMinuteClock } from "./minuteClock";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
-import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
+import {
+  SidebarThreadRowContent,
+  sidebarThreadRowLabel,
+  similarTitles,
+} from "./SidebarThreadRowContent";
 import {
   NO_THREAD_ROW_STATE,
   sidebarThreadStatusIcon,
@@ -690,6 +694,8 @@ interface ProjectThreadRowProps {
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onSelectThread: (threadId: string) => void;
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
+  /** Another thread in the list starts with the same two words. */
+  readonly similarTitle?: boolean;
   readonly thread: ChatThreadNavigationItem;
 }
 
@@ -904,6 +910,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
+        {...(props.similarTitle === true ? { similarTitle: true } : {})}
         threadId={props.thread.threadId}
         title={props.thread.title}
       />
@@ -989,6 +996,12 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   }, [props.activeThreadId, props.collapsedLimit, props.threads]);
   const foldedCount = props.threads.length - collapsedThreads.length;
   const threads = showingAll ? props.threads : collapsedThreads;
+  // Counted over the whole list, folded rows too, so opening the fold changes
+  // no row's cut.
+  const similar = useMemo(
+    () => similarTitles(props.threads.map((thread) => thread.title)),
+    [props.threads],
+  );
   const row = (thread: ChatThreadNavigationItem) => {
     if (props.indents?.(thread) !== true) return threadRow(thread);
     // Set here, not in the sidebar's stylesheet: that loads before first paint
@@ -1017,6 +1030,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
         ? {}
         : { projectNameForThread: props.projectNameForThread })}
       key={thread.navigationId ?? thread.threadId}
+      {...(similar.has(thread.title) ? { similarTitle: true } : {})}
       thread={thread}
     />
   );

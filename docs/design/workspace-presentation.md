@@ -389,15 +389,23 @@ opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
-Show a single-line title in full whenever it fits. Otherwise mark the missing
-middle with an ellipsis so similar titles retain their different endings: the
+Show a single-line title in full whenever it fits. Otherwise cut it at its
+end, after a whole word, so the row reads as its title starts ("Keep the
+sidebar…"). A title keeps its ending instead, with the missing middle marked
+by an ellipsis, only when it has a look-alike: another thread in the same
+list, with a different title, starts with the same two words. The list is one
+Project's threads in the tree and every group together in a feed, so a pair in
+two states still reads apart and a row's cut does not change when its thread
+changes state. Look-alikes retain their different endings: the
 last word, or the last two while they hold at most 12 characters, or a
 bracketed ending whole up to 24 ("(document size)"; cut to its last word,
 "Cart prototype (document size)" read "Cart… size)" and lost the word that
-told it from "Cart prototype (phone size)"). A title shorter than 20
-characters is cut at its end instead, because it has no middle to give up and
-its start says more than its last word. A title that
-was stored cut short (it ends in an ellipsis) is cut at its end instead, so the
+told it from "Cart prototype (phone size)"). A title with no look-alike is
+told apart by its start, and cut in its middle it lost the words that say
+what it is about ("Keep the… modes."). A title shorter than 20
+characters is cut at its end even beside a look-alike, because it has no
+middle to give up and its start says more than its last word. A title that
+was stored cut short (it ends in an ellipsis) is cut at its end too, so the
 row never shows two ellipses. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
 the entire title. Activity and Status share a saved layout. Custom arrangements

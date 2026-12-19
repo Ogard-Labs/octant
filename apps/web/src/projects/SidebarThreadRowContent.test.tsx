@@ -9,6 +9,7 @@ import {
   middleTruncate,
   SidebarThreadRowContent,
   sidebarThreadRowLabel,
+  similarTitles,
 } from "./SidebarThreadRowContent";
 
 const working: SidebarThreadRowState = {
@@ -501,7 +502,7 @@ describe("SidebarThreadRowContent default layout", () => {
   it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
     for (const ending of ["desktop", "mobile"]) {
       const title = `Tidy the release notes for ${ending}`;
-      const { container, unmount } = defaultRow({ title });
+      const { container, unmount } = defaultRow({ similarTitle: true, title });
       const top = container.querySelector('[data-line="top"]');
       const middle = container.querySelector('[data-line="middle"]');
       expect(middle?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
@@ -513,14 +514,75 @@ describe("SidebarThreadRowContent default layout", () => {
 
   it("keeps only the last word of a one-line title when the last two would not fit its end", () => {
     const { container } = defaultRow({
+      similarTitle: true,
       title: "Keep the sidebar scroll position when switching modes.",
     });
     expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(" modes.");
   });
 
+  it("cuts a long title with no look-alike at its end, on a whole word", () => {
+    const resizes: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resizes.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // Eight pixels a character; with no canvas here the ellipsis measures 0.
+    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
+      },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      const { container } = defaultRow({
+        title: "Keep the sidebar scroll position when switching modes.",
+      });
+      const title = container.querySelector<HTMLElement>(".sidebar-navigation__thread-title");
+      if (title === null) throw new Error("Missing the title");
+      expect(title.querySelector(".middle-truncated-text__tail")).toBeNull();
+      // Room for "Keep the sid": the line ends after "Keep the".
+      Object.defineProperty(title, "clientWidth", { value: 100 });
+      for (const resize of resizes) resize();
+      expect(title.style.maxWidth).toBe("65px");
+    } finally {
+      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("counts titles as look-alikes when another, different one starts with the same two words", () => {
+    const similar = similarTitles([
+      "Cart prototype (phone size)",
+      "cart  prototype (document size)",
+      "Keep the sidebar scroll position when switching modes.",
+      "Keep a long list in place when rows arrive",
+      "Search flow",
+      "Search flow",
+      "Tidy the release notes",
+      "Tidy the release notes",
+    ]);
+    expect([...similar]).toEqual([
+      "Cart prototype (phone size)",
+      "cart  prototype (document size)",
+    ]);
+  });
+
   it("keeps a bracketed ending whole, so two titles that differ inside it stay apart", () => {
     for (const ending of ["(phone size)", "(document size)"]) {
-      const { container, unmount } = defaultRow({ title: `Cart prototype ${ending}` });
+      const { container, unmount } = defaultRow({
+        similarTitle: true,
+        title: `Cart prototype ${ending}`,
+      });
       expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(
         ` ${ending}`,
       );
@@ -559,7 +621,7 @@ describe("SidebarThreadRowContent default layout", () => {
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     try {
-      const { container } = defaultRow({ title });
+      const { container } = defaultRow({ similarTitle: true, title });
       const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
       if (head === null) throw new Error("Missing the title's start");
       Object.defineProperty(head, "clientWidth", { value: room });
@@ -604,7 +666,7 @@ describe("SidebarThreadRowContent default layout", () => {
       });
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
       try {
-        const { container } = defaultRow({ title: name });
+        const { container } = defaultRow({ similarTitle: true, title: name });
         const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
         const title = head?.parentElement;
         if (!head || !title) throw new Error("Missing the title's start");
@@ -654,7 +716,7 @@ describe("SidebarThreadRowContent default layout", () => {
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     try {
-      const { container } = defaultRow({ title: name });
+      const { container } = defaultRow({ similarTitle: true, title: name });
       const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
       const title = head?.parentElement;
       if (!head || !title) throw new Error("Missing the title's start");
@@ -676,7 +738,7 @@ describe("SidebarThreadRowContent default layout", () => {
 
   it("cuts a title that was stored cut short at its end, once", () => {
     const title = "Why does the sidebar jump when a new search result arrive…";
-    const { container } = defaultRow({ title });
+    const { container } = defaultRow({ similarTitle: true, title });
     expect(container.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
     expect(container.querySelector(".middle-truncated-text__tail")).toBeNull();
   });
