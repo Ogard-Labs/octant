@@ -810,6 +810,107 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.navigation[0]?.completedAt).toBeUndefined());
   });
 
+  it("takes a thread's pin from the navigation read, so a pin set elsewhere reaches this sidebar", async () => {
+    let pinned = true;
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation: vi.fn(async () =>
+        decodeChatNavigation({
+          threads: bootstrap().threads.map((thread) => ({
+            id: thread.id,
+            title: thread.title,
+            providerInstanceId: thread.providerInstanceId,
+            updatedAt: thread.updatedAt,
+            lastSequence: 0,
+            followUpOpen: false,
+            ...(pinned ? { pinned: true } : {}),
+          })),
+        }),
+      ),
+      thread: vi.fn(async () => threadView(0)),
+      subscribe: vi.fn(async function* () {}),
+    });
+    const { result } = renderHook(() =>
+      useChatController({
+        client,
+        navigationRefreshMs: 10,
+        serverUrl: "http://127.0.0.1",
+        windowCapability: capability,
+      }),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.pinned).toBe(true));
+
+    pinned = false;
+    await waitFor(() => expect(result.current.navigation[0]?.pinned).toBeUndefined());
+  });
+
+  it("pins and archives the open thread with the version the host holds, and lists it as the host answers", async () => {
+    const listed = bootstrap().threads[0];
+    if (listed === undefined) throw new Error("The fixture lists no thread.");
+    const execute = vi.fn<ChatClient["execute"]>(async (command) =>
+      decodeChatCommandResult({
+        kind: "thread-updated",
+        thread: {
+          ...listed,
+          version: 6,
+          ...(command.kind === "pin-chat-thread" && command.pinned ? { pinned: true } : {}),
+          ...(command.kind === "change-chat-thread-lifecycle"
+            ? { lifecycle: command.lifecycle }
+            : {}),
+        },
+      }),
+    );
+    // Another window moved the thread on: the host's copy is at version 5
+    // while this window's bootstrap still lists version 1.
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      thread: vi.fn(async () =>
+        decodeChatThreadView({ ...threadView(1), thread: { ...listed, version: 5 } }),
+      ),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    // A command on the open thread reloads no list, so the answer is all
+    // this window has to draw the row from.
+    const { result } = renderHook(() =>
+      useChatController({
+        activeThreadId: threadId,
+        client,
+        serverUrl: "http://127.0.0.1",
+        windowCapability: capability,
+      }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const row = () =>
+      result.current.navigation.find((thread) => thread.threadId === String(threadId));
+    expect(row()?.pinned).toBeUndefined();
+
+    await act(async () => {
+      expect(await result.current.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+    });
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "pin-chat-thread",
+      threadId,
+      expectedVersion: 5,
+      pinned: true,
+    });
+    expect(row()?.pinned).toBe(true);
+
+    await act(async () => {
+      expect(await result.current.archiveThread(threadId)).toEqual({ status: "ok" });
+    });
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "change-chat-thread-lifecycle",
+      threadId,
+      expectedVersion: 5,
+      lifecycle: "archived",
+    });
+    expect(row()).toBeUndefined();
+    expect(result.current.navigation.map((thread) => thread.threadId)).toEqual([
+      String(otherThreadId),
+    ]);
+  });
+
   it("completes, snoozes, wakes, and reopens a thread with the version the host holds now", async () => {
     const execute = vi.fn(async (_command: { readonly kind: string }) => {
       const current = bootstrap().threads[0]!;

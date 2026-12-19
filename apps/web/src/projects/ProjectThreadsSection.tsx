@@ -18,6 +18,12 @@ export interface ProjectThreadsAccess {
   readonly onRetry?: () => void;
   /** The sidebar's own handler, so a row opens the thread the same way. */
   readonly onSelectThread: (navigationId: string) => void;
+  /**
+   * The sidebar row's own pin, so a row here is pinned the same way and its
+   * row offers Pin as a Code Project's row does. Absent where the mode's own
+   * overview lists the threads.
+   */
+  readonly onPinThread?: (threadId: string, pinned: boolean) => void;
   readonly status: ProjectThreadListStatus;
   /** Every thread the mode navigates, unfiltered; this section groups it. */
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
@@ -62,6 +68,11 @@ export function ProjectThreadsSection(props: { readonly project: ProjectSummary 
     [access, props.project.id],
   );
   const projectNameForThread = useCallback(() => projectName, [projectName]);
+  const onPinThread = access?.onPinThread;
+  const actions = useMemo(
+    () => (onPinThread === undefined ? undefined : { onPinThread }),
+    [onPinThread],
+  );
   if (access === undefined) return null;
   return (
     <section
@@ -73,6 +84,7 @@ export function ProjectThreadsSection(props: { readonly project: ProjectSummary 
         <p>Threads in this Project, most recently updated first.</p>
       </header>
       <ProjectThreadList
+        {...(actions === undefined ? {} : { actions })}
         emptyMessage="No threads in this Project yet."
         {...(access.errorMessage === undefined ? {} : { errorMessage: access.errorMessage })}
         {...(access.onRetry === undefined ? {} : { onRetry: access.onRetry })}

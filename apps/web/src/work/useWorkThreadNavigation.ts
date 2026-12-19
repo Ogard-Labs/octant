@@ -92,6 +92,7 @@ export function buildWorkThreadNavigation(
         ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
         ...(thread.completionConfirmed === true ? { workDone: true } : {}),
         ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+        ...(thread.pinned === true ? { pinned: true } : {}),
         ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
         ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
         ...(thread.messageWake === true ? { messageWake: true } : {}),

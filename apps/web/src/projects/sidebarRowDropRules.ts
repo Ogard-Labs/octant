@@ -39,12 +39,11 @@ function dropActionLabel(action: SidebarRowDropAction, zoneLabel?: string): stri
 export function sidebarRowDropAction(input: {
   readonly row: SidebarRowDropState;
   readonly zone: SidebarRowDropZone;
-  readonly canPin: boolean;
 }): SidebarRowDropAction | null {
   const { row, zone } = input;
   switch (zone) {
     case "pinned":
-      return input.canPin && row.pinned !== true ? "pin" : null;
+      return row.pinned !== true ? "pin" : null;
     case "completed":
       return row.shelf === "completed" ? null : "settle";
     case "snoozed":
@@ -52,7 +51,7 @@ export function sidebarRowDropAction(input: {
     case "list":
       if (row.shelf === "completed") return "reopen";
       if (row.shelf === "snoozed") return "wake";
-      return input.canPin && row.fromPinned === true && row.pinned === true ? "unpin" : null;
+      return row.fromPinned === true && row.pinned === true ? "unpin" : null;
     case "unfiled-folder":
       return "remove-from-folder";
     default:
@@ -151,7 +150,6 @@ export function measureSidebarRowDropZones(root: ParentNode = document): Readonl
 export function sidebarRowDropDestination(input: {
   readonly point: { readonly x: number; readonly y: number };
   readonly row: SidebarRowDropState;
-  readonly canPin: boolean;
   readonly zones?: ReturnType<typeof measureSidebarRowDropZones>;
 }): {
   readonly kind: "sidebar";
@@ -162,7 +160,7 @@ export function sidebarRowDropDestination(input: {
   const zones = input.zones ?? measureSidebarRowDropZones();
   const zone = resolveSidebarRowDropZone(input.point, zones);
   if (zone === null) return null;
-  const action = sidebarRowDropAction({ row: input.row, zone, canPin: input.canPin });
+  const action = sidebarRowDropAction({ row: input.row, zone });
   const matched = zones.find((candidate) => candidate.zone === zone);
   return action === null
     ? null

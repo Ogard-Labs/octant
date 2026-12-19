@@ -2368,8 +2368,7 @@ function LaunchedShell(
       const row = sidebarDragRows.current.get(source.dragKey);
       const rules = sidebarRowDropRules.current;
       if (row === undefined || rules === undefined) return null;
-      const mode = sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
-      return rules.sidebarRowDropDestination({ point, row, canPin: mode === "code" });
+      return rules.sidebarRowDropDestination({ point, row });
     },
     onDrop: (source, destination) => {
       const row = sidebarDragRows.current.get(source.dragKey);
@@ -8128,6 +8127,7 @@ function LaunchedShell(
       addZenProjectTerminal,
       addZenTerminal,
       aimDraftAtThisComputer,
+      archiveChatThread: chatController.archiveThread,
       archiveCodeThread: codeController.archiveThread,
       clearFocus: controller.clearFocus,
       closeBottomPanel,
@@ -8256,6 +8256,7 @@ function LaunchedShell(
       pinChatThreadInPane,
       pinCodeThread: codeController.pinThread,
       setCodeThreadPin: codeController.setThreadPin,
+      setChatThreadPin: chatController.setThreadPin,
       pinCodeThreadInPane,
       pinWorkThreadInPane,
       previewSplitResize: controller.previewSplitResize,
@@ -9678,6 +9679,9 @@ function LaunchedShell(
       onRetry: () => void workNavigation.refresh(),
       onSelectThread: selectWorkThread,
       threads: workProjectThreads,
+      // The same handler as the sidebar row, so the host decides and Undo is offered.
+      onPinThread: (threadId, pinned) =>
+        threadRestRowActions(actions).work.onPinThread?.(threadId, pinned),
     },
   });
 
@@ -14127,6 +14131,12 @@ function StableProjectThreadsProvider(props: {
       ...latest.current,
       onRetry: () => latest.current.onRetry?.(),
       onSelectThread: (navigationId: string) => latest.current.onSelectThread(navigationId),
+      ...(latest.current.onPinThread === undefined
+        ? {}
+        : {
+            onPinThread: (threadId: string, pinned: boolean) =>
+              latest.current.onPinThread?.(threadId, pinned),
+          }),
     }),
     [status, errorMessage, threads],
   );

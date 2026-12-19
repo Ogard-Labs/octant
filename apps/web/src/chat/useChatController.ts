@@ -639,7 +639,8 @@ export function useChatController(options: ChatControllerOptions) {
     // A thread's rest can change without this window asking for it — a
     // message sent from another window reopens it, a wake command lands
     // elsewhere — so the navigation read is what keeps the bootstrap rows
-    // honest about it, the way it already does for their activity.
+    // honest about it, the way it already does for their activity. Its pin
+    // travels the same way: a settle drops it, and another window may set it.
     setBootstrap((current) => {
       if (current === undefined) return current;
       const byId = new Map(threads.map((thread) => [String(thread.id), thread] as const));
@@ -649,16 +650,18 @@ export function useChatController(options: ChatControllerOptions) {
         if (reported === undefined) return thread;
         if (
           thread.completedAt === reported.completedAt &&
-          sameSnooze(thread.snooze, reported.snooze)
+          sameSnooze(thread.snooze, reported.snooze) &&
+          (thread.pinned === true) === (reported.pinned === true)
         ) {
           return thread;
         }
         changed = true;
-        const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+        const { completedAt: _completedAt, snooze: _snooze, pinned: _pinned, ...rest } = thread;
         return {
           ...rest,
           ...(reported.completedAt === undefined ? {} : { completedAt: reported.completedAt }),
           ...(reported.snooze === undefined ? {} : { snooze: reported.snooze }),
+          ...(reported.pinned === true ? { pinned: true } : {}),
         };
       });
       return changed ? { ...current, threads: nextThreads } : current;
@@ -1215,6 +1218,7 @@ export function useChatController(options: ChatControllerOptions) {
           updatedAt: updatedAtByThread.get(String(thread.id)) ?? thread.updatedAt,
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+          ...(thread.pinned === true ? { pinned: true } : {}),
           ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
           ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
           ...(subagentsByThread.get(String(thread.id)) === undefined
@@ -1769,6 +1773,28 @@ export function useChatController(options: ChatControllerOptions) {
       : cachedActiveThread?.view;
 
   /**
+   * The host's answer to a row command is the thread as it now stands. A
+   * command on the open thread reloads no list, and the navigation read lists
+   * no archived thread, so the answer is folded in here: a pin shows at once
+   * and an archived thread leaves the list, which holds active threads only.
+   */
+  const foldThread = useCallback((thread: ChatThread) => {
+    setBootstrap((current) => {
+      if (current === undefined) return current;
+      const listed = current.threads.find(
+        (candidate) => String(candidate.id) === String(thread.id),
+      );
+      if (listed === undefined || listed.version > thread.version) return current;
+      return {
+        ...current,
+        threads:
+          thread.lifecycle === "active"
+            ? current.threads.map((candidate) => (candidate === listed ? thread : candidate))
+            : current.threads.filter((candidate) => candidate !== listed),
+      };
+    });
+  }, []);
+  /**
    * Complete, reopen, snooze, and wake carry the thread's current version,
    * read from the host first: the navigation read keeps a row's rest current
    * but not its version, so a change made in another window would otherwise
@@ -1793,13 +1819,16 @@ export function useChatController(options: ChatControllerOptions) {
       }
       const current = await client.thread(threadId).catch(() => undefined);
       const result = await execute(command(current?.thread.version ?? listed.version));
-      if (result !== undefined) return { status: "ok" };
+      if (result !== undefined) {
+        if (result.kind === "thread-updated") foldThread(result.thread);
+        return { status: "ok" };
+      }
       return {
         status: "refused",
         message: lastExecuteError.current ?? "This computer could not change this thread.",
       };
     },
-    [bootstrap, client, execute],
+    [bootstrap, client, execute, foldThread],
   );
   const completeThread = useCallback(
     (threadId: ChatThreadId) =>
@@ -1835,6 +1864,28 @@ export function useChatController(options: ChatControllerOptions) {
         kind: "wake-chat-thread",
         threadId,
         expectedVersion,
+      })),
+    [restCommand],
+  );
+  /** A sidebar pin from a row, which has nowhere else to show a refusal. */
+  const setThreadPin = useCallback(
+    (threadId: ChatThreadId, pinned: boolean) =>
+      restCommand(threadId, (expectedVersion) => ({
+        kind: "pin-chat-thread",
+        threadId,
+        expectedVersion,
+        pinned,
+      })),
+    [restCommand],
+  );
+  /** Move a thread out of the lists without deleting it; it stays readable from the Archive. */
+  const archiveThread = useCallback(
+    (threadId: ChatThreadId) =>
+      restCommand(threadId, (expectedVersion) => ({
+        kind: "change-chat-thread-lifecycle",
+        threadId,
+        expectedVersion,
+        lifecycle: "archived",
       })),
     [restCommand],
   );
@@ -2036,9 +2087,11 @@ export function useChatController(options: ChatControllerOptions) {
     revealTurn,
     readWholeThread,
     bootstrap,
+    archiveThread,
     completeThread,
     reopenThread,
     snoozeThread,
+    setThreadPin,
     setThreadRestartContinuation,
     setThreadAutoSettle,
     wakeThread,

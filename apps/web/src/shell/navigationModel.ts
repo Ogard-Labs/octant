@@ -129,6 +129,8 @@ export interface ChatThreadNavigationSource {
   /** Completed and snoozed rest carried from the host's thread record. */
   readonly completedAt?: string | undefined;
   readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
+  /** The person pinned the thread to the sidebar; absent when not, and from an older host. */
+  readonly pinned?: boolean | undefined;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: boolean | undefined;
   /** The person's choice that the host never settles this thread on its own. */
@@ -426,6 +428,7 @@ export function buildChatThreadNavigation(
     ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+    ...(thread.pinned === true ? { pinned: true } : {}),
     ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
     ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
     ...(thread.messageWake === true ? { messageWake: true } : {}),
