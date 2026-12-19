@@ -123,12 +123,13 @@
   border-inline-start: 1px solid var(--oct-border);
 }
 
-/* Side by side, the picker sets the columns' height and the queue scrolls
-   inside it: ticking the first repository grew the dialog 52px. */
+/* Side by side, the dialog keeps one height: the queue has room for the
+   first repository's card from the start, and later cards scroll inside
+   its list. Ticking the first repository grew the dialog 52px. */
 @media (min-width: 681px) {
   .github-bulk__queue {
     align-self: stretch;
-    min-height: 12rem;
+    min-height: 18rem;
     overflow: auto;
     contain: size;
   }
