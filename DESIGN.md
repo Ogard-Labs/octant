@@ -2689,6 +2689,9 @@ narrowest pane's width.
   - In a narrow composer, shorten the model name before moving Send. Keep
     the effort bars in place of the level name when space is tight. The
     provider setup label can shorten to **Set up** while its accessible name
+  While a turn runs and nothing is ready to send, Stop takes Send's place and
+  look; with something to send it is a ghost beside Send, so the row never
+  holds two filled buttons.
     stays **Set up a provider**. Wrap controls when their targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment

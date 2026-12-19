@@ -760,6 +760,37 @@ describe("ThreadComposer", () => {
     expect(screen.queryByRole("button", { name: "Stop response" })).not.toBeInTheDocument();
   });
 
+  it("puts Stop in Send's place while a response streams and there is nothing to send", () => {
+    const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
+    const send = { ariaLabel: "Send message", disabled: true, onSend: vi.fn() };
+    const row = (current: typeof send) => ({
+      actions: {
+        kind: "send-or-stop" as const,
+        cellClassName: "surface__actions",
+        sending: true,
+        send: current,
+        stop,
+      },
+    });
+    const { rerender } = render(
+      <ThreadComposer input={<textarea className="composer-input" />} row={row(send)} />,
+    );
+    expect(screen.getByRole("button", { name: "Stop response" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
+
+    // Something written comes back to Send, at the end, with Stop beside it.
+    rerender(
+      <ThreadComposer
+        input={<textarea className="composer-input" />}
+        row={row({ ...send, disabled: false })}
+      />,
+    );
+    const buttons = screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"));
+    expect(buttons.slice(-2)).toEqual(["Stop response", "Send message"]);
+  });
+
   it("stops the running turn on Mod+Period through the Stop button's own handler, and not in the code editor or while stopping is refused", () => {
     const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
     const send = { ariaLabel: "Send message", onSend: vi.fn() };
