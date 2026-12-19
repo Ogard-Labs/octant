@@ -625,6 +625,34 @@ describe("ProjectThreadRows", () => {
     await waitFor(() => expect(preview).not.toBeInTheDocument());
   });
 
+  it("steps the card aside when the window crosses the narrow line while it is open", async () => {
+    const user = userEvent.setup();
+    const listeners = new Set<() => void>();
+    const narrow = {
+      matches: false,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    };
+    vi.stubGlobal("matchMedia", () => narrow);
+    try {
+      render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
+      await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+      const card = await findThreadDetails();
+      expect(within(card).getByText("Controller foundation")).toBeVisible();
+
+      // Placed beside the sidebar for the wide window, the card would be drawn
+      // as wide as the sidebar's edge once narrow, so it gives way.
+      narrow.matches = true;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      expect(within(card).queryByText("Controller foundation")).toBeNull();
+      expect(card.querySelector(".thread-row-info-card[data-moved]")).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps the hover card closed while a notice is showing, and opens it on the next approach once the notice is gone", async () => {
     const user = userEvent.setup();
     render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
