@@ -44,9 +44,12 @@ const CHEVRON =
  * buttons stay in view.
  *
  * Buttons are outlined, as a dialog's Cancel is, except the one `primary`
- * names: the way forward, drawn solid and placed last, at the trailing edge.
- * A fix the person can make themselves (`byHand`) is folded under the buttons,
- * so a shell command never sits in the running text.
+ * names: the way forward, drawn solid and placed last, at the trailing edge,
+ * both at the app's 28px. A fix the person can make themselves (`byHand`) is
+ * folded between the reason and the buttons, in the reason's ink, so a shell
+ * command never sits in the running text and opening it moves the buttons
+ * down with the window's foot. Under the buttons in a grey 12px line it read
+ * as a footnote, and opening it pushed nothing.
  */
 export function startupFailureDocument(input: {
   readonly title: string;
@@ -91,7 +94,8 @@ export function startupFailureDocument(input: {
   .reason { margin: 0 0 12px; max-height: 120px; overflow-y: auto; white-space: pre-wrap;
     overflow-wrap: anywhere; user-select: text; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  a.action { display: inline-block; padding: 5px 14px; border: 1px solid;
+  a.action { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px;
+    padding: 0 12px; border: 1px solid;
     border-color: color-mix(in srgb, CanvasText 22%, transparent); border-radius: 8px;
     color: inherit; font-weight: 500; text-decoration: none; }
   a.action.primary { border-color: CanvasText; background: CanvasText; color: Canvas; }
@@ -102,9 +106,8 @@ export function startupFailureDocument(input: {
     outline: 2px solid color-mix(in srgb, CanvasText 62%, transparent); outline-offset: -2px; }
   a.action.primary:focus-visible { outline-color: Canvas; }
   summary:focus-visible { outline-offset: 2px; border-radius: 4px; }
-  details { margin-top: 12px; color: color-mix(in srgb, CanvasText 64%, transparent); }
-  summary { display: flex; align-items: center; gap: 4px; width: max-content; font-size: 12px;
-    list-style: none; }
+  details { margin: 0 0 12px; }
+  summary { display: flex; align-items: center; gap: 4px; width: max-content; list-style: none; }
   summary::-webkit-details-marker { display: none; }
   summary svg { flex: none; transition: transform 150ms; }
   details[open] summary svg { transform: rotate(90deg); }
@@ -118,8 +121,8 @@ export function startupFailureDocument(input: {
 <body>
 <h1>${escapeHtml(input.title)}</h1>
 <div class="reason">${escapeHtml(input.message)}</div>
-<div class="actions">${buttons.join("\n")}</div>
-${byHand}</body>
+${byHand}<div class="actions">${buttons.join("\n")}</div>
+</body>
 </html>`;
 }
 

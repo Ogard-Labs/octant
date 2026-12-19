@@ -248,7 +248,7 @@ describe("the window that shows a failed start", () => {
     expect(quit).not.toHaveBeenCalled();
   });
 
-  it("draws the way forward solid after an outlined Quit, with the fix by hand folded under them", async () => {
+  it("draws the way forward solid after an outlined Quit, with the fix by hand folded above them", async () => {
     const fake = fakeWindow();
     await showStartupFailureWindow({
       ready: async () => undefined,
@@ -271,22 +271,33 @@ describe("the window that shows a failed start", () => {
     const fold = html.search(
       /<summary><svg aria-hidden="true"[^>]*>.*?<\/svg>Fix it by hand<\/summary>/,
     );
-    expect(fold).toBeGreaterThan(forward);
+    // Between the reason and the buttons, so opening it moves the buttons down.
+    expect(fold).toBeGreaterThan(html.indexOf('<div class="reason">'));
+    expect(fold).toBeLessThan(quit);
     // The app's chevron stands for the native triangle, which the page hides.
     expect(html).toContain("summary::-webkit-details-marker { display: none; }");
     expect(html).toContain("<code>chmod 700 '/Users/o'\\''neil/Octant'</code>");
     expect(html.indexOf("chmod")).toBeGreaterThan(fold);
+    expect(html.indexOf("chmod")).toBeLessThan(quit);
+    // The buttons stand at the app's 28px.
+    expect(html).toMatch(/a\.action \{[^}]*height: 28px;/);
   });
 
-  it("writes a data folder in the home folder from ~ in its words and keeps the whole path in the manual fix", () => {
+  it("writes a data folder in the home folder from ~ in its words and in the manual fix alike", () => {
     const folder = "/Users/someone/Library/Application Support/Octant";
     const refusal = new HostRuntimePathError("unsafe-mode", "too open", folder);
     const message = formatDesktopStartupFailure(refusal, "darwin", "/Users/someone");
     expect(message).toContain("Octant keeps your data in ~/Library/Application Support/Octant and");
     expect(message).not.toContain("/Users/someone");
-    expect(desktopStartupFailureByHand(refusal)?.command).toBe(`chmod 700 '${folder}'`);
-    // A folder outside the home folder is written whole.
+    // The `~/` stays outside the quotes, so the shell still expands it.
+    expect(desktopStartupFailureByHand(refusal, "darwin", "/Users/someone")?.command).toBe(
+      "chmod 700 ~/'Library/Application Support/Octant'",
+    );
+    // A folder outside the home folder is written whole, in both.
     expect(formatDesktopStartupFailure(refusal, "darwin", "/Users/another")).toContain(folder);
+    expect(desktopStartupFailureByHand(refusal, "darwin", "/Users/another")?.command).toBe(
+      `chmod 700 '${folder}'`,
+    );
   });
 
   it("says why a refused second way forward did nothing, and lets it be pressed again", async () => {

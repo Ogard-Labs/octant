@@ -194,11 +194,14 @@ made with the system's default permissions (0755) read "Octant host path
 validation failed (unsafe-mode)" with only Quit (maintainer request). For that
 one refusal, a folder that is the person's own and only too open, the window
 adds **Make it private**: the one solid button, after an outlined Quit at the
-trailing edge, as a dialog puts its way out before its primary. The reason says
+trailing edge, as a dialog puts its way out before its primary, both 28px as
+the app's buttons are (at 31px they matched none). The reason says
 only what is wrong; the command a person can run themselves (`chmod 700` on the
-quoted path) sits under a folded **Fix it by hand** line below the buttons, in
-the mono face, because a shell command in running text read as the main
-instruction. The fold is marked with the app's chevron, drawn in the window's
+quoted path) sits under a folded **Fix it by hand** line between the reason and
+the buttons, in the mono face, because a shell command in running text read as
+the main instruction. The fold's line is in the reason's ink and size, and
+opening it moves the buttons down with the window's foot: a grey 12px line
+under the buttons read as a footnote, not as another way out. The fold is marked with the app's chevron, drawn in the window's
 own document, which turns down when open; the native disclosure triangle read
 as another program's control. The window is as tall as its page, between 120 and
 480px: it measures the page after each load and when the fold opens or closes,
@@ -207,8 +210,10 @@ stands empty under the closed fold and opening it grows the window. At a fixed
 260px a short reason left an 80px band. A focused button or fold line shows the app's one focus edge
 (2px of the ink at 62%, the solid button's in the page colour) in both schemes,
 where the system ring was orange in light and blue in dark. The running text writes a folder in the home
-folder from `~`, because the whole absolute path filled its first lines; the
-command under the fold keeps the whole path, as it is typed. Every other button in these windows (Quit alone, a notice's
+folder from `~`, because the whole absolute path filled its first lines, and
+the command under the fold writes it the same way, with `~/` left outside the
+quotes so the shell expands it: the whole path there and `~` a few lines above
+read as two folders. Every other button in these windows (Quit alone, a notice's
 Close, the data move's Cancel) is outlined, and the data move's Open Octant is
 solid after Quit. It re-checks the folder on the opened
 directory itself (a real directory, no symbolic link on its path, owned by the
