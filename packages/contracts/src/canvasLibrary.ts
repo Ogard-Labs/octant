@@ -55,6 +55,7 @@ export const CanvasTemplateOmission = Schema.Struct({
     "kept-image",
     "project-source",
     "project-face",
+    "thread-link",
   ]),
   /** The block's own title, the picture's description, or the face's family. */
   label: boundedNonEmptyText(256),

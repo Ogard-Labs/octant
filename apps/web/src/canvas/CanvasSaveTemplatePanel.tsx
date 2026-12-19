@@ -23,6 +23,7 @@ const OMISSION_KIND: Readonly<Record<CanvasTemplateOmission["what"], string>> = 
   "kept-image": "kept picture",
   "project-source": "cited source",
   "project-face": "Project face",
+  "thread-link": "link to a thread or pull request",
 };
 
 type Saving =

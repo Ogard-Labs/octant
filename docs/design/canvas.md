@@ -535,7 +535,9 @@ exactly as brands did before looks.
   the agent's `preview`, and the PNG and PDF exports load the faces from
   `GET /api/canvas/look-fonts?canvasId&versionId`, which resolves them under the
   version's provenance with a design's own budget and the read authority of
-  `get`; a Project file resolves only under its Project. A brand design the
+  `get`; a Project file resolves only under its Project. The window adds each
+  face under a name of its own and points the look's stacks at it, so a look
+  never changes the faces the app draws its own text in. A brand design the
   look dresses takes its faces into its own `fonts`, and a later look replaces
   them. Where a face cannot travel, its stack falls back to the faces after
   it: the HTML export of typed blocks loads no face, Word and Excel name the
@@ -594,8 +596,11 @@ library stays on this host, and a Canvas made from it holds its own copy.
   Project or thread is left out. A picture or video becomes a callout naming
   it, a reference or citation becomes a callout that keeps its words, and an
   excerpt, plan, treemap, or list keeps its text without the Project source it
-  cites. A design's own pictures become a placeholder, and Project faces leave
-  its designs and its look. **Your templates** in the New Canvas chooser
+  cites. An action that opens a Project source, a thread, or a pull request
+  becomes a callout that keeps its label, and one that attaches a selection
+  keeps only the parts in the Canvas. A design's own pictures become a
+  placeholder, and Project faces leave its designs, their brands, and its
+  look. **Your templates** in the New Canvas chooser
   lists them after Octant's recipes, with their block count and look, and
   removes one. Creating from a template copies its blocks and look into a new
   Canvas with no comments, history, or thread. A template made from a Canvas

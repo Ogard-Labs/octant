@@ -112,6 +112,8 @@ function templateBlock(block: CanvasBlock, omitted: CanvasTemplateOmission[]): C
         text: words === undefined || words.trim().length === 0 ? "A source goes here." : words,
       } as CanvasBlock;
     }
+    case "action":
+      return templateAction(block, omitted);
     case "plan": {
       if (!block.tasks.some((task) => task.sourceIds !== undefined)) return block;
       leftOut("project-source", blockLabel(block));
@@ -164,14 +166,68 @@ function templateBlock(block: CanvasBlock, omitted: CanvasTemplateOmission[]): C
             ),
           text,
         );
-      const { assets: _assets, fonts, ...rest } = block;
+      const { assets: _assets, fonts, brand, ...rest } = block;
       const keptFonts = (fonts ?? []).filter((font) => font.source.kind !== "project-file");
+      // A face that stays behind also leaves the brand's stacks, which may
+      // name only the faces the design still declares.
+      const keptBrand =
+        brand === undefined
+          ? undefined
+          : canvasBrandWithoutFaces(
+              brand,
+              projectFonts.map((font) => font.family),
+            );
       return {
         ...rest,
+        ...(keptBrand === undefined ? {} : { brand: keptBrand }),
         ...(keptFonts.length === 0 ? {} : { fonts: keptFonts }),
         ...(block.styles === undefined ? {} : { styles: placeholder(block.styles) }),
         frames: block.frames.map((frame) => ({ ...frame, html: placeholder(frame.html) })),
       } as CanvasBlock;
+    }
+    default:
+      return block;
+  }
+}
+
+/**
+ * An action keeps working in a template only when it reaches nothing outside
+ * the Canvas: opening a Project source, a thread, or a pull request becomes a
+ * note that keeps its label, and attaching a selection keeps its parts in the
+ * Canvas itself.
+ */
+function templateAction(
+  block: Extract<CanvasBlock, { readonly kind: "action" }>,
+  omitted: CanvasTemplateOmission[],
+): CanvasBlock {
+  const { command } = block;
+  const note = (what: CanvasTemplateOmission["what"]): CanvasBlock => {
+    omitted.push({ blockId: block.blockId, what, label: clip(block.label) });
+    return {
+      blockId: block.blockId,
+      schemaVersion: block.schemaVersion,
+      kind: "callout",
+      tone: "info",
+      title: clip(block.label),
+      text:
+        block.description === undefined || block.description.trim().length === 0
+          ? "An action goes here."
+          : block.description,
+    } as CanvasBlock;
+  };
+  switch (command.command) {
+    case "canvas.open-source":
+      return note("project-source");
+    case "canvas.open-thread":
+    case "canvas.open-pull-request":
+      return note("thread-link");
+    case "canvas.attach-selection": {
+      const inCanvas = command.selection.filter((part) => part.kind !== "source");
+      if (inCanvas.length === command.selection.length) return block;
+      const [first, ...others] = inCanvas;
+      if (first === undefined) return note("project-source");
+      omitted.push({ blockId: block.blockId, what: "project-source", label: clip(block.label) });
+      return { ...block, command: { ...command, selection: [first, ...others] } };
     }
     default:
       return block;

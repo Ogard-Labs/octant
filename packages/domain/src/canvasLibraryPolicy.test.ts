@@ -158,6 +158,83 @@ describe("what a template keeps", () => {
     ).not.toThrow();
   });
 
+  it("takes a design's Project face out of its brand too, so the template still validates", () => {
+    const source = definition([
+      {
+        blockId: "cover",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "design",
+        title: "Cover",
+        size: "slide",
+        theme: "brand",
+        brand: { "color-scheme": "light", "font-heading": "'House Serif', Georgia, serif" },
+        fonts: [
+          { family: "House Serif", source: { kind: "project-file", path: "fonts/house.woff2" } },
+        ],
+        frames: [{ frameId: "one", title: "One", html: "<h1>Launch</h1>" }],
+      },
+    ]);
+    const kept = canvasTemplateContents(source);
+    const [cover] = kept.blocks;
+    expect(cover?.kind === "design" ? cover.brand?.["font-heading"] : undefined).toBe(
+      "Georgia, serif",
+    );
+    expect(cover?.kind === "design" ? cover.fonts : undefined).toBeUndefined();
+    expect(kept.omitted).toEqual([
+      { blockId: "cover", what: "project-face", label: "House Serif" },
+    ]);
+    expect(() =>
+      validateCanvasDefinition({ ...source, blocks: kept.blocks, sourceManifest: [] }),
+    ).not.toThrow();
+  });
+
+  it("turns an action that reaches outside the Canvas into a note, and keeps the rest", () => {
+    const action = (blockId: string, command: unknown) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "action",
+      label: `Action ${blockId}`,
+      command,
+    });
+    const source = definition([
+      { blockId: "chart", schemaVersion: 1, kind: "rich-text", text: "Chart" },
+      action("source", { command: "canvas.open-source", sourceId: ids.source }),
+      action("thread", { command: "canvas.open-thread", threadRef: "opaque:thread-abc" }),
+      action("pr", { command: "canvas.open-pull-request", pullRequestRef: "ref:pr-42" }),
+      action("attach", {
+        command: "canvas.attach-selection",
+        selection: [
+          { kind: "block", blockId: "chart" },
+          { kind: "source", sourceId: ids.source },
+        ],
+      }),
+      action("refresh", { command: "canvas.request-refresh" }),
+    ]);
+    const kept = canvasTemplateContents(source);
+    expect(kept.blocks.map((block) => block.kind)).toEqual([
+      "rich-text",
+      "callout",
+      "callout",
+      "callout",
+      "action",
+      "action",
+    ]);
+    const attach = kept.blocks[4];
+    expect(attach?.kind === "action" ? attach.command : undefined).toEqual({
+      command: "canvas.attach-selection",
+      selection: [{ kind: "block", blockId: "chart" }],
+    });
+    expect(kept.omitted.map((entry) => [entry.blockId, entry.what])).toEqual([
+      ["source", "project-source"],
+      ["thread", "thread-link"],
+      ["pr", "thread-link"],
+      ["attach", "project-source"],
+    ]);
+    expect(() =>
+      validateCanvasDefinition({ ...source, blocks: kept.blocks, sourceManifest: [] }),
+    ).not.toThrow();
+  });
+
   it("takes a Project face out of the look and out of the stacks that name it", () => {
     const look = {
       ...canvasLookDesignSystem("quiet", "light")!,

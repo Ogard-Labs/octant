@@ -5,13 +5,15 @@ import type {
   CanvasId,
 } from "@octant/contracts/canvas";
 import { useEffect } from "react";
+import { canvasLookDeclaredFamily } from "./canvasLookFonts";
 
 const installedFaces = new WeakMap<Document, Set<string>>();
 
 /**
  * Adds the faces a look declares to a window from the bytes the host
  * resolved, once per face. Nothing is fetched: each face is built from its
- * verified bytes, under the family the look's stacks name.
+ * verified bytes, under the window's own name for it
+ * (`canvasLookDeclaredFamily`), never under a family the app draws in.
  */
 export function installCanvasLookDeclaredFaces(
   faces: ReadonlyArray<CanvasDesignFontFaceResolution>,
@@ -26,7 +28,8 @@ export function installCanvasLookDeclaredFaces(
   }
   for (const face of faces) {
     if (face.status !== "resolved") continue;
-    const key = `${face.family}\u0000${face.weight}\u0000${face.style}\u0000${face.data.length}`;
+    const family = canvasLookDeclaredFamily(face.family);
+    const key = `${family}\u0000${face.weight}\u0000${face.style}\u0000${digest(face.data)}`;
     if (installed.has(key)) continue;
     let bytes: Uint8Array<ArrayBuffer>;
     try {
@@ -36,13 +39,22 @@ export function installCanvasLookDeclaredFaces(
     }
     installed.add(key);
     target.fonts.add(
-      new view.FontFace(face.family, bytes, {
+      new view.FontFace(JSON.stringify(family), bytes, {
         weight: face.weight,
         style: face.style,
         display: "swap",
       }),
     );
   }
+}
+
+/** A short digest of a face's bytes, so two files under one family are two faces. */
+function digest(data: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < data.length; index += 1) {
+    hash = Math.imul(hash ^ data.charCodeAt(index), 0x01000193);
+  }
+  return `${String(data.length)}:${(hash >>> 0).toString(36)}`;
 }
 
 /**

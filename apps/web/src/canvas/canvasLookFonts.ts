@@ -48,3 +48,36 @@ export function installCanvasLookFonts(target: Document = document): void {
     );
   }
 }
+
+/**
+ * The name the window gives a face a look declares. The face is added to the
+ * app's own window, so it never takes a family the app or the person's
+ * system draws its own text in: the look's stacks name it through this name,
+ * and the app keeps its faces whatever a look declares.
+ */
+export function canvasLookDeclaredFamily(family: string): string {
+  return `Octant look face ${family.trim().toLowerCase()}`;
+}
+
+/**
+ * A look's property value with each declared family it names set to the
+ * window's name for that face; any other value is returned as it is.
+ */
+export function withCanvasLookDeclaredFamilies(
+  value: string,
+  declared: ReadonlySet<string>,
+): string {
+  if (declared.size === 0) return value;
+  let named = false;
+  const parts = value.split(",").map((part) => {
+    const family = part
+      .trim()
+      .replace(/^(["'])([^"']+)\1$/, "$2")
+      .trim()
+      .toLowerCase();
+    if (!declared.has(family)) return part.trim();
+    named = true;
+    return `"${canvasLookDeclaredFamily(family)}"`;
+  });
+  return named ? parts.join(", ") : value;
+}

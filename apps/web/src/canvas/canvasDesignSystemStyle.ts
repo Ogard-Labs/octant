@@ -1,7 +1,8 @@
 import { canvasBrandScheme, type CanvasDesignSystem } from "@octant/contracts/canvas";
+import { designDeclaredFamilies } from "@octant/domain/canvas-design-frame-kit";
 import { canvasDesignSystemProperties } from "@octant/domain/canvas-design-system-policy";
 import type { CSSProperties } from "react";
-import { installCanvasLookFonts } from "./canvasLookFonts";
+import { installCanvasLookFonts, withCanvasLookDeclaredFamilies } from "./canvasLookFonts";
 
 /**
  * The inline custom properties that make a Canvas's typed blocks draw with its
@@ -20,9 +21,15 @@ export function canvasDesignSystemStyle(
   if (canvasBrandScheme(designSystem?.brand) !== undefined) installCanvasLookFonts();
   // React passes a custom property through its style object by name; the
   // scheme is an ordinary property, which React names in camel case.
+  // A face the look declares is added to the window under a name of its own
+  // (`useCanvasLookFaces`), so the stacks name it by that name.
+  const declared = designDeclaredFamilies(designSystem?.fonts);
   const style: Record<string, string> = {};
   for (const [name, value] of properties) {
-    style[name === "color-scheme" ? "colorScheme" : name] = value;
+    style[name === "color-scheme" ? "colorScheme" : name] = withCanvasLookDeclaredFamilies(
+      value,
+      declared,
+    );
   }
   return style;
 }

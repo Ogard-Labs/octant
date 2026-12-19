@@ -1,6 +1,8 @@
 import type { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { canvasDesignSystemStyle } from "./canvasDesignSystemStyle";
+import { withCanvasLookDeclaredFamilies } from "./canvasLookFonts";
 import { installCanvasLookDeclaredFaces, useCanvasLookFaces } from "./useCanvasLookFaces";
 
 const canvasId = "11111111-1111-4111-8111-111111111111" as never;
@@ -41,10 +43,31 @@ describe("the faces a look declares", () => {
     ];
     installCanvasLookDeclaredFaces(faces, target);
     installCanvasLookDeclaredFaces(faces, target);
-    expect(added.map((face) => face.family)).toEqual(["Source Serif 4"]);
+    // The window names the face itself, so a look never takes a family the app draws in.
+    expect(added.map((face) => face.family)).toEqual(['"Octant look face source serif 4"']);
     expect(added[0]?.descriptors).toEqual({ weight: "400", style: "normal", display: "swap" });
     // The bytes are the woff2 the host verified: they start with its signature.
     expect(new TextDecoder().decode(added[0]?.bytes.slice(0, 4))).toBe("wOF2");
+  });
+
+  it("points a look's stacks at the window's name for each face it declares", () => {
+    const style = new Map(
+      Object.entries(
+        canvasDesignSystemStyle({
+          name: "House",
+          brand: {
+            "color-scheme": "light",
+            "font-heading": "'Geist', Georgia, serif",
+            "font-body": "Plus Jakarta Sans, sans-serif",
+          },
+          fonts: [{ family: "Geist", source: { kind: "project-file", path: "fonts/geist.woff2" } }],
+        }) ?? {},
+      ),
+    );
+    expect(style.get("--oct-font-heading")).toBe('"Octant look face geist", Georgia, serif');
+    // A family the look does not declare keeps its own name.
+    expect(style.get("--oct-font-body")).toBe("Plus Jakarta Sans, sans-serif");
+    expect(withCanvasLookDeclaredFamilies("#101014", new Set(["geist"]))).toBe("#101014");
   });
 
   it("asks the host only when the look declares a face, for the version on screen", async () => {
