@@ -486,7 +486,8 @@ transparent desktop window can skip that blur.
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
 | Menu, popover, select, combobox, palette, typeahead, widget gallery                    | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
-| Hover card, tour card                                                                  | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
+| Hover card                                                                             | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
+| Tour card                                                                              | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
 | Toast                                                                                  | opaque float (`.toast` sets `--octant-float-glass` to `--octant-float`)                                                                              | opaque float                                                                                                  | opaque float                                                          |
 | Dialog, Settings' narrow drawer                                                        | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
@@ -579,8 +580,10 @@ transparent desktop window can skip that blur.
   runs the renderer; the titlebar inset's `data-octant-native-host` drops in
   full screen and keys only the inset). Desktop menus, popovers, selects, comboboxes,
   typeaheads, the palette and the widget gallery use the opaque float with
-  or without Glass. Hover cards and tour cards keep the dense 96%
-  float without blur. A toast takes the opaque float everywhere: it lands over
+  or without Glass. A hover card takes the opaque float there too: a thread
+  row's card lands on the thread's text, or in a narrow window on the rows
+  under its own, and at 96% their words read through its facts. The tour's
+  card keeps the dense 96% float without blur. A toast takes the opaque float everywhere: it lands over
   a thread's text, and at 96% that text still read through it in both themes. Composer notices follow their own rule above.
   The [composer](#composer-row) lets the background and fading
   conversation show through in either window. Over a ground a person's
@@ -2849,11 +2852,14 @@ The kit is `settings/primitives.tsx`; contents are in
   Code, Computer use, Integrations, Permissions, Limits, Data & storage,
   Browser, Remote access, This computer, Diagnostics; the list is
   `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carry
-  a row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
-  wash, the section in view marked as the page scrolls. Every link shows,
+  a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
+  `--oct-fill-4`, a hover wash, the section in view marked as the page
+  scrolls. Every link shows,
   and the row wraps onto a second line where the rows' controls end; it never
   scrolls sideways (a **More** menu hid links whose chips still ran past the
-  column). Its slot keeps at least 28px on those pages, so chips arriving as
+  column). The lines are balanced (`text-wrap: balance`), so no chip sits
+  alone under a full line: eight chips read four and four, not seven and
+  one. Its slot keeps at least 28px on those pages, so chips arriving as
   sections mount do not push the page down. Other
   pages, and any page whose sections change with a sub-tab or a first step
   (Sync shows one section until a store is chosen), have no row; Skills &

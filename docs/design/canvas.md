@@ -158,7 +158,9 @@ fading where its list is cut, while Title, the description and the footer stay
 in view: the whole dialog used to scroll, with Title cut at its foot and no
 sign of what lay below. Under about 640px of width the groups become a row
 above the list. Then come a labelled title and
-description in the shared field, the thread's Canvases the transcript does not
+description in the shared field (the fields under Title keep the room of the
+tallest set, and a shorter set gives its spare room to its field, so Blank's
+description reaches the footer's gap), the thread's Canvases the transcript does not
 place, and a footer with **Import HTML…** as a quiet button at its start and
 Cancel and one acting button at its end. The contract carries no category, so
 the groups are a renderer table keyed by recipe id. Twenty-seven names in a

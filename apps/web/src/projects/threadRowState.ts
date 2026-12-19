@@ -29,6 +29,20 @@ export const THREAD_STATUS_NAME: Readonly<Record<SidebarThreadStatus, string>> =
 };
 
 /**
+ * What a thread's own row, its tooltip, its accessible name, its hover card
+ * and its Project page row say of a turn that ended unread. "Ready for
+ * review" stays the name of the group such threads are listed under and of
+ * the filter that keeps them: said on a row too, one thread read "Finished"
+ * in the sidebar and "Ready for review" in the card beside it.
+ */
+export const THREAD_FINISHED_WORD = "Finished";
+
+/** A status as a row names it, alone or among the thread's other states. */
+function rowStatusName(status: SidebarThreadStatus): string {
+  return status === "unread" ? THREAD_FINISHED_WORD : SIDEBAR_THREAD_STATUS_LABEL[status];
+}
+
+/**
  * How many threads are in one status, said as part of a sentence: "1 needs
  * you", "2 need you", "3 working". A coordinator's count of its workers once
  * said "1 needs attention" beside rows that say "Needs you".
@@ -132,8 +146,8 @@ export const NO_THREAD_ROW_STATE: ThreadRowStateReading = {};
  * in words for its tooltip and accessible name. The age is how long a turn has
  * run, how long the thread has waited on the person (the time it last moved),
  * or how long a usage limit still holds it, counting down to the reset. A
- * snooze that ended has none. A finished turn nobody has looked at reads Ready
- * and keeps the row's plain age, as does a thread with no state at all, which
+ * snooze that ended has none. A finished turn nobody has looked at reads
+ * Finished and keeps the row's plain age, as does a thread with no state at all, which
  * has no word. One state is shown, the strongest, as in the status policy.
  */
 export function threadRowState(props: {
@@ -162,14 +176,16 @@ export function threadRowState(props: {
   const facts = sidebarThreadStatusInput({ ...props, now });
   const status = resolveSidebarThreadStatus(facts);
   if (status === undefined) return {};
-  const statuses = sidebarThreadStatuses(facts).map((each) => SIDEBAR_THREAD_STATUS_LABEL[each]);
+  const statuses = sidebarThreadStatuses(facts).map(rowStatusName);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
-  const named = SIDEBAR_THREAD_STATUS_LABEL[status];
+  const named = rowStatusName(status);
   // The group says Needs you. Its rows name what the person can answer.
   const word =
     status === "attention"
       ? threadRowAwaitsWord(props.awaitingKind)
-      : THREAD_STATUS_PRESENTATION[status].label;
+      : status === "unread"
+        ? THREAD_FINISHED_WORD
+        : THREAD_STATUS_PRESENTATION[status].label;
   const age =
     status === "working"
       ? shortAgeSince(props.startedAt, now)

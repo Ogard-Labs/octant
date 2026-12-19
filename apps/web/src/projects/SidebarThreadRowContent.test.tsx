@@ -9,6 +9,7 @@ import {
   middleTruncate,
   SidebarThreadRowContent,
   sidebarThreadRowLabel,
+  similarTitles,
 } from "./SidebarThreadRowContent";
 
 const working: SidebarThreadRowState = {
@@ -34,8 +35,8 @@ const input: SidebarThreadRowState = {
 };
 const ready: SidebarThreadRowState = {
   status: "unread",
-  text: "Ready",
-  word: "Ready",
+  text: "Finished",
+  word: "Finished",
   tone: "positive",
   glyph: "check-circle",
 };
@@ -134,7 +135,7 @@ describe("SidebarThreadRowContent", () => {
     },
     { name: "Permission", state: permission, activity: "attention", glyph: "svg" },
     { name: "Input", state: input, activity: "attention", glyph: "svg" },
-    { name: "Ready", state: ready, activity: "unread", glyph: "svg" },
+    { name: "Finished", state: ready, activity: "unread", glyph: "svg" },
     {
       name: "Snooze ended",
       state: {
@@ -299,7 +300,7 @@ describe("SidebarThreadRowContent", () => {
       <SidebarThreadRowContent age={{ label: "5m" }} state={ready} title="Fix it" />,
     );
     expect(container.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent(
-      /^Fix it5mReady$/,
+      /^Fix it5mFinished$/,
     );
     expect(container.querySelector(".sidebar-navigation__thread-unread-dot")).toBeNull();
   });
@@ -501,7 +502,7 @@ describe("SidebarThreadRowContent default layout", () => {
   it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
     for (const ending of ["desktop", "mobile"]) {
       const title = `Tidy the release notes for ${ending}`;
-      const { container, unmount } = defaultRow({ title });
+      const { container, unmount } = defaultRow({ similarTitle: true, title });
       const top = container.querySelector('[data-line="top"]');
       const middle = container.querySelector('[data-line="middle"]');
       expect(middle?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
@@ -513,14 +514,75 @@ describe("SidebarThreadRowContent default layout", () => {
 
   it("keeps only the last word of a one-line title when the last two would not fit its end", () => {
     const { container } = defaultRow({
+      similarTitle: true,
       title: "Keep the sidebar scroll position when switching modes.",
     });
     expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(" modes.");
   });
 
+  it("cuts a long title with no look-alike at its end, on a whole word", () => {
+    const resizes: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resizes.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // Eight pixels a character; with no canvas here the ellipsis measures 0.
+    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
+      },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      const { container } = defaultRow({
+        title: "Keep the sidebar scroll position when switching modes.",
+      });
+      const title = container.querySelector<HTMLElement>(".sidebar-navigation__thread-title");
+      if (title === null) throw new Error("Missing the title");
+      expect(title.querySelector(".middle-truncated-text__tail")).toBeNull();
+      // Room for "Keep the sid": the line ends after "Keep the".
+      Object.defineProperty(title, "clientWidth", { value: 100 });
+      for (const resize of resizes) resize();
+      expect(title.style.maxWidth).toBe("65px");
+    } finally {
+      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("counts titles as look-alikes when another, different one starts with the same two words", () => {
+    const similar = similarTitles([
+      "Cart prototype (phone size)",
+      "cart  prototype (document size)",
+      "Keep the sidebar scroll position when switching modes.",
+      "Keep a long list in place when rows arrive",
+      "Search flow",
+      "Search flow",
+      "Tidy the release notes",
+      "Tidy the release notes",
+    ]);
+    expect([...similar]).toEqual([
+      "Cart prototype (phone size)",
+      "cart  prototype (document size)",
+    ]);
+  });
+
   it("keeps a bracketed ending whole, so two titles that differ inside it stay apart", () => {
     for (const ending of ["(phone size)", "(document size)"]) {
-      const { container, unmount } = defaultRow({ title: `Cart prototype ${ending}` });
+      const { container, unmount } = defaultRow({
+        similarTitle: true,
+        title: `Cart prototype ${ending}`,
+      });
       expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(
         ` ${ending}`,
       );
@@ -559,7 +621,7 @@ describe("SidebarThreadRowContent default layout", () => {
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     try {
-      const { container } = defaultRow({ title });
+      const { container } = defaultRow({ similarTitle: true, title });
       const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
       if (head === null) throw new Error("Missing the title's start");
       Object.defineProperty(head, "clientWidth", { value: room });
@@ -604,7 +666,7 @@ describe("SidebarThreadRowContent default layout", () => {
       });
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
       try {
-        const { container } = defaultRow({ title: name });
+        const { container } = defaultRow({ similarTitle: true, title: name });
         const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
         const title = head?.parentElement;
         if (!head || !title) throw new Error("Missing the title's start");
@@ -654,7 +716,7 @@ describe("SidebarThreadRowContent default layout", () => {
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     try {
-      const { container } = defaultRow({ title: name });
+      const { container } = defaultRow({ similarTitle: true, title: name });
       const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
       const title = head?.parentElement;
       if (!head || !title) throw new Error("Missing the title's start");
@@ -676,7 +738,7 @@ describe("SidebarThreadRowContent default layout", () => {
 
   it("cuts a title that was stored cut short at its end, once", () => {
     const title = "Why does the sidebar jump when a new search result arrive…";
-    const { container } = defaultRow({ title });
+    const { container } = defaultRow({ similarTitle: true, title });
     expect(container.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
     expect(container.querySelector(".middle-truncated-text__tail")).toBeNull();
   });
@@ -908,7 +970,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr.textContent).toBe("");
   });
 
-  it("keeps a finished turn's time beside Ready where a layout names the state", () => {
+  it("keeps a finished turn's time beside Finished where a layout names the state", () => {
     const { container } = render(
       <SidebarThreadRowContent
         age={{ label: "12m" }}
@@ -930,7 +992,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     );
 
     expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Ready 12m$/,
+      /^Finished 12m$/,
     );
   });
 
@@ -972,10 +1034,10 @@ describe("SidebarThreadRowContent custom layouts", () => {
         spoken: "Limited, resets in 2 hours",
       },
       {
-        name: "Ready, for how long ago it moved",
+        name: "Finished, for how long ago it moved",
         facts: { activity: "idle", unread: true },
-        shown: "Ready 12m",
-        spoken: "Ready for review",
+        shown: "Finished 12m",
+        spoken: "Finished",
       },
       {
         name: "Snooze ended, with no time",
@@ -1013,7 +1075,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     });
   });
 
-  it("keeps a snoozed row's wake time apart from Ready where a layout names the state", () => {
+  it("keeps a snoozed row's wake time apart from Finished where a layout names the state", () => {
     render(
       <SidebarThreadRowContent
         age={{ label: "3h", title: "Wakes at noon", wakes: true }}
@@ -1034,9 +1096,9 @@ describe("SidebarThreadRowContent custom layouts", () => {
       />,
     );
 
-    // "Ready 3h" would read as three hours since the turn finished.
-    expect(screen.queryByText("Ready 3h")).toBeNull();
-    expect(screen.getByText("Ready")).toBeInTheDocument();
+    // "Finished 3h" would read as three hours since the turn finished.
+    expect(screen.queryByText("Finished 3h")).toBeNull();
+    expect(screen.getByText("Finished")).toBeInTheDocument();
     expect(screen.getByText("3h")).toHaveAttribute("title", "Wakes at noon");
     expect(screen.getByText("3h").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
@@ -1076,7 +1138,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     );
 
     expect(screen.getByText("in 2h")).toBeInTheDocument();
-    expect(screen.getByText("Ready")).toBeInTheDocument();
+    expect(screen.getByText("Finished")).toBeInTheDocument();
   });
 
   it("ends a waiting thread's second line with what it waits for, in place of the provider's mark, and adds no line", () => {
@@ -1134,7 +1196,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
   });
 
-  it("keeps a row's lines when its thread goes from idle to Working to Ready", () => {
+  it("keeps a row's lines when its thread goes from idle to Working to Finished", () => {
     const quiet = {
       projectName: "Octant",
       provider: { displayName: "Codex", driverKind: "codex" },

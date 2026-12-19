@@ -29,6 +29,7 @@ import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader
 import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
 import { HostHealthSection } from "./HostHealthSection";
 import { UsageName } from "./UsageName";
+import { readableModelId } from "../providers/providerModelLabel";
 import { formatDay } from "./usageHistoryPresentation";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
@@ -88,6 +89,15 @@ function formatShortWhen(timestamp: string, timeZone: string, now: number): stri
   } catch {
     return absoluteTimeFormatter.format(date);
   }
+}
+
+/**
+ * When the report was read, which is a moment ago: the short style, whose year
+ * shows only when it is not this year. In the full style the line carried a
+ * year no reading on the page needed.
+ */
+function readAt(timestamp: string, timeZone: string): string {
+  return formatShortWhen(timestamp, timeZone, Date.now());
 }
 
 /** The app's one date style (medium date, short time), in the page's zone. */
@@ -444,8 +454,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
                 : copied === "failed"
                   ? "The report could not be copied."
                   : props.embedded === true
-                    ? `Read at ${formatWhen(state.report.generatedAt, timeZone)} · ${zoneWords}.`
-                    : `Read at ${formatWhen(state.report.generatedAt, timeZone)}.`}
+                    ? `Read at ${readAt(state.report.generatedAt, timeZone)} · ${zoneWords}.`
+                    : `Read at ${readAt(state.report.generatedAt, timeZone)}.`}
       </p>
 
       {state.status === "failure" ? (
@@ -628,8 +638,8 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               return (
                 <Fragment key={key}>
                   <tr className="turn-diagnostics__model-row">
-                    <th scope="row">
-                      {String(row.modelId)}
+                    <th scope="row" title={String(row.modelId)}>
+                      {readableModelId(String(row.modelId))}
                       <UsageName id={String(row.providerInstanceId)} kind="provider" />
                     </th>
                     <td>{pair(row.decodeTokensPerSecond, rate)}</td>
@@ -864,7 +874,7 @@ function TroubledTurnSection(props: {
                     <UsageName id={turn.threadId} kind={subjectType} />
                   </td>
                   <td className="turn-diagnostics__model" title={String(turn.modelId)}>
-                    {String(turn.modelId)}
+                    {readableModelId(String(turn.modelId))}
                   </td>
                   <td>{STOP_WORDS[turn.stopReason]}</td>
                   <td className="turn-diagnostics__reason" title={failureWords(turn.failure)}>
@@ -957,7 +967,9 @@ function SamePromptSection(props: {
                     <tbody>
                       {entry.pairs.map((row) => (
                         <tr key={`${String(row.providerInstanceId)}/${String(row.modelId)}`}>
-                          <th scope="row">{String(row.modelId)}</th>
+                          <th scope="row" title={String(row.modelId)}>
+                            {readableModelId(String(row.modelId))}
+                          </th>
                           <td>
                             <UsageName id={String(row.providerInstanceId)} kind="provider" />
                           </td>
@@ -1014,7 +1026,7 @@ function CacheMissSection({ report }: { readonly report: TurnDiagnosticsReport }
                 <td>
                   <UsageName id={miss.threadId} kind="thread" />
                 </td>
-                <td>{String(miss.modelId)}</td>
+                <td title={String(miss.modelId)}>{readableModelId(String(miss.modelId))}</td>
                 <td>{miss.inputTokens.toLocaleString("en")}</td>
                 <td>{milliseconds(miss.gapMs)}</td>
               </tr>

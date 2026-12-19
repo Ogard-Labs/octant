@@ -29,3 +29,22 @@
 .babysit-dialog__bulk {
   margin-top: var(--oct-space-2);
 }
+
+/* A row's thread chooser and its outcome belong to the pull request above
+   them: they start on the title's left edge, past the checkbox, and the
+   chooser stands 4px under the title, half the gap between two pull requests.
+   At the dialog's edge and touching the title, the chooser read as a field of
+   its own between two pull requests. */
+.pr-page__watch-choices .babysit-dialog__owner,
+.pr-page__watch-choices .babysit-dialog__result {
+  margin-inline-start: calc(var(--oct-icon-sm) + var(--oct-space-2));
+}
+
+.pr-page__watch-choices .babysit-dialog__owner {
+  width: calc(100% - var(--oct-icon-sm) - var(--oct-space-2));
+  margin-top: var(--oct-space-1);
+}
+
+.pr-page__watch-choices .babysit-dialog__result {
+  display: block;
+}

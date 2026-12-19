@@ -1,4 +1,5 @@
 import { DiffStat } from "../ui/DiffStat";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import "../styles/code-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
@@ -708,9 +709,19 @@ function CodeProjectThreadRow(props: {
 function ThreadStateMark({ row }: { readonly row: ThreadRowModel }) {
   const state = threadState(row);
   if (state === undefined) return null;
+  // A turn that ended unread wears the check and the ink its sidebar row
+  // does: a dot and a grey word beside that row read as another state.
   return (
-    <span className="code-project-thread__status" data-state={state.tone}>
-      <span aria-hidden="true" className="code-project-thread__status-dot" />
+    <span
+      className="code-project-thread__status"
+      data-state={state.tone}
+      {...(state.finished === true ? { "data-finished": "" } : {})}
+    >
+      {state.finished === true ? (
+        <StatusGlyph glyph="check-circle" size={16} />
+      ) : (
+        <span aria-hidden="true" className="code-project-thread__status-dot" />
+      )}
       {state.label}
     </span>
   );
@@ -723,14 +734,17 @@ function threadState({ card, thread }: ThreadRowModel):
       readonly label: string;
       readonly tone: ThreadStateTone;
       readonly wait?: "request" | "dependency";
+      /** The turn ended unread, which the row marks as the sidebar does. */
+      readonly finished?: true;
     }
   | undefined {
   if (thread !== undefined) {
     const state = sidebarRowState(thread);
     if (state !== undefined) {
       return {
-        label: state.status === "unread" ? "Finished" : state.word,
+        label: state.word,
         tone: SIDEBAR_TONE[state.tone],
+        ...(state.status === "unread" ? { finished: true as const } : {}),
         ...(state.status === "attention"
           ? { wait: "request" as const }
           : state.status === "waiting"
