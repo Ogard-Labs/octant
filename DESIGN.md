@@ -2129,6 +2129,9 @@ is costly to render mounts only while open.
 - **Tokens.** A 4px round track in `--octant-divider-strong` (3:1 on a card in
   both modes); a 14px round thumb in the primary with a 2px page-colour ring.
 - **States.** Disabled 0.75; grab cursor while dragging. Native range keys.
+  Behind another window the thumb's ring takes the track's ink, because its
+  stepped-down fill is close to a dark card and the disc otherwise shows only
+  where it crosses the track.
 
 ### OctantSpinner
 

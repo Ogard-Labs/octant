@@ -1890,6 +1890,13 @@ html[data-octant-window-inactive="true"] .octant-checkbox:checked {
 .octant-slider:active::-moz-range-thumb {
   cursor: grabbing;
 }
+/* Behind another window the thumb's fill is the control hover, which in dark
+   is close to the card under it: the disc showed only where it crossed the
+   track. It takes the track's ink as its edge. The desktop host alone sets
+   the attribute, so only its engine's thumb is named. */
+html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
+  border-color: var(--octant-divider-strong);
+}
 @media (pointer: coarse) {
   .octant-slider {
     block-size: 44px;
