@@ -1014,8 +1014,11 @@ and HTML export read the deck's title and then each shown block, and the
 artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
-The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks. A name shows once: a
+The deck lists its slides as small pictures: each slide drawn as Present
+draws it, in a 160px 16:9 thumbnail, with its number and name beside it and
+its notes under the name (two bare rows with the notes pushed to the far edge
+left a 1000px row empty in its middle). **Present** walks the set across
+blocks. A name shows once: a
 deck or design whose title is the Canvas's name, or that name less its last
 word ("Launch review" in "Launch review deck"), leaves its own title out of
 its header and keeps its count and actions under the Canvas's title; the
@@ -1029,9 +1032,11 @@ Present is the plain icon and label in both places, as a flow's Play is: a
 grey fill on the opened deck and none on the card read as two actions.
 Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
-window: a bar with the title, the slide count, previous, next, fullscreen and
-Stop presenting, then a stage holding the largest 16:9 slide the window
-allows. A mockup slide draws the variant the deck names and a design slide its
+window: a bar with the title, the slide count, Notes, and previous, next,
+fullscreen and Stop presenting as 28px icon buttons, then a stage holding the
+largest 16:9 slide the window allows. A data slide lays out at its own width
+(at most a page's 720px) before it scales, so a single figure fills the slide
+rather than standing at the left of a tile 1150px wide. A mockup slide draws the variant the deck names and a design slide its
 named frame, each scaled to fill the slide; Escape leaves. It opened as a
 420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered

@@ -2765,11 +2765,34 @@
 
 .canvas-deck__slide {
   display: flex;
-  gap: var(--oct-space-2);
-  align-items: baseline;
-  padding: var(--oct-space-1) var(--oct-space-2);
+  gap: var(--oct-space-3);
+  align-items: center;
+  padding: var(--oct-space-2);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
+}
+
+/* Each slide in the list is a small picture of itself, drawn as Present
+   draws it; two bare rows with the notes at the far edge left the deck's
+   1000px rows empty in their middle. */
+.canvas-deck__thumb {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-inset);
+  background: var(--oct-surface);
+  pointer-events: none;
+}
+
+.canvas-deck__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
 .canvas-deck__index {
@@ -2781,7 +2804,6 @@
 .canvas-deck__notes {
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
-  margin-left: auto;
 }
 
 /* Present fills the window: the bar, a stage holding the largest 16:9 slide
@@ -2864,6 +2886,13 @@
 .canvas-deck-player__data {
   flex: none;
   width: 720px;
+}
+
+/* A data slide lays out at its own width, up to a page's: at 720px a single
+   figure's tile stretched across the slide with its number at the left. */
+.canvas-deck-player__data {
+  width: max-content;
+  max-width: 720px;
 }
 
 .canvas-deck-player__mockup[data-device="phone"] {
