@@ -263,7 +263,9 @@ edge. The trailing actions are Open chat where available and one More pull
 request actions menu, which holds Open on GitHub, Copy link, Refresh, and
 Close or Reopen: four icons and Merge beside the tabs wrapped the bar onto
 three rows at 1440 wide, so the bar keeps one row at every width (under 720px
-Open chat keeps only its icon). The header groups the state, linked repository and
+Open chat keeps only its icon). Open chat and the menu are 28px, as every
+control on the page, and the menu's glyph stands on the content's trailing
+edge, the edge Merge status's card runs to. The header groups the state, linked repository and
 number, title, author, age, branches (head → base) and file and line counts.
 
 On Summary the description and Merge status begin together under the header.
@@ -311,11 +313,12 @@ Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label.
 Linked threads and compact Automatic actions switches with accessible
 explanations follow; the switches stand under a hairline with 16px above
-their heading, since they are settings and not another fact. Description,
-the comment count and Automatic actions are sibling sections and wear one
-head: 15px at the strong weight in the reading ink, with no glyph before the
-count; at three sizes, two weights and an icon on one, they read as three
-kinds of thing. A fresh read is said once, by the page header's
+their heading, since they are settings and not another fact. Merge status,
+Description, the comment count and Automatic actions are sibling sections
+and wear one head: 15px at the strong weight in the reading ink, with no
+glyph before the count; at three sizes, two weights and an icon on one, they
+read as three kinds of thing, and Merge status at 16px in the medium weight
+read as a fourth. A fresh read is said once, by the page header's
 "Updated" line; the column adds a freshness line only for a failed or missing
 read, and in the side panel, which has no such header. There
 is no Request reviewers action because the host offers no such command.

@@ -606,9 +606,12 @@
   gap: var(--oct-space-1);
 }
 
-.pr-detail__tabs .pr-detail__tools > :is(button, a) {
-  min-width: 32px;
-  min-height: 32px;
+/* Open chat and the menu are the recipe's 28px (a rule here once stretched
+   them to 32px). The last one's glyph stands on the content's trailing edge,
+   as a page header's Back does on its leading one: its button ran to the edge
+   and the glyph stood 8px inside the card under it. */
+.pr-detail__tabs .pr-detail__tools > :last-child:is([aria-haspopup="menu"]) {
+  margin-inline-end: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
 }
 
 /* The overflow menu acts on the whole pull request, even when the merge
@@ -1218,11 +1221,14 @@
   background: var(--octant-card);
 }
 
+/* Merge status heads its card as the sections under it are headed, in the
+   one section head (.pr-detail__section-head): at 16/500 over 15/600 heads it
+   read as a third kind. */
 .pr-detail .pr-detail__readiness > h2 {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-label);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-label);
 }
 
 .pr-detail__readiness > section {
