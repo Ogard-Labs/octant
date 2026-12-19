@@ -2595,9 +2595,16 @@ card and does not acknowledge it; it waits for the sidebar to open. A browser
 or remote client has no card.
 
 The notes dialog (from the card, an announcement or General › Updates) shows
-the version in the meta ink, the notes' first line as a strong headline, then
-their paragraphs, and an outline Close 16px under the last one, as in every
-dialog. The notes are the release's own text and are never fetched.
+the version and the notes' first line, the release's name, on one secondary
+line 4px under the title ("Octant 0.2.0 · Canvas comments"), then 16px to the
+rest of the notes: lines that start with a list mark are a list of what
+changed, other lines paragraphs. A grey footnote under them says the notes come
+with Octant and reading them contacts no network, and an outline Close stands
+16px under it, as in every dialog. The name once stood as a second bold
+heading under the title, every gap was 12px, and the sentence about how notes
+arrive stood among the release's own words, so the dialog read as five loose
+lines. The notes are the release's own text and are never fetched; a card
+reads a list as its items one after another.
 
 A release may bundle announcements beside its notes: one to five, shown in a
 row. They replace the card as a modal dialog laid out as a poster: a 200px

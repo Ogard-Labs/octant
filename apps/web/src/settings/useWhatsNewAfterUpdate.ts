@@ -68,7 +68,13 @@ export function whatsNewCardContent(version: string, text: string): WhatsNewCard
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line.length > 0)
-        .join(" "),
+        // A list reads on the card as its items, one after another.
+        .reduce((joined, line) => {
+          const item = /^[-*•] /.test(line);
+          const words = item ? line.slice(2) : line;
+          if (joined.length === 0) return words;
+          return `${joined}${item ? " · " : " "}${words}`;
+        }, ""),
     )
     .find((paragraph) => paragraph.length > 0);
   return { version, headline, ...(summary === undefined ? {} : { summary }) };
