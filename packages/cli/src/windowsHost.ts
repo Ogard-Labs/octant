@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { win32 } from "node:path";
 import {
+  acquireWindowsHostProfileOwner,
   attachWindowsHostRuntimeOwner,
   createWindowsHostStartup,
   loadWindowsHostProfileNative,
@@ -11,6 +12,8 @@ import {
   type WindowsHostProfileNative,
   type WindowsHostProfilePaths,
 } from "@octant/host-runtime";
+import { createLocalHeadlessUpgradePorts } from "./artifactCommand";
+import { HeadlessInstallError, type HeadlessUpgradePorts } from "./artifactInstall";
 import type { HostLifecycleControl, HostServicePolicyStore } from "./serverLifecycle";
 import { resolveServerStartCommand } from "./serverRun";
 import {
@@ -21,6 +24,11 @@ import {
   type WindowsHostObservation,
   type WindowsHostOwnerPort,
 } from "./serviceManager";
+import {
+  createWindowsHeadlessTaskManager,
+  defaultWindowsHeadlessInstallRoot,
+  windowsHeadlessTaskName,
+} from "./windowsHeadlessTask";
 import {
   buildWebClientUrl,
   createLaunchSession,
@@ -182,6 +190,86 @@ export function createWindowsCliServiceManager(
     owner: createWindowsHostOwnerPort(host),
     logs: (readOptions) => host.startup.logs.read(readOptions),
     ...(options.runner === undefined ? {} : { runner: options.runner }),
+  });
+}
+
+/**
+ * Resolves the default per-user Windows headless install root: prefers
+ * `LOCALAPPDATA`, falling back to the native profile's local app-data ancestor
+ * (`<LocalAppData>\Octant\hosts\octant` -> `<LocalAppData>\Octant\headless\install`).
+ */
+export function defaultWindowsHeadlessInstallRootFromProfile(
+  paths: Pick<WindowsHostProfilePaths, "rootDirectory">,
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  if (env.LOCALAPPDATA !== undefined && env.LOCALAPPDATA !== "") {
+    return defaultWindowsHeadlessInstallRoot(env.LOCALAPPDATA);
+  }
+  return win32.join(win32.dirname(win32.dirname(paths.rootDirectory)), "headless", "install");
+}
+
+/**
+ * Binds headless upgrade and rollback ports to the native Windows owner pipe,
+ * native maintenance ownership, and least-privilege Task Scheduler manager.
+ */
+export function createWindowsHeadlessUpgradePorts(options: {
+  readonly host: Pick<WindowsCliHost, "native" | "paths">;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly installRoot: string;
+  readonly username: string;
+  readonly serviceManager?: Pick<UserServiceManager, "install" | "start" | "stop" | "status">;
+}): HeadlessUpgradePorts {
+  const systemRoot = options.env.SystemRoot ?? "C:\\Windows";
+  const userId =
+    options.env.USERDOMAIN !== undefined && options.env.USERDOMAIN !== ""
+      ? `${options.env.USERDOMAIN}\\${options.username}`
+      : options.username;
+  const manager =
+    options.serviceManager ??
+    createWindowsHeadlessTaskManager({
+      systemRoot,
+      taskName: windowsHeadlessTaskName(options.username),
+      userId,
+      command: win32.join(options.installRoot, "current", "lib", "runtime", "bun.exe"),
+      args: [win32.join(options.installRoot, "current", "bin", "octant.mjs"), "server", "run"],
+      workingDirectory: win32.join(options.installRoot, "current"),
+      owner: createWindowsHostOwnerPort(options.host),
+    });
+  return createLocalHeadlessUpgradePorts({
+    dataDirectory: options.host.paths.dataDirectory,
+    control: createWindowsHostLifecycleControl(options.host),
+    serviceManager: {
+      start: async () => {
+        if ((await manager.status()).active) {
+          await manager.stop();
+        }
+        await manager.install();
+        await manager.start();
+      },
+      stop: () => manager.stop(),
+    },
+    acquireMaintenance: async () => {
+      const acquired = await acquireWindowsHostProfileOwner({
+        native: options.host.native,
+        profile: "octant",
+        env: options.env,
+        instanceId: randomUUID(),
+        serverVersion: "0.0.0-maintenance",
+        wireVersion: "1",
+        serviceMode: "maintenance",
+      });
+      if (acquired.status !== "ready") {
+        throw new HeadlessInstallError(
+          "owner-stop-refused",
+          "Octant could not acquire Windows maintenance ownership.",
+        );
+      }
+      if (acquired.ownership.kind === "owner") {
+        const ownership = acquired.ownership;
+        return { kind: "owner", release: () => ownership.release() };
+      }
+      return { kind: "attached" };
+    },
   });
 }
 

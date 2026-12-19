@@ -30,6 +30,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Suppress Windows PowerShell 5.1 Invoke-WebRequest progress-bar overhead on large archives.
+$ProgressPreference = 'SilentlyContinue'
 
 # Pinned Ed25519 SPKI DER (base64) public keys. Must stay identical to
 # packages/host-runtime/src/updateReleaseKeys.ts (verified by automated test).
@@ -481,7 +483,12 @@ try {
     Fail-Install 'corrupt-archive' 'Extracted archive is missing required signed build files.'
   }
 
-  New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
+  # Do NOT pre-create $InstallRoot here: on a fresh machine $InstallRoot defaults
+  # to %LOCALAPPDATA%\Octant\headless\install, and pre-creating %LOCALAPPDATA%\Octant
+  # with default inherited ACLs causes the native Windows profile check
+  # (openProfile, which requires a protected User+SYSTEM DACL on %LOCALAPPDATA%\Octant)
+  # to refuse. `octant.cmd server install` opens the native profile first and then
+  # creates $InstallRoot inside it.
   $currentCmd = Join-Path $InstallRoot 'current\bin\octant.cmd'
   $outcome = 'installed'
   if (Test-Path -LiteralPath $currentCmd) {
@@ -491,7 +498,8 @@ try {
     & $octantCmd server install --artifact $artifactRoot --install-root $InstallRoot --origin installer-script
   }
   if ($LASTEXITCODE -ne 0) {
-    Fail-Install 'install-failed' "Octant $outcome failed with exit code $LASTEXITCODE."
+    $action = if ($outcome -eq 'upgraded') { 'upgrade' } else { 'install' }
+    Fail-Install 'install-failed' "Octant $action failed with exit code $LASTEXITCODE."
   }
 
   $binDir = Join-Path $InstallRoot 'current\bin'

@@ -699,4 +699,87 @@ describe("headless CLI commands", () => {
     });
     expect(offer).toHaveBeenCalledTimes(1);
   });
+
+  it("inspects Windows headless installs using native profile paths and octant.cmd without POSIX permission failures", async () => {
+    const dir = makeTempDir();
+    const installRoot = join(dir, "headless-install");
+    const dataDirectory = join(dir, "data");
+    const configDirectory = join(dir, "config");
+    const stateDirectory = join(dir, "state");
+    mkdirSync(dataDirectory, { recursive: true });
+    mkdirSync(configDirectory, { recursive: true });
+    mkdirSync(stateDirectory, { recursive: true });
+    chmodSync(dataDirectory, 0o755);
+    const currentBin = join(installRoot, "current", "bin");
+    mkdirSync(currentBin, { recursive: true });
+    writeFileSync(join(currentBin, "octant.cmd"), "@echo off\r\n");
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      ring: "preview",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+
+    const out = bufferWriter();
+    const err = bufferWriter();
+    const docCmd = resolveDoctorCliCommand(
+      [],
+      { json: true },
+      { installRoot, binDir: join(dir, "bin") },
+    );
+    expect(docCmd).toBeDefined();
+    if (docCmd === undefined) return;
+    const code = await runDoctorCliCommand({
+      command: docCmd,
+      paths: { dataDirectory, configDirectory, stateDirectory },
+      home: dir,
+      platform: "win32",
+      arch: "x64",
+      interactive: false,
+      stdout: out.writer,
+      stderr: err.writer,
+      isDesktopServiceActive: async () => false,
+    });
+    expect(code).toBe(0);
+    const parsed = JSON.parse(out.read()) as {
+      readonly ok: boolean;
+      readonly owner: string;
+      readonly checks: ReadonlyArray<{
+        readonly name: string;
+        readonly status: string;
+        readonly detail: string;
+      }>;
+    };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.owner).toBe("self-managed");
+    expect(
+      parsed.checks.some(
+        (c) => c.name === "launcher" && c.status === "ok" && c.detail.endsWith("octant.cmd"),
+      ),
+    ).toBe(true);
+    expect(parsed.checks.some((c) => c.detail.includes("0700"))).toBe(false);
+
+    // Desktop HKCU Run conflict is surfaced via the platform callback on `octant up`.
+    const upCmd = resolveUpCliCommand([], { yes: true, json: true });
+    expect(upCmd).toBeDefined();
+    if (upCmd === undefined) return;
+    const upOut = bufferWriter();
+    const upCode = await runUpCliCommand({
+      command: upCmd,
+      paths: { dataDirectory, configDirectory, stateDirectory },
+      installRoot,
+      home: dir,
+      platform: "win32",
+      arch: "x64",
+      interactive: false,
+      stdout: upOut.writer,
+      stderr: bufferWriter().writer,
+      isDesktopServiceActive: async () => true,
+      enableAndStart: async () => 0,
+    });
+    expect(upCode).toBe(1);
+    expect(upOut.read()).toContain("desktop-managed");
+  });
 });

@@ -9,7 +9,9 @@ import {
 import { runServerLifecycleCommand } from "./serverLifecycle";
 import type { UserServiceManager, UserServiceStatus } from "./serviceManager";
 import {
+  createWindowsHeadlessUpgradePorts,
   createWindowsHostOwnerPort,
+  defaultWindowsHeadlessInstallRootFromProfile,
   openWindowsCliHost,
   runWindowsWebCommand,
   windowsLogonEntryPolicy,
@@ -281,5 +283,103 @@ describe("opening the web client on Windows", () => {
 
     expect(outcome.kind).toBe("opened");
     expect(chunks.join("")).toContain("Octant web client opened at http://127.0.0.1:13773/");
+  });
+});
+
+describe("Windows headless install root and upgrade ports", () => {
+  it("derives the headless install root from LOCALAPPDATA or the native profile ancestor", () => {
+    expect(
+      defaultWindowsHeadlessInstallRootFromProfile(paths, {
+        LOCALAPPDATA: "C:\\Users\\fixture\\AppData\\Local",
+      }),
+    ).toBe("C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install");
+    expect(defaultWindowsHeadlessInstallRootFromProfile(paths, {})).toBe(
+      "C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install",
+    );
+  });
+
+  it("wires upgrade stop, maintenance ownership, service restart, and health to the native Windows owner", async () => {
+    let closedHandle = false;
+    let claimedReceipt: { readonly serviceMode?: unknown } | undefined;
+    const stopCalls: string[] = [];
+    const binding: WindowsHostProfileNative = {
+      ...native({ status: "missing" }),
+      prepare: () => ({
+        status: "prepared",
+        pid: 4242,
+        processStart: "win32:0000000100000002",
+        endpoint: `\\\\.\\pipe\\Octant-host-${"a".repeat(64)}`,
+      }),
+      claim: (raw) => {
+        claimedReceipt = JSON.parse(raw.toString("utf8")) as { readonly serviceMode?: unknown };
+        return { status: "owned" };
+      },
+      close: () => {
+        closedHandle = true;
+        return { status: "closed" };
+      },
+    };
+    const serviceManager = {
+      status: vi.fn(async () => ({
+        kind: "task-scheduler" as const,
+        installed: true,
+        enabled: true,
+        active: true,
+        session: "active" as const,
+        lingering: "disabled" as const,
+      })),
+      install: vi.fn(async () => {
+        stopCalls.push("install");
+      }),
+      start: vi.fn(async () => {
+        stopCalls.push("start");
+      }),
+      stop: vi.fn(async () => {
+        stopCalls.push("stop");
+      }),
+    };
+    const ports = createWindowsHeadlessUpgradePorts({
+      host: { native: binding, paths },
+      env: { SystemRoot: "C:\\Windows", USERDOMAIN: "DEVBOX" },
+      installRoot: "C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install",
+      username: "fixture",
+      serviceManager,
+    });
+
+    await expect(ports.requestOwnerStop()).resolves.toBe(true);
+    const maintenance = await ports.acquireMaintenanceOwner();
+    expect(claimedReceipt?.serviceMode).toBe("maintenance");
+    await maintenance.release();
+    expect(closedHandle).toBe(true);
+
+    await ports.startService();
+    expect(stopCalls).toEqual(["stop", "install", "start"]);
+  });
+
+  it("refuses Windows maintenance ownership cleanly when the native profile cannot be opened", async () => {
+    const refusedBinding: WindowsHostProfileNative = {
+      ...native({ status: "missing" }),
+      openProfile: () => ({ status: "refused" }),
+    };
+    const ports = createWindowsHeadlessUpgradePorts({
+      host: { native: refusedBinding, paths },
+      env: {},
+      installRoot: "C:\\Users\\fixture\\AppData\\Local\\Octant\\headless\\install",
+      username: "fixture",
+      serviceManager: {
+        status: async () => ({
+          kind: "task-scheduler",
+          installed: false,
+          enabled: false,
+          active: false,
+          session: "active",
+          lingering: "disabled",
+        }),
+        install: async () => undefined,
+        start: async () => undefined,
+        stop: async () => undefined,
+      },
+    });
+    await expect(ports.acquireMaintenanceOwner()).rejects.toThrow(/Windows maintenance ownership/);
   });
 });

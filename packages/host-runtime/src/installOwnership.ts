@@ -256,7 +256,7 @@ export async function readInstallationRecord(
   if (decoded === undefined) {
     return { status: "invalid", reason: "Installation ownership record is malformed." };
   }
-  const uid = options.uid ?? process.getuid?.();
+  const uid = process.platform === "win32" ? undefined : (options.uid ?? process.getuid?.());
   const externalReadOnly = EXTERNAL_READ_ONLY_OWNERS.has(decoded.owner);
   if (uid !== undefined && !externalReadOnly) {
     if (stats.uid !== uid || (stats.mode & 0o077) !== 0) {
@@ -265,7 +265,7 @@ export async function readInstallationRecord(
         reason: "Installation ownership record must be owned by this user and private (0600).",
       };
     }
-  } else if (externalReadOnly && (stats.mode & 0o022) !== 0) {
+  } else if (process.platform !== "win32" && externalReadOnly && (stats.mode & 0o022) !== 0) {
     return {
       status: "invalid",
       reason: "Externally managed installation ownership record must not be group/world-writable.",
@@ -288,7 +288,7 @@ export async function writeInstallationRecord(
   if (rootStats.isSymbolicLink() || !rootStats.isDirectory()) {
     throw new Error("Install root is not a plain directory.");
   }
-  const uid = options.uid ?? process.getuid?.();
+  const uid = process.platform === "win32" ? undefined : (options.uid ?? process.getuid?.());
   if (uid !== undefined && rootStats.uid !== uid) {
     throw new Error("Install root is not owned by this user.");
   }
@@ -305,7 +305,9 @@ export async function writeInstallationRecord(
   }
   const temp = join(installRoot, `.${INSTALLATION_RECORD_FILENAME}-${randomUUID()}.tmp`);
   await writeFile(temp, encoded, { encoding: "utf8", mode: 0o600 });
-  await chmod(temp, 0o600);
+  if (process.platform !== "win32") {
+    await chmod(temp, 0o600);
+  }
   await rename(temp, target);
 }
 
@@ -535,7 +537,10 @@ async function readSelectedCurrent(installRoot: string): Promise<
   } catch {
     return undefined;
   }
-  const resolved = isAbsolute(target) ? target : resolve(installRoot, target);
+  // Windows junctions often resolve through readlink with a `\\?\` extended-path prefix.
+  const cleanedTarget =
+    target.startsWith("\\\\?\\") && /^[A-Za-z]:\\/.test(target.slice(4)) ? target.slice(4) : target;
+  const resolved = isAbsolute(cleanedTarget) ? cleanedTarget : resolve(installRoot, cleanedTarget);
   try {
     const manifest = decodeHeadlessArtifactManifest(
       await readFile(join(resolved, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),

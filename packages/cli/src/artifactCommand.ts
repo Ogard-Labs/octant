@@ -234,6 +234,7 @@ export async function runHeadlessArtifactCliCommand(
       const resolvedStateDirectory =
         stateDirectory === undefined ? undefined : resolve(stateDirectory);
       if (
+        process.platform !== "win32" &&
         resolvedStateDirectory !== undefined &&
         (resolvedInstallRoot === resolvedStateDirectory ||
           resolvedInstallRoot.startsWith(resolvedStateDirectory + sep))

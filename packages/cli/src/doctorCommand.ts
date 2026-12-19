@@ -1,11 +1,10 @@
 import { chmod, lstat, mkdir, readdir, readlink, rename, rm, symlink } from "node:fs/promises";
-import { userInfo } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   evaluateInstallationAction,
   resolveInstallation,
   writeInstallationRecord,
-  type HostRuntimePaths,
 } from "@octant/host-runtime";
 import {
   formatLinuxReadiness,
@@ -70,15 +69,24 @@ interface OutputWriter {
   write(chunk: string): unknown;
 }
 
+export interface DoctorPaths {
+  readonly dataDirectory: string;
+  readonly configDirectory: string;
+  readonly stateDirectory: string;
+  readonly uid?: number;
+  readonly runtimeDirectory?: string;
+}
+
 export interface RunDoctorCliCommandOptions {
   readonly command: DoctorCliCommand;
-  readonly paths: HostRuntimePaths;
+  readonly paths: DoctorPaths;
   readonly home: string;
   readonly platform: NodeJS.Platform;
   readonly arch: string;
   readonly interactive: boolean;
   readonly stdout: OutputWriter;
   readonly stderr: OutputWriter;
+  readonly isDesktopServiceActive?: () => Promise<boolean>;
   readonly probeReadiness?: () => Promise<LinuxReadinessReport>;
   readonly rewriteUserService?: () => Promise<void>;
 }
@@ -106,13 +114,19 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
     return 0;
   }
 
-  const desktopServiceActive = await installedUserServiceIsDesktop({
-    home: options.home,
-    platform: options.platform,
-  });
+  const desktopServiceActive = await (
+    options.isDesktopServiceActive ??
+    (() =>
+      installedUserServiceIsDesktop({
+        home: options.home,
+        platform: options.platform,
+      }))
+  )();
   const installation = await resolveInstallation({
     installRoot: command.installRoot,
-    uid: options.paths.uid,
+    ...(options.platform !== "win32" && options.paths.uid !== undefined
+      ? { uid: options.paths.uid }
+      : {}),
     desktopServiceActive,
   });
   const checks: DoctorCheckResult[] = [];
@@ -167,6 +181,7 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
   ];
   const rootOwnedInstall =
     installation.owner === "package-manager" || installation.owner === "container";
+  const posixUid = options.platform === "win32" ? undefined : options.paths.uid;
   for (const dir of privateDirs) {
     const stats = await lstat(dir).catch(() => undefined);
     if (stats === undefined) continue;
@@ -177,8 +192,14 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
         status: "fail",
         detail: `${dir} is not a plain directory.`,
       });
+    } else if (posixUid === undefined) {
+      checks.push({
+        name: `dir:${dir}`,
+        status: "ok",
+        detail: `${dir} is a plain directory.`,
+      });
     } else if (isSharedInstallRoot) {
-      if (stats.uid !== 0 && stats.uid !== options.paths.uid) {
+      if (stats.uid !== 0 && stats.uid !== posixUid) {
         checks.push({
           name: `dir:${dir}`,
           status: "fail",
@@ -197,7 +218,7 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
           detail: `${dir} is read-only to the runtime user (uid ${stats.uid}, mode ${(stats.mode & 0o777).toString(8)}).`,
         });
       }
-    } else if (stats.uid !== options.paths.uid) {
+    } else if (stats.uid !== posixUid) {
       checks.push({
         name: `dir:${dir}`,
         status: "fail",
@@ -218,11 +239,43 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
     }
   }
 
-  const expectedLauncher = join(command.installRoot, "current", "bin", "octant");
-  const launcherLink = join(command.binDir, "octant");
-  const launcherStats = await lstat(launcherLink).catch(() => undefined);
-  const currentExists = (await lstat(expectedLauncher).catch(() => undefined)) !== undefined;
+  const expectedLauncher = join(
+    command.installRoot,
+    "current",
+    "bin",
+    options.platform === "win32" ? "octant.cmd" : "octant",
+  );
+  const expectedLauncherStats = await lstat(expectedLauncher).catch(() => undefined);
+  const currentExists = expectedLauncherStats !== undefined;
   if (
+    options.platform === "win32" &&
+    (installation.owner === "self-managed" || installation.owner === "self-built")
+  ) {
+    if (expectedLauncherStats === undefined) {
+      checks.push({
+        name: "launcher",
+        status: "warn",
+        detail: `Windows launcher ${expectedLauncher} is missing.`,
+      });
+    } else if (expectedLauncherStats.isSymbolicLink() || !expectedLauncherStats.isFile()) {
+      checks.push({
+        name: "launcher",
+        status: "fail",
+        detail: `${expectedLauncher} is not a plain file.`,
+      });
+    } else {
+      checks.push({
+        name: "launcher",
+        status: "ok",
+        detail: expectedLauncher,
+      });
+    }
+  }
+  const launcherLink = join(command.binDir, "octant");
+  const launcherStats =
+    options.platform === "win32" ? undefined : await lstat(launcherLink).catch(() => undefined);
+  if (
+    options.platform !== "win32" &&
     currentExists &&
     (installation.owner === "self-managed" || installation.owner === "self-built")
   ) {
@@ -306,10 +359,10 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
             probeLinuxReadiness({
               platform: options.platform,
               arch: options.arch,
-              uid: options.paths.uid,
+              uid: options.paths.uid ?? process.getuid?.() ?? 0,
               dataDirectory: options.paths.dataDirectory,
               installRoot: command.installRoot,
-              temporaryDirectory: options.paths.runtimeDirectory,
+              temporaryDirectory: options.paths.runtimeDirectory ?? tmpdir(),
             }))
         )()
       : undefined;

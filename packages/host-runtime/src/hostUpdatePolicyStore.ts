@@ -53,7 +53,7 @@ export class HostUpdatePolicyStore {
   }) {
     this.#path = options.path;
     this.#now = options.now ?? (() => new Date().toISOString());
-    this.#uid = options.uid ?? process.getuid?.();
+    this.#uid = process.platform === "win32" ? undefined : (options.uid ?? process.getuid?.());
   }
 
   get path(): string {
@@ -111,7 +111,7 @@ export class HostUpdateStateStore {
 
   constructor(options: { readonly path: string; readonly uid?: number }) {
     this.#path = options.path;
-    this.#uid = options.uid ?? process.getuid?.();
+    this.#uid = process.platform === "win32" ? undefined : (options.uid ?? process.getuid?.());
   }
 
   async read(): Promise<HostUpdateSchedulerState> {
@@ -209,6 +209,8 @@ async function writePrivateJsonText(
   }
   const temp = join(dir, `.update-${randomUUID()}.tmp`);
   await writeFile(temp, content, { encoding: "utf8", mode: 0o600 });
-  await chmod(temp, 0o600);
+  if (process.platform !== "win32") {
+    await chmod(temp, 0o600);
+  }
   await rename(temp, path);
 }

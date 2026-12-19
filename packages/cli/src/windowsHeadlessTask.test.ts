@@ -144,6 +144,8 @@ describe("Windows headless Task Scheduler manager and installer", () => {
     expect(ps1).toContain(RELEASE_PREVIEW_PUBLIC_KEY);
     expect(ps1).toContain("OctantEd25519");
     expect(ps1).toContain("WindowsBuiltInRole]::Administrator");
+    expect(ps1).toContain("$ProgressPreference = 'SilentlyContinue'");
+    expect(ps1).not.toContain("New-Item -ItemType Directory -Path $InstallRoot");
     expect(ps1).not.toContain("--self-built");
     expect(ps1).not.toMatch(/skip-?verify|insecure|no-?verify/i);
   });
