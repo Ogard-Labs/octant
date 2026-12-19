@@ -3,7 +3,8 @@
 This topic specification owns the Canvas agent tool's `describe`, `read`, and
 `preview` operations, document recipes, thread presentation, the closed block catalogue,
 diagram boards and comments, the `design` block, the `choice` block, and a
-person's HTML import.
+person's HTML import. It also holds an unaccepted
+[proposal for beautiful decks and richer documents and sheets](#proposal-beautiful-decks-richer-documents-and-sheets).
 Architecture owns the
 Canvas boundary and authority rules
 ([Architecture: process topology](../architecture.md#process-topology)) and the
@@ -3323,6 +3324,154 @@ thread and does not exist for a remote browser; revisit if a frame ever needs
 script with `allow-same-origin`. Rendering Mermaid for the translated subset was rejected as a second
 layout, and an external design service because it sends Project content to a
 third party and makes a core capability depend on one vendor.
+
+## Proposal: beautiful decks, richer documents and sheets
+
+**Status: proposal (maintainer request, 2026-12-19), not accepted.** Nothing
+here is built, and every shipped rule above holds until a slice of this
+proposal is approved and ships. Each slice then moves its rule into the
+owning section, with its own Canvas schema version and, where a share draws
+it, its own share version. Do not proceed from proposal to build without
+explicit approval.
+
+The aim is decks, documents, and sheets that look finished and respond like
+the tools people already use, without giving up what typed blocks provide:
+comments anchored to a block, `blockEdits` and versions that compare,
+slides that reference rather than copy, shares and public links that draw
+offline, and the Markdown, HTML, Word, Excel, PDF, and picture exports.
+
+**A library may run a block but never replace it.** The stored document stays
+typed blocks in the journal. A library may run beneath a block (an editor, a
+formula function set, a grid) or inside a running frame. It is never the
+format an artifact is saved in. Each library has a licence compatible with the
+project (MIT, Apache-2.0, BSD, or similar), is pinned, loads with the block
+renderers ([Renderer loading](#renderer-loading)) rather than at start-up, and
+makes no network request. Its slice says how the share kit, the public share
+service, each export, and the phone draw what it produces, or that they
+cannot. Each slice also explains why nothing already present does the job
+([Coding principles](../../CONTRIBUTING.md#coding-principles)).
+
+### Decks
+
+A deck already presents static 1920x1080 design frames, mockup variants, and
+data blocks ([Deck blocks](#deck-blocks)). A beautiful deck also needs
+the same rhythm on every slide, layouts that already suit the
+content, motion that helps rather than decorates, and a check before it is
+shown. No slide framework is needed for any of that. Each item below is an
+addition to the frame kit, the `deck` block, or Present:
+
+- **A slide kit in the frame kit.** The frame kit in `packages/domain` gains
+  slide classes at the 1920x1080 size. `oct-slide` sets the safe margins
+  and a 12-column grid, plus a fixed pixel type ramp that matches today's
+  `describe` guidance (display, a 64 to 96px title, body at or above 32px,
+  caption). Its layouts would be title, section, statement, agenda, split
+  (text beside a figure), full-bleed figure with a caption scrim, big number
+  with its takeaway, comparison in two or three columns, and quote.
+  `oct-slide__header` and `oct-slide__footer` repeat on every slide, and the
+  host writes the slide's position into the page as a token
+  (`--oct-slide-label`), so the footer counts slides without script. The kit
+  uses only theme tokens, as the frame kit does today. A slide that uses the
+  kit is therefore a themed frame with the sandbox themed frames have (`allow-same-origin` and nothing else). The
+  agent writes semantic markup with kit classes instead of styling each slide
+  by hand. One deck then keeps one grid, one type scale, and one footer.
+- **Deck looks.** A deck may name one look from a small closed set. Each look
+  is a set of overrides for those tokens plus one pairing of bundled faces
+  (Fraunces, Plus Jakarta Sans, Geist), and each value is checked like any
+  token. A Project's design system can lend its tokens instead
+  ([Project design systems](design-systems.md)). Without a look, the deck
+  uses the workspace theme. A look is a deck field, so the slides it styles
+  stay plain frames.
+- **Builds.** A slide may list up to 12 `data-octant-id` anchors in the
+  order they appear. Present steps through them before it moves to the next slide.
+  The host sets the step on the page root of the themed frame, and kit CSS
+  shows the elements already reached. The frame still runs nothing. Under
+  Reduce motion, an element appears without fading in. PNG, PDF, PPTX, and
+  shares draw every slide with all of its elements shown. The share viewer
+  steps through builds as Present does.
+- **Transitions.** A deck may choose `none` (the default), `fade`, or `push`
+  for every slide. Present already keeps a slide's neighbours loaded, so a
+  transition animates those layers with the motion tokens and adds no library
+  ([DESIGN.md: Motion](../../DESIGN.md#motion)). Reduce motion means `none`.
+  Per-slide effects are left out, because a deck in which every slide moves
+  differently looks less finished, not more.
+- **Presenter view.** On desktop, Present can send the slides to a second
+  display and keep a presenter window with the current slide, the next slide,
+  the notes, and an elapsed timer. Notes stay on the host, as today. A remote
+  browser keeps today's Notes panel.
+- **Deck checks.** `preview` already reports overflow, contrast, and
+  measurements. On slides, it would also warn about text below 32px, a slide
+  over a word budget, an element outside the safe margins, a missing or
+  different header or footer, and low contrast over an image. These are
+  warnings for the agent to fix, never refusals. `describe` would show one
+  finished deck that uses the kit.
+- **PowerPoint export.** A `.pptx` export written without a dependency, as the
+  `.docx` export is, would add one picture per slide (the existing PNG for that slide),
+  with the slide's title as the slide title so its outline and screen-reader
+  name stay correct. Like every export, it leaves the notes out. Editable text
+  shapes are deferred, because translating HTML and CSS into slide shapes
+  would need a second layout engine.
+
+_Rationale:_ slide frameworks (reveal.js, Slidev, Marp, and similar) were
+rejected as the deck format. They own the page as Markdown or scripted HTML,
+so they could run only in a running frame, which a deck refuses. They would
+also lose the references, comments, exports, and offline shares that a deck
+gets from blocks. What makes a deck look finished is a consistent
+layout, type, and motion, and the frame kit and Present can give those.
+
+### Documents
+
+- **A structured editor in `rich-text` blocks.** A pinned editor engine
+  (ProseMirror or Lexical, both MIT) replaces editing the Markdown in place
+  with real formatting, keyboard shortcuts, tables, and drag to reorder. The
+  stored form stays safe Markdown with no raw HTML, so the journal, version
+  comparison, `blockEdits`, and every export are unchanged. Inserting a chart,
+  table, callout, or image from the editor (for example with `/`) adds a typed block beside the text,
+  never markup inside it. The phone keeps its Markdown renderer for reading.
+  Acceptance: every Markdown fixture survives a round trip through the editor
+  unchanged, and the editor never produces raw HTML.
+
+### Sheets
+
+- **More formula functions.** Pure, deterministic functions from a pinned
+  MIT library (formula.js) join the evaluator in `packages/domain`
+  ([Unified Artifacts](#unified-artifacts-rich-documents-spreadsheets-and-interactive-design)).
+  The host keeps its own parser, step and depth caps, error values, and cycle
+  detection. Each adopted function is tested against fixed results. A
+  function that reads the clock or randomness, or calls `eval` or
+  `Function`, is not adopted.
+- **A grid that scales.** Range selection, a fill handle, frozen rows and
+  columns, column resizing, and number formats come first, built on the
+  installed `@tanstack/react-virtual`, which is enough at today's caps
+  (1,000 rows and 10,000 cells a sheet). Raising those caps is a separate
+  decision, and a grid library (Glide Data Grid, MIT) is adopted only if a
+  raised cap cannot be drawn smoothly without one.
+
+_Rationale:_ the following were rejected, because each is copyleft,
+commercially licensed, or replaces the block format with its own: HyperFormula
+(GPLv3 or a commercial licence), Handsontable and AG Grid Enterprise
+(commercial), and full office suites.
+
+### Interactive pages and prototypes
+
+- **An offline library kit for running frames.** The host would serve a small,
+  pinned, licence-checked set of libraries from its own bundle to running
+  pages, for example one for charts and one for animation. Each would be
+  admitted by integrity hash, use a path the page policy names, and leave the
+  frame with no new connection. A design declares the libraries it uses, so
+  `preview`, shares, exports, and the public share service can serve the same
+  versions or say they cannot. Static frames stay unchanged. This slice
+  updates the
+  [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+  before it is built.
+
+### Order
+
+1. The slide kit, deck looks, and deck checks (no new dependency).
+2. Builds, transitions, and presenter view.
+3. The structured editor for `rich-text`.
+4. Sheet formulas and the grid.
+5. PowerPoint export.
+6. The library kit for running frames.
 
 ## Artifact mirror
 
