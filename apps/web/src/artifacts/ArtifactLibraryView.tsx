@@ -140,7 +140,6 @@ export function ArtifactLibraryHeader(
                   <OctantButton
                     data-testid="artifact-library-new-design"
                     onClick={props.onNewDesign}
-                    size="sm"
                     title="Open a blank Design Studio artboard beside a new thread."
                     type="button"
                     variant="outline"
@@ -150,12 +149,7 @@ export function ArtifactLibraryHeader(
                   </OctantButton>
                 )}
                 {props.onOpenImageStudio === undefined ? null : (
-                  <OctantButton
-                    onClick={props.onOpenImageStudio}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
+                  <OctantButton onClick={props.onOpenImageStudio} type="button" variant="outline">
                     <Images aria-hidden="true" size={16} />
                     Image generator
                   </OctantButton>
@@ -163,7 +157,6 @@ export function ArtifactLibraryHeader(
                 {props.onCreate === undefined ? null : (
                   <OctantButton
                     onClick={props.onCreate}
-                    size="sm"
                     title="Artifacts are made in a thread. This starts one."
                     type="button"
                     variant="default"
@@ -213,6 +206,14 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
     filters.mode,
     filters.tag,
   ].filter((choice) => choice !== undefined).length;
+  const onlySearch =
+    filters.kind === undefined &&
+    filters.projectId === undefined &&
+    filters.mode === undefined &&
+    filters.tag === undefined &&
+    filters.source === undefined &&
+    filters.claudeType === undefined &&
+    filters.account === undefined;
   const hasActiveFilters =
     filters.query.trim() !== "" ||
     filters.kind !== undefined ||
@@ -556,19 +557,36 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       images.length > 0 ||
       videos.length > 0 ||
       synced.length > 0 ||
-      claudePages.length > 0 ? null : (
+      claudePages.length >
+        0 ? null : // A search or filter with no match keeps the header, the search and the
+      // toolbar where they stand and says so in the line where the cards
+      // were, with the one way back as a link, as every no-match does.
+      filters.tab !== "shared" && hasActiveFilters ? (
+        <OctantEmpty
+          action={
+            <OctantButton
+              onClick={() => props.onFiltersChange({ tab: "all", query: "" })}
+              type="button"
+              variant="link"
+            >
+              {onlySearch ? "Clear search" : "Clear filters"}
+            </OctantButton>
+          }
+          layout="line"
+          title="No artifacts match."
+        />
+      ) : (
         <OctantEmpty
           layout="line"
-          {...(filters.tab === "shared" || hasActiveFilters
+          {...(filters.tab === "shared"
             ? {
                 action: (
                   <OctantButton
                     onClick={() => props.onFiltersChange({ tab: "all", query: "" })}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >
-                    {filters.tab === "shared" ? "View all artifacts" : "Clear filters"}
+                    View all artifacts
                   </OctantButton>
                 ),
               }
@@ -577,17 +595,9 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           detail={
             filters.tab === "shared"
               ? "Artifacts you share will appear here."
-              : hasActiveFilters
-                ? "Clear or adjust the active filters to see other artifacts."
-                : "Artifacts are the pages, documents and files threads make. Open or share them from here."
+              : "Artifacts are the pages, documents and files threads make. Open or share them from here."
           }
-          title={
-            filters.tab === "shared"
-              ? "Nothing is shared right now"
-              : hasActiveFilters
-                ? "No artifacts match these filters"
-                : "No artifacts yet"
-          }
+          title={filters.tab === "shared" ? "Nothing is shared right now" : "No artifacts yet"}
         />
       )}
 

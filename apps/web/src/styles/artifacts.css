@@ -202,6 +202,17 @@
   gap: var(--oct-space-1);
 }
 
+/* A row's own actions (+ Tag, Export…, Versions…) keep their slot at rest and
+   show on the row under the pointer or holding focus, as a pull request row's
+   do: on every row at once the list read as a column of buttons. A menu in
+   use and a touch screen keep them. */
+@media (hover: hover) {
+  .artifact-table-row:not(:hover, :focus-within)
+    :is(.artifact-tags__chip-add, .artifact-table-row__action):not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+
 /* In a narrow pane the edited time gives way first: it stays in the open
    button's description, while the tags, the share mark and the controls are
    what a row must keep. */
@@ -564,10 +575,6 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
   gap: 0.2rem;
 }
 
-.artifact-mirror {
-  font-size: var(--oct-text-base);
-}
-
 .artifact-mirror__body {
   display: grid;
   gap: 0.5rem;
@@ -786,4 +793,15 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
 .synced-artifact__footer {
   display: flex;
   justify-content: flex-end;
+}
+
+/* The no-match line's way back is a link, not the 32px button a page's empty
+   line wears (components.css): a link padded to a button read as neither. */
+.artifact-library
+  > .surface-empty
+  .surface-empty__action
+  > [data-slot="button"][data-variant="link"] {
+  min-height: 0;
+  padding-inline: 0;
+  font-size: var(--oct-type-row-label);
 }

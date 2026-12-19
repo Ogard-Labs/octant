@@ -1818,7 +1818,16 @@ ink, so an artifact's white page is never the brightest
 thing on the page, and its drawing keeps its own colours (an inset dark well
 read as a second frame only the dark theme had). A card keeps room for two title lines
 whatever its title, so the facts under the titles of one row stand level, and
-on a narrow card the edited age takes its own line rather than breaking.
+on a narrow card the edited age takes its own line rather than breaking. In
+List a row keeps a slot for its own actions (adding a tag, **Export…**,
+**Versions…**, 28px) and shows them on the row under the pointer or holding
+focus, as a pull request row does; on every row at once the list read as a
+column of buttons. A search or filter that matches nothing keeps the header,
+the search and the toolbar where they stand and says "No artifacts match." in
+the line where the cards were, with **Clear search** (or **Clear filters**
+when more than the search narrows the view) as a link, the one no-match the
+pages share. The header's buttons and File mirroring's **Configure** are the
+28px controls of every page, Configure in the page's type.
 
 **Tags** are the person's own filing on top of provenance: a short label a
 person puts on a Canvas from the library to find it again. A tag is a
