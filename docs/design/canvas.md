@@ -3,9 +3,9 @@
 This topic specification owns the Canvas agent tool's `describe`, `read`, and
 `preview` operations, document recipes, thread presentation, the closed block catalogue,
 diagram boards and comments, the `design` block, the `choice` block, and a
-person's HTML import. An unaccepted
-[proposal for clean, beautiful, interactive artifacts](artifact-enhancements.md)
-changes none of its rules until a phase of it is approved and ships.
+person's HTML import. The accepted direction for
+[clean, beautiful, interactive artifacts](artifact-enhancements.md) changes
+none of its rules until a phase of it ships.
 Architecture owns the
 Canvas boundary and authority rules
 ([Architecture: process topology](../architecture.md#process-topology)) and the

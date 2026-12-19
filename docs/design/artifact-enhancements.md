@@ -1,13 +1,13 @@
 # Proposal: clean, beautiful, interactive artifacts
 
-**Status: proposal (maintainer request, 2026-12-19), not accepted.** Nothing
-here is built. [Canvas](canvas.md), [Canvas visuals](canvas-visuals.md),
+**Status: accepted as direction (maintainer, 2026-12-19). Nothing here is
+built.** [Canvas](canvas.md), [Canvas visuals](canvas-visuals.md),
 [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
-rules hold until a phase of this proposal is approved and ships. When a phase
-ships, its rules move into the owning specification in the same PR, with its own
-Canvas schema version and, where a share draws it, its own share version.
-Do not proceed from proposal to build without explicit approval.
+rules hold until a phase ships. When a phase ships, its rules move into the
+owning specification in the same PR, with its own Canvas schema version and,
+where a share draws it, its own share version. Each phase is built only on its
+own go-ahead.
 
 The aim is for every artifact a person keeps (a document, a sheet, a
 presentation, a dashboard, a diagram, a design) to look finished and calm on the
@@ -44,9 +44,9 @@ well it responds:
 3. **The same picture everywhere.** Layouts stay pure in `packages/domain`, so
    the screen, the share viewer, the public link, and every export draw the same
    thing. Where a surface cannot draw something, it draws a named still or says
-   so, and it never quietly draws something else. The public link is the one
-   surface with its own narrower rule
-   ([Where each feature is drawn](#where-each-feature-is-drawn)).
+   so, and it never quietly draws something else. The public link runs no
+   script, so it draws looks and decks by its own scriptless rule
+   ([Public links](#public-links)).
 4. **Calm by default.** Motion uses the motion tokens
    ([DESIGN.md: Motion](../../DESIGN.md#motion)), is off until an author asks
    for it, never carries meaning alone, and stops under Reduce motion.
@@ -87,13 +87,35 @@ applied to a whole Canvas rather than one design.
   - A brand may be applied to a running design: the host writes its tokens and
     the frame kit into the running page it serves, which lifts
     `design-brand-refused` for running designs. Today the host writes nothing
-    into a running page, so this ships with the library kit in phase 8, after
+    into a running page, so this ships with the library kit in phase 9, after
     the [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
     is updated for it.
-- **Presets.** Octant ships a small closed set of looks in `packages/domain`,
-  each with a light and a dark scheme. A test holds every preset in both schemes
-  to text contrast on its background and surface, series contrast against the
-  background, distinct status tones, and the 32-token budget.
+- **Six presets.** Octant ships six looks in `packages/domain`, each with a
+  light and a dark scheme, so twelve tested variants. Six covers the range
+  people ask for while keeping every preset, in both schemes, drawn across every
+  recipe in the visual check. Anything more specific comes from the
+  [generator](#look-and-template-generator). The working names and characters,
+  all built from the bundled faces:
+
+  | Look          | Faces                                     | Character                                        | Made for                                      |
+  | ------------- | ----------------------------------------- | ------------------------------------------------ | --------------------------------------------- |
+  | Quiet         | Geist                                     | Neutral greys, one blue accent, close to the app | Specs, reviews, plans, everyday documents     |
+  | Editorial     | Fraunces headings, Plus Jakarta Sans body | Warm paper and ink, generous measure             | Articles, briefs, reports, proposals          |
+  | Keynote       | Plus Jakarta Sans in heavy weights        | A deep stage, one vivid accent, large type       | Presentations, launches, all-hands            |
+  | Technical     | Geist and Geist Mono                      | Cool slate, a teal accent, dense and exact       | Architecture, engineering reviews, dashboards |
+  | Studio        | Fraunces display, Geist body              | Soft sand and terracotta, rounded                | Product pitches, design briefs, landing pages |
+  | High contrast | Geist                                     | Black and white, 7:1 text, heavy marks           | Projectors, print, accessibility              |
+
+  A test holds every preset in both schemes to text contrast on its background
+  and surface (7:1 for High contrast), series contrast against the background,
+  distinct status tones, and the 32-token budget.
+
+- **Faces beyond the bundled ones.** No further faces are bundled. A look may
+  also name a face from the two font sources designs already have: a Project's
+  `.woff2` file, or a Google font the host has already downloaded and cached
+  ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
+  Where a face cannot travel (a Project file on a public link, an export with no
+  fonts), the look's generic family draws instead.
 - **Applying a look.** **Look** in the Canvas's More menu lists the presets
   beside the Project's brand kit and design systems. Choosing one journals a
   version that copies its tokens into the Canvas. Every typed block then draws
@@ -108,6 +130,95 @@ applied to a whole Canvas rather than one design.
 _Rationale:_ `brand` is the one theme that draws the same wherever an artifact
 is shown. A second theme mechanism for decks or documents would give the same
 Canvas two answers to the question of which colour a heading is.
+
+### Look and template generator
+
+People and agents should be able to make a new look or a new template as easily
+as they make a Canvas, with whichever provider they prefer.
+
+- **Templates.** A template is a Canvas saved as a starting point: its look, its
+  blocks, its slide designs, and their text. **Save as template** in a Canvas's
+  More menu adds it to a host-wide template library, and the Create Canvas
+  chooser lists **Your templates** beside the recipes. Creating from a template
+  copies its blocks and look into a new Canvas, never its comments, versions,
+  or thread, and it keeps any outside-content mark the template carries.
+  References to Project files and browser captures are left out of a template,
+  and the person is told which, because they do not resolve outside their
+  Project or thread.
+- **Your looks.** A look can be saved on its own to the same host-wide library.
+  The **Look** menu lists the presets, your looks, the Project's brand kit, and
+  its design systems. A look can be exported and imported as a small JSON file
+  that the same policy checks, so a team can pass looks around.
+- **The generator.** **New look…** and **New template…** sit in the Look menu,
+  the Create Canvas chooser, and the Artifacts library header. The dialog asks
+  for:
+  - a description ("a dark keynote look for a fintech launch"),
+  - optional reference pictures the thread's mode can show (generated images,
+    and Project files in Work and Code),
+  - what to make: a look, or a document, deck, dashboard, or sheet template,
+  - the provider and model, from the same picker a new thread uses. It offers
+    only providers that are set up, enabled, and allowed in that mode, and that
+    can call tools.
+
+  The generator starts an ordinary thread, in the current Project or as a Chat
+  thread, with the chosen provider under that thread's ordinary authority. It
+  adds no tool and no authority.
+
+- **Every provider gets the same craft.** The generator's thread is given a
+  built-in recipe (`look`, `deck-template`, `document-template`,
+  `dashboard-template`, or `sheet-template`), and `describe` for that recipe
+  returns the authoring guide:
+  - the brand token schema and its rules,
+  - contrast, series, and status-tone rules,
+  - the six presets as worked examples,
+  - the slide kit's classes and layouts,
+  - [deck craft](#presentations),
+  - the quality checks,
+  - a specimen to draw.
+
+  The guide lives in Octant rather than in any provider's prompt, so a look made
+  with one provider and a look made with another follow the same rules.
+
+- **The agent draws, checks, and revises.** The agent writes the look into a
+  specimen Canvas, drawn in light and in dark:
+  - type ramp and palette,
+  - a document page,
+  - a table, a chart, and metric tiles,
+  - title, section, content, big-number, and closing slides.
+
+  Then it calls `preview`, which returns pictures and warnings, and revises
+  until the checks pass. A template's specimen is the template itself.
+
+- **Saving is the person's act.** The agent ends by asking, with a choice
+  block, whether to save. Only the person's answer, or **Save look** or
+  **Save as template** on the specimen, saves to the library. An agent never
+  saves to the library on its own, as it never publishes a public link.
+- **The same checks admit every look.** A saved, imported, or skill-contributed
+  look passes the brand token rule, contrast in both schemes, and the token
+  budget. A refusal names the rule it broke, so the agent can fix it.
+- **Skills can contribute.** A trusted, enabled skill may contribute looks and
+  templates through its existing Canvas contribution. These pass the same
+  checks and cannot replace an in-tree preset.
+
+### Public links
+
+The public share service runs no script on its pages, so it draws looks and
+decks by its own rule, at a new share version, once the service is deployed:
+
+- **Looks.** A public share carries the Canvas's look tokens, never a Project
+  font file. The service checks them with the same token rule and writes them
+  into a stylesheet for that share, served from its own origin, so its policy
+  (`style-src 'self'`) holds. It serves the bundled faces from its own origin
+  too.
+- **Decks.** A deck is drawn as a sequence of slides with previous and next
+  links and a slide list, each slide a fragment shown with `:target`, so no
+  script runs. Builds are drawn in their final state, there are no
+  transitions, and notes are never carried, as today.
+- **Interactive slides** show their still and a **Run** link, the rule designs
+  that run script already follow there.
+- **What leaves the host** and **Viewer safety** in
+  [Canvas public links](canvas-public-links.md) are updated in the phase that
+  ships each part.
 
 ### Typography
 
@@ -139,6 +250,15 @@ Canvas two answers to the question of which colour a heading is.
   shadows survive, frames are drawn as text. Otherwise they stay pictures.
 - **Word carries the look.** The `.docx` export writes the look's faces,
   heading colours, and table style into the document's own styles.
+- **Every artifact exports to PDF**, in its look:
+  - A document paginates with its page setup.
+  - A deck is one 16:9 page per slide, with builds in their final state and
+    interactive slides as their stills.
+  - A sheet prints each sheet with the columns fitted across the page width,
+    the header row repeated on every page, and its formats and tones kept.
+  - A dashboard is one landscape page.
+  - A diagram or board fits its page.
+  - A design is one page per frame, at the frame's size.
 
 ### Quality checks
 
@@ -192,11 +312,14 @@ before it is built.
 
 ## Documents
 
-- **A structured editor in `rich-text` blocks.** A pinned editor engine
-  (ProseMirror or Lexical, both MIT) replaces editing the Markdown in place
-  with real formatting, keyboard shortcuts, tables, and drag to reorder. The
-  stored form stays safe Markdown with no raw HTML, so the journal, version
-  comparison, `blockEdits`, and every export are unchanged. Inserting a chart,
+- **A structured editor in `rich-text` blocks.** ProseMirror (MIT) replaces
+  editing the Markdown in place with real formatting, keyboard shortcuts,
+  tables, and drag to reorder. The stored form stays safe Markdown with no raw
+  HTML, so the journal, version comparison, `blockEdits`, and every export are
+  unchanged. The editor reads and writes Markdown through the same Markdown
+  syntax tree the reader already uses: `remark-parse` with `remark-gfm` in, and
+  `mdast-util-to-markdown` out. Both are already in the lockfile through the
+  Markdown renderer and become direct dependencies. Inserting a chart,
   table, callout, or image from the editor (for example with `/`) adds a typed
   block beside the text, never markup inside it. The phone keeps its Markdown
   renderer for reading. Acceptance: every Markdown fixture survives a round trip
@@ -216,6 +339,15 @@ before it is built.
   mono face. Exports keep plain text with the language named.
 - **Reading view.** A long document can be read at a wider measure and larger
   type. This is view state and changes nothing stored.
+
+_Rationale:_ ProseMirror was chosen over Lexical because the stored form is
+Markdown and must survive a round trip unchanged. ProseMirror's strict document
+schema maps one to one onto the Markdown syntax tree, so the editor and the
+reader parse Markdown identically. Lexical's Markdown support is a set of
+shortcut transformers, which is weaker for tables and nested lists. ProseMirror
+also has a proven binding to Yjs (MIT) if live co-editing of text comes later.
+Tiptap, a wrapper over ProseMirror, adds a second layer and paid extensions
+that Octant does not need.
 
 ## Sheets
 
@@ -254,6 +386,14 @@ A deck already presents design frames, mockup variants, and data blocks
 same rhythm on every slide, layouts that already suit the content, motion that
 helps rather than decorates, and a check before it is shown:
 
+- **Deck craft in `describe`.** The deck recipe's guidance becomes the deck
+  craft guide that the generator and every agent follow:
+  - a story arc of title, agenda, sections, and a closing ask,
+  - one idea per slide, with a title that states the takeaway,
+  - a layout chosen for the content rather than for variety,
+  - data slides that say what the number means,
+  - builds only to pace a reveal,
+  - detail in notes, not on the slide.
 - **A slide kit in the frame kit.** The frame kit in `packages/domain` gains
   slide classes at the 1920x1080 size. `oct-slide` sets the safe margins and a
   12-column grid, plus a fixed pixel type ramp that matches today's `describe`
@@ -323,12 +463,14 @@ helps rather than decorates, and a check before it is shown:
     window, so a spike measures a WebGL scene at 1920x1080 in that path before
     this part is accepted. If it cannot hold a smooth frame rate, the phase
     says what it does instead and does not promise smoothness.
-- **PowerPoint export.** A `.pptx` export written without a dependency, as the
-  `.docx` export is, holds one picture per slide (the existing PNG) with the
-  slide's title as the slide title, so its outline and screen-reader name stay
-  correct. Like every export, it leaves the notes out. Editable text shapes are
-  deferred, because translating HTML and CSS into slide shapes would need a
-  second layout engine.
+- **PowerPoint and PDF export.** A `.pptx` export written without a
+  dependency, as the `.docx` export is, holds one picture per slide (the
+  existing PNG) with the slide's title as the slide title, so its outline and
+  screen-reader name stay correct. A picture per slide is enough for the first
+  version (maintainer decision, 2026-12-19). Editable text shapes are deferred,
+  because translating HTML and CSS into slide shapes would need a second layout
+  engine. The deck's PDF is one 16:9 page per slide. Like every export, both
+  leave the notes out.
 
 _Rationale:_ slide frameworks (reveal.js, Slidev, Marp, and similar) were
 rejected as the deck format. They own the whole page as Markdown or scripted
@@ -384,21 +526,19 @@ as a single running design, shown with Play, for a person who brings one.
 These are targets. A phase is finished only when every surface in its row
 either draws the feature or draws the named fallback. The share viewer is the
 authenticated viewer of a shared snapshot. The public link is drawn by the
-public share service, which today draws typed blocks as escaped data tables and
-design frames from its user-content origin, with no design system and no deck
-([Canvas public links](canvas-public-links.md#viewer-safety)). Drawing a look or a deck there would
-need a new service rule, so this proposal does not promise it.
+public share service without script ([Public links](#public-links)).
 
-| Feature                    | Canvas and Present   | Phone                                         | Share viewer                                  | Public link                                       | HTML export                 | PDF and PNG | Word, Excel, PowerPoint              |
-| -------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | ------------------------------------------------- | --------------------------- | ----------- | ------------------------------------ |
-| Looks and dark scheme      | Yes                  | Its native blocks take the look's roles       | Yes                                           | Design frames only; typed blocks stay data tables | Yes                         | Yes         | Word and Excel styles; PPTX pictures |
-| Slide kit and typed slides | Yes                  | Phase decides: frames or pictures             | Yes                                           | Design frames only, no deck                       | Yes                         | Yes         | PPTX pictures                        |
-| Builds and transitions     | Yes                  | Final state                                   | Builds; no transition                         | Final state                                       | Final state                 | Final state | Final state                          |
-| Interactive slides         | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, or Run (open question 4)                   | The running page, sandboxed | Still       | Still                                |
-| Editor engine              | Yes                  | Reading only                                  | Reading only                                  | Unchanged                                         | Unchanged                   | Unchanged   | Unchanged                            |
-| Figures and footnotes      | Yes                  | Phase decides: notes after the block at least | Yes                                           | Numbering and notes as text                       | Yes                         | Yes         | Word footnotes and captions          |
-| Sheet validation and look  | Yes                  | Values and tones                              | Values and tones                              | Values                                            | Values and tones            | Yes         | Excel validation and styles          |
-| Dashboard filters, drill   | Yes                  | No                                            | Starts unfiltered                             | Unfiltered tables                                 | Unfiltered                  | Unfiltered  | Unfiltered                           |
+| Feature                       | Canvas and Present   | Phone                                         | Share viewer                                  | Public link                       | HTML export                 | PDF and PNG | Word, Excel, PowerPoint              |
+| ----------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | ----------- | ------------------------------------ |
+| Looks and dark scheme         | Yes                  | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes         | Word and Excel styles; PPTX pictures |
+| Slide kit and typed slides    | Yes                  | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes         | PPTX pictures                        |
+| Builds and transitions        | Yes                  | Final state                                   | Builds; no transition                         | Final state                       | Final state                 | Final state | Final state                          |
+| Interactive slides            | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still       | Still                                |
+| Editor engine                 | Yes                  | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged   | Unchanged                            |
+| Figures and footnotes         | Yes                  | Phase decides: notes after the block at least | Yes                                           | Yes                               | Yes                         | Yes         | Word footnotes and captions          |
+| Sheet validation and look     | Yes                  | Values and tones                              | Values and tones                              | Values and tones                  | Values and tones            | Yes         | Excel validation and styles          |
+| Dashboard filters, drill      | Yes                  | No                                            | Starts unfiltered                             | Unfiltered                        | Unfiltered                  | Unfiltered  | Unfiltered                           |
+| Generated looks and templates | Yes                  | Their artifacts, as above                     | As above                                      | As above                          | As above                    | As above    | As above                             |
 
 ## Rejected
 
@@ -420,33 +560,48 @@ share service deployed before a desktop release publishes a new share version,
 as [Canvas public links](canvas-public-links.md#the-service) requires. A phase
 that changes what people can do links a user guide PR.
 
-1. **Looks.** `brand` gains the dark scheme, bundled faces, and series tokens.
-   Presets, the **Look** menu, the typography ladder, looks for maps, plans,
-   math, and diagram tones, and contrast and visual checks across every preset.
-   No new dependency.
-2. **Decks and the kit.** The slide kit, the kit's page sections, typed slides
-   in layouts (diagrams included), builds with entrances (diagram nodes and
-   edges included), transitions, presenter view, image focus, video posters,
-   and deck and diagram checks. No new dependency.
-3. **Documents without a new dependency.** The document header, figures and
+1. **Looks.** `brand` gains the dark scheme, the bundled and cached faces, and
+   series tokens. The six presets, the **Look** menu, the typography ladder,
+   looks for maps, plans, math, and diagram tones, looks on the public link, and
+   contrast and visual checks across every preset. No new dependency.
+2. **Decks and the kit.** Deck craft in `describe`, the slide kit, the kit's
+   page sections, typed slides in layouts (diagrams included), builds with
+   entrances (diagram nodes and edges included), transitions, presenter view,
+   image focus, video posters, decks on the public link, and deck and diagram
+   checks. No new dependency.
+3. **Generator and library.** Templates, your looks, look files, the generator
+   dialog with its provider picker, the generator recipes and authoring guide,
+   and skill-contributed looks and templates. No new dependency.
+4. **Documents without a new dependency.** The document header, figures and
    cross-references, footnotes, coloured code, reading view, page setup, PDF
    breaks, contents, Word styles, and document checks.
-4. **The document editor.** The engine in `rich-text`, with its round-trip
+5. **The document editor.** ProseMirror in `rich-text`, with its round-trip
    acceptance.
-5. **Sheets.** formula.js, grid interaction, validation, formats, sheet look,
+6. **Sheets.** formula.js, grid interaction, validation, formats, sheet look,
    data bars, styled XLSX, and sheet checks.
-6. **Dashboards.** Filters, drill, small multiples, and chart checks.
-7. **PowerPoint export and selectable PDF frames.**
-8. **The library kit, brand on running designs, and interactive slides,** after
-   the threat model update (the library kit, host-written tokens in running
-   pages, and rows F6 and F8) and the WebGL spike.
+7. **Dashboards.** Filters, drill, small multiples, and chart checks.
+8. **PowerPoint export, PDF for every artifact, and selectable PDF frames.**
+9. **The library kit, brand on running designs, and interactive slides,**
+   including Run on the public link, after the threat model update (the library
+   kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
+   spike.
+
+## Decisions
+
+Maintainer decisions, 2026-12-19:
+
+1. The proposal is accepted as direction.
+2. Six presets, with a generator for anything else. No further faces are
+   bundled.
+3. ProseMirror for the document editor.
+4. A PPTX of slide pictures is enough for its first version, and every artifact
+   exports to PDF.
+5. Interactive slides may run on public links after Run, and public links draw
+   looks and decks.
 
 ## Open questions
 
-1. How many presets, and their names. Should more open-licence faces be bundled
-   beyond Fraunces, Plus Jakarta Sans, and Geist?
-2. ProseMirror or Lexical for the document editor.
-3. Is a PPTX of slide pictures enough for its first version?
-4. May interactive slides run on public links after Run, or should they always
-   show their still there?
-5. Should the public link draw looks and decks, which needs a new service rule?
+1. The presets' final names and token values, settled with their pictures in
+   phase 1.
+2. Should templates and saved looks travel to other computers through artifact
+   replica sync, or stay on the host?

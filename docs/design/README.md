@@ -71,7 +71,7 @@ delivery progress.
 | Memory                | [Project and person memory](memory.md)                    | Provider-owned, Project, and person memory, provenance, controls, and sync                                                 |
 | Canvas                | [Canvas](canvas.md)                                       | Canvas tool, recipes, preview, block catalogue, boards, comments, the `design` block, or the artifact library and its tags |
 | Canvas visuals        | [Canvas visuals](canvas-visuals.md)                       | Canvas charts, tables, metric blocks, mockups, designs, or the design frame kit                                            |
-| Artifact enhancements | [Artifact enhancements](artifact-enhancements.md)         | A proposal, not accepted, for looks, documents, sheets, decks, dashboards, and the library kit                             |
+| Artifact enhancements | [Artifact enhancements](artifact-enhancements.md)         | Accepted direction, not built: looks, the generator, documents, sheets, decks, dashboards, and the library kit             |
 | Design systems        | [Project design systems](design-systems.md)               | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                            |
 | Canvas public links   | [Canvas public links](canvas-public-links.md)             | Public share links, their approval card, payload, terms, host records, or the share service                                |
 | Artifact replica sync | [Artifact replica sync](artifact-replica-sync.md)         | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                        |
