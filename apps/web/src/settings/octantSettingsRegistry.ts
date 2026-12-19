@@ -316,6 +316,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "reduce reduced transparency glass opaque accessibility",
         },
+        {
+          id: settingId("appearance.fonts"),
+          label: "Fonts and sizes",
+          scope: "app",
+          keywords: "fonts font face size text typography interface code terminal",
+        },
       ],
     },
     {

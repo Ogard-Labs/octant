@@ -230,6 +230,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.scheme.backdrop",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
+      "appearance.fonts",
     ]);
     expect(ids("background")?.every((id) => id.startsWith("app-background"))).toBe(true);
     expect(ids("background")).toHaveLength(13);

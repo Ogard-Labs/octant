@@ -2181,10 +2181,10 @@ describe("SettingsView", () => {
     expect(headings()).toEqual([
       "Color scheme",
       "Window",
-      "Fonts",
       "Accessibility",
       "Import or export theme",
     ]);
+    expect(screen.getByRole("button", { name: "Open Text" })).toBeVisible();
     navigateTo("Text");
     expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });

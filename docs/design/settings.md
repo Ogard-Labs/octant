@@ -59,10 +59,11 @@ the sample without saving a preference. **Compact preview** folds it back.
 **Accent** shows six swatches and keeps any other selected swatch visible.
 **Theme accent** shows and restores the preset's own colour. **More** reveals
 the full palette. Custom seed swatches retain hex readouts and one-click Reset.
-The fonts are set on Settings › Text alone: Appearance's **Fonts** section is
-one line saying so, with Text as a link that opens that page (maintainer
-decision, 2026-12-17; Appearance held a second copy of the face and size
-pickers, so one choice had two places). The Start-screen backdrop still takes one click to toggle. Sidebar's
+The fonts are set on Settings › Text alone: Appearance's **Fonts and sizes**
+is one row of the Color scheme group saying so, with an **Open Text** button at
+its end that opens that page (maintainer decision, 2026-12-17; Appearance held a
+second copy of the face and size pickers, so one choice had two places). As a
+section of its own, one pointer sentence in a box read as a setting missing. The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind Customize fields, the Settings
 fold at the editor column's edge with its state at the end, and Row height
@@ -97,7 +98,7 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, a line that opens Text for the fonts,
+scheme, the window's glass, a row that opens Text for the fonts,
 accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content under two
 headings, What is drawn (its first row, Source, picks it) and Look (where it
@@ -849,11 +850,13 @@ indented 32px line and a 52px card read as two more looks.
 Text's **Code typography** and **Terminal typography** are this fold too, their
 sentence at the row's end in the meta ink: they open their rows in place, in
 one group with the Custom font stack fold, and a trailing chevron beside it
-drew one control two ways. Appearance's **Theme file**, alone in its group, is a
-drill-in row: the whole row is the button, its title and one sentence at the
-start and a chevron at its end on the content edge. What it opens follows under
-a hairline at the group's inset. It opens a form to copy or paste a whole theme,
-not more rows of a setting, and no fold shares its group.
+drew one control two ways. Appearance's **Theme file**, alone in its group, is
+this fold too, its sentence moved to the section's note: a 70px drill-in row with
+a trailing chevron was one more look of a fold. What it opens follows under a
+hairline at the group's inset, its buttons at the end with **Import theme JSON**
+last as the acting one. A pasted theme that is refused (not JSON, too large or
+not a theme) says why in one red line under the field, which is marked invalid,
+until the text changes; it said nothing.
 Opened, the Theme file ends at the group's 16px inset under its buttons: the import note's status
 takes no room until an import fills it in, since two blank lines held under them read as a gap.
 Text keeps interface typography visible, with editor and terminal fonts
