@@ -13,6 +13,7 @@ import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { Check } from "../../ui/icons";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
@@ -34,6 +35,7 @@ import {
   suggestedProviderName,
   WIZARD_STEPS,
   wizardAuthentication,
+  wizardSteps,
   wizardProviderCards,
   wizardProviderName,
   wizardSignInChoices,
@@ -179,7 +181,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [waiting, setWaiting] = useState(false);
   // From a provider's own Add account the provider is chosen, so the steps
   // start on the one after it; Back still reaches the cards to change it.
-  const [step, setStep] = useState<WizardStep>(props.preset === undefined ? "provider" : "sign-in");
+  const [step, setStep] = useState<WizardStep>(() =>
+    props.preset === undefined
+      ? "provider"
+      : (wizardSteps(props.preset.providerType, hostCredentialStore(hostPlatform))[1] ?? "sign-in"),
+  );
   // Nothing is chosen when the dialog opens: a card chosen for the person
   // (the first found) read as a decision the dialog had made for them.
   const [picked, setPicked] = useState(props.preset !== undefined);
@@ -248,7 +254,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
     type === "claude" && choice?.needsKey === true && !props.credentialManagementAvailable;
   const shownName = nameEdited ? name : suggestedProviderName(type, props.instances);
   const selectedCard = cards.find((card) => card.type === type);
-  const stepIndex = WIZARD_STEPS.indexOf(step);
+  // A provider with one way to sign in and nothing to enter for it has no
+  // sign-in step: a single chosen card over an empty step said nothing the
+  // next step cannot say in a line.
+  const steps = wizardSteps(type, store);
+  const stepIndex = steps.indexOf(step);
 
   const validate = (target: WizardStep): string | undefined => {
     if (target === "provider" && selectedCard?.unavailable !== undefined) {
@@ -321,7 +331,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       return;
     }
     setProblem(undefined);
-    const following = WIZARD_STEPS[stepIndex + 1];
+    const following = steps[stepIndex + 1];
     if (following !== undefined) setStep(following);
   };
 
@@ -428,8 +438,14 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   // already has, so it names that provider; everywhere else the dialog adds a
   // provider.
   const title = props.preset === undefined ? "Add provider" : `Add ${providerName} account`;
-  // What the shown side of the first step has chosen; Next waits for it.
+  // What the shown side of the first step has chosen; Next waits for it and
+  // says so at the footer's leading edge.
   const chosen = !onCard || (firstView === "accounts" ? picked : endpointChoice !== undefined);
+  const heldReason = chosen
+    ? undefined
+    : firstView === "accounts"
+      ? "Choose a provider."
+      : "Choose a provider or an endpoint.";
   // One strip for both sides, shown from the start: its five names are true
   // of an account's steps and of an endpoint's, so it never changes with the
   // side or the card chosen; each step's own heading names the side's work.
@@ -476,16 +492,14 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       open
     >
       <header className="add-provider-wizard__head">
-        <div className="add-provider-wizard__title">
-          <h2 id="add-provider-wizard-title">{title}</h2>
-          {/* The numbered strip shows where the person is; the count is
-              said only to a screen reader, as the step changes. */}
-          <span className="sr-only" aria-live="polite">
-            {currentIndex >= headerSteps.length
-              ? "Done"
-              : `Step ${currentIndex + 1} of ${headerSteps.length}`}
-          </span>
-        </div>
+        <OctantDialogHeader title={title} titleId="add-provider-wizard-title" />
+        {/* The numbered strip shows where the person is; the count is said
+            only to a screen reader, as the step changes. */}
+        <span className="sr-only" aria-live="polite">
+          {currentIndex >= headerSteps.length
+            ? "Done"
+            : `Step ${currentIndex + 1} of ${headerSteps.length}`}
+        </span>
         <ol aria-label="Steps" className="add-provider-wizard__steps">
           {headerSteps.map((candidate, index) => (
             <li
@@ -716,6 +730,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         </section>
         <section hidden={step !== "details"}>
           <p className="add-provider-wizard__lead">Name the {providerName} account.</p>
+          {steps.includes("sign-in") ? null : (
+            <p className="add-provider-wizard__hint">{choice?.detail}</p>
+          )}
           <label className="add-provider-wizard__field">
             <span>Provider name</span>
             <OctantInput
@@ -746,17 +763,15 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             <p className="add-provider-wizard__hint">Server · {serverUrl}</p>
           ) : (
             <>
-              <OctantButton
-                aria-expanded={advancedOpen}
+              {/* The disclosure Connect's Advanced uses, chevron first on the
+                  labels' edge. It opens by itself when the binary is missing. */}
+              <SettingsDisclosure
                 className="add-provider-wizard__advanced"
-                onClick={() => setAdvancedOpen((open) => !open)}
-                size="sm"
-                type="button"
-                variant="ghost"
+                defaultOpen={advancedOpen}
+                key={advancedOpen ? "open" : "closed"}
+                title="Advanced"
+                variant="inline"
               >
-                Advanced
-              </OctantButton>
-              {advancedOpen ? (
                 <div className="add-provider-wizard__advanced-body">
                   <div className="add-provider-wizard__field">
                     <span>{providerName} binary</span>
@@ -796,7 +811,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                     </div>
                   ) : null}
                 </div>
-              ) : null}
+              </SettingsDisclosure>
             </>
           )}
         </section>
@@ -838,8 +853,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       </div>
       {/* One footer for every step and both sides: Cancel and Back in
           outline, grouped with the solid main action at the trailing edge. */}
-      <footer className="add-provider-wizard__foot">
-        <span className="add-provider-wizard__spacer" />
+      <OctantDialogFooter
+        className="add-provider-wizard__foot"
+        reason={heldReason}
+        reasonId="add-provider-wizard-reason"
+      >
         {step === "done" || (endpointFlow !== undefined && endpointStep === "done") ? null : (
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             {afterCreate || endpointAdded ? "Close" : "Cancel"}
@@ -853,7 +871,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             disabled={creating}
             onClick={() => {
               setProblem(undefined);
-              const previous = WIZARD_STEPS[stepIndex - 1];
+              const previous = steps[stepIndex - 1];
               if (previous !== undefined) setStep(previous);
             }}
             type="button"
@@ -892,6 +910,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           </OctantButton>
         ) : endpointFlow !== undefined ? null : (
           <OctantButton
+            {...(heldReason === undefined
+              ? {}
+              : { "aria-describedby": "add-provider-wizard-reason" })}
             disabled={(props.busy && endpointChoice !== undefined) || !chosen}
             onClick={next}
             type="button"
@@ -900,7 +921,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           </OctantButton>
         )}
         <span className="add-provider-wizard__flow-actions" ref={setFlowActions} />
-      </footer>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

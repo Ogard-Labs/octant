@@ -201,6 +201,22 @@ export function wizardSignInChoices(
   ];
 }
 
+/**
+ * The account steps a provider takes. One with a single way to sign in and
+ * nothing to enter for it skips the sign-in step, whose one chosen card stood
+ * over an empty dialog; the Name step says how it signs in instead.
+ */
+export function wizardSteps(
+  type: ProviderCreateProviderType,
+  credentialStore: string,
+): ReadonlyArray<WizardStep> {
+  const choices = wizardSignInChoices(type, credentialStore);
+  const only = choices.length === 1 ? choices[0] : undefined;
+  return only !== undefined && !only.needsKey && only.id !== "agent-platform"
+    ? WIZARD_STEPS.filter((step) => step !== "sign-in")
+    : WIZARD_STEPS;
+}
+
 export function wizardAuthentication(
   type: ProviderCreateProviderType,
   choice: string,

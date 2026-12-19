@@ -65,10 +65,13 @@ describe("AddProviderWizard", () => {
     };
     const ui = render(<AddProviderWizard {...props} />);
     // From a provider's own Add account the dialog adds an account and starts
-    // on the step after the provider.
+    // on the step after the provider. Codex signs in one way only, so it
+    // starts on the account's name and says how it signs in there, with no
+    // step of one chosen card.
     expect(screen.getByRole("dialog", { name: "Add Codex account" })).toBeVisible();
-    expect(screen.getByRole("radio", { name: /login/ })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByRole("radio", { name: /login/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Codex signs in with its own CLI/, { selector: "p" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Provider name" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: /^Add Codex/ }));
     expect(begin).not.toHaveBeenCalled();
     ui.rerender(<AddProviderWizard {...props} instances={[account]} />);
@@ -136,6 +139,10 @@ describe("AddProviderWizard", () => {
     ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
     expect(within(steps).getAllByRole("listitem")[0]).toHaveAttribute("aria-current", "step");
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    // The footer says why Next waits.
+    expect(screen.getByRole("button", { name: "Next" })).toHaveAccessibleDescription(
+      "Choose a provider.",
+    );
     await user.click(within(found).getByRole("radio", { name: /^Claude/ }));
     expect(within(found).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
       "aria-checked",
@@ -143,6 +150,7 @@ describe("AddProviderWizard", () => {
     );
     expect(screen.getByRole("list", { name: "Steps" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    expect(screen.queryByText("Choose a provider.")).not.toBeInTheDocument();
   });
 
   it("shows every provider in one list when none was found on this computer", () => {

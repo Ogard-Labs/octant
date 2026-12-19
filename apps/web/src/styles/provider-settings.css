@@ -517,6 +517,9 @@
   display: grid;
   gap: var(--oct-space-4);
   min-width: 0;
+  /* Its selects take the Settings control height, 28px like the fields
+     beside them; outside a Settings page they stood at 31. */
+  --oct-settings-control-height: 28px;
 }
 
 .endpoint-flow__steps {
@@ -606,6 +609,14 @@
   gap: var(--oct-space-1);
   min-width: 0;
   font-size: var(--oct-text-sm);
+}
+
+/* The dialog field label, 15/500 in the reading ink, as Add provider's own
+   steps draw theirs. */
+.endpoint-flow__field > label,
+.endpoint-flow__field > span:first-child {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .endpoint-flow__hint {
