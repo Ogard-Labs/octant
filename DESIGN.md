@@ -2018,8 +2018,9 @@ is costly to render mounts only while open.
   the whole list shares (the widest name, the descriptions, the check), so every
   description starts on one edge; a description too long for the menu wraps
   under itself. A switch row is the label with one line under it in the menu
-  detail (44px) and the switch at the row's end, drawn as `OctantSwitch` and
-  drawn off as well as on; its line wraps at the width the other rows set and
+  detail (44px), or the label alone in a 28px row like every other, and the
+  switch at the row's end, drawn as `OctantSwitch` and drawn off as well as on,
+  standing in the row's padding rather than adding to it; its line wraps at the width the other rows set and
   never widens the menu. An item or action marked `destructive` draws its
   label and icon in the danger ink (see Menus).
 - **States.** Highlighted row `--octant-float-hover`, from the keys as from the
