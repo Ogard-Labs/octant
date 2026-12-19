@@ -59,7 +59,7 @@ import {
   refreshRemoteHelperState,
   remoteDelegationCapabilities,
   remoteLifecycleStatusOf,
-  remoteWaitingOnValue,
+  remoteWaitingWords,
   startRemoteAgentRunDelegation,
   steerRemoteHelper,
   type RemoteAgentRunDelegationPort,
@@ -928,11 +928,15 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       }
 
       if (input.operation === "status") {
+        type StatusChildRow = Record<string, unknown> & {
+          readonly runId: string;
+          readonly waitingOn?: Readonly<Record<string, unknown>>;
+        };
         const children = options.persistence
           .parentSummary(options.parentThreadId as AgentRun["parentThreadId"])
           .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
-        const local = budgetedAgentRunChildren(
-          children.map((entry) => {
+        const localRows: ReadonlyArray<AgentRunStatusRow<StatusChildRow>> = children.map(
+          (entry) => {
             const run = options.persistence.getById(entry.runId);
             const waiting =
               run === undefined || isTerminal(run.lifecycleStatus)
@@ -966,17 +970,16 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 ? {}
                 : { usageResume: { status: entry.usageResume.status } }),
             };
-            const child: typeof row & { readonly waitingOn?: Readonly<Record<string, unknown>> } =
-              row;
+            const child: StatusChildRow = row;
             if (waiting === undefined || run === undefined)
               return { full: child, bare: child, waiting: false };
-            const full: typeof child = {
+            const full: StatusChildRow = {
               ...row,
               waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES),
             };
             const bareWords = waitingWords(waiting, 0);
-            const bare: typeof child = { ...row, waitingOn: bareWords };
-            const least: typeof child = {
+            const bare: StatusChildRow = { ...row, waitingOn: bareWords };
+            const least: StatusChildRow = {
               runId: row.runId,
               role: row.role,
               task: Array.from(row.task).slice(0, LEAST_TASK_CHARACTERS).join(""),
@@ -993,11 +996,10 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               waitingOn: bareWords,
             };
             return { full, bare, waiting: true, least };
-          }),
-          { status: "ok" },
+          },
         );
         const rawRemote = listRemoteHelpers(remotePort, options.parentThreadId, input.runId);
-        const refreshedRemote =
+        const remoteRows: ReadonlyArray<AgentRunStatusRow<StatusChildRow>> =
           remotePort === undefined
             ? []
             : await Promise.all(
@@ -1008,17 +1010,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                     helper,
                     signal,
                   );
-                  const waitingOn =
-                    updated.state === "waiting-for-person"
-                      ? await remoteWaitingOnValue({
-                          port: remotePort,
-                          parentThreadId: options.parentThreadId,
-                          helper: updated,
-                          recordExternalContent: recordRemoteContent,
-                          ...(signal === undefined ? {} : { signal }),
-                        })
-                      : undefined;
-                  return {
+                  const baseRow: StatusChildRow = {
                     runId: updated.runId,
                     role: updated.role,
                     lifecycleStatus: remoteLifecycleStatusOf(updated.state),
@@ -1040,22 +1032,57 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                     ...(updated.compareGroup === undefined
                       ? {}
                       : { compareGroup: updated.compareGroup }),
-                    ...(waitingOn === undefined ? {} : { waitingOn }),
+                  };
+                  if (updated.state !== "waiting-for-person") {
+                    return { full: baseRow, bare: baseRow, waiting: false };
+                  }
+                  const words = await remoteWaitingWords({
+                    port: remotePort,
+                    parentThreadId: options.parentThreadId,
+                    helper: updated,
+                    leftOutMessage: QUESTION_WORDS_LEFT_OUT_MESSAGE,
+                    ...(signal === undefined ? {} : { signal }),
+                  });
+                  const least: StatusChildRow = {
+                    runId: updated.runId,
+                    role: updated.role,
+                    lifecycleStatus: remoteLifecycleStatusOf(updated.state),
+                    resultAvailable: false,
+                    member: String(updated.memberId),
+                    projectId: String(updated.projectId),
+                    ...(updated.targetThreadId === undefined
+                      ? {}
+                      : {
+                          reference: `${updated.targetThreadId}@${String(updated.projectId)}@${String(updated.memberId)}`,
+                        }),
+                    waitingOn: words.bare,
+                  };
+                  return {
+                    full: { ...baseRow, waitingOn: words.full },
+                    bare: { ...baseRow, waitingOn: words.bare },
+                    waiting: true,
+                    least,
                   };
                 }),
               );
+        const budgeted = budgetedAgentRunChildren([...localRows, ...remoteRows], { status: "ok" });
         // Marked only for the words this answer carries, after the bound.
         return answer({
-          ...local,
-          children: [
-            ...local.children.map((child) => {
-              const run = child.waitingOn === undefined ? undefined : childRun(child.runId);
-              return run === undefined || child.waitingOn === undefined
-                ? child
-                : { ...child, waitingOn: markedWords(run, child.waitingOn) };
-            }),
-            ...refreshedRemote,
-          ],
+          ...budgeted,
+          children: budgeted.children.map((child) => {
+            if (child.waitingOn === undefined) return child;
+            const run = childRun(child.runId);
+            if (run !== undefined) {
+              return { ...child, waitingOn: markedWords(run, child.waitingOn) };
+            }
+            if (!("prompt" in child.waitingOn)) return child;
+            return recordRemoteContent()
+              ? child
+              : {
+                  ...child,
+                  waitingOn: { kind: "question", requestId: child.waitingOn["requestId"] },
+                };
+          }),
         });
       }
 
@@ -1448,7 +1475,12 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             await Promise.all(
               runIds.map(async (id) => {
                 const remoteEntry = remoteChildOf(id);
-                if (remoteEntry === undefined || remoteEntry.state !== "working") return;
+                if (
+                  remoteEntry === undefined ||
+                  (remoteEntry.state !== "working" && remoteEntry.state !== "waiting-for-person")
+                ) {
+                  return;
+                }
                 const last = lastRemotePollAt.get(id) ?? 0;
                 if (nowMs - last < REMOTE_HELPER_POLL_MS) return;
                 lastRemotePollAt.set(id, nowMs);
@@ -1493,7 +1525,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             const setAside = new Map<string, number>();
             for (const runId of order) {
               if (!waitsOnPerson(runId)) continue;
-              setAside.set(runId, bareWaitingBytes(runId));
+              const localBytes = bareWaitingBytes(runId);
+              setAside.set(runId, localBytes > 0 ? localBytes : WAIT_ENTRY_OVERHEAD_BYTES + 384);
             }
             let reserved = [...setAside.values()].reduce((sum, each) => sum + each, 0);
             const roomFor = (runId: string): number => {
@@ -1510,6 +1543,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   helper: remoteEntry,
                   recordExternalContent: recordRemoteContent,
                   waitingMessage: WAITING_ON_PERSON_MESSAGE,
+                  leftOutMessage: QUESTION_WORDS_LEFT_OUT_MESSAGE,
                   roomBytes: roomFor(runId) - WAIT_ENTRY_OVERHEAD_BYTES,
                   ...(signal === undefined ? {} : { signal }),
                 });
@@ -1661,6 +1695,15 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               : { ask: options.askRemoteQuestionAnswer }),
             ...(signal === undefined ? {} : { signal }),
           });
+          if (typeof remoteOutcome !== "string") {
+            return answer({
+              status: "refused",
+              reason: remoteOutcome.reason,
+              runId: input.runId,
+              requestId: input.requestId,
+              message: `${remoteOutcome.message} The question still waits; the person answers it on its card.`,
+            });
+          }
           if (remoteOutcome === "answered") {
             return answer({
               status: "answered",
@@ -1716,14 +1759,16 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
           : undefined;
       if (remoteHelper !== undefined && remotePort !== undefined) {
-        return answer(
-          await cancelRemoteHelper({
-            port: remotePort,
-            options,
-            helper: remoteHelper,
-            ...(signal === undefined ? {} : { signal }),
-          }),
-        );
+        const cancelled = await cancelRemoteHelper({
+          port: remotePort,
+          options,
+          helper: remoteHelper,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        if (cancelled["status"] === "refused" && cancelled["reason"] === "unauthorized") {
+          return failure("cancel-unauthorized");
+        }
+        return answer(cancelled);
       }
       const run = childRun(input.runId);
       if (run === undefined) return failure("run-not-found");

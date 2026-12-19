@@ -432,10 +432,21 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       // Journal CAS admission synchronously before creation can await anything.
       this.#appendProposal(admitted, command.expectedVersion, effectiveActor);
       admittedVersion = Number(command.expectedVersion) + 1;
-      const creationCommand: CreateWorkThreadCommand =
-        decision.effectiveAccess === undefined
-          ? command.creation
-          : { ...command.creation, access: decision.effectiveAccess };
+      const proposedWorker = decision.proposal.workerOptions;
+      const keepProposedOptions =
+        command.creation.modelOptionValues === undefined &&
+        proposedWorker?.modelOptionValues !== undefined &&
+        proposedWorker.providerInstanceId !== undefined &&
+        proposedWorker.modelId !== undefined &&
+        String(command.creation.providerInstanceId) === String(proposedWorker.providerInstanceId) &&
+        String(command.creation.modelId) === String(proposedWorker.modelId);
+      const creationCommand: CreateWorkThreadCommand = {
+        ...command.creation,
+        ...(decision.effectiveAccess === undefined ? {} : { access: decision.effectiveAccess }),
+        ...(keepProposedOptions && proposedWorker?.modelOptionValues !== undefined
+          ? { modelOptionValues: proposedWorker.modelOptionValues }
+          : {}),
+      };
       const creation = await this.#options.createThread(
         authenticatedWindowId,
         creationCommand,
@@ -820,7 +831,9 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         caller,
         call,
         {
-          ...(resolvedProviderId === undefined ? {} : { providerInstanceId, modelId }),
+          ...(resolvedProviderId !== undefined || modelOptionValues !== undefined
+            ? { providerInstanceId, modelId }
+            : {}),
           ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
           access: decision.level,
           workingDirectory,

@@ -661,7 +661,10 @@ export class CoordinatorService {
     }
     this.#ports.counts.recordStart(input.callerThreadId, now);
     if (decision.status === "propose" || asksFirst) {
-      const named = resolved.choice !== undefined || call.providerInstanceId !== undefined;
+      const named =
+        resolved.choice !== undefined ||
+        call.providerInstanceId !== undefined ||
+        resolved.modelOptionValues !== undefined;
       const proposed = this.#ports.propose(
         caller.id,
         { title: call.title, intent: call.prompt },

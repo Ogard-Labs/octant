@@ -125,6 +125,7 @@ function tool(
     structuredOutputs?: StructuredOutputStore;
     waitReads?: Parameters<typeof childWaitsOnPerson>[0];
     parent?: Partial<AgentRunControlParentFacts>;
+    authorizeCreation?: AgentRunControlAdmissionDependencies["authorizeCreation"];
     workspace?: AgentRunControlAdmissionDependencies["workspace"];
     listTargetsAt?: (executionPolicy?: string) => ReadonlyArray<AgentsToolTarget>;
     listUnavailableTargets?: Parameters<
@@ -174,8 +175,11 @@ function tool(
         settings: { current: () => ({ creationPosture: options.posture ?? "automatic" }) },
         providerReadiness: { isReady: () => true },
         uuid: () => "00000000-0000-4000-8000-0000000000ff",
-        authorizeCreation: () => {
+        authorizeCreation: (request) => {
           calls.push("authorize");
+          if (options.authorizeCreation !== undefined) {
+            return options.authorizeCreation(request);
+          }
           return { ...parentFacts(), ...options.parent };
         },
         nativeEvidence: () => ineligibleNative,
@@ -3333,6 +3337,378 @@ describe("named provider profiles, per-model options, and cross-computer delegat
         runId: remoteRunId,
       });
       expect(remoteActs.at(-1)?.operation).toBe("interrupt");
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("refuses remote capabilities, delegation, answer, steer, follow-up, and cancel when parent authorization fails", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-unauth-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const existingRunId = "00000000-0000-4000-8000-0000000000d9";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId("00000000-0000-4000-8000-0000000000e9"),
+        action: "launch",
+        outcome: "done",
+        helper: {
+          runId: existingRunId,
+          role: "implementation",
+          state: "waiting-for-person",
+          generation: 1,
+        },
+      });
+      let remoteCalls = 0;
+      const askSpy = vi.fn(async () => true);
+      const instance = tool({
+        mode: "code",
+        strict: true,
+        authorizeCreation: () => undefined,
+        askRemoteQuestionAnswer: askSpy,
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            read: async () => ({ status: "refused", kind: "unavailable" }),
+            state: async () => ({ status: "refused", kind: "unavailable" }),
+            capabilities: async () => {
+              remoteCalls += 1;
+              return { status: "refused", kind: "unavailable" };
+            },
+            act: async () => {
+              remoteCalls += 1;
+              return { status: "refused", kind: "unreachable" };
+            },
+          },
+        }),
+      });
+
+      const caps = await call(instance.set, { operation: "capabilities", member: ids.member });
+      expect(caps.isError).toBe(true);
+      expect(caps.result).toMatchObject({ error: "delegate-target-unavailable" });
+
+      const delegated = await call(instance.set, {
+        operation: "delegate",
+        member: ids.member,
+        projectId: ids.targetProject,
+        role: "implementation",
+        task: "Run remote checks.",
+      });
+      expect(delegated.result).toMatchObject({ status: "refused", reason: "unauthorized" });
+
+      const steered = await call(instance.set, {
+        operation: "steer",
+        runId: existingRunId,
+        message: "Stop early.",
+      });
+      expect(steered.result).toMatchObject({ status: "refused", reason: "unauthorized" });
+
+      const followed = await call(instance.set, {
+        operation: "follow-up",
+        runId: existingRunId,
+        expectedVersion: 1,
+        message: "Continue.",
+      });
+      expect(followed.result).toMatchObject({ status: "refused", reason: "unauthorized" });
+
+      const answered = await call(instance.set, {
+        operation: "answer",
+        runId: existingRunId,
+        requestId: "q-1",
+        answer: "yes",
+      });
+      expect(answered.result).toMatchObject({ status: "refused", reason: "unauthorized" });
+      expect(askSpy).not.toHaveBeenCalled();
+
+      const cancelled = await call(instance.set, {
+        operation: "cancel",
+        runId: existingRunId,
+      });
+      expect(cancelled.isError).toBe(true);
+      expect(cancelled.result).toMatchObject({ error: "cancel-unauthorized" });
+      expect(remoteCalls).toBe(0);
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("refreshes a waiting-for-person remote helper during multi-run wait after the person answers on the remote computer", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-wait-refresh-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const remoteRunId = "00000000-0000-4000-8000-0000000000da";
+      const remoteThread = "00000000-0000-4000-8000-0000000000ea";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId(remoteThread),
+        action: "helper-state",
+        outcome: "done",
+        helper: {
+          runId: remoteRunId,
+          role: "implementation",
+          state: "waiting-for-person",
+          generation: 1,
+        },
+      });
+      const localCompleted = queuedRun({
+        id: decodeAgentRunId(ids.run),
+        lifecycleStatus: "completed",
+        result: { text: "local done" } as never,
+      });
+      const instance = tool({
+        mode: "code",
+        runs: [localCompleted],
+        resultTexts: { [ids.run]: "Local finished." },
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () => ({
+              status: "state",
+              response: { state: "done", lastCompletedTurnId: "turn-2" } as never,
+            }),
+            read: async () => ({
+              status: "read",
+              response: {
+                transcript: [{ role: "assistant", text: "Completed after remote answer." }],
+              } as never,
+            }),
+            act: async () => ({ status: "refused", kind: "unreachable" }),
+          },
+        }),
+      });
+
+      const waited = await call(instance.set, {
+        operation: "wait",
+        runIds: [ids.run, remoteRunId],
+        timeoutMs: 0,
+      });
+      expect(waited.isError).toBeUndefined();
+      expect(waited.result).toMatchObject({
+        status: "settled",
+        settled: [
+          { runId: ids.run, status: "completed", text: "Local finished." },
+          {
+            runId: remoteRunId,
+            status: "completed",
+            text: expect.stringContaining("Completed after remote answer."),
+          },
+        ],
+      });
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("budgets local and remote waiting helpers together within 64 KiB in status without marking withheld remote question words", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-status-budget-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const largePrompt = "Q".repeat(13_500);
+      const localIds = [
+        "00000000-0000-4000-8000-000000000101",
+        "00000000-0000-4000-8000-000000000102",
+        "00000000-0000-4000-8000-000000000103",
+        "00000000-0000-4000-8000-000000000104",
+      ];
+      const localRuns = localIds.map((id) =>
+        queuedRun({
+          id: decodeAgentRunId(id),
+          lifecycleStatus: "running",
+          routingReceipt: { mode: "code" } as never,
+        }),
+      );
+      const localSummary: ReadonlyArray<AgentRunParentSummaryEntry> = localIds.map(
+        (id) =>
+          ({
+            runId: decodeAgentRunId(id),
+            role: "research",
+            task: "T".repeat(13_500),
+            lifecycleStatus: "running",
+            route: {
+              requestedProviderInstanceId: ids.provider,
+              requestedModelId: decodeProviderModelId("gpt-4o"),
+              executionProviderInstanceId: ids.provider,
+              executionModelId: decodeProviderModelId("gpt-4o"),
+              poolDerived: false,
+            },
+          }) as never,
+      );
+      const remoteIds = [
+        "00000000-0000-4000-8000-000000000201",
+        "00000000-0000-4000-8000-000000000202",
+      ];
+      remoteIds.forEach((runId, idx) => {
+        peerJournal.recordSent(ids.thread, {
+          memberId: ids.member as never,
+          projectId: decodeProjectId(ids.targetProject),
+          targetThreadId: decodeSiblingThreadId(
+            `00000000-0000-4000-8000-00000000030${String(idx + 1)}`,
+          ),
+          action: "helper-state",
+          outcome: "done",
+          helper: {
+            runId,
+            role: "research",
+            state: "waiting-for-person",
+            generation: 1,
+          },
+        });
+      });
+
+      const instance = tool({
+        runs: localRuns,
+        summary: localSummary,
+        waitReads: {
+          approvals: { waiting: () => [] },
+          questions: {
+            waiting: () =>
+              localIds.map((_id, idx) => ({
+                threadId: String(ids.thread),
+                questionId: `00000000-0000-4000-8000-00000000050${String(idx + 1)}`,
+              })),
+          },
+          readSession: () =>
+            ({
+              questions: localIds.map((id, idx) => ({
+                id: `00000000-0000-4000-8000-00000000050${String(idx + 1)}`,
+                prompt: largePrompt,
+                options: [],
+                status: "pending",
+                source: { runId: id, providerInstanceId: ids.provider, modelId: "gpt-4o" },
+                askedAt: now,
+              })),
+            }) as never,
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            read: async () => ({ status: "refused", kind: "unavailable" }),
+            state: async () => ({
+              status: "state",
+              response: { state: "waiting" } as never,
+            }),
+            act: async (_memberId, action) => {
+              if (action.operation === "pending-requests") {
+                return {
+                  status: "acted",
+                  response: {
+                    isError: false,
+                    result: {
+                      requests: [
+                        { requestId: `remote-${String(action.threadId)}`, text: largePrompt },
+                      ],
+                    },
+                  },
+                };
+              }
+              return { status: "refused", kind: "unreachable" };
+            },
+          },
+        }),
+      });
+
+      const statusRes = await call(instance.set, { operation: "status" });
+      expect(statusRes.isError).toBeUndefined();
+      const serializedBytes = Buffer.byteLength(JSON.stringify(statusRes.result), "utf8");
+      expect(serializedBytes).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
+      const children = (
+        statusRes.result as {
+          children: ReadonlyArray<{
+            runId: string;
+            waitingOn?: { requestId?: string; prompt?: string; wordsWithheld?: boolean };
+          }>;
+        }
+      ).children;
+      expect(children).toHaveLength(6);
+      for (const remoteId of remoteIds) {
+        const row = children.find((entry) => entry.runId === remoteId);
+        expect(row?.waitingOn?.requestId).toBeDefined();
+        expect(row?.waitingOn?.prompt).toBeUndefined();
+        expect(row?.waitingOn?.wordsWithheld).toBe(true);
+      }
+      // Because local waiting prompts exhausted the 64 KiB budget before remote words,
+      // remote outside-content ingestion is not recorded for withheld remote prompts.
+      expect(instance.ingested).not.toContain("remote");
       connection.close();
     } finally {
       rmSync(dir, { force: true, recursive: true });

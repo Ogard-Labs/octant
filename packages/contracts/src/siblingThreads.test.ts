@@ -75,6 +75,7 @@ describe("the sibling threads contract", () => {
       "list",
       "read",
       "wait",
+      "capabilities",
       "search",
       "send",
       "acknowledge",

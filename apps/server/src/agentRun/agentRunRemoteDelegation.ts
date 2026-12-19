@@ -115,12 +115,59 @@ export function listRemoteHelpers(
   });
 }
 
+function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
+  | {
+      readonly ok: true;
+      readonly parent: NonNullable<
+        ReturnType<AgentRunDelegationOptions["admission"]["authorizeCreation"]>
+      >;
+      readonly ceiling: WorkAccess;
+    }
+  | { readonly ok: false; readonly reason: string; readonly message: string } {
+  let parent: ReturnType<AgentRunDelegationOptions["admission"]["authorizeCreation"]>;
+  try {
+    parent = options.admission.authorizeCreation({
+      parentThreadId: decodeAgentRunParentThreadId(options.parentThreadId),
+      windowId: options.windowId,
+    });
+  } catch {
+    parent = undefined;
+  }
+  if (
+    parent === undefined ||
+    String(parent.workspaceParent.threadId) !== options.parentThreadId ||
+    !parent.parentAuthority.subagents ||
+    !parent.liveAuthority.subagents
+  ) {
+    return {
+      ok: false,
+      reason: "unauthorized",
+      message: "This thread is not authorized to delegate or supervise helpers from this window.",
+    };
+  }
+  return {
+    ok: true,
+    parent,
+    ceiling:
+      options.mode === "chat" ? "plan" : workAccessOfPosture(parent.liveAuthority.executionPolicy),
+  };
+}
+
 function parentWorkAccess(
   options: AgentRunDelegationOptions,
   requestedLevel?: AgentRunHelperLevel,
 ):
   | { readonly ok: true; readonly level: WorkAccess }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
+  const authorized = authorizeParentForRemoteHelper(options);
+  if (!authorized.ok) return authorized;
+  if (authorized.parent.helperRunRefusal !== undefined) {
+    return {
+      ok: false,
+      reason: "helper-runs-refused",
+      message: authorized.parent.helperRunRefusal,
+    };
+  }
   if (options.mode === "chat") {
     if (requestedLevel !== undefined && requestedLevel !== "plan") {
       return {
@@ -131,35 +178,23 @@ function parentWorkAccess(
     }
     return { ok: true, level: "plan" };
   }
-  try {
-    const parent = options.admission.authorizeCreation({
-      parentThreadId: decodeAgentRunParentThreadId(options.parentThreadId),
-      windowId: options.windowId,
-    });
-    const requestedWork: WorkAccess | undefined =
-      requestedLevel === undefined
-        ? undefined
-        : requestedLevel === "approval-gated"
-          ? "ask-first"
-          : requestedLevel;
-    if (parent === undefined) {
-      return { ok: true, level: requestedWork ?? "ask-first" };
+  const requestedWork: WorkAccess | undefined =
+    requestedLevel === undefined
+      ? undefined
+      : requestedLevel === "approval-gated"
+        ? "ask-first"
+        : requestedLevel;
+  if (requestedWork !== undefined) {
+    if (!workAccessWithin(requestedWork, authorized.ceiling)) {
+      return {
+        ok: false,
+        reason: "level-exceeds-parent",
+        message: `Helper level "${requestedLevel}" exceeds this thread's live level "${authorized.parent.liveAuthority.executionPolicy}".`,
+      };
     }
-    const ceilingWork: WorkAccess = workAccessOfPosture(parent.liveAuthority.executionPolicy);
-    if (requestedWork !== undefined) {
-      if (!workAccessWithin(requestedWork, ceilingWork)) {
-        return {
-          ok: false,
-          reason: "level-exceeds-parent",
-          message: `Helper level "${requestedLevel}" exceeds this thread's live level "${parent.liveAuthority.executionPolicy}".`,
-        };
-      }
-      return { ok: true, level: requestedWork };
-    }
-    return { ok: true, level: ceilingWork };
-  } catch {
-    return { ok: true, level: "ask-first" };
+    return { ok: true, level: requestedWork };
   }
+  return { ok: true, level: authorized.ceiling };
 }
 
 export async function listLinkedCapabilityMembers(
@@ -237,10 +272,12 @@ export async function remoteDelegationCapabilities(input: {
       return { ok: false, message: "Invalid projectId for that computer." };
     }
   }
-  const levelDecision = parentWorkAccess(options);
-  const callerLevel = levelDecision.ok
-    ? levelDecision.level
-    : workAccessOfPosture("approval-gated");
+  const authorized = authorizeParentForRemoteHelper(options);
+  if (!authorized.ok) {
+    return { ok: false, message: authorized.message };
+  }
+  const callerLevel = authorized.ceiling;
+  const refused = authorized.parent.helperRunRefusal !== undefined;
   if (port.remote.capabilities === undefined) {
     return { ok: false, message: "That computer does not support capability inspection yet." };
   }
@@ -279,7 +316,20 @@ export async function remoteDelegationCapabilities(input: {
       ...(fetched.response.ceiling === undefined ? {} : { ceiling: fetched.response.ceiling }),
       posture,
       delegationBlocked:
-        posture !== "automatic" || tainted || paused || fetched.response.ceiling === undefined,
+        posture !== "automatic" ||
+        tainted ||
+        paused ||
+        refused ||
+        fetched.response.ceiling === undefined,
+      ...(refused
+        ? { reason: "helper-runs-refused" }
+        : paused
+          ? { reason: "session-paused" }
+          : tainted
+            ? { reason: "delegate-tainted" }
+            : posture !== "automatic"
+              ? { reason: "creation-posture-off" }
+              : {}),
       roles: [...allowedAgentRunRolesForMode(options.mode)],
       projects: fetched.response.projects,
       targets: fetched.response.targets,
@@ -385,19 +435,6 @@ export async function startRemoteAgentRunDelegation(input: {
       message: "This thread is paused and cannot start helpers.",
     };
   }
-  if (options.isTainted?.() === true) {
-    const allowed =
-      options.askMarkedDelegation !== undefined &&
-      (await options.askMarkedDelegation(input.signal));
-    if (!allowed) {
-      return {
-        ok: false,
-        error: "delegate-tainted",
-        message:
-          "This thread has read outside content, so it cannot start helpers without the person's approval.",
-      };
-    }
-  }
   const levelDecision = parentWorkAccess(options, input.level);
   if (!levelDecision.ok) {
     return {
@@ -411,6 +448,19 @@ export async function startRemoteAgentRunDelegation(input: {
     };
   }
   const callerLevel = levelDecision.level;
+  if (options.isTainted?.() === true) {
+    const allowed =
+      options.askMarkedDelegation !== undefined &&
+      (await options.askMarkedDelegation(input.signal));
+    if (!allowed) {
+      return {
+        ok: false,
+        error: "delegate-tainted",
+        message:
+          "This thread has read outside content, so it cannot start helpers without the person's approval.",
+      };
+    }
+  }
   const allowedRoles = allowedAgentRunRolesForMode(options.mode);
   const role: AgentRunRole = input.role ?? allowedRoles[0] ?? "research";
   if (!allowedRoles.includes(role)) {
@@ -792,14 +842,16 @@ export function remoteLifecycleStatusOf(
   }
 }
 
-export async function remoteWaitingOnValue(input: {
+export async function remoteWaitingWords(input: {
   readonly port: RemoteAgentRunDelegationPort;
   readonly parentThreadId: string;
   readonly helper: RemoteHelperEntry;
-  readonly recordExternalContent: () => boolean;
-  readonly roomBytes?: number;
+  readonly leftOutMessage: string;
   readonly signal?: AbortSignal;
-}): Promise<Readonly<Record<string, unknown>>> {
+}): Promise<{
+  readonly full: Readonly<Record<string, unknown>>;
+  readonly bare: Readonly<Record<string, unknown>>;
+}> {
   const questions = await readRemotePendingQuestions(
     input.port,
     input.parentThreadId,
@@ -808,19 +860,17 @@ export async function remoteWaitingOnValue(input: {
   );
   const first = questions[0];
   if (first === undefined) {
-    return { kind: "approval" };
+    const approval = { kind: "approval" as const };
+    return { full: approval, bare: approval };
   }
   if (first.secret === true || first.text === undefined) {
-    return {
-      kind: "question",
+    const noWords = {
+      kind: "question" as const,
       requestId: first.requestId,
       ...(first.secret === true ? { secret: true } : {}),
     };
+    return { full: noWords, bare: noWords };
   }
-  const maxBytes = Math.min(
-    HELPER_QUESTION_WORDS_BYTES,
-    input.roomBytes ?? HELPER_QUESTION_WORDS_BYTES,
-  );
   const candidate = {
     kind: "question" as const,
     requestId: first.requestId,
@@ -831,18 +881,54 @@ export async function remoteWaitingOnValue(input: {
       section: "tool-results",
     }).text,
   };
-  if (Buffer.byteLength(JSON.stringify(candidate), "utf8") > maxBytes) {
-    return {
-      kind: "question",
+  if (Buffer.byteLength(JSON.stringify(candidate), "utf8") > HELPER_QUESTION_WORDS_BYTES) {
+    const withheld = {
+      kind: "question" as const,
       requestId: first.requestId,
       wordsWithheld: true,
       message: QUESTION_WORDS_WITHHELD_MESSAGE,
     };
+    return { full: withheld, bare: withheld };
+  }
+  return {
+    full: candidate,
+    bare: {
+      kind: "question" as const,
+      requestId: first.requestId,
+      wordsWithheld: true,
+      message: input.leftOutMessage,
+    },
+  };
+}
+
+export async function remoteWaitingOnValue(input: {
+  readonly port: RemoteAgentRunDelegationPort;
+  readonly parentThreadId: string;
+  readonly helper: RemoteHelperEntry;
+  readonly recordExternalContent: () => boolean;
+  readonly roomBytes?: number;
+  readonly leftOutMessage?: string;
+  readonly signal?: AbortSignal;
+}): Promise<Readonly<Record<string, unknown>>> {
+  const words = await remoteWaitingWords({
+    port: input.port,
+    parentThreadId: input.parentThreadId,
+    helper: input.helper,
+    leftOutMessage: input.leftOutMessage ?? QUESTION_WORDS_WITHHELD_MESSAGE,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
+  if (!("prompt" in words.full)) return words.full;
+  const maxBytes = Math.min(
+    HELPER_QUESTION_WORDS_BYTES,
+    input.roomBytes ?? HELPER_QUESTION_WORDS_BYTES,
+  );
+  if (Buffer.byteLength(JSON.stringify(words.full), "utf8") > maxBytes) {
+    return words.bare;
   }
   if (!input.recordExternalContent()) {
-    return { kind: "question", requestId: first.requestId };
+    return { kind: "question", requestId: words.full["requestId"] };
   }
-  return candidate;
+  return words.full;
 }
 
 export async function collectRemoteHelperResult(input: {
@@ -851,6 +937,7 @@ export async function collectRemoteHelperResult(input: {
   readonly helper: RemoteHelperEntry;
   readonly recordExternalContent: () => boolean;
   readonly waitingMessage: string;
+  readonly leftOutMessage?: string;
   readonly roomBytes?: number;
   readonly signal?: AbortSignal;
 }): Promise<
@@ -985,7 +1072,15 @@ export async function steerRemoteHelper(input: {
     };
   }
   const levelDecision = parentWorkAccess(input.options);
-  const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+  if (!levelDecision.ok) {
+    return {
+      status: "refused",
+      reason: levelDecision.reason,
+      runId: input.helper.runId,
+      message: levelDecision.message,
+    };
+  }
+  const callerLevel = levelDecision.level;
   const sent = await input.port.remote.act(
     input.helper.memberId,
     {
@@ -1043,7 +1138,15 @@ export async function followUpRemoteHelper(input: {
   }
   const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
   const levelDecision = parentWorkAccess(input.options);
-  const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+  if (!levelDecision.ok) {
+    return {
+      status: "refused",
+      reason: levelDecision.reason,
+      runId: input.helper.runId,
+      message: levelDecision.message,
+    };
+  }
+  const callerLevel = levelDecision.level;
   const sent = await input.port.remote.act(
     input.helper.memberId,
     {
@@ -1103,10 +1206,17 @@ export async function cancelRemoteHelper(input: {
   readonly helper: RemoteHelperEntry;
   readonly signal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
+  const authorized = authorizeParentForRemoteHelper(input.options);
+  if (!authorized.ok) {
+    return {
+      status: "refused",
+      reason: authorized.reason,
+      message: authorized.message,
+    };
+  }
   if (input.helper.targetThreadId !== undefined) {
     const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
-    const levelDecision = parentWorkAccess(input.options);
-    const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+    const callerLevel = authorized.ceiling;
     const sent = await input.port.remote.act(
       input.helper.memberId,
       {
@@ -1161,8 +1271,21 @@ export async function answerRemoteHelperQuestion(input: {
   readonly ask?: (summary: string, signal?: AbortSignal) => Promise<boolean>;
   readonly signal?: AbortSignal;
 }): Promise<
-  "answered" | "request-not-found" | "secret-question-forbidden" | "invalid-answer" | "declined"
+  | "answered"
+  | "request-not-found"
+  | "secret-question-forbidden"
+  | "invalid-answer"
+  | "declined"
+  | { readonly status: "refused"; readonly reason: string; readonly message: string }
 > {
+  const levelDecision = parentWorkAccess(input.options);
+  if (!levelDecision.ok) {
+    return {
+      status: "refused",
+      reason: levelDecision.reason,
+      message: levelDecision.message,
+    };
+  }
   if (input.helper.targetThreadId === undefined) return "request-not-found";
   const pending = await readRemotePendingQuestions(
     input.port,
@@ -1193,8 +1316,7 @@ export async function answerRemoteHelperQuestion(input: {
     }
   }
   const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
-  const levelDecision = parentWorkAccess(input.options);
-  const callerLevel = levelDecision.ok ? levelDecision.level : "ask-first";
+  const callerLevel = levelDecision.level;
   const sent = await input.port.remote.act(
     input.helper.memberId,
     {
