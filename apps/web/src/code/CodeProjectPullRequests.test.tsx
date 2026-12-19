@@ -501,8 +501,20 @@ describe("CodeProjectPullRequests", () => {
     await user.click(dialog.getByRole("checkbox", { name: /#15/ }));
     expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toBeDisabled();
     expect(dialog.getByText("Choose the thread that repairs each pull request.")).toBeVisible();
+    // An unticked row keeps its thread field, held back, and the line says what
+    // starting does instead of going away.
+    await user.click(dialog.getByRole("checkbox", { name: /#13/ }));
+    expect(dialog.getByRole("combobox", { name: /Repairing thread/ })).toBeDisabled();
+    expect(
+      dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
+    ).toBeVisible();
+    await user.click(dialog.getByRole("checkbox", { name: /#13/ }));
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
+    expect(dialog.queryByText("Choose the thread that repairs each pull request.")).toBeNull();
+    expect(
+      dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
+    ).toBeVisible();
     await user.click(dialog.getByRole("checkbox", { name: /all checks/ }));
     await user.type(dialog.getByLabelText("Required label (optional)"), "qa");
     await user.click(dialog.getByRole("button", { name: "Start babysitting 3 pull requests" }));

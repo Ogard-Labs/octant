@@ -10,7 +10,9 @@
 }
 
 /* Wrapped beside a wide start, Cancel kept the line's row and the start fell
-   under it; a long line takes the whole row above the buttons instead. */
+   under it; a long line takes the whole row above the buttons instead. The
+   bulk dialog keeps a sentence in that row once nothing is missing, so the
+   row never goes away and the dialog never jumps. */
 .babysit-dialog__missing[data-own-row="true"] {
   flex-basis: 100%;
 }
