@@ -677,7 +677,7 @@ describe("ProviderSettingsView", () => {
     expect(within(create).getByLabelText("Ollama address")).toHaveValue("http://127.0.0.1:11434");
     // The step's actions stand in the dialog's fixed footer, and still submit its form.
     const add = screen.getByRole("button", { name: "Check and add" });
-    expect(add.closest("footer")).not.toBeNull();
+    expect(add.closest(".octant-dialog__actions")).not.toBeNull();
     await user.click(add);
     expect(props.onCreateOllama).toHaveBeenCalledWith("Ollama local", {
       kind: "ollama-native-http",
@@ -889,7 +889,7 @@ describe("ProviderSettingsView", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(dialog).getByLabelText("Provider name")).toHaveValue("Claude local (2)");
-    await user.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    await user.click(within(dialog).getByText("Advanced"));
     expect(within(dialog).getByText("/opt/homebrew/bin/claude")).toBeVisible();
     expect(within(dialog).getByLabelText("Account directory")).toHaveAttribute("readonly");
 
@@ -1018,7 +1018,7 @@ describe("ProviderSettingsView", () => {
       "aria-checked",
       "true",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    // Codex signs in with its own CLI, so Next goes straight to its name.
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(dialog).getByLabelText("Provider name")).toHaveValue("Codex local (2)");
     await user.click(within(dialog).getByRole("button", { name: "Add Codex" }));
@@ -1076,7 +1076,6 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(dialog).getByRole("radio", { name: /^Pi/ }));
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
@@ -1419,7 +1418,7 @@ describe("ProviderSettingsView", () => {
       await user.click(within(dialog).getByRole("button", { name: "Next" }));
       await user.clear(within(dialog).getByLabelText("Provider name"));
       await user.type(within(dialog).getByLabelText("Provider name"), "Claude key");
-      await user.click(within(dialog).getByRole("button", { name: "Advanced" }));
+      await user.click(within(dialog).getByText("Advanced"));
       await user.type(within(dialog).getByLabelText("Claude binary"), "/usr/local/bin/claude");
       await user.click(within(dialog).getByRole("button", { name: "Add Claude" }));
 
