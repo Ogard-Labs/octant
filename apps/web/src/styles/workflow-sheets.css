@@ -111,12 +111,23 @@
   white-space: pre;
 }
 
+/* The tints of the shared diff (unified-diff.css), at one strength for both
+   sides: the soft danger and success tokens are mixed differently, so in dark
+   the removed block read clearly stronger than the added one. */
 .workflow-sheet__code--removed {
-  background: var(--oct-danger-soft);
+  background: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
 }
 
 .workflow-sheet__code--added {
-  background: var(--oct-success-soft);
+  background: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
+}
+
+:root[data-octant-theme-mode="dark"] .workflow-sheet__code--removed {
+  background: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
+}
+
+:root[data-octant-theme-mode="dark"] .workflow-sheet__code--added {
+  background: color-mix(in oklab, var(--oct-success-fg) 20%, transparent);
 }
 
 /* A − or + in a gutter before every changed line, so old and new differ in

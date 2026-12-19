@@ -1858,7 +1858,10 @@ workflow client over `/api/workflows`.
   to read a file name first). Lists of what it may do and of changes are
   bulleted, as in a message. A changed region shows its removed lines over its
   added ones, each line marked − or + in a gutter so old and new differ in more
-  than tint; the marks are drawn, so a copy keeps the file's own lines. A digest
+  than tint; the marks are drawn, so a copy keeps the file's own lines. The two
+  blocks take the shared diff's tints, one strength of each diff ink (13% in
+  light, 20% in dark): on the soft danger and success washes the removed block
+  read clearly stronger than the added one in dark. A digest
   or revision id shows its
   first eight characters, the whole value in its tooltip. The Reauthorize
   sheet follows the same order: what the run was approved for as named fields
