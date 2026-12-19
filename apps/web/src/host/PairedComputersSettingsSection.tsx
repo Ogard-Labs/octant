@@ -30,6 +30,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { DisconnectComputer, hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
+import "./host-add-field-error.css";
 
 function LocalEnvironmentChoice({
   change,
