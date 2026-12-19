@@ -419,8 +419,9 @@ export async function runCli(
       const succeeded =
         action === "logs" ||
         report.state === "ready" ||
-        report.state === "stopped" ||
-        report.state === "disabled";
+        ((report.state === "stopped" || report.state === "disabled") &&
+          action !== "start" &&
+          action !== "restart");
       if (!succeeded) return 1;
       return split.pairing === undefined ? 0 : await runPairFlow(context, split.pairing);
     } catch (error) {
