@@ -116,6 +116,15 @@
   display: contents;
 }
 
+.octant-dialog__lead .pdf-attachment__controls {
+  flex-wrap: nowrap;
+  gap: var(--oct-space-3);
+}
+
+.octant-dialog__lead .pdf-attachment__controls .attachment-file-dialog__note {
+  flex: none;
+}
+
 .octant-dialog__lead .pdf-attachment__controls [role="group"] {
   margin-inline-start: 0;
 }

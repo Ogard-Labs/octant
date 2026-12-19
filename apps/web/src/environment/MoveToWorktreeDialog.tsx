@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import "../styles/project-folder-fields.css";
 import "../styles/worktree-launch.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
