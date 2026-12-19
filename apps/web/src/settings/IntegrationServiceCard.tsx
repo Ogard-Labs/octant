@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CONNECTOR_LOGOS } from "../extensions/connectorLogos";
 import { ChevronDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsOutlineRegistration, SettingsSection } from "./primitives";
@@ -11,7 +10,6 @@ export interface IntegrationServiceCardProps {
   /** The anchor other surfaces link to, such as `settings-github`. */
   readonly id: string;
   readonly name: string;
-  readonly logo: "github" | "gitlab" | "linear";
   /** The connected account, or "Not connected". */
   readonly account: ReactNode;
   /** One sentence under the account: what is wrong, or what Octant uses it for. */
@@ -25,7 +23,7 @@ export interface IntegrationServiceCardProps {
 }
 
 /**
- * One service on the Integrations page: its mark, the account it is signed in
+ * One service on the Integrations page: the account it is signed in
  * as, one main action, and the rest of its settings behind Manage. GitHub took
  * four sections, Linear three and GitLab two, so the page read as a long form
  * of one service after another; closed, each is now one card.
@@ -48,23 +46,13 @@ export function IntegrationServiceCard(props: IntegrationServiceCardProps) {
     return () => element.removeEventListener(SETTINGS_REVEAL_EVENT, reveal);
   }, []);
 
-  const logo = CONNECTOR_LOGOS[props.logo];
   return (
     <SettingsSection className="integration-card" id={props.id} title={props.name}>
       <div className="setgroup">
         <div className="integration-card__head">
-          {logo === undefined ? null : (
-            <svg
-              aria-hidden="true"
-              className="integration-card__mark"
-              focusable="false"
-              height={20}
-              viewBox="0 0 24 24"
-              width={20}
-            >
-              <path d={logo.path} fill="currentColor" />
-            </svg>
-          )}
+          {/* The account starts on the row's edge, as every row label does:
+              a service mark before it set it on an edge of its own. The
+              section's heading already names the service. */}
           <div className="integration-card__text">
             <span className="integration-card__account">{props.account}</span>
             {props.detail === undefined ? null : (

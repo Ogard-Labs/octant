@@ -214,7 +214,6 @@ export function GitHubConnectionSettings({
           : "Connect to read repositories, issues and pull requests.")
       }
       id="settings-github"
-      logo="github"
       name="GitHub"
     >
       {snapshot.interaction === undefined ? null : (
