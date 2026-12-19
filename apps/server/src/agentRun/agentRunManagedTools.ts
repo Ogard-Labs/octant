@@ -1349,6 +1349,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   recordExternalContent: recordRemoteContent,
                   waitingMessage: WAITING_ON_PERSON_MESSAGE,
                   roomBytes: MAX_PROVIDER_TOOL_RESULT_BYTES - WAIT_ENTRY_OVERHEAD_BYTES,
+                  clipToRoomBytes: true,
                   ...(signal === undefined ? {} : { signal }),
                 });
                 return collected.ok
@@ -1545,6 +1546,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   waitingMessage: WAITING_ON_PERSON_MESSAGE,
                   leftOutMessage: QUESTION_WORDS_LEFT_OUT_MESSAGE,
                   roomBytes: roomFor(runId) - WAIT_ENTRY_OVERHEAD_BYTES,
+                  clipToRoomBytes: runIds.length === 1,
                   ...(signal === undefined ? {} : { signal }),
                 });
                 if (!collected.ok) {

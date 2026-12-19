@@ -4143,4 +4143,132 @@ describe("named provider profiles, per-model options, and cross-computer delegat
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  it("refuses cancelling an unconfirmed remote helper without a thread id and clips oversized remote replies into the single-run wait budget", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-unconfirmed-and-budget-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const unconfirmedRunId = "00000000-0000-4000-8000-0000000000e1";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        action: "launch",
+        outcome: "pending",
+        helper: {
+          runId: unconfirmedRunId,
+          role: "implementation",
+          state: "unconfirmed",
+          generation: 1,
+        },
+      });
+      const oversizedRunId = "00000000-0000-4000-8000-0000000000e2";
+      const oversizedThread = "00000000-0000-4000-8000-0000000000f2";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId(oversizedThread),
+        action: "helper-state",
+        outcome: "done",
+        helper: {
+          runId: oversizedRunId,
+          role: "review",
+          state: "completed",
+          generation: 1,
+          completedTurnId: "10000000-0000-4000-8000-000000000998",
+        },
+      });
+      const oversizedReply = "😀".repeat(32_768);
+      const instance = tool({
+        mode: "code",
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            capabilities: async () => ({ status: "refused", kind: "unavailable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () =>
+              ({
+                status: "state",
+                response: {
+                  state: "idle",
+                  lastCompletedTurnId: "10000000-0000-4000-8000-000000000998",
+                },
+              }) as never,
+            read: async () =>
+              ({
+                status: "read",
+                response: {
+                  title: "Oversized remote helper",
+                  state: "idle",
+                  truncated: false,
+                  latestReply: oversizedReply,
+                  latestReplyTruncated: false,
+                  latestReplyTurnId: "10000000-0000-4000-8000-000000000998",
+                  transcript: [],
+                },
+              }) as never,
+            act: async () => ({ status: "refused", kind: "unreachable" }),
+          },
+        }),
+      });
+
+      // 1. Unconfirmed launch without targetThreadId refuses cancel rather than falsely reporting cancelled.
+      const unconfirmedCancel = await call(instance.set, {
+        operation: "cancel",
+        runId: unconfirmedRunId,
+      });
+      expect(unconfirmedCancel.result).toMatchObject({
+        status: "refused",
+        reason: "remote-cancel-unconfirmed",
+        runId: unconfirmedRunId,
+      });
+
+      // 2. Single-run wait fits a 65,536-code-unit multibyte reply within the 64 KiB serialized budget with truncated: true.
+      const singleWait = await call(instance.set, {
+        operation: "wait",
+        runId: oversizedRunId,
+        timeoutMs: 0,
+      });
+      expect(singleWait.isError).toBeUndefined();
+      expect(singleWait.result).toMatchObject({
+        status: "completed",
+        runId: oversizedRunId,
+        truncated: true,
+      });
+      expect(Buffer.byteLength(JSON.stringify(singleWait.result), "utf8")).toBeLessThanOrEqual(
+        65_536,
+      );
+      expect(JSON.stringify(singleWait.result)).not.toContain("\\ud8");
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });

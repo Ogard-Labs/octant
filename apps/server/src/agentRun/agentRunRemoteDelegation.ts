@@ -1140,6 +1140,42 @@ export async function remoteWaitingOnValue(input: {
   return words.full;
 }
 
+function frameRemoteReply(body: string): string {
+  return frameExternalContentForModel({
+    origin: "external-content",
+    sourceLabel: REMOTE_SOURCE_LABEL,
+    body,
+    section: "tool-results",
+  }).text;
+}
+
+function fitRemoteReplyToBudget(
+  replyText: string,
+  roomBytes: number,
+): { readonly framed: string; readonly clipped: boolean } | undefined {
+  const fullFramed = frameRemoteReply(replyText);
+  if (Buffer.byteLength(JSON.stringify(fullFramed), "utf8") <= roomBytes) {
+    return { framed: fullFramed, clipped: false };
+  }
+  const emptyFramed = frameRemoteReply("");
+  if (Buffer.byteLength(JSON.stringify(emptyFramed), "utf8") > roomBytes) {
+    return undefined;
+  }
+  const codePoints = Array.from(replyText);
+  let low = 0;
+  let high = codePoints.length;
+  while (low < high) {
+    const mid = Math.floor((low + high + 1) / 2);
+    const candidateFramed = frameRemoteReply(codePoints.slice(0, mid).join(""));
+    if (Buffer.byteLength(JSON.stringify(candidateFramed), "utf8") <= roomBytes) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return { framed: frameRemoteReply(codePoints.slice(0, low).join("")), clipped: true };
+}
+
 export async function collectRemoteHelperResult(input: {
   readonly port: RemoteAgentRunDelegationPort;
   readonly parentThreadId: string;
@@ -1148,6 +1184,7 @@ export async function collectRemoteHelperResult(input: {
   readonly waitingMessage: string;
   readonly leftOutMessage?: string;
   readonly roomBytes?: number;
+  readonly clipToRoomBytes?: boolean;
   readonly signal?: AbortSignal;
 }): Promise<
   | { readonly ok: true; readonly result: Record<string, unknown> }
@@ -1255,25 +1292,35 @@ export async function collectRemoteHelperResult(input: {
   );
   const hasFullLatest = readRes.response.latestReply !== undefined;
   const replyText = readRes.response.latestReply ?? assistantEntries.at(-1)?.text ?? "";
-  const truncated = hasFullLatest
+  const baseTruncated = hasFullLatest
     ? readRes.response.latestReplyTruncated === true
     : replyText.endsWith("…") || replyText.length >= 4_000;
-  const framed = frameExternalContentForModel({
-    origin: "external-content",
-    sourceLabel: REMOTE_SOURCE_LABEL,
-    body: replyText,
-    section: "tool-results",
-  }).text;
+  let framed = frameRemoteReply(replyText);
+  let truncated = baseTruncated;
   if (
     input.roomBytes !== undefined &&
     Buffer.byteLength(JSON.stringify(framed), "utf8") > input.roomBytes
   ) {
-    return {
-      ok: false,
-      reason: "result-too-large",
-      message:
-        "This remote helper's reply exceeds the remaining response budget; wait on it alone.",
-    };
+    if (input.clipToRoomBytes === true) {
+      const fitted = fitRemoteReplyToBudget(replyText, input.roomBytes);
+      if (fitted === undefined) {
+        return {
+          ok: false,
+          reason: "result-too-large",
+          message:
+            "This remote helper's reply exceeds the remaining response budget; wait on it alone.",
+        };
+      }
+      framed = fitted.framed;
+      truncated = baseTruncated || fitted.clipped;
+    } else {
+      return {
+        ok: false,
+        reason: "result-too-large",
+        message:
+          "This remote helper's reply exceeds the remaining response budget; wait on it alone.",
+      };
+    }
   }
   if (!input.recordExternalContent()) {
     return {
@@ -1593,43 +1640,52 @@ export async function cancelRemoteHelper(input: {
     return {
       status: "refused",
       reason: "unsupported-transition",
+      runId: input.helper.runId,
       message: `Cannot cancel a child while its status is ${remoteLifecycleStatusOf(input.helper.state)}.`,
     };
   }
-  if (input.helper.targetThreadId !== undefined) {
-    const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
-    const callerLevel = authorized.ceiling;
-    const sent = await input.port.remote.act(
-      input.helper.memberId,
-      {
-        operation: "interrupt",
-        projectId: input.helper.projectId,
-        threadId: targetThreadId,
-        callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
-        callerLevel,
-        fields: {},
-      },
-      input.signal === undefined ? undefined : { signal: input.signal },
-    );
-    if (sent.status === "refused" || sent.response.isError) {
-      return {
-        status: "refused",
-        reason: "remote-cancel-refused",
-        message: "The remote computer refused interrupting that helper.",
-      };
-    }
-    input.port.journal.recordSent(input.options.parentThreadId, {
-      memberId: input.helper.memberId,
-      projectId: input.helper.projectId,
-      targetThreadId,
-      action: "interrupt",
-      outcome: "done",
-      helper: preservedHelperMetadata(input.helper, {
-        state: "cancelled",
-        completedTurnId: undefined,
-      }),
-    });
+  if (input.helper.targetThreadId === undefined) {
+    return {
+      status: "refused",
+      reason: "remote-cancel-unconfirmed",
+      runId: input.helper.runId,
+      message:
+        "This remote helper's launch was never confirmed with a remote thread id, so cancellation cannot be verified; inspect the remote computer's threads directly.",
+    };
   }
+  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
+  const callerLevel = authorized.ceiling;
+  const sent = await input.port.remote.act(
+    input.helper.memberId,
+    {
+      operation: "interrupt",
+      projectId: input.helper.projectId,
+      threadId: targetThreadId,
+      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+      callerLevel,
+      fields: {},
+    },
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  if (sent.status === "refused" || sent.response.isError) {
+    return {
+      status: "refused",
+      reason: "remote-cancel-refused",
+      runId: input.helper.runId,
+      message: "The remote computer refused interrupting that helper.",
+    };
+  }
+  input.port.journal.recordSent(input.options.parentThreadId, {
+    memberId: input.helper.memberId,
+    projectId: input.helper.projectId,
+    targetThreadId,
+    action: "interrupt",
+    outcome: "done",
+    helper: preservedHelperMetadata(input.helper, {
+      state: "cancelled",
+      completedTurnId: undefined,
+    }),
+  });
   return { status: "cancelled", runId: input.helper.runId };
 }
 
