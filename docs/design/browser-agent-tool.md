@@ -575,7 +575,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
 
 ### Recurring upload manifests
 
-Settings › Browser › Recurring uploads lets a local person review a
+Settings › Browser › Automation permissions › Upload permission… lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
 approved Project folder. Main and extra folders use their current host-issued
@@ -1256,7 +1256,7 @@ other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
 
-Settings › Browser › Recurring downloads lets a local person review a
+Settings › Browser › Automation permissions › Download permission… lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact requesting-page HTTPS
 origin and complete allowed source-origin set. Account access remains a

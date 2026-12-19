@@ -287,16 +287,20 @@ folder named but not reachable left the person to find it by hand; the
 request names no folder (the desktop shows the one it runs on), and a browser,
 a paired client or Linux, where the app names no file manager, draws no
 button. **Browser** holds what the agent's Browser keeps and may
-fetch or send (extensions, profiles and accounts, session permissions,
-recurring downloads and uploads, the uploads and downloads switch and limits,
+fetch or send (extensions, profiles and accounts, automation permissions, the uploads and
+downloads switch and limits,
 captures kept per thread, background ownership and recorded flows), which
 filled Data & storage past 6,000 pixels; uploads, downloads and captures came
 from Permissions once Browser had a page, so Permissions answers what agents
 may do and Browser what it keeps. Its sections are named without the page's
 own word ("Extensions", not "Browser extensions"), and each is one grey group:
 a title row with its action at the row's end (Install extension…, New account
-profile…, New session permission… and Refresh), then one row per item or one
-line saying there is none. When nothing can take a permission yet (no Browser
+profile…, New permission… and Refresh), then one row per item or one
+line saying there is none. **Automation permissions** holds session
+permissions and recurring downloads and uploads in one section: one row whose
+**New permission…** menu offers each kind, one Refresh, then every permission
+of every kind, or one empty line; as three sections of one shape (a sentence,
+a held button, Refresh, an empty line) they read as one list split in three. When nothing can take a permission yet (no Browser
 profile, or no automation in the Project), its New … button stays off and the
 title row's own sentence ends with why, beside the button; with the reason only
 in the empty line under the group the button read as dead. Buttons beside a

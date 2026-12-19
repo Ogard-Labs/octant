@@ -2247,21 +2247,21 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Browser session permissions",
           scope: "host",
           keywords:
-            "browser delegated child routine terminal session permission grant revoke expiry signed in account",
+            "browser delegated child routine terminal session permission grant revoke expiry signed in account automation permissions",
         },
         {
           id: settingId("browser-download-permissions"),
           label: "Recurring Browser downloads",
           scope: "host",
           keywords:
-            "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry",
+            "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry automation permissions",
         },
         {
           id: settingId("browser-upload-permissions"),
           label: "Recurring Browser uploads",
           scope: "host",
           keywords:
-            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry",
+            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry automation permissions",
         },
         {
           id: settingId("browser-agent-downloads"),

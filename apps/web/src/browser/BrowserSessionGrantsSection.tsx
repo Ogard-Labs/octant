@@ -15,17 +15,25 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import type { AutomationPermissionsPart } from "./BrowserAutomationPermissionsSection";
 
 export function BrowserSessionGrantsSection(props: {
   readonly client: Pick<BrowserAutomationClient, "manageSessionGrants">;
   readonly profiles: ReadonlyArray<BrowserProfileSummary>;
   readonly focusedSetting?: string | undefined;
+  /** Set on the Browser page, where this list is part of Automation permissions. */
+  readonly part?: AutomationPermissionsPart | undefined;
 }) {
   const manage = props.client.manageSessionGrants;
   const [targets, setTargets] = useState<ReadonlyArray<BrowserSessionTarget>>([]);
   const [grants, setGrants] = useState<ReadonlyArray<BrowserSessionGrant>>([]);
   const [loaded, setLoaded] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [ownEditing, setOwnEditing] = useState(false);
+  const editing = props.part?.editing ?? ownEditing;
+  const setEditing = (next: boolean) => {
+    if (props.part === undefined) setOwnEditing(next);
+    else props.part.onEditingChange(next);
+  };
   const [targetId, setTargetId] = useState("");
   const [profileId, setProfileId] = useState("");
   const [origins, setOrigins] = useState("");
@@ -81,6 +89,36 @@ export function BrowserSessionGrantsSection(props: {
     return () => controller.abort();
   }, [refresh]);
 
+  // Why New … stays off, said in the row's own sentence beside it: a
+  // disabled button with its reason only in the empty line under the group
+  // read as dead (review, 2026-12-18).
+  const purpose =
+    "Lets an automation or managed child act as you on the sites you list, in a profile you choose.";
+  const blockedReason = !loaded
+    ? undefined
+    : props.profiles.length === 0
+      ? "This computer has no Browser profile to grant one in."
+      : targets.length === 0
+        ? "No automation or managed child in this Project can take one yet."
+        : undefined;
+  // Opened from the section's menu, a review starts as the row's button started it.
+  const partEditing = props.part?.editing === true;
+  useEffect(() => {
+    if (!partEditing) return;
+    setReview(undefined);
+    setError(undefined);
+  }, [partEditing]);
+  const refreshKey = props.part?.refreshKey ?? 0;
+  useEffect(() => {
+    if (refreshKey === 0) return;
+    setError(undefined);
+    void refresh();
+  }, [refresh, refreshKey]);
+  const count = grants.length;
+  const failed = !loaded && error !== undefined;
+  useEffect(() => {
+    props.part?.onStatus({ loaded, count, blockedReason, failed });
+  }, [loaded, count, blockedReason, failed]);
   if (manage === undefined) return null;
   const chosenTarget = targets.find((target) => JSON.stringify(target.grantee) === targetId);
   const recurring = chosenTarget?.grantee.kind === "routine";
@@ -140,18 +178,180 @@ export function BrowserSessionGrantsSection(props: {
     }
   };
 
-  // Why New … stays off, said in the row's own sentence beside it: a
-  // disabled button with its reason only in the empty line under the group
-  // read as dead (review, 2026-12-18).
-  const purpose =
-    "Lets an automation or managed child act as you on the sites you list, in a profile you choose.";
-  const blockedReason = !loaded
-    ? undefined
-    : props.profiles.length === 0
-      ? "This computer has no Browser profile to grant one in."
-      : targets.length === 0
-        ? "No automation or managed child in this Project can take one yet."
-        : undefined;
+  const rows = grants.map((grant) => (
+    <SettingRow
+      settingId="browser-session-permissions"
+      key={grant.grantId}
+      label={`${grant.target.label} · ${grant.profileLabel}`}
+      description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Requires an open local window"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
+      scope="host"
+    >
+      <OctantButton
+        aria-label={`Revoke permission for ${grant.target.label}`}
+        size="sm"
+        variant="secondary"
+        disabled={pending}
+        onClick={() => void act({ kind: "revoke", grantId: grant.grantId })}
+      >
+        Revoke
+      </OctantButton>
+    </SettingRow>
+  ));
+  const dialog = (
+    <OctantDialogPresence>
+      {!editing ? null : (
+        <OctantConfirmDialog
+          title={
+            review === undefined
+              ? "Review Browser session permission"
+              : "Grant Browser session permission?"
+          }
+          confirmLabel={review === undefined ? "Review permission" : "Grant session permission"}
+          pending={pending}
+          confirmDisabled={
+            review === undefined &&
+            (chosenTarget === undefined || chosenProfile === undefined || origins.trim() === "")
+          }
+          onCancel={() => {
+            if (!pending) {
+              setEditing(false);
+              setReview(undefined);
+            }
+          }}
+          onConfirm={() => {
+            if (review !== undefined) {
+              void act({ kind: "grant", reviewId: review.reviewId });
+              return;
+            }
+            if (chosenTarget !== undefined && chosenProfile !== undefined)
+              void act({
+                kind: "review",
+                grantee: chosenTarget.grantee,
+                profile: chosenProfile.profile,
+                origins: origins.split(/[\s,]+/).filter(Boolean),
+                durationMinutes: selectedDuration,
+              });
+          }}
+          details={
+            <>
+              <p>
+                Permissions end at the displayed expiry or on revocation. Granting starts no thread
+                or automation.
+              </p>
+              {review === undefined ? null : (
+                <p>
+                  {review.grant.survivesRestart === true
+                    ? "This permission survives an Octant restart and an app update. A changed definition, model, authority or Project binding ends it, and so does an Octant session that did not close normally."
+                    : "This permission ends when Octant restarts."}
+                </p>
+              )}
+              {review === undefined ? null : (
+                <p>
+                  {review.grant.continuesWithoutWindow === true
+                    ? "This permission can keep using the native Browser when all windows close. Turning off background Browser ownership or quitting Octant ends its execution lease; after a restart it requires an open local window until reviewed again."
+                    : "This permission requires an open local window. Turning on background Browser ownership later does not extend it."}
+                </p>
+              )}
+              {review === undefined ? (
+                <div className="flex flex-col gap-2">
+                  <label className="field">
+                    <span className="field__label">Caller</span>
+                    <OctantSelectField
+                      aria-label="Caller"
+                      value={targetId}
+                      placeholder="Choose a caller"
+                      onValueChange={setTargetId}
+                      options={targets.map((target) => ({
+                        id: JSON.stringify(target.grantee),
+                        label: `${target.grantee.kind === "child" ? "Child" : target.grantee.kind === "routine" ? "Automation" : "Terminal"} · ${target.label}`,
+                      }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field__label">Profile</span>
+                    <OctantSelectField
+                      aria-label="Profile"
+                      value={profileId}
+                      placeholder="Choose a profile"
+                      onValueChange={setProfileId}
+                      options={props.profiles.map((profile) => ({
+                        id: browserProfileKey(profile.profile),
+                        label: profile.label,
+                      }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field__label">HTTPS origins</span>
+                    <OctantInput
+                      aria-label="HTTPS origins"
+                      aria-describedby={error === undefined ? undefined : errorId}
+                      value={origins}
+                      maxLength={32_768}
+                      placeholder="https://example.com"
+                      onChange={(event) => setOrigins(event.target.value)}
+                    />
+                  </label>
+                  <p>
+                    Exact HTTPS origins, separated by spaces or commas. Include a port when needed;
+                    omit paths and query values.
+                  </p>
+                  <label className="field">
+                    <span className="field__label">Expires after</span>
+                    <OctantSelectField
+                      aria-label="Permission duration"
+                      value={String(selectedDuration)}
+                      onValueChange={(value) => setDuration(Number(value))}
+                      options={durationChoices}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <dl className="grid gap-2">
+                  <dt>Caller</dt>
+                  <dd>{review.grant.target.label}</dd>
+                  <dt>Profile</dt>
+                  <dd>{review.grant.profileLabel}</dd>
+                  <dt>Sites</dt>
+                  <dd className="break-all">{review.grant.origins.join(", ")}</dd>
+                  <dt>Model</dt>
+                  <dd>{review.grant.target.modelId}</dd>
+                  <dt>Computer</dt>
+                  <dd>This computer</dd>
+                  <dt>Expires</dt>
+                  <dd>{new Date(review.grant.expiresAt).toLocaleString()}</dd>
+                </dl>
+              )}
+              {error === undefined ? null : (
+                <div id={errorId}>
+                  <OctantAlert tone="danger">{error}</OctantAlert>
+                </div>
+              )}
+            </>
+          }
+        >
+          This caller can act as the account already signed in to this profile on the listed sites.
+          Grant only the intended thread. Other sites, callers, login actions and file transfers are
+          not authorized.
+        </OctantConfirmDialog>
+      )}
+    </OctantDialogPresence>
+  );
+  // On the Browser page the list's rows, answers and review belong to the
+  // one Automation permissions section, which draws the row that starts one.
+  if (props.part !== undefined) {
+    return (
+      <>
+        {rows}
+        {notice === undefined ? null : <OctantAlert layout="row">{notice}</OctantAlert>}
+        {!editing && error !== undefined ? (
+          <OctantAlert layout="row" tone="danger">
+            {error}
+          </OctantAlert>
+        ) : null}
+        {dialog}
+      </>
+    );
+  }
   return (
     <SettingsSection title="Session permissions">
       <div className="setgroup">
@@ -196,165 +396,11 @@ export function BrowserSessionGrantsSection(props: {
         {loaded && grants.length === 0 ? (
           <SettingsState kind="empty">No session permissions.</SettingsState>
         ) : null}
-        {grants.map((grant) => (
-          <SettingRow
-            settingId="browser-session-permissions"
-            key={grant.grantId}
-            label={`${grant.target.label} · ${grant.profileLabel}`}
-            description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Requires an open local window"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
-            scope="host"
-          >
-            <OctantButton
-              aria-label={`Revoke permission for ${grant.target.label}`}
-              size="sm"
-              variant="secondary"
-              disabled={pending}
-              onClick={() => void act({ kind: "revoke", grantId: grant.grantId })}
-            >
-              Revoke
-            </OctantButton>
-          </SettingRow>
-        ))}
+        {rows}
       </div>
       {notice === undefined ? null : <p role="status">{notice}</p>}
       {!editing && error !== undefined ? <OctantAlert tone="danger">{error}</OctantAlert> : null}
-      <OctantDialogPresence>
-        {!editing ? null : (
-          <OctantConfirmDialog
-            title={
-              review === undefined
-                ? "Review Browser session permission"
-                : "Grant Browser session permission?"
-            }
-            confirmLabel={review === undefined ? "Review permission" : "Grant session permission"}
-            pending={pending}
-            confirmDisabled={
-              review === undefined &&
-              (chosenTarget === undefined || chosenProfile === undefined || origins.trim() === "")
-            }
-            onCancel={() => {
-              if (!pending) {
-                setEditing(false);
-                setReview(undefined);
-              }
-            }}
-            onConfirm={() => {
-              if (review !== undefined) {
-                void act({ kind: "grant", reviewId: review.reviewId });
-                return;
-              }
-              if (chosenTarget !== undefined && chosenProfile !== undefined)
-                void act({
-                  kind: "review",
-                  grantee: chosenTarget.grantee,
-                  profile: chosenProfile.profile,
-                  origins: origins.split(/[\s,]+/).filter(Boolean),
-                  durationMinutes: selectedDuration,
-                });
-            }}
-            details={
-              <>
-                <p>
-                  Permissions end at the displayed expiry or on revocation. Granting starts no
-                  thread or automation.
-                </p>
-                {review === undefined ? null : (
-                  <p>
-                    {review.grant.survivesRestart === true
-                      ? "This permission survives an Octant restart and an app update. A changed definition, model, authority or Project binding ends it, and so does an Octant session that did not close normally."
-                      : "This permission ends when Octant restarts."}
-                  </p>
-                )}
-                {review === undefined ? null : (
-                  <p>
-                    {review.grant.continuesWithoutWindow === true
-                      ? "This permission can keep using the native Browser when all windows close. Turning off background Browser ownership or quitting Octant ends its execution lease; after a restart it requires an open local window until reviewed again."
-                      : "This permission requires an open local window. Turning on background Browser ownership later does not extend it."}
-                  </p>
-                )}
-                {review === undefined ? (
-                  <div className="flex flex-col gap-2">
-                    <label className="field">
-                      <span className="field__label">Caller</span>
-                      <OctantSelectField
-                        aria-label="Caller"
-                        value={targetId}
-                        placeholder="Choose a caller"
-                        onValueChange={setTargetId}
-                        options={targets.map((target) => ({
-                          id: JSON.stringify(target.grantee),
-                          label: `${target.grantee.kind === "child" ? "Child" : target.grantee.kind === "routine" ? "Automation" : "Terminal"} · ${target.label}`,
-                        }))}
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field__label">Profile</span>
-                      <OctantSelectField
-                        aria-label="Profile"
-                        value={profileId}
-                        placeholder="Choose a profile"
-                        onValueChange={setProfileId}
-                        options={props.profiles.map((profile) => ({
-                          id: browserProfileKey(profile.profile),
-                          label: profile.label,
-                        }))}
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field__label">HTTPS origins</span>
-                      <OctantInput
-                        aria-label="HTTPS origins"
-                        aria-describedby={error === undefined ? undefined : errorId}
-                        value={origins}
-                        maxLength={32_768}
-                        placeholder="https://example.com"
-                        onChange={(event) => setOrigins(event.target.value)}
-                      />
-                    </label>
-                    <p>
-                      Exact HTTPS origins, separated by spaces or commas. Include a port when
-                      needed; omit paths and query values.
-                    </p>
-                    <label className="field">
-                      <span className="field__label">Expires after</span>
-                      <OctantSelectField
-                        aria-label="Permission duration"
-                        value={String(selectedDuration)}
-                        onValueChange={(value) => setDuration(Number(value))}
-                        options={durationChoices}
-                      />
-                    </label>
-                  </div>
-                ) : (
-                  <dl className="grid gap-2">
-                    <dt>Caller</dt>
-                    <dd>{review.grant.target.label}</dd>
-                    <dt>Profile</dt>
-                    <dd>{review.grant.profileLabel}</dd>
-                    <dt>Sites</dt>
-                    <dd className="break-all">{review.grant.origins.join(", ")}</dd>
-                    <dt>Model</dt>
-                    <dd>{review.grant.target.modelId}</dd>
-                    <dt>Computer</dt>
-                    <dd>This computer</dd>
-                    <dt>Expires</dt>
-                    <dd>{new Date(review.grant.expiresAt).toLocaleString()}</dd>
-                  </dl>
-                )}
-                {error === undefined ? null : (
-                  <div id={errorId}>
-                    <OctantAlert tone="danger">{error}</OctantAlert>
-                  </div>
-                )}
-              </>
-            }
-          >
-            This caller can act as the account already signed in to this profile on the listed
-            sites. Grant only the intended thread. Other sites, callers, login actions and file
-            transfers are not authorized.
-          </OctantConfirmDialog>
-        )}
-      </OctantDialogPresence>
+      {dialog}
     </SettingsSection>
   );
 }

@@ -522,7 +522,7 @@ Mac does; what changes is how the content travels and what may keep it.
 
 The person, at a local window or a device they paired at Full, may review and
 grant a same-Project managed child, named routine or running terminal grant
-permission to use an existing sign-in; other devices are refused. Settings › Data & storage › Browser session permissions
+permission to use an existing sign-in; other devices are refused. Settings › Browser › Automation permissions
 lists eligible callers and current permissions. The person explicitly chooses
 the caller, stored profile and exact HTTPS origins (including any non-default port).
 Child and terminal permissions last 15 minutes, one hour or eight hours; a
