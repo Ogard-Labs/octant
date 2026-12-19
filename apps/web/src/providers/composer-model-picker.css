@@ -356,11 +356,11 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(456px, calc(100vw - 24px));
   height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
-  /* The positioner keeps itself 5px inside the window; these 3px past the
-     popup's end keep the popup 8px from the edge it meets when it opens from
-     a side panel, as the Navigator's picker does. Its start stays on the
-     trigger's. */
-  margin-inline-end: 3px;
+  /* The positioner keeps itself 5px inside the window; this step past the
+     popup's end keeps the popup at least 8px from the edge it meets when it
+     opens from a side panel, as the Navigator's picker does (it touched the
+     edge). Its start stays on the trigger's. */
+  margin-inline-end: var(--oct-space-1);
   padding: 0;
   overflow: hidden;
 }

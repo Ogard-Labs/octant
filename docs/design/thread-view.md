@@ -1872,7 +1872,7 @@ A single model without benchmark advice is as tall as its rows, with or
 without a runtime note, up to the full frame: a fixed floor left blank space
 under the model and down the rail whenever the note was shorter than the floor
 allowed for. Long notes scroll within half the pane to leave the model
-reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window, and the popup keeps 8px from the edge it meets. The list and the
+reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window, and the popup keeps at least 8px from the edge it meets. The list and the
 rail scroll independently. Searching and browsing providers keep the same
 frame. Selecting a model can change the space its settings need.
 The popup opens 8px above the composer's top edge
