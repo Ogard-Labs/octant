@@ -74,7 +74,7 @@ export function draftRoutineFromRequest(
     return { name: "", prompt: "", scheduleSummary: "No schedule yet", needsSchedule: true };
   }
 
-  const clock = readClock(text);
+  const clock = readClock(text) ?? readPartOfDay(text);
   const trigger = readTrigger(text, clock, context);
   const prompt = withoutSchedulePhrase(text);
   return {
@@ -134,8 +134,11 @@ function readTrigger(
   return undefined;
 }
 
+/** "Every morning" and "every evening" repeat daily, as "every day" does. */
+const DAILY = /\bevery ?day\b|\bdaily\b|\bevery (?:morning|evening)\b/i;
+
 function readWeekdays(text: string): ReadonlyArray<number> | undefined {
-  if (/\bevery ?day\b|\bdaily\b/i.test(text)) return undefined;
+  if (DAILY.test(text)) return undefined;
   if (/\bweekdays?\b/i.test(text)) return [1, 2, 3, 4, 5];
   if (/\bweekends?\b/i.test(text)) return [6, 7];
   const named = WEEKDAY_WORDS.filter(([pattern]) => pattern.test(text)).map(([, day]) => day);
@@ -143,7 +146,7 @@ function readWeekdays(text: string): ReadonlyArray<number> | undefined {
 }
 
 function readIntervalMinutes(text: string): number | undefined {
-  if (/\bevery ?day\b|\bdaily\b/i.test(text)) return 1_440;
+  if (DAILY.test(text)) return 1_440;
   const every = /\bevery\s+(\d+)?\s*(minute|minutes|hour|hours|day|days)\b/i.exec(text);
   if (every === null) return undefined;
   const count = every[1] === undefined ? 1 : Number(every[1]);
@@ -176,6 +179,22 @@ function readClock(text: string): { readonly hour: number; readonly minute: numb
     if (hour <= 23) return { hour, minute };
   }
   return undefined;
+}
+
+/**
+ * A part of the day where the request names no time: "every morning" is 9:00
+ * and "every evening" 18:00. Only right after a word that says when (every,
+ * tomorrow, a weekday), so a morning in the work itself ("summarize the
+ * morning standup") stays the work's. The draft shows the time it read, so
+ * the person sees it and changes it before anything is scheduled.
+ */
+function readPartOfDay(text: string): { readonly hour: number; readonly minute: number } | undefined {
+  const match =
+    /\b(?:every|tomorrow|today|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\s+(morning|evening)\b/i.exec(
+      text,
+    );
+  if (match === null) return undefined;
+  return { hour: match[1]?.toLowerCase() === "evening" ? 18 : 9, minute: 0 };
 }
 
 /**
@@ -247,9 +266,10 @@ function zoneOffsetMs(instantMs: number, timeZone: string): number {
 function withoutSchedulePhrase(text: string): string {
   const stripped = text
     .replace(
-      /^\s*(every\s+\d*\s*(minute|minutes|hour|hours|day|days|weekday|weekdays|weekend|weekends|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?|daily|tomorrow|today)\b/i,
+      /^\s*(every\s+\d*\s*(minute|minutes|hour|hours|day|days|weekday|weekdays|weekend|weekends|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening)s?|daily|tomorrow|today)\b/i,
       "",
     )
+    .replace(/^\s*(morning|evening)\b/i, "")
     .replace(/^\s*(at\s+\d{1,2}(?::\d{2})?\s*(am|pm)?)\b/i, "")
     .replace(/^[\s,;:-]+/, "");
   return stripped.length === 0 ? text.trim() : stripped.trim();

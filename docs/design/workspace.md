@@ -2234,7 +2234,11 @@ stretched under a long one),
 the draft's schedule and work once Octant has read them (the schedule alone
 when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
-when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
+when the draft has none) in its footer. A part of the day after a word that says
+when is read as a time the person can change on the next step: "every
+morning" is every day at 9:00, "every evening" at 18:00, a weekday or
+tomorrow morning likewise ("Every morning, sum up new issues" read as no
+schedule at all). The toolbar is search, the List and Calendar switch, and one Filter menu
 (Status, Group, Sort, Mode and Show completed). Every Filter button is the 28px
 ghost button and reads "Filter" with the number of non-default choices, the
 number drawn only while one is on, says it in its accessible name ("Filter, 2

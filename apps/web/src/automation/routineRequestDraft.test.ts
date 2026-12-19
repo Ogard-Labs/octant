@@ -104,6 +104,49 @@ describe("drafting a routine from a plain-English request", () => {
     ).toMatchObject({ anchorAt: "2026-08-19T00:00:00.000Z" });
   });
 
+  it("reads every morning as every day at 9:00 and keeps the work apart from it", () => {
+    const draft = draftRoutineFromRequest("Every morning, sum up new issues", context);
+
+    expect(draft.trigger).toEqual({
+      kind: "interval",
+      anchorAt: "2026-08-18T09:00:00.000Z",
+      intervalMinutes: 1_440,
+    });
+    expect(draft.needsSchedule).toBe(false);
+    expect(draft.prompt).toBe("sum up new issues");
+    expect(draft.name).toBe("Sum up new issues");
+  });
+
+  it("reads every evening at 18:00 and lets a typed time win over the part of the day", () => {
+    expect(
+      draftRoutineFromRequest("Every evening, write a digest", context).trigger,
+    ).toMatchObject({ anchorAt: "2026-08-18T18:00:00.000Z", intervalMinutes: 1_440 });
+    expect(
+      draftRoutineFromRequest("Every morning at 7:30, check the queue", context).trigger,
+    ).toMatchObject({ anchorAt: "2026-08-19T07:30:00.000Z", intervalMinutes: 1_440 });
+  });
+
+  it("reads a weekday morning and tomorrow morning at 9:00", () => {
+    const weekdays = draftRoutineFromRequest("Every weekday morning, plan the day", context);
+    expect(weekdays.trigger).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5],
+      localTime: "09:00",
+      timeZone: "UTC",
+    });
+    expect(weekdays.prompt).toBe("plan the day");
+    expect(
+      draftRoutineFromRequest("Tomorrow morning, review the open pull requests", context).trigger,
+    ).toEqual({ kind: "once", scheduledAt: "2026-08-19T09:00:00.000Z" });
+  });
+
+  it("leaves a morning in the work itself out of the schedule", () => {
+    expect(
+      draftRoutineFromRequest("Every day at 17:00, summarize the morning standup", context).trigger,
+    ).toMatchObject({ anchorAt: "2026-08-18T17:00:00.000Z" });
+    expect(draftRoutineFromRequest("Summarize the morning standup", context).trigger).toBeUndefined();
+  });
+
   it("asks for a schedule rather than guessing one it could not read", () => {
     const draft = draftRoutineFromRequest("Keep an eye on the deploy queue", context);
 
