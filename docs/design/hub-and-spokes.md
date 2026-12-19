@@ -2544,10 +2544,18 @@ rule or Strict approval required there. It rechecks eligibility and the
 requested `workerMode` at launch. Older answers without this field remain
 readable and offer no worker placement.
 
-The sender's action journal can also hold a worker assignment id, a pending
-launch and later worker states. These records contain no free text. A state
+The sender's action journal can also hold a worker assignment id or a remote
+`octant_agents` helper `runId`, a pending launch and later worker or helper
+states. These records contain no free text. A state
 check uses the signed thread state route. Replies go through the ordinary
-transcript read and outside-content marking. This adds no delegated sessions,
+transcript read and outside-content marking. Both `octant_agents` and
+`octant_threads` also inspect a linked computer's provider profiles, models,
+per-model `options`, and unavailable provider reasons through signed `POST
+/api/computers/threads/capabilities` (`projectId?`, `search?`, `callerLevel?`),
+which requires an active `readThreads` or `threadActions` grant from the
+answering computer, computes targets at the effective grant ceiling, and
+journals `hub-and-spokes.threads-read@1` (`action: "capabilities"`) with byte
+and target counts only. This adds no delegated sessions,
 checkout transfer or automatic dispatch to computers that come online later.
 
 **Finding and reading threads across members (amended 2026-12-08).**

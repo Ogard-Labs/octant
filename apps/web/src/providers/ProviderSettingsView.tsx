@@ -1,6 +1,7 @@
 import "../styles/provider-settings.css";
 import type { VideoProviderConfiguration } from "./configuration/configurationValues";
 import {
+  isAcpAgentKind,
   type AcpAgentConfiguration,
   type AgentEligibleModelRef,
   type HiddenProviderModelRef,
@@ -356,7 +357,7 @@ function keepUnlistedProviderOrder(
 interface AddWizardRequest {
   readonly sequence: number;
   readonly preset?: {
-    readonly providerType: "claude" | "codex";
+    readonly providerType: import("./configuration/ProviderCreateForm").ProviderCreateProviderType;
     readonly displayName: string;
     readonly binaryPath: string;
   };
@@ -433,13 +434,22 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         onDetailChange={noteDetail}
         busy={props.busy}
         onAddAccount={(source) => {
-          if (source.driverKind !== "claude" && source.driverKind !== "codex") return;
+          const providerType = source.driverKind;
+          if (
+            providerType !== "claude" &&
+            providerType !== "codex" &&
+            providerType !== "opencode" &&
+            !isAcpAgentKind(providerType)
+          )
+            return;
+          const binaryPath =
+            "binaryPath" in source.configuration ? source.configuration.binaryPath : "";
           setWizard((current) => ({
             sequence: (current?.sequence ?? 0) + 1,
             preset: {
-              providerType: source.driverKind,
+              providerType,
               displayName: suggestedAccountName(props.instances, source),
-              binaryPath: source.configuration.binaryPath,
+              binaryPath,
             },
           }));
         }}

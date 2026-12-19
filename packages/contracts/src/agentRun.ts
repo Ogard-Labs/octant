@@ -24,6 +24,7 @@ import {
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModelId,
+  ProviderModelOptionValues,
   ProviderUsageLimit,
 } from "./providers";
 import { HostId } from "./host";
@@ -224,6 +225,7 @@ export const AgentRunRoutingReceipt = Schema.Struct({
   normalizedReasoning: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   fallbackCandidates: Schema.Array(
     Schema.Struct({
       providerInstanceId: ProviderInstanceId,
@@ -895,6 +897,7 @@ export const AgentRunCenterSummary = Schema.Struct({
   normalizedReasoning: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   usage: Schema.optional(AgentRunTokenUsage),
   usageLimit: Schema.optional(ProviderUsageLimit),
   usageResume: Schema.optional(UsageResumeThreadState),
@@ -955,6 +958,7 @@ export const AgentRunGraphFact = Schema.Struct({
   normalizedReasoning: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   /** The host holds the run until the runs it depends on finish. */
   heldForDependencies: Schema.optional(Schema.Literal(true)),
   createdAt: UtcTimestamp,

@@ -150,6 +150,21 @@ export const MAX_COORDINATOR_START_WHY_LENGTH = 200;
 /** A worker the same coordinator started, as the roster names it (`<thread>@<project>` or the thread id). */
 const WorkerReference = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(160));
 
+const OrchestrationOptionId = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
+const OrchestrationOptionValue = Schema.Union([
+  Schema.String.check(Schema.isMaxLength(256)),
+  Schema.Boolean,
+]);
+export const CoordinatorModelOptions = Schema.Record(
+  OrchestrationOptionId,
+  OrchestrationOptionValue,
+).check(
+  Schema.makeFilter((entries) => Object.keys(entries).length <= 32, {
+    message: "Too many model options.",
+  }),
+);
+export type CoordinatorModelOptions = typeof CoordinatorModelOptions.Type;
+
 /** What a coordinator's agent passes to `start`; the host supplies everything else. */
 export const CoordinatorStartInput = Schema.Struct({
   operation: Schema.Literal("start"),
@@ -162,13 +177,15 @@ export const CoordinatorStartInput = Schema.Struct({
     Schema.isMaxLength(MAX_COORDINATOR_WORKER_PROMPT_LENGTH),
   ),
   /**
-   * A raw provider and model. Read only on a host with no roles configured;
-   * with roles, the host refuses them and chooses from the roles.
+   * A provider instance UUID or unique account display name (such as "Claude Aurora")
+   * and model id. Read without roles, on linked starts, or as an explicit override with `why`.
    */
   providerInstanceId: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
   modelId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64))),
+  options: Schema.optional(CoordinatorModelOptions),
   level: Schema.optional(Schema.Literals(["approval-gated", "auto-accept-edits", "full-access"])),
   /** Required once roles are configured. */
   task: Schema.optional(CoordinatorWorkerTask),

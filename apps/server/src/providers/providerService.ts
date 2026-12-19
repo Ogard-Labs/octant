@@ -16,7 +16,9 @@ import {
   decodeProviderRegistryCommand,
   decodeProviderRegistryCommandResult,
   decodeProviderRegistrySnapshot,
+  isIsolatedAcpAuthentication,
   isOutsideDriverProviderInstance,
+  type AcpAgentKind,
   type OutsideDriverProviderInstance,
   type OutsideImageProviderConfiguration,
   type OutsideVideoProviderConfiguration,
@@ -307,7 +309,7 @@ export interface ProviderServiceOptions {
    */
   readonly ensureAccountDirectory?: (directory: string) => Promise<void>;
   /** Same host-owned account root the local driver and terminal use. */
-  readonly acpHome?: (kind: "antigravity", id: ProviderInstanceId) => string;
+  readonly acpHome?: (kind: AcpAgentKind, id: ProviderInstanceId) => string;
   readonly runCliUpdate?: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   /** Installs a missing Claude Code or Codex; absent, nothing installs. */
   readonly cliInstaller?: ProviderCliInstaller;
@@ -1371,7 +1373,7 @@ export class ProviderService implements ProviderServiceApi {
             this.#assertDriverPluginEffective(instance);
             if (
               isAcpAgentInstance(instance) &&
-              instance.configuration.authentication === "isolated-google"
+              isIsolatedAcpAuthentication(instance.configuration.authentication)
             )
               await this.#prepareSeparateAccount(instance);
             this.#appendInstance(
@@ -1759,7 +1761,7 @@ export class ProviderService implements ProviderServiceApi {
               updatedAt,
               this.#runtime.activeSessionCount(current.id),
             );
-            if (instance.configuration.authentication === "isolated-google")
+            if (isIsolatedAcpAuthentication(instance.configuration.authentication))
               await this.#prepareSeparateAccount(instance);
             await this.#runtime.invalidateRuntime(current.id);
             eventName = "provider.instance-configuration-changed@1";
@@ -3044,7 +3046,7 @@ export class ProviderService implements ProviderServiceApi {
   }
 
   async #prepareSeparateAccount(instance: AcpAgentProviderInstance) {
-    const managedHome = this.#acpHome?.("antigravity", instance.id);
+    const managedHome = this.#acpHome?.(instance.driverKind, instance.id);
     if (!managedHome || !isAbsolute(managedHome)) throw this.#unavailable();
     try {
       await this.#ensureAccountDirectory(
@@ -3060,14 +3062,14 @@ export class ProviderService implements ProviderServiceApi {
   #forSettings(instance: ProviderInstance): ProviderInstance {
     if (
       !isAcpAgentInstance(instance) ||
-      instance.configuration.authentication !== "isolated-google" ||
+      !isIsolatedAcpAuthentication(instance.configuration.authentication) ||
       !this.#acpHome
     )
       return instance;
     return {
       ...instance,
       isolatedAccountHome: acpAccountHome(
-        this.#acpHome("antigravity", instance.id),
+        this.#acpHome(instance.driverKind, instance.id),
         instance.id,
         instance.configuration.authentication,
       ),

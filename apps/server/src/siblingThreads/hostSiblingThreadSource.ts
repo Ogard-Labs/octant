@@ -12,6 +12,7 @@ import {
   decodeWorkThreadId,
   type CodeThread,
   type CodeThreadId,
+  type PeerThreadsCapabilitiesResponse,
   type Project,
   type ProjectId,
   type ProviderInstance,
@@ -59,6 +60,15 @@ export interface HostSiblingThreadsDependencies {
   readonly routineThreadIds: () => ReadonlySet<string>;
   /** True while a queued user message waits to run on the thread. */
   readonly hasQueuedMessage?: (mode: "code" | "work", threadId: string) => boolean;
+  /** Live provider profiles, models, per-model options, and unavailable reasons on this host. */
+  readonly readCapabilities?: (input: {
+    readonly projectId?: ProjectId;
+    readonly search?: string;
+    readonly ceiling?: WorkAccess;
+  }) => {
+    readonly targets: PeerThreadsCapabilitiesResponse["targets"];
+    readonly unavailableTargets: PeerThreadsCapabilitiesResponse["unavailableTargets"];
+  };
 }
 
 /**
@@ -154,6 +164,9 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
           members: actingRemote.members,
           captureLink: actingRemote.captureLink,
           grant: actingRemote.grant,
+          ...(actingRemote.capabilities === undefined
+            ? {}
+            : { capabilities: actingRemote.capabilities }),
           act: actingRemote.act,
           recordSent: actionsRecord.recordSent,
         };
@@ -215,6 +228,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
 
   return {
     widerView: input.widerView,
+    ...(host.readCapabilities === undefined ? {} : { readCapabilities: host.readCapabilities }),
     ...(remote === undefined ? {} : { remote }),
     ...(remoteActions === undefined ? {} : { remoteActions }),
     // Held for every turn, wider view or not: a thread another member's agent
@@ -296,6 +310,7 @@ export function createPeerThreadsHostPort(
   deps: HostSiblingThreadsDependencies,
 ): PeerThreadsHostPort {
   return {
+    ...(deps.readCapabilities === undefined ? {} : { capabilities: deps.readCapabilities }),
     readProject: (projectId) => {
       const project = deps.readProject(projectId);
       if (project === undefined) return undefined;
@@ -387,6 +402,25 @@ export function createPeerThreadsHostPort(
           work.completedAt !== undefined ||
           work.completionConfirmed === true
         ) {
+          return undefined;
+        }
+        const { state } = workSiblingThreadState(work, deps.work);
+        return { title: work.title, state };
+      }
+      return undefined;
+    },
+    readSettledThread: (projectId, threadId) => {
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) {
+        if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
+          return undefined;
+        }
+        const { state } = codeSiblingThreadState(code, deps.code);
+        return { title: code.title, state };
+      }
+      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      if (work !== undefined) {
+        if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
           return undefined;
         }
         const { state } = workSiblingThreadState(work, deps.work);

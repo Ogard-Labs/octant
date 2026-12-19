@@ -3542,6 +3542,42 @@ describe("thread actions for every running turn", () => {
     expect(askApproval).not.toHaveBeenCalled();
   });
 
+  it("refuses a Work batch launch before creating or approving any thread when a later spec names unsupported model options", async () => {
+    const { port, created, turns, askApproval } = workPort({
+      readModelOptions: () => [
+        {
+          id: "thought_level",
+          displayName: "Thought level",
+          kind: "selection",
+          values: ["low", "medium", "high"],
+        },
+      ],
+    });
+    const refused = await port.launch({
+      windowId,
+      callerThreadId: workCallerId,
+      posture: "full-access",
+      strict: true,
+      threads: [
+        {
+          title: "Valid first worker",
+          message: "Start right away.",
+          options: { thought_level: "high" },
+        },
+        {
+          title: "Invalid second worker",
+          message: "Should block the batch.",
+          options: { thought_level: "nonexistent" },
+        },
+      ],
+    });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.result)).toContain("Invalid second worker");
+    expect(askApproval).not.toHaveBeenCalled();
+    expect(created).toHaveLength(0);
+    expect(turns).toHaveLength(0);
+  });
+
   it("an agent's settle of a Work thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
     const { port, commands, contexts } = workPort({
       readThread: () =>

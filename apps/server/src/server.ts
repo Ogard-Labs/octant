@@ -565,6 +565,7 @@ export function startOctantServer(
       nativeHarnessRouter,
       nativeHarnessRoutingStore,
       computerLinksHolder,
+      readHostCapabilities,
       runtimeOutsideContentMarks,
       sideTasks,
       sideTaskReports,
@@ -2295,6 +2296,7 @@ export function startOctantServer(
       workProjectStatusFiles,
       workProjectStatusReader,
       workThreadProjection,
+      isProjectPolicyTargetAllowed,
       serverAttachmentCleanup,
       serverConnection,
       serverProjectStore,
@@ -3032,6 +3034,7 @@ export function startOctantServer(
       routineThreadIds,
       hasQueuedMessage: (mode, threadId) =>
         threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })),
+      readCapabilities: readHostCapabilities,
     });
     const {
       artifactSyncService,

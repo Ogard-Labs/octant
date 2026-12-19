@@ -47,8 +47,29 @@ import type {
   StoredStructuredOutput,
   StructuredOutputStore,
 } from "../structuredOutput/structuredOutputService";
+import {
+  REMOTE_HELPER_POLL_MS,
+  REMOTE_MEMBER_MAX_POLLS_PER_MINUTE,
+  REMOTE_MEMBER_POLL_INTERVAL_MS,
+  REMOTE_MEMBER_RATE_LIMIT_BACKOFF_MS,
+  answerRemoteHelperQuestion,
+  cancelRemoteHelper,
+  collectRemoteHelperResult,
+  findRemoteHelper,
+  followUpRemoteHelper,
+  listLinkedCapabilityMembers,
+  listRemoteHelpers,
+  refreshRemoteHelperState,
+  remoteDelegationCapabilities,
+  remoteLifecycleStatusOf,
+  remoteWaitingWords,
+  startRemoteAgentRunDelegation,
+  steerRemoteHelper,
+  type RemoteAgentRunDelegationPort,
+} from "./agentRunRemoteDelegation";
 
 export type { AgentsToolTarget } from "./agentRunDelegation";
+export type { RemoteAgentRunDelegationPort } from "./agentRunRemoteDelegation";
 
 export interface AgentsManagedToolsOptions {
   readonly admission: AgentRunControlAdmissionDependencies;
@@ -96,6 +117,7 @@ export interface AgentsManagedToolsOptions {
   /** Whether the child has itself read outside content; absent counts as marked. */
   readonly childMarked?: (run: AgentRun) => boolean;
   readonly uuid: () => string;
+  readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   /** The longest one `wait` may block, in milliseconds, from Settings; absent is 120 seconds. */
   readonly waitLimitMs?: () => number;
@@ -115,6 +137,12 @@ export interface AgentsManagedToolsOptions {
     input: { readonly run: AgentRun; readonly requestId: string; readonly answer: string },
     signal?: AbortSignal,
   ) => Promise<ChildQuestionAnswer>;
+  /** Cross-computer Direct Computer Link capability discovery and child delegation. */
+  readonly remoteDelegation?: () => RemoteAgentRunDelegationPort | undefined;
+  /** Records outside-content ingestion on this parent thread before remote child words enter. */
+  readonly recordRemoteResultIngestion?: () => boolean;
+  /** Asks the person under Strict before answering a remote child's question. */
+  readonly askRemoteQuestionAnswer?: (summary: string, signal?: AbortSignal) => Promise<boolean>;
 }
 
 /** How an agent's answer to its child's question ended. */
@@ -205,7 +233,7 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
         type: "string",
         maxLength: 128,
         description:
-          "Delegation target from capabilities. Requires modelId; omit both to resolve the configured role slot.",
+          "Provider profile id or unique displayName from capabilities. Requires modelId; omit both for configured routing.",
       },
       modelId: {
         type: "string",
@@ -216,6 +244,30 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
         type: "string",
         maxLength: 128,
         description: "Supported reasoning value from capabilities for the selected model.",
+      },
+      options: {
+        type: "object",
+        description: "Per-model option values from capabilities (effort, thought_level, thinking).",
+      },
+      search: {
+        type: "string",
+        maxLength: 128,
+        description: "Filter capabilities by provider profile or model name.",
+      },
+      member: {
+        type: "string",
+        maxLength: 128,
+        description: "Linked computer id for cross-computer capabilities or delegate.",
+      },
+      projectId: {
+        type: "string",
+        maxLength: 128,
+        description: "Project id on member for cross-computer capabilities or delegate.",
+      },
+      isolation: {
+        type: "string",
+        enum: ["worktree", "shared"],
+        description: "Checkout isolation for cross-computer Code delegate (default worktree).",
       },
       after: {
         type: "array",
@@ -351,6 +403,11 @@ interface AgentsToolInput {
   readonly includeParentContext?: boolean;
   readonly contextInputPolicy?: ConversationInputPolicy;
   readonly reasoning?: string;
+  readonly options?: Readonly<Record<string, string | boolean>>;
+  readonly search?: string;
+  readonly member?: string;
+  readonly projectId?: string;
+  readonly isolation?: "worktree" | "shared";
   readonly after?: ReadonlyArray<string>;
   readonly compareGroup?: string;
   readonly level?: AgentRunHelperLevel;
@@ -432,6 +489,62 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (modelId !== undefined && typeof modelId !== "string") return undefined;
   const reasoning = record.reasoning;
   if (reasoning !== undefined && typeof reasoning !== "string") return undefined;
+  let parsedOptions: Readonly<Record<string, string | boolean>> | undefined;
+  if (record.options !== undefined) {
+    if (
+      operation !== "delegate" ||
+      typeof record.options !== "object" ||
+      record.options === null ||
+      Array.isArray(record.options)
+    ) {
+      return undefined;
+    }
+    const entries = Object.entries(record.options);
+    if (entries.length > 32) return undefined;
+    const mapped: Record<string, string | boolean> = {};
+    for (const [key, val] of entries) {
+      const trimmedKey = key.trim();
+      if (trimmedKey.length === 0 || (typeof val !== "string" && typeof val !== "boolean")) {
+        return undefined;
+      }
+      mapped[trimmedKey] = val;
+    }
+    parsedOptions = mapped;
+  }
+  const search = record.search;
+  if (
+    search !== undefined &&
+    (operation !== "capabilities" || typeof search !== "string" || search.length > 128)
+  ) {
+    return undefined;
+  }
+  const member = record.member;
+  if (
+    member !== undefined &&
+    ((operation !== "capabilities" && operation !== "delegate") ||
+      typeof member !== "string" ||
+      member.trim().length === 0 ||
+      member.length > 128)
+  ) {
+    return undefined;
+  }
+  const projectId = record.projectId;
+  if (
+    projectId !== undefined &&
+    ((operation !== "capabilities" && operation !== "delegate") ||
+      typeof projectId !== "string" ||
+      projectId.trim().length === 0 ||
+      projectId.length > 128)
+  ) {
+    return undefined;
+  }
+  const isolation = record.isolation;
+  if (
+    isolation !== undefined &&
+    (operation !== "delegate" || (isolation !== "worktree" && isolation !== "shared"))
+  ) {
+    return undefined;
+  }
   const after = record.after;
   if (
     after !== undefined &&
@@ -522,6 +635,11 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(includeParentContext === undefined ? {} : { includeParentContext }),
     ...(contextInputPolicy === undefined ? {} : { contextInputPolicy }),
     ...(reasoning === undefined ? {} : { reasoning }),
+    ...(parsedOptions === undefined ? {} : { options: parsedOptions }),
+    ...(search === undefined ? {} : { search }),
+    ...(member === undefined ? {} : { member: member.trim() }),
+    ...(projectId === undefined ? {} : { projectId: projectId.trim() }),
+    ...(isolation === undefined ? {} : { isolation }),
     ...(after === undefined ? {} : { after }),
     ...(compareGroup === undefined ? {} : { compareGroup: compareGroup.trim() }),
     ...(level === undefined ? {} : { level: level as AgentRunHelperLevel }),
@@ -572,7 +690,60 @@ async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise
  * wait/cancel refuse a run that belongs to another parent.
  */
 export function createAgentsManagedTools(options: AgentsManagedToolsOptions): AppManagedToolSet {
+  const clockNow = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
+  const memberPollHistory = new Map<string, number[]>();
+  const memberNextAllowedPollAt = new Map<string, number>();
+  const memberRateLimitedUntil = new Map<string, number>();
+  const helperLastPolledAt = new Map<string, number>();
+
+  const trimmedMemberPolls = (memberKey: string, atMs: number): number[] => {
+    const windowStart = atMs - 60_000;
+    const recent = (memberPollHistory.get(memberKey) ?? []).filter((ts) => ts > windowStart);
+    if (recent.length === 0) {
+      memberPollHistory.delete(memberKey);
+    } else {
+      memberPollHistory.set(memberKey, recent);
+    }
+    return recent;
+  };
+
+  const canPollMember = (memberKey: string, atMs: number, allowInitialLook: boolean): boolean => {
+    if (atMs < (memberRateLimitedUntil.get(memberKey) ?? 0)) return false;
+    if (!allowInitialLook && atMs < (memberNextAllowedPollAt.get(memberKey) ?? 0)) return false;
+    return trimmedMemberPolls(memberKey, atMs).length < REMOTE_MEMBER_MAX_POLLS_PER_MINUTE;
+  };
+
+  const recordMemberPoll = (memberKey: string, runId: string, atMs: number): void => {
+    const recent = trimmedMemberPolls(memberKey, atMs);
+    recent.push(atMs);
+    memberPollHistory.set(memberKey, recent);
+    memberNextAllowedPollAt.set(memberKey, atMs + REMOTE_MEMBER_POLL_INTERVAL_MS);
+    helperLastPolledAt.set(runId, atMs);
+  };
+
+  const markMemberRateLimited = (memberId: string, atMs: number): void => {
+    memberRateLimitedUntil.set(memberId, atMs + REMOTE_MEMBER_RATE_LIMIT_BACKOFF_MS);
+    memberNextAllowedPollAt.set(memberId, atMs + REMOTE_MEMBER_RATE_LIMIT_BACKOFF_MS);
+  };
+
+  const nextRemoteHelperDueAt = (
+    memberKey: string,
+    runId: string,
+    atMs: number,
+    allowInitialLook: boolean,
+  ): number => {
+    const recent = trimmedMemberPolls(memberKey, atMs);
+    const windowFreeAt =
+      recent.length >= REMOTE_MEMBER_MAX_POLLS_PER_MINUTE ? (recent[0] ?? atMs) + 60_000 : atMs;
+    const rateFreeAt = memberRateLimitedUntil.get(memberKey) ?? 0;
+    if (allowInitialLook) {
+      return Math.max(atMs, windowFreeAt, rateFreeAt);
+    }
+    const helperFreeAt = (helperLastPolledAt.get(runId) ?? 0) + REMOTE_HELPER_POLL_MS;
+    const memberFreeAt = memberNextAllowedPollAt.get(memberKey) ?? 0;
+    return Math.max(atMs, helperFreeAt, memberFreeAt, windowFreeAt, rateFreeAt);
+  };
   const childRun = (runId: string): AgentRun | undefined => {
     let run: AgentRun | undefined;
     try {
@@ -785,19 +956,44 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       const input = parseInput(inputJson);
       if (input === undefined) return failure("invalid-agents-input");
 
+      const remotePort = options.remoteDelegation?.();
+      const recordRemoteContent = () => options.recordRemoteResultIngestion?.() ?? true;
+
       if (input.operation === "capabilities") {
+        if (input.member !== undefined) {
+          const remoteCaps = await remoteDelegationCapabilities({
+            port: remotePort,
+            options,
+            member: input.member,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            ...(input.search === undefined ? {} : { search: input.search }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return remoteCaps.ok
+            ? answer(remoteCaps.value)
+            : failure("delegate-target-unavailable", remoteCaps.message);
+        }
+        const members = await listLinkedCapabilityMembers(remotePort, options.parentThreadId);
         return answer({
           status: "ok",
-          ...agentRunDelegationCapabilities(options),
+          ...agentRunDelegationCapabilities(
+            options,
+            input.search === undefined ? undefined : { search: input.search },
+          ),
+          ...(members.length === 0 ? {} : { members }),
         });
       }
 
       if (input.operation === "status") {
+        type StatusChildRow = Record<string, unknown> & {
+          readonly runId: string;
+          readonly waitingOn?: Readonly<Record<string, unknown>>;
+        };
         const children = options.persistence
           .parentSummary(options.parentThreadId as AgentRun["parentThreadId"])
           .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
-        const local = budgetedAgentRunChildren(
-          children.map((entry) => {
+        const localRows: ReadonlyArray<AgentRunStatusRow<StatusChildRow>> = children.map(
+          (entry) => {
             const run = options.persistence.getById(entry.runId);
             const waiting =
               run === undefined || isTerminal(run.lifecycleStatus)
@@ -831,17 +1027,16 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 ? {}
                 : { usageResume: { status: entry.usageResume.status } }),
             };
-            const child: typeof row & { readonly waitingOn?: Readonly<Record<string, unknown>> } =
-              row;
+            const child: StatusChildRow = row;
             if (waiting === undefined || run === undefined)
               return { full: child, bare: child, waiting: false };
-            const full: typeof child = {
+            const full: StatusChildRow = {
               ...row,
               waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES),
             };
             const bareWords = waitingWords(waiting, 0);
-            const bare: typeof child = { ...row, waitingOn: bareWords };
-            const least: typeof child = {
+            const bare: StatusChildRow = { ...row, waitingOn: bareWords };
+            const least: StatusChildRow = {
               runId: row.runId,
               role: row.role,
               task: Array.from(row.task).slice(0, LEAST_TASK_CHARACTERS).join(""),
@@ -858,17 +1053,102 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               waitingOn: bareWords,
             };
             return { full, bare, waiting: true, least };
-          }),
-          { status: "ok" },
+          },
         );
+        const rawRemote = listRemoteHelpers(remotePort, options.parentThreadId, input.runId);
+        const statusNowMs = clockNow();
+        const remoteRows: ReadonlyArray<AgentRunStatusRow<StatusChildRow>> =
+          remotePort === undefined
+            ? []
+            : await Promise.all(
+                rawRemote.map(async (helper) => {
+                  const isActive =
+                    helper.targetThreadId !== undefined &&
+                    (helper.state === "working" || helper.state === "waiting-for-person");
+                  const memberKey = String(helper.memberId);
+                  let updated = helper;
+                  if (isActive && canPollMember(memberKey, statusNowMs, true)) {
+                    recordMemberPoll(memberKey, helper.runId, statusNowMs);
+                    updated = await refreshRemoteHelperState(
+                      remotePort,
+                      options.parentThreadId,
+                      helper,
+                      signal,
+                      (limitedId) => markMemberRateLimited(String(limitedId), clockNow()),
+                    );
+                  }
+                  const baseRow: StatusChildRow = {
+                    runId: updated.runId,
+                    role: updated.role,
+                    lifecycleStatus: remoteLifecycleStatusOf(updated.state),
+                    resultAvailable: updated.state === "completed",
+                    version: updated.version,
+                    generation: updated.generation,
+                    member: String(updated.memberId),
+                    projectId: String(updated.projectId),
+                    ...(updated.targetThreadId === undefined
+                      ? {}
+                      : {
+                          reference: `${updated.targetThreadId}@${String(updated.projectId)}@${String(updated.memberId)}`,
+                        }),
+                    ...(updated.providerInstanceId === undefined
+                      ? {}
+                      : { providerInstanceId: updated.providerInstanceId }),
+                    ...(updated.modelId === undefined ? {} : { modelId: updated.modelId }),
+                    ...(updated.reasoning === undefined ? {} : { reasoning: updated.reasoning }),
+                    ...(updated.compareGroup === undefined
+                      ? {}
+                      : { compareGroup: updated.compareGroup }),
+                  };
+                  if (updated.state !== "waiting-for-person") {
+                    return { full: baseRow, bare: baseRow, waiting: false };
+                  }
+                  const words = await remoteWaitingWords({
+                    port: remotePort,
+                    parentThreadId: options.parentThreadId,
+                    helper: updated,
+                    leftOutMessage: QUESTION_WORDS_LEFT_OUT_MESSAGE,
+                    ...(signal === undefined ? {} : { signal }),
+                  });
+                  const least: StatusChildRow = {
+                    runId: updated.runId,
+                    role: updated.role,
+                    lifecycleStatus: remoteLifecycleStatusOf(updated.state),
+                    resultAvailable: false,
+                    member: String(updated.memberId),
+                    projectId: String(updated.projectId),
+                    ...(updated.targetThreadId === undefined
+                      ? {}
+                      : {
+                          reference: `${updated.targetThreadId}@${String(updated.projectId)}@${String(updated.memberId)}`,
+                        }),
+                    waitingOn: words.bare,
+                  };
+                  return {
+                    full: { ...baseRow, waitingOn: words.full },
+                    bare: { ...baseRow, waitingOn: words.bare },
+                    waiting: true,
+                    least,
+                  };
+                }),
+              );
+        const budgeted = budgetedAgentRunChildren([...localRows, ...remoteRows], { status: "ok" });
         // Marked only for the words this answer carries, after the bound.
         return answer({
-          ...local,
-          children: local.children.map((child) => {
-            const run = child.waitingOn === undefined ? undefined : childRun(child.runId);
-            return run === undefined || child.waitingOn === undefined
+          ...budgeted,
+          children: budgeted.children.map((child) => {
+            if (child.waitingOn === undefined) return child;
+            const run = childRun(child.runId);
+            if (run !== undefined) {
+              return { ...child, waitingOn: markedWords(run, child.waitingOn) };
+            }
+            if (!("prompt" in child.waitingOn)) return child;
+            return recordRemoteContent()
               ? child
-              : { ...child, waitingOn: markedWords(run, child.waitingOn) };
+              : {
+                  ...child,
+                  waitingOn: { kind: "question", requestId: child.waitingOn["requestId"] },
+                };
           }),
         });
       }
@@ -876,6 +1156,46 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       if (input.operation === "delegate") {
         if (input.task === undefined) return failure("invalid-agents-input");
         const outputSchema = input.outputSchema;
+        if (input.member !== undefined) {
+          if (outputSchema !== undefined) {
+            return failure(
+              "invalid-agents-input",
+              "outputSchema is only supported for local delegations; omit outputSchema when delegating to a linked computer with member.",
+            );
+          }
+          if (input.includeParentContext === true) {
+            return failure(
+              "invalid-agents-input",
+              "includeParentContext is only supported for local delegations; include relevant background in task when delegating with member.",
+            );
+          }
+          const startedRemote = await startRemoteAgentRunDelegation({
+            port: remotePort,
+            options,
+            member: input.member,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            task: input.task,
+            ...(input.role === undefined ? {} : { role: input.role }),
+            ...(input.providerInstanceId === undefined
+              ? {}
+              : { providerInstanceId: input.providerInstanceId }),
+            ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+            ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+            ...(input.options === undefined ? {} : { optionsRecord: input.options }),
+            ...(input.level === undefined ? {} : { level: input.level }),
+            ...(input.isolation === undefined ? {} : { isolation: input.isolation }),
+            ...(input.compareGroup === undefined ? {} : { compareGroup: input.compareGroup }),
+            ...(input.after === undefined ? {} : { after: input.after }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          if (!startedRemote.ok) {
+            if (startedRemote.error !== undefined) {
+              return failure(startedRemote.error, startedRemote.message);
+            }
+            return answer(startedRemote.result);
+          }
+          return answer(startedRemote.result);
+        }
         const taskText =
           outputSchema === undefined
             ? input.task
@@ -911,6 +1231,34 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       if (input.operation === "steer") {
         if (input.runId === undefined || input.message === undefined)
           return failure("invalid-agents-input");
+        const remoteHelper =
+          childRun(input.runId) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+            : undefined;
+        if (remoteHelper !== undefined && remotePort !== undefined) {
+          const steerRefusal = await helperSteerRefusal(
+            options,
+            { startsTurnHere: false, mayAsk: false },
+            signal,
+          );
+          if (steerRefusal !== undefined) {
+            return answer({
+              status: "refused",
+              reason: steerRefusal.reason,
+              runId: input.runId,
+              ...(steerRefusal.message === undefined ? {} : { message: steerRefusal.message }),
+            });
+          }
+          return answer(
+            await steerRemoteHelper({
+              port: remotePort,
+              options,
+              helper: remoteHelper,
+              message: input.message,
+              ...(signal === undefined ? {} : { signal }),
+            }),
+          );
+        }
         return answer(
           await steerAgentRunDelegation(
             options,
@@ -924,6 +1272,35 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.runId === undefined || input.message === undefined)
           return failure("invalid-agents-input");
         if (input.expectedVersion === undefined) return failure("invalid-agents-input");
+        const remoteHelper =
+          childRun(input.runId) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+            : undefined;
+        if (remoteHelper !== undefined && remotePort !== undefined) {
+          const steerRefusal = await helperSteerRefusal(
+            options,
+            { startsTurnHere: false, mayAsk: true },
+            signal,
+          );
+          if (steerRefusal !== undefined) {
+            return answer({
+              status: "refused",
+              reason: steerRefusal.reason,
+              runId: input.runId,
+              ...(steerRefusal.message === undefined ? {} : { message: steerRefusal.message }),
+            });
+          }
+          return answer(
+            await followUpRemoteHelper({
+              port: remotePort,
+              options,
+              helper: remoteHelper,
+              expectedVersion: input.expectedVersion,
+              message: input.message,
+              ...(signal === undefined ? {} : { signal }),
+            }),
+          );
+        }
         const followUpRunId = input.runId;
         const followUpResult = await followUpAgentRunDelegation(
           options,
@@ -949,8 +1326,22 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       if (input.operation === "wait") {
         const runIds = input.runIds ?? (input.runId === undefined ? undefined : [input.runId]);
         if (runIds === undefined) return failure("invalid-agents-input");
+        if (
+          input.untilOutput === true &&
+          remotePort !== undefined &&
+          runIds.some(
+            (id) =>
+              childRun(id) === undefined &&
+              findRemoteHelper(remotePort, options.parentThreadId, id) !== undefined,
+          )
+        ) {
+          return failure(
+            "invalid-agents-input",
+            "untilOutput is only supported for local delegations; remote helpers on linked computers return text replies.",
+          );
+        }
         const waitLimitMs = options.waitLimitMs?.() ?? DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS * 1_000;
-        const deadline = Date.now() + Math.min(Math.max(input.timeoutMs ?? 30_000, 0), waitLimitMs);
+        const deadline = clockNow() + Math.min(Math.max(input.timeoutMs ?? 30_000, 0), waitLimitMs);
         const readCurrentOutput = (runId: string): StoredStructuredOutput | undefined => {
           const run = childRun(runId);
           return options.structuredOutputs?.readForGeneration(runId, run?.generation ?? 1);
@@ -1024,6 +1415,74 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
           const targetRunId = runIds[0] ?? "";
+          if (
+            childRun(targetRunId) === undefined &&
+            remotePort !== undefined &&
+            findRemoteHelper(remotePort, options.parentThreadId, targetRunId) !== undefined
+          ) {
+            let firstLook = true;
+            for (;;) {
+              if (signal?.aborted) return failure("tool-interrupted");
+              const current = findRemoteHelper(remotePort, options.parentThreadId, targetRunId);
+              if (current === undefined) return failure("run-not-found");
+              const nowMs = clockNow();
+              const memberKey = String(current.memberId);
+              const isActive =
+                current.targetThreadId !== undefined &&
+                (current.state === "working" || current.state === "waiting-for-person");
+              const allowInitial = firstLook;
+              firstLook = false;
+              let refreshed = current;
+              if (isActive && canPollMember(memberKey, nowMs, allowInitial)) {
+                recordMemberPoll(memberKey, current.runId, nowMs);
+                refreshed = await refreshRemoteHelperState(
+                  remotePort,
+                  options.parentThreadId,
+                  current,
+                  signal,
+                  (limitedId) => markMemberRateLimited(String(limitedId), clockNow()),
+                );
+              }
+              if (refreshed.state !== "working") {
+                const collected = await collectRemoteHelperResult({
+                  port: remotePort,
+                  parentThreadId: options.parentThreadId,
+                  helper: refreshed,
+                  recordExternalContent: recordRemoteContent,
+                  waitingMessage: WAITING_ON_PERSON_MESSAGE,
+                  roomBytes: MAX_PROVIDER_TOOL_RESULT_BYTES - WAIT_ENTRY_OVERHEAD_BYTES,
+                  clipToRoomBytes: true,
+                  ...(signal === undefined ? {} : { signal }),
+                });
+                return collected.ok
+                  ? answer(collected.result)
+                  : failure(collected.reason, collected.message);
+              }
+              const afterNowMs = clockNow();
+              const remaining = deadline - afterNowMs;
+              if (remaining <= 0) {
+                return answer({
+                  status: "still-running",
+                  lifecycleStatus: remoteLifecycleStatusOf(refreshed.state),
+                  member: String(refreshed.memberId),
+                });
+              }
+              const nextDelay = Math.max(
+                250,
+                nextRemoteHelperDueAt(
+                  String(refreshed.memberId),
+                  refreshed.runId,
+                  afterNowMs,
+                  false,
+                ) - afterNowMs,
+              );
+              try {
+                await sleep(Math.min(nextDelay, remaining), signal);
+              } catch {
+                return failure("tool-interrupted");
+              }
+            }
+          }
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
             if (localWaitsOnPerson(targetRunId)) {
@@ -1038,7 +1497,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 );
             }
             if (waitSettles(targetRunId)) {
-              const remaining = deadline - Date.now();
+              const remaining = deadline - clockNow();
               if (awaitingOutput(targetRunId)) {
                 if (remaining > 0) {
                   await options.structuredOutputs?.waitForOutput(
@@ -1082,7 +1541,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 return attachAdmittedStructuredOutput(run, settled, stored);
               }
             }
-            const remaining = deadline - Date.now();
+            const remaining = deadline - clockNow();
             if (remaining <= 0) {
               const run = childRun(targetRunId);
               return answer({ status: "still-running", lifecycleStatus: run?.lifecycleStatus });
@@ -1104,22 +1563,107 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         // push it past the budget is left uncollected and still owed, never
         // handed back as a cut-off preview.
         const waitFor = input.waitFor ?? "all";
+        const polledInThisWait = new Set<string>();
+        const remoteChildOf = (id: string) =>
+          childRun(id) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, id)
+            : undefined;
         /**
          * A helper waiting on its person makes no progress until the person
          * answers, so it answers the wait at once even when every result was
          * asked for: the rest stay pending, their replies still owed.
          */
-        const waitsOnPerson = (runId: string): boolean => localWaitsOnPerson(runId);
+        const waitsOnPerson = (runId: string): boolean =>
+          localWaitsOnPerson(runId) || remoteChildOf(runId)?.state === "waiting-for-person";
+        const anyWaitSettles = (runId: string): boolean => {
+          const remoteEntry = remoteChildOf(runId);
+          return remoteEntry !== undefined
+            ? remoteEntry.state !== "working"
+            : waitSettles(runId) && !awaitingOutput(runId);
+        };
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
-          const settles = runIds.filter((runId) => waitSettles(runId) && !awaitingOutput(runId));
+          if (remotePort !== undefined) {
+            const nowMs = clockNow();
+            const activeByMember = new Map<string, RemoteHelperEntryForPoll[]>();
+            type RemoteHelperEntryForPoll = NonNullable<ReturnType<typeof remoteChildOf>>;
+            for (const id of runIds) {
+              const remoteEntry = remoteChildOf(id);
+              if (
+                remoteEntry === undefined ||
+                remoteEntry.targetThreadId === undefined ||
+                (remoteEntry.state !== "working" && remoteEntry.state !== "waiting-for-person")
+              ) {
+                continue;
+              }
+              const memberKey = String(remoteEntry.memberId);
+              const group = activeByMember.get(memberKey);
+              if (group === undefined) {
+                activeByMember.set(memberKey, [remoteEntry]);
+              } else {
+                group.push(remoteEntry);
+              }
+            }
+            await Promise.all(
+              [...activeByMember.entries()].map(async ([memberKey, entriesOnMember]) => {
+                const unseen = entriesOnMember.filter(
+                  (entry) => !polledInThisWait.has(entry.runId),
+                );
+                if (unseen.length > 0) {
+                  const toPoll: RemoteHelperEntryForPoll[] = [];
+                  for (const entry of unseen) {
+                    polledInThisWait.add(entry.runId);
+                    if (canPollMember(memberKey, nowMs, true)) {
+                      recordMemberPoll(memberKey, entry.runId, nowMs);
+                      toPoll.push(entry);
+                    }
+                  }
+                  await Promise.all(
+                    toPoll.map((entry) =>
+                      refreshRemoteHelperState(
+                        remotePort,
+                        options.parentThreadId,
+                        entry,
+                        signal,
+                        (limitedId) => markMemberRateLimited(String(limitedId), clockNow()),
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                const dueOnMember = entriesOnMember
+                  .filter(
+                    (entry) =>
+                      nowMs - (helperLastPolledAt.get(entry.runId) ?? 0) >= REMOTE_HELPER_POLL_MS,
+                  )
+                  .toSorted(
+                    (a, b) =>
+                      (helperLastPolledAt.get(a.runId) ?? 0) -
+                      (helperLastPolledAt.get(b.runId) ?? 0),
+                  );
+                const nextToPoll = dueOnMember[0];
+                if (nextToPoll !== undefined && canPollMember(memberKey, nowMs, false)) {
+                  recordMemberPoll(memberKey, nextToPoll.runId, nowMs);
+                  await refreshRemoteHelperState(
+                    remotePort,
+                    options.parentThreadId,
+                    nextToPoll,
+                    signal,
+                    (limitedId) => markMemberRateLimited(String(limitedId), clockNow()),
+                  );
+                }
+              }),
+            );
+          }
+          const settles = runIds.filter(anyWaitSettles);
           const onPerson =
             waitFor === "all" && settles.length < runIds.length ? runIds.filter(waitsOnPerson) : [];
           const ready = onPerson.length > 0 ? onPerson : settles;
           const done =
             onPerson.length > 0 ||
             (waitFor === "any" ? ready.length > 0 : ready.length === runIds.length);
-          const remaining = deadline - Date.now();
+          const afterPollNowMs = clockNow();
+          const remaining = deadline - afterPollNowMs;
           if (done || remaining <= 0) {
             const settled: Array<unknown> = [];
             const withheld: Array<string> = [];
@@ -1144,7 +1688,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             const setAside = new Map<string, number>();
             for (const runId of order) {
               if (!waitsOnPerson(runId)) continue;
-              setAside.set(runId, bareWaitingBytes(runId));
+              const localBytes = bareWaitingBytes(runId);
+              setAside.set(runId, localBytes > 0 ? localBytes : WAIT_ENTRY_OVERHEAD_BYTES + 384);
             }
             let reserved = [...setAside.values()].reduce((sum, each) => sum + each, 0);
             const roomFor = (runId: string): number => {
@@ -1153,6 +1698,33 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               return MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - reserved;
             };
             for (const runId of order) {
+              const remoteEntry = remoteChildOf(runId);
+              if (remoteEntry !== undefined && remotePort !== undefined) {
+                const collected = await collectRemoteHelperResult({
+                  port: remotePort,
+                  parentThreadId: options.parentThreadId,
+                  helper: remoteEntry,
+                  recordExternalContent: recordRemoteContent,
+                  waitingMessage: WAITING_ON_PERSON_MESSAGE,
+                  leftOutMessage: QUESTION_WORDS_LEFT_OUT_MESSAGE,
+                  roomBytes: roomFor(runId) - WAIT_ENTRY_OVERHEAD_BYTES,
+                  clipToRoomBytes: runIds.length === 1,
+                  ...(signal === undefined ? {} : { signal }),
+                });
+                if (!collected.ok) {
+                  if (collected.reason === "result-too-large") {
+                    withheld.push(runId);
+                    continue;
+                  }
+                  include(runId, {
+                    runId,
+                    ...failure(collected.reason, collected.message).result,
+                  });
+                  continue;
+                }
+                include(runId, { runId, ...collected.result });
+                continue;
+              }
               if (waitsOnPerson(runId)) {
                 const waiting = settleWait(runId, roomFor(runId));
                 if (waiting !== undefined) waitingEntries.set(runId, waiting);
@@ -1228,7 +1800,28 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           const waitingForOutput = runIds.filter(
             (runId) => waitSettles(runId) && awaitingOutput(runId),
           );
-          const stepMs = Math.min(250, remaining);
+          const hasPendingLocalRun = runIds.some(
+            (runId) => childRun(runId) !== undefined && !anyWaitSettles(runId),
+          );
+          let nextSleepBudgetMs = 250;
+          if (!hasPendingLocalRun && waitingForOutput.length === 0) {
+            let earliestRemoteDueAt = Number.POSITIVE_INFINITY;
+            for (const id of runIds) {
+              const remoteEntry = remoteChildOf(id);
+              if (remoteEntry === undefined || remoteEntry.state !== "working") continue;
+              const dueAt = nextRemoteHelperDueAt(
+                String(remoteEntry.memberId),
+                remoteEntry.runId,
+                afterPollNowMs,
+                !polledInThisWait.has(remoteEntry.runId),
+              );
+              if (dueAt < earliestRemoteDueAt) earliestRemoteDueAt = dueAt;
+            }
+            if (Number.isFinite(earliestRemoteDueAt)) {
+              nextSleepBudgetMs = Math.max(250, earliestRemoteDueAt - afterPollNowMs);
+            }
+          }
+          const stepMs = Math.min(nextSleepBudgetMs, remaining);
           try {
             if (waitingForOutput.length > 0 && options.structuredOutputs !== undefined) {
               const store = options.structuredOutputs;
@@ -1256,6 +1849,58 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           input.answer === undefined
         )
           return failure("invalid-agents-input");
+        const remoteHelper =
+          childRun(input.runId) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+            : undefined;
+        if (remoteHelper !== undefined && remotePort !== undefined) {
+          const steerRefusal = await helperSteerRefusal(
+            options,
+            { startsTurnHere: false, mayAsk: false },
+            signal,
+          );
+          if (steerRefusal !== undefined) {
+            return answer({
+              status: "refused",
+              reason: steerRefusal.reason,
+              runId: input.runId,
+              requestId: input.requestId,
+              message: `${steerRefusal.message === undefined ? "" : `${steerRefusal.message} `}The question still waits; the person answers it on its card.`,
+            });
+          }
+          const remoteOutcome = await answerRemoteHelperQuestion({
+            port: remotePort,
+            options,
+            helper: remoteHelper,
+            requestId: input.requestId,
+            answer: input.answer,
+            ...(options.strict === undefined ? {} : { strict: options.strict }),
+            ...(options.askRemoteQuestionAnswer === undefined
+              ? {}
+              : { ask: options.askRemoteQuestionAnswer }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          if (typeof remoteOutcome !== "string") {
+            return answer({
+              status: "refused",
+              reason: remoteOutcome.reason,
+              runId: input.runId,
+              requestId: input.requestId,
+              message: `${remoteOutcome.message} The question still waits; the person answers it on its card.`,
+            });
+          }
+          if (remoteOutcome === "answered") {
+            return answer({
+              status: "answered",
+              runId: input.runId,
+              requestId: input.requestId,
+            });
+          }
+          if (remoteOutcome === "invalid-answer") {
+            return failure("invalid-answer", INVALID_QUESTION_SET_ANSWER);
+          }
+          return failure(remoteOutcome === "declined" ? "answer-declined" : remoteOutcome);
+        }
         const run = childRun(input.runId);
         if (run === undefined) return failure("run-not-found");
         if (options.answerChildQuestion === undefined) return failure("tool-unavailable");
@@ -1294,6 +1939,22 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
 
       // cancel
       if (input.runId === undefined) return failure("invalid-agents-input");
+      const remoteHelper =
+        childRun(input.runId) === undefined
+          ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+          : undefined;
+      if (remoteHelper !== undefined && remotePort !== undefined) {
+        const cancelled = await cancelRemoteHelper({
+          port: remotePort,
+          options,
+          helper: remoteHelper,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        if (cancelled["status"] === "refused" && cancelled["reason"] === "unauthorized") {
+          return failure("cancel-unauthorized");
+        }
+        return answer(cancelled);
+      }
       const run = childRun(input.runId);
       if (run === undefined) return failure("run-not-found");
       if (!options.authorizeCancel(run)) return failure("cancel-unauthorized");

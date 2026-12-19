@@ -10,6 +10,8 @@ import {
   decodeUtcTimestamp,
   decodeWorkThreadId,
   type ForkWorkThreadCommand,
+  type ProviderModelOption,
+  type ProviderModelOptionValues,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueResult,
   type ThreadMessageQueueScope,
@@ -22,6 +24,8 @@ import {
 } from "@octant/contracts";
 import {
   parseSiblingThreadReference,
+  resolveOrchestrationModelOptionValues,
+  resolveProviderInstanceIdentifier,
   workAccessWithin,
   type OfferedProviderModels,
 } from "@octant/domain";
@@ -91,8 +95,13 @@ export interface WorkThreadLifecycleDeps {
       readonly access: WorkAccess;
       readonly providerInstanceId: WorkThread["providerInstanceId"];
       readonly modelId: WorkThread["modelId"];
+      readonly modelOptionValues?: ProviderModelOptionValues;
     },
   ) => Promise<boolean>;
+  readonly readModelOptions?: (
+    providerInstanceId: WorkThread["providerInstanceId"],
+    modelId: WorkThread["modelId"],
+  ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** Starts a turn on the thread; `busy` while one already runs. */
   readonly startTurn: (
     windowId: WindowId,
@@ -492,6 +501,11 @@ export function createWorkThreadLifecyclePort(
       const threads = paired.threads;
       const callerAccess = deps.accessOf(caller);
       const levels: WorkAccess[] = [];
+      const resolvedSpecs: Array<{
+        readonly targetProviderId: WorkThread["providerInstanceId"];
+        readonly targetModelId: WorkThread["modelId"];
+        readonly modelOptionValues: WorkThread["modelOptionValues"];
+      }> = [];
       for (const spec of threads) {
         if (spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined) {
           return fail(
@@ -511,7 +525,33 @@ export function createWorkThreadLifecyclePort(
             "A Work thread's level is ask-first, auto-accept-edits, auto, or full-access.",
           );
         }
+        const targetProviderId = (spec.providerInstanceId ??
+          String(caller.providerInstanceId)) as WorkThread["providerInstanceId"];
+        const targetModelId = (spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"];
+        let modelOptionValues = spec.modelOptionValues;
+        if (
+          modelOptionValues === undefined &&
+          (spec.reasoning !== undefined || spec.options !== undefined)
+        ) {
+          if (deps.readModelOptions === undefined) {
+            return fail(
+              "reasoning-unsupported",
+              "Model option resolution is unavailable on this host.",
+            );
+          }
+          const resolvedOpt = resolveOrchestrationModelOptionValues({
+            declaredOptions: deps.readModelOptions(targetProviderId, targetModelId),
+            modelId: String(targetModelId),
+            reasoning: spec.reasoning,
+            options: spec.options,
+          });
+          if (!resolvedOpt.ok) {
+            return fail(resolvedOpt.reason, `"${spec.title}": ${resolvedOpt.message}`);
+          }
+          modelOptionValues = resolvedOpt.modelOptionValues;
+        }
         levels.push(level);
+        resolvedSpecs.push({ targetProviderId, targetModelId, modelOptionValues });
       }
       // A thread started above the caller's level lowers a guardrail, which
       // the journal records with who allowed it: that launch asks at every
@@ -536,15 +576,24 @@ export function createWorkThreadLifecyclePort(
       const launched: Array<Record<string, unknown>> = [];
       for (const [index, spec] of threads.entries()) {
         const threadId = decodeWorkThreadId(deps.uuid());
+        const resolvedSpec = resolvedSpecs[index];
+        const targetProviderId =
+          resolvedSpec?.targetProviderId ??
+          ((spec.providerInstanceId ??
+            String(caller.providerInstanceId)) as WorkThread["providerInstanceId"]);
+        const targetModelId =
+          resolvedSpec?.targetModelId ??
+          ((spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"]);
+        const modelOptionValues = resolvedSpec?.modelOptionValues;
         const created = await deps
           .createThread(input.windowId, {
             threadId,
             projectId: caller.projectId,
             title: spec.title,
             access: levels[index] ?? callerAccess,
-            providerInstanceId: (spec.providerInstanceId ??
-              String(caller.providerInstanceId)) as WorkThread["providerInstanceId"],
-            modelId: (spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"],
+            providerInstanceId: targetProviderId,
+            modelId: targetModelId,
+            ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
           })
           .catch(() => false);
         const target = created ? deps.readThread(threadId) : undefined;
@@ -769,21 +818,57 @@ export function createWorkThreadLifecyclePort(
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
-      if (input.modelSelection.reasoning !== undefined) {
-        return fail(
-          "reasoning-unsupported",
-          "A Work thread's reasoning is set in the thread, not by another agent.",
-        );
+      let rawProviderId = input.modelSelection.providerInstanceId;
+      if (rawProviderId !== undefined && deps.providerModels !== undefined) {
+        const matched = resolveProviderInstanceIdentifier(rawProviderId, deps.providerModels());
+        if (matched === "ambiguous") {
+          return fail(
+            "invalid-input",
+            `Multiple providers match "${rawProviderId}"; pass its exact providerInstanceId.`,
+          );
+        }
+        if (matched !== undefined) rawProviderId = matched.providerInstanceId;
+      }
+      const providerInstanceId = (rawProviderId ??
+        String(target.providerInstanceId)) as WorkThread["providerInstanceId"];
+      const modelId = input.modelSelection.modelId as WorkThread["modelId"];
+      let nextModelOptionValues: ProviderModelOptionValues | undefined;
+      let requestedReasoning: string | undefined;
+      if (
+        input.modelSelection.reasoning !== undefined ||
+        input.modelSelection.options !== undefined
+      ) {
+        if (deps.readModelOptions === undefined) {
+          return fail(
+            "reasoning-unsupported",
+            "A Work thread's reasoning is set in the thread, not by another agent.",
+          );
+        }
+        const sameModel =
+          String(providerInstanceId) === String(target.providerInstanceId) &&
+          String(modelId) === String(target.modelId);
+        const resolvedOption = resolveOrchestrationModelOptionValues({
+          declaredOptions: deps.readModelOptions(providerInstanceId, modelId),
+          modelId: String(modelId),
+          reasoning: input.modelSelection.reasoning,
+          options: input.modelSelection.options,
+          baseOptions: sameModel ? target.modelOptionValues : undefined,
+        });
+        if (!resolvedOption.ok) {
+          return fail(resolvedOption.reason, resolvedOption.message);
+        }
+        requestedReasoning = resolvedOption.reasoning;
+        nextModelOptionValues = resolvedOption.modelOptionValues;
       }
       const gate = await requireApproval(
         input.callerThreadId,
         input.strict,
-        `Change model on thread "${target.title}" to ${input.modelSelection.modelId}?`,
+        `Change model on thread "${target.title}" to ${input.modelSelection.modelId}${
+          requestedReasoning === undefined ? "" : ` (reasoning: ${requestedReasoning})`
+        }?`,
         signal,
       );
       if (gate !== undefined) return gate;
-      const providerInstanceId = (input.modelSelection.providerInstanceId ??
-        String(target.providerInstanceId)) as WorkThread["providerInstanceId"];
       const refused = await runCommand(
         input.windowId,
         {
@@ -791,7 +876,10 @@ export function createWorkThreadLifecyclePort(
           threadId: target.id,
           expectedVersion: target.version,
           providerInstanceId,
-          modelId: input.modelSelection.modelId as WorkThread["modelId"],
+          modelId,
+          ...(nextModelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: nextModelOptionValues }),
         },
         "configure-failed",
       );
@@ -801,6 +889,10 @@ export function createWorkThreadLifecyclePort(
         reference: referenceOf(target),
         providerInstanceId: String(providerInstanceId),
         modelId: input.modelSelection.modelId,
+        ...(requestedReasoning === undefined ? {} : { reasoning: requestedReasoning }),
+        ...(nextModelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: nextModelOptionValues }),
       });
     },
 

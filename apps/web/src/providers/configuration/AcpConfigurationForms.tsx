@@ -1,12 +1,13 @@
 import {
   acpAgentProfile,
+  isIsolatedAcpAuthentication,
   type AcpAgentAuthentication,
   type AcpAgentGoogleCloud,
   type AcpAgentKind,
   type AcpAgentProviderInstance,
   type ProviderInstance,
 } from "@octant/contracts";
-import { formatAntigravitySignInCommand } from "@octant/domain";
+import { formatAntigravitySignInCommand, formatIsolatedAcpSignInCommand } from "@octant/domain";
 import { useRef, useState, type RefObject } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -19,9 +20,13 @@ import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 /** The postures Settings lets a person choose for an ACP agent, in profile order. */
 export function offeredAcpAuthentication(
   kind: AcpAgentKind,
+  options?: { readonly includeIsolatedAccount?: boolean },
 ): ReadonlyArray<AcpAgentAuthentication> {
   const profile = acpAgentProfile(kind);
-  return profile.offeredAuthentication ?? profile.authentication;
+  const offered = profile.offeredAuthentication ?? profile.authentication;
+  return options?.includeIsolatedAccount === true
+    ? offered
+    : offered.filter((posture) => posture !== "isolated-account");
 }
 
 function postureLabel(kind: AcpAgentKind, posture: AcpAgentAuthentication): string {
@@ -30,6 +35,7 @@ function postureLabel(kind: AcpAgentKind, posture: AcpAgentAuthentication): stri
   if (named !== undefined) return named;
   if (posture === "api-key") return profile.apiKeyLabel ?? "API key";
   if (posture === "agent-platform") return "Agent Platform";
+  if (posture === "isolated-account") return "Separate account";
   return "Provider CLI login (recommended)";
 }
 
@@ -48,6 +54,7 @@ export function acpAuthenticationFact(instance: AcpAgentProviderInstance): strin
         ? "Agent Platform"
         : `Agent Platform project ${googleCloud.project} (${googleCloud.location})`;
     case "isolated-google":
+    case "isolated-account":
       return postureLabel(instance.driverKind, authentication);
     case "subscription":
       return `${profile.name} subscription`;
@@ -152,7 +159,7 @@ export function AcpAgentCreateAuthenticationFields(props: {
         </label>
       ) : (
         <p className="provider-settings__field-guidance">
-          {props.authentication === "isolated-google" ? (
+          {isIsolatedAcpAuthentication(props.authentication) ? (
             "After adding the account, open its settings and run the sign-in command in a terminal."
           ) : (
             <>
@@ -174,9 +181,11 @@ export function AcpAgentConfigurationForm(props: {
 }) {
   const kind = props.instance.driverKind;
   const profile = acpAgentProfile(kind);
-  const offered = offeredAcpAuthentication(kind);
-  const credentialInput = useRef<HTMLInputElement>(null);
   const saved = props.instance.configuration.authentication;
+  const offered = offeredAcpAuthentication(kind, {
+    includeIsolatedAccount: saved === "isolated-account",
+  });
+  const credentialInput = useRef<HTMLInputElement>(null);
   // A saved posture Settings no longer offers (a Mistral Vibe instance
   // discovery registered on its subscription) opens on the first one it does.
   const [authentication, setAuthentication] = useState<AcpAgentAuthentication | undefined>(
@@ -290,11 +299,15 @@ export function AcpAgentConfigurationForm(props: {
           />
         </SettingRow>
       ) : null}
-      {authentication === "isolated-google" ? (
-        saved === "isolated-google" && props.instance.isolatedAccountHome !== undefined ? (
+      {isIsolatedAcpAuthentication(authentication) ? (
+        saved === authentication && props.instance.isolatedAccountHome !== undefined ? (
           <SettingRow
             label="Sign-in command"
-            description="Run this command in a terminal on the computer running Octant, then sign in to Google."
+            description={
+              authentication === "isolated-google"
+                ? "Run this command in a terminal on the computer running Octant, then sign in to Google."
+                : "Run this command in a terminal on the computer running Octant to sign into this separate account."
+            }
             htmlFor={`provider-${props.instance.id}-sign-in-control`}
             scope="host"
             settingId={`provider-${props.instance.id}-sign-in`}
@@ -306,10 +319,18 @@ export function AcpAgentConfigurationForm(props: {
               onFocus={(event) => event.currentTarget.select()}
               readOnly
               spellCheck={false}
-              value={formatAntigravitySignInCommand(
-                props.instance.configuration.binaryPath,
-                props.instance.isolatedAccountHome,
-              )}
+              value={
+                authentication === "isolated-google"
+                  ? formatAntigravitySignInCommand(
+                      props.instance.configuration.binaryPath,
+                      props.instance.isolatedAccountHome,
+                    )
+                  : formatIsolatedAcpSignInCommand(
+                      props.instance.configuration.binaryPath,
+                      props.instance.isolatedAccountHome,
+                      profile.signInArgs,
+                    )
+              }
             />
           </SettingRow>
         ) : (

@@ -431,7 +431,7 @@ const dualAuthCliProviders = [
     displayName: "GLM local",
     binaryPath: "/Users/example/.local/bin/glm-acp-agent",
     updatedBinaryPath: "/opt/homebrew/bin/glm-acp-agent",
-    rejection: "GLM Agent authentication must be provider-owned or api-key.",
+    rejection: "GLM Agent authentication must be provider-owned or isolated-account or api-key.",
   },
   {
     label: "Gemini CLI",
@@ -439,7 +439,7 @@ const dualAuthCliProviders = [
     displayName: "Gemini local",
     binaryPath: "/Users/example/.local/bin/gemini",
     updatedBinaryPath: "/opt/homebrew/bin/gemini",
-    rejection: "Gemini CLI authentication must be provider-owned or api-key.",
+    rejection: "Gemini CLI authentication must be provider-owned or isolated-account or api-key.",
   },
   {
     label: "Cline",
@@ -447,7 +447,7 @@ const dualAuthCliProviders = [
     displayName: "Cline local",
     binaryPath: "/Users/example/.local/bin/cline",
     updatedBinaryPath: "/opt/homebrew/bin/cline",
-    rejection: "Cline authentication must be provider-owned or api-key.",
+    rejection: "Cline authentication must be provider-owned or isolated-account or api-key.",
   },
   {
     label: "Qwen Code",
@@ -455,12 +455,12 @@ const dualAuthCliProviders = [
     displayName: "Qwen local",
     binaryPath: "/Users/example/.local/bin/qwen",
     updatedBinaryPath: "/opt/homebrew/bin/qwen",
-    rejection: "Qwen Code authentication must be provider-owned or api-key.",
+    rejection: "Qwen Code authentication must be provider-owned or isolated-account or api-key.",
   },
 ] as const;
 
 type DualAuthCliKind = (typeof dualAuthCliProviders)[number]["kind"];
-type DualAuthCliMode = "provider-owned" | "api-key";
+type DualAuthCliMode = "provider-owned" | "isolated-account" | "api-key";
 
 function createDualAuthCliProvider(
   kind: DualAuthCliKind,
@@ -1734,7 +1734,7 @@ describe("provider instance policy", () => {
     ).toThrow("The configuration names a different provider runtime.");
   });
 
-  it("refuses a posture on an ACP agent whose profile lists none", () => {
+  it("refuses an unoffered authentication posture on Kilo while accepting an isolated account", () => {
     expect(() =>
       acpPolicy.createAcpAgentProvider({
         id: ids.local,
@@ -1744,7 +1744,24 @@ describe("provider instance policy", () => {
         expectedVersion: version(0),
         createdAt,
       }),
-    ).toThrow("Kilo takes no authentication setting.");
+    ).toThrow("Kilo authentication must be provider-owned or isolated-account.");
+    const isolated = acpPolicy.createAcpAgentProvider({
+      id: ids.local,
+      displayName: "Kilo Aurora",
+      configuration: {
+        kind: "kilo-acp",
+        binaryPath: "/bin/kilo",
+        authentication: "isolated-account",
+      },
+      existingInstances: [],
+      expectedVersion: version(0),
+      createdAt,
+    });
+    expect(isolated.configuration).toEqual({
+      kind: "kilo-acp",
+      binaryPath: "/bin/kilo",
+      authentication: "isolated-account",
+    });
   });
 
   it("keeps an Antigravity instance's sign-in, and the Cloud project only with Agent Platform", () => {
@@ -2105,7 +2122,7 @@ describe("provider instance policy", () => {
         expectedVersion: version(0),
         createdAt,
       }),
-    ).toThrow("Grok Build authentication must be subscription or api-key.");
+    ).toThrow("Grok Build authentication must be subscription or isolated-account or api-key.");
     expect(() =>
       acpPolicy.changeAcpAgentConfiguration(
         grokProvider(),
@@ -2146,7 +2163,7 @@ describe("provider instance policy", () => {
 
   it.each(
     dualAuthCliProviders.flatMap((provider) =>
-      (["provider-owned", "api-key"] as const).map((authentication) => ({
+      (["provider-owned", "isolated-account", "api-key"] as const).map((authentication) => ({
         ...provider,
         authentication,
       })),
@@ -2187,7 +2204,7 @@ describe("provider instance policy", () => {
   );
 
   it.each(dualAuthCliProviders)(
-    "refuses $label authentication that is neither provider-owned nor api-key",
+    "refuses $label authentication outside provider-owned, isolated-account, and api-key",
     ({ kind, binaryPath, displayName, rejection }) => {
       expect(() =>
         createDualAuthCliProviderWithInvalidAuthentication(kind, binaryPath, displayName),
@@ -2290,7 +2307,7 @@ describe("provider instance policy", () => {
         expectedVersion: version(0),
         createdAt,
       }),
-    ).toThrow("Devin authentication must be subscription.");
+    ).toThrow("Devin authentication must be subscription or isolated-account.");
     expect(() =>
       acpPolicy.changeAcpAgentConfiguration(
         devinProvider(),

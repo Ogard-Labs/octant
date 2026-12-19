@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractReasoningFromModelOptions,
   findSubagentModelTags,
+  formatOrchestrationModelOptions,
   formatSubagentModelTag,
+  resolveOrchestrationModelOptionValues,
   subagentReasoningValues,
 } from "./subagentModelTag";
 
@@ -49,5 +52,81 @@ describe("subagent model tags", () => {
         ],
       }),
     ).toEqual(["low", "high"]);
+    expect(
+      subagentReasoningValues({
+        options: [
+          {
+            id: "thought_level",
+            displayName: "Thought level",
+            kind: "selection",
+            values: ["medium", "high"],
+          },
+          { id: "thinking", displayName: "Thinking", kind: "selection", values: ["high", "max"] },
+        ],
+      }),
+    ).toEqual(["medium", "high", "max"]);
+  });
+
+  it("formats declared model options and resolves selection, boolean, and clearing overrides", () => {
+    const declared = [
+      {
+        id: "thought_level",
+        displayName: "Thought level",
+        kind: "selection" as const,
+        values: ["low", "medium", "high"] as const,
+      },
+      {
+        id: "fast",
+        displayName: "Fast mode",
+        kind: "boolean" as const,
+      },
+    ];
+    expect(formatOrchestrationModelOptions(declared)).toEqual([
+      {
+        id: "thought_level",
+        label: "Thought level",
+        kind: "selection",
+        values: ["low", "medium", "high"],
+      },
+      {
+        id: "fast",
+        label: "Fast mode",
+        kind: "boolean",
+        values: [false, true],
+      },
+    ]);
+
+    const resolved = resolveOrchestrationModelOptionValues({
+      declaredOptions: declared,
+      modelId: "claude-opus-5-5",
+      options: { thought_level: "high", fast: true },
+    });
+    expect(resolved).toEqual({
+      ok: true,
+      modelOptionValues: { thought_level: "high", fast: "true" },
+      reasoning: "high",
+    });
+    expect(extractReasoningFromModelOptions({ thought_level: "high" })).toBe("high");
+
+    const cleared = resolveOrchestrationModelOptionValues({
+      declaredOptions: declared,
+      modelId: "claude-opus-5-5",
+      baseOptions: { thought_level: "low", fast: "true" },
+      options: {},
+    });
+    expect(cleared).toEqual({
+      ok: true,
+      modelOptionValues: {},
+    });
+
+    const invalid = resolveOrchestrationModelOptionValues({
+      declaredOptions: declared,
+      modelId: "claude-opus-5-5",
+      options: { thought_level: "extreme" },
+    });
+    expect(invalid).toMatchObject({
+      ok: false,
+      reason: "option-unsupported",
+    });
   });
 });

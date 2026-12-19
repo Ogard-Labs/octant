@@ -145,6 +145,7 @@ function harness(
     readonly markedThreadIds?: ReadonlySet<string>;
     readonly failNextCreate?: boolean;
     readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
+    readonly readModelOptions?: WorkCoordinatorServiceOptions["readModelOptions"];
   } = {},
 ) {
   const connection = openConnection();
@@ -203,6 +204,9 @@ function harness(
 
   const options: WorkCoordinatorServiceOptions = {
     ...(overrides.linkedWorkers === undefined ? {} : { linkedWorkers: overrides.linkedWorkers }),
+    ...(overrides.readModelOptions === undefined
+      ? {}
+      : { readModelOptions: overrides.readModelOptions }),
     journal,
     projection,
     canAccessProject:
@@ -755,5 +759,99 @@ describe("WorkCoordinatorService", () => {
     const secondContext = h.service.contextFor(String(ids.coordinator));
     expect(secondContext).toContain(`${String(worker.id)}@${String(ids.project)}`);
     expect(secondContext).not.toContain("became waiting-for-person");
+  });
+
+  it("preserves proposed model options through Work coordinator proposal confirmation on the proposed model and omits them on a different model", async () => {
+    const h = harness({
+      coordinatorAccess: "ask-first",
+      readModelOptions: () => [
+        {
+          id: "thought_level",
+          displayName: "Thought level",
+          kind: "selection",
+          values: ["low", "medium", "high"],
+        },
+      ],
+    });
+    await h.designateCoordinator();
+
+    const started = await h.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Deep audit",
+        prompt: "Audit the policy assumptions.",
+        options: { thought_level: "high" },
+      },
+    });
+    expect(started.isError).toBe(false);
+    expect(started.result).toMatchObject({ status: "proposed" });
+
+    const proposal = h.service.readView(ids.window, ids.project).proposals[0];
+    if (proposal === undefined) throw new Error("expected pending proposal");
+    expect(proposal.proposal.workerOptions).toMatchObject({
+      providerInstanceId: ids.provider,
+      modelId: ids.model,
+      modelOptionValues: { thought_level: "high" },
+    });
+
+    const confirmed = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: proposal.proposal.id,
+      expectedVersion: proposal.proposalVersion,
+      creation: {
+        kind: "create-work-thread",
+        threadId: ids.workerSubmitted,
+        hostId: ids.host,
+        projectId: ids.project,
+        title: "Deep audit",
+        providerInstanceId: ids.provider,
+        modelId: ids.model,
+        bindingRevisionId: ids.binding,
+        access: "ask-first",
+      },
+    });
+    expect(confirmed).toMatchObject({ status: "confirmed" });
+    expect(h.createdCommands[0]?.command).toMatchObject({
+      providerInstanceId: ids.provider,
+      modelId: ids.model,
+      modelOptionValues: { thought_level: "high" },
+    });
+
+    await h.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Second audit",
+        prompt: "Check another model.",
+        options: { thought_level: "high" },
+      },
+    });
+    const second = h.service
+      .readView(ids.window, ids.project)
+      .proposals.find((entry) => entry.proposal.status === "pending");
+    if (second === undefined) throw new Error("expected second pending proposal");
+    const confirmedOtherModel = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: second.proposal.id,
+      expectedVersion: second.proposalVersion,
+      creation: {
+        kind: "create-work-thread",
+        threadId: decodeWorkThreadId("20000000-0000-4000-8000-000000000099"),
+        hostId: ids.host,
+        projectId: ids.project,
+        title: "Second audit",
+        providerInstanceId: ids.provider,
+        modelId: "other-model" as never,
+        bindingRevisionId: ids.binding,
+        access: "ask-first",
+      },
+    });
+    expect(confirmedOtherModel).toMatchObject({ status: "confirmed" });
+    expect(h.createdCommands[1]?.command.modelOptionValues).toBeUndefined();
   });
 });

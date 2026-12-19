@@ -14,8 +14,11 @@ export function acpAccountHome(
   instanceId: ProviderInstanceId,
   authentication: AcpAgentProviderInstance["configuration"]["authentication"],
 ): string {
-  if (authentication !== "isolated-google") return managedHome;
+  if (authentication !== "isolated-google" && authentication !== "isolated-account") {
+    return managedHome;
+  }
   const uuid = decodeProviderInstanceId(instanceId);
   const suffix = createHash("sha256").update(uuid).digest("hex").slice(0, 32);
-  return join(managedHome, "google-" + suffix);
+  const prefix = authentication === "isolated-google" ? "google-" : "account-";
+  return join(managedHome, prefix + suffix);
 }

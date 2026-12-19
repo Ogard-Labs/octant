@@ -142,6 +142,7 @@ interface HarnessOptions {
   readonly memberActs?: SiblingThreadSource["memberActs"];
   readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly threadLevel?: SiblingThreadSource["threadLevel"];
+  readonly readCapabilities?: SiblingThreadSource["readCapabilities"];
   /** The caller is a helper standing for its parent thread. */
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
@@ -209,6 +210,9 @@ function harness(options: HarnessOptions = {}) {
     ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
     ...(options.requestMove ? { requestMove: options.requestMove } : {}),
     ...(options.threadLevel === undefined ? {} : { threadLevel: options.threadLevel }),
+    ...(options.readCapabilities === undefined
+      ? {}
+      : { readCapabilities: options.readCapabilities }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -1837,5 +1841,144 @@ describe("acting on another computer's threads", () => {
     });
     expect(revoked.isError).toBe(true);
     expect(steered).toHaveLength(1);
+  });
+
+  it("reads provider capabilities locally and across a linked computer with search filtering without tainting the caller", async () => {
+    const auroraId = "60000000-0000-4000-8000-000000000044";
+    const remoteQueries: Array<{
+      readonly memberId: string;
+      readonly projectId?: string;
+      readonly search?: string;
+    }> = [];
+    const h = harness({
+      readCapabilities: ({ search }) => ({
+        targets:
+          search !== undefined && !"claude aurora".includes(search.toLowerCase())
+            ? []
+            : [
+                {
+                  providerInstanceId: auroraId,
+                  displayName: "Claude Aurora",
+                  driverKind: "claude",
+                  modelIds: ["claude-opus-5-5"],
+                  reasoningByModel: { "claude-opus-5-5": ["low", "medium", "high"] },
+                  models: [
+                    {
+                      id: "claude-opus-5-5",
+                      label: "Claude Opus 5.5",
+                      options: [
+                        {
+                          id: "effort",
+                          label: "Effort",
+                          kind: "selection",
+                          values: ["low", "medium", "high"],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+        unavailableTargets: [
+          {
+            providerInstanceId: "60000000-0000-4000-8000-000000000045",
+            displayName: "Claude Archive",
+            driverKind: "claude",
+            reason: "disabled",
+            message: "Disabled in Settings → Providers.",
+          },
+        ],
+      }),
+      remote: {
+        members: () => [
+          {
+            memberId: memberX as never,
+            name: "macmini-devbox",
+          },
+        ],
+        captureLink: () => () => true,
+        reachable: async () => true,
+        grant: async () => ({
+          status: "granted",
+          response: {
+            threadActions: { projects: "all", level: "auto" },
+            workerProjects: {
+              platform: "darwin",
+              load: "light",
+              projects: [{ projectId: projectB, name: "Octant Remote", mode: "code" }],
+            },
+          },
+        }),
+        list: async () => ({ status: "refused", kind: "unreachable" }),
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => ({ status: "refused", kind: "unavailable" }),
+        act: async () => ({ status: "refused", kind: "unreachable" }),
+        capabilities: async (memberId, input) => {
+          remoteQueries.push({
+            memberId: String(memberId),
+            ...(input?.projectId === undefined ? {} : { projectId: String(input.projectId) }),
+            ...(input?.search === undefined ? {} : { search: input.search }),
+          });
+          return {
+            status: "capabilities",
+            response: {
+              platform: "darwin",
+              load: "light",
+              ceiling: "auto",
+              projects: [{ projectId: projectB, name: "Octant Remote", mode: "code" }],
+              targets: [
+                {
+                  providerInstanceId: "60000000-0000-4000-8000-000000000099",
+                  displayName: "Antigravity Studio",
+                  driverKind: "antigravity",
+                  modelIds: ["claude-opus-5-5"],
+                  reasoningByModel: { "claude-opus-5-5": ["low", "high"] },
+                  models: [
+                    {
+                      id: "claude-opus-5-5",
+                      label: "Claude Opus 5.5",
+                      options: [
+                        {
+                          id: "thought_level",
+                          label: "Thought level",
+                          kind: "selection",
+                          values: ["low", "high"],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+              unavailableTargets: [],
+            },
+          };
+        },
+      },
+    });
+
+    const local = await h.call({ operation: "capabilities", search: "aurora" });
+    expect(local.isError).toBe(false);
+    expect(local.result).toMatchObject({
+      status: "capabilities",
+      targets: [{ displayName: "Claude Aurora" }],
+      members: [{ memberId: memberX, name: "macmini-devbox" }],
+    });
+    expect(h.marks()).toHaveLength(0);
+
+    const remote = await h.call({
+      operation: "capabilities",
+      member: memberX,
+      projectId: String(projectB),
+      search: "opus",
+    });
+    expect(remote.isError).toBe(false);
+    expect(remote.result).toMatchObject({
+      status: "capabilities",
+      member: memberX,
+      targets: [{ displayName: "Antigravity Studio" }],
+    });
+    expect(remoteQueries).toEqual([
+      { memberId: memberX, projectId: String(projectB), search: "opus" },
+    ]);
+    expect(h.marks()).toHaveLength(0);
   });
 });
