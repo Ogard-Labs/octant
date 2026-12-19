@@ -1368,7 +1368,9 @@ every other tool one tab named for the tool. A pull request opened as a content 
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
 Code thread in view. The side panel bar holds 32px tool tabs. A tool tab never
 cuts a word: it shows its whole name, up to 216px, or its icon alone, with the
-name as its tooltip and accessible name. When the names no longer fit the bar,
+name as its tooltip and accessible name. An icon tab keeps its icon under the
+pointer and names itself in the shared tooltip; a grip in the icon's place left
+it saying nothing about which tool it was, and it drags from anywhere. When the names no longer fit the bar,
 the idle tabs turn to icons together and the selected tool keeps its name;
 the idle tabs that do not fit beside it fold into a **…** button ("N more open
 tools") whose menu lists each folded tool by icon and name. The number of tabs
