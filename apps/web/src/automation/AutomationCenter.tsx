@@ -765,7 +765,7 @@ function AutomationListBody(props: {
       <OctantEmpty
         layout="line"
         action={
-          <OctantButton onClick={props.onResetFilters} size="sm" type="button" variant="secondary">
+          <OctantButton onClick={props.onResetFilters} size="sm" type="button" variant="outline">
             Clear filters
           </OctantButton>
         }

@@ -1085,7 +1085,12 @@ describe("AutomationCenter arranging", () => {
     const empty = screen.getByRole("status");
     expect(empty).toHaveClass("surface-empty");
     expect(empty).toHaveTextContent("No automations match these filters");
-    expect(screen.getByRole("button", { name: "Clear filters" })).toBeVisible();
+    // The line is the list pane's own child, which is where the shared rule
+    // for an empty line's button finds it.
+    expect(empty.parentElement).toHaveClass("automation-center__list-pane");
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    expect(clear).toBeVisible();
+    expect(clear).toHaveAttribute("data-variant", "outline");
   });
 
   it("includes an enabled routine awaiting confirmation under the Needs attention filter", async () => {
