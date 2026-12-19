@@ -43,7 +43,7 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@jsquash/webp": "1.5.0",
-    "@modelcontextprotocol/sdk": "1.31.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@noble/post-quantum": "0.8.0",
     "@octant/cli": "workspace:*",
     "@octant/contracts": "workspace:*",

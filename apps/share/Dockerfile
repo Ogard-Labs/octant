@@ -10,10 +10,12 @@
 #
 # Put a TLS-terminating reverse proxy in front of ports 4100 and 4101; the two
 # origins must be https (or http on loopback) and must differ.
-FROM oven/bun:1.3.14
+FROM oven/bun:1.4.4
 
+RUN mkdir -p /app /data && chown bun:bun /app /data
 WORKDIR /app
-COPY . .
+USER bun
+COPY --chown=bun:bun . .
 # --ignore-scripts: the share service's import graph (contracts, domain, theme)
 # is pure TypeScript, so the native modules other workspaces declare (node-pty,
 # better-sqlite3) are never loaded and must not be compiled in this image.
