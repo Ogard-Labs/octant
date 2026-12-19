@@ -1048,7 +1048,9 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
           setFolderName(row.name);
           setPhase({ kind: "destination", repository: row });
         }}
-        {...(allowBulk ? { onSelectMany: selectManyRows, onToggleSelect: toggleQueueRow } : {})}
+        {/* Picking one repository is rows that select one: the checkboxes and
+            Select visible belong to cloning several (Clone repositories). */}
+        {...(bulkActive ? { onSelectMany: selectManyRows, onToggleSelect: toggleQueueRow } : {})}
         {...(allReadyProfileRefs === undefined ? {} : { profiles: allReadyProfileRefs })}
         {...(selectedProfileRef === undefined ? {} : { profile: selectedProfileRef })}
         {...(selection === undefined ? {} : { selectedNodeId: selection.nodeId })}

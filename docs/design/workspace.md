@@ -2803,7 +2803,10 @@ covering multiple `github.com` accounts and connected GitHub Enterprise hosts, s
 individually or merged under All profiles), or from a pasted `github.com` / connected Enterprise
 HTTPS link or `owner/name` that the client reduces to `owner/name` (plus optional connected host)
 for a fresh server-side `gh api repos/<owner>/<name>` resolution — no clone URL is ever a client
-input. Non-ready profiles stay visible with their reason and refuse reads and clones. In bulk
+input. Non-ready profiles stay visible with their reason and refuse reads and clones. Create
+Project's GitHub side picks one repository: a row selects it, with no checkboxes, owner filters
+or Select visible, which belong to cloning several (checkboxes while picking one read as a
+second task in the same list). In bulk
 mode, the person selects multiple repositories (with search, owner filters, and Select visible),
 assigns a shared default parent folder (or the host's managed inventory) through a host-issued
 binding receipt (native picker or home-confined host folder browser, including on paired browsers
