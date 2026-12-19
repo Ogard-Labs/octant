@@ -15,7 +15,7 @@ import {
   pickerCatalogs,
   providerAccountAccent,
 } from "@octant/domain";
-import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star } from "../ui/icons";
+import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star, X } from "../ui/icons";
 import "./composer-model-picker.css";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
@@ -27,7 +27,7 @@ import {
 } from "./modelFavorites";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantBadge } from "../ui/base/OctantBadge";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ChatOnlyVerify } from "./ChatOnlyVerify";
 import { readableModelId } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -231,6 +231,10 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   // The list whose "Show more" was pressed; any other list starts short again.
   const [expandedKey, setExpandedKey] = useState<string | undefined>(undefined);
   const searchElement = useRef<HTMLInputElement>(null);
+  const clearSearch = () => {
+    setQuery("");
+    searchElement.current?.focus();
+  };
   // The latest rows that carry a ⌘ digit and the function that chooses one; the
   // document listener below reads them so it is bound once per open.
   const shortcuts = useRef<{
@@ -1414,6 +1418,17 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             unstyled
             value={query}
           />
+          {query === "" ? null : (
+            <OctantIconButton
+              className="composer-model-picker__clear"
+              label="Clear search"
+              onClick={clearSearch}
+              size="icon-sm"
+              type="button"
+            >
+              <X aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
         </label>
         <OctantListbox
           aria-label="Providers"
@@ -1551,15 +1566,27 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           >
             {models.length === 0 ? (
               <p className="composer-model-picker__models-empty" role="status">
-                {searching
-                  ? "No models match the search."
-                  : recentActive
-                    ? "Models you choose appear here."
-                    : favoritesActive
-                      ? "No favorites yet. Star a model to keep it here."
-                      : filteringCatalog === undefined
-                        ? "No models reported for this provider."
-                        : `No ${filteringCatalog} models from this provider.`}
+                {searching ? (
+                  <>
+                    No models match.{" "}
+                    <OctantButton
+                      className="composer-model-picker__runtime-link"
+                      onClick={clearSearch}
+                      type="button"
+                      variant="link"
+                    >
+                      Clear search
+                    </OctantButton>
+                  </>
+                ) : recentActive ? (
+                  "Models you choose appear here."
+                ) : favoritesActive ? (
+                  "No favorites yet. Star a model to keep it here."
+                ) : filteringCatalog === undefined ? (
+                  "No models reported for this provider."
+                ) : (
+                  `No ${filteringCatalog} models from this provider.`
+                )}
               </p>
             ) : (
               shownBlocks.map((block) => {

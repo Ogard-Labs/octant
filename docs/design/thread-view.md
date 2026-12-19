@@ -1854,7 +1854,10 @@ the rows (Up from the first row returns to the search field), and Enter
 chooses. Long lists initially show five models, extending through the chosen
 model if necessary. A sticky **Show 6 more models** action reports the actual
 number remaining. Activating it focuses the first new model and scrolls only
-as far as necessary to expose it. Searching shows every match. The bottom edge
+as far as necessary to expose it. Searching shows every match; a search with
+text has a 24px **Clear search** × in the meta ink at the field's end (the
+field's own × drew the only accent blue over the composer), and a search with
+no match reads "No models match." with a link button **Clear search**. The bottom edge
 of an expanded list fades over the last 12px while more rows remain below.
 
 The popup is at most 456px wide and 352px tall. A short catalogue sizes

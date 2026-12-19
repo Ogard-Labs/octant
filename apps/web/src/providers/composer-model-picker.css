@@ -161,6 +161,17 @@
   outline: none;
 }
 
+/* The field's own clear control drew the system's accent blue, the only blue
+   over the composer; the picker draws its own in the meta ink instead. */
+.composer-model-picker__search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.composer-model-picker__clear {
+  flex: none;
+  color: var(--oct-meta);
+}
+
 /* The shared field's hint ink, as every other field's placeholder. */
 .composer-model-picker__search input::placeholder {
   color: var(--oct-field-hint, var(--octant-text-muted));
@@ -395,7 +406,9 @@
 }
 
 /* The endpoint models' note breaks evenly: wrapped greedily, its second line
-   was two words. */
+   was two words. It stands 12px under the search's rule and 12px over the
+   first group's name, where it touched the rule and stood 19px over the name. */
 .composer-model-picker__runtime-note {
+  margin-block: var(--oct-space-3) 0;
   text-wrap: balance;
 }
