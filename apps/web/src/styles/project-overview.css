@@ -19,7 +19,9 @@
 }
 
 .projects-workspace--detail-only > .project-overview[data-project-type] {
-  --project-overview-card-fill: color-mix(in oklab, var(--oct-fg) 2%, var(--oct-bg));
+  /* The card fill, one step lighter than the ground in light and dark alike:
+     a mix toward the page's own ground stood darker than the pane in dark. */
+  --project-overview-card-fill: var(--octant-card);
   --project-overview-side: 344px;
   --project-overview-gap: var(--oct-space-6);
 
@@ -29,12 +31,6 @@
   grid-auto-rows: auto;
   align-content: start;
   gap: 0;
-}
-
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent:not(.shell--app-backdrop)
-  .project-overview[data-project-type] {
-  --project-overview-card-fill: var(--octant-card);
 }
 
 /* The wrappers the components still render add no box: their children are the
@@ -306,8 +302,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding-block-end: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .project-overview[data-project-type] .project-overview__availability {
@@ -464,6 +458,19 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* Rules mark where a section starts, under its label, and stand between rows.
+   The last row of a list, the card's title row and Memory's filter row drew a
+   line of their own too: eight rules on one page with one thread. */
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__threads > li:last-child,
+    .project-overview-inspector:last-child,
+    .project-memory-inspector__toolbar,
+    .memory-section + .memory-section
+  ) {
+  border-block: 0;
+}
+
 .project-overview[data-project-type]
   :is(
     .code-project-overview__threads > li + li,
@@ -549,6 +556,24 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    column's edge with the labels above and below. */
 .project-overview[data-project-type] .code-project-thread__title {
   margin-inline-start: -1px;
+}
+
+/* The row under the pointer takes the hover wash across the column, reaching
+   12px past the text as a setting row's does; the title's own pill lit only
+   its words. */
+.project-overview[data-project-type] .code-project-thread__row {
+  margin-inline: calc(-1 * var(--oct-space-3));
+  padding-inline-start: var(--oct-space-3);
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-3));
+  border-radius: var(--oct-radius-md);
+}
+
+.project-overview[data-project-type] .code-project-thread:hover .code-project-thread__row {
+  background: var(--oct-wash-hover);
+}
+
+.project-overview[data-project-type] .code-project-thread__title:hover {
+  background: transparent;
 }
 
 .code-project-thread__tags {

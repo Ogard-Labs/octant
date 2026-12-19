@@ -378,6 +378,12 @@ laid out as every other row: its name, its sentence (with More) under it, then
 its field, on the column's edge without a Settings row's inset; a name on the
 left with the sentence beside it over a field across both was a third layout
 on one page.
+A rule stands under each section heading and between rows; the last row of a
+list, the card's title row and Memory's filter row draw none, where eight rules
+on a page with one thread made it busy. Every control on the page is 28px, and
+the card stands on the card fill, one step lighter than the page in dark too. A
+thread row under the pointer takes the hover wash across the column, 12px past
+its text, where the title's own pill lit only its words.
 Every row on the page is the Project's own, so none prints the Project scope
 badge Settings uses. The Repository card's paths take the short folder form
 the New thread Project list uses (home as `~`; a long path as its first

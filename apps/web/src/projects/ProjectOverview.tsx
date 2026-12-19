@@ -546,18 +546,13 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             </p>
             {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
             {props.onNewThread === undefined || archived || connectionStale ? null : (
-              <OctantButton onClick={props.onNewThread} size="sm" type="button" variant="solid">
+              <OctantButton onClick={props.onNewThread} type="button" variant="solid">
                 <SquarePen aria-hidden="true" size={16} />
                 {props.project.type === "chat" ? "New chat" : "New thread"}
               </OctantButton>
             )}
             {canRelink && unavailable ? (
-              <OctantButton
-                onClick={() => void relink()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
+              <OctantButton onClick={() => void relink()} type="button" variant="secondary">
                 Choose new root
               </OctantButton>
             ) : null}
@@ -610,7 +605,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 {canAddToAnotherComputer ? (
                   <OctantButton
                     onClick={() => onAddToAnotherComputer?.(props.project.id)}
-                    size="xs"
                     type="button"
                     variant="ghost"
                   >
