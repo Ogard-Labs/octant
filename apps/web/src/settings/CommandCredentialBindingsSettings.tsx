@@ -16,7 +16,7 @@ import {
   OctantFieldError,
   OctantFieldLabel,
 } from "../ui/base/OctantField";
-import { SettingRow, SettingsCompactRow, SettingsSection } from "./primitives";
+import { SettingsCompactRow, SettingsEmptyRow, SettingsSection } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import "../credentials/credentialRequests.css";
 
@@ -33,6 +33,9 @@ export function CommandCredentialBindingsSettings(props: {
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState("");
   const [adding, setAdding] = useState(false);
+  // Save stays solid: pressed with no Project chosen, the Project field says
+  // so under itself. Held grey beside an outlined Cancel, it gave no reason.
+  const [projectMissing, setProjectMissing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const accept = (result: CommandCredentialResult) => {
     if (result.kind === "command-credential-view") {
@@ -61,6 +64,11 @@ export function CommandCredentialBindingsSettings(props: {
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (props.client === undefined || busy) return;
+    if (project === "") {
+      setProjectMissing(true);
+      document.getElementById(`${id}-project`)?.focus();
+      return;
+    }
     const form = event.currentTarget;
     const values = new FormData(form);
     const text = (name: string) => String(values.get(name) ?? "").trim();
@@ -140,32 +148,30 @@ export function CommandCredentialBindingsSettings(props: {
     <SettingsSection
       title="Credential commands"
       description="Save a fixed command for a Code Project. Every run needs a new credential approval and the usual command approval. Strict keeps the recipient confined, including at Full access. Plan refuses runs."
-    >
-      <div className="setgroup">
-        <SettingRow
-          description={
-            bindings.length === 0
-              ? "None saved."
-              : `${bindings.length} saved, each run approved on its own.`
-          }
-          label="Credential commands"
-          scope="host"
-          settingId="credential-commands"
+      actions={
+        <OctantButton
+          disabled={busy}
+          onClick={() => {
+            setMessage(undefined);
+            setAdding(true);
+          }}
+          ref={opener}
+          size="sm"
+          type="button"
+          variant="secondary"
         >
-          <OctantButton
-            disabled={busy}
-            onClick={() => {
-              setMessage(undefined);
-              setAdding(true);
-            }}
-            ref={opener}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            New command…
-          </OctantButton>
-        </SettingRow>
+          New command…
+        </OctantButton>
+      }
+    >
+      {/* New command… heads the section, as Add ACP agent heads its own, and
+          an empty list is the one grey line every empty list is: a row named
+          "Credential commands" saying "None saved." was a third empty look on
+          the page beside "No thread has an active secret." */}
+      <div className="setgroup" data-setting-id="credential-commands">
+        {bindings.length === 0 ? (
+          <SettingsEmptyRow>No credential command saved.</SettingsEmptyRow>
+        ) : null}
         {bindings.map((binding) => (
           <SettingsCompactRow
             detail={
@@ -199,25 +205,32 @@ export function CommandCredentialBindingsSettings(props: {
         onClose={() => {
           setAdding(false);
           setMessage(undefined);
+          setProjectMissing(false);
         }}
         onSubmit={(event) => void save(event)}
         open={adding}
         pending={busy}
         problem={message === undefined ? undefined : <OctantFieldError>{message}</OctantFieldError>}
         restoreFocus={opener}
-        submitDisabled={project === ""}
         submitLabel={busy ? "Verifying…" : "Save command binding"}
         title="New credential command"
       >
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-project`}>Code Project</OctantFieldLabel>
           <OctantSelectField
+            {...(projectMissing ? { "aria-describedby": `${id}-project-error` } : {})}
             id={`${id}-project`}
             value={project}
-            onValueChange={setProject}
+            onValueChange={(value) => {
+              setProject(value);
+              setProjectMissing(false);
+            }}
             placeholder="Choose a Code Project"
             options={[...props.projectNames].map(([id, label]) => ({ id, label }))}
           />
+          {projectMissing ? (
+            <OctantFieldError id={`${id}-project-error`}>Choose a Code Project.</OctantFieldError>
+          ) : null}
         </OctantField>
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-label`}>Command name</OctantFieldLabel>

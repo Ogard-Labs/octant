@@ -1502,7 +1502,9 @@ their key and that nothing in the store is changed. A refusal (a locked store,
 a missing tool) appears in the card's feedback slot, in the host's own words.
 **Check an item** takes an item reference and answers Found, locked, missing, or
 unreachable; it never shows what an item holds. On a host with no keychain
-Octant can use the card says so and offers no button.
+Octant can use the card says so and offers no button. **AWS command line**
+lists its two item fields first and then the **Key pair** row with **Use these
+items**, since above the fields it acted on items not yet named.
 
 **Active secrets** lists every thread's
 [active secrets](credentials.md#thread-secrets), a row each: its title, then
@@ -1513,12 +1515,16 @@ and **Forget**, which waits for a confirmation that says what is deleted and tha
 a thread that has it keeps it. Neither list shows a value. An action that did not
 happen keeps the row and says so.
 
-**Credential commands** is one row, its count ("None saved.") and **New
-command…**, followed by a row per saved command (its name, then its Project,
-account and op version, its command line behind the name, and **Remove
-binding**). New command… opens the fields, their checks and the trust note in
+**Credential commands** has **New command…** on the section's own line and a
+row per saved command (its name, then its Project, account and op version, its
+command line behind the name, and **Remove binding**); with none saved, the
+group's one grey line says "No credential command saved.", since a row named
+for the section saying "None saved." was a third empty look on the page.
+New command… opens the fields, their checks and the trust note in
 the shared Settings form dialog, with Cancel and **Save command binding** in
-its footer. Standing open, the form was a second page-sized heading in a white
+its footer. Save is never held: pressed with no Project chosen, "Choose a Code
+Project." stands under the Project field, since a grey Save beside an outlined
+Cancel gave no reason. Standing open, the form was a second page-sized heading in a white
 card with eight full-width fields under rows that put their controls at the
 edge, on a page most people visit to link a store.
 
