@@ -64,7 +64,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".thread-row-info-card__pr-checks",
   '.dock-tile__control[data-active="true"]::after',
   '.code-diff-pane__controls .octant-menu__trigger[data-active="true"]::after',
-  ".guided-tour__dot",
   ".library__dot",
   ".project-tile__dot",
   ".device-dot",

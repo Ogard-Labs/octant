@@ -2659,15 +2659,18 @@ request from the person.
 A short tour points at the real controls. A card
 stands beside the control with a 2px ring in the accent around it (with a soft
 glow of the accent outside it, the spotlight), and nothing else on the page is
-dimmed. The card has one 1px hairline and the 16px floating corner, and a 20px
-title; its picture band is about two fifths of its height, a faint dotted grid
+dimmed. The card has one 1px hairline and the 16px floating corner, and a
+title in the dialog-part role (15/600; at 20/500 it read lighter than a heading
+yet louder than the card); its picture band is about two fifths of its height, a faint dotted grid
 under a soft glow of the accent. The card is a floating surface (the shared recipe in
 `components.css`, 336px wide) at `--oct-z-floating`: over the page, under a
 notice or a menu. It holds a picture of the feature, a label ("2 of 5 · Projects"
-in the accent text colour), a title, one or two short lines, progress dots, a
-quiet Back (absent on the first step), a filled Next (Done on the last), both
+in the accent text colour), a title, one or two short lines, then at the
+trailing edge a quiet Back (absent on the first step) and a filled Next (Done
+on the last). The label is the one place the step is said: a row of progress
+dots at the foot said it a second time. Both buttons are
 the shared button at its default 28px (the small step drew Next as a tight
-pill), and a Close button. The picture is drawn from rows, chips and lines over a faint dotted
+pill); a Close button stands in the card's corner. The picture is drawn from rows, chips and lines over a faint dotted
 grid, in ink and the accent, so it follows the theme in both schemes. The card
 never covers the control it points at (with its ring), the account row, the
 start screen's question or the composer (at 900 the Projects card lay over the
@@ -2683,7 +2686,7 @@ through it.
 | 1    | New chat or New thread                                  | Start work in Chat, Work or Code; pick the agent and model              |
 | 2    | The Projects list in the sidebar (or the rail's button) | Each Project keeps its threads, files and settings together             |
 | 3    | The Tools buttons in the thread's header                | Environment, Terminal, Review, Browser and Files open beside the thread |
-| 4    | The composer                                            | Attach files, choose the mode, see what the agent may do                |
+| 4    | The composer's box, without the queue held over it      | Attach files, choose the mode, see what the agent may do                |
 | 5    | The account face or row, whose menu holds Settings      | Providers, look and feel, and permissions                               |
 
 A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat

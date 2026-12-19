@@ -156,10 +156,12 @@ html[data-octant-window-inactive="true"] .guided-tour__picture-art {
   color: var(--oct-accent-fg);
 }
 
+/* The dialog-part role: the card is a small dialog beside its control, and at
+   20/500 its title read lighter than a heading and louder than the card. */
 .guided-tour__title {
   margin: 0;
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
   line-height: var(--oct-leading-snug);
 }
 
@@ -169,39 +171,11 @@ html[data-octant-window-inactive="true"] .guided-tour__picture-art {
   line-height: var(--oct-leading-snug);
 }
 
-.guided-tour__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  padding-inline: var(--oct-space-1);
-}
-
-.guided-tour__dots {
-  display: flex;
-  gap: var(--oct-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.guided-tour__dot {
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 36%, transparent);
-}
-
-/* The current step is told by its shape as well as its ink: in dark the accent
-   dot among faint ones could hardly be seen or told apart. */
-.guided-tour__dot[data-active="true"] {
-  inline-size: 16px;
-  background: var(--oct-fg-strong);
-}
-
 .guided-tour__actions {
   display: flex;
+  justify-content: flex-end;
   gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-1);
 }
 
 @media (prefers-reduced-motion: reduce) {
