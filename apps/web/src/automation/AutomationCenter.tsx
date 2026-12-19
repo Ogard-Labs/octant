@@ -636,6 +636,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       resetFilters();
                       controller.setSearch("");
                     }}
+                    onlySearch={filterCount === 0 && controller.search.trim() !== ""}
                     onRunCommand={runSummaryCommand}
                     onSelect={selectRow}
                     projectNames={projectNames}
@@ -709,6 +710,8 @@ function AutomationListBody(props: {
   readonly format: AutomationFormatOptions;
   readonly listRef: React.RefObject<HTMLDivElement | null>;
   readonly onResetFilters: () => void;
+  /** Only the search narrows the list, so its way back is Clear search. */
+  readonly onlySearch: boolean;
   readonly onRunCommand: (
     summary: AutomationSummary,
     command: AutomationClientCommand,
@@ -761,17 +764,17 @@ function AutomationListBody(props: {
     environmentLabel: props.environmentLabel,
   });
   if (groups.length === 0) {
+    // A search or filter with no match says so in one line where the rows
+    // were, with the one way back as a link, as every no-match does.
     return (
       <OctantEmpty
         layout="line"
         action={
-          <OctantButton onClick={props.onResetFilters} size="sm" type="button" variant="outline">
-            Clear filters
+          <OctantButton onClick={props.onResetFilters} type="button" variant="link">
+            {props.onlySearch ? "Clear search" : "Clear filters"}
           </OctantButton>
         }
-        detail="Clear or change the filters to see other automations."
-        icon={<CalendarClock size={20} />}
-        title="No automations match these filters"
+        title="No automations match."
       />
     );
   }

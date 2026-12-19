@@ -263,7 +263,9 @@ no Project keeps the header, the search and the modes where they stand and
 says "No Projects match." in the rows' place, with **Clear search** (or
 **Clear filters** when a mode narrows it) as a link, the one no-match the
 pages share; a folder mark, a sentence and a 32px button over a near-empty
-page were a second pattern. Every row is the height of a row with a second
+page were a second pattern. Automations ("No automations match.") and Agents
+("No agent runs match.") draw the same line, with **Clear search** when only
+the search narrows the list. Every row is the height of a row with a second
 line, the rows' words stand on the content's edge under the search field's
 with their wash 12px past it, the Project being read is named to assistive
 technology rather than filled at rest (a grey first row on arrival read as a
