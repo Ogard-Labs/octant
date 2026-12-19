@@ -2826,6 +2826,34 @@ describe("durable child provider identity", () => {
     expect(provider.acquired).toEqual([]);
   });
 
+  it("forwards non-reasoning model options to the child session runtime and refuses unsupported stored options before acquiring a provider", async () => {
+    const base = agentRun();
+    const run = {
+      ...base,
+      routingReceipt: {
+        ...base.routingReceipt,
+        modelOptionValues: { fast: "false" },
+      },
+    };
+    const unsupportedProvider = fakeProvider();
+    const unsupportedRuntime = createAgentRunSessionRuntime(runtimeOptions(unsupportedProvider));
+    expect(() => unsupportedRuntime.start(run)).toThrow("selected model options");
+    expect(unsupportedProvider.acquired).toEqual([]);
+
+    const provider = fakeProvider();
+    const runtime = createAgentRunSessionRuntime(
+      runtimeOptions(provider, {
+        resolveModelOptionValues: () => ({ fast: "false" }),
+      }),
+    );
+    const result = settled(runtime.start(run));
+    await vi.waitFor(() => expect(provider.turns).toHaveLength(1));
+    await provider.emit({ kind: "text-delta", sessionId, text: "Fast off", occurredAt: now });
+    await provider.emit({ kind: "completed", sessionId });
+    expect((await result).kind).toBe("completed");
+    expect(provider.starts[0]?.modelOptionValues).toEqual({ fast: "false" });
+  });
+
   it("refuses resume without a recoverable cursor, without invoking a replacement start", async () => {
     const provider = fakeProvider();
     const runtime = createAgentRunSessionRuntime(

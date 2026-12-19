@@ -104,6 +104,7 @@ function tool(
   options: {
     posture?: "off" | "automatic";
     noRouting?: boolean;
+    inheritParentRoute?: boolean;
     tainted?: boolean;
     targets?: ReadonlyArray<AgentsToolTarget>;
     admitted?: {
@@ -274,18 +275,21 @@ function tool(
         : {
             routing: {
               router: {
-                resolve: () =>
+                resolve: (req) =>
                   ({
-                    kind: "primary",
+                    kind: options.inheritParentRoute ? "inherited-parent" : "primary",
                     job: "researcher",
                     slotId: "default",
                     decidedAt: "2026-10-03T10:00:00.000Z",
                     rejected: [],
-                    candidate: {
-                      hostId: "00000000-0000-4000-8000-0000000000aa",
-                      providerInstanceId: ids.provider,
-                      modelId: "gpt-4o",
-                    },
+                    candidate:
+                      options.inheritParentRoute && req.inheritParent !== undefined
+                        ? req.inheritParent
+                        : {
+                            hostId: "00000000-0000-4000-8000-0000000000aa",
+                            providerInstanceId: ids.provider,
+                            modelId: "gpt-4o",
+                          },
                   }) as never,
               },
               recordDecision: (_parent, decision) => {
@@ -3917,5 +3921,78 @@ describe("named provider profiles, per-model options, and cross-computer delegat
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
+  });
+
+  it("clears inherited parent reasoning and model options when an implicitly routed delegation passes empty options", async () => {
+    const admittedCommands: Array<unknown> = [];
+    const { set } = tool({
+      inheritParentRoute: true,
+      targets: [
+        {
+          providerInstanceId: String(ids.provider),
+          displayName: "OpenAI",
+          driverKind: "openai",
+          modelIds: ["gpt-4o"],
+          reasoningByModel: { "gpt-4o": ["low", "medium", "high"] },
+          models: [
+            {
+              id: "gpt-4o",
+              label: "GPT-4o",
+              options: [
+                {
+                  id: "effort",
+                  label: "Effort",
+                  kind: "selection",
+                  values: ["low", "medium", "high"],
+                },
+                { id: "fast", label: "Fast", kind: "boolean", values: [false, true] },
+              ],
+            },
+          ],
+        },
+      ],
+      parent: {
+        parentRoute: {
+          providerInstanceId: ids.provider,
+          modelId: decodeProviderModelId("gpt-4o"),
+          reasoning: "high",
+          modelOptionValues: { effort: "high", fast: "true" },
+        },
+      },
+      admitted: {
+        admit: (command) => {
+          admittedCommands.push(command);
+          return { kind: "run-accepted", run: queuedRun() } as never;
+        },
+      },
+    });
+    const inherited = await call(set, {
+      operation: "delegate",
+      role: "research",
+      task: "Run with inherited parent options.",
+    });
+    expect(inherited.isError).toBeUndefined();
+    const inheritedReceipt = (
+      admittedCommands[0] as {
+        routingReceipt?: { rawReasoning?: string; modelOptionValues?: Record<string, string> };
+      }
+    )?.routingReceipt;
+    expect(inheritedReceipt?.rawReasoning).toBe("high");
+    expect(inheritedReceipt?.modelOptionValues).toEqual({ effort: "high", fast: "true" });
+
+    const cleared = await call(set, {
+      operation: "delegate",
+      role: "research",
+      task: "Run with provider defaults.",
+      options: {},
+    });
+    expect(cleared.isError).toBeUndefined();
+    const clearedReceipt = (
+      admittedCommands[1] as {
+        routingReceipt?: { rawReasoning?: string; modelOptionValues?: Record<string, string> };
+      }
+    )?.routingReceipt;
+    expect(clearedReceipt?.rawReasoning).toBeUndefined();
+    expect(clearedReceipt?.modelOptionValues).toBeUndefined();
   });
 });

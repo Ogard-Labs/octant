@@ -571,7 +571,9 @@ export async function startAgentRunDelegation(
         providerInstanceId: decodeProviderInstanceId(resolvedTarget.providerInstanceId),
         modelId: decodeProviderModelId(input.modelId),
         ...(resolvedReasoning === undefined ? {} : { reasoning: resolvedReasoning }),
-        ...(resolvedOptions === undefined ? {} : { modelOptionValues: resolvedOptions }),
+        ...(resolvedOptions === undefined || Object.keys(resolvedOptions).length === 0
+          ? {}
+          : { modelOptionValues: resolvedOptions }),
       };
     } catch {
       return { status: "refused", reason: "delegate-target-unavailable" };
@@ -634,12 +636,17 @@ export async function startAgentRunDelegation(
             return undefined;
           }
         }
+        const clearsInheritedOptions =
+          input.options !== undefined &&
+          Object.keys(input.options).length === 0 &&
+          input.reasoning === undefined;
         if (explicitTarget === undefined) {
           if (options.routing === undefined) {
             refusal = "delegate-routing-unavailable";
             return undefined;
           }
-          const parentReasoning = input.reasoning ?? parent.parentRoute.reasoning;
+          const parentReasoning =
+            input.reasoning ?? (clearsInheritedOptions ? undefined : parent.parentRoute.reasoning);
           decision = options.routing.router.resolve({
             job: nativeHarnessJobForRole(controlRequest.role),
             inheritParent: {
@@ -655,14 +662,18 @@ export async function startAgentRunDelegation(
               eligible(
                 String(candidate.providerInstanceId),
                 String(candidate.modelId),
-                input.reasoning ?? candidate.reasoning,
+                clearsInheritedOptions ? undefined : (input.reasoning ?? candidate.reasoning),
               ),
           });
-          if (decision.kind !== "unroutable" && input.reasoning !== undefined)
+          if (decision.kind !== "unroutable" && clearsInheritedOptions) {
+            const { reasoning: _cleared, ...candidateWithoutReasoning } = decision.candidate;
+            decision = { ...decision, candidate: candidateWithoutReasoning };
+          } else if (decision.kind !== "unroutable" && input.reasoning !== undefined) {
             decision = {
               ...decision,
               candidate: { ...decision.candidate, reasoning: input.reasoning },
             };
+          }
           if (decision.kind === "unroutable") {
             options.routing.recordDecision(parent, decision);
             refusal = `delegate-route-${decision.reason}`;
@@ -688,9 +699,16 @@ export async function startAgentRunDelegation(
           refusal = "delegate-target-unavailable";
           return undefined;
         }
+        const inheritsSameModelOptions =
+          String(selected.providerInstanceId) === String(parent.parentRoute.providerInstanceId) &&
+          String(selected.modelId) === String(parent.parentRoute.modelId)
+            ? parent.parentRoute.modelOptionValues
+            : undefined;
         if (
           explicitTarget === undefined &&
-          (input.options !== undefined || selected.reasoning !== undefined)
+          (input.options !== undefined ||
+            selected.reasoning !== undefined ||
+            inheritsSameModelOptions !== undefined)
         ) {
           const targetDef = availableTargets.find(
             (candidate) => candidate.providerInstanceId === String(selected?.providerInstanceId),
@@ -703,24 +721,25 @@ export async function startAgentRunDelegation(
             const optionCheck = resolveOrchestrationModelOptionValues({
               declaredOptions: declared,
               modelId: String(selected.modelId),
-              reasoning: selected.reasoning,
+              reasoning: clearsInheritedOptions ? undefined : selected.reasoning,
               options: input.options,
-              baseOptions:
-                String(selected.providerInstanceId) ===
-                  String(parent.parentRoute.providerInstanceId) &&
-                String(selected.modelId) === String(parent.parentRoute.modelId)
-                  ? parent.parentRoute.modelOptionValues
-                  : undefined,
+              baseOptions: inheritsSameModelOptions,
             });
             if (!optionCheck.ok) {
               refusal = "delegate-target-unavailable";
               refusalMessage = optionCheck.message;
               return undefined;
             }
+            const {
+              reasoning: _previousReasoning,
+              modelOptionValues: _previousOptions,
+              ...selectedBase
+            } = selected;
             selected = {
-              ...selected,
+              ...selectedBase,
               ...(optionCheck.reasoning === undefined ? {} : { reasoning: optionCheck.reasoning }),
-              ...(optionCheck.modelOptionValues === undefined
+              ...(optionCheck.modelOptionValues === undefined ||
+              Object.keys(optionCheck.modelOptionValues).length === 0
                 ? {}
                 : { modelOptionValues: optionCheck.modelOptionValues }),
             };

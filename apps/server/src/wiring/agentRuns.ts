@@ -1444,11 +1444,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         const model = providerRuntimeRegistry
           .observedState(target.providerInstanceId)
           ?.models.find((model) => String(model.id) === String(target.modelId));
-        if (model === undefined) {
-          return storedOptions !== undefined && Object.keys(storedOptions).length > 0
-            ? storedOptions
-            : undefined;
-        }
+        if (model === undefined) return undefined;
         const resolved = resolveOrchestrationModelOptionValues({
           declaredOptions: model.options,
           modelId: String(target.modelId),
