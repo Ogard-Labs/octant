@@ -552,16 +552,15 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         </SurfaceSection>
       )}
 
+      {/* A search or filter with no match keeps the header, the search and the
+          toolbar where they stand and says so in the line where the cards
+          were, with the one way back as a link, as every no-match does. */}
       {props.busy ||
       entries.length > 0 ||
       images.length > 0 ||
       videos.length > 0 ||
       synced.length > 0 ||
-      claudePages.length >
-        0 ? null : // A search or filter with no match keeps the header, the search and the
-      // toolbar where they stand and says so in the line where the cards
-      // were, with the one way back as a link, as every no-match does.
-      filters.tab !== "shared" && hasActiveFilters ? (
+      claudePages.length > 0 ? null : filters.tab !== "shared" && hasActiveFilters ? (
         <OctantEmpty
           action={
             <OctantButton

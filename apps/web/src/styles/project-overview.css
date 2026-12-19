@@ -553,8 +553,10 @@
 }
 
 /* The title is a button with a 1px edge of its own; its text stands on the
-   column's edge with the labels above and below. */
+   column's edge with the labels above and below. The row below takes the
+   hover wash, so the title's own pill reads no fill. */
 .project-overview[data-project-type] .code-project-thread__title {
+  --oct-fill-4: transparent;
   margin-inline-start: -1px;
 }
 
@@ -570,10 +572,6 @@
 
 .project-overview[data-project-type] .code-project-thread:hover .code-project-thread__row {
   background: var(--oct-wash-hover);
-}
-
-.project-overview[data-project-type] .code-project-thread__title:hover {
-  background: transparent;
 }
 
 .code-project-thread__tags {

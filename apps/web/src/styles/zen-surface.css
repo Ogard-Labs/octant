@@ -201,7 +201,7 @@
   margin-top: var(--oct-space-3);
   padding-block-end: var(--oct-space-6);
   overflow-y: auto;
-  mask-image: linear-gradient(#000 calc(100% - var(--oct-space-6)), transparent);
+  mask-image: linear-gradient(black calc(100% - var(--oct-space-6)), transparent);
 }
 
 .zen-thread-picker__entry {

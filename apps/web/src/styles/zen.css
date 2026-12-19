@@ -568,8 +568,14 @@ html[data-octant-theme-mode="light"]
     var(--zen-night-ink) calc(20% * var(--oct-contrast-scale, 1)),
     transparent
   );
-  color: var(--zen-night-ink);
+  /* The card recipe reads this ink; the sheet takes it through the token
+     rather than a color of its own. */
+  --card-foreground: var(--zen-night-ink);
   color-scheme: dark;
+}
+
+html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-surface__empty) {
+  color: var(--zen-night-ink);
 }
 
 /* Where the window draws a backdrop filter (a browser), the pane frosts
