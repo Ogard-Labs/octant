@@ -1680,6 +1680,14 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
 }
 
+/* A fold among an open fold's rows starts one step in, its chevron under the
+   open fold's title, and what it holds starts there too. At the group's edge
+   it read as the group's next fold, not as part of the one it is in. */
+.setfold__body .setfold > .setfold__head,
+.setfold__body .setfold > .setfold__body:not(:has(> :is(.setrow, .setgroup))) {
+  padding-inline-start: calc(var(--oct-settings-row-inset) + var(--oct-space-6));
+}
+
 .settings-collection-scroll {
   max-height: 360px;
   overflow-y: auto;
