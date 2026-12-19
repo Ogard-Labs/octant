@@ -203,7 +203,7 @@ export function ManagedToolsSettingsView(props: {
               disabled={busy || !supported || bridge?.checkManagedToolUpdates === undefined}
               onClick={() => void run(bridge?.checkManagedToolUpdates)}
             >
-              Check for updates
+              Check device tools
             </OctantButton>
           </SettingRow>
         </div>
