@@ -2602,6 +2602,7 @@
    comment box's row, held back (and so quiet) while the box is empty. */
 .canvas-comments__submit {
   justify-self: end;
+  margin-top: var(--oct-space-1);
 }
 
 .canvas-comments__field {
@@ -3791,14 +3792,13 @@
   display: none;
 }
 
-/* Where the Canvas is wide enough to share (a full tab beside the sidebar,
-   the window 900 wide included), the open drawer takes its own room, 360px
-   narrowing to 300px, and the document, boards included, reflows into the
-   rest, a board fitting itself to the narrower column. Laid over a 900-wide
-   tab, the drawer hid a flow's second screen and cut the first, so the thing
-   commented on was out of sight. A narrower Canvas, such as the dock's, keeps
-   the drawer laid over it. */
-@container canvas-workspace-body (min-width: 600px) {
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar in
+   a wide window), the open drawer takes its own room, 360px narrowing to
+   300px, and the document, boards included, reflows into the rest, a board
+   fitting itself to the narrower column. A narrower Canvas, the 900-wide
+   window's and the dock's, keeps the drawer laid over it as a sheet: sharing
+   a 600px tab, a flow's screens drew at 55% with their words about 6px. */
+@container canvas-workspace-body (min-width: 960px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
     margin-right: clamp(300px, 40cqi, 360px);
@@ -4202,7 +4202,10 @@
   }
 }
 
-.canvas-comments__filters,
+.canvas-comments__filters {
+  justify-self: start;
+}
+
 .canvas-comments__scope {
   display: flex;
   align-items: center;

@@ -1665,21 +1665,22 @@ the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
 The comments drawer takes its own room at the Canvas's right edge when the
-Canvas is at least 600px wide (a full tab beside the sidebar, the window 900
-wide included): 360px, narrowing to 300px as the Canvas does, and the document
+Canvas is at least 960px wide (a full tab beside the sidebar in a wide
+window): 360px, narrowing to 300px as the Canvas does, and the document
 and its boards reflow into the rest, a board fitting its whole picture to the
 narrower column and filling the width again when the drawer closes. Beside the
 drawer a board's box takes its picture's own proportions, as it does in a
 thread, up to 70% of the window's height: a 16:9 box in that column bounds the
 picture by its height, so a flow's two phone screens drew 64px wide in a
 900-wide window with the column empty under them. Opened on
-a block, the drawer brings that block back into view after the reflow. Laid
-over the board in a 900-wide window, the drawer hid a flow's second screen and
-cut the first, so the thing being commented on was out of sight; smaller
-screens that are all in view serve the comment better. A narrower Canvas, such
-as the dock's, keeps the drawer laid over it. The drawer's one action,
-Comment, is a solid button of its own width at the end of the comment box's
-row, held back while the box is empty. A thread reads what it is on, its
+a block, the drawer brings that block back into view after the reflow. A
+narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
+over it as a sheet, and the board keeps its size and can be panned out from
+under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
+words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
+segmented control. Its one action, Comment, is a solid 28px button of its own
+width at the end of the comment box's row, 12px under the box, held back while
+the box is empty. A thread reads what it is on, its
 author and its state in the meta ink of the interface face, then its words and
 replies; its reply field, one line tall until something is typed, shares its
 row with Reply, and Send to agent, Resolve and Delete follow on a row of their
