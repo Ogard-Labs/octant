@@ -1111,7 +1111,10 @@ conversations), so Home shows the same pinned threads in Chat, Work and Code
 without reading from mode-filtered lists: the Code threads the window holds and
 the Chat and Work rows its sidebar lists. Each row shows the thread's live
 state glyph, title, Project, branch (a Code thread's) and last activity age;
-one press closes Home and opens the thread in its own mode. The heading returns
+a Code thread the board has read is the row Recent work draws, with where it
+stands as the chip at its end, so one thread does not read as Waiting in one
+tile and as a bare title in the next. One press closes Home and opens the
+thread in its own mode. The heading returns
 to the workspace and its sidebar.
 
 ### Customize Home
