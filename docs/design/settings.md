@@ -965,8 +965,19 @@ the first that needs attention (a sign-in, or a binary the scan found for a
 broken runtime), and none when no provider does; a row that comes to need
 attention while a provider's page is up waits, open, in the list. What the
 runtime reported about itself, its Integration facts and the Capabilities
-grid, waits inside Connection details behind one **Runtime details** fold.
-Both are fold rows of the provider's
+list, waits behind one **Runtime details** fold after Connection details; nested
+inside it, its rows stood a third step in from the provider's edge. A
+provider's details stand on two edges only: the provider's own (Configuration
+and its rows, the fold chevrons) and, one title step in, what a fold holds,
+since rows, facts and notes at five edges read as five levels of nesting.
+Every fact in them (Connection details, Integration, Capabilities) is one
+layout: its name at the start in the secondary ink and its value on the
+content edge, since "Process: Running" in two columns beside label and value
+rows was two layouts in one card. Configure's fields take the wide 288px
+column with Save beside the field it saves. Agent-eligible models are rows
+named in words with a switch, the provider under the name and the id in its
+tooltip, under one plain sentence.
+Both folds are fold rows of the provider's
 card, drawn as a folded section's row (the chevron on the text edge, the name
 at the row label's size and regular weight), since as small chips they were a
 third fold style on the page. Runtime details is closed each time, also for a provider that needs a

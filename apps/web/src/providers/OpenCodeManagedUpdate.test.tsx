@@ -100,15 +100,13 @@ describe("OpenCode managed update", () => {
         onChangeBinary={onChangeBinary}
       />,
     );
-    const adopt = await screen.findByRole("button", { name: "Use Octant's copy" });
-    expect(adopt).toBeDisabled();
+    const adopt = await screen.findByRole("button", {
+      name: "Use Octant's copy for OpenCode local",
+    });
     expect(
       screen.getByText(/never replaces an OpenCode you installed somewhere else/),
     ).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("checkbox", { name: "Consent to use Octant's OpenCode for OpenCode local" }),
-    );
-    expect(adopt).toBeEnabled();
+    expect(onChangeBinary).not.toHaveBeenCalled();
     await user.click(adopt);
     expect(onChangeBinary).toHaveBeenCalledWith(id, executablePath);
     expect(onChangeBinary).not.toHaveBeenCalledWith(id, outside);

@@ -1179,16 +1179,76 @@
 
 /* Connection details and Runtime details are the shared fold row. A
    provider's details already stand on the content edge, so the fold takes no
-   second inset; the hairline above it is the section's before it. */
+   second inset; the hairline above it is the section's before it. What a
+   fold holds starts at its title's text, the one step in a provider's
+   details takes: rows, facts and notes at five edges (472, 488, 496, 512 and
+   536 at 1440) read as five levels of nesting. */
 .prov-details .provider-details__fold > .setfold__head {
   padding-inline: 0;
 }
 
 .prov-details .provider-details__fold > .setfold__body {
-  padding-inline: 0;
+  padding-inline: calc(16px + var(--oct-space-2)) 0;
   padding-bottom: 0;
   background-position: 0 0;
   background-size: 100% 1px;
+}
+
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .prov-details
+  .provider-details__connection-body
+  > .setrow,
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .prov-details
+  .provider-details__section--configuration
+  .setrow:not(.setfold__body .setrow) {
+  padding-inline: 0;
+}
+
+/* Configure's fields hold paths and names, so they take the wide column,
+   288px; at the 180px column a binary path showed 20 characters. */
+.prov-details .provider-details__section--configuration .setrow-control input[data-slot="input"] {
+  width: calc(1.6 * var(--oct-settings-control));
+}
+
+/* One fact layout for a provider's details: the name at the start in the
+   secondary ink, the value on the content edge. */
+.prov-details .provider-card__facts,
+.prov-details .provider-details__connection-body > .provider-card__facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  margin: 0;
+  font-size: var(--oct-text-detail);
+}
+
+.provider-card__fact,
+.provider-details__section--capabilities dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-4);
+  min-width: 0;
+  font-size: var(--oct-text-detail);
+}
+
+.provider-card__fact-label,
+.provider-details__section--capabilities dt {
+  flex: none;
+  color: var(--octant-text-secondary);
+}
+
+.provider-card__fact-value,
+.provider-details__section--capabilities dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--octant-text-primary);
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 /* A provider's actions are a row of their own under its name, Connection,
@@ -1248,8 +1308,9 @@
 
 .provider-details__section--capabilities dl {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-1) var(--oct-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  margin: 0;
 }
 
 .provider-model-visibility {
@@ -1313,11 +1374,19 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* A model is a row's name: the row label's size and weight. */
 .provider-model-visibility li > .provider-model-visibility__name {
   min-width: 0;
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.provider-model-visibility__empty {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
 }
 
 .provider-model-visibility li > .octant-switch {
@@ -1331,24 +1400,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.provider-details__section--capabilities dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-}
-
 .provider-details__section--capabilities {
   gap: var(--oct-space-2);
 }
 
 .provider-details__section--capabilities > .oct-row-detail {
   margin: 0;
-}
-
-.provider-details__section--capabilities dd {
-  color: var(--octant-text-secondary);
 }
 
 /* Runtime details: the integration facts and the capability grid behind one
@@ -1388,45 +1445,35 @@
 
 .provider-details__section--integration dl {
   display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-  gap: var(--oct-space-2) var(--oct-space-3);
+  gap: var(--oct-space-2);
   margin: 0;
 }
 
+/* The same fact layout, with the reason under the fact's name. */
 .provider-details__section--integration dl div {
-  display: contents;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--oct-space-4);
+  font-size: var(--oct-text-detail);
 }
 
 .provider-details__section--integration dt {
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
 }
 
 .provider-details__section--integration dd {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
+  display: contents;
 }
 
 .provider-integration__value {
+  grid-area: 1 / 2;
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-detail);
+  text-align: end;
 }
 
 .provider-integration__detail {
+  grid-column: 1 / -1;
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-}
-
-@media (max-width: 520px) {
-  .provider-details__section--integration dl {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .provider-details__section--integration dd {
-    margin-bottom: var(--oct-space-1);
-  }
 }
 
 @container provider-settings (max-width: 640px) {
@@ -1449,10 +1496,6 @@
     align-items: stretch;
     flex-direction: column;
   }
-
-  .provider-details__section--capabilities dl {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 680px) {
@@ -1474,10 +1517,6 @@
   .provider-settings__field-guidance {
     grid-column: 1;
   }
-
-  .provider-details__section--capabilities dl {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Voice & images: Add image provider and Add video provider end on the
@@ -1489,4 +1528,11 @@
   .provider-settings__manual
   > [data-slot="button"] {
   justify-self: end;
+}
+
+/* Agent-eligible models' rows stand where the fold's sentence does, one
+   title step in, with their switches on the content edge. The group sits
+   outside a card section, so the shared fold rule does not reach it. */
+.settings-view .agent-eligible-models .setfold__body > .setrow {
+  padding-inline: var(--oct-settings-row-start) var(--oct-settings-row-inset);
 }
