@@ -46,8 +46,9 @@ A turn the person stopped reads "You stopped this turn" in the meta ink, with
 no icon and no colour: a stop is the person's own choice, and a red cross with
 "Cancelled" read as a fault. Code drops the host's stop sentence ("Code turn
 was cancelled.") from the reply under it, so the stop is said once. A tool call
-the stop ended reads "stopped" with a quiet circle, stays closed, and never
-counts as a failed call.
+the stop ended reads "Stopped" in the meta ink where its mark would stand
+(after its timing, "· stopped"), stays closed, and never counts as a failed
+call.
 
 ## Strict notice
 
@@ -400,7 +401,9 @@ with no reply yet reads "Needs you" in the meta ink where it reads
 waited for the answer. "Needs you" is the one name for that state, as the
 thread title's chip says it (2026-12-18: "Waiting for you" under the call
 beside "Needs you" in the title read as two states). A call that failed or was stopped still names what it
-ran ("bash ls -la"), as it did while running. Rows have no line between them
+ran ("bash ls -la"), as it did while running. A stopped call ends in "Stopped" in
+the meta ink, or "· stopped" after its time when it has one, and no mark: a
+square at the row's end read as a Stop control. Rows have no line between them
 (a hairline under every row made a turn's
 steps read as a table); at
 the default Reply detail (below) a settled turn folds consecutive successful
