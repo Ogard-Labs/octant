@@ -118,7 +118,7 @@ export interface SidebarThreadRowState {
   readonly status: SidebarThreadStatus;
   /** The state in words, such as "Working 14m" or "Permission", for the tooltip. */
   readonly text: string;
-  /** The word the row draws, such as "Working", "Input" or "Ready". */
+  /** The word the row draws, such as "Working", "Input" or "Finished". */
   readonly word: string;
   /** What the state counts, such as "14m"; absent when there is none to say. */
   readonly age?: string | undefined;
@@ -501,11 +501,11 @@ export function SidebarThreadRowContent(props: {
   // draws the time alone. Named, the state keeps the time the row would show in
   // that field: how long a turn has run ("Working 4m"), how long the thread has
   // waited on the person ("Permission 3m", "Waiting 5m"), how long ago a turn
-  // finished ("Ready 12m"), or how long until a limit resets ("Limited 2h").
+  // finished ("Finished 12m"), or how long until a limit resets ("Limited 2h").
   // The caller hands that time in as `age` (`threadRowTime`), and nothing for a
-  // snooze that ended. Only Ready once carried it, and a Permission or Working
+  // snooze that ended. Only Finished once carried it, and a Permission or Working
   // row showed no time while a row with no state showed its age. A snoozed
-  // row's time counts to when it wakes, which "Ready 3h" would misread as three
+  // row's time counts to when it wakes, which "Finished 3h" would misread as three
   // hours since the turn, so that time keeps its own place and "Wakes" tooltip.
   const renderLabelledState = (): ReactNode => {
     if (props.state === undefined) return null;
@@ -515,9 +515,10 @@ export function SidebarThreadRowContent(props: {
     const { status } = props.state;
     const shortLabel =
       props.layout?.activityFeed && (status === "attention" || status === "unread");
-    // "Finished", not "Done": Done is the Board's word for a thread the person
-    // confirmed, and the same thread sat under the Board's Waiting.
-    const word = shortLabel && status === "unread" ? "Finished" : props.state.word;
+    // The state names itself ("Finished", not "Done": Done is the Board's
+    // word for a thread the person confirmed, and the same thread sat under
+    // the Board's Waiting).
+    const word = props.state.word;
     const time = wakes || shortLabel ? undefined : props.age?.label;
     return (
       <>
@@ -849,10 +850,10 @@ export function SidebarThreadRowContent(props: {
               <span
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
-                ref={item.display === "one-line" ? fitTitleWords : undefined}
                 // A title that gains or loses its kept ending is a new
                 // element, so the fit made for its other shape leaves with it.
                 key={props.similarTitle === true ? "ending" : "start"}
+                ref={item.display === "one-line" ? fitTitleWords : undefined}
               >
                 {item.display === "one-line"
                   ? oneLineTitle(props.title, props.similarTitle === true)

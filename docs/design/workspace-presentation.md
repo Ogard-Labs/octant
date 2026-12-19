@@ -467,7 +467,8 @@ and showed another. It goes as soon as a row has a state, whose mark then
 says it; it is a caption, not a heading, and changes no row or its order.
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
-an unread finished turn, whose accessible name says Ready for review; it is
+an unread finished turn, and the row's tooltip, its accessible name and the
+thread's hover card say the same word; it is
 not Done, the Board's word for a thread the person confirmed, because the
 same thread stood under the Board's Waiting beside a sidebar row that said
 Done. It does
@@ -480,7 +481,7 @@ Idle rows show only their age. The row draws no second mark for the state
 as two states). The tooltip carries the longer words ("Working 9m", "Limited
 2h"), and the row's accessible name says the state with its age in words
 ("Working, 9 minutes", "Needs you: permission, 5 minutes", "Limited,
-resets in 2 hours", "Ready for review"). The quiet lines in the meta ink name
+resets in 2 hours", "Finished"). The quiet lines in the meta ink name
 where the thread lives and what it carries, in the default row's order above:
 the Project's mark and name on the first line of Activity and Status, with
 the computer, counted marks and provider on the last. When shown, a branch uses

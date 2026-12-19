@@ -150,6 +150,12 @@
   border-top: 1px solid var(--oct-border-soft);
 }
 
+/* A turn that ended unread: the row's check and word, in the row's ink. */
+.thread-row-info-card__fact[data-live="unread"],
+.thread-row-info-card__fact[data-live="unread"] svg {
+  color: var(--oct-success-fg);
+}
+
 /* One line per pull request, so a thread that worked through dozens still
    reads at a glance; past ten lines the list scrolls inside the card and the
    header above it stays put. */

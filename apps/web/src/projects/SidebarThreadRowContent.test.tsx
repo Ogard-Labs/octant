@@ -35,8 +35,8 @@ const input: SidebarThreadRowState = {
 };
 const ready: SidebarThreadRowState = {
   status: "unread",
-  text: "Ready",
-  word: "Ready",
+  text: "Finished",
+  word: "Finished",
   tone: "positive",
   glyph: "check-circle",
 };
@@ -135,7 +135,7 @@ describe("SidebarThreadRowContent", () => {
     },
     { name: "Permission", state: permission, activity: "attention", glyph: "svg" },
     { name: "Input", state: input, activity: "attention", glyph: "svg" },
-    { name: "Ready", state: ready, activity: "unread", glyph: "svg" },
+    { name: "Finished", state: ready, activity: "unread", glyph: "svg" },
     {
       name: "Snooze ended",
       state: {
@@ -300,7 +300,7 @@ describe("SidebarThreadRowContent", () => {
       <SidebarThreadRowContent age={{ label: "5m" }} state={ready} title="Fix it" />,
     );
     expect(container.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent(
-      /^Fix it5mReady$/,
+      /^Fix it5mFinished$/,
     );
     expect(container.querySelector(".sidebar-navigation__thread-unread-dot")).toBeNull();
   });
@@ -970,7 +970,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr.textContent).toBe("");
   });
 
-  it("keeps a finished turn's time beside Ready where a layout names the state", () => {
+  it("keeps a finished turn's time beside Finished where a layout names the state", () => {
     const { container } = render(
       <SidebarThreadRowContent
         age={{ label: "12m" }}
@@ -992,7 +992,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     );
 
     expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Ready 12m$/,
+      /^Finished 12m$/,
     );
   });
 
@@ -1034,10 +1034,10 @@ describe("SidebarThreadRowContent custom layouts", () => {
         spoken: "Limited, resets in 2 hours",
       },
       {
-        name: "Ready, for how long ago it moved",
+        name: "Finished, for how long ago it moved",
         facts: { activity: "idle", unread: true },
-        shown: "Ready 12m",
-        spoken: "Ready for review",
+        shown: "Finished 12m",
+        spoken: "Finished",
       },
       {
         name: "Snooze ended, with no time",
@@ -1075,7 +1075,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     });
   });
 
-  it("keeps a snoozed row's wake time apart from Ready where a layout names the state", () => {
+  it("keeps a snoozed row's wake time apart from Finished where a layout names the state", () => {
     render(
       <SidebarThreadRowContent
         age={{ label: "3h", title: "Wakes at noon", wakes: true }}
@@ -1096,9 +1096,9 @@ describe("SidebarThreadRowContent custom layouts", () => {
       />,
     );
 
-    // "Ready 3h" would read as three hours since the turn finished.
-    expect(screen.queryByText("Ready 3h")).toBeNull();
-    expect(screen.getByText("Ready")).toBeInTheDocument();
+    // "Finished 3h" would read as three hours since the turn finished.
+    expect(screen.queryByText("Finished 3h")).toBeNull();
+    expect(screen.getByText("Finished")).toBeInTheDocument();
     expect(screen.getByText("3h")).toHaveAttribute("title", "Wakes at noon");
     expect(screen.getByText("3h").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
@@ -1138,7 +1138,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     );
 
     expect(screen.getByText("in 2h")).toBeInTheDocument();
-    expect(screen.getByText("Ready")).toBeInTheDocument();
+    expect(screen.getByText("Finished")).toBeInTheDocument();
   });
 
   it("ends a waiting thread's second line with what it waits for, in place of the provider's mark, and adds no line", () => {
@@ -1196,7 +1196,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
   });
 
-  it("keeps a row's lines when its thread goes from idle to Working to Ready", () => {
+  it("keeps a row's lines when its thread goes from idle to Working to Finished", () => {
     const quiet = {
       projectName: "Octant",
       provider: { displayName: "Codex", driverKind: "codex" },
