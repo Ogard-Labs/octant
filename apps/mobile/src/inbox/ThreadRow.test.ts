@@ -225,18 +225,23 @@ it("closes the snooze picker when the host goes stale and leaves it closed on re
   expect(session.command).not.toHaveBeenCalled();
 });
 
-it("offers a settled Work thread the way back and never a pin", async () => {
+it("offers a settled Work thread the way back and its pin", async () => {
   await draw(row({ version: 3, mode: "work", completedAt: new Date().toISOString() }));
-  expect(swipes()).toEqual({ leading: ["Snooze"], trailing: ["Un-settle"] });
+  expect(swipes()).toEqual({ leading: ["Pin", "Snooze"], trailing: ["Un-settle"] });
   await act(async () => tray()?.trailing[0]?.onPress());
   expect(session.command).toHaveBeenCalledWith(
     expect.objectContaining({ action: { kind: "reopen" } }),
   );
 });
 
-it("lets a running Chat snooze but never settle", async () => {
+it("lets a running Chat pin and snooze but never settle", async () => {
   await draw(row({ version: 2, live: "working", mode: "chat" }));
-  expect(swipes()).toEqual({ leading: ["Snooze"], trailing: [] });
+  expect(swipes()).toEqual({ leading: ["Pin", "Snooze"], trailing: [] });
+});
+
+it("lets a Chat that asks the person be pinned, and neither snoozed nor settled", async () => {
+  await draw(row({ version: 2, mode: "chat", live: "needs-input" }));
+  expect(swipes()).toEqual({ leading: ["Pin"], trailing: [] });
 });
 
 it.each([
@@ -245,7 +250,6 @@ it.each([
   ["disconnected", { connected: false }, { version: 2 }],
   ["unversioned", {}, {}],
   ["archived", {}, { version: 2, status: "archived" }],
-  ["asking", {}, { version: 2, mode: "chat", live: "needs-input" }],
 ] as const)("offers no swipe mutations for a %s thread", async (_reason, connection, fields) => {
   Object.assign(session, connection);
   await draw(row(fields));

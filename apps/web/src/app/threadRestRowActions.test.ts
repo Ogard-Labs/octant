@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { couldNotDo } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
 import {
+  restoreArchivedThread,
   runAsOneThreadRestBatch,
   threadRestRowActions,
   type ThreadRestUndoNotice,
@@ -12,6 +13,7 @@ import { inverseThreadRestChange } from "./threadRestRun";
 
 const CODE_ID = "00000000-0000-4000-8000-0000000000c1";
 const WORK_ID = "00000000-0000-4000-8000-0000000000d1";
+const CHAT_ID = "00000000-0000-4000-8000-0000000000e1";
 
 function shellActions() {
   // The notices the window's Undo store shows, in the order it shows them.
@@ -22,6 +24,22 @@ function shellActions() {
   });
   return {
     offered,
+    archiveChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    archiveCodeThread: vi.fn(
+      async (
+        _id: string,
+      ): Promise<
+        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
+      > => ({ status: "ok" }),
+    ),
+    restoreCodeThread: vi.fn(
+      async (
+        _id: string,
+      ): Promise<
+        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
+      > => ({ status: "ok" }),
+    ),
     completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     reopenChatThread: vi.fn(async () => ({ status: "ok" as const })),
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
@@ -43,6 +61,14 @@ function shellActions() {
     snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadPin: vi.fn(
+      async (
+        _id: string,
+        _pinned: boolean,
+      ): Promise<
+        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
+      > => ({ status: "ok" }),
+    ),
+    setChatThreadPin: vi.fn(
       async (
         _id: string,
         _pinned: boolean,
@@ -220,6 +246,77 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.offered).toHaveLength(0);
   });
 
+  it("pins a Chat and a Work thread through their own commands, with no refusal, and Undo unpins them", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    actions.chat.onPinThread?.(CHAT_ID, true);
+    actions.work.onPinThread?.(WORK_ID, true);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+    expect(shell.offered.map((notice) => notice.title)).toEqual(["Pinned", "Pinned"]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+
+    for (const notice of shell.offered) notice.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    expect(shell.setChatThreadPin.mock.calls).toEqual([
+      [CHAT_ID, true],
+      [CHAT_ID, false],
+    ]);
+    const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
+      call[1](4 as never, { title: "Quarterly report" } as never),
+    );
+    expect(built).toEqual([
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false },
+    ]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("puts a Chat and a Work thread's pin back when their Settle is undone", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({ title: "Quarterly report", pinned: true });
+    const actions = threadRestRowActions(shell);
+    actions.chat.onCompleteThread?.(CHAT_ID);
+    actions.work.onCompleteThread?.(WORK_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+
+    for (const notice of shell.offered) notice.undo();
+    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true));
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(3));
+    // Reopen first: the pin goes back onto a thread that is in play again.
+    expect(shell.reopenChatThread.mock.invocationCallOrder[0]).toBeLessThan(
+      shell.setChatThreadPin.mock.invocationCallOrder[0] ?? 0,
+    );
+    const built = shell.tryWorkRestCommand.mock.calls.map(
+      (call) => call[1](4 as never, { title: "Quarterly report" } as never).kind,
+    );
+    expect(built).toEqual(["complete-work-thread", "reopen-work-thread", "pin-work-thread"]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("shows the host's sentence when a Chat or Work pin is refused, and offers no Undo", async () => {
+    const shell = shellActions();
+    shell.setChatThreadPin.mockResolvedValueOnce({
+      status: "refused",
+      message: "Chat thread changed; reload and retry.",
+    });
+    shell.tryWorkRestCommand.mockResolvedValueOnce({
+      status: "refused",
+      message: "Work Project is unavailable for this window.",
+    });
+    const actions = threadRestRowActions(shell);
+    actions.chat.onPinThread?.(CHAT_ID, true);
+    actions.work.onPinThread?.(WORK_ID, true);
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice.mock.calls).toEqual(
+        expect.arrayContaining([
+          [couldNotDo("Chat thread changed; reload and retry.")],
+          [couldNotDo("Work Project is unavailable for this window.")],
+        ]),
+      ),
+    );
+    expect(shell.offered).toHaveLength(0);
+  });
+
   it("marks a reopened Work thread Done again on Undo", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Quarterly report", workDone: true });
@@ -296,6 +393,38 @@ describe("Undo after one change to several selected threads", () => {
     );
   });
 
+  it("pins a Code, a Chat and a Work thread chosen together, each through its own command, and one Undo unpins all three", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    runAsOneThreadRestBatch(() => {
+      actions.code.onPinThread?.(CODE_ID, true);
+      actions.chat.onPinThread?.(CHAT_ID, true);
+      actions.work.onPinThread?.(WORK_ID, true);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]).toMatchObject({ title: "Pinned 3", detail: "3 threads" });
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    expect(shell.setCodeThreadPin.mock.calls).toEqual([
+      [CODE_ID, true],
+      [CODE_ID, false],
+    ]);
+    expect(shell.setChatThreadPin.mock.calls).toEqual([
+      [CHAT_ID, true],
+      [CHAT_ID, false],
+    ]);
+    const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
+      call[1](4 as never, { title: "Quarterly report" } as never),
+    );
+    expect(built).toEqual([
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false },
+    ]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
   it("shows the refusals and no Undo when the host refuses every thread", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockImplementation((_mode, id) => ({ title: `Thread ${id.slice(-1)}` }));
@@ -310,5 +439,137 @@ describe("Undo after one change to several selected threads", () => {
       ),
     );
     expect(shell.offered).toHaveLength(0);
+  });
+});
+
+describe("Archive and Restore", () => {
+  it("archives a thread of each mode through its own command, and Undo restores each", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    actions.code.onArchiveThread?.(CODE_ID);
+    actions.chat.onArchiveThread?.(CHAT_ID);
+    actions.work.onArchiveThread?.(WORK_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(3));
+    expect(shell.offered.map((notice) => notice.title)).toEqual([
+      "Archived",
+      "Archived",
+      "Archived",
+    ]);
+    expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.archiveChatThread).toHaveBeenCalledWith(CHAT_ID);
+
+    for (const notice of shell.offered) notice.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    expect(shell.restoreCodeThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.restoreChatThread).toHaveBeenCalledWith(CHAT_ID);
+    const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
+      call[1](4 as never, { title: "Quarterly report" } as never),
+    );
+    expect(built).toEqual([
+      {
+        kind: "change-work-thread-lifecycle",
+        threadId: WORK_ID,
+        expectedVersion: 4,
+        lifecycle: "archived",
+      },
+      {
+        kind: "change-work-thread-lifecycle",
+        threadId: WORK_ID,
+        expectedVersion: 4,
+        lifecycle: "active",
+      },
+    ]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("restores an archived thread named by its caller, offers Undo, and says the host accepted it", async () => {
+    const shell = shellActions();
+    // An archived thread has no row to read.
+    shell.threadRestRow.mockReturnValue(undefined as never);
+    const onUndone = vi.fn();
+    await expect(
+      restoreArchivedThread(
+        shell,
+        { mode: "code", threadId: CODE_ID, title: "Old work" },
+        onUndone,
+      ),
+    ).resolves.toBe(true);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]).toMatchObject({ title: "Restored", detail: "Old work" });
+
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID));
+    // The caller hears that the thread is archived again, so its page can list it.
+    await vi.waitFor(() => expect(onUndone).toHaveBeenCalledOnce());
+  });
+
+  it("shows the host's sentence when Restore is refused, and offers no Undo", async () => {
+    const shell = shellActions();
+    shell.restoreChatThread.mockResolvedValueOnce({
+      status: "refused",
+      message: "This thread is not archived.",
+    } as never);
+    await expect(
+      restoreArchivedThread(shell, { mode: "chat", threadId: CHAT_ID, title: "Notes" }),
+    ).resolves.toBe(false);
+    expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("This thread is not archived."));
+    expect(shell.offered).toHaveLength(0);
+  });
+
+  it("marks a Work task Done again when its Archive or its Restore is undone", () => {
+    const now = new Date();
+    const done = { title: "Quarterly report", workDone: true };
+    // The host clears the Done mark on Restore, so it goes back after it.
+    expect(inverseThreadRestChange({ kind: "archive" }, done, now)).toEqual([
+      { kind: "restore" },
+      { kind: "mark-done" },
+    ]);
+    expect(inverseThreadRestChange({ kind: "restore" }, done, now)).toEqual([
+      { kind: "mark-done" },
+      { kind: "archive" },
+    ]);
+    expect(inverseThreadRestChange({ kind: "archive" }, { title: "T" }, now)).toEqual([
+      { kind: "restore" },
+    ]);
+    expect(inverseThreadRestChange({ kind: "restore" }, undefined, now)).toEqual([
+      { kind: "archive" },
+    ]);
+  });
+
+  it("restores a Work task marked Done and marks it Done again before archiving it on Undo", async () => {
+    const shell = shellActions();
+    await expect(
+      restoreArchivedThread(shell, {
+        mode: "work",
+        threadId: WORK_ID,
+        title: "Quarterly report",
+        workDone: true,
+      }),
+    ).resolves.toBe(true);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(3));
+    const built = shell.tryWorkRestCommand.mock.calls.map(
+      (call) => call[1](5 as never, { title: "Quarterly report" } as never) as { kind: string },
+    );
+    expect(built.map((command) => command.kind)).toEqual([
+      "change-work-thread-lifecycle",
+      "confirm-work-thread-completion",
+      "change-work-thread-lifecycle",
+    ]);
+  });
+
+  it("archives several selected threads as one change with one Undo", async () => {
+    const shell = shellActions();
+    const ids = ["00000000-0000-4000-8000-0000000000c2", "00000000-0000-4000-8000-0000000000c3"];
+    const code = threadRestRowActions(shell).code;
+    runAsOneThreadRestBatch(() => {
+      for (const id of ids) code.onArchiveThread?.(id);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]).toMatchObject({ title: "Archived 2", detail: "2 threads" });
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.restoreCodeThread).toHaveBeenCalledTimes(2));
+    expect(shell.restoreCodeThread.mock.calls.map(([id]) => id)).toEqual(ids);
   });
 });

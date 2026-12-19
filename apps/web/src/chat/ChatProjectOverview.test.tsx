@@ -381,7 +381,7 @@ describe("ChatProjectOverview", () => {
     expect(within(attachments).queryByText("Pinned context")).not.toBeInTheDocument();
   });
 
-  it("lists live active Project threads and expands archived threads on demand", async () => {
+  it("lists live active Project threads and reads the Project's archived ones from the host", async () => {
     const projectId = "00000000-0000-4000-8000-000000000001" as never;
     const active = {
       id: "00000000-0000-4000-8000-000000000011",
@@ -395,11 +395,19 @@ describe("ChatProjectOverview", () => {
       title: "Old kickoff notes",
       lifecycle: "archived",
     };
+    const older = { ...archived, id: "00000000-0000-4000-8000-000000000013", title: "First draft" };
+    const archivedThreads = vi.fn(async (query: { readonly before?: string }) =>
+      query.before === undefined
+        ? { threads: [archived], nextCursor: "cursor-1" }
+        : { threads: [older] },
+    );
     const onOpenThread = vi.fn();
+    const onOpenArchivedThread = vi.fn();
     render(
       <ChatProjectOverview
         client={
           {
+            archivedThreads,
             thread: vi.fn(async () => ({
               thread: active,
               attachments: [],
@@ -409,10 +417,12 @@ describe("ChatProjectOverview", () => {
         }
         controller={
           {
-            bootstrap: { threads: [active, archived] },
+            // The Chat lists hold active threads only.
+            bootstrap: { threads: [active] },
             status: "ready",
           } as never
         }
+        onOpenArchivedThread={onOpenArchivedThread}
         onOpenThread={onOpenThread}
         projectClient={{ memory: vi.fn(async () => ({ active: [] })) } as never}
         projectId={projectId}
@@ -420,10 +430,89 @@ describe("ChatProjectOverview", () => {
     );
 
     expect(await screen.findByText("Plan the launch")).toBeVisible();
+    expect(archivedThreads).toHaveBeenCalledWith({ projectId: String(projectId), limit: 50 });
     expect(screen.queryByText("Old kickoff notes")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show archived threads (1)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show archived threads (1+)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+    expect(await screen.findByRole("button", { name: /First draft/i })).toBeVisible();
+    expect(archivedThreads).toHaveBeenLastCalledWith({
+      projectId: String(projectId),
+      before: "cursor-1",
+      limit: 50,
+    });
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Old kickoff notes/i }));
-    expect(onOpenThread).toHaveBeenCalledWith(archived.id);
+    expect(onOpenArchivedThread).toHaveBeenCalledWith({
+      threadId: archived.id,
+      title: "Old kickoff notes",
+    });
+    expect(onOpenThread).not.toHaveBeenCalled();
+  });
+
+  it("says the archived threads could not be read when the host refuses the Project's archive read", async () => {
+    const projectId = "00000000-0000-4000-8000-000000000001" as never;
+    const active = {
+      id: "00000000-0000-4000-8000-000000000011",
+      projectId,
+      title: "Plan the launch",
+      lifecycle: "active",
+    };
+    const archivedThreads = vi.fn(async () => {
+      throw new Error("This computer does not know that request.");
+    });
+    render(
+      <ChatProjectOverview
+        client={
+          {
+            archivedThreads,
+            thread: vi.fn(async () => ({ thread: active, attachments: [], workItems: [] })),
+          } as never
+        }
+        controller={{ bootstrap: { threads: [active] }, status: "ready" } as never}
+        projectClient={{ memory: vi.fn(async () => ({ active: [] })) } as never}
+        projectId={projectId}
+      />,
+    );
+    expect(await screen.findByText("Plan the launch")).toBeVisible();
+    expect(await screen.findByText("Archived threads could not be read.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Show archived threads/ })).not.toBeInTheDocument();
+  });
+
+  it("pins and unpins a Project thread from its row through the row's own pin", async () => {
+    const projectId = "00000000-0000-4000-8000-000000000001" as never;
+    const loose = {
+      id: "00000000-0000-4000-8000-000000000011",
+      projectId,
+      title: "Plan the launch",
+      lifecycle: "active",
+    };
+    const pinned = {
+      ...loose,
+      id: "00000000-0000-4000-8000-000000000014",
+      title: "Pricing notes",
+      pinned: true,
+    };
+    const onPinThread = vi.fn();
+    render(
+      <ChatProjectOverview
+        client={
+          {
+            archivedThreads: vi.fn(async () => ({ threads: [] })),
+            thread: vi.fn(async () => ({ thread: loose, attachments: [], workItems: [] })),
+          } as never
+        }
+        controller={{ bootstrap: { threads: [loose, pinned] }, status: "ready" } as never}
+        onPinThread={onPinThread}
+        projectClient={{ memory: vi.fn(async () => ({ active: [] })) } as never}
+        projectId={projectId}
+      />,
+    );
+    const looseRow = (await screen.findByText("Plan the launch")).closest("li") as HTMLElement;
+    fireEvent.click(within(looseRow).getByRole("button", { name: "Pin thread" }));
+    expect(onPinThread).toHaveBeenLastCalledWith(loose.id, true);
+    const pinnedRow = screen.getByText("Pricing notes").closest("li") as HTMLElement;
+    fireEvent.click(within(pinnedRow).getByRole("button", { name: "Unpin thread" }));
+    expect(onPinThread).toHaveBeenLastCalledWith(pinned.id, false);
   });
 
   it("bounds thread fan-out and names the path to omitted Project threads", async () => {
@@ -862,6 +951,7 @@ describe("ChatProjectOverview", () => {
   });
 
   it("shows active Project threads and expands archived threads on demand", () => {
+    const onOpenArchivedThread = vi.fn();
     render(
       <ChatProjectOverview
         model={{
@@ -885,6 +975,7 @@ describe("ChatProjectOverview", () => {
           unfinishedWork: { status: "empty" },
         }}
         onCreateThread={vi.fn(async () => true)}
+        onOpenArchivedThread={onOpenArchivedThread}
         onOpenThread={vi.fn()}
       />,
     );
@@ -896,6 +987,12 @@ describe("ChatProjectOverview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show archived threads (1)" }));
     expect(screen.getByRole("button", { name: /Old kickoff notes/i })).toBeVisible();
     expect(screen.getByRole("button", { name: "Hide archived threads" })).toBeVisible();
+    // The Chat lists do not hold an archived thread, so it opens by what its row names.
+    fireEvent.click(screen.getByRole("button", { name: /Old kickoff notes/i }));
+    expect(onOpenArchivedThread).toHaveBeenCalledWith({
+      threadId: "archived-1",
+      title: "Old kickoff notes",
+    });
   });
 
   it("keeps archived-only Projects visible behind the archived disclosure", () => {
@@ -919,6 +1016,7 @@ describe("ChatProjectOverview", () => {
           unfinishedWork: { status: "empty" },
         }}
         onCreateThread={vi.fn(async () => true)}
+        onOpenArchivedThread={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );

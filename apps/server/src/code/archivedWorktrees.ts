@@ -81,6 +81,14 @@ export interface ArchivedWorktreesDependencies {
   readonly measure?: (path: string) => Promise<FolderSize | undefined>;
 }
 
+/**
+ * How long the host waits after an Archive before it removes the thread's
+ * worktree. Archive's Undo is offered for five seconds and sends a Restore,
+ * which must reach the host before the removal starts: a worktree removed
+ * under an Undo would leave the thread without its folder.
+ */
+export const ARCHIVE_UNDO_WINDOW_MS = 30_000;
+
 export interface FolderSize {
   readonly bytes: number;
   readonly complete: boolean;
@@ -95,6 +103,15 @@ export interface FolderSize {
  */
 export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependencies) {
   const measure = dependencies.measure ?? measureFolder;
+  // Removals waiting out Archive's Undo, cleared when the host stops: a host
+  // that stops in the wait removes nothing, and the worktree stays listed.
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  // A removal on archive goes ahead only while the thread is still archived
+  // and idle; a Restore that lands before the receipt is locked stops it.
+  const stillArchivedAndIdle = (threadId: CodeThreadId): boolean =>
+    dependencies.readCodeThread(threadId)?.lifecycle === "archived" &&
+    !dependencies.turnInProgress(threadId) &&
+    dependencies.workGoing?.(threadId) !== true;
 
   async function ownedReceipt(thread: CodeThread): Promise<ManagedWorktreeReceipt | undefined> {
     const checkout = dependencies.readCodeCheckout(thread.checkoutId);
@@ -238,8 +255,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
               ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
             },
             new AbortController().signal,
-            () =>
-              !dependencies.turnInProgress(threadId) && dependencies.workGoing?.(threadId) !== true,
+            () => stillArchivedAndIdle(threadId),
           )
           .catch(() => undefined);
         return;
@@ -257,11 +273,34 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
               ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
             },
             new AbortController().signal,
-            () =>
-              !dependencies.turnInProgress(threadId) && dependencies.workGoing?.(threadId) !== true,
+            () => stillArchivedAndIdle(threadId),
           )
           .catch(() => undefined);
       }
+    },
+
+    /**
+     * What the host calls once a Code thread is archived: the removal waits
+     * out Archive's Undo, and `reclaimOnArchive` reads the thread again then,
+     * so a thread restored meanwhile keeps its worktree as it was. A second
+     * Archive of the same thread restarts the wait.
+     */
+    reclaimAfterUndoWindow(threadId: CodeThreadId, waitMs = ARCHIVE_UNDO_WINDOW_MS): void {
+      const key = String(threadId);
+      const earlier = waiting.get(key);
+      if (earlier !== undefined) clearTimeout(earlier);
+      const timer = setTimeout(() => {
+        waiting.delete(key);
+        void this.reclaimOnArchive(threadId).catch(() => undefined);
+      }, waitMs);
+      timer.unref?.();
+      waiting.set(key, timer);
+    },
+
+    /** Drops every removal still waiting; the host is stopping. */
+    close(): void {
+      for (const timer of waiting.values()) clearTimeout(timer);
+      waiting.clear();
     },
   };
 }

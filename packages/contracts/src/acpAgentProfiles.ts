@@ -13,8 +13,15 @@ export const AcpAgentAuthentication = Schema.Literals([
   "api-key",
   "agent-platform",
   "isolated-google",
+  "isolated-account",
 ]);
 export type AcpAgentAuthentication = typeof AcpAgentAuthentication.Type;
+
+export function isIsolatedAcpAuthentication(
+  authentication: AcpAgentAuthentication | undefined,
+): authentication is "isolated-google" | "isolated-account" {
+  return authentication === "isolated-google" || authentication === "isolated-account";
+}
 
 /**
  * What an agent's own personal sign-in does not cover, as its vendor draws
@@ -85,8 +92,15 @@ export interface AcpAgentProfileDescriptor {
    * sign-in: instances saved before it offered a choice carry none.
    */
   readonly authentication: ReadonlyArray<AcpAgentAuthentication>;
+  /**
+   * True when instances recorded before multi-account carried no `authentication`
+   * field at all, which continues to decode as the agent's own login.
+   */
+  readonly allowsOmittedAuthentication?: true;
   /** Postures Settings offers, when that is narrower than what still decodes. */
   readonly offeredAuthentication?: ReadonlyArray<AcpAgentAuthentication>;
+  /** Arguments passed to the agent's CLI to sign into an isolated account directory. */
+  readonly signInArgs?: ReadonlyArray<string>;
   /** The key's name wherever the `api-key` posture is offered. */
   readonly apiKeyLabel?: string;
   /** What Settings calls a posture, where the generic name would mislead. */
@@ -134,7 +148,9 @@ export const ACP_AGENT_PROFILES = {
     name: "Kilo",
     executable: "kilo",
     versionProbeArgs: ["--version"],
-    authentication: [],
+    authentication: ["provider-owned", "isolated-account"],
+    allowsOmittedAuthentication: true,
+    signInArgs: ["auth", "login"],
     signInGuidance: "Run kilo auth login in your terminal, then check the connection again.",
     bundledPluginSerial: 0x3,
   },
@@ -142,7 +158,8 @@ export const ACP_AGENT_PROFILES = {
     name: "Devin",
     executable: "devin",
     versionProbeArgs: ["--version"],
-    authentication: ["subscription"],
+    authentication: ["subscription", "isolated-account"],
+    signInArgs: ["auth", "login"],
     signInGuidance: "Run devin auth login in your terminal, then check the connection again.",
     cliUpdateArgs: ["update"],
     bundledPluginSerial: 0x6,
@@ -167,7 +184,9 @@ export const ACP_AGENT_PROFILES = {
     name: "Kimi Code",
     executable: "kimi",
     versionProbeArgs: ["--version"],
-    authentication: [],
+    authentication: ["provider-owned", "isolated-account"],
+    allowsOmittedAuthentication: true,
+    signInArgs: ["login"],
     signInGuidance:
       "Run kimi login in your terminal, then check the connection again. Octant reuses the same provider profile.",
     cliUpdateArgs: ["upgrade"],
@@ -177,7 +196,8 @@ export const ACP_AGENT_PROFILES = {
     name: "Grok Build",
     executable: "grok",
     versionProbeArgs: ["--version"],
-    authentication: ["subscription", "api-key"],
+    authentication: ["subscription", "isolated-account", "api-key"],
+    signInArgs: ["login"],
     apiKeyLabel: "xAI API key",
     signInGuidance:
       "Run grok login (or grok login --device-auth on a headless host), then check the connection again.",
@@ -188,7 +208,9 @@ export const ACP_AGENT_PROFILES = {
     name: "Goose",
     executable: "goose",
     versionProbeArgs: ["--version"],
-    authentication: [],
+    authentication: ["provider-owned", "isolated-account"],
+    allowsOmittedAuthentication: true,
+    signInArgs: ["configure"],
     signInGuidance: "Run `goose configure`, then check the connection again.",
     bundledPluginSerial: 0xe,
   },
@@ -197,7 +219,7 @@ export const ACP_AGENT_PROFILES = {
     executable: "glm-acp-agent",
     // Run bare, the agent starts and waits on stdin: it has no version flag.
     versionProbeArgs: [],
-    authentication: ["provider-owned", "api-key"],
+    authentication: ["provider-owned", "isolated-account", "api-key"],
     apiKeyLabel: "Z.AI API key",
     signInGuidance:
       "Run the provider-owned GLM Agent CLI login in your terminal, then check the connection again.",
@@ -207,7 +229,7 @@ export const ACP_AGENT_PROFILES = {
     name: "Gemini CLI",
     executable: "gemini",
     versionProbeArgs: ["--version"],
-    authentication: ["provider-owned", "api-key"],
+    authentication: ["provider-owned", "isolated-account", "api-key"],
     apiKeyLabel: "Gemini API key",
     signInGuidance:
       "Run Gemini CLI in your terminal and complete its provider-owned login, then check the connection again.",
@@ -220,7 +242,9 @@ export const ACP_AGENT_PROFILES = {
     name: "GitHub Copilot",
     executable: "copilot",
     versionProbeArgs: ["--version"],
-    authentication: [],
+    authentication: ["provider-owned", "isolated-account"],
+    allowsOmittedAuthentication: true,
+    signInArgs: ["login"],
     signInGuidance: "Run `copilot login`, then check the connection again.",
     cliUpdateArgs: ["update"],
     bundledPluginSerial: 0x11,
@@ -229,7 +253,8 @@ export const ACP_AGENT_PROFILES = {
     name: "Cline",
     executable: "cline",
     versionProbeArgs: ["--version"],
-    authentication: ["provider-owned", "api-key"],
+    authentication: ["provider-owned", "isolated-account", "api-key"],
+    signInArgs: ["auth"],
     apiKeyLabel: "Cline API key",
     signInGuidance: "Run `cline auth` in your terminal, then check the connection again.",
     cliUpdateArgs: ["update"],
@@ -239,7 +264,7 @@ export const ACP_AGENT_PROFILES = {
     name: "Qwen Code",
     executable: "qwen",
     versionProbeArgs: ["--version"],
-    authentication: ["provider-owned", "api-key"],
+    authentication: ["provider-owned", "isolated-account", "api-key"],
     apiKeyLabel: "OpenAI-compatible API key",
     signInGuidance:
       "Run the provider-owned Qwen CLI login in your terminal, then check the connection again.",

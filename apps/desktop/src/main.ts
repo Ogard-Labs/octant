@@ -97,6 +97,7 @@ import {
 import { createWindowCapture } from "./windowCapture";
 import { grabWindowFrame } from "./windowFrameGrab";
 import { createManagedToolService, type ManagedToolService } from "./managedToolService";
+import { createDesktopTrash } from "./trashItem";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -1493,6 +1494,7 @@ const settingsRelaunch = createRelaunchIntent({
   quit: requestInteractiveQuit,
   relaunch: () => app.relaunch(windowedRelaunch(process.argv, process.env)),
 });
+const desktopTrashItem = createDesktopTrash((path) => shell.trashItem(path));
 const nightlyDataControl =
   desktopHostRole.kind === "test-host"
     ? createNightlyDataControl({
@@ -1506,7 +1508,7 @@ const nightlyDataControl =
           app.getPath("appData"),
         ),
         env: process.env,
-        trashItem: (path) => shell.trashItem(path),
+        trashItem: desktopTrashItem,
         requestRelaunch: () => settingsRelaunch.request(),
       })
     : undefined;
@@ -1522,7 +1524,7 @@ const dataFolderControl =
         env: process.env,
         uid: process.getuid?.() ?? 0,
         current: desktopDataDirectory,
-        trashItem: (path) => shell.trashItem(path),
+        trashItem: desktopTrashItem,
         serviceDataFolder: () =>
           installedUserServiceDataFolder({
             home: desktopHomeDirectory(app.getPath("appData"), process.platform),
@@ -5844,7 +5846,7 @@ function nightlyInstaller(): ReturnType<typeof createNightlyInstaller> {
         platform: process.platform,
         resourcesPath: process.resourcesPath,
       }),
-    trash: (path) => shell.trashItem(path),
+    trash: desktopTrashItem,
     ...(linux === undefined ? {} : { linux }),
   });
   return nightlyInstallerInstance;

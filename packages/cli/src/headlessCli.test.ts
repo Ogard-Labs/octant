@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import {
   chmodSync,
   existsSync,
@@ -14,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  desktopIdentity,
   encodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HostUpdatePolicyStore,
@@ -25,6 +27,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { HostUpdateClientError } from "@octant/client-runtime/host-update-client";
+import { runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
 import { resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
@@ -629,6 +632,54 @@ describe("headless CLI commands", () => {
     }
   });
 
+  it("refuses uninstall before stopping the service when data confinement or --remove-data confirmation fails", async () => {
+    const dir = makeTempDir();
+    const home = join(dir, "home");
+    const installRoot = join(dir, "install");
+    const dataDirectory = join(dir, "data");
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    mkdirSync(join(installRoot, "current", "bin"), { recursive: true });
+    mkdirSync(dataDirectory, { recursive: true });
+    const launcher = join(home, ".local", "bin", "octant");
+    symlinkSync(join(installRoot, "current", "bin", "octant"), launcher);
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+    for (const scenario of [
+      { dataDir: join(installRoot, "nested-data"), removeData: false, confirmation: undefined },
+      { dataDir: dataDirectory, removeData: true, confirmation: join(dir, "wrong-data") },
+    ]) {
+      const stop = vi.fn(async () => undefined);
+      const disable = vi.fn(async () => undefined);
+      const uninstall = vi.fn(async () => undefined);
+      const removeArtifact = vi.fn(async () => 0);
+      const stderr = bufferWriter();
+      const code = await runOwnedHeadlessUninstall({
+        installRoot,
+        dataDirectory: scenario.dataDir,
+        removeData: scenario.removeData,
+        ...(scenario.confirmation === undefined ? {} : { confirmation: scenario.confirmation }),
+        home,
+        platform: "linux",
+        arch: "x64",
+        isDesktopServiceActive: async () => false,
+        manager: { stop, disable, uninstall },
+        removeArtifact,
+        stderr: stderr.writer,
+      });
+      expect(code).toBe(1);
+      expect(stop).not.toHaveBeenCalled();
+      expect(disable).not.toHaveBeenCalled();
+      expect(uninstall).not.toHaveBeenCalled();
+      expect(removeArtifact).not.toHaveBeenCalled();
+      expect(readlinkSync(launcher).length).toBeGreaterThan(0);
+    }
+  });
+
   it("refuses remote CLI connections when no paired device key is stored", async () => {
     const fetchSpy = vi.fn(async () => new Response("should not be called", { status: 200 }));
     await expect(
@@ -698,6 +749,55 @@ describe("headless CLI commands", () => {
       offerAutoUpdateOptIn: offer,
     });
     expect(offer).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads OCTANT_SERVER_PORT in `octant status` when --port is omitted", async () => {
+    if (process.platform === "win32") return;
+    const server = createServer((req, res) => {
+      if (req.url === "/health") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            product: "Octant",
+            status: "ok",
+            storage: "ready",
+            version: "0.9.9-container",
+            instanceId: "container-instance",
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("Expected ephemeral TCP port");
+    }
+    const previousPort = process.env.OCTANT_SERVER_PORT;
+    const chunks: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    });
+    try {
+      process.env.OCTANT_SERVER_PORT = String(address.port);
+      const code = await runCli(["status", "--json"], desktopIdentity("stable"));
+      expect(code).toBe(0);
+      const payload = JSON.parse(chunks.join("")) as {
+        readonly status?: string;
+        readonly url?: string;
+        readonly version?: string;
+      };
+      expect(payload.status).toBe("ready");
+      expect(payload.url).toBe(`http://127.0.0.1:${address.port}/`);
+      expect(payload.version).toBe("0.9.9-container");
+    } finally {
+      writeSpy.mockRestore();
+      if (previousPort === undefined) delete process.env.OCTANT_SERVER_PORT;
+      else process.env.OCTANT_SERVER_PORT = previousPort;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it("inspects Windows headless installs using native profile paths and octant.cmd without POSIX permission failures", async () => {

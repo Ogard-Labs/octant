@@ -29,14 +29,18 @@ falls past the cut only when 1,000 other Chats changed after it last moved.
 Code navigation, Code bootstrap and the running-thread read list threads that
 are not archived, and the Work bootstrap does the same, so a list stops growing
 with history and a paired device stays under its answer cap. Archived threads
-page newest first through `GET /api/code/archived` and
-`GET /api/work/threads/archived`, each answering `{threads, nextCursor?}`;
-`?limit=` defaults to 50 and is refused above 100, `?before=` is the opaque
-cursor of the previous page, and any other query is refused. Both are admitted
-through the same prefixes as the other Code and Work reads. A page cuts the
-stored rows before the browse rule runs, so it can hold fewer threads than its
-limit and still carry a cursor. Work's gain is answer size: its threads are in
-memory, while Code's list read no longer decodes archived rows. A thread
+page newest first through `GET /api/code/archived`,
+`GET /api/work/threads/archived` and `GET /api/chat/archived`, each answering
+`{threads, nextCursor?}`; `?limit=` defaults to 50 and is refused above 100,
+`?before=` is the opaque cursor of the previous page, and any other query is
+refused. Each is admitted through the same prefix as its mode's other reads. A
+page cuts the stored rows before the browse rule runs, so it can hold fewer
+threads than its limit and still carry a cursor. Work's gain is answer size: its
+threads are in memory, while Code's list read no longer decodes archived rows.
+Chat's bootstrap and navigation have always listed active threads only, and its
+title search answers nothing for an empty query, so the Chat archive read is
+the one list of archived Chat threads; it cuts the page in the database and
+leaves a Side Chat's hidden thread out, as the other Chat lists do. A thread
 archived while a window or phone has it open is read through its own thread
 route, not found in a list: `GET /api/code/threads/:id` for Code and
 `GET /api/work/threads/:id` for Work, which answers `{thread}` for a thread the
@@ -44,8 +48,9 @@ window may use, archived or not, and refuses a query. Opening an archived Work
 thread from the Archive page or search, the phone, the thread's environment
 panel, its files and the command line read it there, and a window never
 discards an unsent draft because a list lacks the thread. A host that predates
-the archive routes answers 404, and a client then shows no archived Code or Work
-threads rather than failing its page; one that predates the Work thread route
+an archive route answers 404, and a client then shows no archived threads of
+that mode, and says that part of the archive is unavailable, rather than
+failing its page; one that predates the Work thread route
 answers 404 and the client reads the Work bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
 
@@ -154,6 +159,49 @@ newest first. `modes=` narrows to some modes. Runtime, review and pull request
 facts are filled for the current shelf only. More than 20,000 current rows
 answers the newest with `truncated`. The read composes the modes' own listing
 reads on the host, so it saves bytes and round trips, not host time.
+
+## Thread pin and archive commands
+
+A row's Pin to sidebar, Unpin from sidebar, Archive and Restore go through the
+thread's own mode, on that mode's command route. The behavior rule is in
+[Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion).
+
+| Row action | Chat                                        | Work                                        | Code                                        |
+| ---------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
+| Pin, Unpin | `pin-chat-thread`                           | `pin-work-thread`                           | `pin-code-thread`                           |
+| Archive    | `change-chat-thread-lifecycle` (`archived`) | `change-work-thread-lifecycle` (`archived`) | `change-code-thread-lifecycle` (`archived`) |
+| Restore    | `change-chat-thread-lifecycle` (`active`)   | `change-work-thread-lifecycle` (`active`)   | `change-code-thread-lifecycle` (`active`)   |
+
+Each carries the thread id and the version the client last saw, and a pin
+carries `pinned`. The host journals the mode's ordinary thread update
+(`chat.thread-updated@1`, `work.thread-updated@1`, `code.thread-updated@1`),
+which holds the whole thread, so a replay rebuilds the pin and the lifecycle
+with no event of their own. Unpinning drops `pinned` from the record. A row
+reads its pin from the reads that list it: the Work and Code navigation and
+bootstrap and the Chat bootstrap carry the thread, a Chat navigation row
+carries `pinned` only when it is set, and the
+[thread list for paired devices](#thread-list-for-paired-devices) carries it
+for every mode. A host that predates the Chat and Work pin commands refuses
+them as unknown commands, and its rows carry no pin; the phone then shows that
+refusal's sentence.
+
+Restore is Archive's own command with `active`, so the host admits it exactly
+where it admits Archive, before anything is written: a window on this computer,
+a device the host's person paired, and an agent whose grant includes
+`archive_thread` for a thread the grant may manage
+([Agent access](agent-access.md)). Each mode's service checks the thread, the
+window's Project and the version as it does for Archive, and refuses to
+restore a thread that is not archived. The archive reads
+are not forwarded to a paired computer in any mode, so a window that shows
+another computer's threads lists none of its archived threads and offers no
+Restore on its Archive page or in a notice for them; the Undo of an Archive the
+window sent there is the one Restore it can make, through the same forwarded
+command route as the Archive. Widening the forwarding is not part of this rule.
+
+`GET /api/chat/archived` also takes `projectId`, and then lists that Project's
+archived Chat threads only, a page at a time, for a Chat Project's **Show
+archived threads**. A host that predates the parameter refuses the query, and
+the page then says the archived threads could not be read.
 
 ## Workflows reads and commands
 

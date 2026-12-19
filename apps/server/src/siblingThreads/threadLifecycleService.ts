@@ -33,6 +33,8 @@ import {
   deriveDeliveryBranch,
   launchModelPair,
   parseSiblingThreadReference,
+  resolveOrchestrationModelOptionValues,
+  resolveProviderInstanceIdentifier,
   type OfferedProviderModels,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -510,7 +512,32 @@ export function createCodeThreadLifecyclePort(
       if (caller === undefined) return fail("thread-not-found");
       const paired = pairLaunchModels(input.threads, caller, deps.providerModels?.() ?? []);
       if (!paired.ok) return fail("invalid-input", paired.message);
-      const threads = paired.threads;
+      const threads: Array<ThreadLaunchSpec> = [];
+      for (const spec of paired.threads) {
+        if (spec.reasoning !== undefined || spec.options !== undefined) {
+          const targetProviderId = (spec.providerInstanceId ??
+            String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
+          const targetModelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
+          const declaredOptions = deps.readModelOptions?.(targetProviderId, targetModelId);
+          const resolvedOpt = resolveOrchestrationModelOptionValues({
+            declaredOptions,
+            modelId: String(targetModelId),
+            reasoning: spec.reasoning,
+            options: spec.options,
+          });
+          if (!resolvedOpt.ok) {
+            return fail(resolvedOpt.reason, `"${spec.title}": ${resolvedOpt.message}`);
+          }
+          threads.push({
+            ...spec,
+            ...(resolvedOpt.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: resolvedOpt.modelOptionValues }),
+          });
+        } else {
+          threads.push(spec);
+        }
+      }
       // A thread with no level named starts at the level the caller's turn
       // runs at now, never the wider one its thread may store.
       const callerLevel = input.posture === "plan" ? caller.executionPolicy : input.posture;
@@ -986,26 +1013,52 @@ export function createCodeThreadLifecyclePort(
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
-      const providerInstanceId = (input.modelSelection.providerInstanceId ??
+      let rawProviderId = input.modelSelection.providerInstanceId;
+      if (rawProviderId !== undefined && deps.providerModels !== undefined) {
+        const matched = resolveProviderInstanceIdentifier(rawProviderId, deps.providerModels());
+        if (matched === "ambiguous") {
+          return fail(
+            "invalid-input",
+            `Multiple providers match "${rawProviderId}"; pass its exact providerInstanceId.`,
+          );
+        }
+        if (matched !== undefined) rawProviderId = matched.providerInstanceId;
+      }
+      const providerInstanceId = (rawProviderId ??
         String(target.providerInstanceId)) as CodeThread["providerInstanceId"];
       const modelId = input.modelSelection.modelId as CodeThread["modelId"];
       let requestedReasoning: string | undefined;
       let nextModelOptionValues: CodeThread["modelOptionValues"] | undefined;
-      if (input.modelSelection.reasoning !== undefined) {
-        requestedReasoning = input.modelSelection.reasoning.trim();
-        if (requestedReasoning.length === 0) {
+      if (
+        input.modelSelection.reasoning !== undefined ||
+        input.modelSelection.options !== undefined
+      ) {
+        if (
+          input.modelSelection.reasoning !== undefined &&
+          input.modelSelection.reasoning.trim().length === 0
+        ) {
           return fail("invalid-input", "modelSelection.reasoning must be non-empty.");
         }
-        const resolvedOption = resolveReasoningOptionValues({
-          target,
-          providerInstanceId,
-          modelId,
-          reasoning: requestedReasoning,
-          readModelOptions: deps.readModelOptions,
+        if (deps.readModelOptions === undefined) {
+          return fail(
+            "reasoning-unsupported",
+            "Model option resolution is unavailable on this host.",
+          );
+        }
+        const sameModel =
+          String(providerInstanceId) === String(target.providerInstanceId) &&
+          String(modelId) === String(target.modelId);
+        const resolvedOption = resolveOrchestrationModelOptionValues({
+          declaredOptions: deps.readModelOptions(providerInstanceId, modelId),
+          modelId: String(modelId),
+          reasoning: input.modelSelection.reasoning,
+          options: input.modelSelection.options,
+          baseOptions: sameModel ? target.modelOptionValues : undefined,
         });
         if (!resolvedOption.ok) {
-          return fail("reasoning-unsupported", resolvedOption.message);
+          return fail(resolvedOption.reason, resolvedOption.message);
         }
+        requestedReasoning = resolvedOption.reasoning;
         nextModelOptionValues = resolvedOption.modelOptionValues;
       }
       const gate = await requireApproval(
@@ -1636,7 +1689,12 @@ export function createCodeThreadLifecyclePort(
  * turn, so a pair naming it is kept and its start says what it finds.
  */
 export function offeredProviderModels<InstanceId>(
-  instances: ReadonlyArray<{ readonly id: InstanceId }>,
+  instances: ReadonlyArray<{
+    readonly id: InstanceId;
+    readonly displayName?: string;
+    readonly driverKind?: string;
+    readonly enabled?: boolean;
+  }>,
   observed: (
     instanceId: InstanceId,
   ) =>
@@ -1647,6 +1705,9 @@ export function offeredProviderModels<InstanceId>(
     const state = observed(instance.id);
     return {
       providerInstanceId: String(instance.id),
+      ...(instance.displayName === undefined ? {} : { displayName: instance.displayName }),
+      ...(instance.driverKind === undefined ? {} : { driverKind: instance.driverKind }),
+      ...(instance.enabled === undefined ? {} : { enabled: instance.enabled }),
       ready: state?.readiness === "ready",
       modelIds: state?.models.map((model) => String(model.id)) ?? [],
     };
@@ -1996,6 +2057,9 @@ async function launchOneCodeThread(input: {
             title: spec.title,
             providerInstanceId,
             modelId,
+            ...(spec.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: spec.modelOptionValues }),
             executionPolicy,
             permissionPersistence: caller.permissionPersistence,
             deliveryTarget: {
@@ -2019,6 +2083,9 @@ async function launchOneCodeThread(input: {
               lifecycle: "active",
               providerInstanceId,
               modelId,
+              ...(spec.modelOptionValues === undefined
+                ? {}
+                : { modelOptionValues: spec.modelOptionValues }),
               executionPolicy,
               permissionPersistence: caller.permissionPersistence,
               deliveryTarget: rootDeliveryTarget,

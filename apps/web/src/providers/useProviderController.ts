@@ -2498,7 +2498,7 @@ export function useProviderController(options: ProviderControllerOptions) {
             ? instance.configuration.configDirectory
             : instance.driverKind === "codex"
               ? instance.configuration.codexHome
-              : instance.driverKind === "antigravity"
+              : "isolatedAccountHome" in instance
                 ? instance.isolatedAccountHome
                 : undefined;
         if (accountDirectory !== undefined && mounted.current) {

@@ -23,7 +23,9 @@ order and wraps onto a second line where the rows' controls end; it never
 scrolls sideways and hides no link behind a menu. A **More** menu kept the
 row to one line, but the links it hid still ran past the column (Limits
 measured 1632px against a 1216px edge) and a person had to open it to see
-what the page holds. The row keeps one line's height before late sections
+what the page holds. Its lines are balanced, so the last link never sits
+alone under a full line (Compaction's fifth link and This computer's eighth
+each did). The row keeps one line's height before late sections
 mount. It marks the current section as the page scrolls, and a link opens
 any folded section before scrolling to it.
 
@@ -820,6 +822,10 @@ with the controls above it. A fold that stands alone is a one-row group, never a
 card of its own. Five fold looks (a filled pill when open, a chevron on the
 right, a 74px card for one line, an indented chevron line, a bold category
 head) read as five different controls, so they became one.
+A fold among an open fold's rows (Text's **Custom font stack** inside Code
+typography) starts one step in, its chevron under the open fold's title, and
+its field starts there too: at the group's edge it read as the group's next
+fold and not as part of the one it is in.
 General's **What a check sends**, the Updates group's last row, and every fold on Usage
 (Operational details, More turn metrics, Turns by day, Octant health's two) are this fold too: an
 indented 32px line and a 52px card read as two more looks.
@@ -1647,6 +1653,11 @@ columns leave, a long thread, model or reason ends in an ellipsis and is whole i
 window too narrow for that scrolls the table inside its group, never the page. Benchmarks by model's
 rarer figures run under each model across the table as label and value pairs, the label in the
 secondary ink, parted by " · ": as one run in one ink they read as a sentence and the last wrapped alone.
+Every Usage table, chart and drill-down names a model in words, as the composer names one no
+catalogue has described ("atlas-large" reads "Atlas Large"), with the id in its tooltip: the Model
+filter takes the id, and a raw id stood beside providers and threads that were already named. The
+line that says when Turn health was read uses the short date, since the reading is a moment old and
+its year said nothing.
 
 The following canonical map applies to the Usage flow and its Settings entry:
 

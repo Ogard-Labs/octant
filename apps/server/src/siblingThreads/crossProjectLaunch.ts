@@ -3,6 +3,8 @@ import {
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   type Project,
   type ProviderInstanceId,
+  type ProviderModelOption,
+  type ProviderModelOptionValues,
   type WindowId,
   type WorkAccess,
 } from "@octant/contracts";
@@ -11,6 +13,7 @@ import {
   defaultPermissionModeFor,
   effectiveProjectProviderPolicy,
   launchModelPair,
+  resolveOrchestrationModelOptionValues,
   workAccessOfPosture,
   workProjectNewThreadAccess,
   workThreadAccessOfMode,
@@ -93,12 +96,16 @@ export interface CrossProjectLaunchDeps {
   readonly admitEntry: (
     windowId: WindowId,
     projectId: string,
-    spec: Pick<ThreadLaunchSpec, "title" | "providerInstanceId" | "modelId" | "workspaceStrategy">,
+    spec: Pick<
+      ThreadLaunchSpec,
+      "title" | "providerInstanceId" | "modelId" | "reasoning" | "options" | "workspaceStrategy"
+    >,
   ) =>
     | {
         readonly status: "admitted";
         readonly providerInstanceId?: string;
         readonly modelId?: string;
+        readonly modelOptionValues?: ProviderModelOptionValues;
       }
     | { readonly status: "refused"; readonly message: string };
   /** Creates the thread as the window at the level the host decided. */
@@ -110,6 +117,7 @@ export interface CrossProjectLaunchDeps {
       readonly level: WorkAccess;
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       /** A Code thread's checkout in that Project: its root, or a new worktree. */
       readonly workspaceStrategy?: ThreadWorkspaceStrategy;
     },
@@ -190,6 +198,9 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
             ? {}
             : { providerInstanceId: admitted.providerInstanceId }),
           ...(admitted.modelId === undefined ? {} : { modelId: admitted.modelId }),
+          ...(admitted.modelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: admitted.modelOptionValues }),
         },
         ...crossProjectLaunchLevel({
           named: spec.level === undefined ? undefined : workAccessOf(spec.level),
@@ -238,6 +249,9 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
             ? {}
             : { providerInstanceId: spec.providerInstanceId }),
           ...(spec.modelId === undefined ? {} : { modelId: spec.modelId }),
+          ...(spec.modelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: spec.modelOptionValues }),
           ...(spec.workspaceStrategy === undefined
             ? {}
             : { workspaceStrategy: spec.workspaceStrategy }),
@@ -353,6 +367,16 @@ export interface CrossProjectLaunchHostDeps {
   ) => { readonly providerInstanceId: string; readonly modelId: string } | undefined;
   /** Each provider instance and the models it lists now. */
   readonly providerModels: () => ReadonlyArray<OfferedProviderModels>;
+  readonly readModelOptions?: (
+    providerInstanceId: string,
+    modelId: string,
+  ) => ReadonlyArray<ProviderModelOption> | undefined;
+  /** Optional check of whether an explicit provider/model pair satisfies the Project's provider rule. */
+  readonly isTargetAllowed?: (
+    project: Exclude<Project, { readonly type: "chat" }>,
+    providerInstanceId: string,
+    modelId: string,
+  ) => boolean;
   /** Starts the thread as the window, at the level the host decided. */
   readonly startProjectThread: (input: {
     readonly windowId: string;
@@ -361,6 +385,7 @@ export interface CrossProjectLaunchHostDeps {
     readonly level: WorkAccess;
     readonly providerInstanceId?: string;
     readonly modelId?: string;
+    readonly modelOptionValues?: ProviderModelOptionValues;
     readonly worktree?: {
       readonly branch?: string;
       readonly baseRef?: string;
@@ -410,11 +435,12 @@ export function createCrossProjectLaunchHost(
       if (project === undefined || project.type === "chat") {
         return { status: "refused", message: "No thread can be started in that Project now." };
       }
-      // A named model must be one the Project's provider rule admits; a
-      // Project with a rule takes New thread's model.
+      // A named model must be one the Project's provider rule admits; when no
+      // explicit target check is wired, a Project with a rule takes New thread's model.
       if (
         (spec.modelId !== undefined || spec.providerInstanceId !== undefined) &&
-        effectiveProjectProviderPolicy(project).mode !== "all"
+        effectiveProjectProviderPolicy(project).mode !== "all" &&
+        deps.isTargetAllowed === undefined
       ) {
         return {
           status: "refused",
@@ -445,20 +471,59 @@ export function createCrossProjectLaunchHost(
         offered: deps.providerModels(),
       });
       if (pair.status === "refused") return pair;
+      if (
+        pair.status === "named" &&
+        effectiveProjectProviderPolicy(project).mode !== "all" &&
+        deps.isTargetAllowed !== undefined &&
+        !deps.isTargetAllowed(project, pair.providerInstanceId, pair.modelId)
+      ) {
+        return {
+          status: "refused",
+          message: "That Project's provider rule does not allow the named provider and model.",
+        };
+      }
       // New thread's model is Settings' default; with none saved, the start
       // would refuse after the card.
-      if (pair.status === "unnamed" && deps.defaultModel(project.type) === undefined) {
+      const def = deps.defaultModel(project.type);
+      if (pair.status === "unnamed" && def === undefined) {
         return {
           status: "refused",
           message: `No default ${project.type === "code" ? "Code" : "Work"} model is saved in Settings; name providerInstanceId and modelId.`,
         };
       }
+      let modelOptionValues: ProviderModelOptionValues | undefined;
+      if (spec.reasoning !== undefined || spec.options !== undefined) {
+        const resolvedTarget = pair.status === "named" ? pair : def;
+        if (resolvedTarget === undefined || deps.readModelOptions === undefined) {
+          return {
+            status: "refused",
+            message: "Model option resolution is unavailable on this host.",
+          };
+        }
+        const resolvedOpt = resolveOrchestrationModelOptionValues({
+          declaredOptions: deps.readModelOptions(
+            resolvedTarget.providerInstanceId,
+            resolvedTarget.modelId,
+          ),
+          modelId: resolvedTarget.modelId,
+          reasoning: spec.reasoning,
+          options: spec.options,
+        });
+        if (!resolvedOpt.ok) {
+          return { status: "refused", message: resolvedOpt.message };
+        }
+        modelOptionValues = resolvedOpt.modelOptionValues;
+      }
       return pair.status === "unnamed"
-        ? { status: "admitted" }
+        ? {
+            status: "admitted",
+            ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
+          }
         : {
             status: "admitted",
             providerInstanceId: pair.providerInstanceId,
             modelId: pair.modelId,
+            ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
           };
     },
     start: async (windowId, { workspaceStrategy, ...input }) =>

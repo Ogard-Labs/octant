@@ -12,8 +12,9 @@ import { describe, expect, it } from "vitest";
 import {
   agentRunEligibleTargets,
   agentRunTargetAvailability,
-  helperRunRefusalOf,
   budgetedAgentRunChildren,
+  filterCapabilityTargets,
+  helperRunRefusalOf,
 } from "./agentRunDelegation";
 
 const timestamp = "2026-07-14T09:00:00.000Z";
@@ -246,6 +247,7 @@ describe("agentRunTargetAvailability", () => {
     expect(availability.unavailable.map((target) => [target.displayName, target.reason])).toEqual([
       ["ACP agent", "tools-unsupported"],
       ["Starting", "not-ready"],
+      ["Resident", "disabled"],
       ["Other", "project-policy"],
     ]);
   });
@@ -368,6 +370,59 @@ describe("agentRunTargetAvailability", () => {
       { displayName: "OpenCode", reason: "tools-unsupported" },
     ]);
     expect(availability().targets).toEqual([]);
+  });
+
+  it("filters capability targets by profile or model search and caps large unfiltered catalogs at 25 models", () => {
+    const aurora = {
+      id: "80000000-0000-4000-8000-000000000040",
+      displayName: "Claude Aurora",
+      driverKind: "claude",
+      enabled: true,
+    } as const;
+    const manyModels = Array.from({ length: 30 }, (_, index) =>
+      model(`model-${String(index).padStart(2, "0")}`),
+    );
+    const availability = agentRunTargetAvailability({
+      project: undefined,
+      instances: [aurora, { ...resident, enabled: false }] as never,
+      observedState: (instanceId) =>
+        String(instanceId) === aurora.id
+          ? {
+              readiness: "ready",
+              models: manyModels,
+              capabilities: { appManagedTools: "supported" },
+            }
+          : undefined,
+      isTargetAllowed: () => true,
+    });
+    const unfiltered = filterCapabilityTargets(
+      availability.targets,
+      availability.unavailable,
+      undefined,
+    );
+    expect(unfiltered.targets[0]?.models).toHaveLength(25);
+    expect(unfiltered.targets[0]?.omittedModels).toBe(5);
+    expect(unfiltered.unavailableTargets.map((item) => [item.displayName, item.reason])).toEqual([
+      ["Resident", "disabled"],
+    ]);
+
+    const byProfile = filterCapabilityTargets(
+      availability.targets,
+      availability.unavailable,
+      "aurora",
+    );
+    expect(byProfile.targets[0]?.models).toHaveLength(30);
+    expect(byProfile.unavailableTargets).toEqual([]);
+
+    const byDisabledProfile = filterCapabilityTargets(
+      availability.targets,
+      availability.unavailable,
+      "resident",
+    );
+    expect(byDisabledProfile.targets).toEqual([]);
+    expect(
+      byDisabledProfile.unavailableTargets.map((item) => [item.displayName, item.reason]),
+    ).toEqual([["Resident", "disabled"]]);
   });
 });
 

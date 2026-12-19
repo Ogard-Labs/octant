@@ -639,7 +639,8 @@ export function useChatController(options: ChatControllerOptions) {
     // A thread's rest can change without this window asking for it — a
     // message sent from another window reopens it, a wake command lands
     // elsewhere — so the navigation read is what keeps the bootstrap rows
-    // honest about it, the way it already does for their activity.
+    // honest about it, the way it already does for their activity. Its pin
+    // travels the same way: a settle drops it, and another window may set it.
     setBootstrap((current) => {
       if (current === undefined) return current;
       const byId = new Map(threads.map((thread) => [String(thread.id), thread] as const));
@@ -649,16 +650,18 @@ export function useChatController(options: ChatControllerOptions) {
         if (reported === undefined) return thread;
         if (
           thread.completedAt === reported.completedAt &&
-          sameSnooze(thread.snooze, reported.snooze)
+          sameSnooze(thread.snooze, reported.snooze) &&
+          (thread.pinned === true) === (reported.pinned === true)
         ) {
           return thread;
         }
         changed = true;
-        const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+        const { completedAt: _completedAt, snooze: _snooze, pinned: _pinned, ...rest } = thread;
         return {
           ...rest,
           ...(reported.completedAt === undefined ? {} : { completedAt: reported.completedAt }),
           ...(reported.snooze === undefined ? {} : { snooze: reported.snooze }),
+          ...(reported.pinned === true ? { pinned: true } : {}),
         };
       });
       return changed ? { ...current, threads: nextThreads } : current;
@@ -1215,6 +1218,7 @@ export function useChatController(options: ChatControllerOptions) {
           updatedAt: updatedAtByThread.get(String(thread.id)) ?? thread.updatedAt,
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+          ...(thread.pinned === true ? { pinned: true } : {}),
           ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
           ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
           ...(subagentsByThread.get(String(thread.id)) === undefined
@@ -1257,6 +1261,11 @@ export function useChatController(options: ChatControllerOptions) {
     sequenceByThread,
     updatedAtByThread,
   ]);
+  // A row command asks whether its row was read as the command is sent.
+  const navigationRef = useRef(navigation);
+  navigationRef.current = navigation;
+  const sequenceByThreadRef = useRef(sequenceByThread);
+  sequenceByThreadRef.current = sequenceByThread;
 
   const execute = useCallback(
     async (
@@ -1769,6 +1778,52 @@ export function useChatController(options: ChatControllerOptions) {
       : cachedActiveThread?.view;
 
   /**
+   * The host's answer to a row command is the thread as it now stands. A
+   * command on the open thread reloads no list, and the navigation read lists
+   * no archived thread, so the answer is folded in here: a pin shows at once
+   * and an archived thread leaves the list, which holds active threads only.
+   */
+  const foldThread = useCallback((thread: ChatThread) => {
+    setBootstrap((current) => {
+      if (current === undefined) return current;
+      const listed = current.threads.find(
+        (candidate) => String(candidate.id) === String(thread.id),
+      );
+      if (listed === undefined || listed.version > thread.version) return current;
+      return {
+        ...current,
+        threads:
+          thread.lifecycle === "active"
+            ? current.threads.map((candidate) => (candidate === listed ? thread : candidate))
+            : current.threads.filter((candidate) => candidate !== listed),
+      };
+    });
+  }, []);
+  /**
+   * A person's own row command (a pin, a snooze, Never settle) is nothing new
+   * to read, yet it moves the thread's place in the journal, which is what a
+   * row's unread mark counts. A row that was read before the command is read
+   * through it, here and on the person's other devices: without this, pinning
+   * a thread that is not open marked it Finished. Only the command itself is
+   * read this way: `version` is the thread as the command left it, and a
+   * thread the host has since moved again holds something new, which stays
+   * unread.
+   */
+  // How far this window read a thread through its own row commands. The list's
+  // positions reach a command only after a render; the second command of one
+  // chain (Undo's reopen, then pin) is sent before that render.
+  const readThroughCommand = useRef(new Map<string, number>());
+  const keepRead = useCallback(
+    async (threadId: ChatThreadId, version: ChatThread["version"]) => {
+      const after = await client.thread(threadId).catch(() => undefined);
+      if (after === undefined || !mounted.current || after.thread.version !== version) return;
+      readThroughCommand.current.set(String(threadId), after.lastSequence);
+      recordSequence(threadId, after.lastSequence);
+      readCursorStore.markDeferred(threadId, after.lastSequence);
+    },
+    [client, readCursorStore, recordSequence],
+  );
+  /**
    * Complete, reopen, snooze, and wake carry the thread's current version,
    * read from the host first: the navigation read keeps a row's rest current
    * but not its version, so a change made in another window would otherwise
@@ -1792,14 +1847,36 @@ export function useChatController(options: ChatControllerOptions) {
         return { status: "refused", message: "This thread is no longer in the list." };
       }
       const current = await client.thread(threadId).catch(() => undefined);
+      // Read before the command: the row carries no unread mark, and this
+      // window has heard of everything the host held. The command is sent at
+      // the version just read, so the host accepts it only if nothing else
+      // reached the thread in between.
+      const listedAt = sequenceByThreadRef.current.get(String(threadId));
+      const heard =
+        listedAt === undefined
+          ? undefined
+          : Math.max(listedAt, readThroughCommand.current.get(String(threadId)) ?? 0);
+      const wasRead =
+        current !== undefined &&
+        heard !== undefined &&
+        current.lastSequence <= heard &&
+        navigationRef.current.find((item) => item.threadId === String(threadId))?.unread === false;
       const result = await execute(command(current?.thread.version ?? listed.version));
-      if (result !== undefined) return { status: "ok" };
+      if (result !== undefined) {
+        if (result.kind === "thread-updated") {
+          foldThread(result.thread);
+          // An archived row is read through its Archive too, so its Restore
+          // finds it read and brings it back read.
+          if (wasRead) await keepRead(threadId, result.thread.version);
+        }
+        return { status: "ok" };
+      }
       return {
         status: "refused",
         message: lastExecuteError.current ?? "This computer could not change this thread.",
       };
     },
-    [bootstrap, client, execute],
+    [bootstrap, client, execute, foldThread, keepRead],
   );
   const completeThread = useCallback(
     (threadId: ChatThreadId) =>
@@ -1837,6 +1914,92 @@ export function useChatController(options: ChatControllerOptions) {
         expectedVersion,
       })),
     [restCommand],
+  );
+  /** A sidebar pin from a row, which has nowhere else to show a refusal. */
+  const setThreadPin = useCallback(
+    (threadId: ChatThreadId, pinned: boolean) =>
+      restCommand(threadId, (expectedVersion) => ({
+        kind: "pin-chat-thread",
+        threadId,
+        expectedVersion,
+        pinned,
+      })),
+    [restCommand],
+  );
+  /** Move a thread out of the lists without deleting it; it stays readable from the Archive. */
+  const archiveThread = useCallback(
+    (threadId: ChatThreadId) =>
+      restCommand(threadId, (expectedVersion) => ({
+        kind: "change-chat-thread-lifecycle",
+        threadId,
+        expectedVersion,
+        lifecycle: "archived",
+      })),
+    [restCommand],
+  );
+  // The host's read positions, for a thread the list no longer holds.
+  const hostReadRef = useRef(hostReadByThread);
+  hostReadRef.current = hostReadByThread;
+  /**
+   * Puts an archived thread back in the list, from the Archive page, the
+   * notice above its composer or the Undo of its Archive. The list holds
+   * active threads only, so the thread is read from the host first, for its
+   * version and for whether it was read: a row read through its Archive (or
+   * read on another device, when the host keeps read state) comes back read,
+   * through this command too.
+   */
+  const restoreThread = useCallback(
+    async (threadId: ChatThreadId): Promise<ChatThreadRestOutcome> => {
+      const current = await client.thread(threadId).catch(() => undefined);
+      if (current === undefined) {
+        return { status: "refused", message: "This thread could not be read." };
+      }
+      const key = String(threadId);
+      const read = readStateOf({
+        threadId: key,
+        localReadThrough: Math.max(
+          readThrough(readCursorStore.getBaseline(), readCursorStore.getSnapshot(), key),
+          readThroughCommand.current.get(key) ?? 0,
+        ),
+        localMarkedUnread: readCursorStore.getMarkedUnread().has(key),
+        host: hostReadRef.current,
+        pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", key) === true,
+        readSinceHostMark: readSync?.readSinceHostMark("chat", key) === true,
+      });
+      const wasRead = !read.markedUnread && current.lastSequence <= read.readSequence;
+      const result = await execute({
+        kind: "change-chat-thread-lifecycle",
+        threadId,
+        expectedVersion: current.thread.version,
+        lifecycle: "active",
+      });
+      if (result === undefined) {
+        return {
+          status: "refused",
+          message: lastExecuteError.current ?? "This computer could not change this thread.",
+        };
+      }
+      if (result.kind === "thread-updated" && result.thread.lifecycle === "active") {
+        // The list may already hold it, read again after the command.
+        setBootstrap((listed) => {
+          if (listed === undefined) return listed;
+          const held = listed.threads.find((candidate) => String(candidate.id) === key);
+          if (held !== undefined && held.version >= result.thread.version) return listed;
+          return {
+            ...listed,
+            threads:
+              held === undefined
+                ? [...listed.threads, result.thread]
+                : listed.threads.map((candidate) =>
+                    candidate === held ? result.thread : candidate,
+                  ),
+          };
+        });
+        if (wasRead) await keepRead(threadId, result.thread.version);
+      }
+      return { status: "ok" };
+    },
+    [client, execute, keepRead, readCursorStore, readSync],
   );
   /** Whether the host may settle the thread on its own, from its row menu. */
   const setThreadAutoSettle = useCallback(
@@ -2036,9 +2199,12 @@ export function useChatController(options: ChatControllerOptions) {
     revealTurn,
     readWholeThread,
     bootstrap,
+    archiveThread,
+    restoreThread,
     completeThread,
     reopenThread,
     snoozeThread,
+    setThreadPin,
     setThreadRestartContinuation,
     setThreadAutoSettle,
     wakeThread,

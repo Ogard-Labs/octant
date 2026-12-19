@@ -54,6 +54,25 @@ describe("mobile TestFlight release configuration", () => {
     expect(easConfig.submit?.production?.ios?.ascAppId).toBe("6813937035");
   });
 
+  it("declares the phone identifier and paired content for app functionality without tracking", () => {
+    const manifest = appConfig.ios?.privacyManifests;
+    expect(manifest?.NSPrivacyTracking).toBe(false);
+    const types = manifest?.NSPrivacyCollectedDataTypes ?? [];
+    expect(types.map((entry) => entry.NSPrivacyCollectedDataType).sort()).toEqual([
+      "NSPrivacyCollectedDataTypeAudioData",
+      "NSPrivacyCollectedDataTypeDeviceID",
+      "NSPrivacyCollectedDataTypeOtherUserContent",
+      "NSPrivacyCollectedDataTypePhotosorVideos",
+    ]);
+    for (const entry of types) {
+      expect(entry).toMatchObject({
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+      });
+    }
+  });
+
   it("keeps production builds store-signed, monotonically versioned, and commit-bound", () => {
     expect(easConfig.cli).toMatchObject({
       appVersionSource: "remote",

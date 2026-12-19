@@ -76,6 +76,7 @@ import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
 import {
   CodeEvidenceReference,
+  MAX_ARCHIVED_THREADS_PAGE,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   PreviewableImageMediaType,
 } from "./code";
@@ -644,6 +645,12 @@ export const ChatThread = Schema.Struct({
    * change to the marks leaves this thread alone. Absent means none.
    */
   offeredExtensionIds: Schema.optional(OfferedExtensionIds),
+  /**
+   * Whether the user has pinned this thread to the top of the sidebar, as
+   * `CodeThread.pinned`. Optional so a journal written before Chat threads
+   * could be pinned replays as "not pinned"; absent and `false` mean the same.
+   */
+  pinned: Schema.optional(Schema.Boolean),
   /** Completed and snoozed rest, shared with Work and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
   version: AggregateVersion,
@@ -730,6 +737,13 @@ export const ChangeChatThreadLifecycleCommand = Schema.Struct({
   kind: Schema.Literal("change-chat-thread-lifecycle"),
   ...ChatThreadCommandFields,
   lifecycle: Schema.Literals(["active", "archived"]),
+});
+
+/** Pin the thread to the top of the sidebar, or unpin it; as `pin-code-thread`. */
+export const PinChatThreadCommand = Schema.Struct({
+  kind: Schema.Literal("pin-chat-thread"),
+  ...ChatThreadCommandFields,
+  pinned: Schema.Boolean,
 });
 
 /**
@@ -1186,6 +1200,7 @@ export const ChatCommand = Schema.Union([
   RenameChatThreadCommand,
   MoveChatThreadCommand,
   ChangeChatThreadLifecycleCommand,
+  PinChatThreadCommand,
   CompleteChatThreadCommand,
   SetChatThreadAutoSettleCommand,
   ReopenChatThreadCommand,
@@ -1464,6 +1479,11 @@ export const ChatNavigationThread = Schema.Struct({
   stoppedAttemptId: Schema.optional(ChatAttemptId),
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
+  /**
+   * The person pinned the thread to the top of the sidebar. Carried only when
+   * true; absent reads as not pinned, which is also what an older host sends.
+   */
+  pinned: Schema.optional(Schema.Literal(true)),
   /** Running child subagents owned by this thread; omitted when zero. */
   runningSubagentCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
@@ -1482,6 +1502,17 @@ export const ChatNavigation = Schema.Struct({
   nextCursor: Schema.optional(Schema.String),
 });
 export type ChatNavigation = typeof ChatNavigation.Type;
+
+/**
+ * One page of archived Chat threads, newest first; see `CodeArchivedThreads`.
+ * Navigation and bootstrap list active threads only, and the title search
+ * answers nothing for an empty query, so the Archive page reads them here.
+ */
+export const ChatArchivedThreads = Schema.Struct({
+  threads: Schema.Array(ChatThread).check(Schema.isMaxLength(MAX_ARCHIVED_THREADS_PAGE)),
+  nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+});
+export type ChatArchivedThreads = typeof ChatArchivedThreads.Type;
 
 export const ChatSettingsUpdated = Schema.Struct({
   kind: Schema.Literal("settings-updated"),
@@ -1826,6 +1857,10 @@ export const decodeChatNavigationThread = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeChatNavigation = Schema.decodeUnknownSync(ChatNavigation, STRICT_DECODE_OPTIONS);
+export const decodeChatArchivedThreads = Schema.decodeUnknownSync(
+  ChatArchivedThreads,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeChatSettings = Schema.decodeUnknownSync(ChatSettings, STRICT_DECODE_OPTIONS);
 export const decodeChatCommand = Schema.decodeUnknownSync(ChatCommand, STRICT_DECODE_OPTIONS);
 export const decodeChatFailure = Schema.decodeUnknownSync(ChatFailure, STRICT_DECODE_OPTIONS);

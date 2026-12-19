@@ -238,8 +238,23 @@ on every runtime (provider-wide support, Verify tools, or `mixed` for a child
 at Full access) before it is advertised or admitted (`modelCanTakeDelegatedWork`).
 Rationale: an ACP agent without negotiated tools, or OpenCode below Full
 access, was advertised and then refused at start with `tools-unsupported`.
-`capabilities` also lists every enabled provider it leaves out, with the first
-reason that excludes it (`not-ready`, `tools-unsupported`, `project-policy`). A provider that can answer counts even when its catalog is
+`capabilities` also lists every configured provider it leaves out, including
+disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy`,
+`helper-runs-refused`), accepts an optional case-insensitive `search` filter across
+provider profile names, IDs, driver kinds, and model IDs/labels (bounding model
+lists to 25 per provider with `omittedModels` when `search` is omitted), reports
+the parent's `inheritedProviderInstanceId`, `inheritedModelId`, `inheritedReasoning`,
+and `inheritedOptions`, and exposes full per-model `options` (`effort`,
+`thought_level`, `thinking`, `reasoning`, selection enums, and boolean toggles).
+Explicit `delegate` targets accept either an exact `providerInstanceId` or a unique
+case-insensitive profile `displayName`, plus validated per-model `options` (including
+`{}` to clear inherited options). With `member` (and optional `projectId` and
+`isolation: "worktree" | "shared"`), `capabilities` queries `POST
+/api/computers/threads/capabilities` on a directly linked computer and `delegate`
+launches and tracks an occurrence-bound remote helper there through Direct Computer
+Link thread actions (`thread.member-action-sent@1`), supporting `status`, `wait`
+(single `runId` or mixed local/remote `runIds`), `steer`, `follow-up`, `cancel`,
+and non-secret `answer` with outside-content marking and framing. A provider that can answer counts even when its catalog is
 degraded (a Foundry deployment its models route does not list); a direct
 endpoint model is a target only once its tools are verified. With no explicit target, both harnesses use the same role-to-slot
 mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). An unconfigured route can inherit the

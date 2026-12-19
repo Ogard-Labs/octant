@@ -3739,6 +3739,216 @@ describe("completing and snoozing a Work thread", () => {
   });
 });
 
+describe("pinning a Work thread to the sidebar", () => {
+  const pin = (pinned: boolean, expectedVersion = 1) => ({
+    kind: "pin-work-thread" as const,
+    threadId: ids.thread,
+    expectedVersion,
+    pinned,
+  });
+  const lastJournaledThread = (fixture: ReturnType<typeof serviceFixture>): unknown =>
+    fixture.persistence.journal.append.mock.calls.at(-1)?.[0]?.events?.[0]?.payload?.thread;
+
+  it("pins a thread and erases the pin again rather than storing a false", async () => {
+    const fixture = serviceFixture({ threads: [thread()] });
+
+    await expect(fixture.service.execute(ids.window, pin(true))).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { pinned: true, version: 2 },
+    });
+    expect(fixture.persistence.journal.append).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        expectedVersion: 1,
+        events: [expect.objectContaining({ eventName: "work.thread-updated@1" })],
+      }),
+    );
+    expect(lastJournaledThread(fixture)).toMatchObject({ pinned: true });
+    expect(fixture.projection.read(ids.thread)?.pinned).toBe(true);
+
+    await expect(fixture.service.execute(ids.window, pin(false, 2))).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { version: 3 },
+    });
+    expect(lastJournaledThread(fixture)).not.toHaveProperty("pinned");
+    expect(fixture.projection.read(ids.thread)).not.toHaveProperty("pinned");
+  });
+
+  it("adds no refusal of its own: a thread that runs, waits on the person, is marked Done or is archived can be pinned", async () => {
+    for (const fixture of [
+      serviceFixture({
+        threads: [thread()],
+        observeRuntime: () => ({ executing: true, awaitingInput: false }),
+      }),
+      serviceFixture({
+        threads: [thread()],
+        observeRuntime: () => ({ executing: false, awaitingInput: true }),
+      }),
+      serviceFixture({ threads: [thread({ completionConfirmed: true })] }),
+      serviceFixture({ threads: [thread({ lifecycle: "archived" })] }),
+    ]) {
+      await expect(fixture.service.execute(ids.window, pin(true))).resolves.toMatchObject({
+        thread: { pinned: true },
+      });
+    }
+  });
+
+  it("drops the pin on every settle: the person's, Mark done when it settles, and the host's own", async () => {
+    const settledByPerson = serviceFixture({ threads: [thread({ pinned: true })] });
+    await settledByPerson.service.execute(ids.window, {
+      kind: "complete-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    expect(settledByPerson.projection.read(ids.thread)).toMatchObject({ completedAt: now });
+    expect(settledByPerson.projection.read(ids.thread)).not.toHaveProperty("pinned");
+    // Reopen brings the thread back without the pin; putting it back is the person's.
+    await settledByPerson.service.execute(ids.window, {
+      kind: "reopen-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 2,
+    });
+    expect(settledByPerson.projection.read(ids.thread)).not.toHaveProperty("pinned");
+
+    const markDone = {
+      kind: "confirm-work-thread-completion" as const,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      deliveryTarget: "Draft brief",
+    };
+    const markedAndSettled = serviceFixture({
+      threads: [thread({ pinned: true })],
+      putAwayWhenDone: () => true,
+    });
+    await markedAndSettled.service.execute(ids.window, markDone);
+    expect(markedAndSettled.projection.read(ids.thread)).toMatchObject({ completedAt: now });
+    expect(markedAndSettled.projection.read(ids.thread)).not.toHaveProperty("pinned");
+
+    const markedOnly = serviceFixture({ threads: [thread({ pinned: true })] });
+    await markedOnly.service.execute(ids.window, markDone);
+    expect(markedOnly.projection.read(ids.thread)).toMatchObject({
+      completionConfirmed: true,
+      pinned: true,
+    });
+
+    const settledByHost = serviceFixture({ threads: [thread({ pinned: true })] });
+    await expect(settledByHost.service.settleFinishedThread(ids.thread)).resolves.toEqual({
+      status: "settled",
+    });
+    expect(settledByHost.projection.read(ids.thread)).not.toHaveProperty("pinned");
+  });
+
+  it("never settles a pinned thread for being quiet, and settles it once the pin is lifted", async () => {
+    const quiet = {
+      afterDays: 1,
+      now: "2099-01-01T00:00:00.000Z",
+      readLastActivityAt: () => "2026-01-01T00:00:00.000Z",
+    };
+    const fixture = serviceFixture({ threads: [thread({ pinned: true })] });
+
+    await expect(fixture.service.settleInactiveThread(ids.thread, quiet)).resolves.toEqual({
+      status: "skipped",
+      reason: "not-due",
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    await fixture.service.execute(ids.window, pin(false));
+    await expect(fixture.service.settleInactiveThread(ids.thread, quiet)).resolves.toEqual({
+      status: "settled",
+    });
+  });
+
+  it("refuses a pin from a window that cannot use the thread's Project, at a version the thread has left and for a thread that is gone, and journals nothing", async () => {
+    const elsewhere = serviceFixture({ threads: [thread()], accessibleProjects: [] });
+    await expect(elsewhere.service.execute(ids.window, pin(true))).rejects.toMatchObject({
+      failure: {
+        category: "unauthorized",
+        message: "Work Project is unavailable for this window.",
+      },
+    });
+
+    const moved = serviceFixture({ threads: [thread()] });
+    await expect(moved.service.execute(ids.window, pin(true, 4))).rejects.toMatchObject({
+      failure: { category: "stale", message: "Work thread changed; reload and retry." },
+    });
+
+    const gone = serviceFixture({ threads: [] });
+    await expect(gone.service.execute(ids.window, pin(true))).rejects.toMatchObject({
+      failure: { category: "invalid", message: "Work thread was not found." },
+    });
+
+    for (const fixture of [elsewhere, moved, gone]) {
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    }
+    expect(elsewhere.projection.read(ids.thread)).not.toHaveProperty("pinned");
+  });
+
+  it("rebuilds a pin from the journal, and an archived thread stays archived and pinned", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-work-pin-"));
+    const connection = openSqlite(join(directory, "events.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => now,
+      });
+      journal.append({
+        aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: ids.project,
+            eventName: "work.thread-created@1",
+            eventVersion: 1,
+            correlationId: ids.project,
+            actor: { kind: "system", actorId: ids.project },
+            occurredAt: now,
+            payload: { kind: "thread-created", thread: thread() },
+          },
+        ],
+      });
+      let sequence = 100;
+      const fixture = serviceFixture({
+        threads: [thread()],
+        uuid: () => `72000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      });
+      fixture.persistence.journal.append.mockImplementation((input) => {
+        journal.append(input);
+      });
+      await fixture.service.execute(ids.window, pin(true));
+      await fixture.service.execute(ids.window, {
+        kind: "change-work-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 2,
+        lifecycle: "archived",
+      });
+
+      const recovered = new WorkThreadProjection();
+      const replay = () =>
+        hydrateWorkThreadProjectionFromJournal({
+          replay: ({ afterSequence, limit }) =>
+            journal.replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit })),
+          projection: recovered,
+        });
+      replay();
+      expect(recovered.read(ids.thread)).toEqual(fixture.projection.read(ids.thread));
+      expect(recovered.read(ids.thread)).toMatchObject({
+        pinned: true,
+        lifecycle: "archived",
+        version: 3,
+      });
+      // Replaying the same journal again changes nothing.
+      replay();
+      expect(recovered.read(ids.thread)).toEqual(fixture.projection.read(ids.thread));
+    } finally {
+      connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("scheduling a Work thread's usage-limit resume", () => {
   const usageLimitTurn = (
     usageLimit: object = { kind: "exhausted", resetsAt: "2026-07-19T13:00:00.000Z" },

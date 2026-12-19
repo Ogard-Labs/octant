@@ -11,6 +11,11 @@ import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
+import {
+  ARCHIVED_THREAD_SEND_REASON,
+  archivedThreadNotice,
+  useArchivedThreadRestore,
+} from "../composer/archivedThreadNotice";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
   ProjectMemoryProposalPrompt,
@@ -315,6 +320,7 @@ const IDLE_TOOL_APPROVAL_POLL_MS = 5_000;
 export function ChatWorkspace(props: ChatWorkspaceProps) {
   const readOnly = props.readOnly === true;
   const view = props.controller.activeView;
+  const archiveRestore = useArchivedThreadRestore();
   const continuation = useContinuationInputPolicy(
     "chat",
     String(view?.thread.id ?? ""),
@@ -849,6 +855,15 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     );
   }
   const thread = view.thread;
+  // An archived thread is read here and takes no turn until it is restored.
+  // Restore goes to this window's own host, so another computer's thread
+  // shows the notice without it.
+  const archived = thread.lifecycle === "archived";
+  const restoreArchived = archiveRestore.restore;
+  const restoreThread =
+    readOnly || anotherComputer || restoreArchived === undefined
+      ? undefined
+      : () => restoreArchived({ mode: "chat", threadId: String(thread.id), title: thread.title });
   // Resolves with an explicit accepted/refused outcome, at once or while it
   // uploaded, so a row drop can name refusals after a later file clears the
   // composer's warning and a large paste only names a file that Chat took.
@@ -2448,19 +2463,27 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             benchmarkProjectId={view.thread.projectId}
             notices={[
               ...paneNotices,
+              archivedThreadNotice({
+                archived,
+                busy: archiveRestore.busy,
+                onRestore: restoreThread,
+              }),
               !readOnly && props.controller.toolCatalogHandoffRequired === true
                 ? toolCatalogContinuationNotice({
                     disabled: connectionLost || props.controller.pendingDraft.trim().length === 0,
                     onContinue: () => void submitTurn(props.controller.pendingDraft, true),
                   })
                 : undefined,
-              settledThreadNotice({
-                settledAt: thread.completedAt,
-                settledBy: thread.settledBy,
-                onUnsettle: readOnly
-                  ? undefined
-                  : () => void props.controller.reopenThread(thread.id),
-              }),
+              // While archived its own notice stands alone; Restore comes first.
+              archived
+                ? undefined
+                : settledThreadNotice({
+                    settledAt: thread.completedAt,
+                    settledBy: thread.settledBy,
+                    onUnsettle: readOnly
+                      ? undefined
+                      : () => void props.controller.reopenThread(thread.id),
+                  }),
               sideChatNotice,
               usageLimitNotice,
             ].filter((notice) => notice !== undefined)}
@@ -2924,6 +2947,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                         props.controller.draftPersistError,
                       )
               : { sendDisabledReason: "Choose an available provider and model before sending." })}
+            {...(archived ? { sendDisabledReason: ARCHIVED_THREAD_SEND_REASON } : {})}
           />
           <LinkedThreadParallelReviewFlow
             controller={parallelReview}

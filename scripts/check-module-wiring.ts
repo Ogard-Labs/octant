@@ -740,6 +740,7 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/computers/threads/state",
     "/api/computers/threads/act",
     "/api/computers/threads/grant",
+    "/api/computers/threads/capabilities",
   ].map((endpoint): [string, string] => [
     endpoint,
     "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",

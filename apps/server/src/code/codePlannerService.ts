@@ -28,6 +28,7 @@ import {
   type CoordinatorWorkerChoice,
   type EventActor,
   type ProjectId,
+  type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -387,6 +388,7 @@ export class CodePlannerService {
     workerOptions?: {
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      readonly modelOptionValues?: ProviderModelOptionValues;
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;
@@ -565,9 +567,13 @@ export class CodePlannerService {
         admittedAt: decodeTimestamp(this.#clock()),
       },
     };
+    const creationCommand = this.#withProposedModelOptionValues(
+      decision.proposal,
+      command.creation,
+    );
     const executionContext = {
       ...this.#inheritedMarkFor(decision.proposal),
-      ...this.#choiceFor(decision.proposal, command.creation),
+      ...this.#choiceFor(decision.proposal, creationCommand),
     };
     this.#creating.add(key);
     let admittedVersion: number | undefined;
@@ -578,7 +584,7 @@ export class CodePlannerService {
       admittedVersion = Number(command.expectedVersion) + 1;
       const creation = await this.#createThread(
         authenticatedWindowId,
-        command.creation,
+        creationCommand,
         signal,
         executionContext,
       );
@@ -741,6 +747,42 @@ export class CodePlannerService {
       throw this.#unavailable();
     }
     return { status: "rechosen", proposal: this.#requireProposal(next.id) };
+  }
+
+  #withProposedModelOptionValues(
+    proposal: CodePlannerWorkProposal,
+    creation: CodePlannerThreadCreation,
+  ): CodePlannerThreadCreation {
+    const options = proposal.workerOptions;
+    const proposedValues = options?.modelOptionValues;
+    if (
+      proposedValues === undefined ||
+      options?.providerInstanceId === undefined ||
+      options.modelId === undefined
+    ) {
+      return creation;
+    }
+    if (creation.kind === "create-managed-code-thread") {
+      if (
+        creation.modelOptionValues !== undefined ||
+        String(creation.providerInstanceId) !== String(options.providerInstanceId) ||
+        String(creation.modelId) !== String(options.modelId)
+      ) {
+        return creation;
+      }
+      return { ...creation, modelOptionValues: proposedValues };
+    }
+    if (
+      creation.thread.modelOptionValues !== undefined ||
+      String(creation.thread.providerInstanceId) !== String(options.providerInstanceId) ||
+      String(creation.thread.modelId) !== String(options.modelId)
+    ) {
+      return creation;
+    }
+    return {
+      ...creation,
+      thread: { ...creation.thread, modelOptionValues: proposedValues },
+    };
   }
 
   /**

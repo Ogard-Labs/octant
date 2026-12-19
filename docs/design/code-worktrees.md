@@ -509,7 +509,9 @@ refused.
 
 Archiving a Code thread, by a person or the host's completed-thread timer,
 keeps the thread and tells the host once the journal records it. The host then
-asks `ManagedWorktreeService.cleanup` to remove the thread's managed worktree
+waits 30 seconds, the time a person has to Undo the Archive and for that
+command to arrive (maintainer request, 2026-12-19), and only if the thread is
+still archived asks `ManagedWorktreeService.cleanup` to remove the thread's managed worktree
 with `onArchive`, which stands in for a person's confirmation only when the
 worktree has no uncommitted or untracked changes and its commit is delivered:
 contained in a remote-tracking branch (pushed) or in a local branch other than
@@ -521,6 +523,22 @@ commands still use the folder, so while the runtime reports one
 Removal keeps the
 branch, so committed work is never lost; a squash or rebase merge leaves the
 original commit uncontained, and that worktree stays for a person to remove.
+The removal reads the thread again when the wait ends, and its idle check,
+asked again once it holds the receipt's lock, also reads the lifecycle, so a
+Restore that lands before then leaves the worktree as it was. A second Archive
+of the same thread starts the wait again. A host that stops during the wait
+removes nothing, and the worktree stays listed below.
+
+**Restore** of an archived Code thread (see
+[Workspace: Archive](workspace.md#navigation-and-projects)) changes its lifecycle and nothing
+else: it never adds, restores or removes a worktree, so it neither repeats
+**Restore worktree** nor races it. A thread whose worktree is still there takes
+a turn at once. A thread whose worktree a restorable cleanup removed (below)
+comes back to its cleaned-up card and **Restore worktree**; while the thread is
+archived only its archived notice shows, so the person never sees two Restores
+at once. A thread whose worktree the archive itself removed comes back on its
+kept branch without a folder, and the host refuses its turns as for any
+checkout that no longer resolves ("Code thread checkout is unavailable.").
 A worktree holding an initialized submodule is never force-removed by archive,
 cleanup, or Settings Remove: non-erase removal refuses and names the submodule
 so unpushed submodule commits survive, whereas confirmed erase deletes it after

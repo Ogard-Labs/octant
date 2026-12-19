@@ -207,7 +207,9 @@ html[data-octant-increased-contrast="true"] .octant-card {
 }
 
 /* Desktop windows cannot blur text behind a menu. Even the dense fill
-   lets a large start heading or the Home toolbar show through the choices. */
+   lets a large start heading or the Home toolbar show through the choices.
+   A hover card lands on a thread's text or on the rows under its own, and
+   at 96% their words read through its facts. */
 html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])
   :is(
     [data-slot="dropdown-menu-content"],
@@ -215,6 +217,7 @@ html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"
     [data-slot="popover-content"],
     [data-slot="select-content"],
     [data-slot="combobox-content"],
+    .octant-preview-card,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,

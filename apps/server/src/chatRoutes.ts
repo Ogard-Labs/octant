@@ -7,6 +7,7 @@ import {
   type ChatAttempt,
   type OctantMode,
   type ChatTurn,
+  decodeChatArchivedThreads,
   decodeChatAttachmentId,
   decodeChatCitedFileRequest,
   decodeChatCitedFileResultEnvelope,
@@ -17,6 +18,7 @@ import {
   decodeChatThreadWindow,
   decodeChatThreadWindowRequest,
   decodeCodeEvidenceContentId,
+  decodeProjectId,
   MAX_CHAT_NDJSON_LINE_BYTES,
   GlobalSequence,
   type ChatAttachment,
@@ -29,10 +31,16 @@ import {
   type ChatThreadId,
   type ChatThreadView,
   type ChatThreadWindowRequest,
+  type ProjectId,
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { decodeArchivedThreadsCursor, type ArchivedThreadsPosition } from "./archivedThreadsPage";
+import {
+  DEFAULT_ARCHIVED_THREADS_PAGE,
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  type ArchivedThreadsPosition,
+} from "./archivedThreadsPage";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
@@ -189,6 +197,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
 
     const isBootstrap = url.pathname === "/api/chat/bootstrap";
     const isNavigation = url.pathname === "/api/chat/navigation";
+    const isArchived = url.pathname === "/api/chat/archived";
     const isSearch = url.pathname === "/api/chat/search";
     const isTranscriptSearch = url.pathname === "/api/chat/transcript-search";
     const fileAnswer = url.pathname === "/api/chat/question-files";
@@ -213,6 +222,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     if (
       !isBootstrap &&
       !isNavigation &&
+      !isArchived &&
       !isSearch &&
       !isTranscriptSearch &&
       !isCommands &&
@@ -308,6 +318,39 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
               () => dependencies.readPositions?.("chat"),
             ),
           },
+          200,
+          origin,
+        );
+      }
+      if (isArchived) {
+        const rawLimit = url.searchParams.get("limit");
+        const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
+        const rawProjectId = url.searchParams.get("projectId");
+        const projectId = rawProjectId === null ? undefined : projectIdOrUndefined(rawProjectId);
+        if (
+          request.method !== "GET" ||
+          [...url.searchParams.keys()].some(
+            (key) => key !== "limit" && key !== "before" && key !== "projectId",
+          ) ||
+          !/^\d*$/.test(rawLimit ?? "") ||
+          !isArchivedThreadsLimit(limit) ||
+          (rawProjectId !== null && projectId === undefined)
+        ) {
+          return failureResponse(
+            { category: "invalid", message: "Chat request is invalid." },
+            400,
+            origin,
+          );
+        }
+        const before = url.searchParams.get("before");
+        return jsonResponse(
+          decodeChatArchivedThreads(
+            dependencies.service.archivedThreads({
+              limit,
+              ...(before === null || before === "" ? {} : { before }),
+              ...(projectId === undefined ? {} : { projectId }),
+            }),
+          ),
           200,
           origin,
         );
@@ -1426,4 +1469,13 @@ function readNavigationQuery(
   if (cursor === null) return { pages: true };
   const before = decodeArchivedThreadsCursor(cursor);
   return before === undefined ? undefined : { pages: true, before };
+}
+
+/** A Project id from a query, or nothing when it is not one. */
+function projectIdOrUndefined(raw: string): ProjectId | undefined {
+  try {
+    return decodeProjectId(raw);
+  } catch {
+    return undefined;
+  }
 }

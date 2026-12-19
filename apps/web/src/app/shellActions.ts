@@ -118,7 +118,21 @@ export type ShellActions = {
    * computer's work (an issue, a fix, a review).
    */
   readonly aimDraftAtThisComputer: () => void;
+  readonly archiveChatThread: ChatController["archiveThread"];
   readonly archiveCodeThread: CodeController["archiveThread"];
+  readonly restoreChatThread: ChatController["restoreThread"];
+  readonly restoreCodeThread: CodeController["restoreThread"];
+  /**
+   * Restore for an archived thread, from the Archive page or the notice above
+   * its composer, with Undo; true once the host accepted it, and `onUndone`
+   * once its Undo archived the thread again.
+   */
+  readonly restoreArchivedThread: (
+    entry: Pick<ArchivedThreadEntry, "mode" | "threadId" | "title"> & {
+      readonly workDone?: boolean;
+    },
+    onUndone?: () => void,
+  ) => Promise<boolean>;
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
   readonly closeBottomPanelTab: (surface: RightUtilityDockSurfaceId) => void;
@@ -298,6 +312,7 @@ export type ShellActions = {
   readonly pinChatThreadInPane: (threadId: string) => void;
   readonly pinCodeThread: CodeController["pinThread"];
   readonly setCodeThreadPin: CodeController["setThreadPin"];
+  readonly setChatThreadPin: ChatController["setThreadPin"];
   readonly pinCodeThreadInPane: (threadId: string) => void;
   readonly pinWorkThreadInPane: (threadId: string) => void;
   readonly previewSplitResize: ShellController["previewSplitResize"];

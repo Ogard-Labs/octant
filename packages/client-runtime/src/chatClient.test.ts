@@ -336,6 +336,41 @@ describe("chat client", () => {
     );
   });
 
+  it("reads a page of archived Chat threads by cursor from the archive route", async () => {
+    const archived = {
+      id: threadId,
+      title: "Replay",
+      lifecycle: "archived",
+      providerInstanceId: "10000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      researchEnabled: false,
+      researchRouting: "automatic",
+      personalityInstructions: "Be calm.",
+      version: 3,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ threads: [archived], nextCursor: "cursor-2" }))
+      // A host built before the route has no answer for it.
+      .mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+    const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.archivedThreads?.({ before: "cursor-1", limit: 25 })).resolves.toEqual({
+      threads: [archived],
+      nextCursor: "cursor-2",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/chat/archived?limit=25&before=cursor-1`,
+      expect.objectContaining({
+        method: "GET",
+        headers: { "x-octant-window-capability": capability },
+      }),
+    );
+    await expect(client.archivedThreads?.()).rejects.toBeInstanceOf(ChatClientFailure);
+  });
+
   it("rejects malformed oversized cross-thread and regressed NDJSON frames", async () => {
     const frames = [
       `${JSON.stringify({

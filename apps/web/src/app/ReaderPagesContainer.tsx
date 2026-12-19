@@ -96,6 +96,7 @@ export interface ReaderPagesContainerProps {
     | "markCodeThreadRead"
     | "markWorkThreadRead"
     | "openArchivedThread"
+    | "restoreArchivedThread"
     | "openCanvas"
     | "openChatThread"
     | "openCodeThread"
@@ -754,6 +755,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     [chatThreadRows, codeNavigationRows, codeThreads, workThreads],
   );
 
+  const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
   const archiveProjects = useMemo(
@@ -1148,12 +1150,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           );
         }}
         archiveOpen={archiveOpen}
-        archiveChatClient={chatClient}
+        {...(archiveChatReader === undefined ? {} : { archiveChatClient: archiveChatReader })}
         {...(archiveCodeReader === undefined ? {} : { archiveCodeClient: archiveCodeReader })}
         {...(archiveWorkReader === undefined ? {} : { archiveWorkClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
         onCloseArchive={() => actions.setArchiveOpen(false)}
         onOpenArchivedThread={actions.openArchivedThread}
+        onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
         onCloseArtifactLibrary={() => actions.setArtifactLibraryOpen(false)}
         imageLibraryOpen={imageLibraryOpen}

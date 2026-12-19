@@ -18,6 +18,10 @@ type Mode = keyof typeof IDS;
 
 function shellActions() {
   return {
+    archiveChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    archiveCodeThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     reopenChatThread: vi.fn(async () => ({ status: "ok" as const })),
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
@@ -27,6 +31,7 @@ function shellActions() {
     snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadPin: vi.fn(async () => ({ status: "ok" as const })),
+    setChatThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
@@ -112,22 +117,28 @@ describe("the commands for the thread in front", () => {
     },
   );
 
-  it.each([
-    ["code", ["Pin", "Settle", "Never settle automatically"]],
-    ["work", ["Settle", "Never settle automatically"]],
-    ["chat", ["Settle", "Never settle automatically"]],
-  ] as const)("offers an open %s thread what its row menu offers", (mode, first) => {
-    expect(titles(frontCommands(mode))).toEqual([...first, ...snoozeTitles()]);
-  });
+  it.each(["code", "work", "chat"] as const)(
+    "offers an open %s thread what its row menu offers",
+    (mode) => {
+      expect(titles(frontCommands(mode))).toEqual([
+        "Pin",
+        "Settle",
+        "Never settle automatically",
+        ...snoozeTitles(),
+        "Archive",
+      ]);
+    },
+  );
 
   it.each(["code", "work", "chat"] as const)(
     "offers a snoozed %s thread Wake in place of the snooze times",
     (mode) => {
       expect(titles(frontCommands(mode, SNOOZED))).toEqual([
-        ...(mode === "code" ? ["Pin"] : []),
+        "Pin",
         "Settle",
         "Never settle automatically",
         "Wake",
+        "Archive",
       ]);
     },
   );
@@ -158,8 +169,8 @@ describe("the commands for the thread in front", () => {
     expect(offered).not.toContain("Settle");
   });
 
-  it("offers Unpin for a pinned Code thread", () => {
-    const offered = titles(frontCommands("code", { pinned: true }));
+  it.each(["code", "work", "chat"] as const)("offers Unpin for a pinned %s thread", (mode) => {
+    const offered = titles(frontCommands(mode, { pinned: true }));
     expect(offered).toContain("Unpin");
     expect(offered).not.toContain("Pin");
   });
@@ -257,6 +268,55 @@ describe("the commands for the thread in front", () => {
     expect(built).toEqual([
       [WORK_ID, { kind: "complete-work-thread", threadId: WORK_ID, expectedVersion: 4 }],
       [WORK_ID, { kind: "wake-work-thread", threadId: WORK_ID, expectedVersion: 4 }],
+    ]);
+  });
+
+  it("pins and unpins a Chat and a Work thread through their own commands", async () => {
+    const shell = shellActions();
+    run(frontCommands("chat", {}, shell), "Pin");
+    run(frontCommands("chat", { pinned: true }, shell), "Unpin");
+    run(frontCommands("work", {}, shell), "Pin");
+    run(frontCommands("work", { pinned: true }, shell), "Unpin");
+    await vi.dynamicImportSettled();
+
+    expect(shell.setChatThreadPin.mock.calls).toEqual([
+      [CHAT_ID, true],
+      [CHAT_ID, false],
+    ]);
+    const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map((call) => {
+      const [threadId, command] = call as [string, (version: number) => unknown];
+      return [threadId, command(4)];
+    });
+    expect(built).toEqual([
+      [WORK_ID, { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true }],
+      [WORK_ID, { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false }],
+    ]);
+    expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("archives the thread in front of each mode through that mode's own command", async () => {
+    const shell = shellActions();
+    run(frontCommands("code", {}, shell), "Archive");
+    run(frontCommands("chat", {}, shell), "Archive");
+    run(frontCommands("work", {}, shell), "Archive");
+    await vi.dynamicImportSettled();
+
+    expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.archiveChatThread).toHaveBeenCalledWith(CHAT_ID);
+    const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map((call) => {
+      const [threadId, command] = call as [string, (version: number) => unknown];
+      return [threadId, command(4)];
+    });
+    expect(built).toEqual([
+      [
+        WORK_ID,
+        {
+          kind: "change-work-thread-lifecycle",
+          threadId: WORK_ID,
+          expectedVersion: 4,
+          lifecycle: "archived",
+        },
+      ],
     ]);
   });
 });

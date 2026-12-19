@@ -108,7 +108,10 @@ export interface SidebarContainerProps {
   readonly zenEnabled: boolean;
   readonly actions: Pick<
     ShellActions,
+    | "archiveChatThread"
     | "archiveCodeThread"
+    | "restoreChatThread"
+    | "restoreCodeThread"
     | "closeWorkspaceReaders"
     | "completeChatThread"
     | "completeCodeFollowUp"
@@ -179,6 +182,7 @@ export interface SidebarContainerProps {
     | "setProjectArchived"
     | "setProjectColor"
     | "setCodeThreadPin"
+    | "setChatThreadPin"
     | "setWindowNotice"
     | "snoozeChatThread"
     | "snoozeCodeThread"
@@ -500,7 +504,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...leaveNoTraceFromRow("code"),
       ...(exportCodeThread === undefined ? {} : { onExportThread: exportCodeThread }),
       ...(handOffCodeThread === undefined ? {} : { onHandOffThread: handOffCodeThread }),
-      onArchiveThread: (threadId) => void actions.archiveCodeThread(decodeCodeThreadId(threadId)),
+      // Archive is a row change with Undo, as are pin, settle and snooze.
       ...rest.code,
       onCompleteFollowUp: (threadId) =>
         void actions.completeCodeFollowUp(decodeCodeThreadId(threadId)),
@@ -524,8 +528,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         if (projectId !== undefined) setMoveRequest({ mode: "code", threadId, title, projectId });
       },
     };
-    // List pin is a Code-only mark; pane placement is the window's split
-    // tree, so Chat and Work get that without a list pin they cannot honor.
+    // Chat and Work rows pin and archive as Code rows do, each through its
+    // own mode's command. A row has nowhere of its own to report a refusal,
+    // so one the host refuses reads where thread notices appear.
     const chat: ThreadRowActions = {
       ...shareThreadFromRow("chat"),
       ...leaveNoTraceFromRow("chat"),

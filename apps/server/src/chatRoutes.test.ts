@@ -200,6 +200,45 @@ describe("Chat routes", () => {
     expect(navigation).not.toHaveBeenCalled();
   });
 
+  it("pages archived Chat threads through the archive read and refuses a limit above 100, a stray query or a write", async () => {
+    const archived = { ...threadFixture, lifecycle: "archived" };
+    const archivedThreads = vi.fn(() => ({ threads: [archived], nextCursor: "next" }));
+    const route = routeFixture({ archivedThreads });
+
+    const page = await route(request("/api/chat/archived?limit=100&before=cursor-1"));
+    const defaulted = await route(request("/api/chat/archived"));
+
+    expect(page?.status).toBe(200);
+    await expect(page?.json()).resolves.toEqual({ threads: [archived], nextCursor: "next" });
+    expect(archivedThreads).toHaveBeenNthCalledWith(1, { limit: 100, before: "cursor-1" });
+    expect(defaulted?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenNthCalledWith(2, { limit: 50 });
+    for (const refused of [
+      "/api/chat/archived?limit=101",
+      "/api/chat/archived?limit=0",
+      "/api/chat/archived?limit=x",
+      "/api/chat/archived?q=release",
+    ]) {
+      expect((await route(request(refused)))?.status).toBe(400);
+    }
+    expect((await route(request("/api/chat/archived", { method: "POST" })))?.status).toBe(400);
+    expect((await route(new Request("http://127.0.0.1/api/chat/archived")))?.status).toBe(401);
+    expect(archivedThreads).toHaveBeenCalledTimes(2);
+  });
+
+  it("narrows the archive read to one Chat Project, and refuses a value that is not a Project id", async () => {
+    const archivedThreads = vi.fn(() => ({ threads: [] }));
+    const route = routeFixture({ archivedThreads });
+    const projectId = "20000000-0000-4000-8000-000000000001";
+
+    const page = await route(request(`/api/chat/archived?limit=20&projectId=${projectId}`));
+    const refused = await route(request("/api/chat/archived?projectId=not-a-project"));
+
+    expect(page?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenCalledExactlyOnceWith({ limit: 20, projectId });
+    expect(refused?.status).toBe(400);
+  });
+
   it("returns authenticated transcript search hits", async () => {
     const payload = {
       query: "migration",
@@ -1213,6 +1252,7 @@ function routeFixture(
       threads: [],
     })),
     navigation: vi.fn(() => ({ threads: [] })),
+    archivedThreads: vi.fn(() => ({ threads: [] })),
     search: vi.fn(() => []),
     searchTranscript: vi.fn(() => ({ query: "", hits: [], truncated: false })),
     read: vi.fn(() => ({

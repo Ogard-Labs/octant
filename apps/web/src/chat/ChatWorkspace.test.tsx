@@ -35,6 +35,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ChatController } from "./useChatController";
 import { ChatWorkspace } from "./ChatWorkspace";
+import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 
 const now = "2026-07-20T08:00:00.000Z";
 const threadId = "00000000-0000-4000-8000-000000000921";
@@ -5203,6 +5204,66 @@ describe("ChatWorkspace", () => {
     finishUpload();
     await Promise.resolve();
     expect(discard).toHaveBeenCalled();
+  });
+
+  it("opens an archived thread to read, with Restore in a notice above the composer and sending held", async () => {
+    const user = userEvent.setup();
+    const sendTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => true);
+    const restore = vi.fn(async () => true);
+    render(
+      <ArchivedThreadRestoreContext.Provider value={restore}>
+        <ChatWorkspace
+          controller={controllerFixture(
+            { pendingDraft: "One more thing", sendTurn },
+            { lifecycle: "archived", completedAt: now },
+          )}
+          providerSnapshot={providerSnapshot()}
+        />
+      </ArchivedThreadRestoreContext.Provider>,
+    );
+
+    const card = (await screen.findByText("This thread is archived.")).closest(
+      ".callout.composer-notice",
+    );
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(card?.closest(".thread-composer__surface")).toBeNull();
+    // The notice stands alone while the thread is archived.
+    expect(screen.queryByText(/^Settled/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Un-settle" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    expect(sendTurn).not.toHaveBeenCalled();
+
+    await user.click(within(card as HTMLElement).getByRole("button", { name: "Restore" }));
+    expect(restore).toHaveBeenCalledWith({ mode: "chat", threadId, title: "Calm planning" });
+  });
+
+  it("shows another computer's archived thread its notice without Restore, which goes to this host", async () => {
+    render(
+      <ArchivedThreadRestoreContext.Provider value={vi.fn(async () => true)}>
+        <ChatWorkspace
+          controller={controllerFixture({}, { lifecycle: "archived" })}
+          hostId={"11111111-1111-4111-8111-111111111111" as never}
+          providerSnapshot={providerSnapshot()}
+        />
+      </ArchivedThreadRestoreContext.Provider>,
+    );
+    expect(await screen.findByText("This thread is archived.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+  });
+
+  it("offers no Restore on a read-only view of an archived thread", async () => {
+    render(
+      <ArchivedThreadRestoreContext.Provider value={vi.fn(async () => true)}>
+        <ChatWorkspace
+          controller={controllerFixture({}, { lifecycle: "archived" })}
+          providerSnapshot={providerSnapshot()}
+          readOnly
+        />
+      </ArchivedThreadRestoreContext.Provider>,
+    );
+    expect(await screen.findByRole("region", { name: "Chat workspace" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
   });
 
   it("says a failed command in the notice card above the composer, not at the top of the thread", async () => {

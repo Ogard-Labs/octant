@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeCodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createArchivedWorktrees, measureFolder } from "./archivedWorktrees";
+import {
+  ARCHIVE_UNDO_WINDOW_MS,
+  createArchivedWorktrees,
+  measureFolder,
+} from "./archivedWorktrees";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 
 const threadId = decodeCodeThreadId("76000000-0000-4000-8000-000000000001");
@@ -146,6 +150,89 @@ describe("archived worktrees", () => {
       reason: "not-archived",
     });
     expect(active.cleanup).not.toHaveBeenCalled();
+  });
+
+  it("waits out Archive's Undo, and leaves the worktree as it was when the thread is restored in that time", async () => {
+    vi.useFakeTimers();
+    try {
+      const thread = {
+        id: threadId,
+        projectId: "76000000-0000-4000-8000-000000000003",
+        checkoutId: "76000000-0000-4000-8000-000000000004",
+        title: "Fix the sidebar",
+        lifecycle: "archived" as "archived" | "active",
+      };
+      const cleanup = vi.fn(
+        async (): Promise<CleanupResult> => ({ status: "removed", receipt: receipt("ready") }),
+      );
+      const worktrees = createArchivedWorktrees({
+        readCodeThreads: () => [thread] as never,
+        readCodeThread: () => thread as never,
+        readCodeCheckout: () =>
+          ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
+        loadReceipt: async () => receipt("ready"),
+        cleanup,
+        turnInProgress: () => false,
+        measure: async () => ({ bytes: 1, complete: true }),
+      });
+      worktrees.reclaimAfterUndoWindow(threadId);
+      await vi.advanceTimersByTimeAsync(ARCHIVE_UNDO_WINDOW_MS - 1);
+      expect(cleanup).not.toHaveBeenCalled();
+      // The Undo's Restore lands before the wait ends.
+      thread.lifecycle = "active";
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cleanup).not.toHaveBeenCalled();
+
+      // Archived again: the wait starts over, and then the removal goes ahead.
+      thread.lifecycle = "archived";
+      worktrees.reclaimAfterUndoWindow(threadId);
+      await vi.advanceTimersByTimeAsync(ARCHIVE_UNDO_WINDOW_MS);
+      expect(cleanup).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("removes nothing once the host stops during the wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const { worktrees, cleanup } = setup({});
+      worktrees.reclaimAfterUndoWindow(threadId);
+      worktrees.close();
+      await vi.advanceTimersByTimeAsync(ARCHIVE_UNDO_WINDOW_MS * 2);
+      expect(cleanup).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again whether the thread is still archived once the cleanup has the receipt", async () => {
+    const thread = {
+      id: threadId,
+      projectId: "76000000-0000-4000-8000-000000000003",
+      checkoutId: "76000000-0000-4000-8000-000000000004",
+      title: "Fix the sidebar",
+      lifecycle: "archived" as "archived" | "active",
+    };
+    const asked: Array<() => boolean> = [];
+    const worktrees = createArchivedWorktrees({
+      readCodeThreads: () => [thread] as never,
+      readCodeThread: () => thread as never,
+      readCodeCheckout: () =>
+        ({ kind: "managed-worktree", ownershipReceiptId: receiptId }) as never,
+      loadReceipt: async () => receipt("ready"),
+      cleanup: async (_input, _signal, stillIdle) => {
+        if (stillIdle !== undefined) asked.push(stillIdle);
+        return { status: "removed", receipt: receipt("ready") };
+      },
+      turnInProgress: () => false,
+      measure: async () => ({ bytes: 1, complete: true }),
+    });
+    await worktrees.reclaimOnArchive(threadId);
+    expect(asked[0]?.()).toBe(true);
+    // Restored while the cleanup waited for the receipt.
+    thread.lifecycle = "active";
+    expect(asked[0]?.()).toBe(false);
   });
 
   it("asks for a delivered-only cleanup when a thread is archived", async () => {

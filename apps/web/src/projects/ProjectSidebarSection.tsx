@@ -177,7 +177,11 @@ import {
   VirtualThreadRows,
 } from "./ProjectThreadList";
 import { useMinuteClock } from "./minuteClock";
-import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
+import {
+  SidebarThreadRowContent,
+  sidebarThreadRowLabel,
+  similarTitles,
+} from "./SidebarThreadRowContent";
 import { threadRowMenuIsEmpty, type ThreadRowActions } from "./ThreadRowMenu";
 import {
   createSidebarSelectionStore,
@@ -2330,6 +2334,13 @@ function ActivityThreadList(props: {
     () => (props.openThreadIds === undefined ? undefined : new Set(props.openThreadIds)),
     [props.openThreadIds],
   );
+  // Counted over every group, so a pair split across two states still reads
+  // apart and a row's cut does not change when its thread changes state.
+  const similar = useMemo(
+    () =>
+      similarTitles(props.groups.flatMap((group) => group.threads.map((thread) => thread.title))),
+    [props.groups],
+  );
   return (
     <div className="activity-nav">
       {/* A caption, not a heading: the groups under it keep their own, and
@@ -2361,6 +2372,7 @@ function ActivityThreadList(props: {
             lineageThreads={props.lineageThreads}
             onSelectThread={props.onSelectThread}
             selected={props.activeThreadId === thread.navigationId}
+            {...(similar.has(thread.title) ? { similarTitle: true } : {})}
             thread={thread}
           />
         );
@@ -2439,6 +2451,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   readonly actions: ThreadRowActions;
   readonly selected: boolean;
   readonly onSelectThread: (threadId: string) => void;
+  /** Another thread in the list starts with the same two words. */
+  readonly similarTitle?: boolean;
   readonly thread: SidebarActivityThread;
 }) {
   const shows = useSidebarRowProperties();
@@ -2636,6 +2650,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
+        {...(props.similarTitle === true ? { similarTitle: true } : {})}
         threadId={props.thread.threadId}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined
           ? {

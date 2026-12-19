@@ -59,6 +59,7 @@ import {
   SidebarThreadRowContent,
   type SidebarThreadRowEnvironment,
   type SidebarThreadRowState,
+  similarTitles,
 } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -221,8 +222,8 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     age: { label: "12m", title: "12 minutes ago" },
     state: {
       status: "unread",
-      text: "Ready",
-      word: "Ready",
+      text: "Finished",
+      word: "Finished",
       tone: "positive",
       glyph: "check-circle",
     },
@@ -274,6 +275,8 @@ export function SidebarRowPreviewList(props: {
   const activityFeed = props.view === "activity" && isDefaultActivityRow(props.layout);
   const showsTimeAndStatus = sidebarRowLayoutHasField(props.layout, "time-and-status");
   const rows = props.count === undefined ? source : source.slice(0, props.count);
+  // The preview cuts a title as the sidebar would among these rows.
+  const similar = similarTitles(rows.map((sample) => sample.title));
   return (
     <>
       {rows.map((sample) => (
@@ -284,6 +287,7 @@ export function SidebarRowPreviewList(props: {
         >
           <SidebarThreadRowContent
             layout={{ ...props.layout, activityFeed }}
+            {...(similar.has(sample.title) ? { similarTitle: true } : {})}
             title={sample.title}
             {...(props.view === "activity" && sample.projectName !== undefined
               ? {

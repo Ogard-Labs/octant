@@ -161,9 +161,12 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   messages per sender that no turn has carried yet; a waiting message whose
   recipient closed or left the Project is refused at the sender's next send,
   so it stops holding a slot.
-- **Across a person's computers.** An agent's thread reads, starts,
+- **Across a person's computers.** An agent's thread reads, inspects
+  `capabilities` (`POST /api/computers/threads/capabilities`), starts,
   messages, steers and stops Work and Code threads on a directly linked
-  computer with the same `octant_threads` actions. Both computers must
+  computer with the same `octant_threads` actions (resolving `providerInstanceId`
+  by UUID or unique case-insensitive profile `displayName` and validating
+  per-model `options` and `reasoning` on `launch` and `configure`). Both computers must
   approve the direction. The destination enforces its own Projects and
   the lower of the caller's level and the grant. Below Full access the
   caller may act only on threads its agents started there. A computer that does not
@@ -394,9 +397,10 @@ worker thread under the rules in
   never a secret one), and `attach` (files from the caller's folder, up to
   10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
   `mark-unread`, `merge-back` and the worktree reads refuse in Work with
-  "Not available in Work.": a Work thread has no pinned state and no
-  worktree, and mark-unread opens a follow-up that Work does not have (the
-  sidebar's own Mark as unread only moves this device's read cursor).
+  "Not available in Work.": a Work thread's pin is the person's own, set
+  from its row; a Work thread has no worktree; and mark-unread opens a
+  follow-up that Work does not have (the sidebar's own Mark as unread only
+  moves this device's read cursor).
   - **Asks.** Plan refuses every action and keeps the reads. Under Strict
     every action asks the person, and a decline changes nothing. Otherwise no
     action asks, `settle` and `archive` included, except a `launch` that names

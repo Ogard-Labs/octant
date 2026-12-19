@@ -20,6 +20,7 @@ import {
   agentRunHelperCeiling,
   clampTurnAccessPosture,
   defaultAgentRunAuthorityCeilingForMode,
+  extractReasoningFromModelOptions,
   resolveAgentRunLiveParentGrant,
   windowAdmitsProject,
   workThreadAccessOf,
@@ -291,6 +292,9 @@ function authorizeParentThread(
         modelId: chatThread.modelId,
         ...(chatThread.projectId === undefined ? {} : { projectId: String(chatThread.projectId) }),
         ...reasoningFromModelOptions(chatThread.modelOptionValues),
+        ...(chatThread.modelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: chatThread.modelOptionValues }),
       },
     };
   }
@@ -337,6 +341,10 @@ function authorizeParentThread(
         providerInstanceId: workThread.providerInstanceId,
         modelId: workThread.modelId,
         projectId: String(project.id),
+        ...reasoningFromModelOptions(workThread.modelOptionValues),
+        ...(workThread.modelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: workThread.modelOptionValues }),
       },
     };
   }
@@ -383,6 +391,10 @@ function authorizeParentThread(
         providerInstanceId: codeThread.providerInstanceId,
         modelId: codeThread.modelId,
         projectId: String(codeThread.projectId),
+        ...reasoningFromModelOptions(codeThread.modelOptionValues),
+        ...(codeThread.modelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: codeThread.modelOptionValues }),
       },
     };
   }
@@ -539,8 +551,6 @@ export function layoutContainsAgentRunThread(
 function reasoningFromModelOptions(
   values: Readonly<Record<string, string>> | undefined,
 ): { readonly reasoning: string } | Record<string, never> {
-  if (values === undefined) return {};
-  const value = values.reasoning ?? values.effort;
-  if (value === undefined || value.trim().length === 0) return {};
-  return { reasoning: value.trim().slice(0, 128) };
+  const reasoning = extractReasoningFromModelOptions(values);
+  return reasoning === undefined ? {} : { reasoning };
 }

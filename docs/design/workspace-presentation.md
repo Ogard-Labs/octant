@@ -258,7 +258,10 @@ a tooltip; a whole build path filled the line),
 with Relink required, Unverified or Archived after it and a healthy Project
 saying nothing more, its mode, and how many threads it holds, 0 included (a
 blank cell read as unknown). Canvases are not threads and are not counted. With no
-Projects the page is its empty state alone. The name column stops at 32rem, so
+Projects the page is its empty state alone. A view or a search that matches
+no Project says so under a folder mark, with one sentence on what to do and
+**Clear filters**, as Artifacts and Automations do: a title alone beside a
+button read as a page that had failed to load. The name column stops at 32rem, so
 the mode and the count stay beside the name and the room after them is empty.
 Until December 2026 it was a list
 of full-width rows whose name and thread count stood the window's width apart,
@@ -311,7 +314,7 @@ names the thread's model as the composer does ("Atlas Large"), after its
 provider's glyph, never the provider's name and the rest of the model's
 ("Atlas · Large"). On hover or keyboard focus, the first action on a Snoozed row
 is **Wake** with the same ringing bell used in the menus. Keep **Settle**
-beside it and leave Code's Pin or Unpin in the menus.
+beside it and leave Pin or Unpin in the menus.
 When desktop actions appear, the trailing wake label yields
 its space even if a provider mark follows it. Never reflow the title or move
 the provider mark on hover. On touch and at widths up to 560px, keep the
@@ -389,15 +392,26 @@ opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
-Show a single-line title in full whenever it fits. Otherwise mark the missing
-middle with an ellipsis so similar titles retain their different endings: the
+Show a single-line title in full whenever it fits. Otherwise cut it at its
+end, after a whole word, so the row reads as its title starts ("Keep the
+sidebar…"). A title keeps its ending instead, with the missing middle marked
+by an ellipsis, only when it has a look-alike: another thread in the same
+list, with a different title, starts with the same two words. The list is one
+Project's threads in the tree, under whichever checkout or coordinator they
+sit; Pinned, every folder and Not in a folder together in the folder
+arrangement; and every group together in a feed. A pair in two states, two
+checkouts or two folders then still reads apart, and a row's cut does not
+change when its thread changes state, is pinned or is moved to a folder.
+Look-alikes retain their different endings: the
 last word, or the last two while they hold at most 12 characters, or a
 bracketed ending whole up to 24 ("(document size)"; cut to its last word,
 "Cart prototype (document size)" read "Cart… size)" and lost the word that
-told it from "Cart prototype (phone size)"). A title shorter than 20
-characters is cut at its end instead, because it has no middle to give up and
-its start says more than its last word. A title that
-was stored cut short (it ends in an ellipsis) is cut at its end instead, so the
+told it from "Cart prototype (phone size)"). A title with no look-alike is
+told apart by its start, and cut in its middle it lost the words that say
+what it is about ("Keep the… modes."). A title shorter than 20
+characters is cut at its end even beside a look-alike, because it has no
+middle to give up and its start says more than its last word. A title that
+was stored cut short (it ends in an ellipsis) is cut at its end too, so the
 row never shows two ellipses. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
 the entire title. Activity and Status share a saved layout. Custom arrangements
@@ -459,7 +473,8 @@ and showed another. It goes as soon as a row has a state, whose mark then
 says it; it is a caption, not a heading, and changes no row or its order.
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
-an unread finished turn, whose accessible name says Ready for review; it is
+an unread finished turn, and the row's tooltip, its accessible name and the
+thread's hover card say the same word; it is
 not Done, the Board's word for a thread the person confirmed, because the
 same thread stood under the Board's Waiting beside a sidebar row that said
 Done. It does
@@ -472,7 +487,7 @@ Idle rows show only their age. The row draws no second mark for the state
 as two states). The tooltip carries the longer words ("Working 9m", "Limited
 2h"), and the row's accessible name says the state with its age in words
 ("Working, 9 minutes", "Needs you: permission, 5 minutes", "Limited,
-resets in 2 hours", "Ready for review"). The quiet lines in the meta ink name
+resets in 2 hours", "Finished"). The quiet lines in the meta ink name
 where the thread lives and what it carries, in the default row's order above:
 the Project's mark and name on the first line of Activity and Status, with
 the computer, counted marks and provider on the last. When shown, a branch uses
@@ -532,7 +547,12 @@ opens under its row instead (over it when the row is near the list's foot), as
 wide as the row: beside the sidebar it lay over the thread's text. A card
 open while the window crosses 960px closes until its row is approached again,
 and no card is drawn narrower than 192px: one left open from 1440 to 900 took
-the width of the sidebar's edge and drew its title a letter a line. It wraps the full title and shows the age, the states in
+the width of the sidebar's edge and drew its title a letter a line. Under its
+row the card lets the pointer through to the rows it lies over, so a pointer
+moving down the list reaches the next row and the card goes with it; only what
+the card offers to press (its pull requests, its issues, an answer) takes the
+pointer, each list as one block. A pointer that landed on the card kept it
+open over rows that could then not be reached. It wraps the full title and shows the age, the states in
 words, then, while the
 thread works or waits on the person, its live state with the running step or
 what it waits on ("Working 14m · Running tests"), the Project under its own
@@ -2199,7 +2219,12 @@ the heading, sentence and age wrapped to four lines under a 36px indent, and
 with the reason only in the heading's tooltip a rate limit read as a Retry to
 press at once. Linear keeps the rows it last read under the notice as Issues
 does, when the failed read asked for the same list. Its Retry is the outline
-button every Retry beside a failure wears. A Linear row, and the reader's header,
+button every Retry beside a failure wears. Refreshing the Linear list keeps
+the issue being read open, since it is the same list read again; another
+search, filter or workspace is another list and closes it. An issue that
+cannot be read shows the same notice in the reader ("Issue unavailable") with
+its own Retry, as Issues does: Refresh closed the open issue, and a failed
+read could only be asked again by choosing another row and coming back. A Linear row, and the reader's header,
 show the workflow state as a chip and the identifier in the one meta ink;
 green for three states and purple for one said little, and the reader once
 still coloured it.

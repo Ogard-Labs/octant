@@ -88,8 +88,10 @@ export function wizardProviderCards(input: {
   return input.types.map((type) => {
     const keyOnly =
       isAcpAgentKind(type) &&
-      offeredAcpAuthentication(type).length > 0 &&
-      offeredAcpAuthentication(type).every((posture) => posture === "api-key");
+      offeredAcpAuthentication(type, { includeIsolatedAccount: true }).length > 0 &&
+      offeredAcpAuthentication(type, { includeIsolatedAccount: true }).every(
+        (posture) => posture === "api-key",
+      );
     return {
       type,
       name: wizardProviderName(type),
@@ -154,7 +156,7 @@ export function wizardSignInChoices(
   }
   if (isAcpAgentKind(type)) {
     const profile = acpAgentProfile(type);
-    const offered = offeredAcpAuthentication(type);
+    const offered = offeredAcpAuthentication(type, { includeIsolatedAccount: true });
     const choices = offered.map((posture) =>
       posture === "api-key"
         ? {
@@ -172,9 +174,11 @@ export function wizardSignInChoices(
             }
           : {
               id: posture,
-              label: profile.postureLabels?.[posture] ?? "Provider CLI login",
+              label:
+                profile.postureLabels?.[posture] ??
+                (posture === "isolated-account" ? "Separate account" : "Provider CLI login"),
               detail:
-                posture === "isolated-google"
+                posture === "isolated-google" || posture === "isolated-account"
                   ? "Keep this account’s sign-in and history in a separate folder. You’ll get a command to run in a terminal after adding the account."
                   : `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
               needsKey: false,
@@ -211,7 +215,9 @@ export function wizardAuthentication(
     };
   }
   if (isAcpAgentKind(type)) {
-    const posture = offeredAcpAuthentication(type).find((candidate) => candidate === choice);
+    const posture = offeredAcpAuthentication(type, { includeIsolatedAccount: true }).find(
+      (candidate) => candidate === choice,
+    );
     return posture === undefined ? {} : { acp: posture };
   }
   return {};

@@ -948,4 +948,51 @@ describe("planner work proposals", () => {
     const view = service.readView(windowId, ids.project);
     expect(view.proposals[0]?.proposal.status).toBe("pending");
   });
+
+  it("forwards proposed model option values when confirming a coordinator proposal on the proposed model and omits them when another model is chosen", async () => {
+    const { service, created } = fixture();
+    await designate(service);
+    const sameModel = service.proposeForCoordinator(threadId, draft, {
+      providerInstanceId: ids.provider as never,
+      modelId: "model-1" as never,
+      modelOptionValues: { thought_level: "high", fast: "false" },
+      executionPolicy: "approval-gated",
+    });
+    if (sameModel.status !== "proposed") throw new Error("expected coordinator proposal");
+    const confirmedSame = await service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: String(sameModel.proposal.id),
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(confirmedSame.status).toBe("confirmed");
+    expect(created[0]).toMatchObject({
+      kind: "create-managed-code-thread",
+      providerInstanceId: ids.provider,
+      modelId: "model-1",
+      modelOptionValues: { thought_level: "high", fast: "false" },
+    });
+
+    const differentModel = service.proposeForCoordinator(threadId, draft, {
+      providerInstanceId: ids.provider as never,
+      modelId: "model-1" as never,
+      modelOptionValues: { thought_level: "high" },
+      executionPolicy: "approval-gated",
+    });
+    if (differentModel.status !== "proposed") throw new Error("expected second proposal");
+    const confirmedOther = await service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: String(differentModel.proposal.id),
+      expectedVersion: 1,
+      creation: {
+        ...managedCreation(),
+        threadId: "20000000-0000-4000-8000-000000000099",
+        modelId: "model-2",
+      },
+    });
+    expect(confirmedOther.status).toBe("confirmed");
+    expect(
+      created[1]?.kind === "create-managed-code-thread" ? created[1].modelOptionValues : undefined,
+    ).toBeUndefined();
+  });
 });

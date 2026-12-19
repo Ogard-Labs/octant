@@ -88,6 +88,12 @@ export compliance and review-access sufficiency. Do not select a blanket **No da
 collected** or an encryption exemption solely from this pack. Existing build
 metadata has not been changed here.
 
+The iOS app manifest declares Device ID, Other User Content, Photos or Videos
+and Audio Data as linked for app functionality, without tracking. Inspect the
+main app's `PrivacyInfo.xcprivacy` in the signed export and review SDK and
+extension manifests separately. The declarations do not enable push or grant
+permission to a sender.
+
 ## Validation before submission
 
 | Evidence                                   | Required result                                                                                                         | Owner                                                              |

@@ -237,6 +237,12 @@ export const WorkThread = Schema.Struct({
    * thread with no turn yet; absent on every other thread.
    */
   adoptedSession: Schema.optional(WorkThreadAdoptedSession),
+  /**
+   * Whether the user has pinned this thread to the top of the sidebar, as
+   * `CodeThread.pinned`. Optional so a journal written before Work threads
+   * could be pinned replays as "not pinned"; absent and `false` mean the same.
+   */
+  pinned: Schema.optional(Schema.Boolean),
   /** Completed and snoozed rest, shared with Chat and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
   version: AggregateVersion,
@@ -313,6 +319,14 @@ export const ChangeWorkThreadLifecycleCommand = Schema.Struct({
   lifecycle: Schema.Literals(["active", "archived"]),
 });
 export type ChangeWorkThreadLifecycleCommand = typeof ChangeWorkThreadLifecycleCommand.Type;
+
+/** Pin the thread to the top of the sidebar, or unpin it; as `pin-code-thread`. */
+export const PinWorkThreadCommand = Schema.Struct({
+  kind: Schema.Literal("pin-work-thread"),
+  ...WorkThreadCommandFields,
+  pinned: Schema.Boolean,
+});
+export type PinWorkThreadCommand = typeof PinWorkThreadCommand.Type;
 
 /**
  * Put a finished thread away without archiving it. The host refuses while a
@@ -621,6 +635,7 @@ export const WorkThreadCommand = Schema.Union([
   ForkWorkThreadCommand,
   RenameWorkThreadCommand,
   ChangeWorkThreadLifecycleCommand,
+  PinWorkThreadCommand,
   CompleteWorkThreadCommand,
   SetWorkThreadAutoSettleCommand,
   ReopenWorkThreadCommand,

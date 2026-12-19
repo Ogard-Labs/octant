@@ -7,7 +7,7 @@ import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
-import { decodeBrowserThreadId, type ProjectId } from "@octant/contracts";
+import { decodeBrowserThreadId, decodeProviderInstanceId, type ProjectId } from "@octant/contracts";
 import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
 import { createWorkflowPullRequestObservation } from "../code/workflowPullRequestObservation";
 import { splitRepositoryName } from "../code/pullRequestLinkService";
@@ -4007,6 +4007,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         persistence
           .readProviderInstances()
           .some((instance) => String(instance.id) === providerInstanceId),
+      providerModels: () =>
+        offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
+          providerRuntimeRegistry.observedState(instanceId),
+        ),
+      readModelOptions: (providerInstanceId, modelId) => {
+        try {
+          return providerRuntimeRegistry
+            .observedState(decodeProviderInstanceId(providerInstanceId))
+            ?.models.find((model) => String(model.id) === modelId)?.options;
+        } catch {
+          return undefined;
+        }
+      },
       // Workers choose their model from the person's roles: Settings, with
       // the Project's own choice per role on top.
       readRoles: (projectId) => ({

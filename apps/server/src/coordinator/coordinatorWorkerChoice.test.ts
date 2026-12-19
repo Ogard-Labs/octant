@@ -101,7 +101,11 @@ function countStore() {
 
 function harness(
   slots: ReadonlyArray<NativeHarnessSlot>,
-  options: { readonly seesImagesAvailable?: () => boolean } = {},
+  options: {
+    readonly seesImagesAvailable?: () => boolean;
+    readonly providerModels?: CoordinatorServicePorts["providerModels"];
+    readonly readModelOptions?: CoordinatorServicePorts["readModelOptions"];
+  } = {},
 ) {
   const threads = new Map<string, CodeThread>([
     [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
@@ -136,6 +140,10 @@ function harness(
     threadState: () => "idle",
     latestTurnId: (id) => self.latest.get(id),
     providerKnown: () => true,
+    ...(options.providerModels === undefined ? {} : { providerModels: options.providerModels }),
+    ...(options.readModelOptions === undefined
+      ? {}
+      : { readModelOptions: options.readModelOptions }),
     executeCode: async (_window, command, context) => {
       executed.push({ command, context });
       if (command.kind === "prepare-code-project-checkout") {
@@ -521,6 +529,139 @@ describe("choosing a worker's model from the roles", () => {
       needsImages: true,
       reviewedProviderKind: "claude-code",
     });
+  });
+
+  it("allows overriding roles with a named account profile, model, why, and model options", async () => {
+    const AURORA = "60000000-0000-4000-8000-000000000009";
+    const h = harness(standardRoles, {
+      providerModels: () => [
+        {
+          providerInstanceId: AURORA,
+          displayName: "Claude Aurora",
+          enabled: true,
+          ready: true,
+          modelIds: ["claude-opus-5-5"],
+        },
+      ],
+      readModelOptions: (providerId, modelId) =>
+        providerId === AURORA && modelId === "claude-opus-5-5"
+          ? [
+              {
+                id: "thought_level",
+                displayName: "Thought level",
+                kind: "selection",
+                values: ["low", "medium", "high"],
+              },
+            ]
+          : undefined,
+    });
+
+    const answer = await h.service.start(
+      start({
+        task: "review",
+        size: "normal",
+        providerInstanceId: "claude aurora",
+        modelId: "claude-opus-5-5",
+        options: { thought_level: "high" },
+        why: "the maintainer asked for Claude Aurora Opus 5.5 High",
+      }),
+    );
+
+    expect(answer.isError).toBe(false);
+    expect(answer.result).toMatchObject({ status: "started" });
+    expect(created(h)?.command).toMatchObject({
+      providerInstanceId: AURORA,
+      modelId: "claude-opus-5-5",
+      modelOptionValues: { thought_level: "high" },
+    });
+    expect(created(h)?.context).toMatchObject({
+      coordinatorChoice: {
+        why: "the maintainer asked for Claude Aurora Opus 5.5 High",
+      },
+    });
+  });
+
+  it("refuses an explicit provider and model override when tools are not verified or image input is unavailable", async () => {
+    const AURORA = "60000000-0000-4000-8000-000000000009";
+    const h = harness(standardRoles, {
+      seesImagesAvailable: () => false,
+      providerModels: () => [
+        {
+          providerInstanceId: AURORA,
+          displayName: "Claude Aurora",
+          enabled: true,
+          ready: true,
+          modelIds: ["claude-opus-5-5"],
+        },
+      ],
+    });
+    h.facts.set("claude-opus-5-5", { toolsVerified: false });
+
+    const unverifiedTools = await h.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        why: "user asked for Claude Aurora",
+      }),
+    );
+    expect(unverifiedTools.isError).toBe(true);
+    expect(unverifiedTools.result).toMatchObject({
+      status: "refused",
+      reason: "model-not-eligible",
+    });
+    expect(String((unverifiedTools.result as { message: string }).message)).toContain(
+      "tools are not verified",
+    );
+    expect(created(h)).toBeUndefined();
+
+    h.facts.set("claude-opus-5-5", { toolsVerified: true, readsImages: false });
+    const missingImages = await h.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        needsImages: true,
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        why: "user asked for Claude Aurora",
+      }),
+    );
+    expect(missingImages.isError).toBe(true);
+    expect(missingImages.result).toMatchObject({
+      status: "refused",
+      reason: "model-not-eligible",
+    });
+    expect(String((missingImages.result as { message: string }).message)).toContain(
+      "cannot read images",
+    );
+    expect(created(h)).toBeUndefined();
+
+    const withSeesImages = harness(standardRoles, {
+      seesImagesAvailable: () => true,
+      providerModels: () => [
+        {
+          providerInstanceId: AURORA,
+          displayName: "Claude Aurora",
+          enabled: true,
+          ready: true,
+          modelIds: ["claude-opus-5-5"],
+        },
+      ],
+    });
+    withSeesImages.facts.set("claude-opus-5-5", { toolsVerified: true, readsImages: false });
+    const allowedViaSeesImages = await withSeesImages.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        needsImages: true,
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        why: "user asked for Claude Aurora",
+      }),
+    );
+    expect(allowedViaSeesImages.isError).toBe(false);
+    expect(allowedViaSeesImages.result).toMatchObject({ status: "started" });
   });
 });
 

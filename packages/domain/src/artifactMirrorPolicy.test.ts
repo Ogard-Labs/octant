@@ -131,6 +131,21 @@ describe("choosing where an artifact's files go", () => {
       ),
     ).toMatchObject({ directory: "project", bundle: "project/artifact-1a2b3c4d.octant.json" });
   });
+
+  it("trims leading, trailing, and truncation-boundary hyphens in linear time", () => {
+    const boundaryTitle = `---${"a".repeat(59)}   trailing---`;
+    const pathological = `${"-".repeat(50_000)}alpha${"-".repeat(50_000)}beta${"-".repeat(50_000)}`;
+    const start = performance.now();
+    const boundary = artifactBundlePaths(
+      { canvasId, title: boundaryTitle, mode: "chat", projectName: pathological },
+      { kind: "global-folder", canonicalRoot: "/x" },
+    );
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(boundary).toMatchObject({
+      directory: "alpha-beta",
+      bundle: `alpha-beta/${"a".repeat(59)}-1a2b3c4d.octant.json`,
+    });
+  });
 });
 
 describe("deciding whether a revision may be materialized", () => {

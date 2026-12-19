@@ -30,6 +30,7 @@ import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import type { CodeAttachmentClient } from "./CodeThreadWorkspace";
 import type { CodeController } from "./useCodeController";
 import type { PickerGroup } from "@octant/domain";
@@ -1073,6 +1074,52 @@ describe("CodeThreadWorkspace", () => {
       } finally {
         fetch.mockRestore();
       }
+    });
+
+    it("waits for an archived thread's Restore before it offers Restore worktree", async () => {
+      const user = userEvent.setup();
+      const sendFollowUp = vi.fn(async () => true);
+      const restore = vi.fn(async () => true);
+      const base = withCleanup({ sendFollowUp });
+      render(
+        <ArchivedThreadRestoreContext.Provider value={restore}>
+          <CodeThreadWorkspace
+            controller={{
+              ...base,
+              activeView: {
+                ...base.activeView!,
+                thread: {
+                  ...base.activeView!.thread,
+                  lifecycle: "archived",
+                  completedAt: "2026-08-01T10:00:00.000Z" as never,
+                },
+              },
+            }}
+            providerGroups={[providerGroup()]}
+            serverUrl="http://127.0.0.1:4000"
+            threadId={threadId}
+            windowCapability="capability"
+          />
+        </ArchivedThreadRestoreContext.Provider>,
+      );
+      const card = screen.getByText("This thread is archived.").closest(".callout.composer-notice");
+      expect(card?.closest(".composer-notices")).not.toBeNull();
+      // One Restore at a time: the worktree's card and the Settled line follow it.
+      expect(screen.queryByText(cleanedUpWorktreeSentence("cleaned-up"))).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Restore worktree" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Un-settle" })).not.toBeInTheDocument();
+
+      await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      await user.click(within(card as HTMLElement).getByRole("button", { name: "Restore" }));
+      expect(restore).toHaveBeenCalledWith({
+        mode: "code",
+        threadId: String(threadId),
+        title: "find bugs in this repo",
+      });
     });
 
     it("gives a device the hub introduced the sentence without the button", () => {

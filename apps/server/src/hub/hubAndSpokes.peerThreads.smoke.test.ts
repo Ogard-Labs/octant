@@ -149,6 +149,19 @@ function fakeAskedHost(
               : "idle",
       };
     },
+    readSettledThread: (projectId, threadId) => {
+      const info = threads.get(String(threadId));
+      if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
+      return {
+        title: info.title,
+        state:
+          stateRef.current.state === "waiting"
+            ? "waiting-for-person"
+            : stateRef.current.state === "working"
+              ? "working"
+              : "idle",
+      };
+    },
     readTranscript: async (projectId, threadId) => {
       const info = threads.get(String(threadId));
       if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
@@ -1164,6 +1177,35 @@ describe("standalone computers", () => {
             { projectId: ungrantedProjectId, name: "Private" },
           ],
         }),
+        capabilities: ({ search }) => ({
+          targets:
+            search !== undefined && !"claude aurora".includes(search.toLowerCase())
+              ? []
+              : [
+                  {
+                    providerInstanceId: String(allowedProviderId),
+                    displayName: "Claude Aurora",
+                    driverKind: "claude",
+                    modelIds: ["claude-opus-5-5"],
+                    reasoningByModel: { "claude-opus-5-5": ["low", "high"] },
+                    models: [
+                      {
+                        id: "claude-opus-5-5",
+                        label: "Claude Opus 5.5",
+                        options: [
+                          {
+                            id: "effort",
+                            label: "Effort",
+                            kind: "selection",
+                            values: ["low", "high"],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+          unavailableTargets: [],
+        }),
       },
     });
     const third = await startHubTestHost({
@@ -1245,6 +1287,27 @@ describe("standalone computers", () => {
         workerProjects: { projects: [{ projectId: grantedProjectId, name: "Billing" }] },
       },
     });
+    expect(
+      await laptop.remoteThreads.capabilities?.(b.id, {
+        projectId: grantedProjectId,
+        search: "aurora",
+        callerLevel: "auto",
+      }),
+    ).toMatchObject({
+      status: "capabilities",
+      response: {
+        platform: "darwin",
+        ceiling: "ask-first",
+        projects: [{ projectId: grantedProjectId, name: "Billing", mode: "code" }],
+        targets: [{ displayName: "Claude Aurora", models: [{ id: "claude-opus-5-5" }] }],
+      },
+    });
+    expect(
+      await laptop.remoteThreads.capabilities?.(b.id, {
+        projectId: ungrantedProjectId,
+        callerLevel: "auto",
+      }),
+    ).toEqual({ status: "refused", kind: "unauthorized" });
     const workers = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
     const input = {
       callerThreadId,
@@ -3146,5 +3209,208 @@ describe("the act route through the receiving computer's real thread-actions hos
     const removed = await post(act("interrupt", {}));
     expect(removed).toEqual(notAMember);
     expect(ran()).toBe(ranBeforeRemoval);
+  });
+
+  it("returns a Done helper thread's full over-4000-character reply only to the member that started it", async () => {
+    const network = new HubTestNetwork();
+    const state = {
+      current: {
+        state: "working",
+        lastCompletedTurnId: completedTurnId,
+      } as PeerThreadsStateSummary,
+    };
+    const longReply = `FINAL_JSON:${"R".repeat(6_500)}:END`;
+    let currentTranscript = [
+      {
+        role: "assistant" as const,
+        text: longReply,
+        occurredAt: decodeTs("2026-11-29T11:59:00.000Z"),
+      },
+    ];
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    const bystander = await startHubTestHost({
+      name: "Bystander",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      peerThreadActionsHost: {
+        thread: () => ({ mode: "code", level: "auto" }),
+        run: async (input) => {
+          if (input.operation === "launch") {
+            input.onStarted?.(String(remoteThreadId));
+            return {
+              isError: false,
+              result: {
+                status: "launched",
+                threads: [
+                  {
+                    status: "started",
+                    reference: `${String(remoteThreadId)}@${String(grantedProjectId)}`,
+                  },
+                ],
+              },
+            };
+          }
+          return { result: {}, isError: false };
+        },
+      },
+      peerThreadsHost: {
+        ...fakeAskedHost(state),
+        readTranscript: async (projectId, threadId) =>
+          String(projectId) === String(grantedProjectId) &&
+          String(threadId) === String(remoteThreadId)
+            ? currentTranscript
+            : undefined,
+      },
+    });
+    const laptopEndpoint = laptop.direct.endpoint();
+    const bystanderEndpoint = bystander.direct.endpoint();
+    const studioEndpoint = studio.direct.endpoint();
+    if (!laptopEndpoint || !bystanderEndpoint || !studioEndpoint)
+      throw new Error("Missing endpoints");
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    for (const peerEndpoint of [laptopEndpoint, bystanderEndpoint]) {
+      await studio.direct.change(
+        {
+          kind: "approve",
+          peer: peerEndpoint,
+          expectedVersion: 0,
+          access: {
+            incoming: "ask",
+            outgoing: false,
+            projects: "all",
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      );
+    }
+    for (const clientHost of [laptop, bystander]) {
+      await clientHost.direct.change(
+        {
+          kind: "approve",
+          peer: studioEndpoint,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            projects: "all",
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      );
+    }
+
+    // Laptop launches the helper thread on Studio (recording journaled startedBy ownership on Studio).
+    const launched = await laptop.remoteThreads.act(studioEndpoint.id, {
+      operation: "launch",
+      projectId: grantedProjectId,
+      callerThreadId,
+      callerLevel: "auto",
+      fields: { title: "Helper", message: "Produce full JSON report." },
+    });
+    expect(launched.status).toBe("acted");
+
+    // Once the helper thread reaches Done, ordinary open-thread reads and another member's includeDoneForHelper read are refused.
+    state.current = { state: "done", lastCompletedTurnId: completedTurnId };
+    const bystanderRead = await bystander.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true },
+    );
+    expect(bystanderRead).toEqual({ status: "refused", kind: "unauthorized" });
+
+    const ordinaryRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+    );
+    expect(ordinaryRead).toEqual({ status: "refused", kind: "unauthorized" });
+
+    // Laptop's own includeDoneForHelper read succeeds after Done and returns the unclipped >4,000-character reply.
+    const helperRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(helperRead.status).toBe("read");
+    if (helperRead.status === "read") {
+      expect(helperRead.response.latestReply).toBe(longReply);
+      expect(helperRead.response.latestReplyTruncated).toBe(false);
+      expect(helperRead.response.latestReplyTurnId).toBe(completedTurnId);
+      expect(helperRead.response.transcript[0]?.text.length).toBe(4_000);
+    }
+
+    // Even a 65,536-character reply AND heavily JSON-escaped multibyte replies alongside 12 full
+    // transcript entries fit cleanly within `/api/computers/threads/read`'s transport budget.
+    const full64kAscii = "X".repeat(65_536);
+    currentTranscript = [
+      {
+        role: "assistant",
+        text: full64kAscii,
+        occurredAt: decodeTs("2026-11-29T11:59:10.000Z"),
+      },
+    ];
+    const full64kRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(full64kRead.status).toBe("read");
+    if (full64kRead.status === "read") {
+      expect(full64kRead.response.latestReply).toBe(full64kAscii);
+      expect(full64kRead.response.latestReplyTruncated).toBe(false);
+    }
+
+    const heavyEscaped = "\u0007😀".repeat(30_000);
+    currentTranscript = Array.from({ length: 12 }, (_, idx) => ({
+      role: "assistant" as const,
+      text: idx === 11 ? heavyEscaped : "\u0007".repeat(4_000),
+      occurredAt: decodeTs("2026-11-29T11:59:20.000Z"),
+    }));
+    const heavyRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(heavyRead.status).toBe("read");
+    if (heavyRead.status === "read") {
+      expect(heavyRead.response.latestReplyTruncated).toBe(true);
+      expect((heavyRead.response.latestReply ?? "").length).toBeGreaterThan(20_000);
+    }
+
+    // If another turn later runs on Studio, a read bound to the earlier completedTurnId flags latestReplyTurnMismatch and omits latestReply.
+    state.current = { state: "done", lastCompletedTurnId: "50000000-0000-4000-8000-000000000099" };
+    const movedTurnRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true, expectedCompletedTurnId: completedTurnId },
+    );
+    expect(movedTurnRead.status).toBe("read");
+    if (movedTurnRead.status === "read") {
+      expect(movedTurnRead.response.latestReplyTurnMismatch).toBe(true);
+      expect(movedTurnRead.response.latestReply).toBeUndefined();
+    }
   });
 });

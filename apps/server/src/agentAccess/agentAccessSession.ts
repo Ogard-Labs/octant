@@ -304,6 +304,9 @@ const THREAD_READS: ReadonlyArray<RegExp> = [
   /^\/api\/chat\/threads\/([^/]+)$/,
   /^\/api\/code\/threads\/([^/]+)(?:\/conversation(?:\/window)?)?$/,
   /^\/api\/work\/turns\/transcript\/([^/]+)$/,
+  // One Work thread, archived or not: lists leave archived threads out, so an
+  // agent restoring one reads its version here.
+  /^\/api\/work\/threads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
   /^\/api\/native-harness\/sessions\/([^/]+)$/,
 ];
 
@@ -357,14 +360,15 @@ export function guardAgentRequest(input: {
     };
   };
   const body = (request.body ?? {}) as Readonly<Record<string, unknown>>;
-  // Archiving is the only lifecycle change an agent makes: putting a thread
-  // back stays with the person, who sees what was archived.
+  // Archive and Restore are one lifecycle command, allowed exactly where the
+  // other is: an agent whose grant includes archiving may restore a thread it
+  // may manage, as the person may in Octant (maintainer decision, 2026-12-19).
   const archive = (command: Readonly<Record<string, unknown>>): GuardResult => {
     if (!scope.tools.includes("archive_thread")) {
       return refused("This agent's grant does not include archiving threads.");
     }
-    if (command["lifecycle"] !== "archived") {
-      return refused("Bringing a thread back stays with the person, in Octant.");
+    if (command["lifecycle"] !== "archived" && command["lifecycle"] !== "active") {
+      return refused("This agent may not do that.");
     }
     return thread(command["threadId"]);
   };

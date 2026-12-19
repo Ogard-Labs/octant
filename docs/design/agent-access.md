@@ -203,8 +203,13 @@ An agent grant records:
 a new grant leaves them out, and an existing grant keeps the tools it has.
 `archive_thread` archives one thread the grant may manage, by the same rule as
 `send_message` and `stop_turn` (its own threads, or every thread in its
-Projects when the grant says so); the person restores it in Octant, and an
-agent never restores one. `set_thread_model` sets the model the thread's next
+Projects when the grant says so). `restore_thread` takes an archived thread
+back under the same tick and the same rule, as the person's Restore does in
+Octant: Restore is allowed exactly where Archive is (maintainer decision,
+2026-12-19, which replaced "an agent never restores one"). Lists leave
+archived threads out, so it reads the one thread by its id in each mode,
+including Work's single-thread read; the archive lists stay out of an agent's
+reach. `set_thread_model` sets the model the thread's next
 turn runs on, only to a model within the grant's models and only on a thread
 the grant may manage; a turn already running keeps its model. `start_work`
 with a model needs no `set_thread_model`: a Chat thread is created on the

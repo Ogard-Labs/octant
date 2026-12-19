@@ -6,6 +6,7 @@ import {
   type CanvasChartBlock,
   type CanvasMetricBlock,
 } from "@octant/contracts/canvas";
+import { readableModelId } from "../providers/providerModelLabel";
 import { formatDay } from "./usageHistoryPresentation";
 
 /**
@@ -316,23 +317,32 @@ export function diagnosticsDashboard(
   const models = [...report.models]
     .sort((left, right) => right.turns - left.turns)
     .slice(0, MAX_MODELS_CHARTED);
-  const ttftModels = models.flatMap((row) =>
+  // A model is named in words, as the tables name it. Two ids that read alike
+  // ("openai/gpt-5" and "azure/gpt-5") keep their ids, which tell them apart.
+  const modelNames = models.map((row) => readableModelId(String(row.modelId)));
+  const modelLabel = (index: number): string => {
+    const name = modelNames[index] ?? "";
+    return modelNames.indexOf(name) === modelNames.lastIndexOf(name)
+      ? name
+      : String(models[index]?.modelId ?? name);
+  };
+  const ttftModels = models.flatMap((row, index) =>
     row.timeToFirstTokenMs === undefined
       ? []
       : [
           {
-            label: String(row.modelId),
+            label: modelLabel(index),
             p50: row.timeToFirstTokenMs.p50,
             p95: row.timeToFirstTokenMs.p95,
           },
         ],
   );
-  const speedModels = models.flatMap((row) =>
+  const speedModels = models.flatMap((row, index) =>
     row.decodeTokensPerSecond === undefined
       ? []
       : [
           {
-            label: String(row.modelId),
+            label: modelLabel(index),
             p50: row.decodeTokensPerSecond.p50,
             p95: row.decodeTokensPerSecond.p95,
           },

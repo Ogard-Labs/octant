@@ -1,7 +1,11 @@
 import {
+  ACP_AGENT_KINDS,
+  acpAgentConfigurationKind,
+  acpAgentProfile,
   decodeProviderInstance,
   ProviderDriverKind,
   decodeProviderInstanceId,
+  type AcpAgentKind,
   type ProviderInstance,
 } from "@octant/contracts";
 import { bundledProviderDriverPlugins } from "@octant/plugin-host/provider-drivers";
@@ -17,6 +21,7 @@ import type { ClaudeProcessPort } from "./claudeProcess";
 import type { CodexProcessPort } from "./codexProcess";
 import type { AcpDriverOptions } from "./acpDriver";
 import {
+  acpRunsOnOwnHome,
   sanitizeAcpEnvironment,
   type AcpProcessPort,
   type AcpProcessStartInput,
@@ -260,6 +265,149 @@ describe("makeProviderDriver", () => {
         "AGY_ADC_AUTH",
       ])
         expect(environment[name]).toBeUndefined();
+    }
+  });
+
+  it("excludes profile-relocating and ambient credential variables from every separate ACP account launch", async () => {
+    const isolatedKinds = ACP_AGENT_KINDS.filter((kind) =>
+      acpAgentProfile(kind).authentication.includes("isolated-account"),
+    );
+    expect(isolatedKinds).toContain("goose");
+
+    const perKindDisallowed: Readonly<Record<AcpAgentKind, ReadonlyArray<string>>> = {
+      kilo: ["KILO_CONFIG", "KILO_DATA_DIR", "KILO_API_KEY"],
+      devin: ["DEVIN_SESSIONS_DIR", "DEVIN_CONFIG_DIR", "DEVIN_API_KEY"],
+      "mistral-vibe": ["MISTRAL_API_KEY"],
+      "kimi-code": ["KIMI_SHARE_DIR", "KIMI_API_KEY"],
+      grok: ["XAI_API_KEY", "GROK_API_KEY"],
+      goose: ["GOOSE_PATH_ROOT", "goose_path_root"],
+      glm: ["Z_AI_API_KEY", "GLM_API_KEY"],
+      gemini: [
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+      ],
+      copilot: ["COPILOT_GITHUB_TOKEN"],
+      cline: ["CLINE_DIR", "CLINE_API_KEY"],
+      qwen: ["QWEN_RUNTIME_DIR", "OPENAI_API_KEY", "DASHSCOPE_API_KEY"],
+      fx: ["AI_GATEWAY_API_KEY"],
+      antigravity: ["GEMINI_API_KEY"],
+    };
+
+    const hostileHostEnvironment: NodeJS.ProcessEnv = {
+      PATH: "/usr/bin",
+      HOME: "/personal",
+      USERPROFILE: "/personal",
+      XDG_CONFIG_HOME: "/personal/.config",
+      XDG_DATA_HOME: "/personal/.local/share",
+      XDG_STATE_HOME: "/personal/.local/state",
+      XDG_CACHE_HOME: "/personal/.cache",
+      GH_TOKEN: "person-gh-token",
+      GOOSE_PATH_ROOT: "/personal/goose-root",
+      goose_path_root: "/personal/goose-root-lower",
+      DEVIN_SESSIONS_DIR: "/personal/devin-sessions",
+      DEVIN_CONFIG_DIR: "/personal/devin-config",
+      DEVIN_API_KEY: "host-devin-key",
+      KILO_CONFIG: "/personal/kilo.json",
+      KILO_CONFIG_DIR: "/personal/kilo-config",
+      KILO_DATA_DIR: "/personal/kilo-data",
+      KILO_API_KEY: "host-kilo-key",
+      KIMI_CODE_HOME: "/personal/.kimi-code",
+      KIMI_SHARE_DIR: "/personal/.kimi-share",
+      KIMI_API_KEY: "host-kimi-key",
+      GROK_HOME: "/personal/.grok",
+      XAI_API_KEY: "host-xai-key",
+      GROK_API_KEY: "host-grok-key",
+      ACP_GLM_SESSION_DIR: "/personal/glm-sessions",
+      Z_AI_API_KEY: "host-zai-key",
+      GLM_API_KEY: "host-glm-key",
+      GEMINI_CLI_HOME: "/personal",
+      GEMINI_API_KEY: "host-gemini-key",
+      GOOGLE_API_KEY: "host-google-key",
+      GOOGLE_APPLICATION_CREDENTIALS: "/personal/adc.json",
+      GEMINI_CLI_SYSTEM_SETTINGS_PATH: "/personal/gemini-settings.json",
+      COPILOT_HOME: "/personal/.copilot",
+      COPILOT_GITHUB_TOKEN: "host-copilot-token",
+      CLINE_DATA_DIR: "/personal/.cline/data",
+      CLINE_DIR: "/personal/.cline",
+      CLINE_API_KEY: "host-cline-key",
+      QWEN_HOME: "/personal/.qwen",
+      QWEN_RUNTIME_DIR: "/personal/.qwen-runtime",
+      OPENAI_API_KEY: "host-openai-key",
+      DASHSCOPE_API_KEY: "host-dashscope-key",
+    };
+
+    for (const kind of isolatedKinds) {
+      const f = factoryFixture();
+      const account = decodeProviderInstance({
+        ...provider("codex"),
+        driverKind: kind,
+        configuration: {
+          kind: acpAgentConfigurationKind(kind),
+          binaryPath: `/opt/tools/${acpAgentProfile(kind).executable}`,
+          authentication: "isolated-account",
+        },
+      });
+      const driver = makeProviderDriver(account, f.options);
+      await expect(runProbe(driver)).rejects.toThrow(/ACP process selected/);
+      const launch = f.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+      expect(launch.profile.process.hostAuthentication, kind).toBeUndefined();
+      expect(launch.profile.process.readsLoginKeychain, kind).toBe(false);
+      expect(launch.profile.process.sessionsFollowHome, kind).toBe(true);
+      expect(
+        acpRunsOnOwnHome({
+          profile: launch.profile,
+          mode: "code",
+          executionPolicy: "full-access",
+          strict: false,
+          nativeSetup: {
+            subagents: true,
+            webTools: true,
+            skills: true,
+            toolServers: true,
+            hooks: true,
+            projectCode: true,
+          },
+        }),
+        kind,
+      ).toBe(false);
+
+      const home = launch.managedHome;
+      expect(home, kind).toMatch(
+        new RegExp(`^/managed/${kind}/${instanceId}/account-[a-f0-9]+$`, "u"),
+      );
+
+      for (const strict of [false, true]) {
+        const environment = sanitizeAcpEnvironment(launch.profile, hostileHostEnvironment, {
+          managedHome: home,
+          strict,
+        });
+        expect(environment.HOME, `${kind} strict=${String(strict)}`).toBe(home);
+        expect(environment.USERPROFILE, `${kind} strict=${String(strict)}`).toBe(home);
+        expect(environment.XDG_CONFIG_HOME, `${kind} strict=${String(strict)}`).toBe(
+          `${home}/.config`,
+        );
+        expect(environment.XDG_DATA_HOME, `${kind} strict=${String(strict)}`).toBe(
+          `${home}/.local/share`,
+        );
+        for (const disallowed of perKindDisallowed[kind]) {
+          expect(environment[disallowed], `${kind} ${disallowed}`).toBeUndefined();
+        }
+        if (kind === "grok") expect(environment.GROK_HOME).toBe(`${home}/.grok`);
+        if (kind === "cline") expect(environment.CLINE_DATA_DIR).toBe(`${home}/.cline/data`);
+        if (kind === "qwen") expect(environment.QWEN_HOME).toBe(`${home}/.qwen`);
+        if (kind === "copilot") expect(environment.COPILOT_HOME).toBe(`${home}/.copilot`);
+        if (kind === "kimi-code") expect(environment.KIMI_CODE_HOME).toBe(`${home}/.kimi-code`);
+        if (kind === "gemini") expect(environment.GEMINI_CLI_HOME).toBe(home);
+        if (kind === "glm")
+          expect(environment.ACP_GLM_SESSION_DIR).toBe(
+            `${home}/.local/state/glm-acp-agent/sessions`,
+          );
+        if (kind === "kilo") expect(environment.KILO_CONFIG_DIR).toBe(`${home}/config`);
+        if (!strict)
+          expect(environment.GH_TOKEN, `${kind} preserves GH_TOKEN`).toBe("person-gh-token");
+      }
     }
   });
 

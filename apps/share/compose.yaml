@@ -1,5 +1,13 @@
 name: octant-share
 services:
+  share-data-init:
+    image: oven/bun:1.4.4
+    user: "0:0"
+    command: ["sh", "-c", "mkdir -p /data && chown -R 1000:1000 /data"]
+    volumes:
+      - share-data:/data
+    restart: "no"
+
   share:
     build:
       context: ../..
@@ -12,6 +20,9 @@ services:
       OCTANT_SHARE_OPERATOR_TOKEN: ${OCTANT_SHARE_OPERATOR_TOKEN:-}
     volumes:
       - share-data:/data
+    depends_on:
+      share-data-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   proxy:

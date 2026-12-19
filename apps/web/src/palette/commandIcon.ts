@@ -1,5 +1,6 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import {
+  Archive,
   BellRing,
   BotSparkle,
   ListChecks,
@@ -53,6 +54,7 @@ function frontThreadIcon(action: string): IconComponent | undefined {
   if (action === "settle") return ListChecks;
   if (action === "reopen") return Undo2;
   if (action === "wake") return BellRing;
+  if (action === "archive") return Archive;
   if (action.startsWith("snooze")) return Clock;
   return undefined;
 }

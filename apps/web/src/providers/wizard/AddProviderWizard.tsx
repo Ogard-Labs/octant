@@ -186,7 +186,14 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [type, setType] = useState<ProviderCreateProviderType>(
     props.preset?.providerType ?? props.providerTypes[0] ?? "opencode",
   );
-  const [choiceByType, setChoiceByType] = useState<Readonly<Record<string, string>>>({});
+  const [choiceByType, setChoiceByType] = useState<Readonly<Record<string, string>>>(() => {
+    if (props.preset === undefined || !isAcpAgentKind(props.preset.providerType)) return {};
+    const initialChoices = wizardSignInChoices(props.preset.providerType, store);
+    const isolated = initialChoices.find(
+      (candidate) => candidate.id === "isolated-google" || candidate.id === "isolated-account",
+    );
+    return isolated === undefined ? {} : { [props.preset.providerType]: isolated.id };
+  });
   const [name, setName] = useState(props.preset?.displayName ?? "");
   const [nameEdited, setNameEdited] = useState(props.preset !== undefined);
   // A card's own binary is the detected one unless it is a different path.

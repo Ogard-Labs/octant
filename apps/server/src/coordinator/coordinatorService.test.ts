@@ -1492,4 +1492,36 @@ describe("coordinator playbook runs", () => {
     expect(turns).toEqual([COORDINATOR]);
     expect(changed.has(COORDINATOR)).toBe(true);
   });
+
+  it("records inherited provider, model, and model option values on an approval-gated coordinator proposal", async () => {
+    const proposedOptions: Array<unknown> = [];
+    const h = harness(false, {
+      readModelOptions: () => [
+        {
+          id: "thought_level",
+          displayName: "Thought level",
+          kind: "selection",
+          values: ["low", "medium", "high"],
+        },
+      ],
+      propose: (_coordinator, _draft, workerOptions) => {
+        proposedOptions.push(workerOptions);
+        return { status: "proposed", proposalId: "proposal-opts" };
+      },
+    });
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    const coordinator = h.threads.get(COORDINATOR);
+    const result = await h.service.start(
+      startCall({
+        options: { thought_level: "high" },
+      }),
+    );
+    expect(result.isError).toBe(false);
+    expect(result.result).toMatchObject({ status: "proposed", proposalId: "proposal-opts" });
+    expect(proposedOptions[0]).toMatchObject({
+      providerInstanceId: String(coordinator?.providerInstanceId),
+      modelId: String(coordinator?.modelId),
+      modelOptionValues: { thought_level: "high" },
+    });
+  });
 });

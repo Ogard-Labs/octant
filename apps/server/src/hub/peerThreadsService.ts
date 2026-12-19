@@ -7,6 +7,8 @@
 
 import {
   AggregateId,
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
+  MAX_PEER_THREAD_HELPER_REPLY_CHARS,
   MAX_SIBLING_THREAD_LIST_ROWS,
   decodeHubThreadsReadPayload,
   decodePeerThreadReadRequest,
@@ -15,6 +17,8 @@ import {
   decodePeerThreadStateResponse,
   decodePeerThreadActRequest,
   decodeSiblingThreadId,
+  decodePeerThreadsCapabilitiesRequest,
+  decodePeerThreadsCapabilitiesResponse,
   decodePeerThreadsGrantResponse,
   decodePeerThreadsListRequest,
   decodePeerThreadsListResponse,
@@ -22,6 +26,7 @@ import {
   type HubThreadsReadPayload,
   type PeerThreadActOperation,
   type PeerThreadActResponse,
+  type PeerThreadsCapabilitiesResponse,
   type PeerThreadsGrantResponse,
   type WorkAccess,
   type PeerThreadReadResponse,
@@ -83,12 +88,25 @@ export interface PeerThreadsHostPort {
     readonly load: "light" | "busy" | "heavy";
     readonly projects: ReadonlyArray<{ readonly projectId: ProjectId; readonly name: string }>;
   };
+  readonly capabilities?: (input: {
+    readonly projectId?: ProjectId;
+    readonly search?: string;
+    readonly ceiling?: WorkAccess;
+  }) => {
+    readonly targets: PeerThreadsCapabilitiesResponse["targets"];
+    readonly unavailableTargets: PeerThreadsCapabilitiesResponse["unavailableTargets"];
+  };
   readonly readProject: (projectId: ProjectId) => PeerThreadsProjectFacts | undefined;
   /** The open rows in Projects `admits` lets through; it is asked once per Project. */
   readonly listOpenThreads: (
     admits: (projectId: ProjectId) => boolean,
   ) => Promise<ReadonlyArray<PeerThreadsOpenRow>> | ReadonlyArray<PeerThreadsOpenRow>;
   readonly readOpenThread: (
+    projectId: ProjectId,
+    threadId: SiblingThreadId,
+  ) => { readonly title: string; readonly state: SiblingThreadState } | undefined;
+  /** Non-archived thread lookup including settled/Done threads, used only for occurrence-authorized helper result collection. */
+  readonly readSettledThread?: (
     projectId: ProjectId,
     threadId: SiblingThreadId,
   ) => { readonly title: string; readonly state: SiblingThreadState } | undefined;
@@ -184,6 +202,10 @@ export type PeerThreadsStateOutcome =
   | { readonly status: "state"; readonly response: PeerThreadStateResponse }
   | PeerThreadsRefusal;
 
+export type PeerThreadsCapabilitiesOutcome =
+  | { readonly status: "capabilities"; readonly response: PeerThreadsCapabilitiesResponse }
+  | PeerThreadsRefusal;
+
 export class PeerThreadsService {
   readonly #options: PeerThreadsServiceOptions;
   readonly #maxPerMinute: number;
@@ -261,21 +283,47 @@ export class PeerThreadsService {
     ) {
       return { status: "refused", kind: "unauthorized" };
     }
-    const before = this.#options.host.readOpenThread(request.projectId, request.threadId);
+    const helperOwned =
+      request.includeDoneForHelper === true &&
+      this.#options.actions?.startedBy(String(request.threadId))?.memberId ===
+        String(sender.member.memberId);
+    const readTarget = (projectId: ProjectId, threadId: SiblingThreadId) =>
+      this.#options.host.readOpenThread(projectId, threadId) ??
+      (helperOwned ? this.#options.host.readSettledThread?.(projectId, threadId) : undefined);
+    const before = readTarget(request.projectId, request.threadId);
     if (before === undefined) return { status: "refused", kind: "unauthorized" };
+    const beforeState =
+      request.includeDoneForHelper === true
+        ? this.#options.host.readThreadState(request.projectId, request.threadId)
+        : undefined;
     const entries = await this.#options.host.readTranscript(request.projectId, request.threadId);
-    // Re-check Project policy and thread openness after reading the transcript.
+    // Re-check Project policy and thread availability after reading the transcript.
     if (sender.current?.() === false || !this.#projectAdmitted(request.projectId)) {
       return { status: "refused", kind: "unauthorized" };
     }
-    const after = this.#options.host.readOpenThread(request.projectId, request.threadId);
+    const after = readTarget(request.projectId, request.threadId);
     if (after === undefined || entries === undefined) {
       return { status: "refused", kind: "unauthorized" };
     }
+    const afterState =
+      request.includeDoneForHelper === true
+        ? this.#options.host.readThreadState(request.projectId, request.threadId)
+        : undefined;
     const windowed = boundThreadMentionTranscript(
       entries.map((entry) => ({ ...entry, text: bounded(entry.text, MAX_ENTRY_CHARACTERS) })),
     );
-    const response = decodePeerThreadReadResponse({
+    const turnMatches =
+      request.includeDoneForHelper === true &&
+      afterState?.state !== "working" &&
+      beforeState?.lastCompletedTurnId === afterState?.lastCompletedTurnId &&
+      (request.expectedCompletedTurnId === undefined ||
+        afterState?.lastCompletedTurnId === request.expectedCompletedTurnId);
+    const rawLatestReply = turnMatches
+      ? [...entries]
+          .reverse()
+          .find((entry) => entry.role === "assistant" && entry.text.trim().length > 0)?.text
+      : undefined;
+    const baseResponse = {
       reference: remoteSiblingThreadReference({
         threadId: request.threadId,
         projectId: request.projectId,
@@ -285,6 +333,25 @@ export class PeerThreadsService {
       state: after.state,
       transcript: windowed.transcript,
       truncated: windowed.truncated,
+      ...(request.includeDoneForHelper === true && afterState?.lastCompletedTurnId !== undefined
+        ? { latestReplyTurnId: afterState.lastCompletedTurnId }
+        : {}),
+      ...(request.includeDoneForHelper === true && !turnMatches
+        ? { latestReplyTurnMismatch: true }
+        : {}),
+    };
+    const latestReply =
+      rawLatestReply === undefined
+        ? undefined
+        : fitPeerThreadReadLatestReply(baseResponse, rawLatestReply);
+    const response = decodePeerThreadReadResponse({
+      ...baseResponse,
+      ...(latestReply === undefined
+        ? {}
+        : {
+            latestReply: latestReply.text,
+            latestReplyTruncated: latestReply.truncated,
+          }),
     });
     const recorded = this.#record({
       action: "read",
@@ -396,6 +463,87 @@ export class PeerThreadsService {
       return { status: "refused", kind: "unavailable" };
     }
     return { status: "granted", response };
+  }
+
+  capabilities(signed: MemberSignedRequest): PeerThreadsCapabilitiesOutcome {
+    const sender = this.#authenticateAndRateLimit(signed);
+    if (sender.status === "refused") return sender;
+    const request = parseJsonBody(signed.body, decodePeerThreadsCapabilitiesRequest);
+    if (request === undefined) return { status: "refused", kind: "invalid" };
+    if (sender.readThreads === undefined && sender.mayDo.threadActions === undefined) {
+      return { status: "refused", kind: "unauthorized" };
+    }
+    const requestedLevel = request.callerLevel ?? "full-access";
+    let ceiling: WorkAccess | undefined;
+    if (request.projectId !== undefined) {
+      const actDecision = sender.threadActions({
+        projectId: request.projectId,
+        callerLevel: requestedLevel,
+      });
+      const canReadProject =
+        sender.readThreads !== undefined &&
+        readThreadsScopeAllowsProject(sender.readThreads, request.projectId, "status") &&
+        this.#projectAdmitted(request.projectId);
+      if (
+        (actDecision.status !== "allowed" || !this.#projectAdmitted(request.projectId)) &&
+        !canReadProject
+      ) {
+        return { status: "refused", kind: "unauthorized" };
+      }
+      ceiling = actDecision.status === "allowed" ? actDecision.ceiling : undefined;
+    } else if (sender.mayDo.threadActions !== undefined) {
+      const grantLevel = sender.mayDo.threadActions.level;
+      ceiling =
+        request.callerLevel !== undefined && workAccessWithin(request.callerLevel, grantLevel)
+          ? request.callerLevel
+          : grantLevel;
+    }
+    let response: PeerThreadsCapabilitiesResponse;
+    try {
+      const rawOffered = this.#options.host.workerProjects?.();
+      const projects =
+        this.#options.actions === undefined ||
+        sender.mayDo.threadActions === undefined ||
+        sender.readThreads?.depth !== "status-and-text"
+          ? []
+          : (rawOffered?.projects.flatMap(({ projectId, name }) => {
+              const mode = this.#workerMode(sender, projectId);
+              return mode === undefined ? [] : [{ projectId, name: boundedTitle(name), mode }];
+            }) ?? []);
+      const discovered = this.#options.host.capabilities?.({
+        ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+        ...(request.search === undefined ? {} : { search: request.search }),
+        ...(ceiling === undefined ? {} : { ceiling }),
+      }) ?? { targets: [], unavailableTargets: [] };
+      const hostPlatform: PeerThreadsCapabilitiesResponse["platform"] =
+        rawOffered?.platform ??
+        (process.platform === "darwin" ||
+        process.platform === "linux" ||
+        process.platform === "win32"
+          ? process.platform
+          : "other");
+      response = decodePeerThreadsCapabilitiesResponse({
+        platform: hostPlatform,
+        load: rawOffered?.load ?? "light",
+        ...(ceiling === undefined ? {} : { ceiling }),
+        projects: projects.slice(0, 256),
+        targets: discovered.targets.slice(0, 256),
+        unavailableTargets: discovered.unavailableTargets.slice(0, 256),
+      });
+    } catch {
+      return { status: "refused", kind: "unavailable" };
+    }
+    const recorded = this.#record({
+      action: "capabilities",
+      actingPrincipal: sender.actingPrincipal,
+      memberId: sender.member.memberId,
+      ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+      rowCount: response.targets.length,
+      returnedBytes: byteLength(response),
+    });
+    if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
+    return { status: "capabilities", response };
   }
 
   /**
@@ -733,6 +881,62 @@ function boundedTitle(title: string): string {
 
 function bounded(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+const MAX_PEER_THREAD_READ_RESPONSE_BYTES = MAX_PEER_THREAD_ACT_BODY_BYTES - 1_024;
+
+function fitPeerThreadReadLatestReply(
+  basePayload: Readonly<Record<string, unknown>>,
+  rawLatestReply: string,
+): { readonly text: string; readonly truncated: boolean } | undefined {
+  const charBounded = boundedCodeUnits(rawLatestReply, MAX_PEER_THREAD_HELPER_REPLY_CHARS);
+  if (
+    byteLength({
+      ...basePayload,
+      latestReply: charBounded.text,
+      latestReplyTruncated: charBounded.truncated,
+    }) <= MAX_PEER_THREAD_READ_RESPONSE_BYTES
+  ) {
+    return charBounded;
+  }
+  if (
+    byteLength({ ...basePayload, latestReply: "…", latestReplyTruncated: true }) >
+    MAX_PEER_THREAD_READ_RESPONSE_BYTES
+  ) {
+    return undefined;
+  }
+  const sourcePoints = Array.from(
+    charBounded.truncated ? charBounded.text.slice(0, -1) : charBounded.text,
+  );
+  let low = 0;
+  let high = sourcePoints.length;
+  while (low < high) {
+    const mid = Math.floor((low + high + 1) / 2);
+    const candidate = `${sourcePoints.slice(0, mid).join("")}…`;
+    if (
+      byteLength({
+        ...basePayload,
+        latestReply: candidate,
+        latestReplyTruncated: true,
+      }) <= MAX_PEER_THREAD_READ_RESPONSE_BYTES
+    ) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return { text: `${sourcePoints.slice(0, low).join("")}…`, truncated: true };
+}
+
+function boundedCodeUnits(
+  text: string,
+  maxCodeUnits: number,
+): { readonly text: string; readonly truncated: boolean } {
+  if (text.length <= maxCodeUnits) return { text, truncated: false };
+  let end = maxCodeUnits - 1;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return { text: `${text.slice(0, end)}…`, truncated: true };
 }
 
 function byteLength(value: unknown): number {

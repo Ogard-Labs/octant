@@ -62,6 +62,25 @@ rather than on every turn; a launch outside Strict shows nothing. It is the
 same meta-ink note as a provider handoff's (`role="note"`), not a page banner
 or a card. `strictKeptSentence` in `@octant/domain` is the one wording.
 
+## Archived thread
+
+An archived Chat, Work or Code thread opens to be read with one neutral
+composer notice above its composer: "This thread is archived." with
+**Restore** (maintainer request, 2026-12-19). It is an `OctantAlert`, which
+stands above the box outside the stack of cards that ask
+([DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)),
+because it asks nothing. The composer stays readable and holds sending until
+the thread is restored. Restore sends the thread's own mode's lifecycle command
+with `active`; once the host accepts it the notice goes, the thread is back in
+its list and the composer works, and the person may Undo it for five seconds
+([Workspace: Undo](workspace.md#thread-visibility-and-completion)). A refusal
+shows the host's sentence where thread notices appear and leaves the notice.
+Restore goes to the window's own host, so another computer's thread shows the
+notice without it.
+While the thread is archived this notice stands alone: a settled thread's
+line, a Work task's "This thread is marked Done." line and a Code thread's
+cleaned-up card below appear once it is restored.
+
 ## Cleaned-up worktree
 
 When the host has removed a Code thread's managed worktree folder to save space
@@ -663,10 +682,10 @@ narrowest home that keeps it a preference: it is written only by the shell
 route, which a window on the host reaches (a device the host's own person
 paired too, by maintainer decision, 2026-11-12); it is not part of any thread's
 journal, so forks, exports and provider context never see it; and host export
-does not carry it. Code's pin is the one per-thread presentation choice kept on
-a thread's own record, and Chat and Work have no such record to share, so a
-level on three mode journals would have put a presentation choice where thread
-authority lives. Purging a thread, alone, with its Project, or past the
+does not carry it. The sidebar pin is the one per-thread presentation choice
+kept on a thread's own record, each mode on its own, so a level on three mode
+journals would have put a second presentation choice where thread authority
+lives. Purging a thread, alone, with its Project, or past the
 retention window, removes its level in the same pass, so no level outlives its
 thread; the host writes that change itself, with no window to name. The list
 also holds at most 500 threads, and setting one more drops the longest-standing

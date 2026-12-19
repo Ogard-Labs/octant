@@ -19,6 +19,26 @@
   .octant-preview-card[data-side="bottom"]:has(> .thread-row-info-card) {
     width: var(--anchor-width);
   }
+
+  /* Under its row the card lies over the rows beneath it, and a pointer
+     moving down the list landed on the card and could not reach them. Its
+     words let the pointer through, so the next row takes it and the card
+     goes with it; only what the card offers to press (its pull requests,
+     its issues, an answer) takes the pointer, each as one block, so a
+     pointer on its way to a link is on the card as soon as it reaches the
+     list the link is in. */
+  .octant-preview-card__positioner:has(
+    > .octant-preview-card[data-side="bottom"] > .thread-row-info-card
+  ),
+  .octant-preview-card[data-side="bottom"]:has(> .thread-row-info-card) {
+    pointer-events: none;
+  }
+
+  .octant-preview-card[data-side="bottom"]
+    > .thread-row-info-card
+    :is(.thread-row-info-card__prs, .sidebar-request, a, button, input, textarea, select) {
+    pointer-events: auto;
+  }
 }
 
 /* A card left open while the window crossed the narrow line steps aside
@@ -128,6 +148,12 @@
 
 .thread-row-info-card__fact[data-live="attention"] svg {
   color: var(--octant-warning-text);
+}
+
+/* A turn that ended unread: the row's check and word, in the row's ink. */
+.thread-row-info-card__fact[data-live="unread"],
+.thread-row-info-card__fact[data-live="unread"] svg {
+  color: var(--oct-success-fg);
 }
 
 .thread-row-info-card__step {

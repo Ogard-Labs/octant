@@ -5,6 +5,7 @@ import {
   decodeChatCommand,
   decodeChatThreadWindowRequest,
   MAX_CHAT_NDJSON_LINE_BYTES,
+  ChatArchivedThreads,
   ChatAttachment,
   ChatBootstrap,
   ChatCitedFileResultEnvelope,
@@ -49,6 +50,16 @@ export interface ChatClientOptions {
 export interface ChatClient {
   bootstrap(): Promise<ChatBootstrap>;
   navigation(signal?: AbortSignal): Promise<ChatNavigation>;
+  /**
+   * One page of archived threads, newest first, which bootstrap and navigation
+   * leave out. A host without the route answers 404, which arrives as a failure.
+   */
+  archivedThreads?(page?: {
+    readonly before?: string;
+    readonly limit?: number;
+    /** Only this Project's archived threads; a host that predates it refuses the query. */
+    readonly projectId?: string;
+  }): Promise<ChatArchivedThreads>;
   search(query: string): Promise<ReadonlyArray<ChatBootstrap["threads"][number]>>;
   searchTranscript(query: string): Promise<ChatTranscriptSearch>;
   thread(threadId: ChatThreadId): Promise<ChatThreadView>;
@@ -120,6 +131,18 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         new URL("/api/chat/navigation", options.baseUrl).toString(),
         { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
         decodeHostAnswer(ChatNavigation),
+      );
+    },
+    archivedThreads(page) {
+      const url = new URL("/api/chat/archived", options.baseUrl);
+      if (page?.limit !== undefined) url.searchParams.set("limit", String(page.limit));
+      if (page?.before !== undefined) url.searchParams.set("before", page.before);
+      if (page?.projectId !== undefined) url.searchParams.set("projectId", page.projectId);
+      return request(
+        fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(ChatArchivedThreads),
       );
     },
     search(query) {

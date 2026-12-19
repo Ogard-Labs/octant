@@ -1,5 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName, usageKindLabel } from "./UsageName";
+import { readableModelId } from "../providers/providerModelLabel";
 import type {
   UsageExportFormat,
   UsageQueryFilter,
@@ -430,7 +431,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
                           <UsageName kind="provider" id={row.providerInstanceId} />
                         </td>
                         <td className="usage-dashboard__subject" title={row.modelId}>
-                          {row.modelId}
+                          {readableModelId(row.modelId)}
                         </td>
                         <td>{row.requestCount}</td>
                         <td>{formatNumber(row.totalInputTokens)}</td>

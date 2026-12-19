@@ -288,7 +288,8 @@ into one stored profile, so they do not sign in again.
   `access: "full-disk-access-required"`, and choosing Safari in the dialog shows
   a short setup guide explaining that Full Disk Access is optional and broader
   than Safari, with buttons to open **System Settings › Privacy & Security ›
-  Full Disk Access** and reveal Octant in Finder. Choosing another browser works
+  Full Disk Access** and to show Octant in Finder (**Show in Finder**, the name
+  the data folder's button has). Choosing another browser works
   immediately without Full Disk Access. When Safari is imported, the desktop app
   copies `Cookies.binarycookies` to a fresh owner-only temporary folder, parses
   it in memory, deletes the copy, and writes the cookies directly into the

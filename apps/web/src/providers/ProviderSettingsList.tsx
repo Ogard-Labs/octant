@@ -1037,7 +1037,8 @@ function ProviderRow(props: ProviderRowProps) {
           },
         ]
       : []),
-    ...(props.onAddAccount !== undefined && (isClaude || isCodex)
+    ...(props.onAddAccount !== undefined &&
+    (isClaude || isCodex || props.instance.driverKind === "opencode" || acpInstance !== undefined)
       ? [
           {
             disabled: props.busy,
@@ -2539,7 +2540,10 @@ function authenticationGuidance(
   const computer = thisComputerName(hostPlatform);
   if (isAcpAgentInstance(instance)) {
     const profile = acpAgentProfile(instance.driverKind);
-    if (instance.configuration.authentication === "isolated-google")
+    if (
+      instance.configuration.authentication === "isolated-google" ||
+      instance.configuration.authentication === "isolated-account"
+    )
       return "Run this account's sign-in command from its settings, then check the connection again.";
     return instance.configuration.authentication === "api-key"
       ? `Add or replace the ${profile.apiKeyLabel ?? "API key"} on ${computer}, then check the connection again.`

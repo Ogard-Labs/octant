@@ -12,6 +12,7 @@ import {
   HostRuntimeOwnershipError,
   isInstallationOrigin,
   isPathConfinedWithin,
+  prepareHostRuntimePaths,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
   readInstallationRecord,
@@ -29,6 +30,8 @@ import {
 } from "@octant/host-runtime";
 import { pruneUpdateStorageAfterUpgrade } from "./updateStorageCleanup";
 import {
+  assertRemoveHeadlessUserDataPreconditions,
+  assertUninstallDataConfinement,
   HeadlessInstallError,
   installHeadlessArtifact,
   removeHeadlessUserData,
@@ -455,16 +458,40 @@ export async function runHeadlessArtifactCliCommand(
       stderr.write(`${uninstallDecision.message}\n`);
       return 1;
     }
+    if (command.removeData) {
+      // Validate confinement and exact confirmation before deleting or
+      // scheduling deletion of `installRoot`, so a bad confirmation leaves
+      // both the installation and user data intact.
+      assertUninstallDataConfinement(command.installRoot, command.dataDirectory);
+      await assertRemoveHeadlessUserDataPreconditions({
+        dataDirectory: command.dataDirectory,
+        confirmation: command.confirmation ?? "",
+      });
+    }
     const report = await uninstallHeadlessArtifact({
       installRoot: command.installRoot,
       dataDirectory: command.dataDirectory,
     });
-    stdout.write(`Octant uninstalled from ${command.installRoot}; user data preserved.\n`);
     if (command.removeData) {
       await removeHeadlessUserData({
         dataDirectory: command.dataDirectory,
         confirmation: command.confirmation ?? "",
       });
+    }
+    if (report.deferred === true) {
+      stdout.write(
+        command.removeData
+          ? `Octant uninstall scheduled for ${command.installRoot} once this process exits.\n`
+          : `Octant uninstall scheduled for ${command.installRoot} once this process exits; user data preserved.\n`,
+      );
+    } else {
+      stdout.write(
+        command.removeData
+          ? `Octant uninstalled from ${command.installRoot}.\n`
+          : `Octant uninstalled from ${command.installRoot}; user data preserved.\n`,
+      );
+    }
+    if (command.removeData) {
       stdout.write(`Octant user data removed from ${command.dataDirectory}.\n`);
     }
     return report.outcome === "uninstalled" ? 0 : 1;
@@ -730,6 +757,11 @@ export function createHostHeadlessUpgradePorts(
       stop: () => serviceManager.stop(),
     },
     acquireMaintenance: async () => {
+      // Ensure private runtime directories (including `/tmp/octant-<uid>`) exist
+      // and pass safety checks before binding the maintenance control socket, so
+      // upgrades and rollbacks succeed before a host has ever started or after a
+      // reboot clears `/tmp`.
+      await prepareHostRuntimePaths(paths);
       const acquisition = await acquireHostRuntimeOwner({
         paths,
         hostId: deriveHostRuntimeHostId(paths.dataDirectory),

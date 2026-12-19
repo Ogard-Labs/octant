@@ -520,12 +520,23 @@ export function createAgentRunSessionRuntime(
 
   const modelOptionsFor = (run: AgentRun): ProviderModelOptionValues | undefined => {
     const reasoning = run.routingReceipt.rawReasoning;
-    if (reasoning === undefined) return undefined;
+    const stored = run.routingReceipt.modelOptionValues;
+    const hasStored = stored !== undefined && Object.keys(stored).length > 0;
+    if (reasoning === undefined && !hasStored) return undefined;
     const values = options.resolveModelOptionValues?.(run);
-    if (values === undefined || !Object.values(values).includes(reasoning)) {
+    if (
+      reasoning !== undefined &&
+      (values === undefined || !Object.values(values).includes(reasoning))
+    ) {
       throw new AgentRunSessionError(
         "provider-unavailable",
         "The child's selected reasoning is no longer supported by its current model.",
+      );
+    }
+    if (hasStored && values === undefined) {
+      throw new AgentRunSessionError(
+        "provider-unavailable",
+        "The child's selected model options are no longer supported by its current model.",
       );
     }
     return values;

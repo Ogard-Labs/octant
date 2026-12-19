@@ -18,7 +18,7 @@ import { WorktreeReceiptId } from "./code";
 import { OctantMode } from "./modes";
 import { MultiModelPool } from "./multiModelPool";
 import { BindingRevisionId, ProjectId } from "./projects";
-import { ProviderInstanceId, ProviderModelId } from "./providers";
+import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "./providers";
 
 /**
  * Workspace target for an explicit one-off child creation request.
@@ -120,6 +120,7 @@ export const AgentRunCreationRequest = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   requestedAuthority: AgentRunAuthority,
   workspace: AgentRunCreationWorkspace,
   /**
@@ -189,6 +190,7 @@ export const AgentRunControlResolvedFacts = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   workspaceKind: Schema.Literals(["chat-virtual", "work-root", "code-worktree"]),
   authority: AgentRunAuthority,
   executionKind: AgentRunExecutionKind,

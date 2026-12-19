@@ -14,6 +14,7 @@ import {
   type OctantMode,
   type ProviderInstanceId,
   type ProviderModelId,
+  type ProviderModelOptionValues,
 } from "@octant/contracts";
 import {
   assertAgentRunRoleAllowedForMode,
@@ -37,6 +38,7 @@ export interface AgentRunParentRouteFacts {
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly reasoning?: string;
+  readonly modelOptionValues?: ProviderModelOptionValues;
   readonly projectId?: string;
 }
 
@@ -250,6 +252,7 @@ export function buildControlCreationRequest(input: {
   readonly control: AgentRunControlRequest;
   readonly facts: AgentRunControlResolvedFacts;
   readonly workspace: AgentRunCreationWorkspace;
+  readonly modelOptionValues?: ProviderModelOptionValues;
 }): AgentRunCreationRequest {
   return {
     requestId: input.control.requestId,
@@ -265,6 +268,9 @@ export function buildControlCreationRequest(input: {
     providerInstanceId: decodeProviderInstanceId(String(input.facts.providerInstanceId)),
     modelId: decodeProviderModelId(String(input.facts.modelId)),
     ...(input.facts.reasoning === undefined ? {} : { reasoning: input.facts.reasoning }),
+    ...(input.modelOptionValues === undefined
+      ? {}
+      : { modelOptionValues: input.modelOptionValues }),
     requestedAuthority: input.facts.authority,
     workspace: input.workspace,
     ...(input.control.pool === undefined ? {} : { pool: input.control.pool }),
@@ -298,6 +304,9 @@ export function buildControlRequestCommand(input: {
     control: input.control,
     facts,
     workspace: requestWorkspaceFor(input.admittedWorkspace),
+    ...(input.parent.parentRoute.modelOptionValues === undefined
+      ? {}
+      : { modelOptionValues: input.parent.parentRoute.modelOptionValues }),
   });
   const command = buildAgentRunRequestCommand({
     request,

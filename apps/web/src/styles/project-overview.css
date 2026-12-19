@@ -750,6 +750,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--oct-success);
 }
 
+/* A turn that ended unread is the sidebar row's check and word, in its ink. */
+.code-project-thread__status[data-finished] {
+  color: var(--oct-success-fg);
+}
+
 .code-project-thread__status[data-state="active"] {
   color: var(--oct-fg);
 }

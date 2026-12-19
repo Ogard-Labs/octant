@@ -73,6 +73,12 @@
   font-size: var(--oct-text-xs);
 }
 
+/* Pin or Unpin ends an active thread's row, as on a Work Project's page. */
+.chat-project-overview__items li > .chat-project-overview__pin {
+  align-self: center;
+  margin-inline-start: auto;
+}
+
 .chat-project-overview__archived {
   display: flex;
   flex-direction: column;

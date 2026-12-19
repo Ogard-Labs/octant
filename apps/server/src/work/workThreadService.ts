@@ -121,6 +121,8 @@ import {
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
+  withThreadPin,
+  withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
@@ -1229,7 +1231,8 @@ export class WorkThreadService {
     }
     const updatedAt = decodeTimestamp(this.#clock());
     const settled = decodeWorkThread({
-      ...withoutThreadRest(latest),
+      // Settling drops the pin, whoever settles.
+      ...withoutThreadPin(withoutThreadRest(latest)),
       completedAt: updatedAt,
       settledBy: "finished-report",
       version: latest.version + 1,
@@ -1265,7 +1268,7 @@ export class WorkThreadService {
         lifecycle: current.lifecycle,
         completedAt: current.completedAt,
         snooze: current.snooze,
-        pinned: false,
+        pinned: current.pinned === true,
         autoSettle: current.autoSettle,
         lastActivityAt: input.readLastActivityAt(),
         unsettledAt: current.unsettledAt,
@@ -1301,7 +1304,7 @@ export class WorkThreadService {
         lifecycle: latest.lifecycle,
         completedAt: latest.completedAt,
         snooze: latest.snooze,
-        pinned: false,
+        pinned: latest.pinned === true,
         autoSettle: latest.autoSettle,
         lastActivityAt: input.readLastActivityAt(),
         unsettledAt: latest.unsettledAt,
@@ -1313,7 +1316,7 @@ export class WorkThreadService {
     }
     const updatedAt = decodeTimestamp(this.#clock());
     const settled = decodeWorkThread({
-      ...withoutThreadRest(latest),
+      ...withoutThreadPin(withoutThreadRest(latest)),
       completedAt: updatedAt,
       settledBy: "inactivity",
       version: latest.version + 1,
@@ -1749,7 +1752,7 @@ export class WorkThreadService {
         const confirmed = decodeWorkThread({
           ...(putAway
             ? {
-                ...withoutThreadRest(current),
+                ...withoutThreadPin(withoutThreadRest(current)),
                 completedAt: markedAt,
                 settledBy: "marked-done" as const,
               }
@@ -2285,103 +2288,111 @@ export class WorkThreadService {
               version: command.expectedVersion + 1,
               updatedAt,
             }
-          : command.kind === "change-work-thread-lifecycle"
+          : command.kind === "pin-work-thread"
             ? {
-                ...lifecycleUpdate(current, command.lifecycle),
-                lifecycle: command.lifecycle,
+                // A pin adds no refusal of its own: the thread was found, the
+                // window may use its Project and the version is the one sent.
+                ...withThreadPin(current, command.pinned),
                 version: command.expectedVersion + 1,
                 updatedAt,
               }
-            : command.kind === "complete-work-thread"
-              ? // Completing is "I'm done here": any snooze would keep the row
-                // out of the Put away shelf, so it goes.
-                {
-                  ...withoutThreadRest(current),
-                  completedAt: updatedAt,
-                  settledBy: executionContext?.settledBy ?? "person",
+            : command.kind === "change-work-thread-lifecycle"
+              ? {
+                  ...lifecycleUpdate(current, command.lifecycle),
+                  lifecycle: command.lifecycle,
                   version: command.expectedVersion + 1,
                   updatedAt,
                 }
-              : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
-                ? {
-                    // Reopen undoes both ways a person closed the thread: put
-                    // away, and marked Done. A wake leaves the mark alone.
-                    ...withoutThreadRest(
-                      command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
-                    ),
-                    // The inactivity window restarts from the person's return.
-                    unsettledAt: updatedAt,
+              : command.kind === "complete-work-thread"
+                ? // Completing is "I'm done here": any snooze would keep the row
+                  // out of the Put away shelf, so it goes, and the pin with it.
+                  {
+                    ...withoutThreadPin(withoutThreadRest(current)),
+                    completedAt: updatedAt,
+                    settledBy: executionContext?.settledBy ?? "person",
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
-                : command.kind === "snooze-work-thread" ||
-                    command.kind === "snooze-work-thread-at-usage-reset"
+                : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
                   ? {
-                      ...withoutThreadRest(current),
-                      snooze: {
-                        until:
-                          command.kind === "snooze-work-thread"
-                            ? command.until
-                            : this.#usageResetUntil(command),
-                        at: updatedAt,
-                        ...snoozeActivity(this.#latestTurn(current.id)?.updatedAt),
-                        // A limit-owned snooze is what lets the resume service
-                        // lift it when it dispatches without touching a snooze
-                        // the person set. For a person's own snooze, a turn
-                        // running now is what "something happened" means
-                        // later: its end wakes the thread early.
-                        ...(command.kind === "snooze-work-thread-at-usage-reset"
-                          ? { origin: "usage-limit" as const }
-                          : restSignals?.executing === true
-                            ? { duringTurn: true }
-                            : {}),
-                      },
+                      // Reopen undoes both ways a person closed the thread: put
+                      // away, and marked Done. A wake leaves the mark alone.
+                      ...withoutThreadRest(
+                        command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
+                      ),
+                      // The inactivity window restarts from the person's return.
+                      unsettledAt: updatedAt,
                       version: command.expectedVersion + 1,
                       updatedAt,
                     }
-                  : command.kind === "change-work-thread-provider"
+                  : command.kind === "snooze-work-thread" ||
+                      command.kind === "snooze-work-thread-at-usage-reset"
                     ? {
-                        ...withoutModelOptions,
-                        ...(command.modelOptionValues === undefined
-                          ? {}
-                          : { modelOptionValues: command.modelOptionValues }),
-                        providerInstanceId: command.providerInstanceId,
-                        modelId: command.modelId,
-                        ...(String(command.providerInstanceId) ===
-                          String(current.providerInstanceId) &&
-                        String(command.modelId) === String(current.modelId)
-                          ? {}
-                          : {
-                              providerHandoff: {
-                                previousProviderInstanceId: current.providerInstanceId,
-                                previousModelId: current.modelId,
-                                nextProviderInstanceId: command.providerInstanceId,
-                                nextModelId: command.modelId,
-                                changedAt: updatedAt,
-                                ...(releasedStopId === undefined ? {} : { releasedStopId }),
-                              },
-                            }),
+                        ...withoutThreadRest(current),
+                        snooze: {
+                          until:
+                            command.kind === "snooze-work-thread"
+                              ? command.until
+                              : this.#usageResetUntil(command),
+                          at: updatedAt,
+                          ...snoozeActivity(this.#latestTurn(current.id)?.updatedAt),
+                          // A limit-owned snooze is what lets the resume service
+                          // lift it when it dispatches without touching a snooze
+                          // the person set. For a person's own snooze, a turn
+                          // running now is what "something happened" means
+                          // later: its end wakes the thread early.
+                          ...(command.kind === "snooze-work-thread-at-usage-reset"
+                            ? { origin: "usage-limit" as const }
+                            : restSignals?.executing === true
+                              ? { duringTurn: true }
+                              : {}),
+                        },
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }
-                    : command.kind === "set-work-thread-auto-settle"
+                    : command.kind === "change-work-thread-provider"
                       ? {
-                          ...(command.autoSettle === "never"
-                            ? { ...current, autoSettle: "never" as const }
-                            : withoutAutoSettle(current)),
+                          ...withoutModelOptions,
+                          ...(command.modelOptionValues === undefined
+                            ? {}
+                            : { modelOptionValues: command.modelOptionValues }),
+                          providerInstanceId: command.providerInstanceId,
+                          modelId: command.modelId,
+                          ...(String(command.providerInstanceId) ===
+                            String(current.providerInstanceId) &&
+                          String(command.modelId) === String(current.modelId)
+                            ? {}
+                            : {
+                                providerHandoff: {
+                                  previousProviderInstanceId: current.providerInstanceId,
+                                  previousModelId: current.modelId,
+                                  nextProviderInstanceId: command.providerInstanceId,
+                                  nextModelId: command.modelId,
+                                  changedAt: updatedAt,
+                                  ...(releasedStopId === undefined ? {} : { releasedStopId }),
+                                },
+                              }),
                           version: command.expectedVersion + 1,
                           updatedAt,
                         }
-                      : {
-                          ...current,
-                          workingDirectory: command.workingDirectory,
-                          ...(command.workingFolderId === undefined
-                            ? {}
-                            : { workingFolderId: command.workingFolderId }),
-                          bindingRevisionId: bindingRevision?.revisionId,
-                          version: command.expectedVersion + 1,
-                          updatedAt,
-                        },
+                      : command.kind === "set-work-thread-auto-settle"
+                        ? {
+                            ...(command.autoSettle === "never"
+                              ? { ...current, autoSettle: "never" as const }
+                              : withoutAutoSettle(current)),
+                            version: command.expectedVersion + 1,
+                            updatedAt,
+                          }
+                        : {
+                            ...current,
+                            workingDirectory: command.workingDirectory,
+                            ...(command.workingFolderId === undefined
+                              ? {}
+                              : { workingFolderId: command.workingFolderId }),
+                            bindingRevisionId: bindingRevision?.revisionId,
+                            version: command.expectedVersion + 1,
+                            updatedAt,
+                          },
       );
       this.#append(
         current.id,
