@@ -125,7 +125,8 @@ expires, Claude threads between scheduled runs), **Near a usage limit** and
 enabled account that can compact (an image or video profile cannot), saying
 "Uses the defaults" or how many own choices it keeps. Its name opens the rules
 that apply to its runtime, each a select led by "Use default", which names
-the default it follows: the share for threads Octant keeps on an Octant Harness or
+the default it follows (all at the wider 288px, so they start at one edge and
+"Use default (Runtime decides)" reads whole): the share for threads Octant keeps on an Octant Harness or
 model endpoint account and the runtime share on a runtime's, the quiet minutes
 and the usage-limit share on every account, the two Claude cache rules on a
 Claude Code account, and Background compaction on an Octant Harness or model

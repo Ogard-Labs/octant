@@ -471,8 +471,8 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
                     <div className="compaction-account__rule" key={rule.key}>
                       <label htmlFor={controlId}>{rule.label}</label>
                       {/* Every select of the group starts at one edge, at the
-                          row's control width: a longer choice ends in an
-                          ellipsis, whole in the tooltip and in the open list. */}
+                          wider control's width, which holds the longest
+                          choice whole; the tooltip keeps a longer one. */}
                       <span className="contents" title={labelOf(options, value)}>
                         <OctantSelectField
                           aria-label={`${rule.label} for ${instance.displayName}`}

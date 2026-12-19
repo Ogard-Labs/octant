@@ -5912,11 +5912,12 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   font-size: var(--oct-type-row-label);
 }
 
-/* The choice is a row's control width, so every select of the group starts at
-   one edge; grown to its words, "Use default (Runtime decides)" stood 54px out
-   of line. A longer choice ends in an ellipsis and its tooltip holds it whole. */
+/* The choice is the wider control, the model chooser's 288px, so every select
+   of the group starts at one edge and the longest choice is whole: grown to
+   its words, "Use default (Runtime decides)" stood 54px out of line, and at a
+   row's 180px it read "Use default (Runtim…". */
 .compaction-account__rule [data-slot="select-trigger"] {
-  width: var(--oct-settings-control);
+  width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 
