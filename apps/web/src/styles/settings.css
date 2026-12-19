@@ -314,28 +314,37 @@
   padding-inline-end: var(--oct-space-4);
 }
 
+/* The chips are laid as words on lines, not as a wrapping flex row, so the
+   lines can be balanced: a flex row fills its first line and left the last
+   chip alone under it (This computer's eighth, Compaction's fifth). A line is
+   the 28px slot: a 24px chip with 2px above and below. */
 .settings-view__outline ul {
-  display: flex;
-  flex-wrap: wrap;
   min-height: 28px;
-  align-items: center;
-  gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
+  line-height: 0;
   list-style: none;
+  text-wrap: balance;
 }
 
 .settings-view__outline li {
-  display: flex;
-  flex: 0 0 auto;
+  display: inline-block;
+  margin-block: 2px;
+  vertical-align: top;
 }
 
+.settings-view__outline li:not(:last-child) {
+  margin-inline-end: var(--oct-space-1);
+}
+
+/* The shared chip's 8px sides. At 12px Compaction's five links needed 761px of
+   the row's 744. */
 .settings-view__outline-link {
   display: inline-flex;
   gap: var(--oct-space-1);
   height: 24px;
   align-items: center;
-  padding: 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-4);
   color: var(--octant-text-secondary);

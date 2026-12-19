@@ -23,7 +23,9 @@ order and wraps onto a second line where the rows' controls end; it never
 scrolls sideways and hides no link behind a menu. A **More** menu kept the
 row to one line, but the links it hid still ran past the column (Limits
 measured 1632px against a 1216px edge) and a person had to open it to see
-what the page holds. The row keeps one line's height before late sections
+what the page holds. Its lines are balanced, so the last link never sits
+alone under a full line (Compaction's fifth link and This computer's eighth
+each did). The row keeps one line's height before late sections
 mount. It marks the current section as the page scrolls, and a link opens
 any folded section before scrolling to it.
 

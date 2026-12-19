@@ -2852,11 +2852,14 @@ The kit is `settings/primitives.tsx`; contents are in
   Code, Computer use, Integrations, Permissions, Limits, Data & storage,
   Browser, Remote access, This computer, Diagnostics; the list is
   `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carry
-  a row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
-  wash, the section in view marked as the page scrolls. Every link shows,
+  a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
+  `--oct-fill-4`, a hover wash, the section in view marked as the page
+  scrolls. Every link shows,
   and the row wraps onto a second line where the rows' controls end; it never
   scrolls sideways (a **More** menu hid links whose chips still ran past the
-  column). Its slot keeps at least 28px on those pages, so chips arriving as
+  column). The lines are balanced (`text-wrap: balance`), so no chip sits
+  alone under a full line: eight chips read four and four, not seven and
+  one. Its slot keeps at least 28px on those pages, so chips arriving as
   sections mount do not push the page down. Other
   pages, and any page whose sections change with a sub-tab or a first step
   (Sync shows one section until a store is chosen), have no row; Skills &
