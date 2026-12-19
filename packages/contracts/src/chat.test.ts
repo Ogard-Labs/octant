@@ -16,6 +16,7 @@ import {
   decodeChatFailure,
   decodeChatPublicEvent,
   decodeChatResearchRouting,
+  decodeChatArchivedThreads,
   decodeChatBootstrap,
   decodeChatNavigation,
   ChatSettings,
@@ -340,6 +341,19 @@ describe("chat contracts", () => {
       settings: settingsFixture,
       threads: [threadFixture],
     });
+  });
+
+  it("decodes a page of archived threads, with a cursor only while older ones remain", () => {
+    const archived = { ...threadFixture, lifecycle: "archived" };
+    expect(
+      decodeChatArchivedThreads({ threads: [archived], nextCursor: `${now}|${ids.thread}` }),
+    ).toEqual({ threads: [archived], nextCursor: `${now}|${ids.thread}` });
+    expect(decodeChatArchivedThreads({ threads: [] })).toEqual({ threads: [] });
+    expect(() =>
+      decodeChatArchivedThreads({ threads: Array.from({ length: 101 }, () => archived) }),
+    ).toThrow();
+    expect(() => decodeChatArchivedThreads({ threads: [], nextCursor: "c".repeat(301) })).toThrow();
+    expect(() => decodeChatArchivedThreads({ threads: [{ ...archived, turns: [] }] })).toThrow();
   });
 
   it("decodes navigation rows without admitting transcript-shaped fields", () => {
@@ -1388,5 +1402,41 @@ describe("Chat thread rest commands", () => {
     expect(() =>
       decodeChatCommand({ kind: "snooze-chat-thread", threadId, expectedVersion: 1 }),
     ).toThrow();
+  });
+
+  it("decodes a pin and an unpin, and refuses a pin that does not say which", () => {
+    for (const pinned of [true, false]) {
+      expect(
+        decodeChatCommand({ kind: "pin-chat-thread", threadId, expectedVersion: 1, pinned }),
+      ).toEqual({ kind: "pin-chat-thread", threadId, expectedVersion: 1, pinned });
+    }
+    expect(() =>
+      decodeChatCommand({ kind: "pin-chat-thread", threadId, expectedVersion: 1 }),
+    ).toThrow();
+    expect(() =>
+      decodeChatCommand({ kind: "pin-chat-thread", threadId, expectedVersion: 1, pinned: "yes" }),
+    ).toThrow();
+  });
+
+  it("carries a pin on the thread, and reads a thread journaled before pins as not pinned", () => {
+    expect(decodeChatThread({ ...threadFixture, pinned: true }).pinned).toBe(true);
+    expect(decodeChatThread(threadFixture).pinned).toBeUndefined();
+  });
+
+  it("carries a pin on a navigation row only when the thread is pinned", () => {
+    const row = {
+      id: ids.thread,
+      title: "Planning",
+      providerInstanceId: ids.provider,
+      updatedAt: now,
+      lastSequence: 7,
+      followUpOpen: false,
+    };
+    expect(decodeChatNavigation({ threads: [{ ...row, pinned: true }] }).threads[0]?.pinned).toBe(
+      true,
+    );
+    // An older host sends no pin; the row reads as not pinned.
+    expect(decodeChatNavigation({ threads: [row] }).threads[0]?.pinned).toBeUndefined();
+    expect(() => decodeChatNavigation({ threads: [{ ...row, pinned: false }] })).toThrow();
   });
 });

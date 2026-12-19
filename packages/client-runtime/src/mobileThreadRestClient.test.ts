@@ -44,7 +44,7 @@ describe("changing a thread's place in the list from the phone", () => {
     expect(result).toEqual({ status: "refused", message: "Snoozing is paused." });
   });
 
-  it("refuses to pin a Chat or Work thread without asking the host, as the desktop has no such pin", async () => {
+  it("refuses to pin a Chat or Work thread without asking the host, as the phone pins Code threads only", async () => {
     const { transport, sent } = recordingTransport(() => new Response("{}"));
     const result = await setMobileThreadRest({
       transport,
@@ -52,7 +52,10 @@ describe("changing a thread's place in the list from the phone", () => {
       action: { kind: "pin", pinned: true },
     });
     expect(sent).toEqual([]);
-    expect(result.status).toBe("refused");
+    expect(result).toEqual({
+      status: "refused",
+      message: "Only a Code thread can be pinned from the phone.",
+    });
   });
 
   it("says the thread changed when the host answers that the version is stale", async () => {

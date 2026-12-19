@@ -1352,7 +1352,7 @@ describe("ProjectSidebarSection activity view", () => {
     const drag = useWorkspaceSurfaceDrag({
       resolveSidebarDrop: (point, source) => {
         const row = rows.current.get(source.dragKey);
-        return row === undefined ? null : sidebarRowDropDestination({ point, row, canPin: true });
+        return row === undefined ? null : sidebarRowDropDestination({ point, row });
       },
       onDrop: (source, destination) => {
         const row = rows.current.get(source.dragKey);

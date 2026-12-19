@@ -385,4 +385,29 @@ describe("Work thread rest commands", () => {
       snooze: { until: "2026-01-02T09:00:00.000Z" },
     });
   });
+
+  it("decodes a pin and an unpin, and refuses a pin that does not say which", () => {
+    for (const pinned of [true, false]) {
+      expect(
+        decodeWorkThreadCommand({
+          kind: "pin-work-thread",
+          threadId: ids.thread,
+          expectedVersion: 1,
+          pinned,
+        }),
+      ).toEqual({ kind: "pin-work-thread", threadId: ids.thread, expectedVersion: 1, pinned });
+    }
+    expect(() =>
+      decodeWorkThreadCommand({
+        kind: "pin-work-thread",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
+    ).toThrow();
+  });
+
+  it("carries a pin on the thread, and reads a thread journaled before pins as not pinned", () => {
+    expect(decodeWorkThread({ ...threadFixture, pinned: true }).pinned).toBe(true);
+    expect(decodeWorkThread(threadFixture).pinned).toBeUndefined();
+  });
 });

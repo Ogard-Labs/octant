@@ -116,6 +116,7 @@ import {
   readChatSettings,
   readChatThread,
   readChatThreads,
+  readArchivedChatThreads,
   readChatNavigation,
   readChatThreadView,
   readChatThreadWindow,
@@ -288,6 +289,10 @@ export interface PersistenceService {
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
   readonly readChatThreads: () => ReadonlyArray<ChatThread>;
+  /** One page of archived threads, newest first; see `readArchivedChatThreads`. */
+  readonly readArchivedChatThreads: (
+    options: Parameters<typeof readArchivedChatThreads>[1],
+  ) => ReadonlyArray<ChatThread>;
   readonly readChatNavigation: (
     options?: Parameters<typeof readChatNavigation>[1],
   ) => ReturnType<typeof readChatNavigation>;
@@ -909,6 +914,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatSettings: () => readChatSettings(connection),
       readChatThread: (threadId) => readChatThread(connection, threadId),
       readChatThreads: () => readChatThreads(connection),
+      readArchivedChatThreads: (options) => readArchivedChatThreads(connection, options),
       readChatNavigation: (options) => readChatNavigation(connection, options),
       readChatThreadView: (threadId) => readChatThreadView(connection, threadId),
       readChatThreadWindow: (threadId, request) =>

@@ -7,8 +7,8 @@ type ArchiveRead<T> = (page: {
 
 /**
  * A client's archive read as a reader, or nothing for a client that has none:
- * the read is optional so a host that predates it lists no archived Code or
- * Work threads in the Archive page and search instead of failing them.
+ * the read is optional so a client without it lists no archived threads of its
+ * mode in the Archive page and search instead of failing them.
  */
 export function archiveReaderOf<T>(client: {
   readonly archivedThreads?: ArchiveRead<T> | undefined;

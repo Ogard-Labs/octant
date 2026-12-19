@@ -76,6 +76,31 @@ describe("ProjectThreadsSection", () => {
     expect(access.onSelectThread).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000002");
   });
 
+  it("pins a thread from its row through the sidebar's own handler, and unpins one already pinned", async () => {
+    const user = userEvent.setup();
+    const onPinThread = vi.fn();
+    renderSection({
+      onPinThread,
+      threads: threads.map((thread) =>
+        thread.title === "Older brief" ? { ...thread, pinned: true } : thread,
+      ),
+    });
+
+    await user.click(screen.getByRole("button", { name: "Pin thread" }));
+    await user.click(screen.getByRole("button", { name: "Unpin thread" }));
+
+    expect(onPinThread.mock.calls).toEqual([
+      ["10000000-0000-4000-8000-000000000002", true],
+      ["10000000-0000-4000-8000-000000000001", false],
+    ]);
+  });
+
+  it("offers no Pin where the page was given none", () => {
+    renderSection();
+
+    expect(screen.queryByRole("button", { name: "Pin thread" })).not.toBeInTheDocument();
+  });
+
   it("says it is still loading rather than reading as an empty Project", () => {
     renderSection({ status: "loading", threads: [] });
 

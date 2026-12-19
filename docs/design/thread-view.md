@@ -663,10 +663,10 @@ narrowest home that keeps it a preference: it is written only by the shell
 route, which a window on the host reaches (a device the host's own person
 paired too, by maintainer decision, 2026-11-12); it is not part of any thread's
 journal, so forks, exports and provider context never see it; and host export
-does not carry it. Code's pin is the one per-thread presentation choice kept on
-a thread's own record, and Chat and Work have no such record to share, so a
-level on three mode journals would have put a presentation choice where thread
-authority lives. Purging a thread, alone, with its Project, or past the
+does not carry it. The sidebar pin is the one per-thread presentation choice
+kept on a thread's own record, each mode on its own, so a level on three mode
+journals would have put a second presentation choice where thread authority
+lives. Purging a thread, alone, with its Project, or past the
 retention window, removes its level in the same pass, so no level outlives its
 thread; the host writes that change itself, with no window to name. The list
 also holds at most 500 threads, and setting one more drops the longest-standing

@@ -118,6 +118,7 @@ export type ShellActions = {
    * computer's work (an issue, a fix, a review).
    */
   readonly aimDraftAtThisComputer: () => void;
+  readonly archiveChatThread: ChatController["archiveThread"];
   readonly archiveCodeThread: CodeController["archiveThread"];
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
@@ -298,6 +299,7 @@ export type ShellActions = {
   readonly pinChatThreadInPane: (threadId: string) => void;
   readonly pinCodeThread: CodeController["pinThread"];
   readonly setCodeThreadPin: CodeController["setThreadPin"];
+  readonly setChatThreadPin: ChatController["setThreadPin"];
   readonly pinCodeThreadInPane: (threadId: string) => void;
   readonly pinWorkThreadInPane: (threadId: string) => void;
   readonly previewSplitResize: ShellController["previewSplitResize"];

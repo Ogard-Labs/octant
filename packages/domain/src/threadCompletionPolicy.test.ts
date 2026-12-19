@@ -20,6 +20,8 @@ import {
   inactiveSettleDue,
   effectiveInactiveSettleDays,
   DEFAULT_SETTLE_AFTER_INACTIVE_DAYS,
+  withThreadPin,
+  withoutThreadPin,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -480,5 +482,28 @@ describe("effectiveInactiveSettleDays", () => {
         threadSettleRules: { afterInactiveDays: 7 },
       }),
     ).toBeNull();
+  });
+});
+
+describe("the sidebar pin on a thread record", () => {
+  const thread: { readonly title: string; readonly pinned?: boolean } = {
+    title: "Quarterly plan",
+  };
+
+  it("stores a pin as true and keeps everything else on the record", () => {
+    expect(withThreadPin(thread, true)).toEqual({ ...thread, pinned: true });
+    expect(withThreadPin({ ...thread, pinned: false }, true)).toEqual({ ...thread, pinned: true });
+  });
+
+  it("drops the field on unpin, so an unpinned thread and one never pinned are the same record", () => {
+    expect(withThreadPin({ ...thread, pinned: true }, false)).toEqual(thread);
+    expect("pinned" in withThreadPin({ ...thread, pinned: true }, false)).toBe(false);
+    expect("pinned" in withThreadPin(thread, false)).toBe(false);
+  });
+
+  it("drops the pin when a thread settles, and leaves a thread without one as it was", () => {
+    expect(withoutThreadPin({ ...thread, pinned: true })).toEqual(thread);
+    expect("pinned" in withoutThreadPin({ ...thread, pinned: true })).toBe(false);
+    expect(withoutThreadPin(thread)).toEqual(thread);
   });
 });

@@ -418,8 +418,62 @@ describe("Home's board sources", () => {
     ]);
     expect(built?.pinnedThreads.projectNames.get(String(projectId))).toBe("Octant");
 
-    built?.pinnedThreads.onOpenThread(String(threadId));
+    built?.pinnedThreads.onOpenThread(String(threadId), "code");
     expect(closeWorkspaceReaders).toHaveBeenCalledTimes(1);
     expect(selectCodeThread).toHaveBeenCalledExactlyOnceWith(String(threadId));
+  });
+
+  it("adds the pinned Chat and Work rows the window lists, and opens each in its own mode", () => {
+    const selectChatThread = vi.fn();
+    const selectWorkThread = vi.fn();
+    const built = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        activeMode: "code",
+        actions: { closeWorkspaceReaders: vi.fn(), selectChatThread, selectWorkThread } as never,
+        pinnableThreads: [
+          {
+            mode: "chat",
+            thread: { threadId: "chat-1", title: "Pinned chat", pinned: true, activity: "working" },
+          },
+          {
+            mode: "work",
+            thread: {
+              threadId: "work-1",
+              title: "Pinned brief",
+              pinned: true,
+              projectId: "work-project",
+              awaitingKind: "user-input",
+            },
+          },
+          { mode: "chat", thread: { threadId: "chat-2", title: "Not pinned" } },
+        ],
+      }),
+    ).result.current;
+
+    expect(built?.pinnedThreads.threads).toEqual([
+      {
+        mode: "chat",
+        threadId: "chat-1",
+        title: "Pinned chat",
+        pinned: true,
+        lifecycle: "active",
+        executing: true,
+      },
+      {
+        mode: "work",
+        threadId: "work-1",
+        title: "Pinned brief",
+        projectId: "work-project",
+        pinned: true,
+        lifecycle: "active",
+        awaitingKind: "user-input",
+      },
+    ]);
+
+    built?.pinnedThreads.onOpenThread("chat-1", "chat");
+    built?.pinnedThreads.onOpenThread("work-1", "work");
+    expect(selectChatThread).toHaveBeenCalledExactlyOnceWith("chat-1");
+    expect(selectWorkThread).toHaveBeenCalledExactlyOnceWith("work-1");
   });
 });

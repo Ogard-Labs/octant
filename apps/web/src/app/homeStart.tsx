@@ -32,7 +32,7 @@ import type {
   HomeReadAvailability,
   IssuesReadSource,
   OtherComputerAsk,
-  PinnedCodeThreadEntry,
+  PinnedThreadEntry,
   WorkingThreadsReadSource,
 } from "../home/board/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
@@ -57,7 +57,7 @@ import type {
 } from "../home/runningServices";
 import type { WorkingNowThread } from "../home/workingNow";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
-import type { ThreadProviderIdentity } from "../shell/navigationModel";
+import { threadRowActivity, type ThreadProviderIdentity } from "../shell/navigationModel";
 import type { useShellController } from "../shell/useShellController";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
@@ -117,6 +117,8 @@ export interface HomeStartInput {
   readonly codeClient: CodeClient;
   /** Active Code threads held in window memory across all modes, for Pinned threads. */
   readonly codeNavigation?: ReadonlyArray<CodeThreadNavigationItem> | undefined;
+  /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
+  readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
   /** Active Code Projects on this computer, for excluding already-cloned repositories. */
   readonly codeProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
@@ -477,7 +479,23 @@ function buildHomeBoardSources(
     const branch = checkoutBranchById.get(String(thread.checkoutId));
     if (branch !== undefined) threadBranchById.set(String(thread.id), branch);
   }
-  const pinnedCodeThreads: ReadonlyArray<PinnedCodeThreadEntry> = (input.codeNavigation ?? []).map(
+  // A Chat or Work row is already the sidebar's own row, so its state is read
+  // the way the sidebar reads it.
+  const pinnedModeThreads: ReadonlyArray<PinnedThreadEntry> = (input.pinnableThreads ?? [])
+    .filter(({ mode, thread }) => mode !== "code" && thread.pinned === true)
+    .map(({ mode, thread }) => ({
+      mode,
+      threadId: thread.threadId,
+      title: thread.title,
+      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+      pinned: true,
+      lifecycle: "active" as const,
+      ...(threadRowActivity(thread) === "working" ? { executing: true } : {}),
+      ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
+      ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+      ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
+    }));
+  const pinnedCodeThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(
     (entry) => {
       const branch = entry.checkoutChip?.label ?? threadBranchById.get(String(entry.threadId));
       return {
@@ -682,9 +700,9 @@ function buildHomeBoardSources(
       },
     },
     pinnedThreads: {
-      threads: pinnedCodeThreads,
+      threads: [...pinnedCodeThreads, ...pinnedModeThreads],
       projectNames: allProjectNames,
-      onOpenThread: (threadId) => openThread("code", threadId),
+      onOpenThread: (threadId, mode) => openThread(mode, threadId),
       onOpenList: actions.closeWorkspaceReaders,
     },
     failingChecks: {

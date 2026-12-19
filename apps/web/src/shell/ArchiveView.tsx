@@ -1,6 +1,9 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeArchivedThreads, WorkArchivedThreads } from "@octant/contracts";
+import type {
+  ChatArchivedThreads,
+  CodeArchivedThreads,
+  WorkArchivedThreads,
+} from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { Archive } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,19 +25,14 @@ export interface ArchiveProject {
 }
 
 export interface ArchiveViewProps {
-  readonly chatClient?: Pick<ChatClient, "search">;
-  /** Archived Code and Work threads page from the host; navigation does not list them. */
+  /** Archived threads page from the host, a mode at a time; navigation does not list them. */
+  readonly chatClient?: ArchiveReader<ChatArchivedThreads["threads"][number]>;
   readonly codeClient?: ArchiveReader<CodeArchivedThreads["threads"][number]>;
   readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
   readonly onClose: () => void;
   readonly onOpenThread: (entry: ArchivedThreadEntry) => void;
   readonly projects: ReadonlyArray<ArchiveProject>;
 }
-
-type ChatArchiveState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly entries: ReadonlyArray<ArchivedThreadEntry> }
-  | { readonly kind: "unavailable" };
 
 /** The archived threads of one mode, a page at a time; `nextCursor` is present while older ones remain. */
 interface ArchivePages {
@@ -115,7 +113,7 @@ const ALL_PROJECTS = "all";
 const UNFILED = "unfiled";
 
 /**
- * The oldest time every paged mode has loaded back to. Code and Work page
+ * The oldest time every paged mode has loaded back to. The modes page
  * separately, newest first, so a mode with older pages left may still hold
  * threads newer than another mode's loaded ones: a row older than this horizon
  * is held back, or the next page would land above rows already shown.
@@ -132,7 +130,13 @@ function loadedHorizon(sources: ReadonlyArray<ArchivePages>): string | undefined
 
 export function ArchiveView(props: ArchiveViewProps) {
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
-  const [chatArchive, setChatArchive] = useState<ChatArchiveState>({ kind: "loading" });
+  const chat = useArchivePages(props.chatClient, (thread) => ({
+    mode: "chat",
+    threadId: String(thread.id),
+    title: thread.title,
+    ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+    updatedAt: thread.updatedAt,
+  }));
   const code = useArchivePages(props.codeClient, (thread) => ({
     mode: "code",
     threadId: String(thread.id),
@@ -148,47 +152,9 @@ export function ArchiveView(props: ArchiveViewProps) {
     updatedAt: thread.updatedAt,
   }));
 
-  useEffect(() => {
-    let active = true;
-    if (props.chatClient === undefined) {
-      setChatArchive({ kind: "unavailable" });
-      return () => {
-        active = false;
-      };
-    }
-    setChatArchive({ kind: "loading" });
-    void props.chatClient
-      .search("")
-      .then((threads) => {
-        if (!active) return;
-        setChatArchive({
-          kind: "ready",
-          entries: threads
-            .filter((thread) => thread.lifecycle === "archived")
-            .map((thread) => ({
-              mode: "chat",
-              threadId: String(thread.id),
-              title: thread.title,
-              ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-              updatedAt: thread.updatedAt,
-            })),
-        });
-      })
-      .catch(() => {
-        if (active) setChatArchive({ kind: "unavailable" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [props.chatClient]);
-
-  const horizon = loadedHorizon([code.pages, work.pages]);
+  const horizon = loadedHorizon([code.pages, work.pages, chat.pages]);
   const entries = useMemo(() => {
-    const combined = [
-      ...code.pages.entries,
-      ...work.pages.entries,
-      ...(chatArchive.kind === "ready" ? chatArchive.entries : []),
-    ];
+    const combined = [...code.pages.entries, ...work.pages.entries, ...chat.pages.entries];
     return combined
       .filter((entry) => {
         if (horizon !== undefined && (entry.updatedAt ?? "") < horizon) return false;
@@ -197,27 +163,30 @@ export function ArchiveView(props: ArchiveViewProps) {
         return entry.projectId === projectFilter;
       })
       .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
-  }, [chatArchive, code.pages.entries, horizon, projectFilter, work.pages.entries]);
+  }, [chat.pages.entries, code.pages.entries, horizon, projectFilter, work.pages.entries]);
 
   // A filter over nothing frames the one empty line in controls that cannot
   // change it. Once a filter is chosen it stays, as the way out of its result.
   const loadingArchive =
-    chatArchive.kind === "loading" ||
+    chat.pages.status === "loading" ||
     code.pages.status === "loading" ||
     work.pages.status === "loading";
   const firstLoad = loadingArchive && entries.length === 0;
   const nothingArchived = !loadingArchive && projectFilter === ALL_PROJECTS && entries.length === 0;
-  const olderArchived = code.pages.nextCursor !== undefined || work.pages.nextCursor !== undefined;
+  const olderArchived =
+    code.pages.nextCursor !== undefined ||
+    work.pages.nextCursor !== undefined ||
+    chat.pages.nextCursor !== undefined;
   // A read that failed is not an empty archive: the empty line says so
   // instead of "Nothing archived", and the status lines stay for a list.
   const archiveUnreadable =
     code.pages.status === "unavailable" ||
     work.pages.status === "unavailable" ||
-    chatArchive.kind === "unavailable";
+    chat.pages.status === "unavailable";
   // Only the mode whose loaded pages end at the horizon holds rows back; a
   // page from another mode would add rows that stay hidden.
   const loadOlderArchived = () => {
-    for (const source of [code, work]) {
+    for (const source of [code, work, chat]) {
       if (
         source.pages.nextCursor !== undefined &&
         (source.pages.entries.at(-1)?.updatedAt ?? "") === horizon
@@ -229,7 +198,7 @@ export function ArchiveView(props: ArchiveViewProps) {
 
   const showOlder = olderArchived ? (
     <OctantButton
-      disabled={code.pages.loadingMore || work.pages.loadingMore}
+      disabled={code.pages.loadingMore || work.pages.loadingMore || chat.pages.loadingMore}
       onClick={loadOlderArchived}
       size="sm"
       type="button"
@@ -335,7 +304,7 @@ export function ArchiveView(props: ArchiveViewProps) {
         </p>
       ) : null}
 
-      {entries.length > 0 && chatArchive.kind === "unavailable" ? (
+      {entries.length > 0 && chat.pages.status === "unavailable" ? (
         <p className="oct-meta" role="status">
           Chat archive is unavailable for now. Work and Code results still show.
         </p>

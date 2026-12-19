@@ -14,8 +14,9 @@ import {
 /**
  * What the phone may do to a thread's place in the list, through the same
  * commands a desktop row menu sends: snooze it until a time, wake it, put it
- * away or reopen it, and pin or unpin a Code thread (pinning is Code-only, as
- * on the desktop). It may also rename, archive or restore a thread, and mark a
+ * away or reopen it, and pin or unpin a Code thread (the phone pins Code
+ * threads only; a Chat or Work thread is pinned from the computer, and the
+ * phone lists it as pinned). It may also rename, archive or restore a thread, and mark a
  * Code thread done. A Work thread's Done needs its delivery target, which a
  * row does not carry, so it is refused here and left to Settle. The host checks
  * authority and the thread's version.
@@ -78,7 +79,7 @@ export async function setMobileThreadRest(input: {
       status: "refused",
       message:
         input.action.kind === "pin"
-          ? "Only a Code thread can be pinned."
+          ? "Only a Code thread can be pinned from the phone."
           : "Only a Code thread can be marked done from the phone. Settle this one instead.",
     };
   }
