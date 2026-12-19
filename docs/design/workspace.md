@@ -2190,7 +2190,11 @@ Every tab has the same controls: the named **Filter** and Refresh at the end
 of the tabs' row, both 28px. Refresh stood alone on the title's row, and its
 tooltip fell over Filter under it. Needs you filters by what waits; GitHub and Linear
 filter to **All** or **Unseen**. A Linear row's identifier is in the one meta
-ink, and its state is its glyph's.
+ink, and its state is its glyph's. The rows are the focus stops, with the shared
+ring, and Up and Down move between them; the tab panel is no stop of its own,
+since it took the first Tab and ringed the whole list. A Linear list cut at
+its first page says "Open Linear for the rest." with **Open Linear** as a link
+in the sentence, where a 24px button set uneven gaps in the line.
 
 ### List pages and empty states
 

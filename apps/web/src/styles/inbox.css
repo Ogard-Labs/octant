@@ -118,6 +118,17 @@
   padding: var(--oct-space-1) var(--oct-space-2);
 }
 
+/* "Open Linear" reads as a link in its sentence: the sentence's size and line,
+   underlined, with no button box to set gaps around it. */
+.inbox-card__note .inbox-card__inline-link {
+  height: auto;
+  min-height: 0;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  vertical-align: baseline;
+}
+
 .inbox-card__skeleton {
   display: block;
   height: 12px;
