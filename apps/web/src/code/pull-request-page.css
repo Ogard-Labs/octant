@@ -111,7 +111,7 @@
 }
 
 /* Refresh ends the header at every width; the freshness stands just before
-   it, and Babysit multiple, where it shows, before that. */
+   it, and Babysit pull requests, where it shows, before that. */
 .pr-page__bulk,
 .pr-page__freshness,
 .pr-page__refresh {
@@ -1823,7 +1823,7 @@
 }
 
 /* The checks control is a status chip that opens: the chip's height, fill and
-   corner, so "Checks passed" here and "Checks failing" beside it are one kind
+   corner, so "Checks passing" here and "Checks failing" beside it are one kind
    of thing. As plain coloured text it read as a second style for one state. */
 .pr-page__row-controls .pr-checks-trigger {
   min-height: 20px;

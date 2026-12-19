@@ -2497,7 +2497,7 @@ merge requests in the same page when the host answers with GitLab
 A GitLab row is drawn as a GitHub row is, with `!12` where GitHub shows
 `#2344`, "merge request !12" in its accessible name and tooltips, "Pipeline"
 where GitHub says "Checks" (a passing pipeline without listed jobs reads
-**Pipeline passed**), and the
+**Pipeline passing**, the word the Checks filter uses), and the
 repository's full path (the namespace and name) where the list spans
 repositories; groups are kept per forge and address, so one path on two
 addresses is two groups. In the right dock a GitLab tab reads `!12`, and two

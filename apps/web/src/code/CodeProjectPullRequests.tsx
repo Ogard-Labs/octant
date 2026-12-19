@@ -1378,7 +1378,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       </OctantTooltip>
     ) : null;
 
-  // Babysit multiple acts on the page's pull requests, so it is one of the
+  // Babysit pull requests acts on the page's pull requests, so it is one of the
   // header's actions; under the search it stood alone on a row of its own.
   const bulkBabysit =
     ready &&
@@ -1388,11 +1388,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       <OctantButton
         className="pr-page__bulk"
         onClick={() => setBulkRows(babysitRows)}
-        size="sm"
         type="button"
         variant="outline"
       >
-        Babysit multiple…
+        Babysit pull requests
       </OctantButton>
     ) : null;
   const withDetail = props.renderDetail !== undefined;
@@ -1755,7 +1754,9 @@ function RepositorySettingsMenu(props: {
   readonly agentMerge?: ProjectSetting;
   readonly agentForgeChoices?: AgentForgeChoices;
 }) {
-  // A permission someone gave is read off the closed button, not found in the menu.
+  // A permission someone gave is read off the closed button's name and
+  // tooltip, not found in the menu. A dot on the "…" read as a stray mark over
+  // its glyph.
   const mergeRepositories = props.projects
     .filter((project) => props.agentMerge?.enabledFor(project.projectId) === true)
     .map((project) =>
@@ -1767,7 +1768,6 @@ function RepositorySettingsMenu(props: {
   return (
     <OctantMenuRoot>
       <WorkListMenuTrigger
-        active={mergeRepositories.length > 0}
         label={
           mergeRepositories.length === 0
             ? "Repository settings"
@@ -1993,7 +1993,8 @@ function PullRequestRows(props: {
                   <OctantStatusChip glyph="check-circle" tone="positive">
                     {showPassed
                       ? // GitLab runs one pipeline per merge request, and calls it that.
-                        `${row.forge === "gitlab" ? "Pipeline" : "Checks"} passed`
+                        // "passing", as the Checks filter names the same rows.
+                        `${row.forge === "gitlab" ? "Pipeline" : "Checks"} passing`
                       : "Mergeable"}
                   </OctantStatusChip>
                 ) : null}

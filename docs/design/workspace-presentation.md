@@ -2234,7 +2234,7 @@ requests the freshness keeps its words in a 900px window too; only a page too
 narrow for them lets it step aside. Like Projects, To-dos and Board, these
 headers draw no rule under themselves. Beside its title Pull requests carries
 **Saved views** in words and one **…** menu holding the repositories'
-settings, and **Babysit multiple…** joins the header's actions before the
+settings, and **Babysit pull requests** joins the header's actions before the
 freshness; **Filter** and **Sort**, which shape the list, end the list's count
 row as words, where Issues and Linear keep **Sort**. No bare icon stands beside
 the title or on the count row, the side panel's list included: four icons there
@@ -2288,7 +2288,9 @@ A pinned request or active watch keeps its mark. A checks popover replaces
 the corresponding status, including the success mark. Checks have their own
 success, progress and error marks, independent of the lifecycle glyph and
 number. Without individual
-runs a passing summary reads **Checks passed**. The status, branches and
+runs a passing summary reads **Checks passing**, the word the filter, the
+row's tooltip and "Checks failing" and "Checks pending" use; the chip said
+"passed" where the filter said "passing". The status, branches and
 stack position remain available on hover and to the keyboard. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
 snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding
@@ -2297,8 +2299,11 @@ Agents may comment on pull requests and Refresh on GitHub. A GitLab Project's
 menu holds Agents may merge, Agents may comment on merge requests and
 Refresh. A Project on neither supported forge is
 one notice at the foot, never an empty block. Where agents may merge is on, the
-group shows a quiet chip and the Repository settings button a dot. The Issues
-place uses the same row, group head and Sort menu. Babysit multiple… opens
+group shows a quiet chip and the Repository settings button says so in its
+name and tooltip; a dot on its "…" read as a stray mark over the glyph. The
+Issues place uses the same row, group head and Sort menu. **Babysit pull
+requests**, a 28px outline button in the header (its "Babysit multiple…" read
+as a cut label), opens
 with every listed request that has a linked thread ticked, so Start names how
 many it will watch. The dock packs its search,
 freshness and rows at the top of its scroll area in the same row anatomy, one

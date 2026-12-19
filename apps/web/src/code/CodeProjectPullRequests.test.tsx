@@ -494,7 +494,7 @@ describe("CodeProjectPullRequests", () => {
         }}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: /Babysit multiple/ }));
+    await user.click(await screen.findByRole("button", { name: "Babysit pull requests" }));
     const dialog = within(screen.getByRole("dialog"));
     for (const number of [12, 13, 14, 15])
       expect(dialog.getByRole("checkbox", { name: new RegExp("#" + number) })).toBeChecked();
@@ -633,7 +633,7 @@ describe("CodeProjectPullRequests", () => {
     expect(within(meta as HTMLElement).getByText("octocat")).toBeVisible();
     expect(within(meta as HTMLElement).getByText(/^(\d+[mhd]|now)$/)).toBeVisible();
     expect(within(row).getByText("#12")).toHaveClass("work-list__number");
-    expect(screen.getByText("Checks passed")).toBeVisible();
+    expect(screen.getByText("Checks passing")).toBeVisible();
     expect(row.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(
       within(row).getByText(
@@ -679,11 +679,11 @@ describe("CodeProjectPullRequests", () => {
     const title = await screen.findByRole("button", { name: /List active pull requests/ });
     const checks = screen.getByRole("button", { name: /Checks for pull request #12/ });
     const pin = screen.getByRole("button", { name: "Pin pull request #12" });
-    expect(checks).toHaveTextContent("Checks passed");
+    expect(checks).toHaveTextContent("Checks passing");
     expect(checks.closest(".pr-page__row-controls")).toContainElement(pin);
     expect(title.closest("li")).toContainElement(checks);
     expect(title.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
-    expect(screen.getAllByText("Checks passed")).toHaveLength(1);
+    expect(screen.getAllByText("Checks passing")).toHaveLength(1);
   });
 
   it("opens the checks popover from a pull-request row without selecting the row", async () => {
@@ -1740,7 +1740,7 @@ describe("CodeProjectPullRequests", () => {
     expect(within(group).queryByText("Agents may merge")).toBeNull();
   });
 
-  it("marks the Repository settings button and names where agents may merge when not grouped", async () => {
+  it("names where agents may merge on the Repository settings button when not grouped", async () => {
     const user = userEvent.setup();
     renderWorkspace({
       agentMerge: { enabledFor: () => true, setEnabled: vi.fn(async () => true) },
@@ -1750,7 +1750,8 @@ describe("CodeProjectPullRequests", () => {
     const button = screen.getByRole("button", {
       name: "Repository settings, agents may merge in octant/octant",
     });
-    expect(button.querySelector(".work-list__active-dot")).not.toBeNull();
+    // Said in the name and the tooltip; a dot on the "…" read as a stray mark.
+    expect(button.querySelector(".work-list__active-dot")).toBeNull();
     await user.hover(button);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Repository settings. Agents may merge in octant/octant",
@@ -1827,7 +1828,7 @@ describe("CodeProjectPullRequests", () => {
     const row = await screen.findByRole("button", { name: /List active pull requests/i });
 
     expect(row.closest("li")?.querySelector("[data-status]")).toBeNull();
-    expect(row.closest("li")).toContainElement(screen.getByText("Checks passed"));
+    expect(row.closest("li")).toContainElement(screen.getByText("Checks passing"));
     expect(screen.queryByText("Mergeable")).toBeNull();
     expect(
       within(row).getByText(/feature\/manual-refresh → development/, { selector: ".sr-only" }),
@@ -2175,7 +2176,7 @@ describe("CodeProjectPullRequests", () => {
       .getByRole("button", { name: /List active pull requests/ })
       .closest("li");
     expect(selected).toHaveAttribute("data-selected", "true");
-    expect(selected).toContainElement(screen.getByText("Checks passed"));
+    expect(selected).toContainElement(screen.getByText("Checks passing"));
     expect(selected).toContainElement(screen.getByRole("button", { name: "Pin pull request #12" }));
     expect(onSelectRow).not.toHaveBeenCalled();
   });
@@ -2763,7 +2764,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(await dialog.findByRole("alert")).toHaveTextContent(/Auto-fix.*GitLab/);
     await user.click(dialog.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("button", { name: "Babysit octant/octant#12" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /Babysit multiple/ }));
+    await user.click(screen.getByRole("button", { name: "Babysit pull requests" }));
     expect(await screen.findByRole("checkbox", { name: /acme\/platform\/app!12/ })).toBeEnabled();
     expect(screen.getByRole("checkbox", { name: /octant\/octant#12/ })).toBeEnabled();
   });

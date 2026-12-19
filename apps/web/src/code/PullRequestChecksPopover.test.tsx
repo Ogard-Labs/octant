@@ -53,7 +53,7 @@ describe("describePullRequestChecks", () => {
     ]);
     expect(info.heading).toBe("All checks have passed");
     expect(info.summary).toBe("1 passed · 1 skipped");
-    expect(info.pillLabel).toBe("Checks passed");
+    expect(info.pillLabel).toBe("Checks passing");
     expect(info.tone).toBe("positive");
     expect(info.triggerState).toBe("success");
   });
@@ -67,7 +67,7 @@ describe("describePullRequestChecks", () => {
       120,
     );
     expect(allPassing.summary).toBe("120 of 120 passed");
-    expect(allPassing.pillLabel).toBe("Checks passed");
+    expect(allPassing.pillLabel).toBe("Checks passing");
 
     const allRunning = describePullRequestChecks(
       Array.from({ length: 100 }, (_, index) => ({
@@ -246,7 +246,7 @@ describe("PullRequestChecksPopover", () => {
           name: `skip-${String(index)}`,
           state: "neutral" as const,
         }))}
-        trigger={<span>Checks passed</span>}
+        trigger={<span>Checks passing</span>}
         triggerLabel="Checks: 20 passed · 100+ skipped"
         truncated
       />,
