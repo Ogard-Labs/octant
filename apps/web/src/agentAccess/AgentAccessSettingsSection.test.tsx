@@ -131,7 +131,7 @@ describe("Settings › Agent access", () => {
     };
     await makeGrant("Plain", []);
     await makeGrant("Tidy", [
-      "Let it archive its threads",
+      "Let it archive and restore its threads",
       "Let it change the model of its threads",
     ]);
     const toolsOf = (index: number) => {

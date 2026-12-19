@@ -33,8 +33,11 @@ export interface ArchiveViewProps {
   readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
   readonly onClose: () => void;
   readonly onOpenThread: (entry: ArchivedThreadEntry) => void;
-  /** Restore, with Undo; true once the host accepted it, and the row then leaves the page. */
-  readonly onRestoreThread?: (entry: ArchivedThreadEntry) => Promise<boolean>;
+  /**
+   * Restore, with Undo; true once the host accepted it, and the row then
+   * leaves the page. `onUndone` brings it back once the Undo archived it again.
+   */
+  readonly onRestoreThread?: (entry: ArchivedThreadEntry, onUndone: () => void) => Promise<boolean>;
   readonly projects: ReadonlyArray<ArchiveProject>;
 }
 
@@ -157,7 +160,8 @@ export function ArchiveView(props: ArchiveViewProps) {
     ...(thread.completionConfirmed === true ? { workDone: true } : {}),
   }));
 
-  // Rows the host restored leave the page; the rest wait on their answer.
+  // Rows the host restored leave the page until their Undo archives them
+  // again; the rest wait on their answer.
   const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
   const [restoring, setRestoring] = useState<ReadonlySet<string>>(() => new Set());
   const rowKey = (entry: ArchivedThreadEntry) => `${entry.mode}:${entry.threadId}`;
@@ -166,7 +170,13 @@ export function ArchiveView(props: ArchiveViewProps) {
     if (onRestoreThread === undefined) return;
     const key = rowKey(entry);
     setRestoring((current) => new Set(current).add(key));
-    void onRestoreThread(entry)
+    const undone = () =>
+      setRestored((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    void onRestoreThread(entry, undone)
       .catch(() => false)
       .then((accepted) => {
         setRestoring((current) => {

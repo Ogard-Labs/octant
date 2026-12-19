@@ -486,14 +486,21 @@ describe("Archive and Restore", () => {
     const shell = shellActions();
     // An archived thread has no row to read.
     shell.threadRestRow.mockReturnValue(undefined as never);
+    const onUndone = vi.fn();
     await expect(
-      restoreArchivedThread(shell, { mode: "code", threadId: CODE_ID, title: "Old work" }),
+      restoreArchivedThread(
+        shell,
+        { mode: "code", threadId: CODE_ID, title: "Old work" },
+        onUndone,
+      ),
     ).resolves.toBe(true);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     expect(shell.offered[0]).toMatchObject({ title: "Restored", detail: "Old work" });
 
     shell.offered[0]?.undo();
     await vi.waitFor(() => expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID));
+    // The caller hears that the thread is archived again, so its page can list it.
+    await vi.waitFor(() => expect(onUndone).toHaveBeenCalledOnce());
   });
 
   it("shows the host's sentence when Restore is refused, and offers no Undo", async () => {

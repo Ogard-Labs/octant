@@ -59,7 +59,7 @@ const MODE_LABELS: Readonly<Record<AgentGrantMode, string>> = {
 };
 const OPT_IN_TOOL_LABELS: Readonly<Record<(typeof AGENT_GRANT_OPT_IN_TOOLS)[number], string>> = {
   answer_question: "Let it answer its threads' questions",
-  archive_thread: "Let it archive its threads",
+  archive_thread: "Let it archive and restore its threads",
   set_thread_model: "Let it change the model of its threads",
 };
 const isOptInTool = (tool: AgentGrantTool) =>

@@ -8146,7 +8146,7 @@ function LaunchedShell(
       archiveCodeThread: codeController.archiveThread,
       restoreChatThread: chatController.restoreThread,
       restoreCodeThread: codeController.restoreThread,
-      restoreArchivedThread: (entry) => restoreArchivedThread(actions, entry),
+      restoreArchivedThread: (entry, onUndone) => restoreArchivedThread(actions, entry, onUndone),
       clearFocus: controller.clearFocus,
       closeBottomPanel,
       closeBottomPanelTab,

@@ -1,7 +1,7 @@
 import { decodeChatThread } from "@octant/contracts/chat";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -160,7 +160,11 @@ describe("ArchiveView", () => {
   it("restores a row with its own button, drops it once the host accepts, and keeps one the host refuses", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
-    const onRestoreThread = vi.fn(async (entry: ArchivedThreadEntry) => entry.mode === "code");
+    let undoCode = () => {};
+    const onRestoreThread = vi.fn(async (entry: ArchivedThreadEntry, onUndone: () => void) => {
+      if (entry.mode === "code") undoCode = onUndone;
+      return entry.mode === "code";
+    });
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
@@ -180,16 +184,24 @@ describe("ArchiveView", () => {
     await user.click(
       await screen.findByRole("button", { name: "Restore Archived implementation" }),
     );
-    expect(onRestoreThread).toHaveBeenCalledWith(codeEntry);
+    expect(onRestoreThread).toHaveBeenCalledWith(codeEntry, expect.any(Function));
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { name: "Restore Archived implementation" }),
       ).not.toBeInTheDocument(),
     );
+    // Its Undo archived it again, so it is back on the page.
+    act(() => undoCode());
+    expect(
+      await screen.findByRole("button", { name: "Restore Archived implementation" }),
+    ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Restore Archived brief" }));
     // A Work task marked Done says so, so its Undo can mark it Done again.
-    expect(onRestoreThread).toHaveBeenLastCalledWith({ ...unfiledWorkEntry, workDone: true });
+    expect(onRestoreThread).toHaveBeenLastCalledWith(
+      { ...unfiledWorkEntry, workDone: true },
+      expect.any(Function),
+    );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Restore Archived brief" })).toBeEnabled(),
     );

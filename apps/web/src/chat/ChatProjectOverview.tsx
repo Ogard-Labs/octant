@@ -67,6 +67,8 @@ export interface ChatOverviewSection {
   readonly message?: string;
   readonly items?: ReadonlyArray<ChatOverviewItem>;
   readonly archivedItems?: ReadonlyArray<ChatOverviewItem>;
+  /** Says the archived threads could not be read, in place of their list. */
+  readonly archivedMessage?: string;
   /** A bounded overview must name the authoritative path to omitted items. */
   readonly notice?: string;
   /** The complete source behind a compact section, when its item bound applies. */
@@ -126,6 +128,7 @@ function isVisibleOverviewSection(section: ChatOverviewSection): boolean {
     section.status === "ready" &&
     (section.items === undefined || section.items.length === 0) &&
     (section.archivedItems === undefined || section.archivedItems.length === 0) &&
+    section.archivedMessage === undefined &&
     section.notice === undefined &&
     section.completePath === undefined
   ) {
@@ -141,7 +144,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
     props.projectId,
     props.controller?.bootstrap?.threads,
   );
-  const model = props.model ?? withArchivedThreads(loadedModel, archive.items);
+  const model = props.model ?? withArchivedThreads(loadedModel, archive);
   // The sidebar row's own pin reaches this page with the active mode's threads.
   const projectThreads = useProjectThreadsAccess();
   const onPinThread = props.onPinThread ?? projectThreads?.onPinThread;
@@ -759,6 +762,9 @@ function SectionBody(
             ? {}
             : { onLoadOlder: props.onLoadOlderArchived })}
         />
+        {props.section.archivedMessage === undefined ? null : (
+          <p role="status">{props.section.archivedMessage}</p>
+        )}
         {props.section.notice === undefined ? null : <p role="status">{props.section.notice}</p>}
         {props.section.completePath === "project-threads" &&
         props.onViewAllProjectThreads !== undefined ? (
@@ -789,17 +795,22 @@ const ARCHIVED_THREADS_PAGE = 50;
  * because the Chat lists hold active threads only. The read is made again when
  * the Project's listed threads change, so a thread archived or restored moves
  * between the two lists. A host that predates the Project filter refuses the
- * read, and the page then offers no archived list rather than the wrong one.
+ * read, and the page then says so rather than listing the wrong threads. What
+ * was read belongs to its Project, so another Project's page never shows it.
  */
 function useChatProjectArchive(
   client: ChatClient | undefined,
   projectId: ProjectId | undefined,
   listed: ReadonlyArray<{ readonly id: unknown; readonly projectId?: unknown }> | undefined,
-): { readonly items: ReadonlyArray<ChatOverviewItem>; readonly loadOlder?: () => void } {
-  const [pages, setPages] = useState<{
-    readonly items: ReadonlyArray<ChatOverviewItem>;
-    readonly nextCursor?: string;
-  }>();
+): ChatProjectArchive {
+  const [pages, setPages] = useState<
+    | {
+        readonly projectId: string;
+        readonly items: ReadonlyArray<ChatOverviewItem>;
+        readonly nextCursor?: string;
+      }
+    | { readonly projectId: string; readonly unreadable: true }
+  >();
   const members =
     projectId === undefined
       ? ""
@@ -815,27 +826,29 @@ function useChatProjectArchive(
       return;
     }
     let live = true;
-    void client
-      .archivedThreads({ projectId: String(projectId), limit: ARCHIVED_THREADS_PAGE })
-      .then(
-        (page) => {
-          if (!live) return;
-          setPages({
-            items: page.threads.map(archivedItem),
-            ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
-          });
-        },
-        () => {
-          if (live) setPages(undefined);
-        },
-      );
+    const forProject = String(projectId);
+    void client.archivedThreads({ projectId: forProject, limit: ARCHIVED_THREADS_PAGE }).then(
+      (page) => {
+        if (!live) return;
+        setPages({
+          projectId: forProject,
+          items: page.threads.map(archivedItem),
+          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+        });
+      },
+      () => {
+        if (live) setPages({ projectId: forProject, unreadable: true });
+      },
+    );
     return () => {
       live = false;
     };
   }, [client, projectId, members]);
-  const before = pages?.nextCursor;
+  const held = pages?.projectId === String(projectId) ? pages : undefined;
+  if (held !== undefined && "unreadable" in held) return { items: [], unreadable: true };
+  const before = held?.nextCursor;
   return {
-    items: pages?.items ?? [],
+    items: held?.items ?? [],
     ...(before === undefined || client?.archivedThreads === undefined || projectId === undefined
       ? {}
       : {
@@ -849,9 +862,12 @@ function useChatProjectArchive(
               .then(
                 (page) =>
                   setPages((current) =>
-                    current?.nextCursor !== before
+                    current === undefined ||
+                    "unreadable" in current ||
+                    current.nextCursor !== before
                       ? current
                       : {
+                          projectId: current.projectId,
                           items: [...current.items, ...page.threads.map(archivedItem)],
                           ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
                         },
@@ -867,14 +883,21 @@ function archivedItem(thread: { readonly id: unknown; readonly title: string }):
   return { id: String(thread.id), label: thread.title, detail: "Archived" };
 }
 
+interface ChatProjectArchive {
+  readonly items: ReadonlyArray<ChatOverviewItem>;
+  /** The host refused the read, as one that predates the Project filter does. */
+  readonly unreadable?: true;
+  readonly loadOlder?: () => void;
+}
+
 /** The threads section with the Project's archived threads under its own disclosure. */
 function withArchivedThreads(
   model: ChatProjectOverviewModel,
-  archivedItems: ReadonlyArray<ChatOverviewItem>,
+  archive: ChatProjectArchive,
 ): ChatProjectOverviewModel {
   const active = model.threads;
   if (
-    archivedItems.length === 0 ||
+    (archive.items.length === 0 && archive.unreadable !== true) ||
     (active.status !== "ready" && active.status !== "empty" && active.status !== "stale")
   ) {
     return model;
@@ -885,7 +908,9 @@ function withArchivedThreads(
       ...active,
       status: active.status === "empty" ? "ready" : active.status,
       ...(active.status === "empty" ? { message: "No active Chat threads in this Project." } : {}),
-      archivedItems,
+      ...(archive.unreadable === true
+        ? { archivedMessage: "Archived threads could not be read." }
+        : { archivedItems: archive.items }),
     },
   };
 }

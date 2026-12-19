@@ -5418,29 +5418,57 @@ describe("useCodeController", () => {
     ]);
   });
 
-  it("archives a thread and restores it right after, as Undo does, each at the version the other answered", async () => {
-    let held = bootstrap().threads[0]!;
-    const execute = vi.fn(async (command: { kind: string; lifecycle?: string }) => {
-      held = {
-        ...held,
-        version: held.version + 1,
-        lifecycle: command.lifecycle === "archived" ? "archived" : "active",
-      } as typeof held;
-      return { kind: "thread-updated", thread: held } as never;
+  it("archives the open thread and restores it right after, as Undo does, each at the version the other answered", async () => {
+    let version: number = bootstrap().threads[0]!.version;
+    let lifecycle: CodeThreadView["thread"]["lifecycle"] = "active";
+    // The host answers a lifecycle change with the lifecycle alone. Its thread
+    // read, which reloads the open thread, reports what it now holds, and its
+    // list reads leave an archived thread out, as the real host does.
+    const execute = vi.fn(
+      async (command: { kind: string; lifecycle?: CodeThreadView["thread"]["lifecycle"] }) => {
+        version += 1;
+        lifecycle = command.lifecycle ?? lifecycle;
+        return {
+          kind: "thread-lifecycle-changed",
+          threadId: ids.thread,
+          lifecycle: command.lifecycle,
+          version,
+        } as never;
+      },
+    );
+    const client = fakeClient({
+      execute,
+      bootstrap: vi.fn(async () => {
+        const read = bootstrap();
+        return {
+          ...read,
+          threads: read.threads.flatMap((listed) =>
+            String(listed.id) !== String(ids.thread)
+              ? [listed]
+              : lifecycle === "archived"
+                ? []
+                : [{ ...listed, version: version as never }],
+          ),
+        };
+      }),
+      thread: vi.fn(async () => ({
+        ...view(1),
+        thread: { ...thread(1), lifecycle, version: version as never },
+      })),
     });
-    const client = fakeClient({ execute });
-    const { result } = renderHook(() => useCodeController({ client }));
-    await waitFor(() => expect(result.current.status).toBe("ready"));
-    const listed = () => result.current.navigation.map((row) => row.threadId);
+    const { result } = renderHook(() => useCodeController({ activeThreadId: ids.thread, client }));
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
 
     const controller = result.current;
     await act(async () => {
       expect(await controller.archiveThread(ids.thread)).toEqual({ status: "ok" });
     });
-    expect(listed()).not.toContain(String(ids.thread));
+    // The open thread says it is archived, so its notice offers Restore.
+    expect(result.current.activeView?.thread.lifecycle).toBe("archived");
     await act(async () => {
       expect(await result.current.restoreThread(ids.thread)).toEqual({ status: "ok" });
     });
+    expect(result.current.activeView?.thread.lifecycle).toBe("active");
     expect(execute.mock.calls.map(([command]) => command)).toEqual([
       {
         kind: "change-code-thread-lifecycle",
@@ -5455,7 +5483,6 @@ describe("useCodeController", () => {
         lifecycle: "active",
       },
     ]);
-    expect(listed()).toContain(String(ids.thread));
   });
 
   it("moves a thread to another Project with the version it last saw and answers a refusal in the host's words", async () => {

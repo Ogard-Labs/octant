@@ -449,7 +449,7 @@ describe("ChatProjectOverview", () => {
     expect(onOpenThread).not.toHaveBeenCalled();
   });
 
-  it("offers no archived list when the host refuses the Project's archive read", async () => {
+  it("says the archived threads could not be read when the host refuses the Project's archive read", async () => {
     const projectId = "00000000-0000-4000-8000-000000000001" as never;
     const active = {
       id: "00000000-0000-4000-8000-000000000011",
@@ -474,7 +474,7 @@ describe("ChatProjectOverview", () => {
       />,
     );
     expect(await screen.findByText("Plan the launch")).toBeVisible();
-    await waitFor(() => expect(archivedThreads).toHaveBeenCalled());
+    expect(await screen.findByText("Archived threads could not be read.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Show archived threads/ })).not.toBeInTheDocument();
   });
 

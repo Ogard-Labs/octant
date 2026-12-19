@@ -562,7 +562,17 @@ export function withUpdatedThread(
   current: CodeThreadView | undefined,
   result: CodeCommandResult,
 ): CodeThreadView | undefined {
-  if (current === undefined || result.kind !== "thread-updated") return current;
+  if (current === undefined) return current;
+  // Archive and Restore answer with the lifecycle alone; the open thread
+  // follows it, so its view says it is archived and Restore sends its version.
+  if (result.kind === "thread-lifecycle-changed") {
+    if (String(result.threadId) !== String(current.thread.id)) return current;
+    return {
+      ...current,
+      thread: { ...current.thread, lifecycle: result.lifecycle, version: result.version },
+    };
+  }
+  if (result.kind !== "thread-updated") return current;
   if (String(result.thread.id) !== String(current.thread.id)) return current;
   return { ...current, thread: result.thread };
 }

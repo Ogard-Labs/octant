@@ -136,6 +136,7 @@ function runRestChange(
   threadId: string,
   change: ThreadRestChange,
   before: ThreadRestRow | undefined = actions.threadRestRow(mode, threadId),
+  onUndone?: () => void,
 ): Promise<ThreadRestOutcome | undefined> {
   if (gathering !== undefined) {
     gathering.push({ actions, mode, threadId, change, before });
@@ -145,7 +146,15 @@ function runRestChange(
   const sequence = lastRestChange;
   return import("./threadRestRun").then(
     ({ runThreadRestChange }) =>
-      runThreadRestChange({ actions, mode, threadId, change, sequence, before }),
+      runThreadRestChange({
+        actions,
+        mode,
+        threadId,
+        change,
+        sequence,
+        before,
+        ...(onUndone === undefined ? {} : { onUndone }),
+      }),
     () => {
       actions.setWindowNotice(couldNotLoadNotice("this change to the thread"));
       return undefined;
@@ -156,8 +165,10 @@ function runRestChange(
 /**
  * Restore for an archived thread, from the Archive page or the notice above
  * its composer. It offers Undo as every row change does, and says whether the
- * host accepted it, so the page can drop the row; a refusal reads where thread
- * notices appear. The thread has no row while archived, so the caller names it.
+ * host accepted it, so the page can drop the row, and `onUndone` once its Undo
+ * archived the thread again, so the page can show the row again; a refusal
+ * reads where thread notices appear. The thread has no row while archived, so
+ * the caller names it.
  */
 export function restoreArchivedThread(
   actions: ThreadRestShellActions,
@@ -168,6 +179,7 @@ export function restoreArchivedThread(
     /** A Work task marked Done, which Restore un-marks and its Undo marks again. */
     readonly workDone?: boolean;
   },
+  onUndone?: () => void,
 ): Promise<boolean> {
   return runRestChange(
     actions,
@@ -178,6 +190,7 @@ export function restoreArchivedThread(
       title: thread.title,
       ...(thread.workDone === true ? { workDone: true } : {}),
     },
+    onUndone,
   ).then((outcome) => outcome?.status === "ok");
 }
 

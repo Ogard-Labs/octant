@@ -202,6 +202,8 @@ export function runThreadRestChange(input: {
   readonly change: ThreadRestChange;
   readonly sequence: number;
   readonly before: ThreadRestRow | undefined;
+  /** Told once the host accepted this change's Undo. */
+  readonly onUndone?: () => void;
 }): Promise<RestOutcome> {
   const { actions, mode, threadId, change, before } = input;
   const send = senders(actions)[mode];
@@ -234,7 +236,10 @@ export function runThreadRestChange(input: {
               ),
             Promise.resolve({ status: "ok" }),
           )
-          .then(noteRefusal);
+          .then((undone) => {
+            noteRefusal(undone);
+            if (undone.status === "ok") input.onUndone?.();
+          });
       },
     });
     return outcome;

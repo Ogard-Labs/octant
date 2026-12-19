@@ -124,12 +124,14 @@ export type ShellActions = {
   readonly restoreCodeThread: CodeController["restoreThread"];
   /**
    * Restore for an archived thread, from the Archive page or the notice above
-   * its composer, with Undo; true once the host accepted it.
+   * its composer, with Undo; true once the host accepted it, and `onUndone`
+   * once its Undo archived the thread again.
    */
   readonly restoreArchivedThread: (
     entry: Pick<ArchivedThreadEntry, "mode" | "threadId" | "title"> & {
       readonly workDone?: boolean;
     },
+    onUndone?: () => void,
   ) => Promise<boolean>;
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
