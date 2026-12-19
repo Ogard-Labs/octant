@@ -937,7 +937,13 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       navigation,
-      thread: vi.fn(async () => threadView(position)),
+      thread: vi.fn(async () =>
+        decodeChatThreadView({
+          ...threadView(position),
+          thread:
+            position === 8 ? { ...listed, pinned: true, version: listed.version + 1 } : listed,
+        }),
+      ),
       subscribe: vi.fn(async function* () {}),
       execute: vi.fn<ChatClient["execute"]>(async () => {
         position = 8;
@@ -963,6 +969,125 @@ describe("useChatController", () => {
     await waitFor(() => expect(navigation.mock.calls.length).toBeGreaterThan(reads + 1));
     expect(row()).toMatchObject({ pinned: true, unread: false });
     expect(readCursorStore.isUnread(threadId, 8)).toBe(false);
+  });
+
+  it("keeps a read thread read through two commands sent one after the other, as Undo sends them", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    const listed = bootstrap().threads[0];
+    if (listed === undefined) throw new Error("The fixture lists no thread.");
+    // 7 as first seen and read; each command is one more record.
+    let position = 7;
+    let held = listed;
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: bootstrap().threads.map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          providerInstanceId: thread.providerInstanceId,
+          updatedAt: thread.updatedAt,
+          lastSequence: String(thread.id) === String(threadId) ? position : 7,
+          followUpOpen: false,
+          ...(String(thread.id) === String(threadId) && held.pinned === true
+            ? { pinned: true }
+            : {}),
+        })),
+      }),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(position), thread: held })),
+      subscribe: vi.fn(async function* () {}),
+      execute: vi.fn<ChatClient["execute"]>(async (command) => {
+        position += 1;
+        const answer = decodeChatCommandResult({
+          kind: "thread-updated",
+          thread: {
+            ...held,
+            version: held.version + 1,
+            ...(command.kind === "pin-chat-thread" ? { pinned: true } : {}),
+          },
+        });
+        if (answer.kind === "thread-updated") held = answer.thread;
+        return answer;
+      }),
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    const row = () =>
+      result.current.navigation.find((thread) => thread.threadId === String(threadId));
+    await waitFor(() => expect(row()?.unread).toBe(false));
+
+    // One closure sends both, so no render falls between them.
+    const controller = result.current;
+    await act(async () => {
+      expect(await controller.reopenThread(threadId)).toEqual({ status: "ok" });
+      expect(await controller.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+    });
+    const reads = navigation.mock.calls.length;
+    await waitFor(() => expect(navigation.mock.calls.length).toBeGreaterThan(reads + 1));
+    expect(row()).toMatchObject({ pinned: true, unread: false });
+    expect(readCursorStore.isUnread(threadId, 9)).toBe(false);
+  });
+
+  it("reads only its own pin: a reply that reaches the thread right after it stays unread", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    const listed = bootstrap().threads[0];
+    if (listed === undefined) throw new Error("The fixture lists no thread.");
+    // 7 as first seen and read; the pin is journaled at 8 and a reply's first
+    // record at 9, before this window reads the thread again.
+    let position = 7;
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: bootstrap().threads.map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          providerInstanceId: thread.providerInstanceId,
+          updatedAt: thread.updatedAt,
+          lastSequence: String(thread.id) === String(threadId) ? position : 7,
+          followUpOpen: false,
+          ...(String(thread.id) === String(threadId) && position > 7 ? { pinned: true } : {}),
+        })),
+      }),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(async () =>
+        decodeChatThreadView({
+          ...threadView(position),
+          thread:
+            position === 9 ? { ...listed, pinned: true, version: listed.version + 2 } : listed,
+        }),
+      ),
+      subscribe: vi.fn(async function* () {}),
+      execute: vi.fn<ChatClient["execute"]>(async () => {
+        position = 9;
+        return decodeChatCommandResult({
+          kind: "thread-updated",
+          thread: { ...listed, pinned: true, version: listed.version + 1 },
+        });
+      }),
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    const row = () =>
+      result.current.navigation.find((thread) => thread.threadId === String(threadId));
+    await waitFor(() => expect(row()?.unread).toBe(false));
+
+    await act(async () => {
+      expect(await result.current.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+    });
+    await waitFor(() => expect(row()).toMatchObject({ pinned: true, unread: true }));
+    expect(readCursorStore.isUnread(threadId, 9)).toBe(true);
   });
 
   it("completes, snoozes, wakes, and reopens a thread with the version the host holds now", async () => {

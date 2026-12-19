@@ -1264,6 +1264,8 @@ export function useChatController(options: ChatControllerOptions) {
   // A row command asks whether its row was read as the command is sent.
   const navigationRef = useRef(navigation);
   navigationRef.current = navigation;
+  const sequenceByThreadRef = useRef(sequenceByThread);
+  sequenceByThreadRef.current = sequenceByThread;
 
   const execute = useCallback(
     async (
@@ -1802,14 +1804,22 @@ export function useChatController(options: ChatControllerOptions) {
    * to read, yet it moves the thread's place in the journal, which is what a
    * row's unread mark counts. A row that was read before the command is read
    * through it, here and on the person's other devices: without this, pinning
-   * a thread that is not open marked it Finished.
+   * a thread that is not open marked it Finished. Only the command itself is
+   * read this way: `version` is the thread as the command left it, and a
+   * thread the host has since moved again holds something new, which stays
+   * unread.
    */
+  // How far this window read a thread through its own row commands. The list's
+  // positions reach a command only after a render; the second command of one
+  // chain (Undo's reopen, then pin) is sent before that render.
+  const readThroughCommand = useRef(new Map<string, number>());
   const keepRead = useCallback(
-    async (threadId: ChatThreadId) => {
+    async (threadId: ChatThreadId, version: ChatThread["version"]) => {
       const after = await client.thread(threadId).catch(() => undefined);
-      if (after === undefined || !mounted.current) return;
+      if (after === undefined || !mounted.current || after.thread.version !== version) return;
+      readThroughCommand.current.set(String(threadId), after.lastSequence);
       recordSequence(threadId, after.lastSequence);
-      readCursorStore.mark(threadId, after.lastSequence);
+      readCursorStore.markDeferred(threadId, after.lastSequence);
     },
     [client, readCursorStore, recordSequence],
   );
@@ -1837,13 +1847,27 @@ export function useChatController(options: ChatControllerOptions) {
         return { status: "refused", message: "This thread is no longer in the list." };
       }
       const current = await client.thread(threadId).catch(() => undefined);
+      // Read before the command: the row carries no unread mark, and this
+      // window has heard of everything the host held. The command is sent at
+      // the version just read, so the host accepts it only if nothing else
+      // reached the thread in between.
+      const listedAt = sequenceByThreadRef.current.get(String(threadId));
+      const heard =
+        listedAt === undefined
+          ? undefined
+          : Math.max(listedAt, readThroughCommand.current.get(String(threadId)) ?? 0);
       const wasRead =
+        current !== undefined &&
+        heard !== undefined &&
+        current.lastSequence <= heard &&
         navigationRef.current.find((item) => item.threadId === String(threadId))?.unread === false;
       const result = await execute(command(current?.thread.version ?? listed.version));
       if (result !== undefined) {
         if (result.kind === "thread-updated") {
           foldThread(result.thread);
-          if (wasRead && result.thread.lifecycle === "active") await keepRead(threadId);
+          if (wasRead && result.thread.lifecycle === "active") {
+            await keepRead(threadId, result.thread.version);
+          }
         }
         return { status: "ok" };
       }

@@ -1467,7 +1467,9 @@ after it reads as unread instead of becoming the baseline. A Chat thread's
 position also counts the thread's own record, so a row command (a pin, a
 snooze, Never settle) moves it. That is nothing new to read: a Chat row that
 was read when its person sent the command from this window is read through
-it, and the host keeps that position for their other devices.
+that command, and the host keeps that position for their other devices. Only
+the command is read this way. A reply or any other record that reached the
+thread before the window read it again leaves the row unread.
 
 **Read state follows the person** (maintainer decision, 2026-12-13). Each host
 keeps how far its own person has read each thread, journaled forward-only as
