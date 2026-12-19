@@ -46,10 +46,15 @@ const namedControlRows = (
   });
 export const hasNamedControl = (snapshot: string, role: string, name: string): boolean =>
   namedControlRows(snapshot, role, (candidate) => candidate === name).length > 0;
-export const endpointContinueReady = (snapshot: string): boolean => {
-  const rows = namedControlRows(snapshot, "AXButton", (name) => name === "Continue");
+const singleReadyButton = (snapshot: string, button: string): boolean => {
+  const rows = namedControlRows(snapshot, "AXButton", (name) => name === button);
   return rows.length === 1 && rows[0]?.endsWith(" | readiness:true") === true;
 };
+export const endpointContinueReady = (snapshot: string): boolean =>
+  singleReadyButton(snapshot, "Continue");
+// Add endpoint opens Add provider on its endpoint choices, where Next stays
+// off until a card is chosen. A press on it while off is refused, not retried.
+export const endpointNextReady = (snapshot: string): boolean => singleReadyButton(snapshot, "Next");
 // Settings lists a Work section of its own and stays in the tree for a moment
 // after Close Settings is pressed. Revealing that row as it was torn down read
 // -25202 (seen 2026-11-24), so the app's entry counts only once Settings is gone.
@@ -797,7 +802,10 @@ process.once("SIGINT", () => finish(false));`,
             )
               throw Error("Unexpected fixture field label.");
             const row = `${control.role} | ${control.title || control.fieldLabel || ""} | ${control.description} | ${control.value ?? ""}`;
-            if (control.role === "AXButton" && controlName(row) === "Continue") {
+            if (
+              control.role === "AXButton" &&
+              (controlName(row) === "Continue" || controlName(row) === "Next")
+            ) {
               if (
                 typeof control.continueOwnerMatched !== "boolean" ||
                 typeof control.continueOwnerReadError !== "number" ||
@@ -809,7 +817,7 @@ process.once("SIGINT", () => finish(false));`,
                   control.continueEnabled !== true &&
                   control.continueEnabled !== false)
               )
-                throw Error("Invalid exact Continue readiness shape.");
+                throw Error("Invalid exact button readiness shape.");
               const state =
                 control.continueOwnerMatched === true &&
                 control.continueOwnerReadError === 0 &&
@@ -945,9 +953,17 @@ end run`;
       };
       const settings = async () => {
         await openSettings();
-        await wait("settings", (s) => s.includes("Data & storage"));
-        await native("reveal", "Data & storage");
-        await native("click", "Data & storage");
+        // The preference and the profile list are on Settings › Browser.
+        // Data & storage, which held them, is still a section of Settings
+        // alone, so it shows that Settings is the page being read.
+        await wait(
+          "settings",
+          (s) =>
+            hasNamedControl(s, "AXButton", "Data & storage") &&
+            hasNamedControl(s, "AXButton", "Browser"),
+        );
+        await native("reveal", "Browser");
+        await native("click", "Browser");
         await wait(
           "loaded-preference",
           (s) => s.includes(preference) && s.includes("New account profile…"),
@@ -989,10 +1005,20 @@ end run`;
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();
-          await wait("settings-harness", (s) => s.includes("Octant Harness"));
-          await native("reveal", "Octant Harness");
-          await native("click", "Octant Harness");
-          await wait("add-endpoint", (s) => s.includes("Add endpoint"), 12_000, 500);
+          // Model endpoints are a section of Providers & Models. Octant
+          // Harness holds the roles and, with no endpoint yet, only a way
+          // there; the route waited on that page for a button it no longer has.
+          await wait("settings-providers", (s) =>
+            hasNamedControl(s, "AXButton", "Providers & Models"),
+          );
+          await native("reveal", "Providers & Models");
+          await native("click", "Providers & Models");
+          await wait(
+            "add-endpoint",
+            (s) => hasNamedControl(s, "AXButton", "Add endpoint"),
+            12_000,
+            500,
+          );
           await native("reveal", "Add endpoint");
           await native("click", "Add endpoint");
           const kindLabel =
@@ -1005,6 +1031,10 @@ end run`;
           if (kind === undefined) throw Error("Observed endpoint kind has no exact source label.");
           await native("reveal", kind);
           await native("click", kind);
+          // The kind is a card on Add provider's first step; Next starts
+          // its steps once a card is chosen.
+          await wait("endpoint-kind-chosen", endpointNextReady);
+          await native("click", "Next");
           await wait(
             "endpoint-fixed-fields",
             (s) =>

@@ -1494,7 +1494,7 @@ while next < pending.count, next < treeNodeLimit, Date() < treeDeadline {
     if nodeRole == "AXSecureTextField" || nodeSubrole == "AXSecureTextField" { continue }
     let isEndpointDialog = parentIsEndpointDialog ||
         (nodeSubrole == "AXApplicationDialog" &&
-         (label(node, kAXTitleAttribute as CFString) == "Add a model endpoint" || label(node, kAXDescriptionAttribute as CFString) == "Add a model endpoint"))
+         (label(node, kAXTitleAttribute as CFString) == "Add provider" || label(node, kAXDescriptionAttribute as CFString) == "Add provider"))
     var isToast = parentIsToast
     if mode == "quit-hint", !isToast, nodeRole == "AXGroup" {
         var classes: CFTypeRef?
@@ -1543,7 +1543,9 @@ while next < pending.count, next < treeNodeLimit, Date() < treeDeadline {
             }
         }
         var control: [String: Any] = ["role": nodeRole, "title": title, "description": description, "depth": depth]
-        if mode == "read", nodeRole == "AXButton", controlName(title: title, description: description) == "Continue" {
+        // Continue and the dialog's Next are pressed only once enabled, so
+        // both report whether they are.
+        if mode == "read", nodeRole == "AXButton", ["Continue", "Next"].contains(controlName(title: title, description: description) ?? "") {
             var ownerPid: pid_t = 0, enabled: CFTypeRef?
             let ownerStatus = AXUIElementGetPid(node, &ownerPid)
             control["continueOwnerReadError"] = ownerStatus.rawValue
@@ -1658,7 +1660,7 @@ if mode == "click" || mode == "reveal" || fillsFixtureField {
         action["availableActions"] = availableActions.prefix(32).map { String($0.prefix(256)) }
         action["actionNamesTruncated"] = actionNamesTruncated
         if targetIdentityRead == .success, targetPid == processId {
-            if mode == "reveal", ["Data & storage", preferenceTitle, "Octant Harness", "Add endpoint", "OpenAI-compatible", "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.", "Advanced", "It takes no key", "It takes no key Only for a server on this computer, such as one at 127.0.0.1.", "Check and add", "Continue and verify tools (1 request)", "Back to app", "Work", "In a folder", "Home", "Choose a folder…", "Choose a folder"].contains(requestedTitle),
+            if mode == "reveal", ["Browser", preferenceTitle, "Providers & Models", "Add endpoint", "OpenAI-compatible", "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.", "Advanced", "It takes no key", "It takes no key Only for a server on this computer, such as one at 127.0.0.1.", "Check and add", "Continue and verify tools (1 request)", "Back to app", "Work", "In a folder", "Home", "Choose a folder…", "Choose a folder"].contains(requestedTitle),
                enabledRead == .success, binary(enabledValue) == true,
                namesRead == .success, !actionNamesTruncated,
                availableActions.contains("AXScrollToVisible"), live?.isActive == true,
