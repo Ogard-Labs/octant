@@ -250,6 +250,7 @@ export function BulkBabysitDialog(props: {
               {!props.threadId && row.linkedThreads.length > 1 && (
                 <OctantSelectField
                   aria-label={`Repairing thread for ${display}`}
+                  className="babysit-dialog__owner"
                   disabled={locked || !selected.has(key)}
                   value={owner(row) ?? ""}
                   placeholder="Choose the thread for repairs"
@@ -259,7 +260,11 @@ export function BulkBabysitDialog(props: {
                   }
                 />
               )}
-              {results[key] && <span role="status">{results[key].text}</span>}
+              {results[key] && (
+                <span className="babysit-dialog__result" role="status">
+                  {results[key].text}
+                </span>
+              )}
             </div>
           );
         })}
