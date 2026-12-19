@@ -1090,16 +1090,24 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.task === undefined) return failure("invalid-agents-input");
         const outputSchema = input.outputSchema;
         if (input.member !== undefined) {
-          const remoteTask =
-            outputSchema === undefined
-              ? input.task
-              : `${input.task}\n\nInclude your final structured JSON result matching this JSON Schema in your final response:\n${JSON.stringify(outputSchema)}`;
+          if (outputSchema !== undefined) {
+            return failure(
+              "invalid-agents-input",
+              "outputSchema is only supported for local delegations; omit outputSchema when delegating to a linked computer with member.",
+            );
+          }
+          if (input.includeParentContext === true) {
+            return failure(
+              "invalid-agents-input",
+              "includeParentContext is only supported for local delegations; include relevant background in task when delegating with member.",
+            );
+          }
           const startedRemote = await startRemoteAgentRunDelegation({
             port: remotePort,
             options,
             member: input.member,
             ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
-            task: remoteTask,
+            task: input.task,
             ...(input.role === undefined ? {} : { role: input.role }),
             ...(input.providerInstanceId === undefined
               ? {}
@@ -1251,6 +1259,20 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       if (input.operation === "wait") {
         const runIds = input.runIds ?? (input.runId === undefined ? undefined : [input.runId]);
         if (runIds === undefined) return failure("invalid-agents-input");
+        if (
+          input.untilOutput === true &&
+          remotePort !== undefined &&
+          runIds.some(
+            (id) =>
+              childRun(id) === undefined &&
+              findRemoteHelper(remotePort, options.parentThreadId, id) !== undefined,
+          )
+        ) {
+          return failure(
+            "invalid-agents-input",
+            "untilOutput is only supported for local delegations; remote helpers on linked computers return text replies.",
+          );
+        }
         const waitLimitMs = options.waitLimitMs?.() ?? DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS * 1_000;
         const deadline = Date.now() + Math.min(Math.max(input.timeoutMs ?? 30_000, 0), waitLimitMs);
         const readCurrentOutput = (runId: string): StoredStructuredOutput | undefined => {

@@ -4393,4 +4393,231 @@ describe("named provider profiles, per-model options, and cross-computer delegat
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  it("refuses outputSchema and untilOutput on remote helpers, preserves questionnaire constraints, and serializes remote question answers with refresh and follow-up", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-constraints-and-answer-lock-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const remoteRunId = "00000000-0000-4000-8000-0000000000e4";
+      const remoteThread = "00000000-0000-4000-8000-0000000000f4";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId(remoteThread),
+        action: "launch",
+        outcome: "done",
+        helper: {
+          runId: remoteRunId,
+          role: "implementation",
+          state: "waiting-for-person",
+          generation: 1,
+        },
+      });
+      let remoteState: "waiting" | "working" | "idle" = "waiting";
+      let lastCompletedTurnId: string | undefined;
+      let notifyRespondInFlight: (() => void) | undefined;
+      const respondInFlight = new Promise<void>((resolve) => {
+        notifyRespondInFlight = resolve;
+      });
+      let releaseRespond: (() => void) | undefined;
+      const respondGate = new Promise<void>((resolve) => {
+        releaseRespond = resolve;
+      });
+      const instance = tool({
+        mode: "code",
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            capabilities: async () => ({ status: "refused", kind: "unavailable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () =>
+              ({
+                status: "state",
+                response: {
+                  state: remoteState,
+                  ...(lastCompletedTurnId === undefined ? {} : { lastCompletedTurnId }),
+                },
+              }) as never,
+            read: async () => ({ status: "refused", kind: "unavailable" }),
+            act: async (_memberId, action) => {
+              if (action.operation === "pending-requests" && action.fields.action === "list") {
+                return {
+                  status: "acted",
+                  response: {
+                    isError: false,
+                    result: { requests: [{ requestId: "q-multi", text: "Select targets" }] },
+                  },
+                };
+              }
+              if (action.operation === "pending-requests" && action.fields.action === "read") {
+                return {
+                  status: "acted",
+                  response: {
+                    isError: false,
+                    result: {
+                      request: {
+                        requestId: "q-multi",
+                        text: "Select targets",
+                        questionnaire: {
+                          allowComment: false,
+                          questions: [
+                            {
+                              id: "targets",
+                              header: "Targets",
+                              prompt: "Pick at least two targets",
+                              selection: "multiple",
+                              minSelections: 2,
+                              maxSelections: 3,
+                              allowCustom: false,
+                              options: [
+                                { id: "linux", label: "Linux", recommended: true },
+                                { id: "macos", label: "macOS" },
+                                { id: "windows", label: "Windows" },
+                              ],
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                };
+              }
+              if (action.operation === "pending-requests" && action.fields.action === "respond") {
+                remoteState = "idle";
+                lastCompletedTurnId = "10000000-0000-4000-8000-000000000996";
+                notifyRespondInFlight?.();
+                await respondGate;
+                return {
+                  status: "acted",
+                  response: { isError: false, result: { status: "answered" } },
+                };
+              }
+              return {
+                status: "acted",
+                response: { isError: false, result: { status: "sent" } },
+              };
+            },
+          },
+        }),
+      });
+
+      // 1. Remote delegate rejects outputSchema, and wait on a remote helper rejects untilOutput.
+      const rejectedSchema = await call(instance.set, {
+        operation: "delegate",
+        member: ids.member,
+        projectId: ids.targetProject,
+        role: "implementation",
+        task: "Run remote checks.",
+        outputSchema: { type: "object", properties: { ok: { type: "boolean" } } },
+      });
+      expect(rejectedSchema.isError).toBe(true);
+      expect(rejectedSchema.result).toMatchObject({ error: "invalid-agents-input" });
+
+      const rejectedUntilOutput = await call(instance.set, {
+        operation: "wait",
+        runId: remoteRunId,
+        untilOutput: true,
+        timeoutMs: 0,
+      });
+      expect(rejectedUntilOutput.isError).toBe(true);
+      expect(rejectedUntilOutput.result).toMatchObject({ error: "invalid-agents-input" });
+
+      // 2. Questionnaire constraints (allowCustom, minSelections, maxSelections) are preserved in both prompt and metadata.
+      const statusWaiting = await call(instance.set, { operation: "status", runId: remoteRunId });
+      const waitingChild = (
+        statusWaiting.result as {
+          children: ReadonlyArray<{
+            waitingOn?: { prompt?: string; questionnaire?: unknown };
+          }>;
+        }
+      ).children[0];
+      expect(waitingChild?.waitingOn?.prompt).toContain("minSelections=2");
+      expect(waitingChild?.waitingOn?.prompt).toContain("maxSelections=3");
+      expect(waitingChild?.waitingOn?.prompt).toContain("allowCustom=false");
+      expect(waitingChild?.waitingOn?.questionnaire).toEqual({
+        allowComment: false,
+        questions: [
+          {
+            id: "targets",
+            selection: "multiple",
+            minSelections: 2,
+            maxSelections: 3,
+            allowCustom: false,
+            optionIds: ["linux", "macos", "windows"],
+          },
+        ],
+      });
+
+      // 3. While answer respond is in flight, a concurrent status refresh waits on the per-helper lock
+      // so completion is observed after answer finishes rather than answered state overwriting a later generation.
+      const answerPromise = call(instance.set, {
+        operation: "answer",
+        runId: remoteRunId,
+        requestId: "q-multi",
+        answer: JSON.stringify({
+          version: 1,
+          answers: [{ questionId: "targets", selectedOptionIds: ["linux", "macos"] }],
+        }),
+      });
+      await respondInFlight;
+      const concurrentStatusPromise = call(instance.set, {
+        operation: "status",
+        runId: remoteRunId,
+      });
+      releaseRespond?.();
+      const [answeredRes, statusAfter] = await Promise.all([
+        answerPromise,
+        concurrentStatusPromise,
+      ]);
+      expect(answeredRes.result).toMatchObject({ status: "answered" });
+      const settledChild = (
+        statusAfter.result as {
+          children: ReadonlyArray<{ lifecycleStatus: string; version: number }>;
+        }
+      ).children[0];
+      expect(settledChild?.lifecycleStatus).toBe("completed");
+      const followedUp = await call(instance.set, {
+        operation: "follow-up",
+        runId: remoteRunId,
+        expectedVersion: settledChild?.version ?? 1,
+        message: "Start generation 2",
+      });
+      expect(followedUp.result).toMatchObject({ status: "accepted", generation: 2 });
+      expect(
+        peerJournal.helpers(ids.thread).find((row) => row.helper?.runId === remoteRunId)?.helper
+          ?.generation,
+      ).toBe(2);
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });

@@ -98,6 +98,7 @@ export interface RemoteQuestionnaireOptionSummary {
   readonly id: string;
   readonly label: string;
   readonly description?: string;
+  readonly recommended?: boolean;
 }
 
 export interface RemoteQuestionnaireQuestionSummary {
@@ -105,7 +106,9 @@ export interface RemoteQuestionnaireQuestionSummary {
   readonly header?: string;
   readonly prompt?: string;
   readonly selection?: "single" | "multiple";
-  readonly allowCustomAnswer?: boolean;
+  readonly minSelections?: number;
+  readonly maxSelections?: number;
+  readonly allowCustom?: boolean;
   readonly options: ReadonlyArray<RemoteQuestionnaireOptionSummary>;
 }
 
@@ -892,11 +895,18 @@ async function readRemotePendingQuestionDetail(
                     id: o.id,
                     label: o.label,
                     ...(typeof o.description === "string" ? { description: o.description } : {}),
+                    ...(typeof o.recommended === "boolean" ? { recommended: o.recommended } : {}),
                   },
                 ];
               },
             )
           : [];
+        const allowCustom =
+          typeof q.allowCustom === "boolean"
+            ? q.allowCustom
+            : typeof q.allowCustomAnswer === "boolean"
+              ? q.allowCustomAnswer
+              : undefined;
         return [
           {
             id: q.id,
@@ -905,9 +915,17 @@ async function readRemotePendingQuestionDetail(
             ...(q.selection === "single" || q.selection === "multiple"
               ? { selection: q.selection }
               : {}),
-            ...(typeof q.allowCustomAnswer === "boolean"
-              ? { allowCustomAnswer: q.allowCustomAnswer }
+            ...(typeof q.minSelections === "number" &&
+            Number.isInteger(q.minSelections) &&
+            q.minSelections >= 0
+              ? { minSelections: q.minSelections }
               : {}),
+            ...(typeof q.maxSelections === "number" &&
+            Number.isInteger(q.maxSelections) &&
+            q.maxSelections >= 0
+              ? { maxSelections: q.maxSelections }
+              : {}),
+            ...(allowCustom === undefined ? {} : { allowCustom }),
             options: qOptions,
           },
         ];
@@ -944,13 +962,15 @@ function formatRemoteQuestionBody(detail: RemotePendingQuestionDetail): string |
       const meta = [
         `questionId=${q.id}`,
         ...(q.selection === undefined ? [] : [`selection=${q.selection}`]),
-        ...(q.allowCustomAnswer === true ? ["allowCustomAnswer=true"] : []),
+        ...(q.minSelections === undefined ? [] : [`minSelections=${String(q.minSelections)}`]),
+        ...(q.maxSelections === undefined ? [] : [`maxSelections=${String(q.maxSelections)}`]),
+        ...(q.allowCustom === undefined ? [] : [`allowCustom=${String(q.allowCustom)}`]),
       ].join(", ");
       const heading = [q.header, q.prompt].filter((part) => part !== undefined).join(": ");
       lines.push(`[${meta}]${heading.length > 0 ? ` ${heading}` : ""}`);
       for (const opt of q.options) {
         lines.push(
-          `  - ${opt.id}: ${opt.label}${opt.description === undefined ? "" : ` (${opt.description})`}`,
+          `  - ${opt.id}: ${opt.label}${opt.recommended === true ? " [recommended]" : ""}${opt.description === undefined ? "" : ` (${opt.description})`}`,
         );
       }
     }
@@ -1113,9 +1133,13 @@ export async function remoteWaitingWords(input: {
             questions: detail.questionnaire.questions.map((question) => ({
               id: question.id,
               ...(question.selection === undefined ? {} : { selection: question.selection }),
-              ...(question.allowCustomAnswer === undefined
+              ...(question.minSelections === undefined
                 ? {}
-                : { allowCustomAnswer: question.allowCustomAnswer }),
+                : { minSelections: question.minSelections }),
+              ...(question.maxSelections === undefined
+                ? {}
+                : { maxSelections: question.maxSelections }),
+              ...(question.allowCustom === undefined ? {} : { allowCustom: question.allowCustom }),
               optionIds: question.options.map((option) => option.id),
             })),
           },
@@ -1830,37 +1854,52 @@ export async function answerRemoteHelperQuestion(input: {
       return "invalid-answer";
     }
   }
-  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
   const callerLevel = levelDecision.level;
-  const sent = await input.port.remote.act(
-    input.helper.memberId,
-    {
-      operation: "pending-requests",
-      projectId: input.helper.projectId,
-      threadId: targetThreadId,
-      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
-      callerLevel,
-      fields: {
-        action: "respond",
-        requestId: input.requestId,
-        answers: answersPayload,
+  return await withRemoteHelperLock(input.options.parentThreadId, input.helper.runId, async () => {
+    const current =
+      findRemoteHelper(input.port, input.options.parentThreadId, input.helper.runId) ??
+      input.helper;
+    if (
+      current.targetThreadId === undefined ||
+      current.generation !== input.helper.generation ||
+      current.state === "completed" ||
+      current.state === "cancelled" ||
+      current.state === "failed" ||
+      current.state === "unconfirmed"
+    ) {
+      return "request-not-found";
+    }
+    const targetThreadId = decodeSiblingThreadId(current.targetThreadId);
+    const sent = await input.port.remote.act(
+      current.memberId,
+      {
+        operation: "pending-requests",
+        projectId: current.projectId,
+        threadId: targetThreadId,
+        callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+        callerLevel,
+        fields: {
+          action: "respond",
+          requestId: input.requestId,
+          answers: answersPayload,
+        },
       },
-    },
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
-  if (sent.status === "refused" || sent.response.isError) {
-    return "request-not-found";
-  }
-  input.port.journal.recordSent(input.options.parentThreadId, {
-    memberId: input.helper.memberId,
-    projectId: input.helper.projectId,
-    targetThreadId,
-    action: "pending-requests",
-    outcome: "done",
-    helper: preservedHelperMetadata(input.helper, {
-      state: "working",
-      completedTurnId: undefined,
-    }),
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (sent.status === "refused" || sent.response.isError) {
+      return "request-not-found";
+    }
+    input.port.journal.recordSent(input.options.parentThreadId, {
+      memberId: current.memberId,
+      projectId: current.projectId,
+      targetThreadId,
+      action: "pending-requests",
+      outcome: "done",
+      helper: preservedHelperMetadata(current, {
+        state: "working",
+        completedTurnId: undefined,
+      }),
+    });
+    return "answered";
   });
-  return "answered";
 }
