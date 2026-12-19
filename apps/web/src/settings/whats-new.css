@@ -33,6 +33,7 @@
   display: grid;
   gap: var(--oct-space-1);
   padding-inline-start: var(--oct-space-5);
+  list-style: disc;
 }
 
 /* How the notes arrive is about the dialog, not the release: a footnote. */
