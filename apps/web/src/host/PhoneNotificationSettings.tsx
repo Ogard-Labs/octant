@@ -48,6 +48,7 @@ interface PushSenderView {
   readonly development: boolean;
   readonly ios: boolean;
   readonly android: boolean;
+  readonly audienceSummary: string;
 }
 
 function field(value: unknown, key: string): unknown {
@@ -62,6 +63,56 @@ function readPushTestResult(body: unknown): RemotePushTestResultV1 | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+// The sender switch and credentials say nothing about the audience. Older
+// hosts omit readiness, and a missing receiver list is different from zero.
+function audienceSummary(readiness: unknown): string {
+  const unavailable = "Phone audience unavailable.";
+  const mode = field(readiness, "audience");
+  const required = field(readiness, "pilotRequired");
+  const size = field(readiness, "pilotSize");
+  if (typeof required !== "boolean" || (mode !== "pilot" && size !== null)) return unavailable;
+
+  let audience: string;
+  switch (mode) {
+    case "off":
+      audience = "Phone audience off.";
+      break;
+    case "invalid":
+      audience = "Invalid phone audience. Delivery blocked.";
+      break;
+    case "on":
+      if (required) return unavailable;
+      audience = "Phone audience unrestricted.";
+      break;
+    case "pilot":
+      if (!required || !isCount(size) || size === 0) return unavailable;
+      audience = `Pilot audience of ${size} ${size === 1 ? "phone" : "phones"}.`;
+      break;
+    default:
+      return unavailable;
+  }
+
+  const guard = required ? "Pilot required." : "Pilot not required.";
+  const registrations = field(readiness, "registrations");
+  const ios = field(registrations, "ios");
+  const android = field(registrations, "android");
+  const failed = field(registrations, "lastFailed");
+  if (!isCount(ios) || !isCount(android) || !isCount(failed) || failed > ios + android) {
+    return `${audience} ${guard} Registration counts unavailable.`;
+  }
+  const total = ios + android;
+  if ((mode === "off" || mode === "invalid") && total !== 0) return unavailable;
+  if (isCount(size) && total > size) return unavailable;
+  const summary = `${audience} ${guard} Registered in this audience · ${ios} iOS · ${android} Android.`;
+  if (total === 0) return summary;
+  if (failed === 0) return `${summary} No failures recorded on the latest attempts.`;
+  return `${summary} Last delivery failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;
 }
 
 function readPushSenderStatus(body: unknown): PushSenderView | undefined {
@@ -83,6 +134,7 @@ function readPushSenderStatus(body: unknown): PushSenderView | undefined {
     development: environment === "development",
     ios: ios === "stored",
     android: android === "stored",
+    audienceSummary: audienceSummary(field(body, "readiness")),
   };
 }
 
@@ -96,7 +148,7 @@ function refusalCopy(body: unknown, fallback: string): string {
 }
 
 /**
- * Settings › General: lets any computer send phone notifications directly to
+ * Settings › Notifications: lets any computer send phone notifications directly to
  * Apple and Google with the person's own push credentials. Present only on a
  * local desktop window; paired browsers and phones see a read-only note.
  */
@@ -276,7 +328,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   }
 
   let body;
-  if (status === undefined) {
+  if (status === undefined || loadFailed) {
     body = (
       <SettingsState kind={loadFailed ? "error" : "loading"}>
         {loadFailed
@@ -382,6 +434,9 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             </span>
           </SettingRow>
         </div>
+        <p className="settings-section-line" role="status">
+          {status.audienceSummary}
+        </p>
         <SettingsFormDialog
           description="The .p8 key from your Apple Developer account. It goes to this computer's credential store and is never shown again."
           onClose={() => setKeyForm(undefined)}
