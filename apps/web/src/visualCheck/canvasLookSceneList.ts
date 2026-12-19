@@ -1,11 +1,18 @@
 import { CANVAS_LOOK_IDS } from "@octant/contracts/canvas";
 import type { SceneMeta } from "./sceneList";
 
+/** The scenes that draw diagrams and maps, and plans and math, in a look. */
+export const CANVAS_LOOK_BOARDS_SCENE = "canvas-look-boards";
+export const CANVAS_LOOK_PLANS_SCENE = "canvas-look-plans";
+
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
- * side, kept apart from the components that draw them so the check, which
- * runs in Node, can read the list without importing a stylesheet.
+ * side, and two for the figures, kept apart from the components that draw
+ * them so the check, which runs in Node, can read the list without importing
+ * a stylesheet.
  */
-export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = CANVAS_LOOK_IDS.map((look) => ({
-  id: `canvas-look-${look}`,
-}));
+export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
+  ...CANVAS_LOOK_IDS.map((look) => ({ id: `canvas-look-${look}` })),
+  { id: CANVAS_LOOK_BOARDS_SCENE },
+  { id: CANVAS_LOOK_PLANS_SCENE },
+];
