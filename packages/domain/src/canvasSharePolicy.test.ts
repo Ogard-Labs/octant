@@ -1493,6 +1493,20 @@ describe("a public link's payload", () => {
       markupAcknowledged: false,
     });
     expect(withoutScheme.look).toBeUndefined();
+    // A face the look declares stays on the host; its stacks fall back.
+    const declared = buildCanvasPublicShareDocument({
+      definition: {
+        ...definition,
+        designSystem: {
+          name: "Keynote",
+          brand: { ...look, "font-body": "'Source Serif 4', Georgia, serif" },
+          fonts: [{ family: "Source Serif 4", source: { kind: "google-font" } }],
+        },
+      },
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(declared.look?.["font-body"]).toBe("Georgia, serif");
     expect(() =>
       buildCanvasPublicShareDocument({
         definition: {

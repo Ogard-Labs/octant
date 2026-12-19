@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_MAX_DESIGN_FONTS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasDefinition,
   decodeCanvasVersion,
@@ -9,6 +10,7 @@ import {
   admitCanvasDesignSystemApply,
   canvasDesignSystemProperties,
   canvasDesignSystemSeries,
+  canvasDesignWearingLook,
   canvasLookFrameTheme,
 } from "./canvasDesignSystemPolicy";
 import { referencedBundledDesignFonts } from "./canvasDesignLayerPolicy";
@@ -192,6 +194,61 @@ describe("a Canvas's design system", () => {
         frameTheme,
       }),
     ).toEqual([]);
+  });
+
+  it("lets a look's stacks name the faces it declares, in typed blocks and themed designs", () => {
+    const look = {
+      brand: {
+        "color-scheme": "light",
+        "font-heading": "'Source Serif 4', Georgia, serif",
+        "font-body": "Inter Tight, system-ui, sans-serif",
+      },
+      fonts: [
+        { family: "Source Serif 4", source: { kind: "google-font" as const } },
+        {
+          family: "Inter Tight",
+          source: { kind: "project-file" as const, path: "fonts/inter-tight.woff2" },
+        },
+      ],
+    };
+    const properties = new Map(canvasDesignSystemProperties(look));
+    expect(properties.get("--oct-font-heading")).toBe("'Source Serif 4', Georgia, serif");
+    expect(properties.get("--oct-font-body")).toBe("Inter Tight, system-ui, sans-serif");
+    const frame = new Map(canvasLookFrameTheme(look)?.tokens);
+    expect(frame.get("--oct-font-heading")).toBe("'Source Serif 4', Georgia, serif");
+    // Undeclared, the same stacks fall back to the base faces.
+    const bare = new Map(canvasDesignSystemProperties({ brand: look.brand }));
+    expect(bare.get("--oct-font-heading") ?? "").not.toContain("Source Serif 4");
+    expect(bare.get("--oct-font-body")).not.toContain("Inter Tight");
+  });
+
+  it("hands a look's faces to the brand designs it dresses, replacing the last look's", () => {
+    const font = (family: string) => ({ family, source: { kind: "google-font" as const } });
+    const cover = version().definition.blocks.find((block) => block.blockId === "cover");
+    if (cover?.kind !== "design") throw new Error("no cover");
+    const own = { ...cover, fonts: [font("Caveat")] };
+    const first = canvasDesignWearingLook(own, {
+      brand: { "color-scheme": "light", "font-heading": "'Lora', serif" },
+      fonts: [font("Lora")],
+    });
+    expect(first.fonts?.map((entry) => entry.family)).toEqual(["Caveat", "Lora"]);
+    const second = canvasDesignWearingLook(
+      first,
+      { brand: { "color-scheme": "dark" }, fonts: [font("Manrope")] },
+      { fonts: [font("Lora")] },
+    );
+    expect(second.fonts?.map((entry) => entry.family)).toEqual(["Caveat", "Manrope"]);
+    expect(second.brand).toEqual({ "color-scheme": "dark" });
+    // A design in its own palette keeps its own faces.
+    const mine = version().definition.blocks.find((block) => block.blockId === "own");
+    expect(canvasDesignWearingLook(mine!, { brand: {}, fonts: [font("Lora")] })).toBe(mine);
+    // The design never holds more faces than a design may declare.
+    const many = Array.from({ length: CANVAS_MAX_DESIGN_FONTS + 3 }, (_, index) =>
+      font(`Face ${String(index)}`),
+    );
+    expect(
+      canvasDesignWearingLook(own, { brand: { "color-scheme": "light" }, fonts: many }).fonts,
+    ).toHaveLength(CANVAS_MAX_DESIGN_FONTS);
   });
 
   it("writes no property a value could escape from", () => {

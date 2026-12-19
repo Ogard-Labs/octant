@@ -400,6 +400,58 @@ describe("createCanvasPreviewService", () => {
     expect(outcome.kind).toBe("unavailable");
   });
 
+  it("resolves the faces a look declares for the typed blocks drawn in it", async () => {
+    const fonts = [{ family: "Source Serif 4", source: { kind: "google-font" as const } }];
+    const canvas = {
+      get: () => ({
+        kind: "ready" as const,
+        version: {
+          canvasId,
+          versionId: "version-1",
+          sequence: 1,
+          definition: {
+            title: "Serif house",
+            presentation: "sidebar" as const,
+            provenance: { mode: "chat", projectId: context.projectId, threadId: "thread-a" },
+            designSystem: {
+              name: "Serif house",
+              brand: { "color-scheme": "light", "font-heading": "'Source Serif 4', serif" },
+              fonts,
+            },
+            blocks: [{ blockId: "a", schemaVersion: 1, kind: "rich-text", text: "A" }],
+          },
+        },
+      }),
+      history: () => ({
+        kind: "ready" as const,
+        history: { canvasId, currentVersionId: "version-1", entries: [] },
+      }),
+    } as never;
+    const face = {
+      family: "Source Serif 4",
+      weight: "400",
+      style: "normal" as const,
+      status: "resolved" as const,
+      mediaType: "font/woff2" as const,
+      data: "d09GMgABAAAAAA==",
+    };
+    const resolveDesignFonts = vi.fn(async () => [face]);
+    const renderer = rendererStub({
+      kind: "rendered",
+      png: new Uint8Array([1]),
+      height: 480,
+      designs: [],
+    });
+    const service = createCanvasPreviewService({ canvas, renderer, resolveDesignFonts });
+    const outcome = await service.preview(request(), context, project);
+    expect(outcome.kind).toBe("preview");
+    expect(resolveDesignFonts).toHaveBeenCalledWith(
+      { fonts },
+      expect.objectContaining({ projectId: context.projectId }),
+    );
+    expect(renderer.render).toHaveBeenCalledWith(expect.objectContaining({ lookFonts: [face] }));
+  });
+
   it("resolves declared design fonts and forwards them to static preview assets and running pages", async () => {
     const staticDesign = decodeCanvasBlock({
       blockId: "hero-static",

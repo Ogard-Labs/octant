@@ -18,6 +18,7 @@ import { readDesignBridgeMessage, type DesignRunRuntime } from "./blocks/designR
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { CanvasDocument } from "./CanvasDocument";
+import { installCanvasLookDeclaredFaces } from "./useCanvasLookFaces";
 
 /**
  * The page the host screenshots when an agent previews a Canvas.
@@ -35,6 +36,7 @@ interface CanvasPreviewInput {
   readonly placement: "document" | "thread";
   readonly designAssets: DesignAssetRuntime;
   readonly designRun: DesignRunRuntime;
+  readonly lookFonts: ReadonlyArray<CanvasDesignFontFaceResolution>;
 }
 
 // The host resolved each design's images under the thread's authority before
@@ -48,6 +50,10 @@ const decodeDesignAssets = Schema.decodeUnknownSync(
     }),
   ),
 );
+
+// The host resolved the faces the look declares the same way, for typed
+// blocks; the page adds them from these bytes.
+const decodeLookFonts = Schema.decodeUnknownSync(Schema.Array(CanvasDesignFontFaceResolution));
 
 // The host built each running design's page and answers it at a path under
 // this page's own origin, so a prototype runs here as it does for a reader:
@@ -104,6 +110,7 @@ function readInput(): CanvasPreviewReading {
       readonly placement?: unknown;
       readonly designAssets?: unknown;
       readonly designPages?: unknown;
+      readonly lookFonts?: unknown;
     };
     // The host already validated this document; decoding it again keeps the
     // page from drawing anything the contract would not admit.
@@ -132,7 +139,11 @@ function readInput(): CanvasPreviewReading {
       drawnIn: "frame",
       runsOnOpen: true,
     };
-    return { kind: "ready", input: { definition, theme, placement, designAssets, designRun } };
+    const lookFonts = decodeLookFonts(record.lookFonts ?? []);
+    return {
+      kind: "ready",
+      input: { definition, theme, placement, designAssets, designRun, lookFonts },
+    };
   } catch {
     return { kind: "refused" };
   }
@@ -177,6 +188,7 @@ const rootElement = document.getElementById("root");
 if (reading.kind === "refused" || rootElement === null) {
   markState("refused");
 } else {
+  installCanvasLookDeclaredFaces(reading.input.lookFonts);
   createRoot(rootElement).render(
     <StrictMode>
       <IconDefaults>

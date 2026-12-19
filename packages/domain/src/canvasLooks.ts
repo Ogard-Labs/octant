@@ -553,10 +553,12 @@ export interface CanvasLookFinding {
 export function checkCanvasLook(
   brand: Readonly<Record<string, string>>,
   textContrast = 4.5,
+  /** The families the look declares faces for, which its stacks may name. */
+  declared?: ReadonlySet<string>,
 ): ReadonlyArray<CanvasLookFinding> {
   const findings: CanvasLookFinding[] = [];
   for (const [name, value] of Object.entries(brand)) {
-    const refusal = designBrandTokenRefusal(name, value);
+    const refusal = designBrandTokenRefusal(name, value, declared);
     if (refusal !== undefined) findings.push({ check: "token", message: refusal });
   }
   if (Object.keys(brand).length > CANVAS_MAX_DESIGN_BRAND_TOKENS) {

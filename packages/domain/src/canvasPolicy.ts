@@ -80,7 +80,7 @@ import {
   type CanvasSourceId,
 } from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
-import { designBrandTokenRefusal } from "./canvasDesignFrameKit";
+import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
 import {
   canvasDashboardColumns,
@@ -1261,8 +1261,10 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
       `Canvas design ${block.blockId} runs script and is drawn as its own page; leave out its brand and style it in the design.`,
     );
   }
+  // A brand may name a face the design declares, which travels with it.
+  const declared = designDeclaredFamilies(block.fonts);
   for (const [name, value] of Object.entries(block.brand)) {
-    const refusal = designBrandTokenRefusal(name, value);
+    const refusal = designBrandTokenRefusal(name, value, declared);
     if (refusal !== undefined) {
       reject("design-brand-refused", `Canvas design ${block.blockId} brand ${refusal}.`);
     }

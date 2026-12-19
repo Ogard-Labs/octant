@@ -1545,6 +1545,126 @@ describe("canvas routes", () => {
     expect(resolveDesignAssets).not.toHaveBeenCalled();
   });
 
+  it("serves the faces a Canvas's look declares to a window that may read it, and nothing to another Project", async () => {
+    const projection = new CanvasProjection();
+    seedProjection(projection);
+    const current = projection.getById(canvasId)?.currentVersion;
+    if (current === undefined) throw new Error("expected a seeded Canvas");
+    const versionId = "33333333-3333-4333-8333-333333333333";
+    const fonts = [
+      { family: "Source Serif 4", source: { kind: "google-font" as const } },
+      {
+        family: "House Sans",
+        source: { kind: "project-file" as const, path: "fonts/house.woff2" },
+      },
+    ];
+    projection.applyVersionAppended({
+      canvasId,
+      version: {
+        ...current,
+        versionId: versionId as never,
+        sequence: 2,
+        definition: {
+          ...current.definition,
+          designSystem: {
+            name: "House",
+            brand: { "color-scheme": "light", "font-heading": "'Source Serif 4', serif" },
+            fonts,
+          },
+        },
+      },
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability: windowCapability, now: 0 });
+    const canvasService = new CanvasService(
+      {
+        projection,
+        eventStore: {
+          appendVersion: () => {
+            throw new Error("not used");
+          },
+        } as never,
+        uuid: () => "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        clock: () => later as never,
+      },
+      {
+        authorize: () => true,
+        resolveWorkspace: () => ({ kind: "chat-virtual", projectId: null }),
+      },
+    );
+    const face = {
+      family: "Source Serif 4",
+      status: "resolved" as const,
+      weight: "400",
+      style: "normal" as const,
+      mediaType: "font/woff2" as const,
+      data: "d09GMgABAAAAAA==",
+    };
+    const resolveDesignFonts = vi.fn(async () => [face]);
+    let active = projectId;
+    const route = createCanvasRouteHandler({
+      canvasProjection: projection,
+      canvasService,
+      windowAuthorityStore: store,
+      resolveDesignFonts,
+      projects: {
+        bootstrap: async () => ({
+          active: [
+            {
+              id: projectId,
+              name: "Chat Project",
+              type: "chat",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            },
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      activeContextResolver: async () => ({ mode: "chat", projectId: active }),
+      now: () => 1,
+    });
+    const ask = async (query: string, headers: Record<string, string> = {}) => {
+      const response = await route(
+        new Request(`http://127.0.0.1/api/canvas/look-fonts?${query}`, {
+          method: "GET",
+          headers: { "x-octant-window-capability": windowCapability, ...headers },
+        }),
+      );
+      return { status: response?.status, body: JSON.parse((await response?.text()) ?? "{}") };
+    };
+    const query = `canvasId=${String(canvasId)}&versionId=${versionId}`;
+
+    expect(await ask(query)).toEqual({
+      status: 200,
+      body: { kind: "ready", canvasId: String(canvasId), versionId, resolvedFonts: [face] },
+    });
+    expect(resolveDesignFonts).toHaveBeenCalledWith(
+      { fonts },
+      expect.objectContaining({ mode: "chat", projectId, threadId }),
+    );
+    // A request that names more than the version is refused.
+    expect((await ask(`${query}&blockId=cover`)).status).toBe(400);
+    expect((await ask(`canvasId=${String(canvasId)}`)).status).toBe(400);
+    // Without a window's capability the route answers nothing.
+    const anonymous = await route(
+      new Request(`http://127.0.0.1/api/canvas/look-fonts?${query}`, { method: "GET" }),
+    );
+    expect(anonymous?.status).toBe(401);
+
+    // A window looking at another Project is told nothing and resolves nothing.
+    resolveDesignFonts.mockClear();
+    active = otherProjectId;
+    expect((await ask(query)).body).toEqual({ kind: "unauthorized", canvasId: String(canvasId) });
+    expect(resolveDesignFonts).not.toHaveBeenCalled();
+  });
+
   it("bounds combined design-assets image and font JSON payload below the 8 MiB remote gateway cap", async () => {
     const projection = new CanvasProjection();
     seedProjection(projection);

@@ -4,6 +4,7 @@ import {
   CanvasActionResult,
   type CanvasDesignAssetMarks,
   CanvasDesignAssetsOutcome,
+  CanvasLookFontsOutcome,
   CanvasDesignFontCatalogOutcome,
   CanvasDesignFontDownloadOutcome,
   type CanvasDesignFontDownloadRequest,
@@ -122,6 +123,15 @@ export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
   history(canvasId: CanvasId): Promise<CanvasHistoryOutcome>;
+  /**
+   * The faces a Canvas version's look declares, resolved by the host for this
+   * reader now, so its typed blocks draw in them. A host without the route
+   * omits it, and each stack falls back to the faces after them.
+   */
+  lookFonts?(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: string;
+  }): Promise<CanvasLookFontsOutcome>;
   /**
    * One design's declared images, resolved by the host for this reader now.
    * Asked again on every draw; a host without the route omits it and designs
@@ -377,6 +387,17 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasGetOutcome),
+      );
+    },
+    async lookFonts(input) {
+      const url = new URL("/api/canvas/look-fonts", options.baseUrl);
+      url.searchParams.set("canvasId", String(input.canvasId));
+      url.searchParams.set("versionId", input.versionId);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers, cache: "no-store" },
+        decodeHostAnswer(CanvasLookFontsOutcome),
       );
     },
     async designAssets(input) {

@@ -67,6 +67,8 @@ export function canvasLookAuthoringGuide() {
     faces: {
       bundled: CANVAS_BRAND_BUNDLED_FACES,
       also: "system faces such as Georgia, Helvetica, and Menlo, and the generic families serif, sans-serif, monospace, system-ui, ui-serif, ui-sans-serif, and ui-monospace",
+      declared:
+        'A look may also declare faces as a design does, in fonts beside name and brand: { family, source: { kind: "google-font", weights } } for a Google font this host has downloaded (describe design lists the catalog), or { family, source: { kind: "project-file", path } } for a .woff2 file in a Work or Code Project. Its stacks may then name that family; quote a family whose name holds a digit, as in "\'Source Serif 4\', Georgia, serif". A face the host cannot draw falls back to the next in the stack, and a public link always does.',
     },
     presets: CANVAS_LOOKS.map((look) => ({
       look: look.id,

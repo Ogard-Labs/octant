@@ -42,6 +42,7 @@ import {
   decodeCanvasBlockId,
   decodeCanvasDesignAssetMarks,
   decodeCanvasDesignAssetsOutcome,
+  decodeCanvasLookFontsOutcome,
   decodeCanvasDesignRunOutcome,
   decodeCanvasDesignRunRequest,
   decodePublishedSnapshotRunOutcome,
@@ -86,6 +87,7 @@ import {
   type CanvasDesignAssetMarks,
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetsOutcome,
+  type CanvasLookFontsOutcome,
   type CanvasDefinition,
   type CanvasDesignBlock,
   type CanvasDesignRunOutcome,
@@ -420,6 +422,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "inventory" &&
       route !== "get" &&
       route !== "design-assets" &&
+      route !== "look-fonts" &&
       route !== "fonts/catalog" &&
       route !== "fonts/download" &&
       route !== "design-run" &&
@@ -609,6 +612,32 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           parsed,
         );
         return jsonResponse(decodeCanvasDesignAssetsOutcome(outcome), 200, origin);
+      }
+
+      if (route === "look-fonts" && request.method === "GET") {
+        const keys = [...url.searchParams.keys()];
+        if (
+          new Set(keys).size !== keys.length ||
+          !keys.every((key) => key === "canvasId" || key === "versionId") ||
+          keys.length !== 2
+        ) {
+          return failureResponse("Canvas look fonts request is invalid.", 400, origin);
+        }
+        let canvasId: CanvasId;
+        let versionId: ReturnType<typeof decodeCanvasVersionId>;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+          versionId = decodeCanvasVersionId(url.searchParams.get("versionId") ?? "");
+        } catch {
+          return failureResponse("Canvas look fonts request is invalid.", 400, origin);
+        }
+        const outcome = await resolveLookFontsForReader(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          canvasId,
+          versionId,
+        );
+        return jsonResponse(decodeCanvasLookFontsOutcome(outcome), 200, origin);
       }
 
       if (route === "library" && (request.method === "GET" || request.method === "POST")) {
@@ -3310,7 +3339,7 @@ async function resolveCanvasGet(
 const DESIGN_ASSETS_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
 
 function fitResolvedFontsToResponseBudget(
-  baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }>,
+  baseOutcome: object,
   resolvedFonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
 ): ReadonlyArray<CanvasDesignFontFaceResolution> | undefined {
   if (resolvedFonts === undefined || resolvedFonts.length === 0) return undefined;
@@ -3413,6 +3442,37 @@ async function resolveDesignAssetsForReader(
     ...baseOutcome,
     ...(boundedFonts === undefined ? {} : { resolvedFonts: boundedFonts }),
   };
+}
+
+/**
+ * The faces the look of a Canvas version declares, resolved for this reader
+ * under the version's provenance, as a design's declared faces are: a Google
+ * face from the host's cache, a Project `.woff2` file only under its Project.
+ * The same read authority as `get` applies, and the same response budget.
+ */
+async function resolveLookFontsForReader(
+  dependencies: CanvasRouteDependencies,
+  reader: CanvasReader,
+  canvasId: CanvasId,
+  versionId: ReturnType<typeof decodeCanvasVersionId>,
+): Promise<CanvasLookFontsOutcome> {
+  const read = await resolveCanvasGet(dependencies, reader, canvasId, versionId);
+  if (read.kind === "unauthorized") return { kind: "unauthorized", canvasId };
+  if (read.kind !== "ready") {
+    return {
+      kind: "unavailable",
+      canvasId,
+      reason: "Canvas is unavailable. Reopen it from the Project.",
+    };
+  }
+  const definition = read.version.definition;
+  const fonts = definition.designSystem?.fonts ?? [];
+  const base = { kind: "ready" as const, canvasId, versionId: read.version.versionId };
+  const resolved =
+    fonts.length === 0 || dependencies.resolveDesignFonts === undefined
+      ? undefined
+      : await dependencies.resolveDesignFonts({ fonts }, definition.provenance);
+  return { ...base, resolvedFonts: fitResolvedFontsToResponseBudget(base, resolved) ?? [] };
 }
 
 /**

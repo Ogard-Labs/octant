@@ -26,6 +26,7 @@ import {
 } from "@octant/contracts/canvas-library";
 import {
   canvasLibraryLookFindings,
+  canvasLookWithoutProjectFaces,
   canvasLibraryLookRefusal,
   canvasTemplateContents,
   readCanvasLookFile,
@@ -209,20 +210,27 @@ export class CanvasLibraryService {
         `Your looks hold at most ${String(CANVAS_LIBRARY_MAX_LOOKS)}. Remove one first.`,
       );
     }
-    const refusal = canvasLibraryLookRefusal(canvasLibraryLookFindings(designSystem));
+    // A Project face resolves only under its Project, and the library is the
+    // host's: the face is left out and named, and its stacks fall back.
+    const portable = canvasLookWithoutProjectFaces(designSystem);
+    const kept = portable.designSystem;
+    const refusal = canvasLibraryLookRefusal(canvasLibraryLookFindings(kept));
     if (refusal !== undefined) return refused("check-failed", refusal);
     const look: CanvasLibraryLook = {
       lookId: this.#dependencies.uuid() as never,
       savedAt: this.#dependencies.clock(),
       designSystem: {
-        name: designSystem.name,
-        brand: designSystem.brand,
-        ...(designSystem.fonts === undefined || designSystem.fonts.length === 0
-          ? {}
-          : { fonts: designSystem.fonts }),
+        name: kept.name,
+        brand: kept.brand,
+        ...(kept.fonts === undefined || kept.fonts.length === 0 ? {} : { fonts: kept.fonts }),
       },
     };
-    return this.#commit(CANVAS_LIBRARY_LOOK_SAVED, { look }, actor);
+    return this.#commit(
+      CANVAS_LIBRARY_LOOK_SAVED,
+      { look },
+      actor,
+      portable.omitted.length === 0 ? undefined : portable.omitted,
+    );
   }
 
   #commit(

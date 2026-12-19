@@ -63,6 +63,7 @@ import { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
 import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
+import { designDeclaredFamilies } from "@octant/domain/canvas-design-frame-kit";
 import type { DesignFrameThemeValues } from "@octant/domain";
 import { CanvasExportImages, renderCanvasDesignExportFrames } from "./canvasDesignPage";
 import {
@@ -1787,7 +1788,9 @@ const DOCUMENT_STYLE = [
  * `canvasLookProperties`, which passes each token through the brand rule.
  */
 function lookDocumentStyle(designSystem: CanvasDefinition["designSystem"]): string {
-  const roles = new Map(canvasLookProperties(designSystem?.brand ?? {}));
+  const roles = new Map(
+    canvasLookProperties(designSystem?.brand ?? {}, designDeclaredFamilies(designSystem?.fonts)),
+  );
   if (roles.size === 0) return "";
   const role = (name: string): string => roles.get(name) ?? "inherit";
   const heading = roles.get("--oct-font-heading") ?? role("--oct-font-body");

@@ -100,6 +100,40 @@ describe("the person's library", () => {
     connection.close();
   });
 
+  it("keeps a look's cached Google face and leaves its Project face with the Project", () => {
+    const { connection, library } = harness();
+    const editorial = canvasLookDesignSystem("editorial", "light")!;
+    const result = library.saveLook(
+      {
+        definition: canvas({
+          designSystem: {
+            ...editorial,
+            brand: {
+              ...editorial.brand,
+              "font-heading": "'Source Serif 4', 'House Serif', Georgia, serif",
+            },
+            fonts: [
+              { family: "Source Serif 4", source: { kind: "google-font" } },
+              {
+                family: "House Serif",
+                source: { kind: "project-file", path: "fonts/house.woff2" },
+              },
+            ],
+          },
+        }),
+      },
+      "House style",
+    );
+    expect(result).toMatchObject({
+      kind: "canvas-library",
+      omitted: [{ what: "project-face", label: "House Serif" }],
+    });
+    const [look] = library.listing().looks;
+    expect(look?.designSystem.fonts?.map((font) => font.family)).toEqual(["Source Serif 4"]);
+    expect(look?.designSystem.brand["font-heading"]).toBe("'Source Serif 4', Georgia, serif");
+    connection.close();
+  });
+
   it("refuses to keep a Canvas that wears no look, or a look that fails the checks", () => {
     const { connection, library } = harness();
     expect(library.saveLook({ definition: canvas() }, undefined)).toMatchObject({

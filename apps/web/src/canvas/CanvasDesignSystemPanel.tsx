@@ -112,7 +112,13 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
     }
     if (result.kind === "canvas-library") {
       setSavedLooks(result.library.looks);
-      setMessage(done);
+      // A face read from a Project file stays with its Project.
+      const faces = (result.omitted ?? []).map((omission) => omission.label);
+      setMessage(
+        faces.length === 0
+          ? done
+          : `${done} ${faces.join(", ")} stayed with this Project; elsewhere the next face in its stack draws.`,
+      );
     } else {
       setMessage(result.message);
     }

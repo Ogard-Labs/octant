@@ -815,6 +815,16 @@ export class CanvasExportService {
     return resolved.size === 0 ? undefined : resolved;
   }
 
+  /** The faces the version's look declares, resolved under its provenance. */
+  async #resolveLookFonts(
+    document: CanvasExportDocument,
+  ): Promise<ReadonlyArray<CanvasDesignFontFaceResolution>> {
+    const resolve = this.#resolveDesignFonts;
+    const fonts = document.definition?.designSystem?.fonts ?? [];
+    if (resolve === undefined || fonts.length === 0) return [];
+    return resolve({ fonts }, document.definition?.provenance);
+  }
+
   /**
    * A document picture with the images and fonts its image blocks and designs
    * show, resolved under the version's provenance as the thread resolves them.
@@ -896,10 +906,13 @@ export class CanvasExportService {
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
     const picked = pictureSubject(document, frameTheme, designFonts);
     if (picked.kind === "refused") return picked;
-    const subject =
+    const imaged =
       picked.kind === "document"
         ? await this.#withDocumentImages(picked, document, designFonts)
         : picked;
+    const lookFonts = await this.#resolveLookFonts(document);
+    const subject =
+      lookFonts.length === 0 || imaged.kind === "frames" ? imaged : { ...imaged, lookFonts };
     const drawn = await renderer.renderPictures({
       format,
       theme: frameTheme?.scheme ?? "light",

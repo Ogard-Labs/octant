@@ -764,6 +764,38 @@ export function designBrandFontFamilyIsSafe(family: string): boolean {
   return BRAND_FONT_FAMILIES.has(family.trim().toLowerCase());
 }
 
+const NO_DECLARED_FAMILIES: ReadonlySet<string> = new Set();
+
+/**
+ * The families a list of declared faces names, as the brand rule compares
+ * them: a design's `fonts`, or a look's. A brand may name one of these as well
+ * as the safe list, because the faces travel with what declares them.
+ */
+export function designDeclaredFamilies(
+  fonts: ReadonlyArray<{ readonly family: string }> | undefined,
+): ReadonlySet<string> {
+  if (fonts === undefined || fonts.length === 0) return NO_DECLARED_FAMILIES;
+  return new Set(fonts.map((font) => font.family.trim().toLowerCase()));
+}
+
+/**
+ * The families of a font stack, lower case and unquoted, or undefined when a
+ * family's quotes do not match. A family whose name holds a digit or other
+ * punctuation must be quoted to be valid CSS, so quotes are admitted, but only
+ * around a whole family: a stray quote could swallow the rule after it.
+ */
+export function designFontStackFamilies(value: string): ReadonlyArray<string> | undefined {
+  const families: string[] = [];
+  for (const raw of value.split(",")) {
+    const family = raw.trim();
+    const quoted = /^(["'])([^"']+)\1$/.exec(family);
+    if (quoted !== null) families.push((quoted[2] ?? "").trim().toLowerCase());
+    else if (/["']/.test(family)) return undefined;
+    else families.push(family.toLowerCase());
+  }
+  return families;
+}
+
 const BRAND_COLOR_FUNCTION = /^(?:rgb|rgba|hsl|hsla|oklch|oklab)\(\s*[0-9a-z.,%/\s+-]{1,96}\)$/i;
 const BRAND_HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const BRAND_LENGTH = /^(?:0|(?:\d{1,3}(?:\.\d{1,3})?)(?:px|rem|em|%))$/;
@@ -778,7 +810,11 @@ const BRAND_LENGTH = /^(?:0|(?:\d{1,3}(?:\.\d{1,3})?)(?:px|rem|em|%))$/;
  * value must also pass the frame token safety rule, so nothing a brand holds
  * can end a declaration, close a rule, or name something to load.
  */
-export function designBrandTokenRefusal(name: string, value: string): string | undefined {
+export function designBrandTokenRefusal(
+  name: string,
+  value: string,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): string | undefined {
   if (!designFrameTokenValueIsSafe(value)) {
     return `token ${name} holds a value that could end its declaration or load something`;
   }
@@ -795,10 +831,11 @@ export function designBrandTokenRefusal(name: string, value: string): string | u
           ? `token ${name} is not light or dark`
           : `token ${name} is not a hex colour or a colour function`;
     case "font": {
-      const families = trimmed.split(",").map((family) => family.trim().toLowerCase());
-      return families.every((family) => BRAND_FONT_FAMILIES.has(family))
+      const families = designFontStackFamilies(trimmed);
+      if (families === undefined) return `token ${name} quotes a family unevenly`;
+      return families.every((family) => BRAND_FONT_FAMILIES.has(family) || declared.has(family))
         ? undefined
-        : `token ${name} names a font outside the safe list; use a system face, a bundled face (Fraunces, Plus Jakarta Sans, Geist, Geist Mono), or a generic family`;
+        : `token ${name} names a font outside the safe list; use a system face, a bundled face (Fraunces, Plus Jakarta Sans, Geist, Geist Mono), a face it declares, or a generic family`;
     }
     case "radius":
     case "space":
@@ -971,11 +1008,12 @@ const LOOK_ROLES: Readonly<Record<string, ReadonlyArray<string>>> = {
  */
 export function designBrandRoles(
   brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
 ): ReadonlyMap<string, string> {
   const look = canvasBrandScheme(brand) !== undefined;
   const admitted = Object.entries(brand).flatMap(([name, raw]) =>
     /^(?:color|font|radius|space)-[a-z0-9][a-z0-9-]{0,31}$/.test(name) &&
-    designBrandTokenRefusal(name, raw) === undefined
+    designBrandTokenRefusal(name, raw, declared) === undefined
       ? [[name, raw.trim()] as const]
       : [],
   );
@@ -999,14 +1037,17 @@ export function designBrandRoles(
  * refuses is left out, wherever the brand came from, so nothing unsafe is
  * written into a page.
  */
-export function designBrandDeclarations(brand: Readonly<Record<string, string>>): string {
+export function designBrandDeclarations(
+  brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): string {
   const own: Array<readonly [string, string]> = [];
   for (const [name, raw] of Object.entries(brand)) {
     if (!/^(?:color|font|radius|space)-[a-z0-9][a-z0-9-]{0,31}$/.test(name)) continue;
-    if (designBrandTokenRefusal(name, raw) !== undefined) continue;
+    if (designBrandTokenRefusal(name, raw, declared) !== undefined) continue;
     own.push([`--brand-${name}`, raw.trim()]);
   }
-  const roles = designBrandRoles(brand);
+  const roles = designBrandRoles(brand, declared);
   const base = brandBaseTokens(designBrandScheme(brand)).filter(([name]) => !roles.has(name));
   return [...base, ...roles, ...own].map(([name, value]) => `${name}: ${value};`).join(" ");
 }
@@ -1018,8 +1059,12 @@ export function designBrandDeclarations(brand: Readonly<Record<string, string>>)
  */
 export function designBrandRoleValues(
   brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
 ): ReadonlyMap<string, string> {
-  return new Map([...brandBaseTokens(designBrandScheme(brand)), ...designBrandRoles(brand)]);
+  return new Map([
+    ...brandBaseTokens(designBrandScheme(brand)),
+    ...designBrandRoles(brand, declared),
+  ]);
 }
 
 /** The scheme a brand design is drawn in: the one its look names, else light, as before looks. */
@@ -1033,9 +1078,12 @@ export function designBrandScheme(brand: Readonly<Record<string, string>>): Canv
  * draws a brand design (the app, the host's export page, a share) writes these
  * same elements, so a brand draws the same wherever it is shown.
  */
-export function designBrandStyleTags(brand: Readonly<Record<string, string>>): string {
+export function designBrandStyleTags(
+  brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): string {
   return [
-    `<style>:root { color-scheme: ${designBrandScheme(brand)}; ${designBrandDeclarations(brand)} }`,
+    `<style>:root { color-scheme: ${designBrandScheme(brand)}; ${designBrandDeclarations(brand, declared)} }`,
     "html { background: var(--oct-bg); }</style>",
     `<style>${DESIGN_FRAME_KIT}</style>`,
   ].join("");

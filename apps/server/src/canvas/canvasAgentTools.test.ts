@@ -9,6 +9,7 @@ import {
 import {
   appWindowPrototypeExample,
   canvasChoiceQuestionFingerprint,
+  canvasLookDesignSystem,
   reviewGalleryExample,
 } from "@octant/domain";
 import { validateCanvasDefinition } from "@octant/domain/canvas-policy";
@@ -695,6 +696,53 @@ describe("createCanvasAgentTools", () => {
       name: "Editorial",
       source: "octant-look:editorial",
     });
+  });
+
+  it("lets its own look name a face it declares, and hands that face to brand designs", async () => {
+    const { create, set } = tools();
+    const editorial = canvasLookDesignSystem("editorial", "light")!;
+    const fonts = [{ family: "Source Serif 4", source: { kind: "google-font" } }];
+    const look = {
+      name: "Serif house",
+      brand: { ...editorial.brand, "font-heading": "'Source Serif 4', Georgia, serif" },
+      fonts,
+    };
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        look,
+        blocks: [
+          {
+            blockId: "cover",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "design",
+            title: "Cover",
+            size: "slide",
+            theme: "brand",
+            frames: [{ frameId: "one", title: "One", html: "<h1>Launch</h1>" }],
+          },
+        ],
+      }),
+    });
+    expect(created.isError).not.toBe(true);
+    expect(create.mock.calls[0]?.[6]).toEqual(look);
+    const blocks = create.mock.calls[0]?.[3] as ReadonlyArray<{ fonts?: unknown }>;
+    expect(blocks[0]?.fonts).toEqual(fonts);
+
+    // The same stack without the declaration is outside the safe list.
+    const undeclared = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        look: { name: look.name, brand: look.brand },
+        blocks: [
+          { blockId: "a", schemaVersion: CANVAS_SCHEMA_VERSION, kind: "rich-text", text: "A" },
+        ],
+      }),
+    });
+    expect(undeclared.isError).toBe(true);
+    expect((undeclared.result as { error: string }).error).toMatch(/font-heading/);
   });
 
   it("refuses to save a look or a template, and says the person does", async () => {

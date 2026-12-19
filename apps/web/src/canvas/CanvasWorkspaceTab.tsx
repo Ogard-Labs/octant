@@ -13,6 +13,7 @@ import {
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
 import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
 import { useCanvasGenerator } from "./canvasGenerator";
+import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
 import {
@@ -957,6 +958,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       },
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);
+
+  // Faces the look declares come from the host, for the version on screen.
+  useCanvasLookFaces(
+    props.client,
+    props.tab.canvasId,
+    selectedVersionId === undefined ? undefined : String(selectedVersionId),
+    definition?.designSystem,
+  );
 
   const designFontRuntime = useMemo<DesignFontRuntime | undefined>(() => {
     const listCatalog = props.client?.listDesignFonts;

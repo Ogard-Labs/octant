@@ -89,6 +89,7 @@ import {
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
 import { CanvasDesignSystem } from "@octant/contracts/canvas";
+import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
 import {
   canvasLibraryLookFindings,
   canvasLibraryLookRefusal,
@@ -1594,7 +1595,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   };
 }
 
-const LOOK_SHAPE = `A look is { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }, or your own { name, brand } naming every look token (describe with guide "look").`;
+const LOOK_SHAPE = `A look is { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }, or your own { name, brand, fonts? } naming every look token (describe with guide "look").`;
 const decodeToolLook = Schema.decodeUnknownSync(CanvasDesignSystem);
 
 /**
@@ -1613,11 +1614,11 @@ function readToolLook(
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return { error: LOOK_SHAPE };
   }
-  const { name, brand, ...rest } = value as Record<string, unknown>;
+  const { name, brand, fonts, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return { error: LOOK_SHAPE };
   let designSystem: CanvasDesignSystem;
   try {
-    designSystem = decodeToolLook({ name, brand });
+    designSystem = decodeToolLook({ name, brand, ...(fonts === undefined ? {} : { fonts }) });
   } catch {
     return { error: LOOK_SHAPE };
   }
@@ -2163,15 +2164,12 @@ function canvasToolSet(options: {
                   brand: projectBrand.brand,
                 }
               : undefined;
-        // A design the agent puts in the brand theme wears the look it named.
+        // A design the agent puts in the brand theme wears the look it named,
+        // and the faces the look declares.
         const blocks =
           input.look === undefined || designSystem === undefined
             ? input.blocks
-            : input.blocks.map((block) =>
-                block.kind === "design" && block.theme === "brand"
-                  ? { ...block, brand: designSystem.brand }
-                  : block,
-              );
+            : input.blocks.map((block) => canvasDesignWearingLook(block, designSystem));
         const result =
           designSystem !== undefined
             ? options.port.canvas.create(

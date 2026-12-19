@@ -17,6 +17,7 @@ import {
   DESIGN_FRAME_THEME_TOKEN_SOURCES,
   DESIGN_FRAME_THEME_TOKENS,
   designBrandStyleTags,
+  designDeclaredFamilies,
   designFrameTokenValueIsSafe,
   referencedBundledDesignFonts,
   renderWorkspaceThemeStyleTags,
@@ -344,6 +345,7 @@ export function designDocument(
 function themeStyles(
   block: Pick<CanvasDesignBlock, "size" | "theme" | "brand"> & {
     readonly blockId?: CanvasDesignBlock["blockId"];
+    readonly fonts?: CanvasDesignBlock["fonts"];
   },
   workspaceTheme: DesignFrameThemeValues | undefined,
   isDocument: boolean,
@@ -356,17 +358,14 @@ function themeStyles(
       isDocument && String(block.blockId ?? "") === "inline-visual",
     );
   }
-  if (theme === "brand" && block.brand !== undefined) return brandStyles(block.brand);
+  // The design's own brand tokens, then the frame kit. The brand never reads
+  // the workspace theme, so it draws the same in every window, share, and
+  // export, and it paints its own ground in a document too. It may name a
+  // face the design declares.
+  if (theme === "brand" && block.brand !== undefined) {
+    return designBrandStyleTags(block.brand, designDeclaredFamilies(block.fonts));
+  }
   return `<style>${UNTHEMED_PAGE}</style>`;
-}
-
-/**
- * The design's own brand tokens, then the frame kit. The brand never reads the
- * workspace theme, so it draws the same in every window, share, and export,
- * and it paints its own ground in a document too.
- */
-function brandStyles(brand: Readonly<Record<string, string>>): string {
-  return designBrandStyleTags(brand);
 }
 
 /**

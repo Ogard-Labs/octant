@@ -23,6 +23,7 @@ import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share"
 import {
   defaultWorkspaceFrameTheme,
   designBrandStyleTags,
+  designDeclaredFamilies,
   renderWorkspaceThemeStyleTags,
   type DesignFrameThemeValues,
 } from "@octant/domain";
@@ -681,7 +682,7 @@ export function renderCanvasDesignExportFrames(
   // A brand draws from its own tokens, so an export needs no window's theme.
   const branded = chosen === "brand" && block.brand !== undefined;
   const themeStyles = branded
-    ? designBrandStyleTags(block.brand ?? {})
+    ? designBrandStyleTags(block.brand ?? {}, designDeclaredFamilies(block.fonts))
     : themed && theme !== undefined
       ? renderWorkspaceThemeStyleTags(theme, {
           transparentRoot: false,

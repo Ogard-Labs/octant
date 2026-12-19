@@ -2,7 +2,10 @@ import {
   CanvasVersion,
   canvasBrandScheme,
   decodeCanvasVersion,
+  CANVAS_MAX_DESIGN_FONTS,
+  type CanvasBlock,
   type CanvasDefinition,
+  type CanvasDesignFont,
   type CanvasDesignSystem,
 } from "@octant/contracts/canvas";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
@@ -15,6 +18,7 @@ import {
   DESIGN_FRAME_THEME_TOKENS,
   designBrandRoleValues,
   designBrandTokenRefusal,
+  designDeclaredFamilies,
   designFrameTokenValueIsSafe,
   type DesignFrameThemeValues,
 } from "./canvasDesignFrameKit";
@@ -60,11 +64,11 @@ export function canvasDesignSystemSeries(
  * again, wherever it came from, so nothing written can end a declaration.
  */
 export function canvasDesignSystemProperties(
-  designSystem: Pick<CanvasDesignSystem, "brand"> | undefined,
+  designSystem: Pick<CanvasDesignSystem, "brand" | "fonts"> | undefined,
 ): ReadonlyArray<readonly [name: string, value: string]> {
   if (designSystem === undefined) return [];
   if (canvasBrandScheme(designSystem.brand) !== undefined) {
-    return canvasLookProperties(designSystem.brand);
+    return canvasLookProperties(designSystem.brand, designDeclaredFamilies(designSystem.fonts));
   }
   const properties: Array<readonly [string, string]> = [];
   canvasDesignSystemSeries(designSystem.brand).forEach((value, index) => {
@@ -87,10 +91,12 @@ export function canvasDesignSystemProperties(
  */
 export function canvasLookProperties(
   brand: Readonly<Record<string, string>>,
+  /** The families the look declares faces for, which its stacks may name. */
+  declared?: ReadonlySet<string>,
 ): ReadonlyArray<readonly [name: string, value: string]> {
   const scheme = canvasBrandScheme(brand);
   if (scheme === undefined) return [];
-  const roles = designBrandRoleValues(brand);
+  const roles = designBrandRoleValues(brand, declared);
   const role = (name: string): string => roles.get(name) ?? "";
   const bg = role("--oct-bg");
   const surface = role("--oct-surface");
@@ -209,16 +215,17 @@ export function canvasLookProperties(
  * look, and the window's theme applies as before.
  */
 export function canvasLookFrameTheme(
-  designSystem: Pick<CanvasDesignSystem, "brand"> | undefined,
+  designSystem: Pick<CanvasDesignSystem, "brand" | "fonts"> | undefined,
 ): DesignFrameThemeValues | undefined {
   const scheme = canvasBrandScheme(designSystem?.brand);
   if (designSystem === undefined || scheme === undefined) return undefined;
   const frameTokens = new Set(DESIGN_FRAME_THEME_TOKENS);
   return {
     scheme,
-    tokens: canvasLookProperties(designSystem.brand).filter(
-      ([name, value]) => frameTokens.has(name) && designFrameTokenValueIsSafe(value),
-    ),
+    tokens: canvasLookProperties(
+      designSystem.brand,
+      designDeclaredFamilies(designSystem.fonts),
+    ).filter(([name, value]) => frameTokens.has(name) && designFrameTokenValueIsSafe(value)),
   };
 }
 
@@ -233,18 +240,47 @@ export function applyCanvasDesignSystem(
   definition: CanvasDefinition,
   designSystem: CanvasDesignSystem | undefined,
 ): CanvasDefinition {
-  const { designSystem: _previous, ...rest } = definition;
+  const { designSystem: previous, ...rest } = definition;
   if (designSystem === undefined) return rest;
   return {
     ...rest,
     schemaVersion: CANVAS_SCHEMA_VERSION,
     designSystem,
     blocks: definition.blocks.map((block) =>
-      block.kind === "design" && block.theme === "brand"
-        ? { ...block, brand: designSystem.brand }
-        : block,
+      canvasDesignWearingLook(block, designSystem, previous),
     ),
   };
+}
+
+/**
+ * A design drawn in the brand theme, dressed in a design system: it takes the
+ * brand, and the faces a look declares join the design's own fonts, so the
+ * design names them and every surface that draws it loads them as it loads
+ * any declared face. Faces the previous look brought are taken out first, so
+ * switching looks does not pile them up. Any other block is returned as is.
+ */
+export function canvasDesignWearingLook<Block extends CanvasBlock>(
+  block: Block,
+  designSystem: Pick<CanvasDesignSystem, "brand" | "fonts">,
+  previous?: Pick<CanvasDesignSystem, "fonts">,
+): Block {
+  if (block.kind !== "design" || block.theme !== "brand") return block;
+  const brought = designDeclaredFamilies(previous?.fonts);
+  const own = (block.fonts ?? []).filter((font) => !brought.has(font.family.trim().toLowerCase()));
+  const ownFamilies = designDeclaredFamilies(own);
+  const looks = (designSystem.fonts ?? []).filter(
+    (font) => !ownFamilies.has(font.family.trim().toLowerCase()),
+  );
+  const fonts: ReadonlyArray<CanvasDesignFont> = [...own, ...looks].slice(
+    0,
+    CANVAS_MAX_DESIGN_FONTS,
+  );
+  const { fonts: _fonts, ...rest } = block;
+  return {
+    ...rest,
+    brand: designSystem.brand,
+    ...(fonts.length === 0 ? {} : { fonts }),
+  } as Block;
 }
 
 /**

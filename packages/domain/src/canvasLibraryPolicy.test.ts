@@ -11,6 +11,7 @@ import {
   canvasLibraryLookRefusal,
   canvasLookFileName,
   canvasLookFileText,
+  canvasLookWithoutProjectFaces,
   canvasSavedLookOf,
   canvasSavedLookSource,
   canvasTemplateContents,
@@ -213,6 +214,31 @@ describe("the person's looks", () => {
     expect(findings).toEqual([
       { check: "token", message: "color-text is not a hex colour the checks can measure" },
     ]);
+  });
+
+  it("measures a look that names the faces it declares, and keeps only cached ones", () => {
+    const quiet = canvasLookDesignSystem("quiet", "light")!;
+    const look = {
+      ...quiet,
+      brand: { ...quiet.brand, "font-heading": "'Source Serif 4', 'House Serif', Georgia, serif" },
+      fonts: [
+        { family: "Source Serif 4", source: { kind: "google-font" as const } },
+        {
+          family: "House Serif",
+          source: { kind: "project-file" as const, path: "fonts/house.woff2" },
+        },
+      ],
+    };
+    expect(canvasLibraryLookFindings(look)).toEqual([]);
+    // Undeclared, the same stack is a finding.
+    expect(canvasLibraryLookRefusal(canvasLibraryLookFindings({ brand: look.brand }))).toMatch(
+      /font-heading names a font outside the safe list/,
+    );
+    const kept = canvasLookWithoutProjectFaces(look);
+    expect(kept.designSystem.fonts?.map((font) => font.family)).toEqual(["Source Serif 4"]);
+    expect(kept.designSystem.brand["font-heading"]).toBe("'Source Serif 4', Georgia, serif");
+    expect(kept.omitted).toEqual([{ what: "project-face", label: "House Serif" }]);
+    expect(canvasLookWithoutProjectFaces(quiet)).toEqual({ designSystem: quiet, omitted: [] });
   });
 
   it("drops a family from a font stack, and a stack it empties", () => {

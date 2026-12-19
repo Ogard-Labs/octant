@@ -8,6 +8,8 @@ import {
   designBrandRoles,
   designBrandStyleTags,
   designBrandTokenRefusal,
+  designDeclaredFamilies,
+  designFontStackFamilies,
   renderWorkspaceThemeStyleTags,
   withDrawnDesignAssetAddresses,
 } from "./canvasDesignFrameKit";
@@ -103,6 +105,41 @@ describe("brand declarations", () => {
       expect(designBrandTokenRefusal("font-body", face)).toBeUndefined();
     }
     expect(designBrandTokenRefusal("font-body", "Comic Neue, sans-serif")).toMatch(/safe list/);
+  });
+
+  it("admits a face the brand's owner declares, quoted whole or bare, and nothing else", () => {
+    const declared = designDeclaredFamilies([{ family: "Source Serif 4" }]);
+    expect(
+      designBrandTokenRefusal("font-heading", "'Source Serif 4', Georgia, serif", declared),
+    ).toBeUndefined();
+    expect(
+      designBrandTokenRefusal("font-heading", '"source serif 4", serif', declared),
+    ).toBeUndefined();
+    // Without the declaration the same stack is outside the safe list.
+    expect(designBrandTokenRefusal("font-heading", "'Source Serif 4', serif")).toMatch(
+      /a face it declares/,
+    );
+    expect(designBrandTokenRefusal("font-heading", "'Source Serif 4, serif", declared)).toMatch(
+      /quotes a family unevenly/,
+    );
+    expect(designFontStackFamilies("'Source Serif 4', Georgia , serif")).toEqual([
+      "source serif 4",
+      "georgia",
+      "serif",
+    ]);
+    expect(designFontStackFamilies("Geist', serif")).toBeUndefined();
+  });
+
+  it("writes a declared face into the brand's roles only when it is declared", () => {
+    const brand = { "color-scheme": "light", "font-heading": "'Source Serif 4', serif" };
+    expect(designBrandStyleTags(brand)).not.toContain("Source Serif 4");
+    const declared = designDeclaredFamilies([{ family: "Source Serif 4" }]);
+    expect(designBrandStyleTags(brand, declared)).toContain(
+      "--oct-font-heading: 'Source Serif 4', serif;",
+    );
+    expect(designBrandRoles(brand, declared).get("--oct-font-heading")).toBe(
+      "'Source Serif 4', serif",
+    );
   });
 
   it("leaves out a token that could end a declaration, load something, or is not a token", () => {

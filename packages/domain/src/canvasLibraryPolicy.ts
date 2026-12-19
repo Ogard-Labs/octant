@@ -11,6 +11,7 @@ import {
   type CanvasTemplateOmission,
 } from "@octant/contracts/canvas-library";
 import { checkCanvasLook, type CanvasLookFinding } from "./canvasLooks";
+import { designDeclaredFamilies } from "./canvasDesignFrameKit";
 
 // The person's library of looks and templates: what a template keeps of the
 // Canvas it was saved from, how a saved look is named and checked, and the
@@ -200,22 +201,41 @@ function templateDesignSystem(
   designSystem: CanvasDesignSystem,
   omitted: CanvasTemplateOmission[],
 ): CanvasDesignSystem {
+  const kept = canvasLookWithoutProjectFaces(designSystem);
+  omitted.push(...kept.omitted);
+  return kept.designSystem;
+}
+
+/**
+ * A look without the faces it reads from a Project file, which resolve only
+ * under that Project: each is named, and its family leaves the look's stacks
+ * so they fall back to the faces after it. A Google face the host has cached
+ * stays, since any Canvas on this host can draw it.
+ */
+export function canvasLookWithoutProjectFaces<
+  Look extends Pick<CanvasDesignSystem, "brand" | "fonts">,
+>(
+  designSystem: Look,
+): { readonly designSystem: Look; readonly omitted: ReadonlyArray<CanvasTemplateOmission> } {
   const projectFaces = (designSystem.fonts ?? []).filter(
     (font) => font.source.kind === "project-file",
   );
-  if (projectFaces.length === 0) return designSystem;
-  for (const font of projectFaces) {
-    omitted.push({ what: "project-face", label: clip(font.family) });
-  }
+  if (projectFaces.length === 0) return { designSystem, omitted: [] };
   const kept = (designSystem.fonts ?? []).filter((font) => font.source.kind !== "project-file");
   const { fonts: _fonts, ...rest } = designSystem;
   return {
-    ...rest,
-    brand: canvasBrandWithoutFaces(
-      designSystem.brand,
-      projectFaces.map((font) => font.family),
-    ),
-    ...(kept.length === 0 ? {} : { fonts: kept }),
+    designSystem: {
+      ...rest,
+      brand: canvasBrandWithoutFaces(
+        designSystem.brand,
+        projectFaces.map((font) => font.family),
+      ),
+      ...(kept.length === 0 ? {} : { fonts: kept }),
+    } as unknown as Look,
+    omitted: projectFaces.map((font) => ({
+      what: "project-face" as const,
+      label: clip(font.family),
+    })),
   };
 }
 
@@ -334,7 +354,7 @@ export function canvasLibraryLookFindings(
                 : `${unmeasured.join(", ")} are not hex colours the checks can measure`,
           },
         ]),
-    ...checkCanvasLook(brand),
+    ...checkCanvasLook(brand, 4.5, designDeclaredFamilies(designSystem.fonts)),
   ];
 }
 

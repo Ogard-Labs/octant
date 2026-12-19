@@ -1,5 +1,6 @@
 import { trimTrailingUrlPunctuation } from "./trimTrailing";
 import { designBrandTokenRefusal, withDrawnDesignAssetAddresses } from "./canvasDesignFrameKit";
+import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
 import {
   CANVAS_SHARE_IMAGES_MAX_BYTES,
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
@@ -344,7 +345,19 @@ function sharedDesign(
   block: Extract<CanvasBlock, { readonly kind: "design" }>,
   images: SharedImages,
 ): CanvasStaticExportBlock {
-  const { assets: declared, fonts: _fonts, ...design } = block;
+  // A share carries no declared face, so a brand that names one falls back
+  // to the faces after it in each stack, as a reader without it would see.
+  const { assets: declared, fonts, ...unfaced } = block;
+  const design =
+    unfaced.brand === undefined || fonts === undefined
+      ? unfaced
+      : {
+          ...unfaced,
+          brand: canvasBrandWithoutFaces(
+            unfaced.brand,
+            fonts.map((font) => font.family),
+          ),
+        };
   // The images a frame shows leave with it, as the host resolved them; one
   // the host could not resolve draws as a placeholder.
   const shown = designAssetsShown(block);
@@ -760,11 +773,17 @@ function sharedLook(
   if (designSystem === undefined || canvasBrandScheme(designSystem.brand) === undefined) {
     return undefined;
   }
-  for (const [name, value] of Object.entries(designSystem.brand)) {
+  // The share serves the bundled faces only; a face the look declares stays
+  // on this host, and its stacks fall back to the faces after it.
+  const brand = canvasBrandWithoutFaces(
+    designSystem.brand,
+    (designSystem.fonts ?? []).map((font) => font.family),
+  );
+  for (const [name, value] of Object.entries(brand)) {
     const refusal = designBrandTokenRefusal(name, value);
     if (refusal !== undefined) reject("unsafe-payload", `The Canvas look ${refusal}.`);
   }
-  return designSystem.brand;
+  return brand;
 }
 
 /**
