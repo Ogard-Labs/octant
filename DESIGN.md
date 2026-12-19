@@ -3307,7 +3307,9 @@ Every layout says one thing: a short title, one sentence, at most one action.
 The mark has one size per layout (20px on a page, 16px in a dock tool, the
 24px tile on a card, 96px for the whole window), whatever glyph the page
 hands in. A page's own empty markup, a second sentence or a second button is
-not used.
+not used. The one button of an empty line or a tool's empty state is 32px; a
+no-match line's way back is a `link` button and keeps the link's own size, so
+no page restyles it locally (a link padded to the 32px button read as neither).
 
 - A destination still loading shows its outline (`SurfaceLoading`); the sheen
   stops under reduced motion. A list still loading under a header that is

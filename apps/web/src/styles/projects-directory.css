@@ -98,15 +98,3 @@
     display: none;
   }
 }
-
-/* The no-match line's way back is a link, not the 32px button a page's empty
-   line wears (components.css): a link padded to a button read as neither. */
-.projects-directory
-  .surface__inner
-  > .surface-empty
-  .surface-empty__action
-  > [data-slot="button"][data-variant="link"] {
-  min-height: 0;
-  padding-inline: 0;
-  font-size: var(--oct-type-row-label);
-}
