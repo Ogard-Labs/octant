@@ -84,15 +84,11 @@
 }
 
 /* Filter ends the row under the add field, and a ghost button reads by its
-   word, so the word ends where Add's box ends: the room kept for an empty
-   count and the button's inset sat 20px short of it. Nothing stands after
-   it, so a count arriving moves only the word. */
+   word, so the word ends where Add's box ends: the button's inset sat 8px
+   short of it. Nothing stands after it, so a count arriving moves only the
+   word. */
 .todos-toolbar > button:last-child {
   margin-inline-end: calc(-1 * var(--oct-space-2));
-}
-
-.todos-toolbar .filter-menu__count[data-empty="true"] {
-  display: none;
 }
 
 .todos-page__problem,

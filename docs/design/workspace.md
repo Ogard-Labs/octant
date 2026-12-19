@@ -2235,9 +2235,12 @@ the draft's schedule and work once Octant has read them (the schedule alone
 when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
 when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
-(Status, Group, Sort, Mode and Show completed). Every Filter button reads
-"Filter" with the number of non-default choices, says it in its accessible name
-("Filter, 2 active"), and its menu ends with Reset filters while anything is on.
+(Status, Group, Sort, Mode and Show completed). Every Filter button is the 28px
+ghost button and reads "Filter" with the number of non-default choices, the
+number drawn only while one is on, says it in its accessible name ("Filter, 2
+active"), and its menu ends with Reset filters while anything is on. No room is
+kept for an absent count: an empty slot left the word short of the edge the
+controls around it end on.
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the

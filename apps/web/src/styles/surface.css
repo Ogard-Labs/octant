@@ -2199,18 +2199,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--octant-workspace);
 }
 
-/* The Filter menu's button: a count after the word, drawn as text so it needs
-   no extra box. Its room is always kept, so the button and the controls beside
-   it stay where they are when the first filter goes on. */
+/* The Filter menu's button: a count after the word while a filter is on,
+   drawn as text so it needs no extra box. */
 .filter-menu__count {
-  min-width: 1ch;
   color: var(--oct-accent-fg);
   font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.filter-menu__count[data-empty="true"] {
-  visibility: hidden;
 }
 
 /* Full-surface layers for the lazily loaded Automation and Agents centers.
