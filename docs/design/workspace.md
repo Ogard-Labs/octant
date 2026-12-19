@@ -536,10 +536,19 @@ Headings in the thread list brings back its counted headings: **Pinned**,
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it.
 
+An archived thread of any mode leaves the sidebar, the shelves and the
+boards and is listed on the Archive page and in the thread search, where it
+opens to be read; archiving keeps the thread and everything in it. A Chat,
+Work or Code row offers **Archive** in the same places (see
+[Thread menus](#coordinators)), each sending its own
+mode's lifecycle command, so the host decides.
 The Archive page pages archived Code and Work threads from the host's archive
 reads (50 at a time, with **Show older**), because navigation no longer lists
 them ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the
-thread search lists the newest 500 of them while it is open. Code and Work page
+thread search lists the newest 500 of them while it is open. Archived Chat
+threads come whole from Chat's own thread listing, on the Archive page and in
+the thread search alike, and a Chat Project's overview lists its archived
+threads behind **Show archived threads**. Code and Work page
 separately, so a row older than the oldest time every mode with older pages
 has loaded back to waits for that mode's next page: a later page never lands
 above rows already shown, and **Show older** asks only the mode that holds rows
@@ -774,7 +783,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other, and each carries one line under its name in the menu detail, **Done on the board** and **Put away under Settled**: side by side with bare names the two read as one action. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer decision, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other, and each carries one line under its name in the menu detail, **Done on the board** and **Put away under Settled**: side by side with bare names the two read as one action. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -1056,6 +1065,24 @@ thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
 
+**Pinned to the sidebar** is a third field on the thread aggregate of every
+mode (`pinned`; absent and `false` mean the same, and unpinning drops the
+field), set and cleared by the mode's own pin command
+([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)).
+A pinned Chat, Work or Code thread is listed under **Pinned** in Status and
+the Activity feed and among the pins of the flat list, wears the Pinned tag on
+a Project page, and keeps its place there while it runs instead of moving to
+Active. Every settle drops the pin, whoever settles: a person's Settle, Mark
+done when it settles, and each of the host's own rules. The inactivity rule
+never settles a pinned thread. Snoozing and archiving leave the pin on the
+record, so a thread that wakes or is restored from the Archive is pinned as it
+was. The host decides a pin exactly as it decides that mode's rename (the
+mode is on, the thread is one the window may use, in a Project it may use,
+at the version the client last saw) and only then journals the thread update;
+a Code Project's conversation refuses it with its other lifecycle commands. A
+pin adds no refusal of its own: a thread that runs, waits on the person or is
+marked Done can be pinned and unpinned.
+
 For both a manual snooze and a usage-limit snooze, record the last conversation
 activity as `snooze.lastActivityAt` using the same activity time as the inactivity
 check. This lets the sidebar distinguish the last turn from the act of
@@ -1322,8 +1349,8 @@ focus. It returns the thread to the list without opening it and offers
 the same Undo as the menu.
 
 **Dragging a row within the sidebar** (maintainer decision, 2026-11-26) uses the
-same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Code
-row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
+same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Chat,
+Work or Code row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
 Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere else in the
 list, a row is unpinned, un-settled or woken (with the list's headings off a
 pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never a target,

@@ -155,6 +155,29 @@ facts are filled for the current shelf only. More than 20,000 current rows
 answers the newest with `truncated`. The read composes the modes' own listing
 reads on the host, so it saves bytes and round trips, not host time.
 
+## Thread pin and archive commands
+
+A row's Pin to sidebar, Unpin from sidebar and Archive go through the
+thread's own mode, on that mode's command route. The behavior rule is in
+[Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion).
+
+| Row action | Chat                                        | Work                                        | Code                                        |
+| ---------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
+| Pin, Unpin | `pin-chat-thread`                           | `pin-work-thread`                           | `pin-code-thread`                           |
+| Archive    | `change-chat-thread-lifecycle` (`archived`) | `change-work-thread-lifecycle` (`archived`) | `change-code-thread-lifecycle` (`archived`) |
+
+Each carries the thread id and the version the client last saw, and a pin
+carries `pinned`. The host journals the mode's ordinary thread update
+(`chat.thread-updated@1`, `work.thread-updated@1`, `code.thread-updated@1`),
+which holds the whole thread, so a replay rebuilds the pin and the lifecycle
+with no event of their own. Unpinning drops `pinned` from the record. A row
+reads its pin from the reads that list it: the Work and Code navigation and
+bootstrap and the Chat bootstrap carry the thread, a Chat navigation row
+carries `pinned` only when it is set, and the
+[thread list for paired devices](#thread-list-for-paired-devices) carries it
+for every mode. A host that predates the Chat and Work pin commands refuses
+them as unknown commands, and its rows carry no pin.
+
 ## Workflows reads and commands
 
 The `/api/workflows` reads answer in pages the service sizes before it

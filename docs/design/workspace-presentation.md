@@ -311,7 +311,7 @@ names the thread's model as the composer does ("Atlas Large"), after its
 provider's glyph, never the provider's name and the rest of the model's
 ("Atlas · Large"). On hover or keyboard focus, the first action on a Snoozed row
 is **Wake** with the same ringing bell used in the menus. Keep **Settle**
-beside it and leave Code's Pin or Unpin in the menus.
+beside it and leave Pin or Unpin in the menus.
 When desktop actions appear, the trailing wake label yields
 its space even if a provider mark follows it. Never reflow the title or move
 the provider mark on hover. On touch and at widths up to 560px, keep the
