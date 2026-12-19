@@ -1550,13 +1550,18 @@ nested captions. Tabular figures align at the trailing edge, before any row acti
 Only a change of purpose gets an inset hairline. Changes and Pull requests
 stay together. A menu ends in a chevron. Omit empty groups.
 
-Where the thread has a checkout, a two-line lead stands above the groups at
-the reading size: the branch in medium weight, then "No uncommitted changes"
-or "Uncommitted changes" and, where the thread reads them, its pull requests
-("No pull request", "2 pull requests"), parted by a middle dot, closed off by
-the groups' hairline. Twenty rows at one weight hid what a person opens
-Environment for among rows such as the computer's name. The lead is drawn for
-the eye; the summary sentence says the same to assistive technology.
+Where the thread has a checkout, a two-line lead stands above the groups: the
+branch at the rows' size (14px) in medium weight, then, in the 13px meta line,
+"No uncommitted changes" or "Uncommitted changes" and, where the thread reads
+them, its pull requests ("No pull request", "2 pull requests"), parted by a
+middle dot, closed off by the groups' hairline. Twenty rows at one weight hid
+what a person opens Environment for among rows such as the computer's name; at
+the 16px reading size the lead stood larger than every row under it. The lead
+is drawn for the eye; the summary sentence says the same to assistive
+technology. An empty pull-request list's "None" starts where the rows' names
+start. While more of the panel lies below its foot, the last 24px fade, and
+the fade goes once the panel fits or reaches its end (at 900 the sheet cut the
+Session section with nothing to say more was there).
 
 1. **Workspace** is the accessible group name. Where the thread has a
    checkout, its rows fold under one row, **Checkout details**, with the
