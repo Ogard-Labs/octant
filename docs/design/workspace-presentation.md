@@ -2216,7 +2216,12 @@ the heading, sentence and age wrapped to four lines under a 36px indent, and
 with the reason only in the heading's tooltip a rate limit read as a Retry to
 press at once. Linear keeps the rows it last read under the notice as Issues
 does, when the failed read asked for the same list. Its Retry is the outline
-button every Retry beside a failure wears. A Linear row, and the reader's header,
+button every Retry beside a failure wears. Refreshing the Linear list keeps
+the issue being read open, since it is the same list read again; another
+search, filter or workspace is another list and closes it. An issue that
+cannot be read shows the same notice in the reader ("Issue unavailable") with
+its own Retry, as Issues does: Refresh closed the open issue, and a failed
+read could only be asked again by choosing another row and coming back. A Linear row, and the reader's header,
 show the workflow state as a chip and the identifier in the one meta ink;
 green for three states and purple for one said little, and the reader once
 still coloured it.

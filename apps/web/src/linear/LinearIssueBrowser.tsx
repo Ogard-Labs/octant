@@ -86,7 +86,7 @@ type DetailState =
   | { readonly status: "idle" }
   | { readonly status: "loading"; readonly id: string }
   | { readonly status: "ready"; readonly detail: LinearIssueDetail }
-  | { readonly status: "error"; readonly message: string };
+  | { readonly status: "error"; readonly id: string; readonly message: string };
 
 const ALL = "all";
 
@@ -141,6 +141,11 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   const getIssueRef = useRef(props.getIssue);
   const listIssueFiltersRef = useRef(props.listIssueFilters);
   const lastValidQueryRef = useRef<LinearIssueListInput>({});
+  // The search, filters and workspace the list was last asked for.
+  const listedRef = useRef<{
+    readonly query: LinearIssueListInput;
+    readonly accountRef: string | undefined;
+  }>(undefined);
   const listGenerationRef = useRef(0);
   const detailGenerationRef = useRef(0);
   useEffect(() => {
@@ -190,9 +195,16 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   useEffect(() => {
     let active = true;
     const generation = ++listGenerationRef.current;
-    detailGenerationRef.current += 1;
+    // Refresh reads the same list again, so the issue being read stays open.
+    // Another search, filter or workspace is another list and closes it.
+    const sameList =
+      listedRef.current?.query === query && listedRef.current.accountRef === activeAccountRef;
+    listedRef.current = { query, accountRef: activeAccountRef };
     setList({ status: "loading" });
-    setDetail({ status: "idle" });
+    if (!sameList) {
+      detailGenerationRef.current += 1;
+      setDetail({ status: "idle" });
+    }
     const load =
       activeAccountRef === undefined
         ? listIssuesRef.current(query)
@@ -239,17 +251,18 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
     }
   }
 
-  async function openIssue(row: LinearIssueRow): Promise<void> {
+  async function openIssue(id: string): Promise<void> {
     const generation = ++detailGenerationRef.current;
-    setDetail({ status: "loading", id: row.id });
+    setDetail({ status: "loading", id });
     try {
-      const loaded = await callGetIssue({ id: row.id });
+      const loaded = await callGetIssue({ id });
       if (generation !== detailGenerationRef.current) return;
       setDetail({ status: "ready", detail: loaded });
     } catch (error: unknown) {
       if (generation !== detailGenerationRef.current) return;
       setDetail({
         status: "error",
+        id,
         message: failureMessage(error, "Linear issue browse is unavailable."),
       });
     }
@@ -289,7 +302,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   const selectedId =
     detail.status === "ready"
       ? detail.detail.id
-      : detail.status === "loading"
+      : detail.status === "loading" || detail.status === "error"
         ? detail.id
         : undefined;
   const filtered = debouncedSearch.trim() !== "" || !isEmptyFilter(query.filter);
@@ -483,7 +496,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                 {page.rows.map((row) => (
                   <li key={row.id}>
                     <LinearIssueListRow
-                      onSelect={() => void openIssue(row)}
+                      onSelect={() => void openIssue(row.id)}
                       row={row}
                       selected={selectedId === row.id}
                     />
@@ -519,11 +532,12 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
           {detail.status === "loading" ? (
             <OctantEmpty layout="line" title="Loading issue…" />
           ) : null}
+          {/* The notice Issues draws, with its Retry: without one the only
+              way to ask again was to choose another row and come back. */}
           {detail.status === "error" ? (
-            <OctantEmpty
+            <IssueListNotice
               message={detail.message}
-              role="alert"
-              state="warning"
+              onRetry={() => void openIssue(detail.id)}
               title="Issue unavailable"
             />
           ) : null}
