@@ -45,9 +45,11 @@ moved into this repository for one-command deploys (see
 
 **Share as link…** in a thread's **More** menu prepares a private Canvas for
 review, and Chat offers the same item in Thread actions. Both first open a
-dialog saying what the copy holds (the newest messages, without files or tool
-records), that nothing leaves the computer, and where the public link is made
-(Export, then Public link, in the Canvas); its confirm reads **Make a private
+dialog that leads with one line, that nothing leaves the computer until the
+person shares the copy, then numbers three steps: what the copy holds (the
+newest messages, without files or tool records), reviewing it, and where the
+public link is made (Export, then Public link, in the Canvas); one paragraph
+holding all of it was read past. Its confirm reads **Make a private
 copy**, so the menu item never makes or publishes anything by itself. The row's
 item made the Canvas at once until the two were made to agree. A Full paired browser offers
 it on the active thread. `POST /api/threads/share-snapshot` takes only the
