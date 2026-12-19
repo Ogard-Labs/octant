@@ -812,25 +812,35 @@
   gap: var(--oct-space-6);
 }
 
-/* Back is the shared header's icon control on the title's row, its glyph on
-   the column's edge; above the title it put the title 48px below every other
-   page's. */
+/* Back is the shared header's icon control on the title's row, standing in
+   the margin before the column so the title starts where every other page's
+   does; above the title it put the title 48px below every other page's, and
+   on the column's edge it pushed the title 38px in. Check now ends on the
+   controls' edge, 16px inside the column, as the rows' controls do. */
 .endpoint-detail__head {
-  column-gap: var(--oct-space-2);
+  position: relative;
 }
 
 .endpoint-detail__back {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% + var(--oct-space-2));
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
-  flex: 0 0 auto;
-  align-self: flex-start;
-  margin-inline-start: -6px;
+}
+
+.endpoint-detail__head > .settings-view__header-action {
+  margin-inline-end: var(--oct-settings-row-inset);
 }
 
 /* The state line under the page title: the state's dot and word, then its
-   facts, in the description's ink. */
+   facts, all in the description's size. */
 .endpoint-detail__state {
   align-items: center;
+}
+
+.endpoint-detail__state > .endpoint-state {
+  font-size: inherit;
 }
 
 .endpoint-detail__rename {
@@ -854,17 +864,17 @@
   position: absolute;
 }
 
-/* The address, its sign-in method and its key are long values: they take a
-   wider control than the 180px column so they read whole, and every other
-   field and select of the group takes the same width, so Connection has one
-   control edge rather than four (174, 320, 180, 320). */
+/* The address, its sign-in method and its key are long values: they take the
+   wide column, 288px, so they read whole, and every other field and select
+   of the group takes the same width, so Connection has one control edge
+   rather than four (174, 320, 180, 320). */
 .settings-view .endpoint-connection .setrow-control .endpoint-connection__wide,
 .settings-view .endpoint-connection .setrow-control .endpoint-detail__rename > input,
 .settings-view
   .endpoint-connection
   .setrow-control
   :is(.settings-view__select, [data-slot="select-trigger"]) {
-  width: 320px;
+  width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 
@@ -941,13 +951,15 @@
   list-style: none;
 }
 
+/* In the shared fold the list starts at the fold's title and ends on the
+   controls' edge, so its rows take no inset of their own. */
 .endpoint-data__models > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   min-height: 44px;
-  padding: var(--oct-space-1) var(--oct-space-4);
+  padding: var(--oct-space-1) 0;
 }
 
 /* Name, tags, the optional context-window box, then the shown switch: a row
@@ -961,8 +973,9 @@
   padding: var(--oct-space-2) var(--oct-space-4);
 }
 
+/* The context-window field is a picker's width, the 180px column. */
 .endpoint-model > .provider-model-visibility__context-window {
-  width: 13rem;
+  width: var(--oct-settings-control);
   max-width: 100%;
 }
 
@@ -987,6 +1000,11 @@
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
+}
+
+.endpoint-data__models > li + li {
+  background-position: 0 0;
+  background-size: 100% 1px;
 }
 
 .endpoint-tag[data-kind="chat-only"] {
@@ -1535,4 +1553,5 @@
    outside a card section, so the shared fold rule does not reach it. */
 .settings-view .agent-eligible-models .setfold__body > .setrow {
   padding-inline: var(--oct-settings-row-start) var(--oct-settings-row-inset);
+  border-top: 0;
 }
