@@ -1647,6 +1647,11 @@ secondary ink, parted by " · ": as one run in one ink they read as a sentence a
 The following canonical map applies to the Usage flow and its Settings entry:
 
 | Capability      | Canonical owner                                                             | Source of truth                                 | Allowed variants                                                                | Verification                                 |
+Every Usage table, chart and drill-down names a model in words, as the composer names one no
+catalogue has described ("atlas-large" reads "Atlas Large"), with the id in its tooltip: the Model
+filter takes the id, and a raw id stood beside providers and threads that were already named. The
+line that says when Turn health was read uses the short date, since the reading is a moment old and
+its year said nothing.
 | --------------- | --------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------- |
 | Table Selection | UsageWorkspace, ProviderUsageHistoryWorkspace, and TurnDiagnosticsWorkspace | Usage contracts and this document               | Read-only model/day/detail tables; no bulk selection                            | Usage component tests and narrow rendered QA |
 | Select/Listbox  | OctantSelectField and OctantToggleGroup                                     | Shared UI adapters                              | Select fields for filters, period and measure; a toggle group for the source    | Shared-control and Usage interaction tests   |

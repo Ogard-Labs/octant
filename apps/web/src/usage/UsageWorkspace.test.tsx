@@ -321,7 +321,9 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument(),
     );
     expect(screen.getByText(/Highest-usage day: 2026-07-24/)).toBeInTheDocument();
-    expect(screen.getByText(/Highest-usage model: gpt-4o/)).toBeInTheDocument();
+    expect(screen.getByText(/Highest-usage model:/)).toHaveTextContent(
+      /Highest-usage model: GPT 4o on/,
+    );
     expect(screen.getByText(/Cost: unavailable/)).toBeInTheDocument();
   });
 

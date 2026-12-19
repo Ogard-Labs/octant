@@ -6,6 +6,7 @@ import {
   type CanvasChartBlock,
   type CanvasMetricBlock,
 } from "@octant/contracts/canvas";
+import { readableModelId } from "../providers/providerModelLabel";
 import { formatDay } from "./usageHistoryPresentation";
 
 /**
@@ -321,7 +322,7 @@ export function diagnosticsDashboard(
       ? []
       : [
           {
-            label: String(row.modelId),
+            label: readableModelId(String(row.modelId)),
             p50: row.timeToFirstTokenMs.p50,
             p95: row.timeToFirstTokenMs.p95,
           },
@@ -332,7 +333,7 @@ export function diagnosticsDashboard(
       ? []
       : [
           {
-            label: String(row.modelId),
+            label: readableModelId(String(row.modelId)),
             p50: row.decodeTokensPerSecond.p50,
             p95: row.decodeTokensPerSecond.p95,
           },

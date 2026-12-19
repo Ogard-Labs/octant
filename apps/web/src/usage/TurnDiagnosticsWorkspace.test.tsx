@@ -126,7 +126,7 @@ describe("the Diagnostics page", () => {
     expect(within(tools).getByText("1 · 33%")).toBeInTheDocument();
 
     const models = screen.getByRole("table", { name: "Benchmarks by model" });
-    const row = within(models).getByRole("row", { name: /model-fast/ });
+    const row = within(models).getByRole("row", { name: /Model Fast/ });
     expect(within(row).getByText("Claude Code")).toBeInTheDocument();
     expect(within(row).getByText("1.2 s / 1.2 s")).toBeInTheDocument();
     expect(within(row).getByText("50 tok/s / 50 tok/s")).toBeInTheDocument();
@@ -266,12 +266,12 @@ describe("the Same prompt section", () => {
 
     const section = await screen.findByRole("region", { name: "Same prompt" });
     const table = within(section).getByRole("table");
-    const slow = within(table).getByRole("row", { name: /model-slow/ });
+    const slow = within(table).getByRole("row", { name: /Model Slow/ });
     expect(within(slow).getByText("2.4 s")).toBeInTheDocument();
     expect(within(slow).getByText("30 tok/s")).toBeInTheDocument();
     expect(within(slow).getByText("900 / 300")).toBeInTheDocument();
     expect(within(slow).getByText("$0.0123")).toBeInTheDocument();
-    expect(within(table).getByRole("row", { name: /model-fast/ })).toBeInTheDocument();
+    expect(within(table).getByRole("row", { name: /Model Fast/ })).toBeInTheDocument();
 
     await userEvent.click(within(section).getByRole("button", { name: /last sent the prompt/ }));
     expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", chatThread);
