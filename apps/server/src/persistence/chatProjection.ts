@@ -1188,6 +1188,7 @@ export function readChatNavigation(
       ...(stoppedAttemptId === undefined ? {} : { stoppedAttemptId }),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
       ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+      ...(thread.pinned === true ? { pinned: true } : {}),
     });
   });
 }

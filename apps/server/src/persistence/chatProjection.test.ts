@@ -2224,6 +2224,51 @@ describe("ChatProjection", () => {
     connection.close();
   });
 
+  it("rebuilds a thread's pin from the journal, on its navigation row too, and keeps an archived thread archived and pinned", () => {
+    const connection = openConnection();
+    const { projection } = chatRuntime();
+    const store = journal(connection);
+    const record = (
+      expectedVersion: number,
+      kind: "thread-created" | "thread-updated",
+      recorded: ChatThread,
+    ) =>
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: recorded.id },
+        expectedVersion,
+        events: [pending(`chat.${kind}@1`, { kind, thread: recorded })],
+      });
+    record(0, "thread-created", thread());
+    record(1, "thread-updated", thread({ pinned: true, version: 2 }));
+    record(0, "thread-created", thread({ id: ids.threadB }));
+    record(1, "thread-updated", thread({ id: ids.threadB, pinned: true, version: 2 }));
+    record(
+      2,
+      "thread-updated",
+      thread({ id: ids.threadB, pinned: true, lifecycle: "archived", version: 3 }),
+    );
+
+    const read = () => ({
+      navigation: readChatNavigation(connection).map((row) => ({
+        id: row.id,
+        pinned: row.pinned,
+      })),
+      kept: readChatThread(connection, decodeChatThreadId(ids.thread)),
+      put: readChatThread(connection, decodeChatThreadId(ids.threadB)),
+    });
+    const before = read();
+    expect(before.navigation).toEqual([{ id: ids.thread, pinned: true }]);
+    expect(before.kept).toMatchObject({ lifecycle: "active", pinned: true });
+    expect(before.put).toMatchObject({ lifecycle: "archived", pinned: true });
+
+    // Twice: a rebuild is idempotent, so a second one changes nothing either.
+    rebuildProjection({ connection, journal: store, projection, clock: () => now });
+    rebuildProjection({ connection, journal: store, projection, clock: () => now });
+
+    expect(read()).toEqual(before);
+    connection.close();
+  });
+
   it("reads a thread row rewritten at an unchanged version as it now stands", () => {
     const connection = openConnection();
     const store = journal(connection);

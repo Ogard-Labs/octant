@@ -1074,14 +1074,15 @@ the Activity feed and among the pins of the flat list, wears the Pinned tag on
 a Project page, and keeps its place there while it runs instead of moving to
 Active. Every settle drops the pin, whoever settles: a person's Settle, Mark
 done when it settles, and each of the host's own rules. The inactivity rule
-never settles a pinned thread. Snoozing and archiving leave the pin on the
+never settles a pinned thread, and a thread folder's rule leaves a pinned
+thread where it is. Snoozing and archiving leave the pin on the
 record, so a thread that wakes or is restored from the Archive is pinned as it
-was. The host decides a pin exactly as it decides that mode's rename (the
+was. The host admits a pin as it admits that mode's Archive (the
 mode is on, the thread is one the window may use, in a Project it may use,
 at the version the client last saw) and only then journals the thread update;
 a Code Project's conversation refuses it with its other lifecycle commands. A
-pin adds no refusal of its own: a thread that runs, waits on the person or is
-marked Done can be pinned and unpinned.
+pin adds no refusal of its own: a thread that runs, waits on the person, is
+marked Done or sits in the Archive can be pinned and unpinned.
 
 For both a manual snooze and a usage-limit snooze, record the last conversation
 activity as `snooze.lastActivityAt` using the same activity time as the inactivity

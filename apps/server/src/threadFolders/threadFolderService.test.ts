@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  decodeChatThread,
   decodeWindowId,
+  decodeWorkThread,
+  type ChatThread,
   type CodeThread,
   type Project,
   type ProjectId,
@@ -26,6 +29,8 @@ function createHarness(
   initialSettings: Partial<ShellSettings> = {},
   options: {
     readonly threadStatuses?: Readonly<Record<string, Partial<SidebarThreadStatusInput>>>;
+    readonly workThreads?: ReadonlyArray<WorkThread>;
+    readonly chatThreads?: ReadonlyArray<ChatThread>;
   } = {},
 ) {
   const connection = openSqlite(":memory:");
@@ -71,7 +76,7 @@ function createHarness(
       checkoutId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
     } as unknown as CodeThread,
   ];
-  const workThreads: ReadonlyArray<WorkThread> = [];
+  const workThreads = options.workThreads ?? [];
   const projects: ReadonlyArray<Project> = [
     { id: PROJECT_A, name: "Octant Web" } as unknown as Project,
   ];
@@ -83,7 +88,7 @@ function createHarness(
       readShellSettings: () => ({ settings, aggregateVersion: 1 as never }),
       readThreadFolderState: (mode) => readThreadFolderState(connection, mode),
       readProjects: () => projects,
-      readChatThreads: () => [],
+      readChatThreads: () => options.chatThreads ?? [],
       readCodeThreads: () => codeThreads,
       readCodeCheckouts: () => [],
     },
@@ -260,6 +265,61 @@ describe("ThreadFolderService", () => {
         "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       ]);
       expect(filed).not.toContain("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("never moves a pinned Work or Chat thread either", () => {
+    const open = {
+      projectId: PROJECT_A,
+      lifecycle: "active",
+      providerInstanceId: "a0000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      version: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const workThread = (id: string, title: string, pinned: boolean) =>
+      decodeWorkThread({ ...open, id, title, ...(pinned ? { pinned } : {}) });
+    const chatThread = (id: string, title: string, pinned: boolean) =>
+      decodeChatThread({
+        ...open,
+        id,
+        title,
+        researchEnabled: false,
+        researchRouting: "automatic",
+        personalityInstructions: "Be calm.",
+        ...(pinned ? { pinned } : {}),
+      });
+    const harness = createHarness(
+      { threadFoldersEnabled: true, threadFoldersAutoFileEnabled: true },
+      {
+        workThreads: [
+          workThread("a1111111-1111-4111-8111-111111111111", "Draft the brief", false),
+          workThread("a2222222-2222-4222-8222-222222222222", "Pinned plan", true),
+        ],
+        chatThreads: [
+          chatThread("a3333333-3333-4333-8333-333333333333", "Loose question", false),
+          chatThread("a4444444-4444-4444-8444-444444444444", "Pinned notes", true),
+        ],
+      },
+    );
+    try {
+      const created = harness.service.execute({ kind: "create-folder", mode: "work", name: "All" });
+      const folderId = created.folders[0]?.id;
+      if (folderId === undefined) throw new Error("expected folder");
+      harness.service.execute({
+        kind: "save-folder-rule",
+        mode: "work",
+        folderId,
+        rule: { ...DEFAULT_THREAD_FOLDER_RULE, enabled: true, projectIds: [PROJECT_A] },
+      });
+
+      expect([...harness.service.autoFileNewThreads("work")].sort()).toEqual([
+        "a1111111-1111-4111-8111-111111111111",
+        "a3333333-3333-4333-8333-333333333333",
+      ]);
     } finally {
       harness.close();
     }

@@ -221,6 +221,8 @@ import {
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
+  withThreadPin,
+  withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
@@ -2351,6 +2353,7 @@ export class ChatService {
         case "rename-chat-thread":
         case "move-chat-thread":
         case "change-chat-thread-lifecycle":
+        case "pin-chat-thread":
         case "complete-chat-thread":
         case "set-chat-thread-auto-settle":
         case "reopen-chat-thread":
@@ -3324,13 +3327,21 @@ export class ChatService {
       return { kind: "settings-updated", settings };
     }
 
+    // A pin is admitted as Archive is: it adds no refusal of its own, so an
+    // archived thread keeps a pin the person can still set or lift.
     const current =
-      command.kind === "change-chat-thread-lifecycle"
+      command.kind === "change-chat-thread-lifecycle" || command.kind === "pin-chat-thread"
         ? this.#requireLifecycleMutableThread(threadId)
         : this.#requireActiveThread(threadId);
     const timestamp = decodeTimestamp(this.#clock());
     let next = current;
-    if (command.kind === "rename-chat-thread") {
+    if (command.kind === "pin-chat-thread") {
+      next = {
+        ...withThreadPin(current, command.pinned),
+        version: (command.expectedVersion + 1) as AggregateVersion,
+        updatedAt: timestamp,
+      };
+    } else if (command.kind === "rename-chat-thread") {
       next = {
         ...current,
         title: command.title,
@@ -3392,7 +3403,8 @@ export class ChatService {
         });
       }
       next = {
-        ...withoutThreadRest(current),
+        // Settling drops the pin, as it drops a snooze.
+        ...withoutThreadPin(withoutThreadRest(current)),
         completedAt: timestamp,
         settledBy: "person",
         version: (command.expectedVersion + 1) as AggregateVersion,
@@ -9979,7 +9991,7 @@ export class ChatService {
         lifecycle: thread.lifecycle,
         completedAt: thread.completedAt,
         snooze: thread.snooze,
-        pinned: false,
+        pinned: thread.pinned === true,
         autoSettle: thread.autoSettle,
         lastActivityAt: input.readLastActivityAt(),
         unsettledAt: thread.unsettledAt,
@@ -10007,7 +10019,7 @@ export class ChatService {
     const current = this.#withAggregateHeadVersion(thread);
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeChatThread({
-      ...withoutThreadRest(current),
+      ...withoutThreadPin(withoutThreadRest(current)),
       completedAt: updatedAt,
       settledBy: "inactivity",
       version: (current.version + 1) as AggregateVersion,

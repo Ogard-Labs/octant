@@ -13248,6 +13248,161 @@ describe("completing and snoozing a Chat thread", () => {
   });
 });
 
+describe("pinning a Chat thread to the sidebar", () => {
+  async function createThread(service: ChatService) {
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Pinned thread",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    return created.thread;
+  }
+
+  const setPin = (service: ChatService, threadId: ChatThreadId, pinned: boolean) =>
+    service.execute({
+      kind: "pin-chat-thread",
+      threadId,
+      expectedVersion: service.read(threadId).thread.version,
+      pinned,
+    });
+
+  const navigationRow = (
+    connection: Parameters<typeof readChatNavigation>[0],
+    threadId: ChatThreadId,
+  ) => readChatNavigation(connection).find((row) => row.id === threadId);
+
+  it("pins a thread, shows the pin on its navigation row, and erases it on unpin rather than storing a false", async () => {
+    const { service, persistence } = openFixture();
+    const thread = await createThread(service);
+
+    await expect(setPin(service, thread.id, true)).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { pinned: true, version: thread.version + 1 },
+    });
+    expect(navigationRow(persistence.connection, thread.id)?.pinned).toBe(true);
+
+    await expect(setPin(service, thread.id, false)).resolves.toMatchObject({
+      kind: "thread-updated",
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("pinned");
+    expect(navigationRow(persistence.connection, thread.id)).not.toHaveProperty("pinned");
+  });
+
+  it("keeps a pin across a restart, and a thread restored from the Archive is pinned as it was", async () => {
+    const fixture = openFixture();
+    const thread = await createThread(fixture.service);
+    await setPin(fixture.service, thread.id, true);
+    await fixture.service.execute({
+      kind: "change-chat-thread-lifecycle",
+      threadId: thread.id,
+      expectedVersion: fixture.service.read(thread.id).thread.version,
+      lifecycle: "archived",
+    });
+    fixture.persistence.connection.close();
+
+    const { service, persistence } = openFixture({ reopenDirectory: fixture.dataDirectory });
+    expect(service.read(thread.id).thread).toMatchObject({ lifecycle: "archived", pinned: true });
+    expect(navigationRow(persistence.connection, thread.id)).toBeUndefined();
+
+    await service.execute({
+      kind: "change-chat-thread-lifecycle",
+      threadId: thread.id,
+      expectedVersion: service.read(thread.id).thread.version,
+      lifecycle: "active",
+    });
+    expect(service.read(thread.id).thread).toMatchObject({ lifecycle: "active", pinned: true });
+    expect(navigationRow(persistence.connection, thread.id)?.pinned).toBe(true);
+  });
+
+  it("drops the pin when the thread settles, and Reopen alone does not bring it back", async () => {
+    const { service } = openFixture();
+    const thread = await createThread(service);
+    await setPin(service, thread.id, true);
+
+    await service.execute({
+      kind: "complete-chat-thread",
+      threadId: thread.id,
+      expectedVersion: service.read(thread.id).thread.version,
+    });
+    expect(service.read(thread.id).thread).toMatchObject({ completedAt: now });
+    expect(service.read(thread.id).thread).not.toHaveProperty("pinned");
+
+    await service.execute({
+      kind: "reopen-chat-thread",
+      threadId: thread.id,
+      expectedVersion: service.read(thread.id).thread.version,
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("pinned");
+  });
+
+  it("never settles a pinned thread for being quiet, and settles it once the pin is lifted", async () => {
+    const { service } = openFixture();
+    const thread = await createThread(service);
+    await setPin(service, thread.id, true);
+    const quiet = {
+      afterDays: 1,
+      now: "2099-01-01T00:00:00.000Z",
+      readLastActivityAt: () => "2026-01-01T00:00:00.000Z",
+    };
+
+    expect(service.settleInactiveThread(thread.id, quiet)).toEqual({
+      status: "skipped",
+      reason: "not-due",
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("completedAt");
+
+    await setPin(service, thread.id, false);
+    expect(service.settleInactiveThread(thread.id, quiet)).toEqual({ status: "settled" });
+  });
+
+  it("refuses a pin at a version the thread has left, for a thread that is gone and while Chat is off, and journals nothing", async () => {
+    const chatEnabled = { current: true };
+    const { service, persistence } = openFixture({ chatEnabled });
+    const thread = await createThread(service);
+    await service.execute({
+      kind: "rename-chat-thread",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      title: "Renamed elsewhere",
+    });
+    const before = countRows(persistence.connection, "SELECT COUNT(*) AS count FROM event_journal");
+
+    await expect(
+      service.execute({
+        kind: "pin-chat-thread",
+        threadId: thread.id,
+        expectedVersion: thread.version,
+        pinned: true,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    await expect(
+      service.execute({
+        kind: "pin-chat-thread",
+        threadId: decodeChatThreadId("84000000-0000-4000-8000-0000000000ee"),
+        expectedVersion: 1,
+        pinned: true,
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "invalid", message: "Chat thread was not found." },
+    });
+    chatEnabled.current = false;
+    await expect(
+      service.execute({
+        kind: "pin-chat-thread",
+        threadId: thread.id,
+        expectedVersion: thread.version + 1,
+        pinned: true,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+
+    expect(countRows(persistence.connection, "SELECT COUNT(*) AS count FROM event_journal")).toBe(
+      before,
+    );
+    expect(persistence.readChatThread(thread.id)).not.toHaveProperty("pinned");
+  });
+});
+
 /**
  * A driver whose one reply streams the given deltas and then completes, so
  * the journal holds the first delta's `attempt-updated` and one appended
