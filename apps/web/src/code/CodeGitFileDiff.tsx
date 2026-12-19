@@ -2,6 +2,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeThreadId } from "@octant/contracts/code";
 import type { CodeEvidenceReference, CodeOperationId } from "@octant/contracts/code-operations";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { parseUnifiedDiff } from "./unifiedDiff";
 import { UnifiedDiffList } from "./UnifiedDiffList";
@@ -47,6 +48,9 @@ export function CodeGitFileDiff(props: {
   const text = content.kind === "ready" && content.contentId === contentId ? content.text : "";
   const files = useMemo(() => (text === "" ? [] : parseUnifiedDiff(text)), [text]);
   const file = files.find((entry) => entry.path === props.path);
+  // The host keeps a bounded part of a large diff. A file past the cut is not
+  // a file without changes, and a file at the cut may show only its start.
+  const cut = props.evidence.truncated === true;
 
   return (
     <div
@@ -68,13 +72,24 @@ export function CodeGitFileDiff(props: {
           detail={
             props.untracked
               ? `${props.name} is new and Git does not track it yet, so it has no lines to compare.`
-              : `Git's diff holds no lines for ${props.name}.`
+              : cut
+                ? `The diff is too large to keep whole, and it was cut before ${props.name}.`
+                : `Git's diff holds no lines for ${props.name}.`
           }
           layout="line"
-          title="No diff for this file"
+          title={
+            cut && !props.untracked ? "This file's diff is not shown" : "No diff for this file"
+          }
         />
       ) : (
-        <UnifiedDiffList files={[file]} getScrollElement={() => scroller.current} />
+        <>
+          {cut ? (
+            <OctantAlert layout="row" tone="warning">
+              <strong>This diff is truncated and is not complete.</strong>
+            </OctantAlert>
+          ) : null}
+          <UnifiedDiffList files={[file]} getScrollElement={() => scroller.current} />
+        </>
       )}
     </div>
   );

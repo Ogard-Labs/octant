@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CodeGitPane } from "./CodeGitPane";
 import {
   codeClient,
+  evidence,
   gitObservation,
   ids,
   scope,
@@ -74,6 +75,38 @@ describe("CodeGitPane", () => {
     expect(
       screen.getByRole("button", { name: "Show the changes in src/staged.ts" }),
     ).toHaveAttribute("aria-current", "true");
+  });
+
+  it("says a cut diff is not complete, and that a file past the cut is not shown", async () => {
+    const diff = [
+      "diff --git a/src/changed.ts b/src/changed.ts",
+      "--- a/src/changed.ts",
+      "+++ b/src/changed.ts",
+      "@@ -1 +1 @@",
+      "-const answer = 41;",
+      "+const answer = 42;",
+      "",
+    ].join("\n");
+    const user = userEvent.setup();
+    render(
+      <CodeGitPane
+        client={codeClient({ evidence: diff })}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, diff: evidence(true) as never }}
+        scope={scope}
+      />,
+    );
+
+    const first = await screen.findByRole("region", { name: "Changes in src/changed.ts" });
+    expect(first).toHaveTextContent("const answer = 42;");
+    expect(first).toHaveTextContent("This diff is truncated and is not complete.");
+    await user.click(screen.getByRole("button", { name: "Show the changes in src/staged.ts" }));
+    const second = await screen.findByRole("region", { name: "Changes in src/staged.ts" });
+    expect(second).toHaveTextContent("This file's diff is not shown");
+    expect(second).toHaveTextContent("it was cut before staged.ts");
+    expect(second).not.toHaveTextContent("holds no lines");
   });
 
   it("says the folder is clean instead of offering commits of nothing", () => {
