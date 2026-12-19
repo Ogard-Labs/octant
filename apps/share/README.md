@@ -61,6 +61,13 @@ docker run --rm -p 4100:4100 -p 4101:4101 \
   -v octant-share-data:/data octant-share
 ```
 
+The image runs as `bun` (`1000:1000`). `apps/share/compose.yaml` migrates
+`share-data` ownership automatically via `share-data-init`; standalone
+`docker run -v octant-share-data:/data` upgrades from older root-running images
+should run
+`docker run --rm -u 0:0 -v octant-share-data:/data oven/bun:1.4.4 chown -R 1000:1000 /data`
+once before starting.
+
 Any Docker-friendly host works (your own VPS, Fly.io, Railway, Render, a home
 server behind a reverse proxy). The only hard requirements are the two origins
 and a data directory.

@@ -14,6 +14,8 @@ FROM oven/bun:1.4.4
 
 RUN mkdir -p /app /data && chown bun:bun /app /data
 WORKDIR /app
+# Runs as bun (1000:1000); compose.yaml migrates share-data via share-data-init, or for standalone upgrades run once:
+#   docker run --rm -u 0:0 -v octant-share-data:/data oven/bun:1.4.4 chown -R 1000:1000 /data
 USER bun
 COPY --chown=bun:bun . .
 # --ignore-scripts: the share service's import graph (contracts, domain, theme)
