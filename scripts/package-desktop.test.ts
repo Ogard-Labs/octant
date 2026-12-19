@@ -1,5 +1,6 @@
 import { packagedNativePath } from "./desktop-client-runtime";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   readFile,
   mkdtemp,
@@ -50,12 +51,14 @@ import {
   REQUIRED_DARWIN_MANAGED_TOOL_FILES,
   REQUIRED_DARWIN_TERMINAL_LAUNCHER_FILES,
   REQUIRED_CODE_WEB_ASSET_PATTERNS,
+  APPIMAGE_RUNTIMES,
   APPIMAGE_TOOLS,
   APPIMAGE_TOOL_URL,
   APPIMAGE_TOOL_SHA256,
   buildPackagedApps,
   bundledLanguageServerPaths,
   createActivateAppleScript,
+  createAppImageToolCommand,
   createLinuxAppRunScript,
   createLinuxDesktopEntry,
   createNativeRebuildOptions,
@@ -63,6 +66,7 @@ import {
   createQuitAppleScript,
   createServerRuntimeManifest,
   createDesktopRuntimeManifest,
+  ensurePinnedAppImageFile,
   installNightlyCommand,
   installTerminalLauncher,
   nightlyCommandLauncherScript,
@@ -1042,6 +1046,33 @@ describe("desktop packaging boundary", () => {
       url: "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage",
       sha256: "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158",
     });
+    expect(APPIMAGE_RUNTIMES.x64).toEqual({
+      fileName: "runtime-x86_64-20251108",
+      appImageArch: "x86_64",
+      url: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+      sha256: "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
+    });
+    expect(APPIMAGE_RUNTIMES.arm64).toEqual({
+      fileName: "runtime-aarch64-20251108",
+      appImageArch: "aarch64",
+      url: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64",
+      sha256: "00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444",
+    });
+    expect(
+      createAppImageToolCommand({
+        appImageTool: "/tools/appimagetool-x86_64.AppImage",
+        runtimeFile: "/tools/runtime-x86_64-20251108",
+        appDir: "/out/.appdir/Octant-linux-x64",
+        appImagePath: "/out/Octant-0.1.0-linux-x64.AppImage",
+      }),
+    ).toEqual([
+      "/tools/appimagetool-x86_64.AppImage",
+      "--no-appstream",
+      "--runtime-file",
+      "/tools/runtime-x86_64-20251108",
+      "/out/.appdir/Octant-linux-x64",
+      "/out/Octant-0.1.0-linux-x64.AppImage",
+    ]);
     expect(
       packagedLinuxBundlePath(
         "apps/server/dist/main.mjs",
@@ -1057,6 +1088,66 @@ describe("desktop packaging boundary", () => {
         "Octant-linux-x64",
       ),
     ).toEqual(["Octant-linux-x64/resources/app/apps/server/dist/main.mjs"]);
+  });
+
+  it("verifies pinned AppImage tool and runtime digests before writing or reusing cached files", async () => {
+    const toolsRoot = await mkdtemp(resolve(tmpdir(), "octant-pinned-appimage-"));
+    try {
+      const payload = Buffer.from("pinned-runtime-bytes");
+      const sha256 = createHash("sha256").update(payload).digest("hex");
+      const artifact = {
+        fileName: "runtime-x86_64-test",
+        appImageArch: "x86_64" as const,
+        url: "https://example.invalid/runtime-x86_64",
+        sha256,
+      };
+      let fetches = 0;
+      const fetchOk = async () => {
+        fetches += 1;
+        return new Response(payload, { status: 200 });
+      };
+
+      const written = await ensurePinnedAppImageFile(toolsRoot, artifact, {
+        executable: false,
+        fetchImpl: fetchOk,
+      });
+      expect(fetches).toBe(1);
+      expect(await readFile(written)).toEqual(payload);
+      expect((await stat(written)).mode & 0o777).toBe(0o644);
+
+      // Reusing a matching cached file does not refetch.
+      const cached = await ensurePinnedAppImageFile(toolsRoot, artifact, {
+        executable: false,
+        fetchImpl: fetchOk,
+      });
+      expect(cached).toBe(written);
+      expect(fetches).toBe(1);
+
+      // Tampering with the cached file fails closed.
+      await writeFile(written, Buffer.from("tampered"));
+      await expect(
+        ensurePinnedAppImageFile(toolsRoot, artifact, {
+          executable: false,
+          fetchImpl: fetchOk,
+        }),
+      ).rejects.toThrow(/SHA-256 mismatch/);
+
+      // A mismatched download fails before writing to disk.
+      const mismatchedPath = resolve(toolsRoot, "runtime-bad");
+      await expect(
+        ensurePinnedAppImageFile(
+          toolsRoot,
+          { ...artifact, fileName: "runtime-bad" },
+          {
+            executable: true,
+            fetchImpl: async () => new Response(Buffer.from("wrong-bytes"), { status: 200 }),
+          },
+        ),
+      ).rejects.toThrow(/SHA-256 mismatch/);
+      await expect(stat(mismatchedPath)).rejects.toThrow();
+    } finally {
+      await rm(toolsRoot, { recursive: true, force: true });
+    }
   });
   it("requires Monaco, workers, and Xterm assets in the packaged renderer", () => {
     expect(REQUIRED_CODE_WEB_ASSET_PATTERNS).toHaveLength(5);

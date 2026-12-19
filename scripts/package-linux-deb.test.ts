@@ -129,10 +129,11 @@ describe("package-linux-deb", () => {
     const recommends = LINUX_DEB_RECOMMENDS.map((entry) => entry.trim());
     expect(recommends).toContain("libsecret-tools");
     expect(recommends).toContain("gnome-keyring");
+    expect(recommends).toContain("libglib2.0-bin");
     expect(
       recommends.some((entry) => entry.includes("|") && entry.includes("libsecret-tools")),
     ).toBe(false);
-    expect(control).toContain("Recommends: gnome-keyring, libsecret-tools,");
+    expect(control).toContain("Recommends: gnome-keyring, libsecret-tools, libglib2.0-bin,");
   });
 
   it("parses optional CLI overrides", () => {
@@ -147,11 +148,12 @@ describe("package-linux-deb", () => {
     expect(() => parsePackageLinuxDebArgs(["--unknown", "x"])).toThrow(/Unknown flag/);
   });
 
-  it("stages without maintainer scripts or /etc/apparmor.d files and strips setuid/group-write bits", async () => {
+  it("stages without maintainer scripts or /etc/apparmor.d files, normalizes 0700 packager permissions, and strips setuid/group-write bits", async () => {
     const root = await makeTemp("octant-deb-fixture-");
     const pkgDir = join(root, "out", "Octant-linux-x64");
     await mkdir(join(pkgDir, "resources/app/apps/desktop/resources"), { recursive: true });
     await writeFile(join(pkgDir, "Octant"), "#!/bin/sh\nexit 0\n", { mode: 0o775 });
+    await writeFile(join(pkgDir, "helper"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
     await writeFile(join(pkgDir, "chrome-sandbox"), "stub");
     await chmod(join(pkgDir, "chrome-sandbox"), 0o4755);
     await writeFile(
@@ -162,10 +164,14 @@ describe("package-linux-deb", () => {
         productName: "Octant",
         octantDesktopFlavor: "stable",
       }),
+      { mode: 0o600 },
     );
     await writeFile(join(pkgDir, "resources/app/apps/desktop/resources/icon.png"), "png", {
       mode: 0o664,
     });
+    // Mirror @electron/packager, which creates its staging folder via mkdtemp (0700).
+    await chmod(pkgDir, 0o700);
+    await chmod(join(pkgDir, "resources"), 0o700);
 
     const staging = join(root, "staging");
     await stageLinuxDeb({
@@ -176,8 +182,14 @@ describe("package-linux-deb", () => {
       version: "0.1.0-candidate.20261218.81",
     });
 
+    expect((await stat(join(staging, "opt/Octant"))).mode & 0o7777).toBe(0o755);
+    expect((await stat(join(staging, "opt/Octant/resources"))).mode & 0o7777).toBe(0o755);
     expect((await stat(join(staging, "opt/Octant/chrome-sandbox"))).mode & 0o7777).toBe(0o755);
     expect((await stat(join(staging, "opt/Octant/Octant"))).mode & 0o7777).toBe(0o755);
+    expect((await stat(join(staging, "opt/Octant/helper"))).mode & 0o7777).toBe(0o755);
+    expect((await stat(join(staging, "opt/Octant/resources/app/package.json"))).mode & 0o7777).toBe(
+      0o644,
+    );
     expect(
       (await stat(join(staging, "opt/Octant/resources/app/apps/desktop/resources/icon.png"))).mode &
         0o7777,
@@ -203,8 +215,14 @@ describe("package-linux-deb", () => {
       const contents = execFileSync("dpkg-deb", ["--contents", built.outputPath], {
         encoding: "utf8",
       });
+      expect(contents).toMatch(/drwxr-xr-x root\/root .* \.\/opt\/Octant\//);
+      expect(contents).toMatch(/drwxr-xr-x root\/root .* \.\/opt\/Octant\/resources\//);
       expect(contents).toContain("./opt/Octant/Octant");
       expect(contents).toMatch(/-rwxr-xr-x root\/root .* \.\/opt\/Octant\/chrome-sandbox/);
+      expect(contents).toMatch(/-rwxr-xr-x root\/root .* \.\/opt\/Octant\/helper/);
+      expect(contents).toMatch(
+        /-rw-r--r-- root\/root .* \.\/opt\/Octant\/resources\/app\/package\.json/,
+      );
       expect(contents).toContain("./usr/bin/octant-desktop");
       expect(contents).toContain("./usr/share/applications/octant.desktop");
       expect(contents).toContain("./usr/share/doc/octant/examples/apparmor/octant");

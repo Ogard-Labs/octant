@@ -81,6 +81,7 @@ export const LINUX_DEB_DEPENDS = [
 export const LINUX_DEB_RECOMMENDS = [
   "gnome-keyring",
   "libsecret-tools",
+  "libglib2.0-bin",
   "dbus-user-session",
   "git (>= 1:2.36)",
 ] as const;
@@ -245,19 +246,24 @@ async function sanitizeTreeAndMeasureKiB(root: string): Promise<number> {
   async function walk(current: string): Promise<void> {
     const entry = await lstat(current);
     if (entry.isSymbolicLink()) return;
-    // Strip setuid, setgid, and group/world write bits so chrome-sandbox stays
-    // non-setuid and no installed file is writable outside root.
-    const sanitized = entry.mode & 0o777 & ~0o022;
-    if ((entry.mode & 0o7777) !== sanitized) {
-      await chmod(current, sanitized);
-    }
+    // Normalize the root-owned install tree: strip setuid, setgid, sticky, and
+    // group/world write bits (keeping chrome-sandbox non-setuid 0755) while
+    // ensuring directories and files copied from 0700 packager staging folders
+    // remain world-readable/executable for ordinary desktop users.
     if (entry.isDirectory()) {
+      if ((entry.mode & 0o7777) !== 0o755) {
+        await chmod(current, 0o755);
+      }
       for (const name of await readdir(current)) {
         await walk(join(current, name));
       }
       return;
     }
     if (entry.isFile()) {
+      const sanitized = (entry.mode & 0o100) !== 0 ? 0o755 : 0o644;
+      if ((entry.mode & 0o7777) !== sanitized) {
+        await chmod(current, sanitized);
+      }
       totalKiB += Math.ceil(entry.size / 1024);
     }
   }
