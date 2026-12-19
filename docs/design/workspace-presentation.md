@@ -678,7 +678,8 @@ collapses it back into the header icon. The scope row holds
 the list's own controls (the Project scope and the view-and-filter control),
 and takes no room while the list hands it nothing. It names the threads, so it
 stands over them: in the head beside a rail, and under the destination rows
-when the rail folds into the sidebar. The list ends with
+when the rail folds into the sidebar, 12px below them across a hairline (at
+the rows' own 32px rhythm the places and the threads read as one list). The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -979,7 +980,7 @@ which has a label beside it. The button is its face, and faces sit 4px apart,
 40px from one destination to the next. A
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
-upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
+upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Where the rail folds into the list, the Inbox row ends with the same dot, never the number (a "125" there was far louder than the dot on the rail for the same fact), and Home in the head takes the selected face while Home shows. The rail marks the place that is showing on every page: To review is one of the Board's views, so the Board is marked there, and Home in Chat, which has no Board. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, and Artifacts layers. The Image generator

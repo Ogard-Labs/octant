@@ -8968,7 +8968,10 @@ function LaunchedShell(
         ? "inbox"
         : todosOpen
           ? "todos"
-          : workBoardOpen || codeBoardOpen
+          : // To review is one of the Board's views, so the Board is the place
+            // shown; without it the rail marked no page there. Chat has no
+            // Board: there To review is Home's (see homeActive).
+            workBoardOpen || codeBoardOpen || (reviewOpen && activeMode !== "chat")
             ? "thread-board"
             : codePullRequestsOpen
               ? "pull-requests"
@@ -12511,7 +12514,7 @@ function LaunchedShell(
                   coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={homeOpen}
+                  homeActive={homeOpen || (reviewOpen && activeMode === "chat")}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   archivedProjects={projectController.archivedProjects}
