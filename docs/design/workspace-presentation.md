@@ -2296,8 +2296,9 @@ the corresponding status, including the success mark. Checks have their own
 success, progress and error marks, independent of the lifecycle glyph and
 number. Without individual
 runs a passing summary reads **Checks passing**, the word the filter, the
-row's tooltip and "Checks failing" and "Checks pending" use; the chip said
-"passed" where the filter said "passing". The status, branches and
+row's tooltip, the Environment pane's pull request table and "Checks failing"
+and "Checks pending" use; the chip and the table said "passed" where the filter
+said "passing". The status, branches and
 stack position remain available on hover and to the keyboard. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
 snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding

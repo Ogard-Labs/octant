@@ -153,9 +153,19 @@ function checksWord(summary: Summary): Exclude<Summary["checks"], "unknown"> | u
   return summary.checks === "unknown" ? undefined : summary.checks;
 }
 
-/** "passed", "failing" or "running": the checks' word in the shared table. */
+/**
+ * "passing", "failing" or "running": the word the pull request list, its
+ * filter and the row's tooltip use for the same checks. The shared table's
+ * "Passed" read as a second word for one state beside the list's "passing".
+ */
+const CHECKS_WORD: Readonly<Record<Exclude<Summary["checks"], "unknown">, string>> = {
+  passing: "passing",
+  failing: CHECK_PRESENTATION.failing.label.toLowerCase(),
+  pending: CHECK_PRESENTATION.pending.label.toLowerCase(),
+};
+
 function checksSaid(checks: Exclude<Summary["checks"], "unknown">): string {
-  return CHECK_PRESENTATION[checks].label.toLowerCase();
+  return CHECKS_WORD[checks];
 }
 
 function staleWord(summary: Summary): string | undefined {
