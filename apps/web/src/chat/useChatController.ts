@@ -1261,6 +1261,9 @@ export function useChatController(options: ChatControllerOptions) {
     sequenceByThread,
     updatedAtByThread,
   ]);
+  // A row command asks whether its row was read as the command is sent.
+  const navigationRef = useRef(navigation);
+  navigationRef.current = navigation;
 
   const execute = useCallback(
     async (
@@ -1795,6 +1798,22 @@ export function useChatController(options: ChatControllerOptions) {
     });
   }, []);
   /**
+   * A person's own row command (a pin, a snooze, Never settle) is nothing new
+   * to read, yet it moves the thread's place in the journal, which is what a
+   * row's unread mark counts. A row that was read before the command is read
+   * through it, here and on the person's other devices: without this, pinning
+   * a thread that is not open marked it Finished.
+   */
+  const keepRead = useCallback(
+    async (threadId: ChatThreadId) => {
+      const after = await client.thread(threadId).catch(() => undefined);
+      if (after === undefined || !mounted.current) return;
+      recordSequence(threadId, after.lastSequence);
+      readCursorStore.mark(threadId, after.lastSequence);
+    },
+    [client, readCursorStore, recordSequence],
+  );
+  /**
    * Complete, reopen, snooze, and wake carry the thread's current version,
    * read from the host first: the navigation read keeps a row's rest current
    * but not its version, so a change made in another window would otherwise
@@ -1818,9 +1837,14 @@ export function useChatController(options: ChatControllerOptions) {
         return { status: "refused", message: "This thread is no longer in the list." };
       }
       const current = await client.thread(threadId).catch(() => undefined);
+      const wasRead =
+        navigationRef.current.find((item) => item.threadId === String(threadId))?.unread === false;
       const result = await execute(command(current?.thread.version ?? listed.version));
       if (result !== undefined) {
-        if (result.kind === "thread-updated") foldThread(result.thread);
+        if (result.kind === "thread-updated") {
+          foldThread(result.thread);
+          if (wasRead && result.thread.lifecycle === "active") await keepRead(threadId);
+        }
         return { status: "ok" };
       }
       return {
@@ -1828,7 +1852,7 @@ export function useChatController(options: ChatControllerOptions) {
         message: lastExecuteError.current ?? "This computer could not change this thread.",
       };
     },
-    [bootstrap, client, execute, foldThread],
+    [bootstrap, client, execute, foldThread, keepRead],
   );
   const completeThread = useCallback(
     (threadId: ChatThreadId) =>

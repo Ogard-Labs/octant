@@ -911,6 +911,60 @@ describe("useChatController", () => {
     ]);
   });
 
+  it("keeps a read thread read through its own pin, which moves its place in the journal", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    const listed = bootstrap().threads[0];
+    if (listed === undefined) throw new Error("The fixture lists no thread.");
+    // Where the host's journal stands for the thread: 7 as first seen, 8 once
+    // the pin is journaled. Nothing was said in the thread in between.
+    let position = 7;
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: bootstrap().threads.map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          providerInstanceId: thread.providerInstanceId,
+          updatedAt: thread.updatedAt,
+          lastSequence: String(thread.id) === String(threadId) ? position : 7,
+          followUpOpen: false,
+          ...(String(thread.id) === String(threadId) && position === 8 ? { pinned: true } : {}),
+        })),
+      }),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(async () => threadView(position)),
+      subscribe: vi.fn(async function* () {}),
+      execute: vi.fn<ChatClient["execute"]>(async () => {
+        position = 8;
+        return decodeChatCommandResult({
+          kind: "thread-updated",
+          thread: { ...listed, pinned: true, version: listed.version + 1 },
+        });
+      }),
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    const row = () =>
+      result.current.navigation.find((thread) => thread.threadId === String(threadId));
+    await waitFor(() => expect(row()?.unread).toBe(false));
+
+    await act(async () => {
+      expect(await result.current.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+    });
+    // The list has since read the pin's position from the host, and the row
+    // is pinned and still read.
+    const reads = navigation.mock.calls.length;
+    await waitFor(() => expect(navigation.mock.calls.length).toBeGreaterThan(reads + 1));
+    expect(row()).toMatchObject({ pinned: true, unread: false });
+    expect(readCursorStore.isUnread(threadId, 8)).toBe(false);
+  });
+
   it("completes, snoozes, wakes, and reopens a thread with the version the host holds now", async () => {
     const execute = vi.fn(async (_command: { readonly kind: string }) => {
       const current = bootstrap().threads[0]!;
