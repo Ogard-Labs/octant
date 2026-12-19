@@ -845,9 +845,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 /* Under a bar the row is a tool's head: every tool's title, 13px at 500 in
    the text ink. In the grey of the sentence under it, it read as body text. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__title {
-  color: var(--oct-fg);
   font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-medium);
 }
 
 .right-utility-dock__tool .side-chat__title > span {
@@ -1468,7 +1466,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   align-items: center;
   padding: 0 var(--oct-space-2);
   border: 0;
-  border-radius: var(--oct-radius-sm);
+  border-radius: calc(var(--oct-radius-sm) - 2px);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);

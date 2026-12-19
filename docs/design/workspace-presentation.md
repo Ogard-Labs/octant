@@ -2504,18 +2504,20 @@ in the list and in the diff under it, and its mode only when it matters
 (Executable, Symlink, Submodule, Made executable, No longer executable), never
 git's text: a new file read "new mode 100644 added". Diffs run edge to
 edge of the pane, each file under a sticky header at least 28px high. Below
-400px the unified header puts the path above the change and actions.
+500px the unified header puts the path above the change and actions: the wide
+row needs about that much, and between 400 and 500px Discard wrapped alone.
 Where the marks do not fit beside the counts they take a second status line
 with their words; nothing is cut and no mark folds to a bare glyph (in the
 360px sheet the counts were cut and the marks read as unnamed icons,
 2026-12-18). A file's header ends with its own "…" menu: Continue on phone
-waits there at every width, and below 400px Attribute lines joins it, so the
+waits there at every width, and below 500px Attribute lines joins it, so the
 change, Open and Discard keep one row under the path (Discard was left alone
 on a second row in the sheet). Hunks use the existing diff
 colours and line numbers in meta ink. An added and a removed line are tinted
-with one strength (13%) of their own diff inks, so the pair weighs the same in
-both themes; on the general success and danger washes an added line read about
-twice as heavy as a removed one in the light theme. In unified diffs adjacent
+with one strength of their own diff inks (13% in light, 20% in dark), so the
+pair weighs the same in both themes; on the general success and danger washes an
+added line read about twice as heavy as a removed one in the light theme, and at
+13% in dark an added line stood hardly apart from the ground. In unified diffs adjacent
 removed and added lines in the same hunk pair in order. Stronger emphasis
 marks changed tokens within each pair, retaining the signs, line numbers and
 original text. Unified diffs below 520px
