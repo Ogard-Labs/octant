@@ -1079,6 +1079,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "add credential environment variable let through pass through gh_token github token npm aws api key provider",
         },
         {
+          id: settingId("agent-eligible-models"),
+          label: "Agent-eligible models",
+          scope: "host",
+          keywords: "agent eligible models composer several agents fan out multiple models",
+        },
+        {
           id: settingId("opencode-managed-update"),
           label: "OpenCode update",
           scope: "host",

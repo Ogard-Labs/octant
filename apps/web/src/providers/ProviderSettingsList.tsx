@@ -695,6 +695,7 @@ function AgentEligibleModelsControls(props: {
             ? "None chosen"
             : `${selected.length} ${selected.length === 1 ? "model" : "models"}`
         }
+        settingId="agent-eligible-models"
         title="Agent-eligible models"
       >
         {/* One sentence, then the models as rows with switches named in
