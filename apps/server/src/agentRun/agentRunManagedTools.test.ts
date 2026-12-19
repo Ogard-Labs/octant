@@ -4271,4 +4271,126 @@ describe("named provider profiles, per-model options, and cross-computer delegat
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  it("serializes overlapping remote follow-up calls and reserves the next generation before sending", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-followup-race-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const remoteRunId = "00000000-0000-4000-8000-0000000000e3";
+      const remoteThread = "00000000-0000-4000-8000-0000000000f3";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId(remoteThread),
+        action: "helper-state",
+        outcome: "done",
+        helper: {
+          runId: remoteRunId,
+          role: "implementation",
+          state: "completed",
+          generation: 1,
+          completedTurnId: "10000000-0000-4000-8000-000000000997",
+        },
+      });
+      const sentMessages: Array<string> = [];
+      const journalVersionsAtSend: Array<number | undefined> = [];
+      const journalGenerationsAtSend: Array<number | undefined> = [];
+      const instance = tool({
+        mode: "code",
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            capabilities: async () => ({ status: "refused", kind: "unavailable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () => {
+              await new Promise((resolve) => setTimeout(resolve, 15));
+              return {
+                status: "state",
+                response: {
+                  state: "idle",
+                  lastCompletedTurnId: "10000000-0000-4000-8000-000000000997",
+                },
+              } as never;
+            },
+            read: async () => ({ status: "refused", kind: "unavailable" }),
+            act: async (_memberId, request) => {
+              const latest = peerJournal
+                .helpers(ids.thread)
+                .find((row) => row.helper?.runId === remoteRunId);
+              journalVersionsAtSend.push(latest?.version);
+              journalGenerationsAtSend.push(latest?.helper?.generation);
+              sentMessages.push(String((request.fields as { message?: string }).message ?? ""));
+              return {
+                status: "acted",
+                response: { result: { status: "sent" }, isError: false },
+              };
+            },
+          },
+        }),
+      });
+
+      const initialVersion =
+        peerJournal.helpers(ids.thread).find((row) => row.helper?.runId === remoteRunId)?.version ??
+        1;
+      const [first, second] = await Promise.all([
+        call(instance.set, {
+          operation: "follow-up",
+          runId: remoteRunId,
+          expectedVersion: initialVersion,
+          message: "First follow-up",
+        }),
+        call(instance.set, {
+          operation: "follow-up",
+          runId: remoteRunId,
+          expectedVersion: initialVersion,
+          message: "Overlapping second follow-up",
+        }),
+      ]);
+
+      expect(first.result).toMatchObject({
+        status: "accepted",
+        runId: remoteRunId,
+        generation: 2,
+      });
+      expect(second.result).toMatchObject({
+        status: "refused",
+        reason: "version-conflict",
+        runId: remoteRunId,
+      });
+      expect(sentMessages).toEqual(["First follow-up"]);
+      expect(journalVersionsAtSend[0]).toBeGreaterThan(initialVersion);
+      expect(journalGenerationsAtSend).toEqual([2]);
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });

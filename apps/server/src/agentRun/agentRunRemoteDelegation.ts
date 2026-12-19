@@ -35,6 +35,32 @@ import {
 const REMOTE_SOURCE_LABEL = "remote-helper";
 export const REMOTE_HELPER_POLL_MS = 1_000;
 
+const remoteHelperLocks = new Map<string, Promise<void>>();
+
+async function withRemoteHelperLock<T>(
+  parentThreadId: string,
+  runId: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  const key = `${parentThreadId}:${runId}`;
+  const previous = remoteHelperLocks.get(key) ?? Promise.resolve();
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => gate);
+  remoteHelperLocks.set(key, tail);
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release?.();
+    if (remoteHelperLocks.get(key) === tail) {
+      remoteHelperLocks.delete(key);
+    }
+  }
+}
+
 export interface RemoteAgentRunDelegationPort {
   readonly remote: RemoteThreadsPort;
   readonly journal: Pick<PeerThreadActionsJournal, "helpers" | "recordSent">;
@@ -938,74 +964,79 @@ export async function refreshRemoteHelperState(
   helper: RemoteHelperEntry,
   signal?: AbortSignal,
 ): Promise<RemoteHelperEntry> {
-  if (
-    helper.targetThreadId === undefined ||
-    (helper.state !== "working" && helper.state !== "waiting-for-person")
-  ) {
-    return helper;
-  }
-  let targetThreadId: ReturnType<typeof decodeSiblingThreadId>;
-  try {
-    targetThreadId = decodeSiblingThreadId(helper.targetThreadId);
-  } catch {
-    return helper;
-  }
-  const stateRes = await port.remote.state(
-    helper.memberId,
-    helper.projectId,
-    targetThreadId,
-    signal === undefined ? undefined : { signal },
-  );
-  if (stateRes.status === "refused") {
-    if (stateRes.kind === "unauthorized" || stateRes.kind === "unsupported") {
-      port.journal.recordSent(parentThreadId, {
-        memberId: helper.memberId,
-        projectId: helper.projectId,
-        targetThreadId,
-        action: "helper-state",
-        outcome: "refused",
-        helper: preservedHelperMetadata(helper, { state: "failed", completedTurnId: undefined }),
-      });
-      return findRemoteHelper(port, parentThreadId, helper.runId) ?? { ...helper, state: "failed" };
+  return await withRemoteHelperLock(parentThreadId, helper.runId, async () => {
+    const current = findRemoteHelper(port, parentThreadId, helper.runId) ?? helper;
+    if (
+      current.targetThreadId === undefined ||
+      (current.state !== "working" && current.state !== "waiting-for-person")
+    ) {
+      return current;
     }
-    return helper;
-  }
-  const observedTurnId = stateRes.response.lastCompletedTurnId;
-  const hasNewCompletedTurn =
-    observedTurnId !== undefined && observedTurnId !== helper.priorCompletedTurnId;
-  const completedForGeneration =
-    hasNewCompletedTurn ||
-    (stateRes.response.state === "done" && helper.priorCompletedTurnId === undefined);
-  const nextState: JournaledRemoteHelper["state"] =
-    stateRes.response.state === "working"
-      ? "working"
-      : stateRes.response.state === "waiting"
-        ? "waiting-for-person"
-        : completedForGeneration
-          ? "completed"
-          : "failed";
-  const nextCompletedTurnId = nextState === "completed" ? observedTurnId : undefined;
-  if (nextState === helper.state && nextCompletedTurnId === helper.completedTurnId) {
-    return helper;
-  }
-  port.journal.recordSent(parentThreadId, {
-    memberId: helper.memberId,
-    projectId: helper.projectId,
-    targetThreadId,
-    action: "helper-state",
-    outcome: nextState === "failed" ? "failed" : "done",
-    helper: preservedHelperMetadata(helper, {
-      state: nextState,
-      completedTurnId: nextCompletedTurnId,
-    }),
+    let targetThreadId: ReturnType<typeof decodeSiblingThreadId>;
+    try {
+      targetThreadId = decodeSiblingThreadId(current.targetThreadId);
+    } catch {
+      return current;
+    }
+    const stateRes = await port.remote.state(
+      current.memberId,
+      current.projectId,
+      targetThreadId,
+      signal === undefined ? undefined : { signal },
+    );
+    if (stateRes.status === "refused") {
+      if (stateRes.kind === "unauthorized" || stateRes.kind === "unsupported") {
+        port.journal.recordSent(parentThreadId, {
+          memberId: current.memberId,
+          projectId: current.projectId,
+          targetThreadId,
+          action: "helper-state",
+          outcome: "refused",
+          helper: preservedHelperMetadata(current, { state: "failed", completedTurnId: undefined }),
+        });
+        return (
+          findRemoteHelper(port, parentThreadId, current.runId) ?? { ...current, state: "failed" }
+        );
+      }
+      return current;
+    }
+    const observedTurnId = stateRes.response.lastCompletedTurnId;
+    const hasNewCompletedTurn =
+      observedTurnId !== undefined && observedTurnId !== current.priorCompletedTurnId;
+    const completedForGeneration =
+      hasNewCompletedTurn ||
+      (stateRes.response.state === "done" && current.priorCompletedTurnId === undefined);
+    const nextState: JournaledRemoteHelper["state"] =
+      stateRes.response.state === "working"
+        ? "working"
+        : stateRes.response.state === "waiting"
+          ? "waiting-for-person"
+          : completedForGeneration
+            ? "completed"
+            : "failed";
+    const nextCompletedTurnId = nextState === "completed" ? observedTurnId : undefined;
+    if (nextState === current.state && nextCompletedTurnId === current.completedTurnId) {
+      return current;
+    }
+    port.journal.recordSent(parentThreadId, {
+      memberId: current.memberId,
+      projectId: current.projectId,
+      targetThreadId,
+      action: "helper-state",
+      outcome: nextState === "failed" ? "failed" : "done",
+      helper: preservedHelperMetadata(current, {
+        state: nextState,
+        completedTurnId: nextCompletedTurnId,
+      }),
+    });
+    return (
+      findRemoteHelper(port, parentThreadId, current.runId) ?? {
+        ...current,
+        state: nextState,
+        ...(nextCompletedTurnId === undefined ? {} : { completedTurnId: nextCompletedTurnId }),
+      }
+    );
   });
-  return (
-    findRemoteHelper(port, parentThreadId, helper.runId) ?? {
-      ...helper,
-      state: nextState,
-      ...(nextCompletedTurnId === undefined ? {} : { completedTurnId: nextCompletedTurnId }),
-    }
-  );
 }
 
 export function remoteLifecycleStatusOf(
@@ -1369,143 +1400,148 @@ export async function steerRemoteHelper(input: {
       message: levelDecision.message,
     };
   }
-  if (input.helper.targetThreadId === undefined) {
-    return {
-      status: "refused",
-      reason: "run-not-active",
-      runId: input.helper.runId,
-      message: "This remote helper never confirmed its remote thread.",
-    };
-  }
-  if (input.helper.state === "completed") {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message: "This child has already completed; use follow-up to continue it.",
-    };
-  }
-  if (
-    input.helper.state === "cancelled" ||
-    input.helper.state === "failed" ||
-    input.helper.state === "unconfirmed"
-  ) {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message: `Cannot steer a child while its status is ${remoteLifecycleStatusOf(input.helper.state)}.`,
-    };
-  }
-  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
-  const liveState = await input.port.remote.state(
-    input.helper.memberId,
-    input.helper.projectId,
-    targetThreadId,
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
-  if (liveState.status === "refused") {
-    if (liveState.kind === "unauthorized" || liveState.kind === "unsupported") {
-      input.port.journal.recordSent(input.options.parentThreadId, {
-        memberId: input.helper.memberId,
-        projectId: input.helper.projectId,
-        targetThreadId,
-        action: "helper-state",
-        outcome: "refused",
-        helper: preservedHelperMetadata(input.helper, {
-          state: "failed",
-          completedTurnId: undefined,
-        }),
-      });
+  return await withRemoteHelperLock(input.options.parentThreadId, input.helper.runId, async () => {
+    const current =
+      findRemoteHelper(input.port, input.options.parentThreadId, input.helper.runId) ??
+      input.helper;
+    if (current.targetThreadId === undefined) {
+      return {
+        status: "refused",
+        reason: "run-not-active",
+        runId: current.runId,
+        message: "This remote helper never confirmed its remote thread.",
+      };
+    }
+    if (current.state === "completed") {
       return {
         status: "refused",
         reason: "unsupported-transition",
-        runId: input.helper.runId,
-        message: "Cannot steer a child while its status is failed.",
+        runId: current.runId,
+        message: "This child has already completed; use follow-up to continue it.",
+      };
+    }
+    if (
+      current.state === "cancelled" ||
+      current.state === "failed" ||
+      current.state === "unconfirmed"
+    ) {
+      return {
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: current.runId,
+        message: `Cannot steer a child while its status is ${remoteLifecycleStatusOf(current.state)}.`,
+      };
+    }
+    const targetThreadId = decodeSiblingThreadId(current.targetThreadId);
+    const liveState = await input.port.remote.state(
+      current.memberId,
+      current.projectId,
+      targetThreadId,
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (liveState.status === "refused") {
+      if (liveState.kind === "unauthorized" || liveState.kind === "unsupported") {
+        input.port.journal.recordSent(input.options.parentThreadId, {
+          memberId: current.memberId,
+          projectId: current.projectId,
+          targetThreadId,
+          action: "helper-state",
+          outcome: "refused",
+          helper: preservedHelperMetadata(current, {
+            state: "failed",
+            completedTurnId: undefined,
+          }),
+        });
+        return {
+          status: "refused",
+          reason: "unsupported-transition",
+          runId: current.runId,
+          message: "Cannot steer a child while its status is failed.",
+        };
+      }
+      return {
+        status: "refused",
+        reason: "remote-steer-refused",
+        runId: current.runId,
+        message: "The remote computer could not confirm that the helper is running.",
+      };
+    }
+    const observedTurnId = liveState.response.lastCompletedTurnId;
+    const hasNewCompletedTurn =
+      observedTurnId !== undefined && observedTurnId !== current.priorCompletedTurnId;
+    const completedForGeneration =
+      hasNewCompletedTurn ||
+      (liveState.response.state === "done" && current.priorCompletedTurnId === undefined);
+    const nextState: JournaledRemoteHelper["state"] =
+      liveState.response.state === "working"
+        ? "working"
+        : liveState.response.state === "waiting"
+          ? "waiting-for-person"
+          : completedForGeneration
+            ? "completed"
+            : "failed";
+    const nextCompletedTurnId = nextState === "completed" ? observedTurnId : undefined;
+    if (nextState !== current.state || nextCompletedTurnId !== current.completedTurnId) {
+      input.port.journal.recordSent(input.options.parentThreadId, {
+        memberId: current.memberId,
+        projectId: current.projectId,
+        targetThreadId,
+        action: "helper-state",
+        outcome: nextState === "failed" ? "failed" : "done",
+        helper: preservedHelperMetadata(current, {
+          state: nextState,
+          completedTurnId: nextCompletedTurnId,
+        }),
+      });
+    }
+    if (nextState === "completed") {
+      return {
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: current.runId,
+        message: "This child has already completed; use follow-up to continue it.",
+      };
+    }
+    if (nextState !== "working") {
+      return {
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: current.runId,
+        message: `Cannot steer a child while its status is ${remoteLifecycleStatusOf(nextState)}.`,
+      };
+    }
+    const latestHelper =
+      findRemoteHelper(input.port, input.options.parentThreadId, current.runId) ?? current;
+    const callerLevel = levelDecision.level;
+    const sent = await input.port.remote.act(
+      current.memberId,
+      {
+        operation: "send",
+        projectId: current.projectId,
+        threadId: targetThreadId,
+        callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+        callerLevel,
+        fields: {
+          message: `${LEAD_STEER_PREFIX}${input.message}`,
+          mode: "steer",
+        },
+      },
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (sent.status === "refused" || sent.response.isError) {
+      return {
+        status: "refused",
+        reason: "remote-steer-refused",
+        runId: current.runId,
+        message: "The remote computer refused steering that helper.",
       };
     }
     return {
-      status: "refused",
-      reason: "remote-steer-refused",
-      runId: input.helper.runId,
-      message: "The remote computer could not confirm that the helper is running.",
+      status: "steered",
+      runId: current.runId,
+      version: latestHelper.version,
     };
-  }
-  const observedTurnId = liveState.response.lastCompletedTurnId;
-  const hasNewCompletedTurn =
-    observedTurnId !== undefined && observedTurnId !== input.helper.priorCompletedTurnId;
-  const completedForGeneration =
-    hasNewCompletedTurn ||
-    (liveState.response.state === "done" && input.helper.priorCompletedTurnId === undefined);
-  const nextState: JournaledRemoteHelper["state"] =
-    liveState.response.state === "working"
-      ? "working"
-      : liveState.response.state === "waiting"
-        ? "waiting-for-person"
-        : completedForGeneration
-          ? "completed"
-          : "failed";
-  const nextCompletedTurnId = nextState === "completed" ? observedTurnId : undefined;
-  if (nextState !== input.helper.state || nextCompletedTurnId !== input.helper.completedTurnId) {
-    input.port.journal.recordSent(input.options.parentThreadId, {
-      memberId: input.helper.memberId,
-      projectId: input.helper.projectId,
-      targetThreadId,
-      action: "helper-state",
-      outcome: nextState === "failed" ? "failed" : "done",
-      helper: preservedHelperMetadata(input.helper, {
-        state: nextState,
-        completedTurnId: nextCompletedTurnId,
-      }),
-    });
-  }
-  if (nextState === "completed") {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message: "This child has already completed; use follow-up to continue it.",
-    };
-  }
-  if (nextState !== "working") {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message: `Cannot steer a child while its status is ${remoteLifecycleStatusOf(nextState)}.`,
-    };
-  }
-  const latestHelper =
-    findRemoteHelper(input.port, input.options.parentThreadId, input.helper.runId) ?? input.helper;
-  const callerLevel = levelDecision.level;
-  const sent = await input.port.remote.act(
-    input.helper.memberId,
-    {
-      operation: "send",
-      projectId: input.helper.projectId,
-      threadId: targetThreadId,
-      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
-      callerLevel,
-      fields: {
-        message: `${LEAD_STEER_PREFIX}${input.message}`,
-        mode: "steer",
-      },
-    },
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
-  if (sent.status === "refused" || sent.response.isError) {
-    return {
-      status: "refused",
-      reason: "remote-steer-refused",
-      runId: input.helper.runId,
-      message: "The remote computer refused steering that helper.",
-    };
-  }
-  return {
-    status: "steered",
-    runId: input.helper.runId,
-    version: latestHelper.version,
-  };
+  });
 }
 
 export async function followUpRemoteHelper(input: {
@@ -1525,98 +1561,137 @@ export async function followUpRemoteHelper(input: {
       message: levelDecision.message,
     };
   }
-  if (input.expectedVersion !== input.helper.version) {
-    return {
-      status: "refused",
-      reason: "version-conflict",
-      runId: input.helper.runId,
-      currentVersion: input.helper.version,
-      message: "The remote helper's version changed; check status or wait and retry.",
-    };
-  }
-  if (input.helper.targetThreadId === undefined) {
-    return {
-      status: "refused",
-      reason: "run-not-resumable",
-      runId: input.helper.runId,
-      message: "This remote helper has no remote thread to continue.",
-    };
-  }
-  if (input.helper.state !== "completed") {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message: "Only a completed remote helper can receive a follow-up.",
-    };
-  }
-  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
-  const callerLevel = levelDecision.level;
-  const baseline = await input.port.remote.state(
-    input.helper.memberId,
-    input.helper.projectId,
-    targetThreadId,
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
-  if (
-    baseline.status === "state" &&
-    (baseline.response.state === "working" || baseline.response.state === "waiting")
-  ) {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message:
-        "The remote helper thread is currently running another turn; wait for it to settle first.",
-    };
-  }
-  const priorCompletedTurnId =
-    (baseline.status === "state" ? baseline.response.lastCompletedTurnId : undefined) ??
-    input.helper.completedTurnId ??
-    input.helper.priorCompletedTurnId;
-  const sent = await input.port.remote.act(
-    input.helper.memberId,
-    {
-      operation: "send",
-      projectId: input.helper.projectId,
-      threadId: targetThreadId,
-      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
-      callerLevel,
-      fields: {
-        message: input.message,
-        mode: "auto",
+  return await withRemoteHelperLock(input.options.parentThreadId, input.helper.runId, async () => {
+    const current =
+      findRemoteHelper(input.port, input.options.parentThreadId, input.helper.runId) ??
+      input.helper;
+    if (input.expectedVersion !== current.version) {
+      return {
+        status: "refused",
+        reason: "version-conflict",
+        runId: current.runId,
+        currentVersion: current.version,
+        message: "The remote helper's version changed; check status or wait and retry.",
+      };
+    }
+    if (current.targetThreadId === undefined) {
+      return {
+        status: "refused",
+        reason: "run-not-resumable",
+        runId: current.runId,
+        message: "This remote helper has no remote thread to continue.",
+      };
+    }
+    if (current.state !== "completed") {
+      return {
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: current.runId,
+        message: "Only a completed remote helper can receive a follow-up.",
+      };
+    }
+    const targetThreadId = decodeSiblingThreadId(current.targetThreadId);
+    const callerLevel = levelDecision.level;
+    const baseline = await input.port.remote.state(
+      current.memberId,
+      current.projectId,
+      targetThreadId,
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (
+      baseline.status === "state" &&
+      (baseline.response.state === "working" || baseline.response.state === "waiting")
+    ) {
+      return {
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: current.runId,
+        message:
+          "The remote helper thread is currently running another turn; wait for it to settle first.",
+      };
+    }
+    const priorCompletedTurnId =
+      (baseline.status === "state" ? baseline.response.lastCompletedTurnId : undefined) ??
+      current.completedTurnId ??
+      current.priorCompletedTurnId;
+    const nextGeneration = current.generation + 1;
+    // Reserve the next generation and advance the journal version before the remote side effect.
+    input.port.journal.recordSent(input.options.parentThreadId, {
+      memberId: current.memberId,
+      projectId: current.projectId,
+      targetThreadId,
+      action: "send",
+      outcome: "pending",
+      helper: preservedHelperMetadata(current, {
+        state: "working",
+        generation: nextGeneration,
+        priorCompletedTurnId,
+        completedTurnId: undefined,
+      }),
+    });
+    const sent = await input.port.remote.act(
+      current.memberId,
+      {
+        operation: "send",
+        projectId: current.projectId,
+        threadId: targetThreadId,
+        callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+        callerLevel,
+        fields: {
+          message: input.message,
+          mode: "auto",
+        },
       },
-    },
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
-  if (sent.status === "refused" || sent.response.isError) {
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (sent.status === "refused" || sent.response.isError) {
+      const ambiguous =
+        sent.status === "refused" &&
+        (sent.kind === "no-answer" || sent.kind === "unreachable" || sent.kind === "unavailable");
+      if (!ambiguous) {
+        input.port.journal.recordSent(input.options.parentThreadId, {
+          memberId: current.memberId,
+          projectId: current.projectId,
+          targetThreadId,
+          action: "send",
+          outcome: "refused",
+          helper: preservedHelperMetadata(current, {
+            state: "completed",
+            generation: current.generation,
+            priorCompletedTurnId: current.priorCompletedTurnId,
+            completedTurnId: current.completedTurnId,
+          }),
+        });
+      }
+      return {
+        status: "refused",
+        reason: "remote-followup-refused",
+        runId: current.runId,
+        message: ambiguous
+          ? "That computer did not answer in time; inspect status or wait before retrying."
+          : "The remote computer refused the follow-up message.",
+      };
+    }
+    input.port.journal.recordSent(input.options.parentThreadId, {
+      memberId: current.memberId,
+      projectId: current.projectId,
+      targetThreadId,
+      action: "send",
+      outcome: "done",
+      helper: preservedHelperMetadata(current, {
+        state: "working",
+        generation: nextGeneration,
+        priorCompletedTurnId,
+        completedTurnId: undefined,
+      }),
+    });
     return {
-      status: "refused",
-      reason: "remote-followup-refused",
-      runId: input.helper.runId,
-      message: "The remote computer refused the follow-up message.",
-    };
-  }
-  const nextGeneration = input.helper.generation + 1;
-  input.port.journal.recordSent(input.options.parentThreadId, {
-    memberId: input.helper.memberId,
-    projectId: input.helper.projectId,
-    targetThreadId,
-    action: "send",
-    outcome: "done",
-    helper: preservedHelperMetadata(input.helper, {
-      state: "working",
+      status: "accepted",
+      runId: current.runId,
+      lifecycleStatus: "running",
       generation: nextGeneration,
-      priorCompletedTurnId,
-      completedTurnId: undefined,
-    }),
+    };
   });
-  return {
-    status: "accepted",
-    runId: input.helper.runId,
-    lifecycleStatus: "running",
-    generation: nextGeneration,
-  };
 }
 
 export async function cancelRemoteHelper(input: {
@@ -1633,60 +1708,65 @@ export async function cancelRemoteHelper(input: {
       message: authorized.message,
     };
   }
-  if (input.helper.state === "cancelled") {
-    return { status: "cancelled", runId: input.helper.runId };
-  }
-  if (input.helper.state === "completed" || input.helper.state === "failed") {
-    return {
-      status: "refused",
-      reason: "unsupported-transition",
-      runId: input.helper.runId,
-      message: `Cannot cancel a child while its status is ${remoteLifecycleStatusOf(input.helper.state)}.`,
-    };
-  }
-  if (input.helper.targetThreadId === undefined) {
-    return {
-      status: "refused",
-      reason: "remote-cancel-unconfirmed",
-      runId: input.helper.runId,
-      message:
-        "This remote helper's launch was never confirmed with a remote thread id, so cancellation cannot be verified; inspect the remote computer's threads directly.",
-    };
-  }
-  const targetThreadId = decodeSiblingThreadId(input.helper.targetThreadId);
-  const callerLevel = authorized.ceiling;
-  const sent = await input.port.remote.act(
-    input.helper.memberId,
-    {
-      operation: "interrupt",
-      projectId: input.helper.projectId,
-      threadId: targetThreadId,
-      callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
-      callerLevel,
-      fields: {},
-    },
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
-  if (sent.status === "refused" || sent.response.isError) {
-    return {
-      status: "refused",
-      reason: "remote-cancel-refused",
-      runId: input.helper.runId,
-      message: "The remote computer refused interrupting that helper.",
-    };
-  }
-  input.port.journal.recordSent(input.options.parentThreadId, {
-    memberId: input.helper.memberId,
-    projectId: input.helper.projectId,
-    targetThreadId,
-    action: "interrupt",
-    outcome: "done",
-    helper: preservedHelperMetadata(input.helper, {
-      state: "cancelled",
-      completedTurnId: undefined,
-    }),
+  return await withRemoteHelperLock(input.options.parentThreadId, input.helper.runId, async () => {
+    const current =
+      findRemoteHelper(input.port, input.options.parentThreadId, input.helper.runId) ??
+      input.helper;
+    if (current.state === "cancelled") {
+      return { status: "cancelled", runId: current.runId };
+    }
+    if (current.state === "completed" || current.state === "failed") {
+      return {
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: current.runId,
+        message: `Cannot cancel a child while its status is ${remoteLifecycleStatusOf(current.state)}.`,
+      };
+    }
+    if (current.targetThreadId === undefined) {
+      return {
+        status: "refused",
+        reason: "remote-cancel-unconfirmed",
+        runId: current.runId,
+        message:
+          "This remote helper's launch was never confirmed with a remote thread id, so cancellation cannot be verified; inspect the remote computer's threads directly.",
+      };
+    }
+    const targetThreadId = decodeSiblingThreadId(current.targetThreadId);
+    const callerLevel = authorized.ceiling;
+    const sent = await input.port.remote.act(
+      current.memberId,
+      {
+        operation: "interrupt",
+        projectId: current.projectId,
+        threadId: targetThreadId,
+        callerThreadId: decodeSiblingThreadId(input.options.parentThreadId),
+        callerLevel,
+        fields: {},
+      },
+      input.signal === undefined ? undefined : { signal: input.signal },
+    );
+    if (sent.status === "refused" || sent.response.isError) {
+      return {
+        status: "refused",
+        reason: "remote-cancel-refused",
+        runId: current.runId,
+        message: "The remote computer refused interrupting that helper.",
+      };
+    }
+    input.port.journal.recordSent(input.options.parentThreadId, {
+      memberId: current.memberId,
+      projectId: current.projectId,
+      targetThreadId,
+      action: "interrupt",
+      outcome: "done",
+      helper: preservedHelperMetadata(current, {
+        state: "cancelled",
+        completedTurnId: undefined,
+      }),
+    });
+    return { status: "cancelled", runId: current.runId };
   });
-  return { status: "cancelled", runId: input.helper.runId };
 }
 
 export async function answerRemoteHelperQuestion(input: {
