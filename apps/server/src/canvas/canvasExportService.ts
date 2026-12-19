@@ -65,6 +65,7 @@ import { canvasExportPictureFileNames, referencedBundledDesignFonts } from "@oct
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { Schema } from "effect";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
+import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogService";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import { renderCanvasDesignExportFrames, renderCanvasDesignPage } from "./canvasDesignPage";
 import { CanvasExportEventStore } from "./canvasExportEventStore";
@@ -144,8 +145,7 @@ export interface CanvasExportServiceOptions {
    * version's provenance so HTML, PNG, and PDF exports match Studio typography.
    */
   readonly resolveDesignFonts?: (
-    block: Pick<CanvasDesignBlock, "fonts"> &
-      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /**
@@ -413,7 +413,9 @@ export class CanvasExportService {
             this.#resolveShareImages !== undefined
             ? await this.#resolveShareImages(document.definition)
             : undefined,
-          request.format === "html" ? await this.#resolveDocumentFonts(document) : undefined,
+          request.format === "html"
+            ? await this.#resolveDocumentFonts(document, frameTheme)
+            : undefined,
         );
     if (rendered.kind === "refused") return decodeCanvasExportPrepareResult(rendered);
     const approvalId = decodeApprovalId(this.#uuid());
@@ -793,19 +795,21 @@ export class CanvasExportService {
    */
   async #resolveDocumentFonts(
     document: CanvasExportDocument,
+    frameTheme: CanvasExportFrameTheme | undefined,
   ): Promise<ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined> {
     const resolve = this.#resolveDesignFonts;
     if (resolve === undefined) return undefined;
     const provenance = document.definition?.provenance;
     const resolved = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
     for (const block of document.blocks) {
-      if (
-        block.kind !== "design" ||
-        ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(block).length === 0)
-      ) {
+      if (block.kind !== "design") continue;
+      // A themed design is drawn in the frame theme, so the faces a look names
+      // travel with it as well as the ones the design names itself.
+      const target = frameTheme === undefined ? block : { ...block, frameTheme };
+      if ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(target).length === 0) {
         continue;
       }
-      const faces = await resolve(block, provenance);
+      const faces = await resolve(target, provenance);
       if (faces.length > 0) resolved.set(String(block.blockId), faces);
     }
     return resolved.size === 0 ? undefined : resolved;
@@ -889,7 +893,7 @@ export class CanvasExportService {
         "This host has no browser to draw pictures with. Export as HTML or Markdown instead.",
       );
     }
-    const designFonts = await this.#resolveDocumentFonts(document);
+    const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
     const picked = pictureSubject(document, frameTheme, designFonts);
     if (picked.kind === "refused") return picked;
     const subject =
@@ -981,6 +985,17 @@ type Rendered =
     };
 
 /**
+ * The document an export writes: the Canvas's blocks with its design system,
+ * so a Canvas wearing a look leaves in it.
+ */
+function exportedDefinition(
+  document: CanvasExportDocument,
+): CanvasExportDocument & Pick<CanvasDefinition, "designSystem"> {
+  const designSystem = document.definition?.designSystem;
+  return designSystem === undefined ? document : { ...document, designSystem };
+}
+
+/**
  * A design's frames are written into the HTML form, and the card says so:
  * approving it is the person's acknowledgement that markup leaves as
  * written, which the share filter cannot check.
@@ -1000,7 +1015,7 @@ function renderText(
   const rendered =
     share !== undefined
       ? share
-      : renderArtifactDocument(document, format, {
+      : renderArtifactDocument(exportedDefinition(document), format, {
           frames: "as-written",
           ...(frameTheme === undefined ? {} : { frameTheme }),
           ...(designFonts === undefined ? {} : { designFonts }),
@@ -1211,10 +1226,7 @@ function renderShareDocument(
   let shared: CanvasPublicShareDocument;
   try {
     shared = buildCanvasPublicShareDocument({
-      definition:
-        document.definition?.designSystem === undefined
-          ? document
-          : { ...document, designSystem: document.definition.designSystem },
+      definition: exportedDefinition(document),
       publishedAt,
       // The card this body is shown on says the markup leaves as written, and
       // approving it is the acknowledgement; nothing is sent before that.

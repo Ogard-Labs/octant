@@ -87,7 +87,10 @@ import {
   resolveCanvasDesignAssets,
   resolveCanvasShareImages,
 } from "../canvas/canvasDesignAssets";
-import { createCanvasFontCatalogService } from "../canvas/canvasFontCatalogService";
+import {
+  createCanvasFontCatalogService,
+  type CanvasDesignFontResolutionTarget,
+} from "../canvas/canvasFontCatalogService";
 import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
@@ -1034,8 +1037,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     cacheDir: join(persistence.dataDirectory, "canvas-map-tiles"),
   });
   const resolveDesignFonts = (
-    block: Pick<CanvasDesignBlock, "fonts"> &
-      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
   ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasAgentToolPort: CanvasAgentToolPort = {

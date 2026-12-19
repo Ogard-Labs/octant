@@ -289,6 +289,8 @@ function haystackMentionsFontFamily(haystack: string, familyLower: string): bool
  * Return the canonical names of Octant's offline bundled font families
  * referenced in a design's styles, frame markup, brand tokens, or workspace
  * theme so standalone exports and unthemed playback can embed those same faces.
+ * A themed design is drawn in the theme it is given (a Canvas's look, say),
+ * so the faces that theme's font roles name are referenced too.
  */
 export function referencedBundledDesignFonts(block: {
   readonly styles?: string | undefined;
@@ -296,6 +298,9 @@ export function referencedBundledDesignFonts(block: {
   readonly brand?: Readonly<Record<string, string>> | undefined;
   readonly theme?: string | undefined;
   readonly size?: string | undefined;
+  readonly frameTheme?:
+    | { readonly tokens: ReadonlyArray<readonly [name: string, value: string]> }
+    | undefined;
 }): ReadonlyArray<string> {
   const haystacks: string[] = [];
   if (block.styles !== undefined && block.styles.length > 0) {
@@ -320,6 +325,9 @@ export function referencedBundledDesignFonts(block: {
   if (block.theme === "workspace" || (block.theme === undefined && block.size === "document")) {
     add("Geist Variable");
     add("Geist Mono Variable");
+    for (const [name, value] of block.frameTheme?.tokens ?? []) {
+      if (name.startsWith("--oct-font-") && value.length > 0) haystacks.push(value.toLowerCase());
+    }
   }
   for (const candidate of BUNDLED_DESIGN_FONT_MATCHERS) {
     if (haystacks.some((text) => haystackMentionsFontFamily(text, candidate.lower))) {

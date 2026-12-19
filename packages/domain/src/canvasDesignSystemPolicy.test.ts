@@ -11,6 +11,8 @@ import {
   canvasDesignSystemSeries,
   canvasLookFrameTheme,
 } from "./canvasDesignSystemPolicy";
+import { referencedBundledDesignFonts } from "./canvasDesignLayerPolicy";
+import { canvasLookDesignSystem } from "./canvasLooks";
 
 const ids = {
   canvas: "11111111-1111-4111-8111-111111111111",
@@ -173,6 +175,23 @@ describe("a Canvas's design system", () => {
     expect(tokens.has("--octant-workspace")).toBe(false);
     expect(canvasLookFrameTheme(acme)).toBeUndefined();
     expect(canvasLookFrameTheme(undefined)).toBeUndefined();
+  });
+
+  it("names the look's faces for a workspace-themed design drawn in it", () => {
+    const frameTheme = canvasLookFrameTheme(canvasLookDesignSystem("editorial", "light"));
+    const themed = { theme: "workspace", frames: [{ html: "<p>Hi</p>" }] };
+    expect(referencedBundledDesignFonts(themed)).not.toContain("Fraunces");
+    const faces = referencedBundledDesignFonts({ ...themed, frameTheme });
+    expect(faces).toContain("Fraunces");
+    expect(faces).toContain("Plus Jakarta Sans");
+    // A design in its own brand keeps its own faces, whatever the Canvas wears.
+    expect(
+      referencedBundledDesignFonts({
+        theme: "brand",
+        brand: { "font-body": "Georgia" },
+        frameTheme,
+      }),
+    ).toEqual([]);
   });
 
   it("writes no property a value could escape from", () => {

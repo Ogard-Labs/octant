@@ -702,6 +702,53 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("writes an HTML export of a Canvas wearing a look in that look, its themed designs' faces too", async () => {
+    const heading = { blockId: "h", schemaVersion: 35, kind: "heading", level: 1, text: "Plan" };
+    const design = {
+      blockId: "cover",
+      schemaVersion: 35,
+      kind: "design",
+      title: "Cover",
+      size: "desktop",
+      theme: "workspace",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Story</h1>" }],
+    };
+    const designSystem = canvasLookDesignSystem("editorial", "dark");
+    const doc = {
+      ...document(),
+      blocks: [heading, design] as unknown as ReadonlyArray<CanvasBlock>,
+      definition: {
+        title: "Launch plan",
+        blocks: [heading, design],
+        designSystem,
+        provenance: { mode: "work", projectId: "p", threadId: "t" },
+      } as never,
+    };
+    const resolveDesignFonts = vi.fn(async () => []);
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => [binding("reading-copy", []), ...canvasExportTargetBindings(registration, canvasId)],
+      { doc, resolveDesignFonts },
+    );
+    const prepared = await service.prepare(
+      decodeCanvasExportPrepareRequest({ ...prepareRequest(), format: "html" }),
+      true,
+    );
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    expect(prepared.card.payload).toContain(":root{color-scheme:dark}");
+    expect(prepared.card.payload).toContain("background:#17130f");
+    // The themed design is drawn in the look, so the faces the look names are
+    // resolved with it, not the window's.
+    expect(resolveDesignFonts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blockId: "cover",
+        frameTheme: expect.objectContaining({ scheme: "dark" }),
+      }),
+      expect.anything(),
+    );
+    connection.close();
+  });
+
   it("withholds a changed Project image when exporting a picture of a superseded version", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const design = {

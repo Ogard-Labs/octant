@@ -13,6 +13,7 @@ import {
   type CanvasDesignFontDownloadOutcome,
   type CanvasDesignFontDownloadRequest,
   type CanvasDesignFontFaceResolution,
+  type CanvasFrameTheme,
   type CanvasProvenance,
 } from "@octant/contracts/canvas";
 import {
@@ -25,7 +26,10 @@ import {
 import type { CanvasDesignAssetPorts } from "./canvasDesignAssets";
 
 export type CanvasDesignFontResolutionTarget = Pick<CanvasDesignBlock, "fonts"> &
-  Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>;
+  Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">> & {
+    /** The theme a themed design is drawn in, such as its Canvas's look. */
+    readonly frameTheme?: CanvasFrameTheme | undefined;
+  };
 
 interface BundledFontFileSpec {
   readonly pkg: string;

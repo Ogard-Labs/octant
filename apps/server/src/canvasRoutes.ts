@@ -3426,22 +3426,22 @@ async function renderCanvasHtmlFileForReader(
       );
     }
   }
+  // A Canvas wearing a look draws its themed designs in the look, so the
+  // faces the look names are resolved with the ones each design names.
+  const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
   const designFonts = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
   const resolveFonts = dependencies.resolveDesignFonts;
   if (resolveFonts !== undefined) {
     for (const block of definition.blocks) {
-      if (
-        block.kind !== "design" ||
-        ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(block).length === 0)
-      ) {
+      if (block.kind !== "design") continue;
+      const target = frameTheme === undefined ? block : { ...block, frameTheme };
+      if ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(target).length === 0) {
         continue;
       }
-      const faces = await resolveFonts(block, definition.provenance);
+      const faces = await resolveFonts(target, definition.provenance);
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
-  // A Canvas wearing a look draws its themed designs in the look.
-  const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
     ...(frameTheme === undefined ? {} : { frameTheme }),
@@ -3835,11 +3835,13 @@ async function serveDesignPage(
       : desktopSurface === undefined
         ? canvasDesignPageNetworkBase(url.origin, token)
         : `${CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX}${desktopSurface}/`;
+  // A themed prototype runs in the grant's theme, a look's faces and all.
+  const fontTarget =
+    grant.frameTheme === undefined ? grant.block : { ...grant.block, frameTheme: grant.frameTheme };
   const fonts =
-    ((grant.block.fonts?.length ?? 0) > 0 ||
-      referencedBundledDesignFonts(grant.block).length > 0) &&
+    ((grant.block.fonts?.length ?? 0) > 0 || referencedBundledDesignFonts(fontTarget).length > 0) &&
     dependencies.resolveDesignFonts !== undefined
-      ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
+      ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance)
       : undefined;
   return new Response(
     renderCanvasDesignPage(
