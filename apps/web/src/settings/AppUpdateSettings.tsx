@@ -36,7 +36,7 @@ import { FleetUpdateDialog } from "./FleetUpdateDialog";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
 import { HostUpdateManagementPanel } from "./HostUpdateManagementPanel";
 import { NightlyOctantImportRow } from "./NightlyOctantImportRow";
-import { SettingRow, SettingsFold } from "./primitives";
+import { SettingRow, SettingsDisclosure, SettingsFold } from "./primitives";
 import { acknowledgeWhatsNewOnce } from "./whatsNewAcknowledgement";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import "./app-update-settings.css";
