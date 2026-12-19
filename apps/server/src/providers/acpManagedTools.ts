@@ -61,7 +61,12 @@ class AcpMcpTransport implements Transport {
   }
 
   send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
-    return this.#inner.send(message, options);
+    return this.#inner.send(
+      message,
+      options?.relatedRequestId === undefined
+        ? undefined
+        : { relatedRequestId: options.relatedRequestId },
+    );
   }
 
   close(): Promise<void> {

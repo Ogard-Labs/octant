@@ -10,6 +10,54 @@ interface MarkdownLine {
   readonly fencedAfter?: true;
 }
 
+function parseAtxHeading(
+  text: string,
+): { readonly level: number; readonly name: string } | undefined {
+  let index = 0;
+  while (index < text.length && text.charCodeAt(index) === 0x20) {
+    index += 1;
+    if (index > 3) return undefined;
+  }
+  const hashStart = index;
+  while (index < text.length && text.charCodeAt(index) === 0x23) {
+    index += 1;
+  }
+  const level = index - hashStart;
+  if (level < 1 || level > 6) return undefined;
+  const separatorStart = index;
+  while (
+    index < text.length &&
+    (text.charCodeAt(index) === 0x20 || text.charCodeAt(index) === 0x09)
+  ) {
+    index += 1;
+  }
+  const separatorLength = index - separatorStart;
+  if (separatorLength === 0) return undefined;
+  if (index === text.length) {
+    return separatorLength >= 2 ? { level, name: "" } : undefined;
+  }
+  const rest = text.slice(index).trimEnd();
+  if (rest.includes("\u2028") || rest.includes("\u2029")) return undefined;
+  let hashEnd = rest.length;
+  while (hashEnd > 0 && rest.charCodeAt(hashEnd - 1) === 0x23) {
+    hashEnd -= 1;
+  }
+  let trimmed = rest;
+  if (hashEnd < rest.length && hashEnd > 0) {
+    let spaceEnd = hashEnd;
+    while (
+      spaceEnd > 0 &&
+      (rest.charCodeAt(spaceEnd - 1) === 0x20 || rest.charCodeAt(spaceEnd - 1) === 0x09)
+    ) {
+      spaceEnd -= 1;
+    }
+    if (spaceEnd < hashEnd) {
+      trimmed = rest.slice(0, spaceEnd);
+    }
+  }
+  return { level, name: trimmed.trim() };
+}
+
 function markdownLines(markdown: string): ReadonlyArray<MarkdownLine> {
   let fence: string | undefined;
   return [...markdown.matchAll(/([^\r\n]*)(?:\r\n|\n|\r|$)/gu)].flatMap<MarkdownLine>((match) => {
@@ -33,15 +81,13 @@ function markdownLines(markdown: string): ReadonlyArray<MarkdownLine> {
       fence = marker[1];
       return [{ text, offset: match.index, prose: false, fencedAfter: true }];
     }
-    const heading = /^ {0,3}(#{1,6})[ \t]+(.+?)\s*$/u.exec(text);
-    const name = heading?.[2]?.replace(/[ \t]+#+$/u, "").trim();
-    const level = heading?.[1]?.length;
+    const heading = parseAtxHeading(text);
     return [
       {
         text,
         offset: match.index,
         prose: true,
-        ...(name === undefined || level === undefined ? {} : { heading: { level, name } }),
+        ...(heading === undefined ? {} : { heading }),
       },
     ];
   });
@@ -90,13 +136,20 @@ export function parseRepoLesson(
   }
 }
 
+function trimTrailingSentencePunctuation(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1);
+    if (code !== 0x2e && code !== 0x21 && code !== 0x3f) break;
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function normalized(value: string): string {
-  return value
-    .normalize("NFKC")
-    .trim()
-    .replace(/\s+/gu, " ")
-    .toLowerCase()
-    .replace(/[.!?]+$/u, "");
+  return trimTrailingSentencePunctuation(
+    value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase(),
+  );
 }
 
 /** A single insertion, keeping every original byte in place. */
