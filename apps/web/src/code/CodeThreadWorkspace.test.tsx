@@ -126,7 +126,12 @@ describe("Babysitting a pull request", () => {
     const bulk = within(
       await screen.findByRole("dialog", { name: "Babysit multiple pull requests" }),
     );
+    expect(bulk.getByText("Tick a pull request to babysit it.")).toBeVisible();
     await user.click(bulk.getByRole("checkbox", { name: /octant\/cli#42/ }));
+    // Here one thread repairs every ticked request, and the line says so.
+    expect(
+      bulk.getByText("This thread repairs each pull request until it is ready to merge."),
+    ).toBeVisible();
     await user.click(bulk.getByRole("button", { name: "Start babysitting 1 pull request" }));
     expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",

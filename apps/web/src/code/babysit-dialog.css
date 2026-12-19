@@ -16,3 +16,16 @@
 .babysit-dialog__missing[data-own-row="true"] {
   flex-basis: 100%;
 }
+
+/* A title with no line under it still stands clear of what follows. Opened
+   from a thread's own /babysit the dialog has no such line, and its title sat
+   on the field's label and on the first pull request. */
+.babysit-dialog__title + :not(.octant-confirmation__description) {
+  margin-top: var(--oct-space-3);
+}
+
+/* The way to several pull requests stands 8px under the chooser it follows;
+   it touched it. */
+.babysit-dialog__bulk {
+  margin-top: var(--oct-space-2);
+}

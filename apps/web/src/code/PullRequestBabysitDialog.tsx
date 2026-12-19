@@ -222,7 +222,7 @@ function WatchChoiceDialog(props: {
       <h2
         ref={title}
         tabIndex={-1}
-        className="octant-confirmation__title pr-page__watch-title"
+        className="octant-confirmation__title pr-page__watch-title babysit-dialog__title"
         id={titleId}
       >
         {props.title}
@@ -251,7 +251,12 @@ function WatchChoiceDialog(props: {
         </OctantField>
       )}
       {props.onBulk && (
-        <OctantButton type="button" variant="outline" onClick={props.onBulk}>
+        <OctantButton
+          className="babysit-dialog__bulk"
+          type="button"
+          variant="outline"
+          onClick={props.onBulk}
+        >
           Babysit multiple…
         </OctantButton>
       )}

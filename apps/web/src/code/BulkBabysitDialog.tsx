@@ -213,7 +213,7 @@ export function BulkBabysitDialog(props: {
         if (!running.current) props.onClose();
       }}
     >
-      <h2 className="octant-confirmation__title" id={titleId}>
+      <h2 className="octant-confirmation__title babysit-dialog__title" id={titleId}>
         {title}
       </h2>
       {/* One list of what can start: a request with no linked thread has no
@@ -275,7 +275,10 @@ export function BulkBabysitDialog(props: {
             ? `Choose the thread that repairs each ${requestNoun(unowned)}.`
             : !busy && pending.length === 0 && !started
               ? `Tick a ${one} to babysit it.`
-              : `Each thread repairs its ${one} until it is ready to merge.`}
+              : props.threadId === undefined
+                ? `Each thread repairs its ${one} until it is ready to merge.`
+                : // From a thread's own /babysit that thread repairs them all.
+                  `This thread repairs each ${one} until it is ready to merge.`}
         </BabysitMissing>
         <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
           {pending.length === 0 ? "Close" : "Cancel"}
