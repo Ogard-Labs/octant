@@ -1149,7 +1149,15 @@ title.
 Usage totals sit in the Settings kit's card inside Settings. Provider create
 forms, individual extension objects, and artifact cards use the same flat
 card recipe; in Settings, the extension and skill collections are kit cards too, and
-the Installed and Marketplace switch rides the first section's label line.
+the view switch (Library, Installed, Marketplace) rides the first section's label
+line as the segmented control Usage's tabs use, because it changes the view; drawn
+as outline chips it read as the page's **On this page** links. A Library row names
+its item at the row label's 14px medium weight (15px semibold was the heaviest text
+in Settings), names its category only where it differs from the fold it sits in,
+and says **High authority** in words only on an item that has it, the level of the
+others kept for assistive technology: dots with one "High" read as an unexplained
+rating. Network details' lines are short paragraphs, not an indented list without
+marks.
 
 ## Permissions
 

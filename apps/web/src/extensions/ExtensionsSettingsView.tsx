@@ -474,8 +474,6 @@ const DEFAULT_EXTENSION_SETTINGS_SCOPE: ExtensionActivationScope = {
 /** Command version shared by every desired-state mutation. */
 const COMMAND_VERSION = 1 as never;
 const INSTALLED_SKILL_PREVIEW_LIMIT = 12;
-/** The views are chips, as every other Settings page's section links are. */
-const VIEW_CHIP = "settings-view__outline-link";
 
 /** What one install confirmation covers; the host journals each step by itself. */
 type InstallSteps = "install" | "trust" | "turn-on";
@@ -494,9 +492,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     setView("library");
   };
   const viewSwitch = (
+    // The segmented control Usage switches its sources with: the views change
+    // what the page shows, so they are not drawn as the "On this page" chips,
+    // which only move the reader within one page.
     <OctantToggleGroup<ExtensionsView>
       aria-label="View"
-      className="gap-1 rounded-none bg-transparent p-0"
       onValueChange={(value) => {
         const selected = value[0];
         if (selected !== undefined) {
@@ -506,22 +506,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
       }}
       value={[view]}
     >
-      <OctantToggleGroupItem className={VIEW_CHIP} value="library">
-        Library
-      </OctantToggleGroupItem>
-      <OctantToggleGroupItem className={VIEW_CHIP} value="installed">
-        Installed
-      </OctantToggleGroupItem>
-      <OctantToggleGroupItem className={VIEW_CHIP} value="marketplace">
-        Marketplace
-      </OctantToggleGroupItem>
-      <OctantToggleGroupItem className={VIEW_CHIP} value="connectors">
-        Connectors
-      </OctantToggleGroupItem>
+      <OctantToggleGroupItem value="library">Library</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="installed">Installed</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="marketplace">Marketplace</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="connectors">Connectors</OctantToggleGroupItem>
       {props.accountTools === undefined ? null : (
-        <OctantToggleGroupItem className={VIEW_CHIP} value="account-tools">
-          Claude and Codex
-        </OctantToggleGroupItem>
+        <OctantToggleGroupItem value="account-tools">Claude and Codex</OctantToggleGroupItem>
       )}
     </OctantToggleGroup>
   );
