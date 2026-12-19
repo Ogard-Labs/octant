@@ -13,6 +13,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
@@ -168,12 +169,12 @@ export function CreateCanvasDraft({
         {recipe === undefined ? (
           <>
             <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
-              Description
+              What should it cover?
             </label>
             <OctantTextarea
               data-testid="prompt-input"
               id={`${fieldId}-description`}
-              placeholder="What should it hold? (optional)"
+              placeholder="Optional"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
             />
@@ -184,7 +185,7 @@ export function CreateCanvasDraft({
           </p>
         ) : (
           <>
-            <label className="canvas-start-from__ask check">
+            <label className="canvas-start-from__ask">
               <OctantCheckbox
                 checked={askAgent}
                 onChange={(event) => setAskAgent(event.target.checked)}
@@ -217,19 +218,19 @@ export function CreateCanvasDraft({
           {denial}
         </div>
       ) : null}
-      <div className="octant-dialog__actions canvas-create__actions">
-        {leadingAction === undefined ? null : (
-          <span className="canvas-create__leading">{leadingAction}</span>
-        )}
+      <OctantDialogFooter
+        className="canvas-create__actions"
+        {...(leadingAction === undefined ? {} : { leading: leadingAction })}
+      >
         {onCancel === undefined ? null : (
-          <OctantButton onClick={onCancel} size="sm" type="button" variant="outline">
+          <OctantButton onClick={onCancel} type="button" variant="outline">
             Cancel
           </OctantButton>
         )}
-        <OctantButton data-testid="create-button" disabled={busy} size="sm" type="submit">
+        <OctantButton data-testid="create-button" disabled={busy} type="submit">
           {willAskAgent ? "Create and ask agent" : "Create Canvas"}
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </form>
   );
 }

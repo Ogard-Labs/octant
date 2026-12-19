@@ -150,19 +150,24 @@ one grid cell and the frame is as tall as the shortest group's rows (or the
 group list, where that is taller), so the dialog keeps its size as the group
 changes, the longer groups scroll inside the frame under its fade, and no
 group shows an empty band: sized to the tallest group, the frame stood about
-140px empty under Documents' last row. Opening a group brings its chosen
+140px empty under Documents' last row. Where the frame's foot would cut
+through a recipe's name, the open list ends in the gap above that row, so no
+name shows as a sliver under the fade. Opening a group brings its chosen
 recipe into view. The
 panels not shown are inert and hidden from assistive technology. In a window
 too short for the whole dialog only the panes scroll, each on its own and
 fading where its list is cut, while Title, the description and the footer stay
 in view: the whole dialog used to scroll, with Title cut at its foot and no
 sign of what lay below. Under about 640px of width the groups become a row
-above the list. Then come a labelled title and
-description in the shared field (the fields under Title keep the room of the
+above the list. Then come a labelled title and one field
+under it, "What should it cover?" with "Optional" as its hint, for every
+choice (a blank Canvas's description and the notes for the agent were named
+two ways), in the shared field (the fields under Title keep the room of the
 tallest set, and a shorter set gives its spare room to its field, so Blank's
-description reaches the footer's gap), the thread's Canvases the transcript does not
-place, and a footer with **Import HTML…** as a quiet button at its start and
-Cancel and one acting button at its end. The contract carries no category, so
+description reaches the footer's gap); the ask to the thread's agent is the
+shared 14px square checkbox. Then the thread's Canvases the transcript does
+not place, and the shared dialog footer with **Import HTML…** as a quiet
+button at its start and Cancel and one acting button at its end, all 28px. The contract carries no category, so
 the groups are a renderer table keyed by recipe id. Twenty-seven names in a
 grid read row by row with no summaries took a while to scan and a wrapped
 name broke the grid's pitch; groups with a summary on every row read at a
