@@ -1936,8 +1936,8 @@ wider than the composer. The menu reads, from the top
   order, each with a leading semantic icon (a bolt in the danger ink on **Full
   access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
   when supported), wrapped description beneath, subtle active fill, and a
-  trailing check on the chosen one: **Auto** ("The provider's reviewer approves
-  each action." or "Octant Shield approves, and asks when unsure."), **Ask
+  trailing check on the chosen one: **Auto** ("The provider's own reviewer
+  approves" or "Octant Shield approves, asks if unsure"), **Ask
   first** ("Asks before commands and edits"), **Accept edits** ("Edits freely,
   asks before commands"), **Plan** ("Read-only: no commands or edits") and
   **Full access** ("No sandbox or prompts, still recorded"). A mode the thread
@@ -1949,9 +1949,11 @@ wider than the composer. The menu reads, from the top
   requested.
 - Under a rule, **Strict** as a switch row (**Legacy sandbox** for a retained
   legacy choice), with one line saying where the thread's value comes from, as
-  the host reports it: "Set for this thread", "From this Project", "From
-  Settings" or "Off by default", and "On from your next message" or "Off from
-  your next message" while a running turn keeps the value it started with.
+  the host reports it: "Set for this thread", "From this Project" or "From
+  Settings", and "On from your next message" or "Off from your next message"
+  while a running turn keeps the value it started with. Where nothing set it,
+  the row has no line: the switch shows off, and "Off by default" under it said
+  so a second time.
   Until the host has said, the line reads "Octant's own limits on top of the
   provider's." A refusal (a provider that cannot run under Strict, a Windows
   case phase 1 does not admit) takes the line instead, and the switch cannot be
