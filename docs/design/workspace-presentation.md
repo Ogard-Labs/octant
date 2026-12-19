@@ -541,7 +541,12 @@ opens under its row instead (over it when the row is near the list's foot), as
 wide as the row: beside the sidebar it lay over the thread's text. A card
 open while the window crosses 960px closes until its row is approached again,
 and no card is drawn narrower than 192px: one left open from 1440 to 900 took
-the width of the sidebar's edge and drew its title a letter a line. It wraps the full title and shows the age, the states in
+the width of the sidebar's edge and drew its title a letter a line. Under its
+row the card lets the pointer through to the rows it lies over, so a pointer
+moving down the list reaches the next row and the card goes with it; only what
+the card offers to press (its pull requests, its issues, an answer) takes the
+pointer, each list as one block. A pointer that landed on the card kept it
+open over rows that could then not be reached. It wraps the full title and shows the age, the states in
 words, then, while the
 thread works or waits on the person, its live state with the running step or
 what it waits on ("Working 14m · Running tests"), the Project under its own
