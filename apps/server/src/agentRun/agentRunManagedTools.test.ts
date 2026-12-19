@@ -4007,4 +4007,140 @@ describe("named provider profiles, per-model options, and cross-computer delegat
     expect(clearedReceipt?.rawReasoning).toBeUndefined();
     expect(clearedReceipt?.modelOptionValues).toBeUndefined();
   });
+
+  it("refuses steering a remote helper once its turn has settled, both before and after status refresh", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-settled-steer-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const remoteRunId = "00000000-0000-4000-8000-0000000000df";
+      const remoteThread = "00000000-0000-4000-8000-0000000000ef";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId(remoteThread),
+        action: "launch",
+        outcome: "done",
+        helper: {
+          runId: remoteRunId,
+          role: "implementation",
+          state: "working",
+          generation: 1,
+        },
+      });
+      let stateCalls = 0;
+      let actCalls = 0;
+      const instance = tool({
+        mode: "code",
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            capabilities: async () => ({ status: "refused", kind: "unavailable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () => {
+              stateCalls += 1;
+              return {
+                status: "state",
+                response: {
+                  state: "idle",
+                  lastCompletedTurnId: "10000000-0000-4000-8000-000000000999",
+                },
+              } as never;
+            },
+            read: async () =>
+              ({
+                status: "read",
+                response: {
+                  title: "Remote helper",
+                  state: "idle",
+                  truncated: false,
+                  latestReply: "Settled before steer.",
+                  latestReplyTurnId: "10000000-0000-4000-8000-000000000999",
+                  transcript: [],
+                },
+              }) as never,
+            act: async () => {
+              actCalls += 1;
+              return {
+                status: "acted",
+                response: { result: { status: "steered" }, isError: false },
+              };
+            },
+          },
+        }),
+      });
+
+      // 1. Even while still journaled as "working" locally, live remote settlement refuses steer without sending.
+      const beforeRefresh = await call(instance.set, {
+        operation: "steer",
+        runId: remoteRunId,
+        message: "Too late to steer",
+      });
+      expect(beforeRefresh.result).toMatchObject({
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: remoteRunId,
+        message: expect.stringContaining("follow-up"),
+      });
+      expect(stateCalls).toBe(1);
+      expect(actCalls).toBe(0);
+
+      // 2. Once journaled as "completed", steer refuses up front without even querying remote state,
+      // and wait still collects the recorded completed turn cleanly.
+      const afterRefresh = await call(instance.set, {
+        operation: "steer",
+        runId: remoteRunId,
+        message: "Still settled",
+      });
+      expect(afterRefresh.result).toMatchObject({
+        status: "refused",
+        reason: "unsupported-transition",
+        runId: remoteRunId,
+        message: expect.stringContaining("follow-up"),
+      });
+      expect(stateCalls).toBe(1);
+      expect(actCalls).toBe(0);
+
+      const collected = await call(instance.set, {
+        operation: "wait",
+        runId: remoteRunId,
+        timeoutMs: 0,
+      });
+      expect(collected.result).toMatchObject({
+        status: "completed",
+        runId: remoteRunId,
+        text: expect.stringContaining("Settled before steer."),
+      });
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });
