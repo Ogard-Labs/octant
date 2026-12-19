@@ -1206,7 +1206,8 @@ Every tool in the side panel heads its content the same way: a 12px side
 inset, the title at 13px and 500 in the text ink, and 28px actions (Agents'
 **Pause** is the 28px outline button). Agents stood 28px in, Browser 24px and
 Side Chat 12px with a grey 14px title, so switching tools moved the left edge
-and the head's weight.
+and the head's weight. The Terminal's prompt and folder line start on the same
+12px (they stood at 16px).
 
 The tool columns' handle stands on the dock's own edge. Opening a flexible tool
 widens a narrower tool column to 640px once (the person can drag it back; the
