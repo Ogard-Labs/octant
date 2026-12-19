@@ -89,6 +89,77 @@
   font-family: var(--oct-font-heading, var(--oct-font-body));
 }
 
+/* Under a look, a document's typed text reads as the frame kit's article
+   (`oct-article`): one heading ladder with its spacing, and a 72-character
+   measure on the running text rather than the block, so a typed document and
+   a designed article read as the same kind of page. Headings balance their
+   lines and paragraphs avoid a lone last word. A deck's slides keep their own
+   layout. Without a look, typed text keeps the transcript's prose recipe. */
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  .canvas-block:is([data-block-kind="heading"], [data-block-kind="rich-text"]):not(
+    [data-block-kind="deck"] *
+  ) {
+  max-width: none;
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  .canvas-block:is(
+    [data-block-kind="heading"],
+    [data-block-kind="rich-text"],
+    [data-block-kind="callout"],
+    [data-block-kind="citation"]
+  )
+  :is(h1, h2, h3, h4, p, ul, ol, blockquote):not([data-block-kind="deck"] *) {
+  box-sizing: border-box;
+  max-width: 72ch;
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(.canvas-block__heading, .canvas-block__rich-text :is(h1, h2, h3, h4)):not(
+    [data-block-kind="deck"] *
+  ) {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-leading-heading);
+  letter-spacing: var(--oct-tracking-snug);
+  text-wrap: balance;
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h1.canvas-block__heading, .canvas-block__rich-text h1):not([data-block-kind="deck"] *) {
+  margin: 0 0 var(--oct-space-3);
+  font-size: var(--oct-text-3xl);
+  letter-spacing: var(--oct-tracking-tight);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h2.canvas-block__heading, .canvas-block__rich-text h2):not([data-block-kind="deck"] *) {
+  margin: var(--oct-space-8) 0 var(--oct-space-3);
+  font-size: var(--oct-text-xl);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h3.canvas-block__heading, .canvas-block__rich-text h3):not([data-block-kind="deck"] *) {
+  margin: var(--oct-space-6) 0 var(--oct-space-2);
+  font-size: var(--oct-text-lg);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h4.canvas-block__heading, .canvas-block__rich-text h4):not([data-block-kind="deck"] *) {
+  margin: var(--oct-space-4) 0 var(--oct-space-2);
+  font-size: var(--oct-text-base);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  .canvas-block:is(
+    [data-block-kind="rich-text"],
+    [data-block-kind="callout"],
+    [data-block-kind="citation"]
+  )
+  :is(p, li):not([data-block-kind="deck"] *) {
+  text-wrap: pretty;
+}
+
 .canvas-view__header h1 {
   margin: 0 0 var(--oct-space-5);
   font-size: var(--oct-text-xl);
