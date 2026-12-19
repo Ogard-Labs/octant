@@ -7,6 +7,7 @@
 
 import {
   AggregateId,
+  MAX_PEER_THREAD_HELPER_REPLY_CHARS,
   MAX_SIBLING_THREAD_LIST_ROWS,
   decodeHubThreadsReadPayload,
   decodePeerThreadReadRequest,
@@ -100,6 +101,11 @@ export interface PeerThreadsHostPort {
     admits: (projectId: ProjectId) => boolean,
   ) => Promise<ReadonlyArray<PeerThreadsOpenRow>> | ReadonlyArray<PeerThreadsOpenRow>;
   readonly readOpenThread: (
+    projectId: ProjectId,
+    threadId: SiblingThreadId,
+  ) => { readonly title: string; readonly state: SiblingThreadState } | undefined;
+  /** Non-archived thread lookup including settled/Done threads, used only for occurrence-authorized helper result collection. */
+  readonly readSettledThread?: (
     projectId: ProjectId,
     threadId: SiblingThreadId,
   ) => { readonly title: string; readonly state: SiblingThreadState } | undefined;
@@ -276,20 +282,37 @@ export class PeerThreadsService {
     ) {
       return { status: "refused", kind: "unauthorized" };
     }
-    const before = this.#options.host.readOpenThread(request.projectId, request.threadId);
+    const helperOwned =
+      request.includeDoneForHelper === true &&
+      this.#options.actions?.startedBy(String(request.threadId))?.memberId ===
+        String(sender.member.memberId);
+    const readTarget = (projectId: ProjectId, threadId: SiblingThreadId) =>
+      this.#options.host.readOpenThread(projectId, threadId) ??
+      (helperOwned ? this.#options.host.readSettledThread?.(projectId, threadId) : undefined);
+    const before = readTarget(request.projectId, request.threadId);
     if (before === undefined) return { status: "refused", kind: "unauthorized" };
     const entries = await this.#options.host.readTranscript(request.projectId, request.threadId);
-    // Re-check Project policy and thread openness after reading the transcript.
+    // Re-check Project policy and thread availability after reading the transcript.
     if (sender.current?.() === false || !this.#projectAdmitted(request.projectId)) {
       return { status: "refused", kind: "unauthorized" };
     }
-    const after = this.#options.host.readOpenThread(request.projectId, request.threadId);
+    const after = readTarget(request.projectId, request.threadId);
     if (after === undefined || entries === undefined) {
       return { status: "refused", kind: "unauthorized" };
     }
     const windowed = boundThreadMentionTranscript(
       entries.map((entry) => ({ ...entry, text: bounded(entry.text, MAX_ENTRY_CHARACTERS) })),
     );
+    const rawLatestReply =
+      request.includeDoneForHelper === true
+        ? [...entries]
+            .reverse()
+            .find((entry) => entry.role === "assistant" && entry.text.trim().length > 0)?.text
+        : undefined;
+    const latestReply =
+      rawLatestReply === undefined
+        ? undefined
+        : boundedCodeUnits(rawLatestReply, MAX_PEER_THREAD_HELPER_REPLY_CHARS);
     const response = decodePeerThreadReadResponse({
       reference: remoteSiblingThreadReference({
         threadId: request.threadId,
@@ -300,6 +323,12 @@ export class PeerThreadsService {
       state: after.state,
       transcript: windowed.transcript,
       truncated: windowed.truncated,
+      ...(latestReply === undefined
+        ? {}
+        : {
+            latestReply: latestReply.text,
+            latestReplyTruncated: latestReply.truncated,
+          }),
     });
     const recorded = this.#record({
       action: "read",
@@ -829,6 +858,17 @@ function boundedTitle(title: string): string {
 
 function bounded(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+function boundedCodeUnits(
+  text: string,
+  maxCodeUnits: number,
+): { readonly text: string; readonly truncated: boolean } {
+  if (text.length <= maxCodeUnits) return { text, truncated: false };
+  let end = maxCodeUnits - 1;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return { text: `${text.slice(0, end)}…`, truncated: true };
 }
 
 function byteLength(value: unknown): number {

@@ -149,6 +149,19 @@ function fakeAskedHost(
               : "idle",
       };
     },
+    readSettledThread: (projectId, threadId) => {
+      const info = threads.get(String(threadId));
+      if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
+      return {
+        title: info.title,
+        state:
+          stateRef.current.state === "waiting"
+            ? "waiting-for-person"
+            : stateRef.current.state === "working"
+              ? "working"
+              : "idle",
+      };
+    },
     readTranscript: async (projectId, threadId) => {
       const info = threads.get(String(threadId));
       if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
@@ -3196,5 +3209,152 @@ describe("the act route through the receiving computer's real thread-actions hos
     const removed = await post(act("interrupt", {}));
     expect(removed).toEqual(notAMember);
     expect(ran()).toBe(ranBeforeRemoval);
+  });
+
+  it("returns a Done helper thread's full over-4000-character reply only to the member that started it", async () => {
+    const network = new HubTestNetwork();
+    const state = {
+      current: {
+        state: "working",
+        lastCompletedTurnId: completedTurnId,
+      } as PeerThreadsStateSummary,
+    };
+    const longReply = `FINAL_JSON:${"R".repeat(6_500)}:END`;
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    const bystander = await startHubTestHost({
+      name: "Bystander",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      peerThreadActionsHost: {
+        thread: () => ({ mode: "code", level: "auto" }),
+        run: async (input) => {
+          if (input.operation === "launch") {
+            input.onStarted?.(String(remoteThreadId));
+            return {
+              isError: false,
+              result: {
+                status: "launched",
+                threads: [
+                  {
+                    status: "started",
+                    reference: `${String(remoteThreadId)}@${String(grantedProjectId)}`,
+                  },
+                ],
+              },
+            };
+          }
+          return { result: {}, isError: false };
+        },
+      },
+      peerThreadsHost: {
+        ...fakeAskedHost(state),
+        readTranscript: async (projectId, threadId) =>
+          String(projectId) === String(grantedProjectId) &&
+          String(threadId) === String(remoteThreadId)
+            ? [
+                {
+                  role: "assistant",
+                  text: longReply,
+                  occurredAt: decodeTs("2026-11-29T11:59:00.000Z"),
+                },
+              ]
+            : undefined,
+      },
+    });
+    const laptopEndpoint = laptop.direct.endpoint();
+    const bystanderEndpoint = bystander.direct.endpoint();
+    const studioEndpoint = studio.direct.endpoint();
+    if (!laptopEndpoint || !bystanderEndpoint || !studioEndpoint)
+      throw new Error("Missing endpoints");
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    for (const peerEndpoint of [laptopEndpoint, bystanderEndpoint]) {
+      await studio.direct.change(
+        {
+          kind: "approve",
+          peer: peerEndpoint,
+          expectedVersion: 0,
+          access: {
+            incoming: "ask",
+            outgoing: false,
+            projects: "all",
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      );
+    }
+    for (const clientHost of [laptop, bystander]) {
+      await clientHost.direct.change(
+        {
+          kind: "approve",
+          peer: studioEndpoint,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            projects: "all",
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      );
+    }
+
+    // Laptop launches the helper thread on Studio (recording journaled startedBy ownership on Studio).
+    const launched = await laptop.remoteThreads.act(studioEndpoint.id, {
+      operation: "launch",
+      projectId: grantedProjectId,
+      callerThreadId,
+      callerLevel: "auto",
+      fields: { title: "Helper", message: "Produce full JSON report." },
+    });
+    expect(launched.status).toBe("acted");
+
+    // Once the helper thread reaches Done, ordinary open-thread reads and another member's includeDoneForHelper read are refused.
+    state.current = { state: "done", lastCompletedTurnId: completedTurnId };
+    const bystanderRead = await bystander.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true },
+    );
+    expect(bystanderRead).toEqual({ status: "refused", kind: "unauthorized" });
+
+    const ordinaryRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+    );
+    expect(ordinaryRead).toEqual({ status: "refused", kind: "unauthorized" });
+
+    // Laptop's own includeDoneForHelper read succeeds after Done and returns the unclipped >4,000-character reply.
+    const helperRead = await laptop.remoteThreads.read(
+      studioEndpoint.id,
+      grantedProjectId,
+      remoteThreadId,
+      { includeDoneForHelper: true },
+    );
+    expect(helperRead.status).toBe("read");
+    if (helperRead.status === "read") {
+      expect(helperRead.response.latestReply).toBe(longReply);
+      expect(helperRead.response.latestReplyTruncated).toBe(false);
+      expect(helperRead.response.transcript[0]?.text.length).toBe(4_000);
+    }
   });
 });

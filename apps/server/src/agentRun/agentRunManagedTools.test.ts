@@ -3714,4 +3714,208 @@ describe("named provider profiles, per-model options, and cross-computer delegat
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  it("reads remote questionnaire details, collects unclipped Done replies, and fails a follow-up generation that finishes without a new completed turn", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-gen-questionnaire-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const remoteRunId = "00000000-0000-4000-8000-000000000401";
+      const remoteThread = "00000000-0000-4000-8000-000000000402";
+      peerJournal.recordSent(ids.thread, {
+        memberId: ids.member as never,
+        projectId: decodeProjectId(ids.targetProject),
+        targetThreadId: decodeSiblingThreadId(remoteThread),
+        action: "launch",
+        outcome: "done",
+        helper: {
+          runId: remoteRunId,
+          role: "implementation",
+          state: "waiting-for-person",
+          generation: 1,
+        },
+      });
+
+      let currentRemoteState: "working" | "waiting" | "idle" | "done" = "waiting";
+      let lastCompletedTurnId: string | undefined;
+      const fullSixKilobyteReply = `{"summary":"${"A".repeat(6_200)}"}`;
+      const readFlags: Array<boolean | undefined> = [];
+
+      const instance = tool({
+        mode: "code",
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () => ({
+              status: "state",
+              response: {
+                state: currentRemoteState,
+                ...(lastCompletedTurnId === undefined ? {} : { lastCompletedTurnId }),
+              } as never,
+            }),
+            read: async (_m, _p, _t, readOptions) => {
+              readFlags.push(readOptions?.includeDoneForHelper);
+              return {
+                status: "read",
+                response: {
+                  transcript: [
+                    { role: "assistant", text: `${fullSixKilobyteReply.slice(0, 3_999)}…` },
+                  ],
+                  latestReply: fullSixKilobyteReply,
+                  latestReplyTruncated: false,
+                } as never,
+              };
+            },
+            act: async (_m, action) => {
+              if (action.operation === "pending-requests" && action.fields.action === "list") {
+                return {
+                  status: "acted",
+                  response: {
+                    isError: false,
+                    result: {
+                      requests: [{ requestId: "q-struct", text: "2 questions" }],
+                    },
+                  },
+                };
+              }
+              if (action.operation === "pending-requests" && action.fields.action === "read") {
+                return {
+                  status: "acted",
+                  response: {
+                    isError: false,
+                    result: {
+                      request: {
+                        requestId: "q-struct",
+                        text: "2 questions",
+                        questionnaire: {
+                          questions: [
+                            {
+                              id: "scope",
+                              header: "Scope",
+                              prompt: "Which packages should this touch?",
+                              selection: "single",
+                              options: [
+                                { id: "server-only", label: "Server only" },
+                                { id: "full-stack", label: "Server and web" },
+                              ],
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                };
+              }
+              if (action.operation === "send") {
+                return {
+                  status: "acted",
+                  response: { isError: false, result: { status: "sent" } },
+                };
+              }
+              return { status: "refused", kind: "unreachable" };
+            },
+          },
+        }),
+      });
+
+      // 1. status reads questionnaire details via pending-requests read instead of only the summary header.
+      const statusWaiting = await call(instance.set, { operation: "status", runId: remoteRunId });
+      const waitingChild = (
+        statusWaiting.result as {
+          children: ReadonlyArray<{
+            waitingOn?: { prompt?: string; questionnaire?: unknown };
+          }>;
+        }
+      ).children[0];
+      expect(waitingChild?.waitingOn?.prompt).toContain("questionId=scope");
+      expect(waitingChild?.waitingOn?.prompt).toContain("server-only: Server only");
+      expect(waitingChild?.waitingOn?.questionnaire).toEqual({
+        questions: [
+          {
+            id: "scope",
+            selection: "single",
+            optionIds: ["server-only", "full-stack"],
+          },
+        ],
+      });
+
+      // 2. Generation 1 finishes and reaches Done; wait passes includeDoneForHelper and returns the full >4,000-char reply.
+      currentRemoteState = "done";
+      lastCompletedTurnId = "10000000-0000-4000-8000-000000000901";
+      const gen1Wait = await call(instance.set, {
+        operation: "wait",
+        runId: remoteRunId,
+        timeoutMs: 0,
+      });
+      expect(readFlags).toContain(true);
+      expect(gen1Wait.result).toMatchObject({
+        status: "completed",
+        generation: 1,
+        truncated: false,
+        text: expect.stringContaining(fullSixKilobyteReply),
+      });
+
+      // 3. Follow-up starts generation 2; if generation 2 stops idle with generation 1's lastCompletedTurnId,
+      // wait reports generation 2 as failed rather than returning generation 1's stale reply.
+      const statusDone = await call(instance.set, { operation: "status", runId: remoteRunId });
+      const versionBeforeFollowUp =
+        (
+          statusDone.result as {
+            children: ReadonlyArray<{ version: number }>;
+          }
+        ).children[0]?.version ?? 1;
+      const followUp = await call(instance.set, {
+        operation: "follow-up",
+        runId: remoteRunId,
+        expectedVersion: versionBeforeFollowUp,
+        message: "Run a second pass.",
+      });
+      expect(followUp.result).toMatchObject({ status: "accepted", generation: 2 });
+
+      currentRemoteState = "idle";
+      // lastCompletedTurnId remains generation 1's turn id ("...0901") because generation 2 failed!
+      const gen2Wait = await call(instance.set, {
+        operation: "wait",
+        runId: remoteRunId,
+        timeoutMs: 0,
+      });
+      expect(gen2Wait.result).toMatchObject({
+        status: "failed",
+        runId: remoteRunId,
+        generation: 2,
+      });
+      expect((gen2Wait.result as { text?: string }).text).toBeUndefined();
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });

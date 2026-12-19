@@ -409,6 +409,25 @@ export function createPeerThreadsHostPort(
       }
       return undefined;
     },
+    readSettledThread: (projectId, threadId) => {
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) {
+        if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
+          return undefined;
+        }
+        const { state } = codeSiblingThreadState(code, deps.code);
+        return { title: code.title, state };
+      }
+      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      if (work !== undefined) {
+        if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
+          return undefined;
+        }
+        const { state } = workSiblingThreadState(work, deps.work);
+        return { title: work.title, state };
+      }
+      return undefined;
+    },
     readTranscript: async (projectId, threadId) => {
       const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
       const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));

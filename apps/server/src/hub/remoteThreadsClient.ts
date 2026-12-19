@@ -96,6 +96,7 @@ export interface RemoteThreadsPort {
     memberId: HubMemberId,
     projectId: ProjectId,
     threadId: SiblingThreadId,
+    options?: { readonly includeDoneForHelper?: boolean; readonly signal?: AbortSignal },
   ) => Promise<RemoteThreadsReadResult>;
   readonly state: (
     memberId: HubMemberId,
@@ -298,12 +299,23 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return { status: "refused", kind: "unavailable" };
       }
     },
-    read: async (memberId, projectId, threadId) => {
+    read: async (memberId, projectId, threadId, callOptions) => {
       const sent = await send(
         memberId,
         PEER_THREADS_ROUTES.read,
-        { projectId, threadId },
+        {
+          projectId,
+          threadId,
+          ...(callOptions?.includeDoneForHelper === true ? { includeDoneForHelper: true } : {}),
+        },
         "unavailable",
+        callOptions?.signal,
+        callOptions?.includeDoneForHelper === true
+          ? {
+              timeoutMs: 15_000,
+              maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+            }
+          : undefined,
       );
       if (sent.status === "refused") return sent;
       try {

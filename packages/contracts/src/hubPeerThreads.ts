@@ -64,9 +64,17 @@ export const PeerThreadsListResponse = Schema.Struct({
 });
 export type PeerThreadsListResponse = typeof PeerThreadsListResponse.Type;
 
+export const MAX_PEER_THREAD_HELPER_REPLY_CHARS = 65_536;
+
 export const PeerThreadReadRequest = Schema.Struct({
   threadId: SiblingThreadId,
   projectId: ProjectId,
+  /**
+   * True when collecting a delegated helper's reply: admits a settled/Done
+   * non-archived thread started by the asking member and includes `latestReply`
+   * up to {@link MAX_PEER_THREAD_HELPER_REPLY_CHARS} characters.
+   */
+  includeDoneForHelper: Schema.optional(Schema.Boolean),
 });
 export type PeerThreadReadRequest = typeof PeerThreadReadRequest.Type;
 
@@ -80,6 +88,10 @@ export const PeerThreadReadResponse = Schema.Struct({
     Schema.isMaxLength(MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES),
   ),
   truncated: Schema.Boolean,
+  latestReply: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(MAX_PEER_THREAD_HELPER_REPLY_CHARS)),
+  ),
+  latestReplyTruncated: Schema.optional(Schema.Boolean),
 });
 export type PeerThreadReadResponse = typeof PeerThreadReadResponse.Type;
 
@@ -349,6 +361,12 @@ export const ThreadMemberActionSentPayload = Schema.Struct({
       reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64))),
       compareGroup: Schema.optional(
         Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+      ),
+      priorCompletedTurnId: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+      ),
+      completedTurnId: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
       ),
     }),
   ),

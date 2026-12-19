@@ -57,6 +57,8 @@ export interface RemoteHelperEntry {
   readonly modelId?: string;
   readonly reasoning?: string;
   readonly compareGroup?: string;
+  readonly priorCompletedTurnId?: string;
+  readonly completedTurnId?: string;
   readonly occurredAt: string;
 }
 
@@ -64,6 +66,29 @@ export interface RemotePendingQuestionSummary {
   readonly requestId: string;
   readonly text?: string;
   readonly secret?: boolean;
+}
+
+export interface RemoteQuestionnaireOptionSummary {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+}
+
+export interface RemoteQuestionnaireQuestionSummary {
+  readonly id: string;
+  readonly header?: string;
+  readonly prompt?: string;
+  readonly selection?: "single" | "multiple";
+  readonly allowCustomAnswer?: boolean;
+  readonly options: ReadonlyArray<RemoteQuestionnaireOptionSummary>;
+}
+
+export interface RemotePendingQuestionDetail extends RemotePendingQuestionSummary {
+  readonly options?: ReadonlyArray<string>;
+  readonly questionnaire?: {
+    readonly allowComment?: boolean;
+    readonly questions: ReadonlyArray<RemoteQuestionnaireQuestionSummary>;
+  };
 }
 
 function toRemoteHelperEntry(
@@ -85,7 +110,44 @@ function toRemoteHelperEntry(
     ...(row.helper.modelId === undefined ? {} : { modelId: row.helper.modelId }),
     ...(row.helper.reasoning === undefined ? {} : { reasoning: row.helper.reasoning }),
     ...(row.helper.compareGroup === undefined ? {} : { compareGroup: row.helper.compareGroup }),
+    ...(row.helper.priorCompletedTurnId === undefined
+      ? {}
+      : { priorCompletedTurnId: row.helper.priorCompletedTurnId }),
+    ...(row.helper.completedTurnId === undefined
+      ? {}
+      : { completedTurnId: row.helper.completedTurnId }),
     occurredAt: row.occurredAt,
+  };
+}
+
+function preservedHelperMetadata(
+  helper: RemoteHelperEntry,
+  overrides: {
+    readonly state: JournaledRemoteHelper["state"];
+    readonly generation?: number;
+    readonly priorCompletedTurnId?: string | undefined;
+    readonly completedTurnId?: string | undefined;
+  },
+): JournaledRemoteHelper {
+  const priorCompletedTurnId =
+    "priorCompletedTurnId" in overrides
+      ? overrides.priorCompletedTurnId
+      : helper.priorCompletedTurnId;
+  const completedTurnId =
+    "completedTurnId" in overrides ? overrides.completedTurnId : helper.completedTurnId;
+  return {
+    runId: helper.runId,
+    role: helper.role,
+    state: overrides.state,
+    generation: overrides.generation ?? helper.generation,
+    ...(helper.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: helper.providerInstanceId }),
+    ...(helper.modelId === undefined ? {} : { modelId: helper.modelId }),
+    ...(helper.reasoning === undefined ? {} : { reasoning: helper.reasoning }),
+    ...(helper.compareGroup === undefined ? {} : { compareGroup: helper.compareGroup }),
+    ...(priorCompletedTurnId === undefined ? {} : { priorCompletedTurnId }),
+    ...(completedTurnId === undefined ? {} : { completedTurnId }),
   };
 }
 
@@ -744,6 +806,132 @@ async function readRemotePendingQuestions(
   });
 }
 
+async function readRemotePendingQuestionDetail(
+  port: RemoteAgentRunDelegationPort,
+  parentThreadId: string,
+  helper: RemoteHelperEntry,
+  summary: RemotePendingQuestionSummary,
+  signal?: AbortSignal,
+): Promise<RemotePendingQuestionDetail> {
+  if (helper.targetThreadId === undefined) return summary;
+  let callerThreadId: ReturnType<typeof decodeSiblingThreadId>;
+  let targetThreadId: ReturnType<typeof decodeSiblingThreadId>;
+  try {
+    callerThreadId = decodeSiblingThreadId(parentThreadId);
+    targetThreadId = decodeSiblingThreadId(helper.targetThreadId);
+  } catch {
+    return summary;
+  }
+  const res = await port.remote.act(
+    helper.memberId,
+    {
+      operation: "pending-requests",
+      projectId: helper.projectId,
+      threadId: targetThreadId,
+      callerThreadId,
+      callerLevel: "plan",
+      fields: { action: "read", requestId: summary.requestId },
+    },
+    signal === undefined ? undefined : { signal },
+  );
+  if (res.status !== "acted" || res.response.isError) return summary;
+  const raw = res.response.result;
+  if (typeof raw !== "object" || raw === null || !("request" in raw)) return summary;
+  const req = raw.request;
+  if (typeof req !== "object" || req === null) return summary;
+  const rec = req as Record<string, unknown>;
+  const options = Array.isArray(rec.options)
+    ? rec.options.filter((entry): entry is string => typeof entry === "string")
+    : undefined;
+  let questionnaire: RemotePendingQuestionDetail["questionnaire"];
+  if (
+    typeof rec.questionnaire === "object" &&
+    rec.questionnaire !== null &&
+    Array.isArray((rec.questionnaire as Record<string, unknown>).questions)
+  ) {
+    const qRec = rec.questionnaire as Record<string, unknown>;
+    const questions = (qRec.questions as ReadonlyArray<unknown>).flatMap(
+      (qItem): ReadonlyArray<RemoteQuestionnaireQuestionSummary> => {
+        if (typeof qItem !== "object" || qItem === null) return [];
+        const q = qItem as Record<string, unknown>;
+        if (typeof q.id !== "string") return [];
+        const qOptions = Array.isArray(q.options)
+          ? (q.options as ReadonlyArray<unknown>).flatMap(
+              (oItem): ReadonlyArray<RemoteQuestionnaireOptionSummary> => {
+                if (typeof oItem !== "object" || oItem === null) return [];
+                const o = oItem as Record<string, unknown>;
+                if (typeof o.id !== "string" || typeof o.label !== "string") return [];
+                return [
+                  {
+                    id: o.id,
+                    label: o.label,
+                    ...(typeof o.description === "string" ? { description: o.description } : {}),
+                  },
+                ];
+              },
+            )
+          : [];
+        return [
+          {
+            id: q.id,
+            ...(typeof q.header === "string" ? { header: q.header } : {}),
+            ...(typeof q.prompt === "string" ? { prompt: q.prompt } : {}),
+            ...(q.selection === "single" || q.selection === "multiple"
+              ? { selection: q.selection }
+              : {}),
+            ...(typeof q.allowCustomAnswer === "boolean"
+              ? { allowCustomAnswer: q.allowCustomAnswer }
+              : {}),
+            options: qOptions,
+          },
+        ];
+      },
+    );
+    if (questions.length > 0) {
+      questionnaire = {
+        ...(typeof qRec.allowComment === "boolean" ? { allowComment: qRec.allowComment } : {}),
+        questions,
+      };
+    }
+  }
+  const resolvedText = typeof rec.text === "string" ? rec.text : summary.text;
+  const isSecret = rec.secret === true || summary.secret === true;
+  return {
+    requestId: summary.requestId,
+    ...(resolvedText === undefined ? {} : { text: resolvedText }),
+    ...(isSecret ? { secret: true } : {}),
+    ...(options !== undefined && options.length > 0 ? { options } : {}),
+    ...(questionnaire === undefined ? {} : { questionnaire }),
+  };
+}
+
+function formatRemoteQuestionBody(detail: RemotePendingQuestionDetail): string | undefined {
+  const lines: Array<string> = [];
+  if (detail.text !== undefined && detail.text.trim().length > 0) {
+    lines.push(detail.text);
+  }
+  if (detail.options !== undefined && detail.options.length > 0) {
+    lines.push(`Options: ${detail.options.join(" | ")}`);
+  }
+  if (detail.questionnaire !== undefined) {
+    for (const q of detail.questionnaire.questions) {
+      const meta = [
+        `questionId=${q.id}`,
+        ...(q.selection === undefined ? [] : [`selection=${q.selection}`]),
+        ...(q.allowCustomAnswer === true ? ["allowCustomAnswer=true"] : []),
+      ].join(", ");
+      const heading = [q.header, q.prompt].filter((part) => part !== undefined).join(": ");
+      lines.push(`[${meta}]${heading.length > 0 ? ` ${heading}` : ""}`);
+      for (const opt of q.options) {
+        lines.push(
+          `  - ${opt.id}: ${opt.label}${opt.description === undefined ? "" : ` (${opt.description})`}`,
+        );
+      }
+    }
+  }
+  return lines.length === 0 ? undefined : lines.join("\n");
+}
+
 export async function refreshRemoteHelperState(
   port: RemoteAgentRunDelegationPort,
   parentThreadId: string,
@@ -776,52 +964,48 @@ export async function refreshRemoteHelperState(
         targetThreadId,
         action: "helper-state",
         outcome: "refused",
-        helper: {
-          runId: helper.runId,
-          role: helper.role,
-          state: "failed",
-          generation: helper.generation,
-          ...(helper.providerInstanceId === undefined
-            ? {}
-            : { providerInstanceId: helper.providerInstanceId }),
-          ...(helper.modelId === undefined ? {} : { modelId: helper.modelId }),
-          ...(helper.reasoning === undefined ? {} : { reasoning: helper.reasoning }),
-          ...(helper.compareGroup === undefined ? {} : { compareGroup: helper.compareGroup }),
-        },
+        helper: preservedHelperMetadata(helper, { state: "failed", completedTurnId: undefined }),
       });
       return findRemoteHelper(port, parentThreadId, helper.runId) ?? { ...helper, state: "failed" };
     }
     return helper;
   }
+  const observedTurnId = stateRes.response.lastCompletedTurnId;
+  const hasNewCompletedTurn =
+    observedTurnId !== undefined && observedTurnId !== helper.priorCompletedTurnId;
+  const completedForGeneration =
+    hasNewCompletedTurn ||
+    (stateRes.response.state === "done" && helper.priorCompletedTurnId === undefined);
   const nextState: JournaledRemoteHelper["state"] =
     stateRes.response.state === "working"
       ? "working"
       : stateRes.response.state === "waiting"
         ? "waiting-for-person"
-        : stateRes.response.state === "done" || stateRes.response.lastCompletedTurnId !== undefined
+        : completedForGeneration
           ? "completed"
           : "failed";
-  if (nextState === helper.state) return helper;
+  const nextCompletedTurnId = nextState === "completed" ? observedTurnId : undefined;
+  if (nextState === helper.state && nextCompletedTurnId === helper.completedTurnId) {
+    return helper;
+  }
   port.journal.recordSent(parentThreadId, {
     memberId: helper.memberId,
     projectId: helper.projectId,
     targetThreadId,
     action: "helper-state",
     outcome: nextState === "failed" ? "failed" : "done",
-    helper: {
-      runId: helper.runId,
-      role: helper.role,
+    helper: preservedHelperMetadata(helper, {
       state: nextState,
-      generation: helper.generation,
-      ...(helper.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: helper.providerInstanceId }),
-      ...(helper.modelId === undefined ? {} : { modelId: helper.modelId }),
-      ...(helper.reasoning === undefined ? {} : { reasoning: helper.reasoning }),
-      ...(helper.compareGroup === undefined ? {} : { compareGroup: helper.compareGroup }),
-    },
+      completedTurnId: nextCompletedTurnId,
+    }),
   });
-  return findRemoteHelper(port, parentThreadId, helper.runId) ?? { ...helper, state: nextState };
+  return (
+    findRemoteHelper(port, parentThreadId, helper.runId) ?? {
+      ...helper,
+      state: nextState,
+      ...(nextCompletedTurnId === undefined ? {} : { completedTurnId: nextCompletedTurnId }),
+    }
+  );
 }
 
 export function remoteLifecycleStatusOf(
@@ -863,23 +1047,48 @@ export async function remoteWaitingWords(input: {
     const approval = { kind: "approval" as const };
     return { full: approval, bare: approval };
   }
-  if (first.secret === true || first.text === undefined) {
+  const detail = await readRemotePendingQuestionDetail(
+    input.port,
+    input.parentThreadId,
+    input.helper,
+    first,
+    input.signal,
+  );
+  const formattedBody = detail.secret === true ? undefined : formatRemoteQuestionBody(detail);
+  if (detail.secret === true || formattedBody === undefined) {
     const noWords = {
       kind: "question" as const,
-      requestId: first.requestId,
-      ...(first.secret === true ? { secret: true } : {}),
+      requestId: detail.requestId,
+      ...(detail.secret === true ? { secret: true } : {}),
     };
     return { full: noWords, bare: noWords };
   }
   const candidate = {
     kind: "question" as const,
-    requestId: first.requestId,
+    requestId: detail.requestId,
     prompt: frameExternalContentForModel({
       origin: "external-content",
       sourceLabel: REMOTE_SOURCE_LABEL,
-      body: first.text,
+      body: formattedBody,
       section: "tool-results",
     }).text,
+    ...(detail.questionnaire === undefined
+      ? {}
+      : {
+          questionnaire: {
+            ...(detail.questionnaire.allowComment === undefined
+              ? {}
+              : { allowComment: detail.questionnaire.allowComment }),
+            questions: detail.questionnaire.questions.map((question) => ({
+              id: question.id,
+              ...(question.selection === undefined ? {} : { selection: question.selection }),
+              ...(question.allowCustomAnswer === undefined
+                ? {}
+                : { allowCustomAnswer: question.allowCustomAnswer }),
+              optionIds: question.options.map((option) => option.id),
+            })),
+          },
+        }),
   };
   if (Buffer.byteLength(JSON.stringify(candidate), "utf8") > HELPER_QUESTION_WORDS_BYTES) {
     const withheld = {
@@ -997,6 +1206,10 @@ export async function collectRemoteHelperResult(input: {
     helper.memberId,
     helper.projectId,
     decodeSiblingThreadId(helper.targetThreadId),
+    {
+      includeDoneForHelper: true,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    },
   );
   if (readRes.status === "refused") {
     return {
@@ -1008,7 +1221,11 @@ export async function collectRemoteHelperResult(input: {
   const assistantEntries = readRes.response.transcript.filter(
     (entry) => entry.role === "assistant" && entry.text.trim().length > 0,
   );
-  const replyText = assistantEntries.at(-1)?.text ?? "";
+  const hasFullLatest = readRes.response.latestReply !== undefined;
+  const replyText = readRes.response.latestReply ?? assistantEntries.at(-1)?.text ?? "";
+  const truncated = hasFullLatest
+    ? readRes.response.latestReplyTruncated === true
+    : replyText.endsWith("…") || replyText.length >= 4_000;
   const framed = frameExternalContentForModel({
     origin: "external-content",
     sourceLabel: REMOTE_SOURCE_LABEL,
@@ -1044,6 +1261,7 @@ export async function collectRemoteHelperResult(input: {
       member: String(helper.memberId),
       ...(reference === undefined ? {} : { reference }),
       text: framed,
+      truncated,
     },
   };
 }
@@ -1147,6 +1365,16 @@ export async function followUpRemoteHelper(input: {
     };
   }
   const callerLevel = levelDecision.level;
+  const baseline = await input.port.remote.state(
+    input.helper.memberId,
+    input.helper.projectId,
+    targetThreadId,
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+  const priorCompletedTurnId =
+    (baseline.status === "state" ? baseline.response.lastCompletedTurnId : undefined) ??
+    input.helper.completedTurnId ??
+    input.helper.priorCompletedTurnId;
   const sent = await input.port.remote.act(
     input.helper.memberId,
     {
@@ -1177,20 +1405,12 @@ export async function followUpRemoteHelper(input: {
     targetThreadId,
     action: "send",
     outcome: "done",
-    helper: {
-      runId: input.helper.runId,
-      role: input.helper.role,
+    helper: preservedHelperMetadata(input.helper, {
       state: "working",
       generation: nextGeneration,
-      ...(input.helper.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: input.helper.providerInstanceId }),
-      ...(input.helper.modelId === undefined ? {} : { modelId: input.helper.modelId }),
-      ...(input.helper.reasoning === undefined ? {} : { reasoning: input.helper.reasoning }),
-      ...(input.helper.compareGroup === undefined
-        ? {}
-        : { compareGroup: input.helper.compareGroup }),
-    },
+      priorCompletedTurnId,
+      completedTurnId: undefined,
+    }),
   });
   return {
     status: "accepted",
@@ -1242,20 +1462,10 @@ export async function cancelRemoteHelper(input: {
       targetThreadId,
       action: "interrupt",
       outcome: "done",
-      helper: {
-        runId: input.helper.runId,
-        role: input.helper.role,
+      helper: preservedHelperMetadata(input.helper, {
         state: "cancelled",
-        generation: input.helper.generation,
-        ...(input.helper.providerInstanceId === undefined
-          ? {}
-          : { providerInstanceId: input.helper.providerInstanceId }),
-        ...(input.helper.modelId === undefined ? {} : { modelId: input.helper.modelId }),
-        ...(input.helper.reasoning === undefined ? {} : { reasoning: input.helper.reasoning }),
-        ...(input.helper.compareGroup === undefined
-          ? {}
-          : { compareGroup: input.helper.compareGroup }),
-      },
+        completedTurnId: undefined,
+      }),
     });
   }
   return { status: "cancelled", runId: input.helper.runId };
@@ -1293,8 +1503,15 @@ export async function answerRemoteHelperQuestion(input: {
     input.helper,
     input.signal,
   );
-  const found = pending.find((entry) => entry.requestId === input.requestId);
-  if (found === undefined) return "request-not-found";
+  const foundSummary = pending.find((entry) => entry.requestId === input.requestId);
+  if (foundSummary === undefined) return "request-not-found";
+  const found = await readRemotePendingQuestionDetail(
+    input.port,
+    input.options.parentThreadId,
+    input.helper,
+    foundSummary,
+    input.signal,
+  );
   if (found.secret === true) return "secret-question-forbidden";
   if (input.strict?.() === true) {
     if (input.ask === undefined) return "declined";
@@ -1342,20 +1559,10 @@ export async function answerRemoteHelperQuestion(input: {
     targetThreadId,
     action: "pending-requests",
     outcome: "done",
-    helper: {
-      runId: input.helper.runId,
-      role: input.helper.role,
+    helper: preservedHelperMetadata(input.helper, {
       state: "working",
-      generation: input.helper.generation,
-      ...(input.helper.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: input.helper.providerInstanceId }),
-      ...(input.helper.modelId === undefined ? {} : { modelId: input.helper.modelId }),
-      ...(input.helper.reasoning === undefined ? {} : { reasoning: input.helper.reasoning }),
-      ...(input.helper.compareGroup === undefined
-        ? {}
-        : { compareGroup: input.helper.compareGroup }),
-    },
+      completedTurnId: undefined,
+    }),
   });
   return "answered";
 }

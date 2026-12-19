@@ -501,6 +501,11 @@ export function createWorkThreadLifecyclePort(
       const threads = paired.threads;
       const callerAccess = deps.accessOf(caller);
       const levels: WorkAccess[] = [];
+      const resolvedSpecs: Array<{
+        readonly targetProviderId: WorkThread["providerInstanceId"];
+        readonly targetModelId: WorkThread["modelId"];
+        readonly modelOptionValues: WorkThread["modelOptionValues"];
+      }> = [];
       for (const spec of threads) {
         if (spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined) {
           return fail(
@@ -520,31 +525,6 @@ export function createWorkThreadLifecyclePort(
             "A Work thread's level is ask-first, auto-accept-edits, auto, or full-access.",
           );
         }
-        levels.push(level);
-      }
-      // A thread started above the caller's level lowers a guardrail, which
-      // the journal records with who allowed it: that launch asks at every
-      // level, and nothing starts on a decline.
-      const raisesLevel = levels.some((level) => !workAccessWithin(level, callerAccess));
-      const summary = [
-        `Launch ${String(threads.length)} new thread(s)?`,
-        ...threads.flatMap((spec, index) => [
-          `- "${spec.title}" [access: ${levels[index] ?? callerAccess}${
-            spec.modelId === undefined ? "" : `, model: ${spec.modelId}`
-          }]`,
-          ...(spec.message === undefined ? [] : [`  Message: ${spec.message}`]),
-        ]),
-      ].join("\n");
-      const gate = await requireApproval(
-        input.callerThreadId,
-        input.strict || raisesLevel,
-        summary,
-        signal,
-      );
-      if (gate !== undefined) return gate;
-      const launched: Array<Record<string, unknown>> = [];
-      for (const [index, spec] of threads.entries()) {
-        const threadId = decodeWorkThreadId(deps.uuid());
         const targetProviderId = (spec.providerInstanceId ??
           String(caller.providerInstanceId)) as WorkThread["providerInstanceId"];
         const targetModelId = (spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"];
@@ -570,6 +550,41 @@ export function createWorkThreadLifecyclePort(
           }
           modelOptionValues = resolvedOpt.modelOptionValues;
         }
+        levels.push(level);
+        resolvedSpecs.push({ targetProviderId, targetModelId, modelOptionValues });
+      }
+      // A thread started above the caller's level lowers a guardrail, which
+      // the journal records with who allowed it: that launch asks at every
+      // level, and nothing starts on a decline.
+      const raisesLevel = levels.some((level) => !workAccessWithin(level, callerAccess));
+      const summary = [
+        `Launch ${String(threads.length)} new thread(s)?`,
+        ...threads.flatMap((spec, index) => [
+          `- "${spec.title}" [access: ${levels[index] ?? callerAccess}${
+            spec.modelId === undefined ? "" : `, model: ${spec.modelId}`
+          }]`,
+          ...(spec.message === undefined ? [] : [`  Message: ${spec.message}`]),
+        ]),
+      ].join("\n");
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.strict || raisesLevel,
+        summary,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+      const launched: Array<Record<string, unknown>> = [];
+      for (const [index, spec] of threads.entries()) {
+        const threadId = decodeWorkThreadId(deps.uuid());
+        const resolvedSpec = resolvedSpecs[index];
+        const targetProviderId =
+          resolvedSpec?.targetProviderId ??
+          ((spec.providerInstanceId ??
+            String(caller.providerInstanceId)) as WorkThread["providerInstanceId"]);
+        const targetModelId =
+          resolvedSpec?.targetModelId ??
+          ((spec.modelId ?? String(caller.modelId)) as WorkThread["modelId"]);
+        const modelOptionValues = resolvedSpec?.modelOptionValues;
         const created = await deps
           .createThread(input.windowId, {
             threadId,
