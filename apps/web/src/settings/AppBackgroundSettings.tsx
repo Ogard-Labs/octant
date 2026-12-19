@@ -181,8 +181,9 @@ const EFFECTS = [
 ] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
 
 /**
- * Settings › Background as two open sections of shared setting rows: Source
- * (what is drawn, the built-in catalog and the photo) and Look (where it shows
+ * Settings › Background as two open sections of shared setting rows: What is
+ * drawn (the Source row, the built-in catalog and the photo; a heading named
+ * like its first row only repeated it) and Look (where it shows
  * and how it is drawn). Each control places a label and one-line description
  * on the left and its control on the right, and the built-in catalog is the
  * one compound block, spanning the column under its own quiet grouped headings.
@@ -425,7 +426,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   return (
     <>
-      <SettingsSection className="settings-app-background" title="Source">
+      <SettingsSection className="settings-app-background" title="What is drawn">
         <div className="setgroup">
           <SettingRow
             description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing color, or none."
@@ -660,7 +661,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         )}
       </SettingsSection>
       {/* Where the background shows and how it is drawn are one heading of
-          their own: under Source they read as more of the source. */}
+          their own: under What is drawn they read as more of the source. */}
       {showDials ? (
         <SettingsSection className="settings-app-background" title="Look">
           <div className="setgroup">
@@ -756,7 +757,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 <SliderField
                   aria-label="Colors"
                   className="settings-view__range"
-                  format={(value) => String(value)}
+                  format={(value) => `${String(value)} shades`}
                   max={16}
                   min={2}
                   onChange={(event) =>

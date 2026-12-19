@@ -64,8 +64,10 @@ one line saying so, with Text as a link that opens that page (maintainer
 decision, 2026-12-17; Appearance held a second copy of the face and size
 pickers, so one choice had two places). The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
-preview and keeps custom field zones behind Customize fields, a plain line
-like Preset with its state and chevron at the end. The preview's sample
+preview and keeps custom field zones behind Customize fields, the Settings
+fold at the editor column's edge with its state at the end, and Row height
+spans the editor and the preview under them, so its two choices read on one
+line each. The preview's sample
 titles are short enough to show whole at a sidebar's width.
 The preview shares the sidebar row, typography and density. Its rows keep their
 natural height and scroll when they need more room. The height choices use
@@ -98,8 +100,9 @@ and Usage are one tool each and stay pages. **Appearance** holds the colour
 scheme, the window's glass, a line that opens Text for the fonts,
 accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content under two
-headings, Source (what is drawn) and Look (where it shows and how it is
-drawn), because the second group under one heading read as more of the source; **Text** holds Typography (the interface, code and
+headings, What is drawn (its first row, Source, picks it) and Look (where it
+shows and how it is drawn), because the second group under one heading read as
+more of the source and a heading named like its first row only repeated it; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
 detail) and Terminal. Terminal's settings are this client's own, kept with it
 like its keybindings, and never reach the host: **Terminal scrollback**, the
@@ -122,13 +125,14 @@ decision, 2026-12-14; the rows had filled General past thirty, and **Compact
 Claude threads** sat apart under Providers & Models). It opens on **When the
 window fills** (Compact Octant threads, Compact runtime threads), then **When
 a thread goes quiet** (Compact quiet threads, Claude threads after the cache
-expires, Claude threads between scheduled runs), **Near a usage limit** and
-**Background compaction**, and ends on **Each account**: one compact row per
+expires, Claude threads between scheduled runs), **Other rules** (Compact near
+a usage limit and Background compaction, two one-row sections whose headings
+repeated their rows' names before they were one), and ends on **Each account**: one compact row per
 enabled account that can compact (an image or video profile cannot), saying
 "Uses the defaults" or how many own choices it keeps. Its name opens the rules
-that apply to its runtime, each a select led by "Use default", which names
-the default it follows (all at the wider 288px, so they start at one edge and
-"Use default (Runtime decides)" reads whole): the share for threads Octant keeps on an Octant Harness or
+that apply to its runtime, one row each: the rule's name, "Default: …" as its
+sentence, and a 180px select led by "Use default", as the page's own selects
+are: the share for threads Octant keeps on an Octant Harness or
 model endpoint account and the runtime share on a runtime's, the quiet minutes
 and the usage-limit share on every account, the two Claude cache rules on a
 Claude Code account, and Background compaction on an Octant Harness or model
@@ -438,7 +442,7 @@ sentence stays on the row and the rest moves behind More.
 **Octant's own limits** sit on Settings › Limits after Tool steps, as
 host settings in sections of number steppers (1 to the stated top) and
 switches, each stepper naming its default beside it once the value differs, and
-its unit after the field in a slot of its own, so the fields of a group end on
+its unit after the field in a slot of its own, so the fields of the page end on
 one edge (the title does not repeat the unit; the field's spoken name does), and
 a Strict-only limit saying "Under Strict" in its sentence, with what holds
 outside Strict behind its More
@@ -772,9 +776,9 @@ descriptions align left, controls align right, and compound editors may expand
 below. A row's description is one short line in the meta ink at 12px. A number
 is the shared field (`oct-field`), 88px and right-aligned, with its unit as text
 after it (the arrow keys step it; there is no minus and plus). The unit sits
-in a 32px slot, and in a group where any number has a unit every number keeps
-that slot, so the group's fields end on one x (a field without a unit ending
-40px further right made a ragged edge inside one card). A switch is on in the active accent (`--oct-accent`,
+in a 32px slot, and every number field keeps that slot, unit or not, so a
+page's fields end on one x (kept only in groups with a unit, Limits' fields
+ended at 1160 in one group and 1200 in the next). A switch is on in the active accent (`--oct-accent`,
 Cobalt blue by default under Colour style; neutral primary ink under Mono and
 Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before leaving
@@ -816,16 +820,18 @@ A fold is one row. `SettingsFold` is the fold of a Settings page: closed it is a
 ordinary row of its group, 44px tall, with the chevron at the row's start and
 the title in the row's ink and weight, and what it holds may be named at the
 row's end in the meta ink. Open, its content follows inside the same group under
-a hairline with no fill of its own; rows inside keep the group's 16px inset and
-anything else is padded to it, so a field in a fold ends on the content edge
-with the controls above it. A fold that stands alone is a one-row group, never a
+a hairline with no fill of its own; what it holds starts at its title's text
+edge, the chevron and its gap in from the fold, so its rows read as the fold's
+and not as the group's next ones, and a field in a fold ends on the content
+edge with the controls above it. A fold that stands alone is a one-row group, never a
 card of its own. Five fold looks (a filled pill when open, a chevron on the
 right, a 74px card for one line, an indented chevron line, a bold category
 head) read as five different controls, so they became one.
-A fold among an open fold's rows (Text's **Custom font stack** inside Code
-typography) starts one step in, its chevron under the open fold's title, and
-its field starts there too: at the group's edge it read as the group's next
-fold and not as part of the one it is in.
+A fold among an open fold's rows starts where those rows do, its chevron under
+the open fold's title, and its content one step further in. Text's **Custom font
+stack** belongs to the font row above it and stands one step in from that
+row, under Interface font as under Code font: at the group's edge it read as
+the group's next fold and not as part of the font it sets.
 General's **What a check sends**, the Updates group's last row, and every fold on Usage
 (Operational details, More turn metrics, Turns by day, Octant health's two) are this fold too: an
 indented 32px line and a 52px card read as two more looks.

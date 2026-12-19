@@ -108,31 +108,18 @@
   gap: var(--oct-space-2);
 }
 
-/* Customize fields is a line like Preset above it: its name on the left, its
-   state and the chevron at the line's end. A filled bar of its own read as a
-   button among plain lines. */
-.sidebar-row-layout-customize > .sidebar-row-layout-customize__head {
-  min-height: 28px;
-}
-
-.sidebar-row-layout-customize__head > .sidebar-row-layout-editor__heading {
-  flex: 1 1 auto;
-}
-
-.sidebar-row-layout-customize__state {
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-}
-
-.sidebar-row-layout-customize__head > [data-slot="collapsible-chevron"] {
-  color: var(--oct-meta);
+/* Customize fields is the Settings fold, set at the editor column's edge
+   (no row inset of its own): its chevron under Preset's label, the zones it
+   holds at its title's edge. A 28px line with the chevron at its end read as
+   a different control from every other fold on the page. */
+.sidebar-row-layout-customize {
+  --oct-settings-row-inset: 0px;
 }
 
 .sidebar-row-layout-customize__body {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  padding-top: var(--oct-space-2);
 }
 
 .sidebar-row-layout-customize__actions {
@@ -406,8 +393,9 @@
 
 /* Settings › Sidebar › Thread rows: the editor on the page itself. The list
    it edits and what a reset or a copy acts on stand on one line above it; the
-   layout and the row height take the reading column, and the preview stands
-   beside them at a sidebar's own width, in view while the layout scrolls. */
+   layout takes the reading column, and the preview stands beside it at a
+   sidebar's own width, in view while the layout scrolls. Row height spans
+   both under them. */
 .sidebar-row-layout-page {
   display: grid;
   min-width: 0;

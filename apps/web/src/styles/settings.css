@@ -875,7 +875,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    longer appears here. The two diagnostics rows are ordinary button rows
    until what they open (the file's review, an export's receipt) needs the
    row's width. */
-.setrow[data-setting-id="sidebar-background"],
 .setrow[data-setting-id="environment-presentation"],
 .setrow[data-setting-id="user-profile"],
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review),
@@ -895,7 +894,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   grid-template-columns: minmax(0, 1fr);
 }
 
-.setrow[data-setting-id="sidebar-background"] > .setrow-control,
 .setrow[data-setting-id="environment-presentation"] > .setrow-control,
 .setrow[data-setting-id="user-profile"] > .setrow-control,
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review) > .setrow-control,
@@ -1056,13 +1054,11 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    declarations mirror the block above; new rows keep landing here while that
    one stays as the Background change left it. */
 .setrow[data-setting-id="sidebar-destinations"],
-.setrow[data-setting-id="sync-bucket"],
 .setrow[data-setting-id="dictation-dictionary"] {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .setrow[data-setting-id="sidebar-destinations"] > .setrow-control,
-.setrow[data-setting-id="sync-bucket"] > .setrow-control,
 .setrow[data-setting-id="dictation-dictionary"] > .setrow-control {
   grid-column: 1;
   grid-row: auto;
@@ -1689,13 +1685,8 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
 }
 
-/* A fold among an open fold's rows starts one step in, its chevron under the
-   open fold's title, and what it holds starts there too. At the group's edge
-   it read as the group's next fold, not as part of the one it is in. */
-.setfold__body .setfold > .setfold__head,
-.setfold__body .setfold > .setfold__body:not(:has(> :is(.setrow, .setgroup))) {
-  padding-inline-start: calc(var(--oct-settings-row-inset) + var(--oct-space-6));
-}
+/* A fold among an open fold's rows starts where those rows do, its chevron
+   under the open fold's title (see the shared parts at the end). */
 
 .settings-collection-scroll {
   max-height: 360px;
@@ -2342,6 +2333,12 @@ textarea.settings-view__text-input {
   text-align: right;
 }
 
+/* A readout with its unit as a word ("16 shades") widens every slot in its
+   group, so the tracks there still end on one edge. */
+.setgroup:has(.settings-view__slider-value[data-readout="wide"]) .settings-view__slider-value {
+  min-width: 9ch;
+}
+
 /* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
    previews following the active theme and the Opacity slider below them. */
 .settings-transparency {
@@ -2614,9 +2611,12 @@ textarea.settings-view__text-input {
   margin-block-end: var(--oct-space-3);
 }
 
+/* Name and email are text a person types whole, so their fields take the
+   wide control (288), as a bucket's endpoint does: at 180 a long name
+   scrolled inside its field. */
 .settings-view .profile-editor__field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--oct-settings-control);
+  grid-template-columns: minmax(0, 1fr) calc(1.6 * var(--oct-settings-control));
   align-items: center;
   gap: 2px 16px;
   padding-block: var(--oct-space-3);
@@ -2757,8 +2757,10 @@ textarea.settings-view__text-input {
   white-space: nowrap;
 }
 
+/* The list is as wide as its field, like every Settings select's: 300px wide
+   and aligned to the field's end, it grew 120px to the left of it. */
 .settings-font-picker__positioner {
-  width: 300px;
+  width: var(--anchor-width);
   max-width: min(var(--available-width), calc(100vw - 24px));
 }
 
@@ -3461,26 +3463,17 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
 }
 
-/* A bucket is a compound editor stacked under the row's hint, like the
-   other compound rows: one field per line, then its Save action. */
-.sync-settings__bucket-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-3);
-  width: 100%;
-  max-width: 620px;
+/* A bucket is a group of rows like any other: each field's name at the start
+   and the field at the row's end, Save last. Stacked over 620px fields, it
+   read as a form of its own dropped into the page. An address does not fit
+   the 180px column, so the bucket's fields take the wide one, 288px. */
+.settings-view .sync-settings__field {
+  width: calc(1.6 * var(--oct-settings-control));
 }
 
-.sync-settings__bucket-form > label {
-  display: grid;
-  gap: var(--oct-space-1);
-}
-
-.sync-settings__bucket-form .settings-view__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
+/* The computer's name is a field among selects and buttons: the column's 180px. */
+.settings-view .setrow[data-setting-id="sync-computer-name"] input {
+  width: var(--oct-settings-control);
 }
 
 .sync-settings__path {
@@ -3583,13 +3576,20 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-1);
 }
 
+/* A flex line of its own: inline, the handle's box sat on the text's
+   baseline and grew the name's line, so these rows were 67px beside 64. */
 .open-in-settings__name {
-  display: inline-flex;
+  display: flex;
   align-items: center;
 }
 
+/* The handle's column is there on every row, empty where the app cannot
+   move, and as tall as the name's line, so every row is one height. */
 .open-in-settings__grip {
   display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
   margin-inline-end: var(--oct-space-2);
   color: var(--oct-meta);
   cursor: grab;
@@ -5243,27 +5243,6 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
 }
 
-/* Ignored files' longest choice, "Remove ignored files (keep edits &
-   untracked)", is read whole: the row's select, the only one in its group,
-   takes that choice's width. Where that would leave the sentence narrower
-   than it reads, the select goes under it. */
-.setrow[data-setting-id="code-worktree-cleanup-ignored-files"] {
-  --oct-settings-control: 340px;
-}
-
-@container settings-content (max-width: 800px) {
-  .setrow[data-setting-id="code-worktree-cleanup-ignored-files"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .setrow[data-setting-id="code-worktree-cleanup-ignored-files"] > .setrow-control {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: start;
-    margin-top: var(--oct-space-3);
-  }
-}
-
 /* Under its sentence the path field takes the row, so the default it names
    ("Default (beside each repository)") is read whole. */
 .setrow[data-setting-id="code-worktree-location"] .worktree-location__field {
@@ -5910,37 +5889,161 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   min-block-size: 2lh;
 }
 
-/* An account's own compaction choices: one line per rule that applies to its
-   runtime, the rule on the left and its choice at the trailing edge, in the
-   compact row's detail. */
-.compaction-account {
-  display: grid;
-  gap: var(--oct-space-1);
-}
-
-.compaction-account__rule {
-  display: flex;
-  min-height: 36px;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-1) var(--oct-space-3);
-  color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
-}
-
-/* The choice is the wider control, the model chooser's 288px, so every select
-   of the group starts at one edge and the longest choice is whole: grown to
-   its words, "Use default (Runtime decides)" stood 54px out of line, and at a
-   row's 180px it read "Use default (Runtim…". */
-.compaction-account__rule [data-slot="select-trigger"] {
-  width: calc(1.6 * var(--oct-settings-control));
-  max-width: 100%;
-}
-
 /* A long account name is cut on its line rather than widening the page: in a
    390px window it pushed the list 90px past the column. */
 .compaction-accounts,
 .compaction-accounts > .setgroup {
   min-width: 0;
+}
+
+/* ─── Shared Settings parts ──────────────────────────────────────────────
+   Each part below is the one way every Settings page draws that thing; a
+   page uses the part (see the comment on each) and adds no rule of its own. */
+
+/* A fold's content starts at its title's text edge: the chevron (16px) and
+   its gap (8px) past where the fold itself starts. Rows inside a fold read as
+   the fold's, not as the group's next rows; the font stack inside Code
+   typography stood one step in while the rows around it stood at the group's
+   edge. `--oct-fold-start` is resolved on the fold, so a fold inside a fold
+   starts where its parent's content does. */
+.setfold {
+  --oct-fold-start: var(--oct-settings-row-start, var(--oct-settings-row-inset));
+}
+
+.setfold > .setfold__head,
+.setfold__body .setfold > .setfold__head {
+  padding-inline-start: var(--oct-fold-start);
+}
+
+.setfold__body {
+  --oct-settings-row-start: calc(var(--oct-fold-start) + 16px + var(--oct-space-2));
+  background-position: var(--oct-fold-start) 0;
+  background-size: calc(100% - var(--oct-fold-start) - var(--oct-settings-row-inset)) 1px;
+}
+
+.settings-view .settings-card-section--open > .setgroup .setfold__body .setrow,
+.setfold__body:not(:has(> :is(.setrow, .setgroup))),
+.setfold__body .setfold > .setfold__body:not(:has(> :is(.setrow, .setgroup))),
+.setfold__body:has(> :is(.setrow, .setgroup)) > p,
+.setfold__body .setempty {
+  padding-inline-start: var(--oct-settings-row-start);
+}
+
+.setfold__body > .setgroup > * + *,
+.setfold__body > .setrow + .setrow,
+.settings-view .setfold__body > .settings-view__theme-group > :not(legend) ~ :not(legend) {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-start) 0;
+  background-size: calc(100% - var(--oct-settings-row-start) - var(--oct-settings-row-inset)) 1px;
+}
+
+/* A row that only matters while the row above it is on (`dependent` on
+   `SettingRow`) stands one step in, at a fold's content edge, and reads in
+   the secondary ink while that row is off. As peers, In Chat, In Work and In
+   Code read as three settings of their own. */
+.settings-view .settings-card-section--open > .setgroup .setrow[data-dependent] {
+  padding-inline-start: calc(var(--oct-settings-row-inset) + 16px + var(--oct-space-2));
+}
+
+.settings-view .setrow[data-dependent="inactive"] > .setrow-label {
+  color: var(--octant-text-secondary);
+}
+
+/* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
+   grey line as the group's first row, at the row's inset, in the row label's
+   size. On its own in a section it is a one-row group. A grey box under an
+   intro, a centred line and a 12px note were three more looks of it. */
+.settings-view .setempty,
+.settings-view .settings-card-section--open > .setgroup > .setempty {
+  min-height: 44px;
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  border: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-label);
+  text-align: start;
+}
+
+.settings-view .settings-card-section--open > .setempty {
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* The error line under a Settings field (`OctantFieldError`, with the field's
+   `aria-invalid`): one 12px line in the danger ink, under its own field and
+   starting at its edge. It adds nothing to the control column's width, so a
+   long reason wraps under the field instead of pushing the field left. */
+.settings-view [data-slot="field-error"] {
+  margin: var(--oct-space-1) 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--octant-danger-text);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-detail);
+  text-align: start;
+}
+
+.settings-view .setrow-control [data-slot="field-error"] {
+  contain: inline-size;
+}
+
+/* The unit column: every number field in Settings keeps a 32px slot after it,
+   unit or not, so every number on every page ends on one x and the units read
+   down one column. Only groups with a unit kept it, so the field column
+   jumped by 40px from one group to the next as a page scrolled. */
+.settings-view .octant-number-field {
+  display: inline-grid;
+  grid-template-columns: auto 32px;
+}
+
+/* The range the field takes, under it while a typed number is outside it. */
+.octant-number-field__note {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+}
+
+.octant-number-field:has(> .octant-number-field__note) {
+  flex-wrap: wrap;
+}
+
+/* Every button in a Settings row, a row's add form or a section's head stands
+   at the control height, 28px, with the controls beside it. Pages that asked
+   the recipe for its small size drew 24px buttons beside 28px fields. */
+.settings-view
+  :is(.setrow-control, .setadd__line, .settings-section-head__actions, .settings-view__actions)
+  [data-slot="button"][data-size="sm"] {
+  height: var(--oct-settings-control-height);
+  font-size: var(--oct-text-detail);
+}
+
+/* A font's Custom font stack belongs to the font row above it, so it stands
+   one step in from that row: under Interface font at 496, under Code font
+   (itself in a fold at 496) at 520. */
+.setfold.settings-font-picker__custom {
+  --oct-fold-start: calc(
+    var(--oct-settings-row-start, var(--oct-settings-row-inset)) + 16px + var(--oct-space-2)
+  );
+}
+
+/* A section's badge (`badge` on `SettingsSection`) follows its label, as a
+   row's badge follows the row's label; actions keep the line's far end. */
+.settings-section-head > .settings-section-head__badge {
+  display: inline-flex;
+  margin-inline-start: calc(var(--oct-space-2) - var(--oct-space-3));
+  margin-inline-end: auto;
+}
+
+/* A select's list is as wide as its select: grown to its longest choice, the
+   Default mode list stood 7px out of line under its 180px select. */
+body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
+  [data-slot="select-content"] {
+  width: var(--anchor-width);
+  max-width: var(--anchor-width);
 }

@@ -156,10 +156,10 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     data-drop-target={dropTarget === entry.id ? "true" : undefined}
                   >
                     {/* The handle is for the pointer; the arrows are the keyboard
-                        way. An app that is off or not installed cannot move and
-                        has no handle: the room it kept read as an empty gutter.
-                        Those rows follow the enabled ones, so each run of rows
-                        keeps one edge. */}
+                        way. An app that is off or not installed cannot move, so
+                        its handle's column stays empty: every name in the list
+                        starts on one edge, where names without the column
+                        started 24px further left. */}
                     {enabled ? (
                       <span
                         aria-hidden="true"
@@ -178,7 +178,9 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                       >
                         <GripVertical size={16} />
                       </span>
-                    ) : null}
+                    ) : (
+                      <span aria-hidden="true" className="open-in-settings__grip" />
+                    )}
                     {entry.label}
                   </span>
                 }

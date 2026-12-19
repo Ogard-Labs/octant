@@ -2857,11 +2857,12 @@ The kit is `settings/primitives.tsx`; contents are in
   own. Content that loads reserves its space (`SettingsSkeletonRows`, rows at a
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
-- **On this page**: one rule. Pages of four sections or more (General,
-  Appearance, Keybindings, Providers & Models, Octant Harness, Compaction,
-  Code, Computer use, Integrations, Permissions, Limits, Data & storage,
+- **On this page**: one rule. Every page of four sections or more (General,
+  Notifications, Appearance, Keybindings, Chat & Work, Code, Worktrees,
+  Providers & Models, Octant Harness, Compaction, Voice & images, Computer use,
+  Integrations, Permissions, Limits, Memory, Secret stores, Data & storage,
   Browser, Remote access, This computer, Diagnostics; the list is
-  `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carry
+  `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carries
   a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
   `--oct-fill-4`, a hover wash, the section in view marked as the page
   scrolls. Every link shows,
@@ -2884,7 +2885,12 @@ The kit is `settings/primitives.tsx`; contents are in
   reference) and a fold between two row lists are cards of the same kind,
   padded 12 by 16px, never loose text on the page ground; a section's
   description and a row's sentence run the card's full width. A row offers
-  **More** only where it has more to say than its sentence.
+  **More** only where it has more to say than its sentence. An empty list or
+  state is one grey line (`SettingsEmptyRow`) as the group's first row, at the
+  row's inset in the row label's size, never a grey box under the section's
+  note. A notice about the section is `OctantAlert` at the group's width. A
+  section's badge ("Experimental") follows its title, as a row's badge
+  follows the row's label.
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A
@@ -2893,7 +2899,14 @@ The kit is `settings/primitives.tsx`; contents are in
   selects. A model chooser, in the select's paint with its value at the left,
   is 288px on every page, since a model's name does not fit 180 and sized to
   its text each ended at its own x. A slider's track is 180px with its
-  readout in a fixed slot after it, so tracks end on one edge. A folded
+  readout in a fixed slot after it, so tracks end on one edge (a readout with
+  its unit as a word, "16 shades", widens every slot of its group). A select's
+  list is as wide as the select. Every button in a row stands at 28px, whatever
+  size it asks for. A field's problem is said under that field
+  (`OctantFieldError`, the field `aria-invalid`), never under the section's
+  last row. A row that matters only while the row above it is on
+  (`dependent`) stands one step in and reads in the secondary ink while that
+  row is off. A folded
   section's title reads at the row label's size and regular weight, as every
   other fold's does. A compact row is
   36px, one line. The detail is one sentence; what the row has to say beyond it
@@ -2912,9 +2925,10 @@ The kit is `settings/primitives.tsx`; contents are in
 - **Per-account choices**: a rule that can differ per provider account
   (Compaction) keeps its default as the page's row and lists the accounts as
   Settings fold rows under **Each account**, each saying "Uses the defaults" or
-  how many own choices it keeps at the row's end; opening one shows one select
-  per rule that applies to its runtime, led by "Use default (…)" naming the
-  default it follows. A grid of every account by every rule is not used, and a
+  how many own choices it keeps at the row's end; opening one shows one row per
+  rule that applies to its runtime, its sentence naming the default it follows
+  ("Default: Never.") and its select led by "Use default" (named in the select,
+  "Use default (Runtime decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
   filled pill per account read as a second fold look.
 - **Long pages**: long lists draw as compact rows (the name opening the row's
   detail of paths, permissions and secondary actions, a short state in the

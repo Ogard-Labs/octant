@@ -347,12 +347,7 @@ describe("SettingsView", () => {
       within(page)
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual([
-      "When the window fills",
-      "When a thread goes quiet",
-      "Near a usage limit",
-      "Background compaction",
-    ]);
+    ).toEqual(["When the window fills", "When a thread goes quiet", "Other rules"]);
     unmount();
     renderSettings();
     expect(screen.queryByRole("combobox", { name: "Compact quiet threads" })).toBeNull();
@@ -422,7 +417,9 @@ describe("SettingsView", () => {
     const quiet = within(claudeRow).getByRole("combobox", {
       name: "When a thread goes quiet for Claude work",
     });
-    expect(quiet).toHaveTextContent("Use default (Never)");
+    expect(quiet).toHaveTextContent("Use default");
+    // The default the choice follows is said in its row, so the choice fits the select.
+    expect(quiet.closest("[data-setting-id]")).toHaveTextContent("Default: Never.");
     await user.click(quiet);
     await user.click(await screen.findByRole("option", { name: "After 15 minutes" }));
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({
@@ -440,9 +437,9 @@ describe("SettingsView", () => {
     expect(codexQuiet).toHaveTextContent("After 1 hour");
     expect(
       within(codexRow).getByRole("combobox", { name: "Background compaction for Codex" }),
-    ).toHaveTextContent("Use default (Off)");
+    ).toHaveTextContent("Use default");
     await user.click(codexQuiet);
-    await user.click(await screen.findByRole("option", { name: "Use default (Never)" }));
+    await user.click(await screen.findByRole("option", { name: "Use default" }));
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({ accountCompaction: {} });
   });
 
@@ -3339,7 +3336,8 @@ describe("SettingsView", () => {
       `#${updates.id}`,
     );
 
-    navigateTo("Chat & Work");
+    // Sidebar has three sections, so it has no row.
+    navigateTo("Sidebar");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
     // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");

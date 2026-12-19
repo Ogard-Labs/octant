@@ -234,7 +234,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "pull-request-watch-days",
           label: "How long a pull-request watch lasts",
           description: "A watch ends this many days after it began.",
-          suffix: "days",
+          suffix: "d",
           unit: "days",
           defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
           max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_DAYS_SETTING,

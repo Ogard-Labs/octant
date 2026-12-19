@@ -62,11 +62,11 @@ import {
   similarTitles,
 } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { SettingsFold } from "./primitives";
 import "../styles/sidebar-row-layout.css";
 
 type PreviewPullRequest = ThreadBoardPullRequestSummaries["items"][number];
@@ -1116,21 +1116,12 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       </div>
 
       {props.placement === "page" ? (
-        <OctantCollapsible
-          chevron="end"
-          chevronSize={16}
+        <SettingsFold
           className="sidebar-row-layout-customize"
-          onToggle={(event) => setCustomFieldsOpen(event.currentTarget.open)}
+          onOpenChange={setCustomFieldsOpen}
           open={customFieldsOpen}
-          summaryClassName="sidebar-row-layout-customize__head"
-          summary={
-            <>
-              <span className="sidebar-row-layout-editor__heading">Customize fields</span>
-              {activePreset === undefined ? (
-                <span className="sidebar-row-layout-customize__state">Custom</span>
-              ) : null}
-            </>
-          }
+          state={activePreset === undefined ? "Custom" : undefined}
+          title="Customize fields"
         >
           <div className="sidebar-row-layout-customize__body">
             <div className="sidebar-row-layout-customize__actions">
@@ -1153,7 +1144,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
             </div>
             {fieldZones}
           </div>
-        </OctantCollapsible>
+        </SettingsFold>
       ) : (
         fieldZones
       )}
@@ -1233,12 +1224,12 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           </div>
         </div>
         <div className="sidebar-row-layout-page__columns">
-          <div className="sidebar-row-layout-page__layout">
-            {editor}
-            {rowHeight}
-          </div>
+          <div className="sidebar-row-layout-page__layout">{editor}</div>
           {preview}
         </div>
+        {/* Row height takes the editor's full width: beside the preview its two
+            cards broke "Empty lines collapse per row" over two lines. */}
+        {rowHeight}
       </div>
     );
   }
