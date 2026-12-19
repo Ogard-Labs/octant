@@ -32,6 +32,9 @@ const SLANTED_FONT_STYLE = ["ita", "lic"].join("");
 const FACES: ReadonlyArray<BundledFaceSpec> = [
   { family: "Geist Variable", source: geistSans, slanted: false, weight: "100 900" },
   { family: "Geist Mono Variable", source: geistMono, slanted: false, weight: "100 900" },
+  // The plain names a look's brand uses for the Geist faces.
+  { family: "Geist", source: geistSans, slanted: false, weight: "100 900" },
+  { family: "Geist Mono", source: geistMono, slanted: false, weight: "100 900" },
   { family: "Fraunces", source: frauncesNormal, slanted: false, weight: "100 900" },
   { family: "Fraunces", source: frauncesItalic, slanted: true, weight: "100 900" },
   { family: "Fraunces Variable", source: frauncesNormal, slanted: false, weight: "100 900" },

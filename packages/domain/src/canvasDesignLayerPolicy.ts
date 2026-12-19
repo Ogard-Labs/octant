@@ -259,20 +259,26 @@ const BUNDLED_DESIGN_FONT_MATCHERS: ReadonlyArray<{
   })),
   { family: "Fraunces Variable", lower: "fraunces variable" },
   { family: "Plus Jakarta Sans Variable", lower: "plus jakarta sans variable" },
+  // The plain names a look's brand uses for the Geist faces.
+  { family: "Geist", lower: "geist" },
+  { family: "Geist Mono", lower: "geist mono" },
 ];
 
 function haystackMentionsFontFamily(haystack: string, familyLower: string): boolean {
+  // A longer bundled name that starts with this one (`fraunces variable`,
+  // `geist mono`) is matched by its own entry, not as this one.
+  const longer = BUNDLED_DESIGN_FONT_MATCHERS.filter(
+    (candidate) =>
+      candidate.lower !== familyLower && candidate.lower.startsWith(`${familyLower} `),
+  ).map((candidate) => candidate.lower);
   let idx = haystack.indexOf(familyLower);
   while (idx !== -1) {
     const before = idx === 0 ? "" : haystack.charAt(idx - 1);
     const after = haystack.charAt(idx + familyLower.length);
     const beforeBoundary = before === "" || !/[a-z0-9-]/.test(before);
     const afterBoundary = after === "" || !/[a-z0-9-]/.test(after);
-    // Avoid matching `"fraunces"` inside `"fraunces variable"` (matched by its own entry).
-    const followedByVariable =
-      !familyLower.endsWith(" variable") &&
-      haystack.startsWith(" variable", idx + familyLower.length);
-    if (beforeBoundary && afterBoundary && !followedByVariable) {
+    const partOfLonger = longer.some((name) => haystack.startsWith(name, idx));
+    if (beforeBoundary && afterBoundary && !partOfLonger) {
       return true;
     }
     idx = haystack.indexOf(familyLower, idx + 1);

@@ -34,7 +34,22 @@ interface BundledFontFileSpec {
   readonly style: "normal" | "italic";
 }
 
+const GEIST_FILES: ReadonlyArray<BundledFontFileSpec> = [
+  { pkg: "geist", fileName: "geist-latin-wght-normal.woff2", weight: "100 900", style: "normal" },
+];
+const GEIST_MONO_FILES: ReadonlyArray<BundledFontFileSpec> = [
+  {
+    pkg: "geist-mono",
+    fileName: "geist-mono-latin-wght-normal.woff2",
+    weight: "100 900",
+    style: "normal",
+  },
+];
+
 const BUNDLED_FONT_FILES: Readonly<Record<string, ReadonlyArray<BundledFontFileSpec>>> = {
+  // The plain names a look's brand uses for the Geist faces.
+  geist: GEIST_FILES,
+  "geist mono": GEIST_MONO_FILES,
   "geist variable": [
     {
       pkg: "geist",

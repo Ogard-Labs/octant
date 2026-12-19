@@ -14,10 +14,9 @@ import {
 import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import { getDefaultToken } from "@octant/theme";
 import {
-  DESIGN_FRAME_KIT,
   DESIGN_FRAME_THEME_TOKEN_SOURCES,
   DESIGN_FRAME_THEME_TOKENS,
-  designBrandDeclarations,
+  designBrandStyleTags,
   designFrameTokenValueIsSafe,
   referencedBundledDesignFonts,
   renderWorkspaceThemeStyleTags,
@@ -367,11 +366,7 @@ function themeStyles(
  * and it paints its own ground in a document too.
  */
 function brandStyles(brand: Readonly<Record<string, string>>): string {
-  return [
-    `<style>:root { color-scheme: light; ${designBrandDeclarations(brand)} }`,
-    "html { background: var(--oct-bg); }</style>",
-    `<style>${DESIGN_FRAME_KIT}</style>`,
-  ].join("");
+  return designBrandStyleTags(brand);
 }
 
 /**

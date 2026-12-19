@@ -55,6 +55,7 @@ import {
   CANVAS_MAX_MINDMAP_NOTE_LENGTH,
   CANVAS_MAX_TABLE_ROWS,
   CANVAS_PRESENTATION_SCHEMA_VERSION,
+  CANVAS_LOOKS_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -76,6 +77,8 @@ import {
   decodeCanvasSourceManifestEntry,
   decodeCanvasVersion,
   decodeCanvasVersionAppended,
+  canvasBrandScheme,
+  canvasBrandUsesLookFields,
   canvasImageBlockAssets,
   canvasImageBlockDrawsPicture,
   canvasTableRowCells,
@@ -2381,7 +2384,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION).toBe(30);
     expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
-    expect(CANVAS_SCHEMA_VERSION).toBe(34);
+    expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SCHEMA_VERSION).toBe(35);
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {
@@ -3161,5 +3165,82 @@ describe("map block at version 34", () => {
         zoom: 19,
       }),
     ).toThrow();
+  });
+});
+
+describe("looks at version 35", () => {
+  const document = {
+    schemaVersion: CANVAS_LOOKS_SCHEMA_VERSION,
+    title: "Quarterly review",
+    provenance,
+    sourceManifest: [],
+  } as const;
+  const look = {
+    "color-scheme": "dark",
+    "color-background": "#101014",
+    "color-text": "#f4f4f5",
+    "color-primary": "#7dd3fc",
+    "font-heading": "Fraunces, serif",
+    "font-body": "Plus Jakarta Sans, sans-serif",
+  } as const;
+  const deck = {
+    blockId: "deck",
+    schemaVersion: CANVAS_LOOKS_SCHEMA_VERSION,
+    kind: "design",
+    title: "Quarter in review",
+    size: "slide",
+    theme: "brand",
+    brand: look,
+    frames: [{ frameId: "intro", title: "Intro", html: "<h1>Q4</h1>" }],
+  } as const;
+
+  it("reads a brand's scheme and whether it uses the look fields", () => {
+    expect(canvasBrandScheme(look)).toBe("dark");
+    expect(canvasBrandScheme({ "color-scheme": " Light " })).toBe("light");
+    expect(canvasBrandScheme({ "color-scheme": "#ffffff" })).toBeUndefined();
+    expect(canvasBrandScheme({ "color-primary": "#1a73e8" })).toBeUndefined();
+    expect(canvasBrandUsesLookFields(look)).toBe(true);
+    expect(canvasBrandUsesLookFields({ "font-body": "Geist Mono, monospace" })).toBe(true);
+    expect(canvasBrandUsesLookFields({ "font-body": "Georgia, serif" })).toBe(false);
+    expect(canvasBrandUsesLookFields({ "color-scheme": "#000000" })).toBe(false);
+    expect(canvasBrandUsesLookFields(undefined)).toBe(false);
+  });
+
+  it("decodes a look on a design and on the design system at version 35", () => {
+    const decoded = decodeCanvasDefinition({
+      ...document,
+      designSystem: { name: "Keynote", brand: look },
+      blocks: [deck],
+    });
+    expect(decoded.designSystem?.brand).toEqual(look);
+    expect(decoded.blocks).toEqual([deck]);
+  });
+
+  it("refuses a look in a document that declares version 34", () => {
+    const older = { ...document, schemaVersion: CANVAS_MAP_SCHEMA_VERSION };
+    expect(() =>
+      decodeCanvasDefinition({
+        ...older,
+        blocks: [{ ...deck, schemaVersion: CANVAS_MAP_SCHEMA_VERSION }],
+      }),
+    ).toThrow(/35/);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...older,
+        designSystem: { name: "Editorial", brand: { "font-heading": "Fraunces, serif" } },
+        blocks: [],
+      }),
+    ).toThrow(/35/);
+  });
+
+  it("keeps a version 34 brand without a scheme or a bundled face decodable", () => {
+    const brand = { "color-primary": "#1a73e8", "font-heading": "Georgia, serif" };
+    const decoded = decodeCanvasDefinition({
+      ...document,
+      schemaVersion: CANVAS_MAP_SCHEMA_VERSION,
+      designSystem: { name: "Brand", brand },
+      blocks: [{ ...deck, schemaVersion: CANVAS_MAP_SCHEMA_VERSION, brand }],
+    });
+    expect(decoded.schemaVersion).toBe(CANVAS_MAP_SCHEMA_VERSION);
   });
 });

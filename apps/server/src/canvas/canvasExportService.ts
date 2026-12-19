@@ -1206,7 +1206,10 @@ function renderShareDocument(
   let shared: CanvasPublicShareDocument;
   try {
     shared = buildCanvasPublicShareDocument({
-      definition: document,
+      definition:
+        document.definition?.designSystem === undefined
+          ? document
+          : { ...document, designSystem: document.definition.designSystem },
       publishedAt,
       // The card this body is shown on says the markup leaves as written, and
       // approving it is the acknowledgement; nothing is sent before that.

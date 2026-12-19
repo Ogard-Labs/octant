@@ -31,3 +31,55 @@ export const CanvasDesignBrand = Schema.Record(
   }),
 );
 export type CanvasDesignBrand = typeof CanvasDesignBrand.Type;
+
+/**
+ * The faces Octant installs itself, which a brand's `font-*` tokens may name
+ * from Canvas schema version 35 on. Each is drawn from the app's own files,
+ * so naming one loads nothing from elsewhere.
+ */
+export const CANVAS_BRAND_BUNDLED_FACES = [
+  "fraunces",
+  "plus jakarta sans",
+  "geist",
+  "geist mono",
+] as const;
+
+/** The two values a brand's `color-scheme` token may take. */
+export const CANVAS_BRAND_SCHEMES = ["light", "dark"] as const;
+export type CanvasBrandScheme = (typeof CANVAS_BRAND_SCHEMES)[number];
+
+/**
+ * The scheme a brand names, or undefined for a brand that names none. A brand
+ * that names its scheme is a complete look: it draws on a base for that
+ * scheme, and typed blocks take every role it sets. A brand that names none
+ * draws exactly as brands did before looks. Reads a loose shape, so the
+ * version check asks the same question of a document that did not decode.
+ */
+export function canvasBrandScheme(brand: unknown): CanvasBrandScheme | undefined {
+  if (typeof brand !== "object" || brand === null) return undefined;
+  const value = (brand as Record<string, unknown>)["color-scheme"];
+  if (typeof value !== "string") return undefined;
+  const scheme = value.trim().toLowerCase();
+  return scheme === "light" || scheme === "dark" ? scheme : undefined;
+}
+
+/**
+ * Whether a brand uses what looks added at Canvas schema version 35: a named
+ * scheme, or a `font-*` token naming one of the bundled faces.
+ */
+export function canvasBrandUsesLookFields(brand: unknown): boolean {
+  if (canvasBrandScheme(brand) !== undefined) return true;
+  if (typeof brand !== "object" || brand === null) return false;
+  return Object.entries(brand as Record<string, unknown>).some(
+    ([name, value]) =>
+      name.startsWith("font-") &&
+      typeof value === "string" &&
+      value
+        .split(",")
+        .some((family) =>
+          (CANVAS_BRAND_BUNDLED_FACES as ReadonlyArray<string>).includes(
+            family.trim().toLowerCase(),
+          ),
+        ),
+  );
+}

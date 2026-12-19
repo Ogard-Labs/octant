@@ -15,6 +15,7 @@ import {
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
 import {
+  canvasBrandScheme,
   canvasImageBlockAssets,
   canvasTableRowCells,
   type CanvasBarListRow,
@@ -725,6 +726,7 @@ export function buildCanvasStaticExportDocument(input: {
     reject("malformed-request", "Canvas export timestamp is invalid.");
   }
   const exportedAt = exportedAtRaw as UtcTimestamp;
+  const look = sharedLook(definition.designSystem);
 
   return {
     schemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
@@ -741,8 +743,28 @@ export function buildCanvasStaticExportDocument(input: {
     sourceManifest: redactSources(definition),
     blocks,
     ...(images.images.length === 0 ? {} : { images: images.images }),
+    ...(look === undefined ? {} : { look }),
     threatModelId: "canvas-share-static-export-v1",
   };
+}
+
+/**
+ * The look a share carries: the Canvas design system's brand when it names its
+ * scheme, so it is a complete look. A design system that lends only chart
+ * colours and an accent is not carried, as before looks. The same rule that
+ * admitted each token to the Canvas is applied again as it leaves.
+ */
+function sharedLook(
+  designSystem: CanvasDefinition["designSystem"],
+): Readonly<Record<string, string>> | undefined {
+  if (designSystem === undefined || canvasBrandScheme(designSystem.brand) === undefined) {
+    return undefined;
+  }
+  for (const [name, value] of Object.entries(designSystem.brand)) {
+    const refusal = designBrandTokenRefusal(name, value);
+    if (refusal !== undefined) reject("unsafe-payload", `The Canvas look ${refusal}.`);
+  }
+  return designSystem.brand;
 }
 
 /**
@@ -753,7 +775,7 @@ export function buildCanvasStaticExportDocument(input: {
  * markup leaves as written; without it a design refuses the whole payload.
  */
 export function buildCanvasPublicShareDocument(input: {
-  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions">;
+  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions" | "designSystem">;
   readonly publishedAt: UtcTimestamp | string;
   readonly markupAcknowledged: boolean;
   /** The generated images the host resolved for this version; absent, none leave. */
@@ -774,9 +796,10 @@ export function buildCanvasPublicShareDocument(input: {
   const blocks = activeBlocks.map((block) =>
     sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
   );
+  const look = sharedLook(definition.designSystem);
   try {
     return decodeCanvasPublicShareDocument(
-      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images),
+      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images, look),
     );
   } catch {
     return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
@@ -788,6 +811,7 @@ function publicShareFields(
   blocks: readonly CanvasStaticExportBlock[],
   publishedAt: string,
   images: readonly CanvasShareImage[],
+  look?: Readonly<Record<string, string>>,
 ) {
   const summary = publicShareSummary(blocks);
   return {
@@ -799,6 +823,7 @@ function publicShareFields(
     publishedAt,
     blocks,
     ...(images.length === 0 ? {} : { images }),
+    ...(look === undefined ? {} : { look }),
   };
 }
 
