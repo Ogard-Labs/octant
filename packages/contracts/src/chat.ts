@@ -644,6 +644,12 @@ export const ChatThread = Schema.Struct({
    * change to the marks leaves this thread alone. Absent means none.
    */
   offeredExtensionIds: Schema.optional(OfferedExtensionIds),
+  /**
+   * Whether the user has pinned this thread to the top of the sidebar, as
+   * `CodeThread.pinned`. Optional so a journal written before Chat threads
+   * could be pinned replays as "not pinned"; absent and `false` mean the same.
+   */
+  pinned: Schema.optional(Schema.Boolean),
   /** Completed and snoozed rest, shared with Work and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
   version: AggregateVersion,
@@ -730,6 +736,13 @@ export const ChangeChatThreadLifecycleCommand = Schema.Struct({
   kind: Schema.Literal("change-chat-thread-lifecycle"),
   ...ChatThreadCommandFields,
   lifecycle: Schema.Literals(["active", "archived"]),
+});
+
+/** Pin the thread to the top of the sidebar, or unpin it; as `pin-code-thread`. */
+export const PinChatThreadCommand = Schema.Struct({
+  kind: Schema.Literal("pin-chat-thread"),
+  ...ChatThreadCommandFields,
+  pinned: Schema.Boolean,
 });
 
 /**
@@ -1186,6 +1199,7 @@ export const ChatCommand = Schema.Union([
   RenameChatThreadCommand,
   MoveChatThreadCommand,
   ChangeChatThreadLifecycleCommand,
+  PinChatThreadCommand,
   CompleteChatThreadCommand,
   SetChatThreadAutoSettleCommand,
   ReopenChatThreadCommand,
@@ -1464,6 +1478,11 @@ export const ChatNavigationThread = Schema.Struct({
   stoppedAttemptId: Schema.optional(ChatAttemptId),
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
+  /**
+   * The person pinned the thread to the top of the sidebar. Carried only when
+   * true; absent reads as not pinned, which is also what an older host sends.
+   */
+  pinned: Schema.optional(Schema.Literal(true)),
   /** Running child subagents owned by this thread; omitted when zero. */
   runningSubagentCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
