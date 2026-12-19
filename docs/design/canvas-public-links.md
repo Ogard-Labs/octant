@@ -387,13 +387,14 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   public origin only, and a frame address carries a short-lived token the
   service signs for one link and revision, so a protected link's frames are
   not open without its password. The token also names whether it opens the
-  static or the running policy. A brand design is drawn in its brand, on its
-  scheme's base, with the frame kit, as the app draws it. A static design
-  drawn in the workspace theme is drawn in the share's look when it carries
-  one, as it is in the app; without one, and for a design that runs script,
-  it is drawn with the frame kit and the default theme's token values, light
-  or dark as the viewer's system prefers, since no window hands its tokens
-  over.
+  static or the running policy. A static brand design is drawn in its
+  brand, on its scheme's base, with the frame kit, as the app draws it. A
+  design drawn in the workspace theme is drawn in the share's look when it
+  carries one, as it is in the app; a running one keeps its policy, which
+  loads no font, so its text falls back to the look's generic families.
+  Without a look it is drawn with the frame kit and the default theme's token
+  values, light or dark as the viewer's system prefers, since no window hands
+  its tokens over.
 
 ### Privacy and limits
 

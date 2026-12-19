@@ -173,28 +173,26 @@ function themeStyles(): string {
 export interface RenderDesignFramePageOptions {
   /** Frame to display initially (`data-start`) and use for the viewport meta tag. */
   readonly frameId?: string;
-  /**
-   * The share's look. A static design that follows the workspace theme draws
-   * in it, as it does in the app; a running design is drawn as before.
-   */
+  /** The share's look. A design that follows the workspace theme draws in it, as in the app. */
   readonly look?: Readonly<Record<string, string>>;
   /** Where a bundled face's file is served, for the faces a brand names. */
   readonly faceAddress?: (file: string) => string;
 }
 
 /**
- * The brand a design's frames are drawn in: its own when it is a brand
- * design, else the share's look when it follows the workspace theme and runs
- * no script. Undefined draws it as before looks.
+ * The brand a design's frames are drawn in: the share's look when the design
+ * follows the workspace theme, else its own brand when it is a static brand
+ * design. A running design never takes its own brand here, which waits on
+ * the running page's threat model. Undefined draws it as before looks.
  */
 export function designFrameBrand(
   block: DesignBlock,
   look: Readonly<Record<string, string>> | undefined,
 ): Readonly<Record<string, string>> | undefined {
-  if (block.theme === "brand") return block.brand;
   const themed =
     (block.theme ?? (block.size === "document" ? "workspace" : "none")) === "workspace";
-  return themed && block.runsScript !== true ? look : undefined;
+  if (themed) return look;
+  return block.theme === "brand" && block.runsScript !== true ? block.brand : undefined;
 }
 
 /**
@@ -379,8 +377,9 @@ export function handleFrame(
   const imagePrefix = images.length === 0 ? "" : `${new URL(ctx.usercontentOrigin).origin}${base}`;
   const address = (image: CanvasShareImage) => `${base}${image.sha256}?t=${imageToken}`;
   const look = share.document.look;
-  // A static frame loads the bundled faces its brand names from this origin;
-  // a running frame is drawn as before looks and loads none.
+  // A static frame loads the bundled faces its brand names from this origin.
+  // A running frame's policy loads no font, so it draws the look's colours in
+  // the look's generic families.
   const facePrefix =
     mode === "running" || designFrameBrand(block, look) === undefined
       ? ""
@@ -388,7 +387,7 @@ export function handleFrame(
   return new Response(
     renderDesignFramePage(block, images, address, {
       ...(requestedFrameId === undefined ? {} : { frameId: requestedFrameId }),
-      ...(mode === "running" || look === undefined ? {} : { look }),
+      ...(look === undefined ? {} : { look }),
       ...(facePrefix === "" ? {} : { faceAddress: (file: string) => `${facePrefix}${file}` }),
     }),
     {

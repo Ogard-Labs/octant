@@ -1812,6 +1812,23 @@ describe("design frame pages", () => {
       "html { color-scheme: light; background: white; color: black; }",
     );
 
+    // A running themed design draws the look's colours under its own policy.
+    const runningBody = createBody([
+      design({ blockId: "proto", schemaVersion: 35, theme: "workspace", runsScript: true }),
+    ]);
+    const running = await create({ ...runningBody, document: { ...runningBody.document, look } });
+    const runningHtml = await (await fetch(`${running.url}?run=proto`)).text();
+    const runningSrc = (/<iframe[^>]*src="([^"]+)"/.exec(runningHtml)?.[1] ?? "").replace(
+      /&amp;/g,
+      "&",
+    );
+    const runningFrame = await fetch(runningSrc);
+    expect(runningFrame.headers.get("content-security-policy")).toContain("font-src data:;");
+    expect(runningFrame.headers.get("content-security-policy")).toContain("allow-scripts");
+    const runningPage = await runningFrame.text();
+    expect(runningPage).toContain("--oct-bg: #17130f;");
+    expect(runningPage).not.toContain("@font-face");
+
     const frameFace = await fetch(`${usercontent}/f/fonts/geist-latin-wght-normal.woff2`);
     expect(frameFace.status).toBe(200);
     expect(frameFace.headers.get("access-control-allow-origin")).toBe("*");
