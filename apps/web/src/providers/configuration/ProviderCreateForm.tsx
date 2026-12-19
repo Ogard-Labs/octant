@@ -316,13 +316,17 @@ export function ProviderCreateForm(
                     : emptyTransientCredential(enteredCredential),
                 );
               } else if (isAcpAgentKind(providerType)) {
+                const profile = acpAgentProfile(providerType);
+                const omitAuthentication =
+                  profile.allowsOmittedAuthentication === true &&
+                  acpAuthentication === "provider-owned";
                 const enteredCredential = transientCredential(credentialInput.current);
                 operation = props.onCreateAcpAgent(
                   String(data.get("displayName") ?? ""),
                   {
                     kind: acpAgentConfigurationKind(providerType),
                     binaryPath: String(data.get("binaryPath") ?? ""),
-                    ...(acpAuthentication === undefined
+                    ...(acpAuthentication === undefined || omitAuthentication
                       ? {}
                       : { authentication: acpAuthentication }),
                     ...(acpAuthentication === "agent-platform"

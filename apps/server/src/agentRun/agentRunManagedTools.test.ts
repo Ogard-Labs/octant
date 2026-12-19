@@ -1,16 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAgentRunId,
+  decodeProjectId,
   decodeProviderInstanceId,
+  decodeSiblingThreadId,
   decodeUtcTimestamp,
   decodeProviderModelId,
   type AgentRun,
   type AgentRunAuthority,
   type AgentRunCommand,
 } from "@octant/contracts";
-import { AGENT_RUN_PROVIDER_SLOT_WAITING_REASON, evaluateAgentRunCommand } from "@octant/domain";
+import {
+  AGENT_RUN_PROVIDER_SLOT_WAITING_REASON,
+  evaluateAgentRunCommand,
+  remoteSiblingThreadReference,
+} from "@octant/domain";
 import type { AgentRunNativeCapabilityEvidence } from "@octant/domain/agent-run-control-policy";
+import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite } from "../persistence/sqlitePort";
 import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
@@ -112,6 +127,13 @@ function tool(
     parent?: Partial<AgentRunControlParentFacts>;
     workspace?: AgentRunControlAdmissionDependencies["workspace"];
     listTargetsAt?: (executionPolicy?: string) => ReadonlyArray<AgentsToolTarget>;
+    listUnavailableTargets?: Parameters<
+      typeof createAgentsManagedTools
+    >[0]["listUnavailableTargets"];
+    remoteDelegation?: Parameters<typeof createAgentsManagedTools>[0]["remoteDelegation"];
+    askRemoteQuestionAnswer?: Parameters<
+      typeof createAgentsManagedTools
+    >[0]["askRemoteQuestionAnswer"];
     questionReports?: ChildQuestionReports;
     parentTurnId?: string;
     shieldReviewsHelpers?:
@@ -220,6 +242,20 @@ function tool(
         : { structuredOutputs: options.structuredOutputs }),
       listTargets: (executionPolicy) =>
         options.listTargetsAt?.(executionPolicy) ?? options.targets ?? TARGETS,
+      ...(options.listUnavailableTargets === undefined
+        ? {}
+        : { listUnavailableTargets: options.listUnavailableTargets }),
+      ...(options.remoteDelegation === undefined
+        ? {}
+        : { remoteDelegation: options.remoteDelegation }),
+      ...(options.askRemoteQuestionAnswer === undefined
+        ? {}
+        : { askRemoteQuestionAnswer: options.askRemoteQuestionAnswer }),
+      recordRemoteResultIngestion: () => {
+        if (options.ingestion === "refused") return false;
+        ingested.push("remote");
+        return true;
+      },
       isTainted: () => options.tainted ?? false,
       ...(options.paused === undefined ? {} : { isPaused: () => options.paused === true }),
       ...(options.askMarkedDelegation === undefined
@@ -2842,5 +2878,464 @@ describe("steering a running managed helper", () => {
       status: "refused",
       reason: "invalid-steer",
     });
+  });
+});
+
+describe("named provider profiles, per-model options, and cross-computer delegation", () => {
+  const auroraId = "00000000-0000-4000-8000-000000000011";
+  const archiveId = "00000000-0000-4000-8000-000000000012";
+  const remoteThreadId = "00000000-0000-4000-8000-000000000091";
+
+  it("reports per-model options, disabled account reasons, search filtering, and linked computers in capabilities, and targets named profiles with options on delegate", async () => {
+    const admittedCommands: unknown[] = [];
+    const { set } = tool({
+      targets: [
+        {
+          providerInstanceId: auroraId,
+          displayName: "Claude Aurora",
+          driverKind: "antigravity",
+          modelIds: ["claude-opus-5-5"],
+          reasoningByModel: {
+            "claude-opus-5-5": ["low", "medium", "high"],
+          },
+          models: [
+            {
+              id: "claude-opus-5-5",
+              label: "Claude Opus 5.5",
+              options: [
+                {
+                  id: "thought_level",
+                  label: "Thought level",
+                  kind: "selection",
+                  values: ["low", "medium", "high"],
+                },
+                {
+                  id: "fast",
+                  label: "Fast mode",
+                  kind: "boolean",
+                  values: [false, true],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      listUnavailableTargets: () => [
+        {
+          providerInstanceId: archiveId,
+          displayName: "Claude Archive",
+          driverKind: "claude",
+          reason: "disabled",
+          message: "Disabled in Settings → Providers.",
+        },
+      ],
+      admitted: {
+        admit: (command) => {
+          admittedCommands.push(command);
+          return { kind: "run-accepted", run: queuedRun() } as never;
+        },
+      },
+      remoteDelegation: () => ({
+        mayReachMembers: () => true,
+        journal: { helpers: () => [], recordSent: () => undefined },
+        remote: {
+          members: () => [
+            {
+              memberId: ids.member as never,
+              name: "macmini-devbox",
+            },
+          ],
+          captureLink: () => () => true,
+          reachable: async () => true,
+          grant: async () => ({
+            status: "granted",
+            response: {
+              threadActions: { projects: "all", level: "auto" },
+              workerProjects: {
+                platform: "darwin",
+                load: "light",
+                projects: [
+                  {
+                    projectId: decodeProjectId(ids.targetProject),
+                    name: "Octant Remote",
+                    mode: "code",
+                  },
+                ],
+              },
+            },
+          }),
+          list: async () => ({ status: "refused", kind: "unreachable" }),
+          read: async () => ({ status: "refused", kind: "unavailable" }),
+          state: async () => ({ status: "refused", kind: "unavailable" }),
+          act: async () => ({ status: "refused", kind: "unreachable" }),
+          capabilities: async (_memberId, query) => ({
+            status: "capabilities",
+            response: {
+              platform: "darwin",
+              load: "light",
+              ceiling: "auto",
+              projects: [
+                {
+                  projectId: decodeProjectId(ids.targetProject),
+                  name: "Octant Remote",
+                  mode: "code",
+                },
+              ],
+              targets: [
+                {
+                  providerInstanceId: "00000000-0000-4000-8000-000000000077",
+                  displayName: `Remote (${query?.search ?? "all"})`,
+                  driverKind: "claude",
+                  modelIds: ["claude-opus-5-5"],
+                  models: [{ id: "claude-opus-5-5", label: "Claude Opus 5.5" }],
+                },
+              ],
+              unavailableTargets: [],
+            },
+          }),
+        },
+      }),
+    });
+
+    const localCaps = await call(set, { operation: "capabilities", search: "aurora" });
+    expect(localCaps.isError).toBeUndefined();
+    expect(localCaps.result).toMatchObject({
+      status: "ok",
+      targets: [
+        {
+          providerInstanceId: auroraId,
+          displayName: "Claude Aurora",
+          models: [
+            {
+              id: "claude-opus-5-5",
+              options: [
+                { id: "thought_level", kind: "selection", values: ["low", "medium", "high"] },
+                { id: "fast", kind: "boolean", values: [false, true] },
+              ],
+            },
+          ],
+        },
+      ],
+      members: [{ memberId: ids.member, name: "macmini-devbox" }],
+    });
+
+    const disabledSearch = await call(set, { operation: "capabilities", search: "archive" });
+    expect(disabledSearch.result).toMatchObject({
+      status: "ok",
+      targets: [],
+      unavailableTargets: [{ displayName: "Claude Archive", reason: "disabled" }],
+    });
+
+    const remoteCaps = await call(set, {
+      operation: "capabilities",
+      member: ids.member,
+      projectId: ids.targetProject,
+      search: "opus",
+    });
+    expect(remoteCaps.isError).toBeUndefined();
+    expect(JSON.stringify(remoteCaps.result)).toContain("Remote (opus)");
+
+    const delegated = await call(set, {
+      operation: "delegate",
+      role: "research",
+      task: "Review PR #3545 on Opus 5.5 High.",
+      providerInstanceId: "claude aurora",
+      modelId: "claude-opus-5-5",
+      options: { thought_level: "high", fast: false },
+    });
+    expect(delegated.isError).toBeUndefined();
+    expect(admittedCommands[0]).toMatchObject({
+      kind: "request-agent-run",
+      routingReceipt: {
+        selectedProviderInstanceId: auroraId,
+        selectedModelId: "claude-opus-5-5",
+        rawReasoning: "high",
+        modelOptionValues: { thought_level: "high", fast: "false" },
+      },
+    });
+  });
+
+  it("supervises a helper across a linked computer through delegate, status, answer, steer, wait, follow-up, and cancel", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-helper-"));
+    try {
+      const now = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => now,
+      });
+
+      const remoteActs: Array<{ readonly operation: string; readonly fields: unknown }> = [];
+      let remoteState: "working" | "waiting" | "done" = "waiting";
+      let pendingQuestions: ReadonlyArray<{
+        readonly requestId: string;
+        readonly text?: string;
+        readonly secret?: boolean;
+      }> = [{ requestId: "q-1", text: "Which target branch should I compare against?" }];
+      const remoteReference = remoteSiblingThreadReference({
+        threadId: decodeSiblingThreadId(remoteThreadId),
+        projectId: decodeProjectId(ids.targetProject),
+        memberId: ids.member as never,
+      });
+
+      const localCompleted = queuedRun({
+        id: decodeAgentRunId(ids.run),
+        lifecycleStatus: "completed",
+        result: { text: "local done" } as never,
+      });
+
+      const instance = tool({
+        mode: "code",
+        runs: [localCompleted],
+        resultTexts: { [ids.run]: "Local review passed." },
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [
+              {
+                memberId: ids.member as never,
+                name: "macmini-devbox",
+              },
+            ],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({
+              status: "granted",
+              response: {
+                threadActions: { projects: "all", level: "auto" },
+                workerProjects: {
+                  platform: "darwin",
+                  load: "light",
+                  projects: [
+                    {
+                      projectId: decodeProjectId(ids.targetProject),
+                      name: "Octant Remote",
+                      mode: "code",
+                    },
+                  ],
+                },
+              },
+            }),
+            capabilities: async () => ({
+              status: "capabilities",
+              response: {
+                platform: "darwin",
+                load: "light",
+                ceiling: "auto",
+                projects: [
+                  {
+                    projectId: decodeProjectId(ids.targetProject),
+                    name: "Octant Remote",
+                    mode: "code",
+                  },
+                ],
+                targets: [],
+                unavailableTargets: [],
+              },
+            }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async () => ({ status: "state", response: { state: remoteState } }) as never,
+            read: async () =>
+              ({
+                status: "read",
+                response: {
+                  title: "Remote helper",
+                  state: remoteState,
+                  truncated: false,
+                  transcript: [
+                    {
+                      role: "assistant",
+                      text: "Remote review finished with zero blockers.",
+                      occurredAt: decodeUtcTimestamp(now),
+                    },
+                  ],
+                },
+              }) as never,
+            act: async (_memberId, request) => {
+              remoteActs.push({ operation: request.operation, fields: request.fields });
+              if (request.operation === "launch") {
+                return {
+                  status: "acted",
+                  response: {
+                    result: {
+                      status: "launched",
+                      threads: [{ reference: remoteReference, status: "started" }],
+                    },
+                    isError: false,
+                  },
+                };
+              }
+              if (request.operation === "pending-requests") {
+                return {
+                  status: "acted",
+                  response: {
+                    result: {
+                      status: "ok",
+                      requests: pendingQuestions,
+                    },
+                    isError: false,
+                  },
+                };
+              }
+              return {
+                status: "acted",
+                response: { result: { status: "ok" }, isError: false },
+              };
+            },
+          },
+        }),
+      });
+
+      const delegated = await call(instance.set, {
+        operation: "delegate",
+        member: ids.member,
+        projectId: ids.targetProject,
+        role: "review",
+        task: "Review the macOS build on macmini-devbox.",
+        providerInstanceId: "Claude Aurora",
+        modelId: "claude-opus-5-5",
+        options: { thought_level: "high" },
+        isolation: "worktree",
+      });
+      expect(delegated.isError).toBeUndefined();
+      const remoteRunId = (delegated.result as { runId: string }).runId;
+      expect(remoteActs[0]).toMatchObject({
+        operation: "launch",
+        fields: {
+          providerInstanceId: "Claude Aurora",
+          modelId: "claude-opus-5-5",
+          options: { thought_level: "high" },
+          workspaceStrategy: { type: "worktree" },
+        },
+      });
+
+      // Status reports the remote helper waiting on its question.
+      const status = await call(instance.set, { operation: "status", runId: remoteRunId });
+      expect(status.result).toMatchObject({
+        status: "ok",
+        children: [
+          {
+            runId: remoteRunId,
+            member: ids.member,
+            projectId: ids.targetProject,
+            waitingOn: {
+              kind: "question",
+              requestId: "q-1",
+              prompt: expect.stringContaining("Which target branch should I compare against?"),
+            },
+          },
+        ],
+      });
+
+      // Answering a non-secret question succeeds; answering a secret question is refused.
+      const answered = await call(instance.set, {
+        operation: "answer",
+        runId: remoteRunId,
+        requestId: "q-1",
+        answer: "main",
+      });
+      expect(answered.result).toMatchObject({ status: "answered", requestId: "q-1" });
+
+      pendingQuestions = [{ requestId: "q-secret", secret: true }];
+      const secretRefused = await call(instance.set, {
+        operation: "answer",
+        runId: remoteRunId,
+        requestId: "q-secret",
+        answer: "do-not-send",
+      });
+      expect(secretRefused.isError).toBe(true);
+      expect(secretRefused.result).toMatchObject({ error: "secret-question-forbidden" });
+
+      // Steer forwards lead attribution while running.
+      pendingQuestions = [];
+      remoteState = "working";
+      const steered = await call(instance.set, {
+        operation: "steer",
+        runId: remoteRunId,
+        message: "Focus on packaging checks.",
+      });
+      expect(steered.result).toMatchObject({ status: "steered", runId: remoteRunId });
+      expect(remoteActs.at(-1)).toMatchObject({
+        operation: "send",
+        fields: {
+          mode: "steer",
+          message: "[From parent lead]\n\nFocus on packaging checks.",
+        },
+      });
+
+      // Multi-run wait settles local and remote helpers together, recording outside-content ingestion.
+      remoteState = "done";
+      const multiWait = await call(instance.set, {
+        operation: "wait",
+        runIds: [ids.run, remoteRunId],
+        timeoutMs: 0,
+      });
+      expect(multiWait.isError).toBeUndefined();
+      expect(multiWait.result).toMatchObject({
+        status: "settled",
+        settled: [
+          { runId: ids.run, status: "completed", text: "Local review passed." },
+          {
+            runId: remoteRunId,
+            status: "completed",
+            member: ids.member,
+            text: expect.stringContaining("Remote review finished with zero blockers."),
+          },
+        ],
+      });
+      expect(instance.ingested).toContain("remote");
+
+      // Follow-up resumes the settled remote helper on generation 2, and cancel stops it.
+      const latestVersion =
+        (
+          (await call(instance.set, { operation: "status", runId: remoteRunId })).result as {
+            children: ReadonlyArray<{ version: number }>;
+          }
+        ).children[0]?.version ?? 1;
+      const followedUp = await call(instance.set, {
+        operation: "follow-up",
+        runId: remoteRunId,
+        expectedVersion: latestVersion,
+        message: "Re-verify after commit.",
+      });
+      expect(followedUp.result).toMatchObject({
+        status: "accepted",
+        runId: remoteRunId,
+        generation: 2,
+      });
+
+      remoteState = "working";
+      const cancelled = await call(instance.set, {
+        operation: "cancel",
+        runId: remoteRunId,
+      });
+      expect(cancelled.result).toMatchObject({
+        status: "cancelled",
+        runId: remoteRunId,
+      });
+      expect(remoteActs.at(-1)?.operation).toBe("interrupt");
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 });

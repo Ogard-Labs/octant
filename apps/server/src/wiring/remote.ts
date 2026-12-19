@@ -2128,6 +2128,12 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : createPeerThreadsHostPort(host).readThreadState(projectId, threadId);
       },
+      capabilities: (input) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host?.readCapabilities === undefined
+          ? { targets: [], unavailableTargets: [] }
+          : host.readCapabilities(input);
+      },
     },
     // Another member's agent starts and steers threads here through the same
     // thread actions a Work turn uses on a thread in another Project.
@@ -2446,6 +2452,12 @@ export function wireRemote(deps: RemoteDependencies) {
         reachable: await remoteThreadsClient.reachable(member.memberId),
       })),
     );
+  };
+  computerLinksHolder.remoteDelegation = {
+    remote: remoteThreadsClient,
+    journal: peerThreadActionsJournal,
+    mayReachMembers: (parentThreadId) =>
+      peerThreadActionsJournal.startedBy(parentThreadId)?.fenced !== true,
   };
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
     transfer: personalMoves,

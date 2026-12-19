@@ -23,6 +23,16 @@ describe("ACP account home", () => {
     ).toThrow();
   });
 
+  it("derives isolated account folders for generic ACP separate accounts too", () => {
+    const upper = decodeProviderInstanceId(id.toUpperCase());
+    expect(acpAccountHome(root, id, "isolated-account")).toBe(
+      join(root, "account-112a6857e4077430a54806223325a4cc"),
+    );
+    expect(acpAccountHome(root, upper, "isolated-account")).toBe(
+      join(root, "account-27af32f6adec11a1f6a87af6ddc792cf"),
+    );
+  });
+
   it("leaves other sign-ins in the original managed home", () => {
     expect(acpAccountHome(root, id, "provider-owned")).toBe(root);
     expect(acpAccountHome(root, id, "api-key")).toBe(root);

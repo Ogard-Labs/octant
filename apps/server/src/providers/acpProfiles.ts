@@ -15,15 +15,15 @@ import { providerRunsAsItself } from "@octant/domain";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type {
-  AcpAgentAuthentication,
-  AcpAgentGoogleCloud,
-  AcpAgentKind,
-  ProviderModel,
-  ProviderDriverKind,
-  ProviderCapabilities,
-  ProviderExecutionPolicy,
-  ProviderNativeSetup,
+import {
+  type AcpAgentAuthentication,
+  type AcpAgentGoogleCloud,
+  type AcpAgentKind,
+  type ProviderModel,
+  type ProviderDriverKind,
+  type ProviderCapabilities,
+  type ProviderExecutionPolicy,
+  type ProviderNativeSetup,
 } from "@octant/contracts";
 import type { ProviderOwnChannels } from "@octant/provider-sdk";
 import type { AcpInitializeResult } from "./acpProtocol";
@@ -2093,27 +2093,78 @@ export function accountAcpProfile(
   authentication: AcpAgentAuthentication | undefined,
 ): AcpProviderProfile {
   const profile = acpProviderProfiles[kind];
-  if (kind !== "antigravity" || authentication !== "isolated-google") return profile;
-  const { hostAuthentication: _host, ...process } = profile.process;
+  if (kind === "antigravity" && authentication === "isolated-google") {
+    const { hostAuthentication: _host, ...process } = profile.process;
+    return {
+      ...profile,
+      unauthenticatedMessage:
+        "Use the sign-in command for this separate Google account in Providers, then check the connection.",
+      process: {
+        ...process,
+        readsLoginKeychain: false,
+        sessionsFollowHome: true,
+        excludesAccountVariable: (name) =>
+          /^(?:AGY_|GEMINI_|GOOGLE_|CLOUDSDK_|GCLOUD_|GCP_|HOME$|USERPROFILE$|XDG_(?:CONFIG|DATA|CACHE|STATE)_HOME$)/iu.test(
+            name,
+          ),
+        environment: ({ managedHome }) => ({
+          HOME: managedHome,
+          USERPROFILE: managedHome,
+          GEMINI_HOME: join(managedHome, ".gemini"),
+          AGY_ACP_FORCE_FILE_STORAGE: "1",
+        }),
+        args: (input) => [
+          ...process.args(input),
+          "--gemini-dir",
+          join(input.managedHome, ".gemini"),
+        ],
+      },
+    };
+  }
+  if (authentication !== "isolated-account") return profile;
+  const { hostAuthentication, ...process } = profile.process;
+  const inheritedExcluded = process.excludesAccountVariable;
+  const withoutKey = process.environment({
+    managedHome: "/octant-probe",
+    executionPolicy: "plan",
+  });
+  const withKey = process.environment({
+    managedHome: "/octant-probe",
+    executionPolicy: "plan",
+    apiKey: "octant-probe",
+  });
+  const hostAuthEnvVars = new Set<string>([
+    ...(hostAuthentication?.kind === "directory" && hostAuthentication.environment !== undefined
+      ? Object.keys(hostAuthentication.environment(hostAuthentication.defaultPath))
+      : []),
+    ...Object.keys(withKey).filter((key) => !(key in withoutKey)),
+  ]);
   return {
     ...profile,
     unauthenticatedMessage:
-      "Use the sign-in command for this separate Google account in Providers, then check the connection.",
+      "Use the sign-in command for this separate account in Providers, then check the connection.",
     process: {
       ...process,
       readsLoginKeychain: false,
       sessionsFollowHome: true,
       excludesAccountVariable: (name) =>
-        /^(?:AGY_|GEMINI_|GOOGLE_|CLOUDSDK_|GCLOUD_|GCP_|HOME$|USERPROFILE$|XDG_(?:CONFIG|DATA|CACHE|STATE)_HOME$)/iu.test(
+        hostAuthEnvVars.has(name) ||
+        inheritedExcluded?.(name) === true ||
+        /^(?:HOME$|USERPROFILE$|XDG_(?:CONFIG|DATA|CACHE|STATE)_HOME$|GEMINI_CLI_HOME$|COPILOT_HOME$|COPILOT_GITHUB_TOKEN$|KIMI_CODE_HOME$|KIMI_SHARE_DIR$)/iu.test(
           name,
         ),
-      environment: ({ managedHome }) => ({
-        HOME: managedHome,
-        USERPROFILE: managedHome,
-        GEMINI_HOME: join(managedHome, ".gemini"),
-        AGY_ACP_FORCE_FILE_STORAGE: "1",
+      environment: (input) => ({
+        ...process.environment(input),
+        HOME: input.managedHome,
+        USERPROFILE: input.managedHome,
+        XDG_CONFIG_HOME: join(input.managedHome, ".config"),
+        XDG_DATA_HOME: join(input.managedHome, ".local", "share"),
+        XDG_STATE_HOME: join(input.managedHome, ".local", "state"),
+        XDG_CACHE_HOME: join(input.managedHome, ".cache"),
+        ...(kind === "gemini" ? { GEMINI_CLI_HOME: input.managedHome } : {}),
+        ...(kind === "copilot" ? { COPILOT_HOME: join(input.managedHome, ".copilot") } : {}),
+        ...(kind === "kimi-code" ? { KIMI_CODE_HOME: join(input.managedHome, ".kimi-code") } : {}),
       }),
-      args: (input) => [...process.args(input), "--gemini-dir", join(input.managedHome, ".gemini")],
     },
   };
 }

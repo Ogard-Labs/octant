@@ -14,6 +14,12 @@ describe("ACP agent profiles", () => {
         profile.authentication.includes("api-key") === (profile.apiKeyLabel !== undefined),
         kind,
       ).toBe(true);
+      expect(
+        profile.authentication.includes("isolated-account") ||
+          profile.authentication.includes("isolated-google") ||
+          profile.authentication.includes("api-key"),
+        `${kind} supports isolated multi-account instances`,
+      ).toBe(true);
     }
   });
 });

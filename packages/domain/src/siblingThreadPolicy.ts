@@ -212,8 +212,34 @@ export function siblingThreadActionable(
 /** A provider instance, whether it is ready to run now, and the models it lists, in its own order. */
 export interface OfferedProviderModels {
   readonly providerInstanceId: string;
+  readonly displayName?: string | undefined;
+  readonly driverKind?: string | undefined;
+  readonly enabled?: boolean | undefined;
   readonly ready: boolean;
   readonly modelIds: ReadonlyArray<string>;
+}
+
+/**
+ * Resolves a provider target supplied by an agent or prompt: either an exact
+ * `providerInstanceId` or a unique case-insensitive `displayName` (such as
+ * `"Claude Aurora"`). Returns `undefined` when nothing matches, or `"ambiguous"`
+ * if multiple entries share the same folded display name.
+ */
+export function resolveProviderInstanceIdentifier<
+  T extends {
+    readonly providerInstanceId: string;
+    readonly displayName?: string | undefined;
+  },
+>(requested: string, candidates: ReadonlyArray<T>): T | "ambiguous" | undefined {
+  const exact = candidates.find((entry) => entry.providerInstanceId === requested);
+  if (exact !== undefined) return exact;
+  const folded = requested.trim().toLowerCase();
+  if (folded.length === 0) return undefined;
+  const byName = candidates.filter(
+    (entry) => entry.displayName !== undefined && entry.displayName.trim().toLowerCase() === folded,
+  );
+  if (byName.length === 1) return byName[0];
+  return byName.length > 1 ? "ambiguous" : undefined;
 }
 
 /**
@@ -243,41 +269,76 @@ export function launchModelPair(input: {
   | { readonly status: "named"; readonly providerInstanceId: string; readonly modelId: string }
   | { readonly status: "refused"; readonly message: string } {
   const { providerInstanceId, modelId, fallback, offered } = input;
+  const describeOffered = (entry: OfferedProviderModels): string =>
+    entry.displayName !== undefined && entry.displayName !== entry.providerInstanceId
+      ? `${entry.displayName} (${entry.providerInstanceId})`
+      : entry.providerInstanceId;
   if (providerInstanceId !== undefined && modelId !== undefined) {
-    const listed = offered.find((entry) => entry.providerInstanceId === providerInstanceId);
-    if (listed === undefined) {
+    const resolved = resolveProviderInstanceIdentifier(providerInstanceId, offered);
+    if (resolved === "ambiguous") {
+      return {
+        status: "refused",
+        message: `Multiple providers match "${providerInstanceId}"; name its exact providerInstanceId.`,
+      };
+    }
+    if (resolved === undefined) {
       return {
         status: "refused",
         message: `No provider "${providerInstanceId}" is set up on this host; name one it lists.`,
       };
     }
-    // A provider still listing nothing (its models not yet read) says nothing against the pair.
-    if (listed.modelIds.length > 0 && !listed.modelIds.includes(modelId)) {
+    if (resolved.enabled === false) {
       return {
         status: "refused",
-        message: `Provider "${providerInstanceId}" does not list model "${modelId}"; name a model it lists, or the provider that lists yours.`,
+        message: `Provider "${resolved.displayName ?? resolved.providerInstanceId}" is disabled on this host.`,
       };
     }
-    return { status: "named", providerInstanceId, modelId };
+    // A provider still listing nothing (its models not yet read) says nothing against the pair.
+    if (resolved.modelIds.length > 0 && !resolved.modelIds.includes(modelId)) {
+      return {
+        status: "refused",
+        message: `Provider "${describeOffered(resolved)}" does not list model "${modelId}"; name a model it lists, or the provider that lists yours.`,
+      };
+    }
+    return { status: "named", providerInstanceId: resolved.providerInstanceId, modelId };
   }
   if (providerInstanceId !== undefined) {
-    const listed = offered.find((entry) => entry.providerInstanceId === providerInstanceId);
+    const resolved = resolveProviderInstanceIdentifier(providerInstanceId, offered);
+    if (resolved === "ambiguous") {
+      return {
+        status: "refused",
+        message: `Multiple providers match "${providerInstanceId}"; name its exact providerInstanceId.`,
+      };
+    }
+    if (resolved?.enabled === false) {
+      return {
+        status: "refused",
+        message: `Provider "${resolved.displayName ?? resolved.providerInstanceId}" is disabled on this host.`,
+      };
+    }
+    const targetId = resolved?.providerInstanceId ?? providerInstanceId;
     const own =
       fallback !== undefined &&
-      fallback.providerInstanceId === providerInstanceId &&
-      (listed === undefined || listed.modelIds.includes(fallback.modelId))
+      fallback.providerInstanceId === targetId &&
+      (resolved === undefined || resolved.modelIds.includes(fallback.modelId))
         ? fallback.modelId
-        : listed?.modelIds[0];
+        : resolved?.modelIds[0];
     return own === undefined
       ? {
           status: "refused",
-          message: `Provider "${providerInstanceId}" lists no model to start a thread on; name providerInstanceId and modelId together.`,
+          message: `Provider "${
+            resolved === undefined ? providerInstanceId : describeOffered(resolved)
+          }" lists no model to start a thread on; name providerInstanceId and modelId together.`,
         }
-      : { status: "named", providerInstanceId, modelId: own };
+      : { status: "named", providerInstanceId: targetId, modelId: own };
   }
   if (modelId === undefined) return { status: "unnamed" };
   const named = modelId;
-  const listing = offered.filter((entry) => entry.modelIds.includes(named));
+  const activeOffered = offered.filter((entry) => entry.enabled !== false);
+  const pool = activeOffered.some((entry) => entry.modelIds.includes(named))
+    ? activeOffered
+    : offered;
+  const listing = pool.filter((entry) => entry.modelIds.includes(named));
   const ready = listing.filter((entry) => entry.ready);
   const offering = ready.length > 0 ? ready : listing;
   const only = offering.length === 1 ? offering[0] : undefined;
@@ -290,7 +351,7 @@ export function launchModelPair(input: {
       offering.length === 0
         ? `No provider lists model "${named}"; name a model a provider offers, with its providerInstanceId.`
         : `Model "${named}" is offered by ${offering
-            .map((entry) => entry.providerInstanceId)
+            .map(describeOffered)
             .join(" and ")}; name providerInstanceId too.`,
   };
 }
@@ -589,17 +650,33 @@ export function threadsToolOperations(input: {
    */
   readonly searchOffered?: boolean;
   /**
+   * Whether the host answers `capabilities` (local and linked-computer provider
+   * profiles, models, options, and unavailable targets). Plan-safe.
+   */
+  readonly capabilitiesOffered?: boolean;
+  /**
    * Whether the turn is Navigator's own conversation, the one Chat thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
    */
   readonly hostConversation?: boolean;
 }): ReadonlyArray<ThreadsToolOperation> {
   if (input.mode === "chat" && input.hostConversation === true) {
-    return input.profileAllowsRead ? ["help", "list", "read", "wait"] : [];
+    return input.profileAllowsRead
+      ? [
+          "help",
+          "list",
+          "read",
+          "wait",
+          ...(input.capabilitiesOffered === true ? (["capabilities"] as const) : []),
+        ]
+      : [];
   }
   if (input.mode !== "work" && input.mode !== "code") return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
+  if (input.profileAllowsRead && input.capabilitiesOffered === true) {
+    operations.push("capabilities");
+  }
   if (
     input.profileAllowsRead &&
     (input.extendedLifecycleOffered === true || input.searchOffered === true)

@@ -47,8 +47,26 @@ import type {
   StoredStructuredOutput,
   StructuredOutputStore,
 } from "../structuredOutput/structuredOutputService";
+import {
+  REMOTE_HELPER_POLL_MS,
+  answerRemoteHelperQuestion,
+  cancelRemoteHelper,
+  collectRemoteHelperResult,
+  findRemoteHelper,
+  followUpRemoteHelper,
+  listLinkedCapabilityMembers,
+  listRemoteHelpers,
+  refreshRemoteHelperState,
+  remoteDelegationCapabilities,
+  remoteLifecycleStatusOf,
+  remoteWaitingOnValue,
+  startRemoteAgentRunDelegation,
+  steerRemoteHelper,
+  type RemoteAgentRunDelegationPort,
+} from "./agentRunRemoteDelegation";
 
 export type { AgentsToolTarget } from "./agentRunDelegation";
+export type { RemoteAgentRunDelegationPort } from "./agentRunRemoteDelegation";
 
 export interface AgentsManagedToolsOptions {
   readonly admission: AgentRunControlAdmissionDependencies;
@@ -115,6 +133,12 @@ export interface AgentsManagedToolsOptions {
     input: { readonly run: AgentRun; readonly requestId: string; readonly answer: string },
     signal?: AbortSignal,
   ) => Promise<ChildQuestionAnswer>;
+  /** Cross-computer Direct Computer Link capability discovery and child delegation. */
+  readonly remoteDelegation?: () => RemoteAgentRunDelegationPort | undefined;
+  /** Records outside-content ingestion on this parent thread before remote child words enter. */
+  readonly recordRemoteResultIngestion?: () => boolean;
+  /** Asks the person under Strict before answering a remote child's question. */
+  readonly askRemoteQuestionAnswer?: (summary: string, signal?: AbortSignal) => Promise<boolean>;
 }
 
 /** How an agent's answer to its child's question ended. */
@@ -205,7 +229,7 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
         type: "string",
         maxLength: 128,
         description:
-          "Delegation target from capabilities. Requires modelId; omit both to resolve the configured role slot.",
+          "Provider profile id or unique displayName from capabilities. Requires modelId; omit both for configured routing.",
       },
       modelId: {
         type: "string",
@@ -216,6 +240,30 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
         type: "string",
         maxLength: 128,
         description: "Supported reasoning value from capabilities for the selected model.",
+      },
+      options: {
+        type: "object",
+        description: "Per-model option values from capabilities (effort, thought_level, thinking).",
+      },
+      search: {
+        type: "string",
+        maxLength: 128,
+        description: "Filter capabilities by provider profile or model name.",
+      },
+      member: {
+        type: "string",
+        maxLength: 128,
+        description: "Linked computer id for cross-computer capabilities or delegate.",
+      },
+      projectId: {
+        type: "string",
+        maxLength: 128,
+        description: "Project id on member for cross-computer capabilities or delegate.",
+      },
+      isolation: {
+        type: "string",
+        enum: ["worktree", "shared"],
+        description: "Checkout isolation for cross-computer Code delegate (default worktree).",
       },
       after: {
         type: "array",
@@ -351,6 +399,11 @@ interface AgentsToolInput {
   readonly includeParentContext?: boolean;
   readonly contextInputPolicy?: ConversationInputPolicy;
   readonly reasoning?: string;
+  readonly options?: Readonly<Record<string, string | boolean>>;
+  readonly search?: string;
+  readonly member?: string;
+  readonly projectId?: string;
+  readonly isolation?: "worktree" | "shared";
   readonly after?: ReadonlyArray<string>;
   readonly compareGroup?: string;
   readonly level?: AgentRunHelperLevel;
@@ -432,6 +485,62 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (modelId !== undefined && typeof modelId !== "string") return undefined;
   const reasoning = record.reasoning;
   if (reasoning !== undefined && typeof reasoning !== "string") return undefined;
+  let parsedOptions: Readonly<Record<string, string | boolean>> | undefined;
+  if (record.options !== undefined) {
+    if (
+      operation !== "delegate" ||
+      typeof record.options !== "object" ||
+      record.options === null ||
+      Array.isArray(record.options)
+    ) {
+      return undefined;
+    }
+    const entries = Object.entries(record.options);
+    if (entries.length > 32) return undefined;
+    const mapped: Record<string, string | boolean> = {};
+    for (const [key, val] of entries) {
+      const trimmedKey = key.trim();
+      if (trimmedKey.length === 0 || (typeof val !== "string" && typeof val !== "boolean")) {
+        return undefined;
+      }
+      mapped[trimmedKey] = val;
+    }
+    parsedOptions = mapped;
+  }
+  const search = record.search;
+  if (
+    search !== undefined &&
+    (operation !== "capabilities" || typeof search !== "string" || search.length > 128)
+  ) {
+    return undefined;
+  }
+  const member = record.member;
+  if (
+    member !== undefined &&
+    ((operation !== "capabilities" && operation !== "delegate") ||
+      typeof member !== "string" ||
+      member.trim().length === 0 ||
+      member.length > 128)
+  ) {
+    return undefined;
+  }
+  const projectId = record.projectId;
+  if (
+    projectId !== undefined &&
+    ((operation !== "capabilities" && operation !== "delegate") ||
+      typeof projectId !== "string" ||
+      projectId.trim().length === 0 ||
+      projectId.length > 128)
+  ) {
+    return undefined;
+  }
+  const isolation = record.isolation;
+  if (
+    isolation !== undefined &&
+    (operation !== "delegate" || (isolation !== "worktree" && isolation !== "shared"))
+  ) {
+    return undefined;
+  }
   const after = record.after;
   if (
     after !== undefined &&
@@ -522,6 +631,11 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(includeParentContext === undefined ? {} : { includeParentContext }),
     ...(contextInputPolicy === undefined ? {} : { contextInputPolicy }),
     ...(reasoning === undefined ? {} : { reasoning }),
+    ...(parsedOptions === undefined ? {} : { options: parsedOptions }),
+    ...(search === undefined ? {} : { search }),
+    ...(member === undefined ? {} : { member: member.trim() }),
+    ...(projectId === undefined ? {} : { projectId: projectId.trim() }),
+    ...(isolation === undefined ? {} : { isolation }),
     ...(after === undefined ? {} : { after }),
     ...(compareGroup === undefined ? {} : { compareGroup: compareGroup.trim() }),
     ...(level === undefined ? {} : { level: level as AgentRunHelperLevel }),
@@ -785,10 +899,31 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       const input = parseInput(inputJson);
       if (input === undefined) return failure("invalid-agents-input");
 
+      const remotePort = options.remoteDelegation?.();
+      const recordRemoteContent = () => options.recordRemoteResultIngestion?.() ?? true;
+
       if (input.operation === "capabilities") {
+        if (input.member !== undefined) {
+          const remoteCaps = await remoteDelegationCapabilities({
+            port: remotePort,
+            options,
+            member: input.member,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            ...(input.search === undefined ? {} : { search: input.search }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return remoteCaps.ok
+            ? answer(remoteCaps.value)
+            : failure("delegate-target-unavailable", remoteCaps.message);
+        }
+        const members = await listLinkedCapabilityMembers(remotePort, options.parentThreadId);
         return answer({
           status: "ok",
-          ...agentRunDelegationCapabilities(options),
+          ...agentRunDelegationCapabilities(
+            options,
+            input.search === undefined ? undefined : { search: input.search },
+          ),
+          ...(members.length === 0 ? {} : { members }),
         });
       }
 
@@ -861,21 +996,104 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           }),
           { status: "ok" },
         );
+        const rawRemote = listRemoteHelpers(remotePort, options.parentThreadId, input.runId);
+        const refreshedRemote =
+          remotePort === undefined
+            ? []
+            : await Promise.all(
+                rawRemote.map(async (helper) => {
+                  const updated = await refreshRemoteHelperState(
+                    remotePort,
+                    options.parentThreadId,
+                    helper,
+                    signal,
+                  );
+                  const waitingOn =
+                    updated.state === "waiting-for-person"
+                      ? await remoteWaitingOnValue({
+                          port: remotePort,
+                          parentThreadId: options.parentThreadId,
+                          helper: updated,
+                          recordExternalContent: recordRemoteContent,
+                          ...(signal === undefined ? {} : { signal }),
+                        })
+                      : undefined;
+                  return {
+                    runId: updated.runId,
+                    role: updated.role,
+                    lifecycleStatus: remoteLifecycleStatusOf(updated.state),
+                    resultAvailable: updated.state === "completed",
+                    version: updated.version,
+                    generation: updated.generation,
+                    member: String(updated.memberId),
+                    projectId: String(updated.projectId),
+                    ...(updated.targetThreadId === undefined
+                      ? {}
+                      : {
+                          reference: `${updated.targetThreadId}@${String(updated.projectId)}@${String(updated.memberId)}`,
+                        }),
+                    ...(updated.providerInstanceId === undefined
+                      ? {}
+                      : { providerInstanceId: updated.providerInstanceId }),
+                    ...(updated.modelId === undefined ? {} : { modelId: updated.modelId }),
+                    ...(updated.reasoning === undefined ? {} : { reasoning: updated.reasoning }),
+                    ...(updated.compareGroup === undefined
+                      ? {}
+                      : { compareGroup: updated.compareGroup }),
+                    ...(waitingOn === undefined ? {} : { waitingOn }),
+                  };
+                }),
+              );
         // Marked only for the words this answer carries, after the bound.
         return answer({
           ...local,
-          children: local.children.map((child) => {
-            const run = child.waitingOn === undefined ? undefined : childRun(child.runId);
-            return run === undefined || child.waitingOn === undefined
-              ? child
-              : { ...child, waitingOn: markedWords(run, child.waitingOn) };
-          }),
+          children: [
+            ...local.children.map((child) => {
+              const run = child.waitingOn === undefined ? undefined : childRun(child.runId);
+              return run === undefined || child.waitingOn === undefined
+                ? child
+                : { ...child, waitingOn: markedWords(run, child.waitingOn) };
+            }),
+            ...refreshedRemote,
+          ],
         });
       }
 
       if (input.operation === "delegate") {
         if (input.task === undefined) return failure("invalid-agents-input");
         const outputSchema = input.outputSchema;
+        if (input.member !== undefined) {
+          const remoteTask =
+            outputSchema === undefined
+              ? input.task
+              : `${input.task}\n\nInclude your final structured JSON result matching this JSON Schema in your final response:\n${JSON.stringify(outputSchema)}`;
+          const startedRemote = await startRemoteAgentRunDelegation({
+            port: remotePort,
+            options,
+            member: input.member,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            task: remoteTask,
+            ...(input.role === undefined ? {} : { role: input.role }),
+            ...(input.providerInstanceId === undefined
+              ? {}
+              : { providerInstanceId: input.providerInstanceId }),
+            ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+            ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+            ...(input.options === undefined ? {} : { optionsRecord: input.options }),
+            ...(input.level === undefined ? {} : { level: input.level }),
+            ...(input.isolation === undefined ? {} : { isolation: input.isolation }),
+            ...(input.compareGroup === undefined ? {} : { compareGroup: input.compareGroup }),
+            ...(input.after === undefined ? {} : { after: input.after }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          if (!startedRemote.ok) {
+            if (startedRemote.error !== undefined) {
+              return failure(startedRemote.error, startedRemote.message);
+            }
+            return answer(startedRemote.result);
+          }
+          return answer(startedRemote.result);
+        }
         const taskText =
           outputSchema === undefined
             ? input.task
@@ -911,6 +1129,34 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       if (input.operation === "steer") {
         if (input.runId === undefined || input.message === undefined)
           return failure("invalid-agents-input");
+        const remoteHelper =
+          childRun(input.runId) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+            : undefined;
+        if (remoteHelper !== undefined && remotePort !== undefined) {
+          const steerRefusal = await helperSteerRefusal(
+            options,
+            { startsTurnHere: false, mayAsk: false },
+            signal,
+          );
+          if (steerRefusal !== undefined) {
+            return answer({
+              status: "refused",
+              reason: steerRefusal.reason,
+              runId: input.runId,
+              ...(steerRefusal.message === undefined ? {} : { message: steerRefusal.message }),
+            });
+          }
+          return answer(
+            await steerRemoteHelper({
+              port: remotePort,
+              options,
+              helper: remoteHelper,
+              message: input.message,
+              ...(signal === undefined ? {} : { signal }),
+            }),
+          );
+        }
         return answer(
           await steerAgentRunDelegation(
             options,
@@ -924,6 +1170,35 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.runId === undefined || input.message === undefined)
           return failure("invalid-agents-input");
         if (input.expectedVersion === undefined) return failure("invalid-agents-input");
+        const remoteHelper =
+          childRun(input.runId) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+            : undefined;
+        if (remoteHelper !== undefined && remotePort !== undefined) {
+          const steerRefusal = await helperSteerRefusal(
+            options,
+            { startsTurnHere: false, mayAsk: true },
+            signal,
+          );
+          if (steerRefusal !== undefined) {
+            return answer({
+              status: "refused",
+              reason: steerRefusal.reason,
+              runId: input.runId,
+              ...(steerRefusal.message === undefined ? {} : { message: steerRefusal.message }),
+            });
+          }
+          return answer(
+            await followUpRemoteHelper({
+              port: remotePort,
+              options,
+              helper: remoteHelper,
+              expectedVersion: input.expectedVersion,
+              message: input.message,
+              ...(signal === undefined ? {} : { signal }),
+            }),
+          );
+        }
         const followUpRunId = input.runId;
         const followUpResult = await followUpAgentRunDelegation(
           options,
@@ -1024,6 +1299,50 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
           const targetRunId = runIds[0] ?? "";
+          if (
+            childRun(targetRunId) === undefined &&
+            remotePort !== undefined &&
+            findRemoteHelper(remotePort, options.parentThreadId, targetRunId) !== undefined
+          ) {
+            for (;;) {
+              if (signal?.aborted) return failure("tool-interrupted");
+              const current = findRemoteHelper(remotePort, options.parentThreadId, targetRunId);
+              if (current === undefined) return failure("run-not-found");
+              const refreshed = await refreshRemoteHelperState(
+                remotePort,
+                options.parentThreadId,
+                current,
+                signal,
+              );
+              if (refreshed.state !== "working") {
+                const collected = await collectRemoteHelperResult({
+                  port: remotePort,
+                  parentThreadId: options.parentThreadId,
+                  helper: refreshed,
+                  recordExternalContent: recordRemoteContent,
+                  waitingMessage: WAITING_ON_PERSON_MESSAGE,
+                  roomBytes: MAX_PROVIDER_TOOL_RESULT_BYTES - WAIT_ENTRY_OVERHEAD_BYTES,
+                  ...(signal === undefined ? {} : { signal }),
+                });
+                return collected.ok
+                  ? answer(collected.result)
+                  : failure(collected.reason, collected.message);
+              }
+              const remaining = deadline - Date.now();
+              if (remaining <= 0) {
+                return answer({
+                  status: "still-running",
+                  lifecycleStatus: remoteLifecycleStatusOf(refreshed.state),
+                  member: String(refreshed.memberId),
+                });
+              }
+              try {
+                await sleep(Math.min(REMOTE_HELPER_POLL_MS, remaining), signal);
+              } catch {
+                return failure("tool-interrupted");
+              }
+            }
+          }
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
             if (localWaitsOnPerson(targetRunId)) {
@@ -1104,15 +1423,45 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         // push it past the budget is left uncollected and still owed, never
         // handed back as a cut-off preview.
         const waitFor = input.waitFor ?? "all";
+        const lastRemotePollAt = new Map<string, number>();
+        const remoteChildOf = (id: string) =>
+          childRun(id) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, id)
+            : undefined;
         /**
          * A helper waiting on its person makes no progress until the person
          * answers, so it answers the wait at once even when every result was
          * asked for: the rest stay pending, their replies still owed.
          */
-        const waitsOnPerson = (runId: string): boolean => localWaitsOnPerson(runId);
+        const waitsOnPerson = (runId: string): boolean =>
+          localWaitsOnPerson(runId) || remoteChildOf(runId)?.state === "waiting-for-person";
+        const anyWaitSettles = (runId: string): boolean => {
+          const remoteEntry = remoteChildOf(runId);
+          return remoteEntry !== undefined
+            ? remoteEntry.state !== "working"
+            : waitSettles(runId) && !awaitingOutput(runId);
+        };
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
-          const settles = runIds.filter((runId) => waitSettles(runId) && !awaitingOutput(runId));
+          if (remotePort !== undefined) {
+            const nowMs = Date.now();
+            await Promise.all(
+              runIds.map(async (id) => {
+                const remoteEntry = remoteChildOf(id);
+                if (remoteEntry === undefined || remoteEntry.state !== "working") return;
+                const last = lastRemotePollAt.get(id) ?? 0;
+                if (nowMs - last < REMOTE_HELPER_POLL_MS) return;
+                lastRemotePollAt.set(id, nowMs);
+                await refreshRemoteHelperState(
+                  remotePort,
+                  options.parentThreadId,
+                  remoteEntry,
+                  signal,
+                );
+              }),
+            );
+          }
+          const settles = runIds.filter(anyWaitSettles);
           const onPerson =
             waitFor === "all" && settles.length < runIds.length ? runIds.filter(waitsOnPerson) : [];
           const ready = onPerson.length > 0 ? onPerson : settles;
@@ -1153,6 +1502,31 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               return MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - reserved;
             };
             for (const runId of order) {
+              const remoteEntry = remoteChildOf(runId);
+              if (remoteEntry !== undefined && remotePort !== undefined) {
+                const collected = await collectRemoteHelperResult({
+                  port: remotePort,
+                  parentThreadId: options.parentThreadId,
+                  helper: remoteEntry,
+                  recordExternalContent: recordRemoteContent,
+                  waitingMessage: WAITING_ON_PERSON_MESSAGE,
+                  roomBytes: roomFor(runId) - WAIT_ENTRY_OVERHEAD_BYTES,
+                  ...(signal === undefined ? {} : { signal }),
+                });
+                if (!collected.ok) {
+                  if (collected.reason === "result-too-large") {
+                    withheld.push(runId);
+                    continue;
+                  }
+                  include(runId, {
+                    runId,
+                    ...failure(collected.reason, collected.message).result,
+                  });
+                  continue;
+                }
+                include(runId, { runId, ...collected.result });
+                continue;
+              }
               if (waitsOnPerson(runId)) {
                 const waiting = settleWait(runId, roomFor(runId));
                 if (waiting !== undefined) waitingEntries.set(runId, waiting);
@@ -1256,6 +1630,49 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           input.answer === undefined
         )
           return failure("invalid-agents-input");
+        const remoteHelper =
+          childRun(input.runId) === undefined
+            ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+            : undefined;
+        if (remoteHelper !== undefined && remotePort !== undefined) {
+          const steerRefusal = await helperSteerRefusal(
+            options,
+            { startsTurnHere: false, mayAsk: false },
+            signal,
+          );
+          if (steerRefusal !== undefined) {
+            return answer({
+              status: "refused",
+              reason: steerRefusal.reason,
+              runId: input.runId,
+              requestId: input.requestId,
+              message: `${steerRefusal.message === undefined ? "" : `${steerRefusal.message} `}The question still waits; the person answers it on its card.`,
+            });
+          }
+          const remoteOutcome = await answerRemoteHelperQuestion({
+            port: remotePort,
+            options,
+            helper: remoteHelper,
+            requestId: input.requestId,
+            answer: input.answer,
+            ...(options.strict === undefined ? {} : { strict: options.strict }),
+            ...(options.askRemoteQuestionAnswer === undefined
+              ? {}
+              : { ask: options.askRemoteQuestionAnswer }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          if (remoteOutcome === "answered") {
+            return answer({
+              status: "answered",
+              runId: input.runId,
+              requestId: input.requestId,
+            });
+          }
+          if (remoteOutcome === "invalid-answer") {
+            return failure("invalid-answer", INVALID_QUESTION_SET_ANSWER);
+          }
+          return failure(remoteOutcome === "declined" ? "answer-declined" : remoteOutcome);
+        }
         const run = childRun(input.runId);
         if (run === undefined) return failure("run-not-found");
         if (options.answerChildQuestion === undefined) return failure("tool-unavailable");
@@ -1294,6 +1711,20 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
 
       // cancel
       if (input.runId === undefined) return failure("invalid-agents-input");
+      const remoteHelper =
+        childRun(input.runId) === undefined
+          ? findRemoteHelper(remotePort, options.parentThreadId, input.runId)
+          : undefined;
+      if (remoteHelper !== undefined && remotePort !== undefined) {
+        return answer(
+          await cancelRemoteHelper({
+            port: remotePort,
+            options,
+            helper: remoteHelper,
+            ...(signal === undefined ? {} : { signal }),
+          }),
+        );
+      }
       const run = childRun(input.runId);
       if (run === undefined) return failure("run-not-found");
       if (!options.authorizeCancel(run)) return failure("cancel-unauthorized");

@@ -28,6 +28,8 @@ import {
   type Project,
   type ProjectId,
   type ProviderExecutionPolicy,
+  type ProviderModelOption,
+  type ProviderModelOptionValues,
   type ThreadWorkingDirectory,
   type WindowId,
   type WorkCoordinatorCommandOutcome,
@@ -52,7 +54,10 @@ import {
   decideWorkCoordinatorUndesignation,
   normalizeWorkCoordinatorLevel,
   readsAsWorkCoordinator,
+  resolveOrchestrationModelOptionValues,
+  resolveProviderInstanceIdentifier,
   workThreadAccessOf,
+  type OfferedProviderModels,
   type WorkCoordinatorProjectFacts,
   type WorkCoordinatorThreadFacts,
 } from "@octant/domain";
@@ -116,6 +121,11 @@ export interface WorkCoordinatorServiceOptions {
   readonly readSettings: () => WorkSettings | undefined;
   readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
   readonly providerKnown: (providerInstanceId: string) => boolean;
+  readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
+  readonly readModelOptions?: (
+    providerInstanceId: string,
+    modelId: string,
+  ) => ReadonlyArray<ProviderModelOption> | undefined;
   readonly isMarked: (threadId: string) => boolean;
   readonly isStrict?: (threadId: string) => boolean;
   readonly threadState: (
@@ -665,16 +675,14 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       const workersPort = this.#options.linkedWorkers?.();
       if (workersPort === undefined)
         return refusedAnswer("unavailable", "Linked workers are unavailable.");
-      if (
-        call.providerInstanceId !== undefined ||
-        call.modelId !== undefined ||
-        call.workingFolderId !== undefined ||
-        call.workingDirectory !== undefined
-      )
+      if (call.workingFolderId !== undefined || call.workingDirectory !== undefined)
         return refusedAnswer(
           "policy",
-          "A linked Work worker uses the other Project's folder and default model.",
+          "A linked Work worker uses the other Project's folder; omit workingFolderId and workingDirectory.",
         );
+      if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
+        return refusedAnswer("policy", "Name a provider and a model together, or neither.");
+      }
       const ask =
         decision.status === "propose" || this.#options.isStrict?.(input.callerThreadId) !== false;
       this.#options.counts.recordStart(input.callerThreadId, now);
@@ -714,6 +722,12 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         prompt: call.prompt,
         level: decision.level,
         ask,
+        ...(call.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: call.providerInstanceId }),
+        ...(call.modelId === undefined ? {} : { modelId: call.modelId }),
+        ...(call.reasoning === undefined ? {} : { reasoning: call.reasoning }),
+        ...(call.options === undefined ? {} : { options: call.options }),
       });
     }
     const latestBinding = project.bindingHistory.at(-1);
@@ -723,11 +737,40 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
       return refusedAnswer("policy", "Name a provider and a model together, or neither.");
     }
-    if (
-      call.providerInstanceId !== undefined &&
-      !this.#options.providerKnown(call.providerInstanceId)
-    ) {
-      return refusedAnswer("provider-unavailable", "That provider is not available on this host.");
+    let resolvedProviderId: string | undefined;
+    if (call.providerInstanceId !== undefined) {
+      if (this.#options.providerModels !== undefined) {
+        const matched = resolveProviderInstanceIdentifier(
+          call.providerInstanceId,
+          this.#options.providerModels(),
+        );
+        if (matched === "ambiguous") {
+          return refusedAnswer(
+            "provider-unavailable",
+            `Multiple providers match "${call.providerInstanceId}"; name its exact providerInstanceId.`,
+          );
+        }
+        if (matched === undefined) {
+          return refusedAnswer(
+            "provider-unavailable",
+            `No provider "${call.providerInstanceId}" is set up on this host.`,
+          );
+        }
+        if (matched.enabled === false) {
+          return refusedAnswer(
+            "provider-unavailable",
+            `Provider "${matched.displayName ?? matched.providerInstanceId}" is disabled on this host.`,
+          );
+        }
+        resolvedProviderId = matched.providerInstanceId;
+      } else if (!this.#options.providerKnown(call.providerInstanceId)) {
+        return refusedAnswer(
+          "provider-unavailable",
+          "That provider is not available on this host.",
+        );
+      } else {
+        resolvedProviderId = call.providerInstanceId;
+      }
     }
     const workingFolderId = call.workingFolderId ?? caller.workingFolderId;
     const workingDirectory =
@@ -746,11 +789,30 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     }
 
     const providerInstanceId =
-      call.providerInstanceId === undefined
+      resolvedProviderId === undefined
         ? caller.providerInstanceId
-        : decodeProviderInstanceId(call.providerInstanceId);
+        : decodeProviderInstanceId(resolvedProviderId);
     const modelId =
       call.modelId === undefined ? caller.modelId : decodeProviderModelId(call.modelId);
+    let modelOptionValues: ProviderModelOptionValues | undefined;
+    if (call.reasoning !== undefined || call.options !== undefined) {
+      if (this.#options.readModelOptions === undefined) {
+        return refusedAnswer("policy", "Model option resolution is unavailable on this host.");
+      }
+      const resolvedOpt = resolveOrchestrationModelOptionValues({
+        declaredOptions: this.#options.readModelOptions(
+          String(providerInstanceId),
+          String(modelId),
+        ),
+        modelId: String(modelId),
+        reasoning: call.reasoning,
+        options: call.options,
+      });
+      if (!resolvedOpt.ok) {
+        return refusedAnswer("policy", resolvedOpt.message);
+      }
+      modelOptionValues = resolvedOpt.modelOptionValues;
+    }
 
     this.#options.counts.recordStart(String(caller.id), now);
     if (decision.status === "propose") {
@@ -758,7 +820,8 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         caller,
         call,
         {
-          ...(call.providerInstanceId === undefined ? {} : { providerInstanceId, modelId }),
+          ...(resolvedProviderId === undefined ? {} : { providerInstanceId, modelId }),
+          ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
           access: decision.level,
           workingDirectory,
           ...(workingFolderId === undefined ? {} : { workingFolderId }),
@@ -776,6 +839,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       access: decision.level,
       providerInstanceId,
       modelId,
+      ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
       workingDirectory,
       ...(workingFolderId === undefined ? {} : { workingFolderId }),
       ...(input.assignmentId === undefined ? {} : { assignmentId: input.assignmentId }),
@@ -890,6 +954,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     readonly access: WorkCoordinatorWorkerLevel;
     readonly providerInstanceId: WorkThread["providerInstanceId"];
     readonly modelId: WorkThread["modelId"];
+    readonly modelOptionValues?: ProviderModelOptionValues;
     readonly workingDirectory: ThreadWorkingDirectory;
     readonly workingFolderId?: WorkThread["workingFolderId"];
     readonly assignmentId?: string;
@@ -902,6 +967,9 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       title: input.call.title,
       providerInstanceId: input.providerInstanceId,
       modelId: input.modelId,
+      ...(input.modelOptionValues === undefined
+        ? {}
+        : { modelOptionValues: input.modelOptionValues }),
       hostId: LOCAL_HOST_ID,
       bindingRevisionId: input.bindingRevisionId,
       workingDirectory: input.workingDirectory,

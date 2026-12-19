@@ -1171,7 +1171,10 @@ function normalizeAcpAgentConfiguration(
     }
     return { kind: configuration.kind, binaryPath };
   }
-  if (authentication === undefined && profile.personalSignIn !== undefined) {
+  if (
+    authentication === undefined &&
+    (profile.personalSignIn !== undefined || profile.allowsOmittedAuthentication === true)
+  ) {
     if (googleCloud !== undefined) {
       reject("invalid-authentication", "Only Agent Platform takes a Google Cloud project.");
     }

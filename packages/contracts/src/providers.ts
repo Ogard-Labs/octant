@@ -518,7 +518,9 @@ export const AcpAgentConfiguration = Schema.Struct({
     const postures = profile.authentication;
     const posture =
       configuration.authentication === undefined
-        ? postures.length === 0 || profile.personalSignIn !== undefined
+        ? postures.length === 0 ||
+          profile.personalSignIn !== undefined ||
+          profile.allowsOmittedAuthentication === true
         : postures.includes(configuration.authentication);
     return (
       posture &&
@@ -1398,7 +1400,8 @@ export const AcpAgentProviderInstance = Schema.Struct({
     (instance) =>
       instance.configuration.kind === acpAgentConfigurationKind(instance.driverKind) &&
       (instance.isolatedAccountHome === undefined ||
-        instance.configuration.authentication === "isolated-google"),
+        instance.configuration.authentication === "isolated-google" ||
+        instance.configuration.authentication === "isolated-account"),
   ),
 );
 export type AcpAgentProviderInstance = typeof AcpAgentProviderInstance.Type;
