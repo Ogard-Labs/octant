@@ -411,6 +411,34 @@ export function inactiveSettleDue(input: {
   return Math.max(activity, returned ?? activity) + input.afterDays * MS_PER_DAY <= now;
 }
 
+/** A thread the person can pin to the sidebar; absent and `false` mean the same. */
+export interface ThreadPinLike {
+  readonly pinned?: boolean | undefined;
+}
+
+/**
+ * The thread as a settle leaves it. Settling drops the pin, whoever settles;
+ * the field goes rather than turning `false`, so a thread that was never
+ * pinned and one that lost its pin are the same record.
+ */
+export function withoutThreadPin<T extends ThreadPinLike>(thread: T): Omit<T, "pinned"> {
+  const { pinned: _pinned, ...rest } = thread;
+  return rest;
+}
+
+/**
+ * The thread as a pin command leaves it: pinned, or with the field dropped. A
+ * pin has no refusal of its own, so there is nothing to decide here beyond the
+ * record; who may send the command is the host's ordinary thread authority.
+ */
+export function withThreadPin<T extends ThreadPinLike>(
+  thread: T,
+  pinned: boolean,
+): Omit<T, "pinned"> & { readonly pinned?: true } {
+  const unpinned = withoutThreadPin(thread);
+  return pinned ? { ...unpinned, pinned: true } : unpinned;
+}
+
 /** What settled a thread, as the settled notice and the phone row say it. */
 export type ThreadSettledByLike =
   | "person"
