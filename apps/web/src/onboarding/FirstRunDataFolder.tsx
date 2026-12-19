@@ -41,7 +41,7 @@ export function FirstRunDataFolder(props: {
           onClick={move.pick}
           size="sm"
           type="button"
-          variant="secondary"
+          variant="outline"
         >
           Move…
         </OctantButton>
