@@ -3368,7 +3368,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 </MarkdownFileActionsContext.Provider>
                               ) : (
                                 <p className="oct-activity-line">
-                                  {!busy ? "" : waitingOnPerson ? "Needs you" : "Thinking…"}
+                                  {/* The card above the composer says the turn waits on
+                                  the person; a second line here said it again. */}
+                                  {!busy
+                                    ? ""
+                                    : waitingOnPerson
+                                      ? readOnly
+                                        ? "Needs you"
+                                        : ""
+                                      : "Thinking…"}
                                 </p>
                               )}
                               {message.assistantTruncated === true ? (
