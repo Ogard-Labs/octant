@@ -765,6 +765,13 @@ describe("uninstallHeadlessArtifact", () => {
     ).toThrow(/destroy user data/);
     expect(() =>
       assertUninstallDataConfinement(
+        `C:\\Users\\Henrik\\AppData\\Local\\Octant\\headless\\install${"\\/".repeat(5_000)}`,
+        "\\\\?\\c:\\users\\henrik\\appdata\\local\\octant\\headless\\install\\data",
+        "win32",
+      ),
+    ).toThrow(/destroy user data/);
+    expect(() =>
+      assertUninstallDataConfinement(
         "C:\\Users\\Henrik\\AppData\\Local\\Octant\\headless\\install",
         "\\\\?\\C:\\Users\\Henrik\\AppData\\Local\\Octant\\hosts\\octant\\data",
         "win32",
