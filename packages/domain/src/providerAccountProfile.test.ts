@@ -5,6 +5,7 @@ import {
   CLAUDE_ACCOUNT_PROFILE,
   CODEX_ACCOUNT_PROFILE,
   defaultProviderAccountDirectory,
+  formatIsolatedAcpSignInCommand,
   formatProviderAccountSignInCommand,
   formatProviderAccountStatusCommand,
   isAssignedProviderAccountDirectory,
@@ -117,5 +118,37 @@ describe("provider account profile", () => {
     expect(
       providerAccountAccent({ configuration: undefined } as unknown as ProviderInstance),
     ).toBeUndefined();
+  });
+
+  it("pins every isolated ACP sign-in directory inside the separate account home", () => {
+    const posix = formatIsolatedAcpSignInCommand(
+      "/opt/homebrew/bin/goose",
+      "/Users/example/.octant/accounts/goose-2",
+      ["configure"],
+    );
+    expect(posix).toContain('env -i PATH="$PATH"');
+    expect(posix).toContain("HOME='/Users/example/.octant/accounts/goose-2'");
+    expect(posix).toContain("XDG_CONFIG_HOME='/Users/example/.octant/accounts/goose-2/.config'");
+    expect(posix).toContain("XDG_DATA_HOME='/Users/example/.octant/accounts/goose-2/.local/share'");
+    expect(posix).toContain("GROK_HOME='/Users/example/.octant/accounts/goose-2/.grok'");
+    expect(posix).toContain("CLINE_DATA_DIR='/Users/example/.octant/accounts/goose-2/.cline/data'");
+    expect(posix).toContain("QWEN_HOME='/Users/example/.octant/accounts/goose-2/.qwen'");
+    expect(posix).not.toContain("GOOSE_PATH_ROOT");
+
+    const windows = formatIsolatedAcpSignInCommand(
+      "C:\\Tools\\goose.exe",
+      "C:\\Users\\example\\.octant\\accounts\\goose-2",
+      ["configure"],
+    );
+    expect(windows).toContain("$p.EnvironmentVariables.Clear()");
+    expect(windows).toContain(
+      "$p.EnvironmentVariables['GROK_HOME']=(Join-Path $p.WorkingDirectory '.grok')",
+    );
+    expect(windows).toContain(
+      "$p.EnvironmentVariables['CLINE_DATA_DIR']=(Join-Path $p.WorkingDirectory '.cline/data')",
+    );
+    expect(windows).toContain(
+      "$p.EnvironmentVariables['QWEN_HOME']=(Join-Path $p.WorkingDirectory '.qwen')",
+    );
   });
 });

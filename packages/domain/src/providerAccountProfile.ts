@@ -159,12 +159,16 @@ export function formatIsolatedAcpSignInCommand(
     const cache = shellSingleQuote(`${accountHome}/.cache`);
     const copilot = shellSingleQuote(`${accountHome}/.copilot`);
     const kimiCode = shellSingleQuote(`${accountHome}/.kimi-code`);
+    const grok = shellSingleQuote(`${accountHome}/.grok`);
+    const clineData = shellSingleQuote(`${accountHome}/.cline/data`);
+    const qwen = shellSingleQuote(`${accountHome}/.qwen`);
     const args = signInArgs.length === 0 ? "" : ` ${signInArgs.map(shellSingleQuote).join(" ")}`;
     return [
       `(umask 077 && mkdir -p ${config} ${data} ${state} ${cache} && cd ${home} && env -i PATH="$PATH"`,
       `HOME=${home} USERPROFILE=${home}`,
       `XDG_CONFIG_HOME=${config} XDG_DATA_HOME=${data} XDG_STATE_HOME=${state} XDG_CACHE_HOME=${cache}`,
       `GEMINI_CLI_HOME=${home} COPILOT_HOME=${copilot} KIMI_CODE_HOME=${kimiCode}`,
+      `GROK_HOME=${grok} CLINE_DATA_DIR=${clineData} QWEN_HOME=${qwen}`,
       `${shellSingleQuote(binaryPath)}${args})`,
     ].join(" ");
   }
@@ -187,6 +191,9 @@ export function formatIsolatedAcpSignInCommand(
     "$p.EnvironmentVariables['GEMINI_CLI_HOME']=$p.WorkingDirectory",
     "$p.EnvironmentVariables['COPILOT_HOME']=(Join-Path $p.WorkingDirectory '.copilot')",
     "$p.EnvironmentVariables['KIMI_CODE_HOME']=(Join-Path $p.WorkingDirectory '.kimi-code')",
+    "$p.EnvironmentVariables['GROK_HOME']=(Join-Path $p.WorkingDirectory '.grok')",
+    "$p.EnvironmentVariables['CLINE_DATA_DIR']=(Join-Path $p.WorkingDirectory '.cline/data')",
+    "$p.EnvironmentVariables['QWEN_HOME']=(Join-Path $p.WorkingDirectory '.qwen')",
     "[System.Diagnostics.Process]::Start($p).WaitForExit() }",
   ].join("; ");
 }
