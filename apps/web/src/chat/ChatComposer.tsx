@@ -778,7 +778,7 @@ export function ChatComposer(props: ChatComposerProps) {
         <div className="chat-composer__command-typeahead">
           {commandMatches.length === 0 ? (
             <p className="chat-composer__command-empty" role="status">
-              No matching command. Leaving this as ordinary text.
+              No commands match. Leaving this as ordinary text.
             </p>
           ) : (
             <OctantListbox

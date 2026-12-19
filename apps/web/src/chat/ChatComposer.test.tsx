@@ -1000,6 +1000,20 @@ describe("ChatComposer slash commands", () => {
     expect(draft).toHaveValue("/new");
   });
 
+  it("says no commands match a slash word it does not know and leaves it as text", async () => {
+    const user = userEvent.setup();
+    render(<SlashHarness commands={hostCommands()} />);
+
+    const draft = screen.getByLabelText("Message");
+    await user.type(draft, "/zzq");
+
+    expect(screen.getByText("No commands match. Leaving this as ordinary text.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(draft).toHaveValue("/zzq");
+  });
+
   it("keeps skills out of the slash list even when the host can resolve them", async () => {
     const user = userEvent.setup();
     render(
