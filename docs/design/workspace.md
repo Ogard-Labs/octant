@@ -542,12 +542,12 @@ opens to be read; archiving keeps the thread and everything in it. A Chat,
 Work or Code row offers **Archive** in the same places (see
 [Thread menus](#coordinators)), each sending its own
 mode's lifecycle command, so the host decides.
-The Archive page pages archived Code and Work threads from the host's archive
-reads (50 at a time, with **Show older**), because navigation no longer lists
+The Archive page pages archived threads of every mode from the host's archive
+reads (50 at a time, with **Show older**), because navigation does not list
 them ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the
-thread search lists the newest 500 of them while it is open. Archived Chat
-threads come whole from Chat's thread search read, on the Archive page and in
-the thread search alike. Code and Work page
+thread search lists the newest 500 archived Code and Work threads while it is
+open, and finds archived Chat threads through Chat's title search as a person
+types. The modes page
 separately, so a row older than the oldest time every mode with older pages
 has loaded back to waits for that mode's next page: a later page never lands
 above rows already shown, and **Show older** asks only the mode that holds rows
@@ -1463,7 +1463,11 @@ record had dropped reads as it did (unread) above the baseline, read below it.
 Chat's navigation read carries each thread's journal position, so a Chat
 client with no earlier record takes its baseline from the first such read. A
 first read that lists no activity sets the baseline at zero, so the first turn
-after it reads as unread instead of becoming the baseline.
+after it reads as unread instead of becoming the baseline. A Chat thread's
+position also counts the thread's own record, so a row command (a pin, a
+snooze, Never settle) moves it. That is nothing new to read: a Chat row that
+was read when its person sent the command from this window is read through
+it, and the host keeps that position for their other devices.
 
 **Read state follows the person** (maintainer decision, 2026-12-13). Each host
 keeps how far its own person has read each thread, journaled forward-only as

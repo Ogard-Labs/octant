@@ -29,14 +29,18 @@ falls past the cut only when 1,000 other Chats changed after it last moved.
 Code navigation, Code bootstrap and the running-thread read list threads that
 are not archived, and the Work bootstrap does the same, so a list stops growing
 with history and a paired device stays under its answer cap. Archived threads
-page newest first through `GET /api/code/archived` and
-`GET /api/work/threads/archived`, each answering `{threads, nextCursor?}`;
-`?limit=` defaults to 50 and is refused above 100, `?before=` is the opaque
-cursor of the previous page, and any other query is refused. Both are admitted
-through the same prefixes as the other Code and Work reads. A page cuts the
-stored rows before the browse rule runs, so it can hold fewer threads than its
-limit and still carry a cursor. Work's gain is answer size: its threads are in
-memory, while Code's list read no longer decodes archived rows. A thread
+page newest first through `GET /api/code/archived`,
+`GET /api/work/threads/archived` and `GET /api/chat/archived`, each answering
+`{threads, nextCursor?}`; `?limit=` defaults to 50 and is refused above 100,
+`?before=` is the opaque cursor of the previous page, and any other query is
+refused. Each is admitted through the same prefix as its mode's other reads. A
+page cuts the stored rows before the browse rule runs, so it can hold fewer
+threads than its limit and still carry a cursor. Work's gain is answer size: its
+threads are in memory, while Code's list read no longer decodes archived rows.
+Chat's bootstrap and navigation have always listed active threads only, and its
+title search answers nothing for an empty query, so the Chat archive read is
+the one list of archived Chat threads; it cuts the page in the database and
+leaves a Side Chat's hidden thread out, as the other Chat lists do. A thread
 archived while a window or phone has it open is read through its own thread
 route, not found in a list: `GET /api/code/threads/:id` for Code and
 `GET /api/work/threads/:id` for Work, which answers `{thread}` for a thread the
@@ -44,8 +48,9 @@ window may use, archived or not, and refuses a query. Opening an archived Work
 thread from the Archive page or search, the phone, the thread's environment
 panel, its files and the command line read it there, and a window never
 discards an unsent draft because a list lacks the thread. A host that predates
-the archive routes answers 404, and a client then shows no archived Code or Work
-threads rather than failing its page; one that predates the Work thread route
+an archive route answers 404, and a client then shows no archived threads of
+that mode, and says that part of the archive is unavailable, rather than
+failing its page; one that predates the Work thread route
 answers 404 and the client reads the Work bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
 
