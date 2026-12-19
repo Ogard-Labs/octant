@@ -67,10 +67,20 @@
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
-#settings-permissions .shield-servers__block > :is(.shield-servers__note, .shield-servers__empty),
-#settings-permissions .setfold__body > :is(.shield-servers__note, .shield-servers__empty) {
+#settings-permissions .shield-servers__block > .shield-servers__note,
+#settings-permissions .setfold__body > .shield-servers__note {
   max-width: none;
   margin: 0;
+}
+
+/* An empty list's line under a sentence, in that block or in a fold that
+   holds no rows, adds no inset of its own: the block or the fold already pads
+   to the content edge, and with the shared line's 16px it stood a step right
+   of the sentence above it. */
+#settings-permissions .shield-servers__block > .setempty,
+#settings-permissions .setfold__body:not(:has(> :is(.setrow, .setgroup))) > .setempty {
+  min-height: 0;
+  padding: 0;
 }
 
 /* A missing SSH agent is the group's notice row, on the block's inset and in
@@ -92,8 +102,8 @@
   list-style: none;
 }
 
-/* Block a tool's line holds a field, a provider and Block; a tool's name is
-   short, so the field is narrower and the row's sentence keeps its width. */
-#settings-permissions .setrow[data-setting-id="blocked-tools-add"] .setadd__line > input {
-  width: 140px;
+/* A field you type a name into and add is 180px on every row of the page,
+   in the wider group too: 240, 180 and 140px fields read as three forms. */
+#settings-permissions .sandbox-policy .setadd {
+  --oct-settings-control: 180px;
 }

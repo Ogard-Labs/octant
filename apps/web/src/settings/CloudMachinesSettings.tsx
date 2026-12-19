@@ -13,7 +13,7 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingsFold } from "./primitives";
+import { SettingsEmptyRow, SettingsFold } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 
 export type CloudMachinesClient = Required<
@@ -237,7 +237,7 @@ export function CloudMachinesSettings(props: {
     >
       <p className="shield-servers__note">{CLOUD_MACHINES_INTRO}</p>
       {view.machines.length === 0 ? (
-        <p className="shield-servers__empty">No machines were created.</p>
+        <SettingsEmptyRow>No machines were created.</SettingsEmptyRow>
       ) : (
         <ul aria-label="Cloud machines" className="shield-servers__list">
           {view.machines.map((machine) => {

@@ -1226,8 +1226,10 @@ group outside the fold, reads "(not protected)" and offers **Protect again**. Re
 focused, **Remove protection**), because every agent can then read those
 files; the host journals the confirmed removal. Paths the person added follow
 as rows with Remove (no confirmation), then one "Protect another path" row whose
-field and **Add** end the row (`SettingsAddField`); a refused path is said in the section's
-feedback line. A device the host's own person paired edits the section as a
+field and **Add** end the row (`SettingsAddField`); a refused path is said
+under its field (`OctantFieldError`, the field `aria-invalid`) and goes as soon
+as the path changes, while a refused removal is the section's notice. A grey
+line under the card read as a fourth way to say something was wrong. A device the host's own person paired edits the section as a
 local window does (maintainer decision, 2026-11-12), from Permissions in the
 paired browser's Computer settings; any other paired device sees none of it.
 **Blocked tools** follows Protected files in Settings › Permissions: one row
@@ -1235,11 +1237,12 @@ per blocked tool, its name with the provider and "Blocked" as meta and an
 **Unblock** button, then a "Block a tool" row whose add line ends the row
 (`SettingsAddField`): a text field taking the provider's own tool name or
 `server__tool` for a tool of one of its MCP servers, a provider select (Claude
-Code, Codex, OpenCode, Pi) and a **Block** button, the field at 140px so the
-row's sentence keeps its width beside three controls. The list starts empty and applies with or without Strict, at every
+Code, Codex, OpenCode, Pi) and a **Block** button, the field at the 180px of
+every add field on the page (Add folder, a local service, Protect another path,
+a safe place's value), since 140, 180 and 240px fields read as three forms. The list starts empty and applies with or without Strict, at every
 level, from the next launch of that provider. A name the provider cannot
 block (Codex blocks only shell, view_image, web_search and MCP server tools)
-is refused in the section's feedback line, and the draft stays. A paired
+is refused under the field, and the draft stays. A paired
 device may change the list on the host; a window with no client for it says
 the list is set on the host machine. Enforcement is in [Architecture:
 Security and authority](../architecture.md#security-and-authority).
@@ -1255,12 +1258,16 @@ gets the same Strict control as it becomes accepted there
 ([Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)).
 
 Its rows sit in the section's card (`.setgroup`), like every other Settings
-page: Applies to in one card whose last row is one notice (the Strict line,
+page: Applies to (each scope named on one line of its 180px list, a session's
+thread title cut after a whole word, since the list is as wide as its select
+and a long title wrapped onto three lines) in one card whose last row is one notice (the Strict line,
 then enrollment and running-work notes when they apply), since a card of
 stacked info lines read as a second notice style; Effective protection through
-Personal files and credentials in the next, whose controls are 240px wide so
-"Follow Safe networks settings" is never cut, ending on the Advanced
-protections and limitations fold row, a **Recently blocked actions** row that
+Personal files and credentials in the next, whose selects are 240px wide so
+"Follow Safe networks settings" is never cut (its add fields keep the page's
+180px; a refused folder is said under its field), ending on the Advanced
+protections and limitations fold row (its own lines in plain words: what a
+turn "can also read" and "can also write"), a **Recently blocked actions** row that
 says "None" or how many wait (each then follows with its Allow, Remember and
 Keep blocked answers), and a **Save these protections** row with Reload, Use
 inherited policy and Save sandbox restrictions at its end. The panel shows effective Strict state and source, full folder paths, supported
@@ -1421,9 +1428,11 @@ kind in the meta role, its value in the code font, an optional port, and a
 quiet Remove. Each list is rows like every Settings list: it opens with a row
 naming it and its count, with Save at that row's end (Save sends the whole
 list), and ends with an **Add a place** row whose Kind, value, optional Port
-and Add place end the row, their names spoken rather than printed above them,
+and Add place end the row (Kind and value 180px, as every select and add field
+in Settings, the port 88px), their names spoken rather than printed above them,
 because labels over full-width fields were a second form style on a page of
-rows. Add place is held until the place has a name or address, as Add and
+rows. A port out of range, or no value, is said under the add line with its
+field `aria-invalid`, gone once that field changes. Add place is held until the place has a name or address, as Add and
 Block are on the same page. A refusal from the host shows inline in the alert
 role and marks the refused row; nothing decides validity in the renderer
 beyond a port's range. Each refused host row shows `host:port`, the runtime,

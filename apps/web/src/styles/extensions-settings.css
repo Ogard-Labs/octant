@@ -845,13 +845,10 @@
 }
 
 /* The selects sit in a layout-free wrapper, so these reach them as
-   descendants; a select's own width is the whole line. */
-.safe-networks__add .safe-networks__kind-field {
-  width: 112px;
-}
-
-.safe-networks__add .safe-networks__value-field {
-  width: 160px;
+   descendants; a select's own width is the whole line. The kind and the
+   place take the width of every Settings select and add field. */
+.safe-networks__add :is(.safe-networks__kind-field, .safe-networks__value-field) {
+  width: var(--oct-settings-control, 180px);
 }
 
 .safe-networks__add .safe-networks__port-field {
@@ -894,8 +891,7 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.shield-servers__note,
-.shield-servers__empty {
+.shield-servers__note {
   margin: 0 0 var(--oct-space-3);
   max-width: 560px;
   color: var(--oct-meta);

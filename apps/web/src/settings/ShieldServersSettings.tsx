@@ -35,6 +35,7 @@ import {
 import {
   SettingRow,
   SettingsCompactRow,
+  SettingsEmptyRow,
   SettingsFold,
   SettingsSection,
   SettingsState,
@@ -318,7 +319,7 @@ function ServerEditor(props: ServerEditorProps) {
       <div className="shield-servers__block">
         {props.lead}
         {servers.length === 0 ? (
-          <p className="shield-servers__empty">No servers registered.</p>
+          <SettingsEmptyRow>No servers registered.</SettingsEmptyRow>
         ) : (
           <ul
             aria-label={forProject === undefined ? "Registered servers" : `${forProject} servers`}

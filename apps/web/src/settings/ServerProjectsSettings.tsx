@@ -33,7 +33,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { SettingsFold, SettingsSection, SettingsState } from "./primitives";
+import { SettingsEmptyRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
 import { ShieldServersSettings } from "./ShieldServersSettings";
 
 export interface ServerProjectsSettingsProps {
@@ -252,7 +252,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
             </div>
             {view.projects.length === 0 ? (
-              <p className="shield-servers__empty">No folders on a server are bound.</p>
+              <SettingsEmptyRow>No folders on a server are bound.</SettingsEmptyRow>
             ) : (
               <ul aria-label="Server Projects" className="shield-servers__list">
                 {view.projects.map((project) => (
@@ -466,7 +466,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               Octant checks the folder on the server before it binds it.
             </p>
             {chosenServer === undefined ? (
-              <p className="shield-servers__empty">Register a server above first.</p>
+              <SettingsEmptyRow>Register a server above first.</SettingsEmptyRow>
             ) : (
               <form
                 aria-label="Bind a folder on a server"

@@ -6,6 +6,7 @@ import {
   type BlockedToolsSettings as BlockedToolsSnapshot,
 } from "@octant/contracts/blocked-tools";
 import { useCallback, useEffect, useId, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -67,7 +68,9 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
   const [provider, setProvider] = useState<BlockableToolProvider>("claude");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  // A refused name is said under its own field; any other refusal (an
+  // unblock, a stale list) is the section's notice.
+  const [problem, setProblem] = useState<{ readonly text: string; readonly field: boolean }>();
 
   const load = useCallback(async () => {
     if (client === undefined) return;
@@ -89,6 +92,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
     blocked: boolean,
   ): Promise<boolean> {
     if (client === undefined || settings === undefined) return false;
+    const field = blocked;
     let command: BlockedToolsCommand;
     try {
       command = decodeBlockedToolsCommand({
@@ -99,9 +103,10 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
         expectedVersion: settings.version,
       });
     } catch {
-      setProblem(
-        "Use the provider's own tool name, or server__tool for a tool of one of its MCP servers.",
-      );
+      setProblem({
+        text: "Use the provider's own tool name, or server__tool for a tool of one of its MCP servers.",
+        field,
+      });
       return false;
     }
     setBusy(true);
@@ -112,11 +117,11 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
         setSettings(result.settings);
         return true;
       }
-      setProblem(result.message);
+      setProblem({ text: result.message, field: field && result.reason !== "stale-version" });
       if (result.reason === "stale-version") await load();
       return false;
     } catch {
-      setProblem("Blocked tools could not be changed.");
+      setProblem({ text: "Blocked tools could not be changed.", field: false });
       return false;
     } finally {
       setBusy(false);
@@ -181,12 +186,24 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
           >
             {/* The tool's name, its provider and Block are one line at the
                 row's end, so the title keeps its sentence beside them. */}
-            <SettingsAddField>
+            <SettingsAddField
+              error={
+                problem?.field === true ? (
+                  <OctantFieldError id={`${ids}-error`}>{problem.text}</OctantFieldError>
+                ) : undefined
+              }
+            >
               <OctantInput
+                aria-describedby={problem?.field === true ? `${ids}-error` : undefined}
+                aria-invalid={problem?.field === true}
                 aria-label="Tool to block"
                 disabled={busy}
                 id={`${ids}-tool`}
-                onChange={(event) => setDraft(event.currentTarget.value)}
+                onChange={(event) => {
+                  setDraft(event.currentTarget.value);
+                  // The line goes as soon as the person changes what it was about.
+                  if (problem?.field === true) setProblem(undefined);
+                }}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
@@ -214,8 +231,8 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
           </SettingRow>
         </div>
         <div className="settings-feedback-slot" aria-live="polite">
-          {problem === undefined ? null : (
-            <OctantFieldError className="settings-section-line">{problem}</OctantFieldError>
+          {problem === undefined || problem.field ? null : (
+            <OctantAlert tone="danger">{problem.text}</OctantAlert>
           )}
         </div>
       </>
