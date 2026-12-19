@@ -33,6 +33,82 @@ function makeHub(
 }
 
 describe("PhoneNotificationSettings", () => {
+  const blocked = {
+    audience: "off",
+    pilotRequired: true,
+    pilotSize: null,
+    registrations: { ios: 0, android: 0, lastFailed: 0 },
+  };
+
+  it("shows the running host's audience independently of its switch without sending or changing anything", async () => {
+    const { hub, calls } = makeHub({
+      "push-sender-status": { status: 200, body: { pushSender: off, readiness: blocked } },
+    });
+    render(<PhoneNotificationSettings hub={hub} />);
+    expect(
+      await screen.findByText(/Phone audience off\. Pilot required\. .*0 iOS · 0 Android/),
+    ).toBeTruthy();
+    expect(calls.map((call) => call.operation)).toEqual(["push-sender-status"]);
+  });
+
+  it("separates pilot size from selected registrations and never echoes device details", async () => {
+    const readiness = {
+      ...blocked,
+      audience: "pilot",
+      pilotSize: 4,
+      registrations: { ios: 2, android: 1, lastFailed: 1 },
+      deviceIds: ["private-device"],
+    };
+    const { hub } = makeHub({
+      "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
+    });
+    const { container } = render(<PhoneNotificationSettings hub={hub} />);
+    expect(await screen.findByText(/Pilot audience of 4 phones\. Pilot required\./)).toBeTruthy();
+    expect(container.textContent).toContain("2 iOS · 1 Android. Last delivery failed on 1 phone.");
+    expect(container.textContent).not.toContain("private-device");
+  });
+
+  it.each([
+    [{ ...blocked, audience: "invalid" }, "Invalid phone audience. Delivery blocked."],
+    [
+      { ...blocked, audience: "on", pilotRequired: false },
+      "Phone audience unrestricted. Pilot not required.",
+    ],
+    [{ ...blocked, registrations: null }, "Registration counts unavailable."],
+    [
+      { ...blocked, registrations: { ios: -1, android: 2, lastFailed: 0 } },
+      "Registration counts unavailable.",
+    ],
+    [
+      { ...blocked, registrations: { ios: 1, android: 0, lastFailed: 0 } },
+      "Phone audience unavailable.",
+    ],
+    [{ ...blocked, audience: "on" }, "Phone audience unavailable."],
+    [{ ...blocked, audience: "pilot", pilotSize: 0 }, "Phone audience unavailable."],
+    [undefined, "Phone audience unavailable."],
+  ] as const)("handles incomplete or restricted audience data %#", async (readiness, expected) => {
+    const { hub } = makeHub({
+      "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
+    });
+    render(<PhoneNotificationSettings hub={hub} />);
+    expect(await screen.findByText(expected, { exact: false })).toBeTruthy();
+    expect(
+      screen.getByRole("switch", { name: "Phone notifications" }).getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
+  it("drops the previous audience when the status refresh fails", async () => {
+    const { hub } = makeHub({
+      "push-sender-status": { status: 200, body: { pushSender: off, readiness: blocked } },
+    });
+    const view = render(<PhoneNotificationSettings hub={hub} />);
+    expect(await screen.findByText(/Phone audience off/)).toBeTruthy();
+    const failed = makeHub({ "push-sender-status": { status: 503, body: {} } });
+    view.rerender(<PhoneNotificationSettings hub={failed.hub} />);
+    expect(await screen.findByText(/settings could not be read/)).toBeTruthy();
+    expect(screen.queryByText(/Phone audience off/)).toBeNull();
+  });
+
   it("starts off on any host, turns on direct sending, and shows only whether credentials are stored", async () => {
     const user = userEvent.setup();
     const { hub, calls } = makeHub({

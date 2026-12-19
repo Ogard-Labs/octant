@@ -234,7 +234,11 @@ what Octant sends while a person is away: **Phone notifications**, whose
 Apple push key and Google service account are rows in the same group as its
 switches, each saying whether it is stored, with **Add key…** or **Add
 account…** opening the fields in a Settings form dialog (a key is set once,
-so its four fields no longer fill the page every visit), **Push for other
+so its four fields no longer fill the page every visit). Below those rows
+the local window shows the host's audience, whether a pilot is required,
+pilot size when applicable and aggregate registration and failure counts.
+Unavailable counts stay distinct from zero. This snapshot is independent of
+the switch and proves neither permission nor delivery. Next come **Push for other
 computers**, a **Push sender** row whose secondary **Open Remote access** opens
 the hub's switch there (the switch stays with the hub it belongs to; Settings
 search finds it from both words; a row's action is a button, not a link in a
