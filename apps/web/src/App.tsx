@@ -13587,6 +13587,7 @@ function LaunchedShell(
         />
         {windowNotice === undefined ? null : (
           <OctantToast
+            {...(windowNotice.action === undefined ? {} : { action: windowNotice.action })}
             detail={windowNotice.detail}
             // A notice that confirms something done leaves on its own, after the
             // app's passing-notice time; a newer one starts its own timer.

@@ -2232,10 +2232,20 @@ is costly to render mounts only while open.
 
 - **Purpose.** A transient acknowledgement or a failure to notice.
 - **Anatomy.** `title`, `detail`, `tone` (neutral, success, warning, danger),
-  `action` (one, or a few that stand in the sentence), `onDismiss`.
+  `action`, `onDismiss`. One action is a 24px secondary button in a trailing
+  slot before Dismiss, on the title's line, its label ending in an ellipsis
+  past 12rem; a few stand in a row under the words. Inline after the words,
+  Undo read as a dotted abbreviation and moved with the length of a thread's
+  name. A confirmation of something the person just did (Pinned, Settled,
+  Leaves no trace) is `success`, with the check; `neutral` and its round mark
+  are for information the person did not cause. Where a change is undone
+  somewhere else, the notice's button goes there ("Undo in Settings") rather
+  than naming the place in its sentence.
 - **Tokens.** 12px padding, 8px gap, `--oct-radius-lg`, the opaque float and
   `--octant-shadow-pop`; a 16px semantic mark; title 14/500 on a 24px line; detail 13px muted;
-  Dismiss a 24px icon button with a 16px glyph. The stack (`.toast-stack`) is
+  Dismiss a 24px icon button with a 16px glyph. A notice is as wide as its
+  words need, up to the stack's 420px, and centred in it: a two-word notice
+  filled a 420px card that stood mostly empty. The stack (`.toast-stack`) is
   fixed under the window row, centred on the window (not on a pane), at most
   420px wide, at `--oct-z-toast`. Its padding is one 48px inset on every side,
   the shadow's reach, given back above by its margin so the first notice stays

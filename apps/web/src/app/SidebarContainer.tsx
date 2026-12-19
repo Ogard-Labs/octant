@@ -490,8 +490,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       title: "Leaves no trace",
                       detail: `${
                         title.trim() === "" ? "This thread" : `“${title.trim()}”`
-                      } leaves no trace in memory. Undo it in Settings › Memory.`,
+                      } leaves no trace in memory.`,
                       tone: "success",
+                      // Undone where it is kept, so the notice's one button goes there.
+                      action: {
+                        label: "Undo in Settings",
+                        onSelect: () => void actions.openSettings({ section: "memory" }),
+                      },
                     }
                   : couldNotDo(result.message),
               ),

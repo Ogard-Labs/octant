@@ -2540,10 +2540,12 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
-/* components.css draws the float; over a thread's text it is opaque. */
+/* components.css draws the float; over a thread's text it is opaque. As wide
+   as its words, up to the stack's: a two-word notice filled 420px. */
 .toast {
   --octant-float-glass: var(--octant-float);
   pointer-events: auto;
+  justify-self: center;
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
@@ -2595,19 +2597,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   white-space: pre-wrap;
 }
 .toast .toast__action {
-  /* Inline, not a 24px inline-flex box: that made the line holding the action
-     taller than every other line of the message. */
-  display: inline;
-  min-height: 0;
-  height: auto;
-  gap: var(--oct-space-1);
-  padding: 0;
-  margin-inline-start: var(--oct-space-1);
-  font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  white-space: normal;
-  vertical-align: baseline;
+  max-width: 12rem;
+}
+.toast__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
 }
 
 /* ─── breadcrumb ────────────────────────────────────────────────────── */

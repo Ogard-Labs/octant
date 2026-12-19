@@ -55,6 +55,39 @@ describe("OctantToast", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Update downloaded");
   });
 
+  it("puts one action after the words and before Dismiss, and several in a row under the words", () => {
+    const { unmount } = render(
+      <OctantToast
+        action={{ label: "Undo", onSelect: () => undefined, inPlace: true }}
+        detail="Launch review deck"
+        onDismiss={() => undefined}
+        title="Pinned"
+      />,
+    );
+    const names = () => screen.getAllByRole("button").map((button) => button.textContent);
+    expect(names()).toEqual(["Undo", ""]);
+    expect(screen.getByText("Launch review deck").parentElement).not.toContainElement(
+      screen.getByRole("button", { name: "Undo" }),
+    );
+    unmount();
+
+    render(
+      <OctantToast
+        action={[
+          { label: "Clone", onSelect: () => undefined, inPlace: true },
+          { label: "Start without a Project", onSelect: () => undefined, inPlace: true },
+        ]}
+        detail="Octant has no Project for this repository."
+        onDismiss={() => undefined}
+        title="Open a link"
+      />,
+    );
+    expect(names()).toEqual(["Clone", "Start without a Project", ""]);
+    expect(
+      screen.getByText("Octant has no Project for this repository.").parentElement,
+    ).toContainElement(screen.getByRole("button", { name: "Clone" }));
+  });
+
   it("leaves by itself after its time, and stays while the pointer is on it", () => {
     vi.useFakeTimers();
     try {
