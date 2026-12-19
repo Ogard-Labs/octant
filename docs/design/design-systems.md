@@ -51,10 +51,11 @@ this sense too.
 - **Tokens and Canvas.** Each token passes the same rule as a design's own
   brand (`designBrandTokenRefusal`): a colour is a hex value or a colour
   function, a radius or step is a bounded length, and nothing may end its
-  declaration or load a resource. A font stack keeps only the system faces and
-  generic families Canvas can draw and says which faces it left out, because
-  no design loads a web font; a stack with none left is refused. At most 32
-  tokens are carried, in file order. Every token is reported as `carried`,
+  declaration or load a resource. A font stack keeps only the system faces,
+  Octant's bundled faces (Fraunces, Plus Jakarta Sans, Geist, and Geist Mono,
+  drawn from the app's own files), and generic families Canvas can draw, and
+  says which faces it left out, because no design loads a web font; a stack
+  with none left is refused. At most 32 tokens are carried, in file order. Every token is reported as `carried`,
   `adjusted` (a font stack shortened), or `refused` with the reason, so the
   person sees exactly what reaches Canvas. The pure reader is
   `readDesignSystem` in `@octant/domain/design-system-policy`; the host parses
@@ -96,24 +97,29 @@ this sense too.
   danger) and text stay the reader's theme, because they are tuned for
   contrast on the reader's light or dark scheme and a brand's usually suit
   one; colour never stands alone, since every mark keeps its dash, shape, or
-  label ([Canvas visuals](canvas-visuals.md)). The renderer writes the colours
-  as custom properties on the document (`canvasDesignSystemProperties`, which
+  label ([Canvas visuals](canvas-visuals.md)). A design system whose tokens
+  name `color-scheme` is a [look](canvas.md#looks): its scheme is known and
+  its roles are drawn together, so typed blocks take every role it sets,
+  status tones, text, ground, and faces included. The renderer writes the
+  colours as custom properties on the document (`canvasDesignSystemProperties`, which
   repeats the brand rule on every value) and on a deck's Present view, which
   opens outside it; the HTML file export draws its charts and treemaps with
-  the same palette. A public share draws typed blocks as data tables, so it
-  carries no design system and needs no new share version.
+  the same palette. A public share draws typed blocks as data tables and
+  carries a design system only when it is a look, at share version 22
+  ([Canvas public links](canvas-public-links.md)).
 - **A Canvas created in the Project follows it.** When an agent creates a
   Canvas in a Project whose own design system carries tokens, the host stamps
   that design system on it; the model never names one. A revision keeps
   whatever the Canvas follows. The Canvas carries its own copy, so a later
   edit to the file changes the Canvas only when someone applies it again.
 - **Swapping a Canvas's design system.** The Canvas's More menu offers
-  **Design system…** on the head version of a Canvas that belongs to a
-  Project. It lists the Project's design systems (`GET
-/api/canvas/design-systems`) and switches to one or to none
+  **Look…** on the head version of a Canvas. It lists Octant's looks
+  ([Canvas: Looks](canvas.md#looks)) and, for a Canvas that belongs to a
+  Project, the Project's design systems (`GET
+/api/canvas/design-systems`), and switches to one or to none
   (`POST /api/canvas/design-system-apply`, command
-  `canvas-design-system-apply` naming a location or `null`). The host reads
-  the chosen file under the Canvas's own Project, never one the window names,
+  `canvas-design-system-apply` naming a look, a location, or `null`). The host
+  reads the chosen file under the Canvas's own Project, never one the window names,
   refuses a file it cannot read as `unavailable`, and journals the switch as a
   new version recorded as the host's person, like a deck proposal: the
   Canvas follows the new design system and every design drawn in a brand is
@@ -186,8 +192,9 @@ existing folder, and refuses to replace a file that exists.
   and accent, unsafe values left out, the version-28 gate, and a switch that
   redraws brand designs, switches to none, and refuses a stale head.
 - `apps/server/src/canvasRoutes.test.ts`: the switch reads the file from the
-  Canvas's Project, refuses one it cannot read, journals versions, and
-  switches back to none.
+  Canvas's Project, refuses one it cannot read, journals versions, switches to
+  a look and back to none, and refuses an unknown look. The rest of the looks'
+  checks are listed under [Canvas: Verification](canvas.md#verification).
 - `apps/server/src/canvas/artifactDocumentRender.test.ts`: an HTML export
   draws charts in the design system's colours.
 - `packages/domain/src/projectPolicy.test.ts`,

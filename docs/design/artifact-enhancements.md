@@ -1,8 +1,8 @@
 # Proposal: clean, beautiful, interactive artifacts
 
-**Status: accepted as direction (maintainer, 2026-12-19). Nothing here is
-built.** [Canvas](canvas.md), [Canvas visuals](canvas-visuals.md),
-[Project design systems](design-systems.md), and
+**Status: accepted as direction (maintainer, 2026-12-19). Phase 1, looks, is
+built; nothing else here is.** [Canvas](canvas.md),
+[Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
 owning specification in the same PR, with its own Canvas schema version and,
@@ -72,71 +72,31 @@ well it responds:
 
 ### Looks for every artifact
 
-A **look** is a preset for the existing `theme: "brand"`
-([Canvas: Presentation and schema versions](canvas.md#presentation-and-schema-versions)),
-applied to a whole Canvas rather than one design.
+**Built in phase 1.** A look is a brand that names its `color-scheme`, worn by a
+whole Canvas. The six presets, the **Look** menu, an agent's look, and how
+typed blocks, designs, exports, the phone, and public links draw a look are
+specified in [Canvas: Looks](canvas.md#looks),
+[Canvas visuals](canvas-visuals.md#design-frame-kit),
+[Project design systems](design-systems.md#where-it-is-used), and
+[Canvas public links](canvas-public-links.md). Still to come:
 
-- **`brand` gains three things**, each behind a Canvas schema version:
-  - A `color-scheme` token: `light` (the default, so every brand design drawn
-    today is unchanged) or `dark`. A dark brand starts from a neutral dark base
-    for each role. It still never reads the workspace theme, so every surface
-    draws it identically. A brand that names its scheme is a complete look, so
-    typed blocks take all of its roles (background, surfaces, text, borders,
-    status tones, faces), where a design system without one lends typed blocks
-    only its chart colours and accent, as today.
-  - `font-*` tokens may name the bundled faces Octant installs itself
-    (Fraunces, Plus Jakarta Sans, Geist, and Geist Mono), ending in a generic
-    family so that an export without Octant's fonts falls back. `font-heading`
-    becomes a kit role, so headings take it.
-  - The chart colours a design system already names (`color-chart-1` to
-    `color-chart-6`) reach a brand frame's series roles too, as they reach typed
-    blocks.
-  - A brand may also be applied to a running design: the host writes its tokens and
-    the frame kit into the running page it serves, which lifts
-    `design-brand-refused` for running designs. Today the host writes nothing
-    into a running page, so this ships with the library kit in phase 9, after
-    the [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
-    is updated for it.
-- **Six presets.** Octant ships six looks in `packages/domain`, each with a
-  light and a dark scheme, so twelve tested variants. Six covers the range
-  people ask for while keeping every preset, in both schemes, drawn across every
-  recipe in the visual check. Anything more specific comes from the
-  [generator](#look-and-template-generator). The working names and characters,
-  all built from the bundled faces:
-
-  | Look          | Faces                                     | Character                                        | Made for                                      |
-  | ------------- | ----------------------------------------- | ------------------------------------------------ | --------------------------------------------- |
-  | Quiet         | Geist                                     | Neutral greys, one blue accent, close to the app | Specs, reviews, plans, everyday documents     |
-  | Editorial     | Fraunces headings, Plus Jakarta Sans body | Warm paper and ink, generous measure             | Articles, briefs, reports, proposals          |
-  | Keynote       | Plus Jakarta Sans in heavy weights        | A deep stage, one vivid accent, large type       | Presentations, launches, all-hands            |
-  | Technical     | Geist and Geist Mono                      | Cool slate, a teal accent, dense and exact       | Architecture, engineering reviews, dashboards |
-  | Studio        | Fraunces display, Geist body              | Soft sand and terracotta, rounded                | Product pitches, design briefs, landing pages |
-  | High contrast | Geist                                     | Black and white, 7:1 text, heavy marks           | Projectors, print, accessibility              |
-
-  A test holds every preset in both schemes to text contrast on its background
-  and surface (7:1 for High contrast), series contrast against the background,
-  distinct status tones, and the 32-token budget.
-
+- **Brand on running designs.** A brand may also be applied to a running
+  design: the host writes its tokens and the frame kit into the running page it
+  serves, which lifts `design-brand-refused` for running designs. Today a
+  running design takes only the roles of the workspace theme, or of the look a
+  Canvas wears, never a brand of its own, so this ships with the library kit in
+  phase 9, after the
+  [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+  is updated for it.
 - **Faces beyond the bundled ones.** No further faces are bundled. A look may
   also name a face from the two font sources designs already have: a Project's
   `.woff2` file, or a Google font the host has already downloaded and cached
   ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
   Where a face cannot travel (a Project file on a public link, an export with no
   fonts), the look's generic family draws instead.
-- **Applying a look.** **Look** in the Canvas's More menu lists the presets
-  beside the Project's brand kit and design systems. Choosing one journals a
-  version that copies its tokens into the Canvas. Every typed block then draws
-  in them, through the path a Canvas that carries a design system already uses
-  ([Project design systems](design-systems.md#where-it-is-used)), and every
-  themed design draws as `brand`. The copy belongs to the document, so changing
-  a preset later changes only new artifacts. An agent can name a look when it
-  creates a Canvas, and `describe` lists the presets.
-- **Without a look**, nothing changes: typed blocks follow the workspace theme or
-  the Canvas's design system, and each design keeps its own theme.
-
-_Rationale:_ `brand` is the one theme that draws the same wherever an artifact
-is shown. A second theme mechanism for decks or documents would give the same
-Canvas two answers to the question of which colour a heading is.
+  This arrives in phase 3 with your looks and the generator, the first ways to
+  make a look that names such a face; the six presets use only the bundled
+  faces.
 
 ### Look and template generator
 
@@ -749,7 +709,7 @@ share service deployed before a desktop release publishes a new share version,
 as [Canvas public links](canvas-public-links.md#the-service) requires. A phase
 that changes what people can do links a user guide PR.
 
-1. **Looks.** `brand` gains the dark scheme, the bundled and cached faces, and
+1. **Looks (built).** `brand` gains the dark scheme, the bundled faces, and
    chart colours in frames. The six presets, the **Look** menu, the typography ladder,
    looks for maps, plans, math, and diagram tones, looks on the public link, and
    contrast and visual checks across every preset. No new dependency.
@@ -758,9 +718,10 @@ that changes what people can do links a user guide PR.
    entrances (diagram nodes and edges included), transitions, presenter view,
    image focus, video posters, decks on the public link, and deck and diagram
    checks. No new dependency.
-3. **Generator and library.** Templates, your looks, look files, the generator
-   dialog with its provider picker, the generator recipes and authoring guide,
-   and skill-contributed looks and templates. No new dependency.
+3. **Generator and library.** Templates, your looks, look files, cached and
+   Project faces in a look, the generator dialog with its provider picker, the
+   generator recipes and authoring guide, and skill-contributed looks and
+   templates. No new dependency.
 4. **Documents without a new dependency.** The document header, figures and
    cross-references, footnotes, coloured code, reading view, page setup, PDF
    breaks, contents, Word styles, and document checks.
@@ -809,8 +770,9 @@ Maintainer decisions, 2026-12-19:
 
 ## Open questions
 
-1. The presets' final names and token values, settled with their pictures in
-   phase 1.
+1. The presets' final names and token values. Phase 1 ships the working names
+   with values that pass the checks, drawn in every look's visual check
+   scene, for the maintainer to settle from those pictures.
 2. Should templates and saved looks travel to other computers through artifact
    replica sync, or stay on the host?
 3. Should reviewers on a public link be able to comment, with their comments
