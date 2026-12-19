@@ -122,6 +122,7 @@ function tool(
     childMarked?: boolean;
     drainRefusal?: () => string | undefined;
     resultTexts?: Readonly<Record<string, string>>;
+    now?: () => number;
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
     structuredOutputs?: StructuredOutputStore;
     waitReads?: Parameters<typeof childWaitsOnPerson>[0];
@@ -304,6 +305,7 @@ function tool(
         return true;
       },
       uuid: () => "00000000-0000-4000-8000-0000000000ee",
+      ...(options.now === undefined ? {} : { now: options.now }),
       sleep: options.sleep ?? (() => Promise.resolve()),
       ...(options.waitReads === undefined
         ? {}
@@ -4615,6 +4617,113 @@ describe("named provider profiles, per-model options, and cross-computer delegat
         peerJournal.helpers(ids.thread).find((row) => row.helper?.runId === remoteRunId)?.helper
           ?.generation,
       ).toBe(2);
+      connection.close();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("paces multi-helper remote polling per linked computer within the rolling 60-second peer budget", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-remote-poll-budget-"));
+    try {
+      const isoNow = "2026-10-18T12:00:00.000Z";
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => isoNow);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => isoNow,
+      });
+      const peerJournal = createPeerThreadActionsJournal({
+        journal,
+        connection,
+        hostId: () => "00000000-0000-4000-8000-0000000000aa",
+        localActorId: "00000000-0000-4000-8000-0000000000bb",
+        uuid: randomUUID,
+        clock: () => isoNow,
+      });
+      const remoteRunIds = [
+        "00000000-0000-4000-8000-000000000501",
+        "00000000-0000-4000-8000-000000000502",
+        "00000000-0000-4000-8000-000000000503",
+        "00000000-0000-4000-8000-000000000504",
+      ];
+      const remoteThreadIds = [
+        "00000000-0000-4000-8000-000000000601",
+        "00000000-0000-4000-8000-000000000602",
+        "00000000-0000-4000-8000-000000000603",
+        "00000000-0000-4000-8000-000000000604",
+      ];
+      for (const [idx, runId] of remoteRunIds.entries()) {
+        peerJournal.recordSent(ids.thread, {
+          memberId: ids.member as never,
+          projectId: decodeProjectId(ids.targetProject),
+          targetThreadId: decodeSiblingThreadId(remoteThreadIds[idx] ?? remoteThreadIds[0] ?? ""),
+          action: "launch",
+          outcome: "done",
+          helper: {
+            runId,
+            role: "implementation",
+            state: "working",
+            generation: 1,
+          },
+        });
+      }
+
+      let virtualNowMs = 1_000_000;
+      const polledThreads: string[] = [];
+      const instance = tool({
+        mode: "code",
+        now: () => virtualNowMs,
+        sleep: async (ms) => {
+          virtualNowMs += ms;
+        },
+        parent: {
+          parentMode: "code",
+          parentAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          liveAuthority: { ...authority, executionPolicy: "auto-accept-edits" },
+          workspaceParent: { threadId: ids.thread, mode: "code" },
+        },
+        remoteDelegation: () => ({
+          mayReachMembers: () => true,
+          journal: peerJournal,
+          remote: {
+            members: () => [{ memberId: ids.member as never, name: "macmini-devbox" }],
+            captureLink: () => () => true,
+            reachable: async () => true,
+            grant: async () => ({ status: "refused", kind: "unreachable" }),
+            capabilities: async () => ({ status: "refused", kind: "unavailable" }),
+            list: async () => ({ status: "refused", kind: "unreachable" }),
+            state: async (_memberId, _projectId, threadId) => {
+              polledThreads.push(String(threadId));
+              return { status: "state", response: { state: "working" } } as never;
+            },
+            read: async () => ({ status: "refused", kind: "unavailable" }),
+            act: async () => ({ status: "refused", kind: "unreachable" }),
+          },
+        }),
+      });
+
+      const outcome = await call(instance.set, {
+        operation: "wait",
+        runIds: remoteRunIds,
+        timeoutMs: 60_000,
+      });
+      expect(outcome.result).toMatchObject({
+        status: "still-running",
+        pending: remoteRunIds,
+      });
+      // Across 4 active helpers over a full 60-second window, total state polls to the same computer
+      // stay capped at <= 24 requests/minute (leaving >= 36 of the 60/min peer budget for actions/reads),
+      // while cycling fairly across every helper.
+      expect(polledThreads.length).toBeLessThanOrEqual(24);
+      for (const threadId of remoteThreadIds) {
+        expect(polledThreads.filter((polled) => polled === threadId).length).toBeGreaterThanOrEqual(
+          4,
+        );
+      }
       connection.close();
     } finally {
       rmSync(dir, { force: true, recursive: true });

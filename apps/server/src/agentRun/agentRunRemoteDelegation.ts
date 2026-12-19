@@ -33,7 +33,14 @@ import {
 } from "./agentRunDelegation";
 
 const REMOTE_SOURCE_LABEL = "remote-helper";
-export const REMOTE_HELPER_POLL_MS = 1_000;
+/** Per-helper minimum poll interval (`docs/design/agent-runs.md`: at most every 5 seconds). */
+export const REMOTE_HELPER_POLL_MS = 5_000;
+/** Minimum spacing between ongoing background state polls sent to the same linked computer. */
+export const REMOTE_MEMBER_POLL_INTERVAL_MS = 3_000;
+/** Rolling 60-second state-poll cap per linked computer, preserving >= 36 req/min of the 60/min peer budget for launches, reads, answers, steering, and cancellation. */
+export const REMOTE_MEMBER_MAX_POLLS_PER_MINUTE = 24;
+/** Backoff applied to background polling when a linked computer answers `rate-limited`. */
+export const REMOTE_MEMBER_RATE_LIMIT_BACKOFF_MS = 15_000;
 
 const remoteHelperLocks = new Map<string, Promise<void>>();
 
@@ -983,6 +990,7 @@ export async function refreshRemoteHelperState(
   parentThreadId: string,
   helper: RemoteHelperEntry,
   signal?: AbortSignal,
+  onRateLimited?: (memberId: HubMemberId) => void,
 ): Promise<RemoteHelperEntry> {
   return await withRemoteHelperLock(parentThreadId, helper.runId, async () => {
     const current = findRemoteHelper(port, parentThreadId, helper.runId) ?? helper;
@@ -1005,6 +1013,10 @@ export async function refreshRemoteHelperState(
       signal === undefined ? undefined : { signal },
     );
     if (stateRes.status === "refused") {
+      if (stateRes.kind === "rate-limited") {
+        onRateLimited?.(current.memberId);
+        return current;
+      }
       if (stateRes.kind === "unauthorized" || stateRes.kind === "unsupported") {
         port.journal.recordSent(parentThreadId, {
           memberId: current.memberId,
