@@ -1,4 +1,4 @@
-import type { CanvasLookFontsOutcome } from "@octant/contracts/canvas";
+import type { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { installCanvasLookDeclaredFaces, useCanvasLookFaces } from "./useCanvasLookFaces";

@@ -8,7 +8,7 @@ import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import { CanvasThreadReferenceCard } from "./CanvasThreadReferenceCard";
 import { CreateCanvasDraft } from "./CreateCanvasDraft";
 import { CanvasCreatePanel } from "./CanvasCreatePanel";
-import { CanvasGeneratorContext } from "./canvasGenerator";
+import { CanvasGeneratorContext } from "./canvasGeneratorContext";
 import { CanvasThreadReferenceCardList } from "./CanvasThreadReferenceCardList";
 import { InlineThreadCanvas, ThreadCanvases } from "./InlineThreadCanvas";
 import { useThreadCanvasCards } from "./useThreadCanvasCards";

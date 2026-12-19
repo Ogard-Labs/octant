@@ -16,7 +16,7 @@ import {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasHtmlImport } from "./CanvasHtmlImport";
-import { useCanvasGenerator } from "./canvasGenerator";
+import { useCanvasGenerator } from "./canvasGeneratorContext";
 
 export interface CanvasCreatePanelProps {
   readonly client: CanvasClient;

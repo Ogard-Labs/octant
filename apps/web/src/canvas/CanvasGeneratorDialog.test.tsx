@@ -22,8 +22,18 @@ vi.mock("../providers/ModelPicker", () => ({
 }));
 
 const groups = [
-  { instance: { id: "a" }, sections: [{ models: [{ model: { id: "first" } }] }] },
-  { instance: { id: "b" }, sections: [{ models: [{ model: { id: "second" } }] }] },
+  {
+    instance: { id: "a" },
+    sections: [{ models: [{ model: { id: "first" }, toolCapable: true }] }],
+  },
+  {
+    instance: { id: "b" },
+    sections: [{ models: [{ model: { id: "second" }, toolCapable: true }] }],
+  },
+  {
+    instance: { id: "c" },
+    sections: [{ models: [{ model: { id: "talker" }, toolCapable: false }] }],
+  },
 ] as unknown as ReadonlyArray<PickerGroup>;
 
 describe("CanvasGeneratorDialog", () => {
@@ -47,7 +57,8 @@ describe("CanvasGeneratorDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(onStart).toHaveBeenCalledWith({
       kind: "look",
-      description: "Calm, an ink-blue accent",
+      title: "New look",
+      prompt: expect.stringContaining("What I want: Calm, an ink-blue accent"),
       selection: { providerInstanceId: "b", modelId: "second" },
     });
   });
@@ -71,7 +82,7 @@ describe("CanvasGeneratorDialog", () => {
   it("starts nothing when no model can use the Canvas tool", () => {
     render(
       <CanvasGeneratorDialog
-        groups={[]}
+        groups={groups.slice(2)}
         initialKind="look"
         onClose={vi.fn()}
         onStart={vi.fn(async () => undefined)}

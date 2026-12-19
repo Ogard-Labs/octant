@@ -12,7 +12,7 @@ import {
 } from "react";
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
 import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
-import { useCanvasGenerator } from "./canvasGenerator";
+import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";

@@ -117,9 +117,7 @@ function templateBlock(block: CanvasBlock, omitted: CanvasTemplateOmission[]): C
       leftOut("project-source", blockLabel(block));
       return {
         ...block,
-        tasks: block.tasks.map(
-          ({ sourceIds: _sourceIds, ...task }) => task,
-        ) as unknown as typeof block.tasks,
+        tasks: block.tasks.map((task) => withoutField(task, "sourceIds")),
       };
     }
     case "treemap": {
@@ -127,19 +125,19 @@ function templateBlock(block: CanvasBlock, omitted: CanvasTemplateOmission[]): C
       leftOut("project-source", blockLabel(block));
       return {
         ...block,
-        nodes: block.nodes.map(
-          ({ sourceId: _sourceId, ...node }) => node,
-        ) as unknown as typeof block.nodes,
+        nodes: block.nodes.map((node) => withoutField(node, "sourceId")),
       };
     }
     case "bar-list": {
       if (!block.rows.some((row) => row.sourceId !== undefined)) return block;
       leftOut("project-source", blockLabel(block));
+      const [first, ...others] = block.rows;
       return {
         ...block,
-        rows: block.rows.map(
-          ({ sourceId: _sourceId, ...row }) => row,
-        ) as unknown as typeof block.rows,
+        rows: [
+          withoutField(first, "sourceId"),
+          ...others.map((row) => withoutField(row, "sourceId")),
+        ],
       };
     }
     case "design": {
@@ -222,16 +220,16 @@ export function canvasLookWithoutProjectFaces<
   );
   if (projectFaces.length === 0) return { designSystem, omitted: [] };
   const kept = (designSystem.fonts ?? []).filter((font) => font.source.kind !== "project-file");
-  const { fonts: _fonts, ...rest } = designSystem;
+  const faceless: Look = {
+    ...designSystem,
+    brand: canvasBrandWithoutFaces(
+      designSystem.brand,
+      projectFaces.map((font) => font.family),
+    ),
+  };
   return {
-    designSystem: {
-      ...rest,
-      brand: canvasBrandWithoutFaces(
-        designSystem.brand,
-        projectFaces.map((font) => font.family),
-      ),
-      ...(kept.length === 0 ? {} : { fonts: kept }),
-    } as unknown as Look,
+    designSystem:
+      kept.length === 0 ? withoutField(faceless, "fonts") : { ...faceless, fonts: kept },
     omitted: projectFaces.map((font) => ({
       what: "project-face" as const,
       label: clip(font.family),
@@ -263,6 +261,13 @@ export function canvasBrandWithoutFaces(
     if (stack.length > 0) kept[name] = stack.join(", ");
   }
   return kept;
+}
+
+/** A copy of an item without one of its optional fields, as the same type. */
+function withoutField<Item extends object>(item: Item, field: keyof Item): Item {
+  const copy = { ...item };
+  Reflect.deleteProperty(copy, field);
+  return copy;
 }
 
 function unquoted(family: string): string {

@@ -4,7 +4,6 @@ import {
   CanvasActionResult,
   type CanvasDesignAssetMarks,
   CanvasDesignAssetsOutcome,
-  CanvasLookFontsOutcome,
   CanvasDesignFontCatalogOutcome,
   CanvasDesignFontDownloadOutcome,
   type CanvasDesignFontDownloadRequest,
@@ -75,6 +74,7 @@ import {
   CanvasExportFolderResult,
   CanvasExportFolderView,
 } from "@octant/contracts/canvas-export-folder";
+import { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
 import {
   type CanvasNetworkAccessCommand,
   CanvasNetworkAccessResult,

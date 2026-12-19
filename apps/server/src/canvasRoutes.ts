@@ -42,7 +42,6 @@ import {
   decodeCanvasBlockId,
   decodeCanvasDesignAssetMarks,
   decodeCanvasDesignAssetsOutcome,
-  decodeCanvasLookFontsOutcome,
   decodeCanvasDesignRunOutcome,
   decodeCanvasDesignRunRequest,
   decodePublishedSnapshotRunOutcome,
@@ -87,7 +86,6 @@ import {
   type CanvasDesignAssetMarks,
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetsOutcome,
-  type CanvasLookFontsOutcome,
   type CanvasDefinition,
   type CanvasDesignBlock,
   type CanvasDesignRunOutcome,
@@ -126,6 +124,10 @@ import {
   referencedBundledDesignFonts,
 } from "@octant/domain";
 import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
+import {
+  decodeCanvasLookFontsOutcome,
+  type CanvasLookFontsOutcome,
+} from "@octant/contracts/canvas-look-fonts";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";

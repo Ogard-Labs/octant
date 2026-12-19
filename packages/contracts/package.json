@@ -216,6 +216,7 @@
     "./canvas-choice-answer": "./src/canvasChoiceAnswer.ts",
     "./canvas-tags": "./src/canvasTags.ts",
     "./canvas-library": "./src/canvasLibrary.ts",
+    "./canvas-look-fonts": "./src/canvasLookFonts.ts",
     "./computer-use-plugin": "./src/computerUsePlugin.ts",
     "./desktop-lease": "./src/desktopLease.ts",
     "./simulator-device": "./src/simulatorDevice.ts",

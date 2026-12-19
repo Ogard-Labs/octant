@@ -1,7 +1,8 @@
 import "../styles/canvas-forms.css";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ModelPicker } from "../providers/ModelPicker";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -9,19 +10,24 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
   CANVAS_GENERATOR_KINDS,
   CANVAS_GENERATOR_LABELS,
+  canvasGeneratorPickerGroups,
+  canvasGeneratorPrompt,
   canvasGeneratorSelection,
-  type CanvasGeneratorKind,
+  canvasGeneratorTitle,
 } from "./canvasGenerator";
+import type { CanvasGeneratorKind } from "./canvasGeneratorContext";
 
+/** The thread to start: its title, its first message, and its model. */
 export interface CanvasGeneratorRequest {
   readonly kind: CanvasGeneratorKind;
-  readonly description: string;
+  readonly title: string;
+  readonly prompt: string;
   readonly selection: ModelPickerSelection;
 }
 
 export interface CanvasGeneratorDialogProps {
   readonly initialKind: CanvasGeneratorKind;
-  /** Only models that can call the Canvas tool; see `canvasGeneratorPickerGroups`. */
+  /** The window's Chat models; the dialog offers those that can call the Canvas tool. */
   readonly groups: ReadonlyArray<PickerGroup>;
   /** The person's Chat choice, offered first when it can call the tool. */
   readonly preferred?: ModelPickerSelection;
@@ -49,8 +55,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const fieldId = useId();
   const [kind, setKind] = useState<CanvasGeneratorKind>(props.initialKind);
   const [description, setDescription] = useState("");
+  const groups = useMemo(() => canvasGeneratorPickerGroups(props.groups), [props.groups]);
   const [selection, setSelection] = useState<ModelPickerSelection | undefined>(() =>
-    canvasGeneratorSelection(props.groups, props.preferred),
+    canvasGeneratorSelection(groups, props.preferred),
   );
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -61,7 +68,12 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
     setRefusal(undefined);
     let failed: string | undefined;
     try {
-      failed = await props.onStart({ kind, description: description.trim(), selection });
+      failed = await props.onStart({
+        kind,
+        title: canvasGeneratorTitle(kind),
+        prompt: canvasGeneratorPrompt(kind, description),
+        selection,
+      });
     } catch {
       failed = "The thread could not be started. Try again.";
     }
@@ -118,7 +130,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
         <p className="canvas-create__label" id={`${fieldId}-model`}>
           Model
         </p>
-        {props.groups.length === 0 ? (
+        {groups.length === 0 ? (
           <p className="canvas-start-from__note" role="note">
             No model here can use the Canvas tool. Turn on one that can in Settings.
           </p>
@@ -126,7 +138,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           <ModelPicker
             ariaLabel="Model that makes it"
             disabled={busy}
-            groups={props.groups}
+            groups={groups}
             onSelect={(next) =>
               setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
             }
@@ -142,9 +154,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           />
         )}
         {refusal === undefined ? null : (
-          <div className="field-error" role="alert">
+          <OctantAlert tone="danger" layout="row">
             {refusal}
-          </div>
+          </OctantAlert>
         )}
         <div className="octant-dialog__actions canvas-create__actions">
           <OctantButton

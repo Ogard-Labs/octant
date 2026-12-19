@@ -77,12 +77,9 @@ import { ImageJobChangeRevisionContext } from "./image/ImageJobChangeRevision";
 import { CanvasChoiceAnswersChangeRevisionContext } from "./canvas/CanvasChoiceAnswersChangeRevision";
 import {
   CanvasGeneratorContext,
-  canvasGeneratorPickerGroups,
-  canvasGeneratorPrompt,
-  canvasGeneratorTitle,
   type CanvasGeneratorKind,
   type CanvasGeneratorPort,
-} from "./canvas/canvasGenerator";
+} from "./canvas/canvasGeneratorContext";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
@@ -6101,10 +6098,6 @@ function LaunchedShell(
     resolveDraftProviderSelection(chatProviderGroups, linkedModels.chat ?? sharedDraftSelection) ??
     resolveDraftProviderSelection(chatProviderGroups, firstRunChatDefault) ??
     firstSelectableProviderSelection(chatProviderGroups);
-  const canvasGeneratorGroups = useMemo(
-    () => canvasGeneratorPickerGroups(chatProviderGroups),
-    [chatProviderGroups],
-  );
   const visibleDraftSelection =
     activeMode === "chat"
       ? preferredChatSelection
@@ -10392,78 +10385,28 @@ function LaunchedShell(
     }
   }
 
-  /**
-   * Start the generator's thread: an ordinary Chat thread, in the Chat
-   * Project on screen if there is one, with the chosen model and a first
-   * message that sends the agent to the Canvas tool's guide. Resolves to why
-   * it could not start, or undefined once the thread is open.
-   */
+  /** Start the generator's thread; the code that does it loads on first use. */
   async function startCanvasGenerator(
     request: import("./canvas/CanvasGeneratorDialog").CanvasGeneratorRequest,
   ): Promise<string | undefined> {
-    const prompt = canvasGeneratorPrompt(request.kind, request.description);
-    const candidateChatProjectId =
+    const candidate =
       controller.workspace === undefined
         ? undefined
         : activePaneContext(controller.workspace, "chat").projectId;
-    const chatProjectId =
-      candidateChatProjectId !== undefined &&
-      candidateChatProjectId !== null &&
-      projectController.projects.some(
-        (candidate) =>
-          candidate.id === candidateChatProjectId &&
-          candidate.type === "chat" &&
-          candidate.lifecycle === "active",
+    const { startCanvasGeneratorThread } = await import("./canvas/canvasGeneratorStart");
+    return startCanvasGeneratorThread(request, {
+      chat: chatController,
+      chatProjectId: projectController.projects.some(
+        (project) =>
+          project.id === candidate && project.type === "chat" && project.lifecycle === "active",
       )
-        ? candidateChatProjectId
-        : undefined;
-    const created = await chatController.execute({
-      kind: "create-chat-thread",
-      title: canvasGeneratorTitle(request.kind),
-      ...(chatProjectId === undefined ? {} : { projectId: chatProjectId }),
+        ? (candidate ?? undefined)
+        : undefined,
+      openThread: openCreatedChatThread,
+      seedDraft: (threadId, prompt) =>
+        seedOpenedComposerDraft("chat", threadId, prompt, false, false),
+      closeDialog: () => setCanvasGeneratorKind(undefined),
     });
-    if (created?.kind !== "thread-created") {
-      return chatController.lastExecuteError.current ?? "The thread could not be created.";
-    }
-    let thread = created.thread;
-    const { providerInstanceId, modelId } = request.selection;
-    if (thread.providerInstanceId !== providerInstanceId || thread.modelId !== modelId) {
-      const changed = await chatController.execute({
-        kind: "change-chat-provider",
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        providerInstanceId,
-        modelId,
-      });
-      if (changed?.kind !== "thread-updated") {
-        // The thread exists; open it with the message ready, as a draft does.
-        if (await openCreatedChatThread(thread.id, thread.title, prompt)) {
-          chatController.reportError(
-            "The chosen model could not be applied. Choose it in the open thread and send.",
-          );
-          seedOpenedComposerDraft("chat", String(thread.id), prompt, false, false);
-        }
-        return undefined;
-      }
-      thread = changed.thread;
-    }
-    setCanvasGeneratorKind(undefined);
-    if (!(await openCreatedChatThread(thread.id, thread.title, prompt))) return undefined;
-    const sent = await chatController
-      .execute({
-        kind: "send-chat-turn",
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        prompt,
-      })
-      .catch(() => undefined);
-    if (sent === undefined) {
-      seedOpenedComposerDraft("chat", String(thread.id), prompt, false, false);
-      chatController.reportError(
-        "The first message could not be sent. Retry from the open thread.",
-      );
-    }
-    return undefined;
   }
 
   function openImageLibrary() {
@@ -13814,7 +13757,7 @@ function LaunchedShell(
                                           {canvasGeneratorKind === undefined ? null : (
                                             <Suspense fallback={null}>
                                               <CanvasGeneratorDialog
-                                                groups={canvasGeneratorGroups}
+                                                groups={chatProviderGroups}
                                                 initialKind={canvasGeneratorKind}
                                                 onClose={() => setCanvasGeneratorKind(undefined)}
                                                 onOpenProviderSettings={() =>
