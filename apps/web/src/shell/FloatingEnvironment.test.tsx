@@ -194,6 +194,39 @@ describe("the floating Environment card", () => {
     place.remove();
   });
 
+  it("leads back to the thread, with its pending count, where it takes the thread's place", () => {
+    const layer = document.createElement("div");
+    layer.className = "workspace-layer";
+    document.body.append(layer);
+    vi.spyOn(layer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+    act(() => setEnvironmentCardHost(layer));
+    try {
+      render(
+        <PaneDockToolsContext.Provider
+          value={{
+            model: { buttons: [], more: [] },
+            sidePanelShown: false,
+            onPress: vi.fn(),
+            onMenuAction: vi.fn(),
+            onTogglePanel: vi.fn(),
+            pendingCount: 2,
+          }}
+        >
+          <FloatingEnvironment onClose={vi.fn()}>
+            <p>Checkout facts</p>
+          </FloatingEnvironment>
+        </PaneDockToolsContext.Provider>,
+      );
+      const card = within(layer).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "thread");
+      expect(within(card).getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(within(card).getByRole("status")).toHaveTextContent("2 pending");
+    } finally {
+      layer.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("makes a native page give way to it while it is on screen, and stops when it closes", () => {
     const { unmount } = render(
       <FloatingEnvironment onClose={vi.fn()}>
@@ -290,6 +323,10 @@ describe("the floating Environment card", () => {
       expect(onClose).not.toHaveBeenCalled();
       resize(640);
       expect(card).toHaveAttribute("data-placement", "thread");
+      // A sheet docked in the pane: it takes the sheet's width, not the pane's,
+      // and knows how far above the pane's foot to stop.
+      expect(card.style.width).toBe("");
+      expect(card.style.getPropertyValue("--octant-side-sheet-clearance")).toBe("0px");
       act(() => {
         window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
       });
@@ -360,7 +397,9 @@ describe("the floating Environment card", () => {
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
       resize(819);
       expect(card).toHaveAttribute("data-placement", "thread");
-      expect(within(card).getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      // Docked as the pane's sheet beside the thread, its Close is the way back.
+      expect(within(card).getByRole("button", { name: "Close Environment" })).toHaveFocus();
+      expect(within(card).queryByRole("button", { name: "Back to thread" })).toBeNull();
       expect(within(card).getByRole("button", { name: "Unpin Environment" })).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -371,7 +410,8 @@ describe("the floating Environment card", () => {
       rerender(view(0, 18));
       expect(card).toHaveAttribute("data-placement", "thread");
       rerender(view(2, 18));
-      expect(within(card).getByRole("status")).toHaveTextContent("2 pending");
+      // The pending requests show in the thread beside the sheet.
+      expect(within(card).queryByRole("status")).toBeNull();
       await user.keyboard("{Escape}");
       expect(onClose).toHaveBeenCalledOnce();
       unmount();

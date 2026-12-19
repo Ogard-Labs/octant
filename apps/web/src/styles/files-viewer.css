@@ -266,9 +266,13 @@
   color: var(--oct-muted);
 }
 
+/* A change mark ends the row in one column. The name runs up to it, kept off
+   by the row's 4px gap alone (an 8px pad of its own cut "check-notes.txt"). */
 .code-file-explorer__mark {
   flex: none;
+  min-width: 1em;
   margin-inline-start: auto;
+  text-align: center;
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -519,14 +523,15 @@
   text-align: center;
 }
 
-/* 260px, narrowing with the pane to 180px (28% of it), so a narrow window
-   keeps its room for the file: at 760px the tree held 260px of it. */
+/* 260px, narrowing with the pane to 192px (28% of it), so a narrow window
+   keeps its room for the file: at 760px the tree held 260px of it. The floor
+   holds a 15-character name beside its change mark. */
 .code-files-viewer__tree {
   display: flex;
-  width: clamp(180px, 28%, 260px);
+  width: clamp(192px, 28%, 260px);
   min-width: 0;
   min-height: 0;
-  flex: 0 0 clamp(180px, 28%, 260px);
+  flex: 0 0 clamp(192px, 28%, 260px);
   flex-direction: column;
   box-shadow: inset 1px 0 0 var(--octant-pane-line, var(--octant-border-soft));
 }

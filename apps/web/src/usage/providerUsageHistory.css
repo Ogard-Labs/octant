@@ -16,8 +16,7 @@
   padding: var(--oct-space-3) var(--oct-space-5);
   border-bottom: 1px solid var(--oct-border);
 }
-.provider-history__heading,
-.provider-history__controls {
+.provider-history__heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -28,6 +27,10 @@
 .provider-history__header[data-embedded="true"] > .provider-history__heading {
   flex: 1 1 100%;
   gap: var(--oct-space-2);
+}
+/* The period and measure selects size to their longest choice, not the row. */
+.provider-history__heading .provider-history__select {
+  width: 9.5rem;
 }
 .provider-history__heading h2 {
   margin: 0;
@@ -490,9 +493,6 @@
   }
   .provider-history__header {
     padding: var(--oct-space-3);
-  }
-  .provider-history__controls {
-    gap: var(--oct-space-2);
   }
 }
 

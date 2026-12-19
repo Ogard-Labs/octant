@@ -59,7 +59,7 @@ describe("PreviewShell structured registry fold", () => {
       canOpenExternally: true,
     };
     render(<PreviewShell target={manifest.target} model={model} onHandoff={onHandoff} />);
-    expect(screen.getByRole("button", { name: "Reveal preview in Finder" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show preview in Finder" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open preview in Quick Look" })).toBeInTheDocument();
     await screen.getByRole("button", { name: "Open preview externally" }).click();
     expect(onHandoff).toHaveBeenCalledWith("open-external");
@@ -85,7 +85,7 @@ describe("PreviewShell structured registry fold", () => {
       canOpenExternally: false,
     };
     render(<PreviewShell target={manifest.target} model={model} onHandoff={onHandoff} />);
-    expect(screen.queryByRole("button", { name: "Reveal preview in Finder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show preview in Finder" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open preview in Quick Look" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open preview externally" })).toBeNull();
   });

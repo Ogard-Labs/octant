@@ -51,7 +51,24 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
       return entry === undefined ? [] : [entry];
     });
     const disabled = catalogue.filter((entry) => !shown.includes(entry.id));
-    return [...enabled, ...disabled];
+    // Apps not detected here cannot be turned on or moved, so they close the
+    // list, after every app that can.
+    const listed = [...enabled, ...disabled];
+    return [
+      ...listed.filter((entry) => entry.available),
+      ...listed.filter((entry) => !entry.available),
+    ];
+  }, [catalogue, shown]);
+
+  // The enabled apps a person sees, in order. A saved app that is not
+  // detected here keeps its place in the saved order but has no row among
+  // them, so the arrows step over it: moving past it changes nothing a
+  // person can see.
+  const movable = useMemo(() => {
+    const installed = new Set(
+      catalogue.filter((entry) => entry.available).map((entry) => entry.id),
+    );
+    return shown.filter((id) => installed.has(id));
   }, [catalogue, shown]);
 
   /**
@@ -66,7 +83,13 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
     next.splice(target, 0, id);
     props.onChange([...next, ...unknown]);
     const label = rows.find((entry) => entry.id === id)?.label ?? id;
-    setAnnouncement(`${label} moved to position ${target + 1} of ${shown.length}.`);
+    const place = next.filter((value) => movable.includes(value)).indexOf(id) + 1;
+    setAnnouncement(`${label} moved to position ${place} of ${movable.length}.`);
+  };
+  /** Moves an app one place among the rows a person sees, up or down. */
+  const step = (id: OpenInApplicationId, by: -1 | 1) => {
+    const neighbor = movable[movable.indexOf(id) + by];
+    if (neighbor !== undefined) moveTo(id, shown.indexOf(neighbor));
   };
   /** The enabled app whose row the pointer is over during a drag. */
   const rowUnder = (target: EventTarget): OpenInApplicationId | undefined => {
@@ -117,10 +140,10 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
           }}
         >
           {rows.map((entry) => {
-            const enabledIndex = shown.indexOf(entry.id);
+            const movableIndex = movable.indexOf(entry.id);
             // An app that is not installed reads off, whatever the saved
             // order holds, so it offers no way to move it either.
-            const enabled = enabledIndex >= 0 && entry.available;
+            const enabled = movableIndex >= 0;
             return (
               <SettingRow
                 accessibleLabel={entry.label}
@@ -133,26 +156,29 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     data-drop-target={dropTarget === entry.id ? "true" : undefined}
                   >
                     {/* The handle is for the pointer; the arrows are the keyboard
-                        way. A disabled app keeps the handle's room, so names
-                        stay on one edge. */}
-                    <span
-                      aria-hidden="true"
-                      className="open-in-settings__grip"
-                      data-hidden={enabled ? undefined : "true"}
-                      draggable={enabled}
-                      onDragEnd={() => {
-                        setDragging(undefined);
-                        setDropTarget(undefined);
-                      }}
-                      onDragStart={(event) => {
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", entry.label);
-                        setDragging(entry.id);
-                      }}
-                      title={enabled ? "Drag to move" : undefined}
-                    >
-                      <GripVertical size={16} />
-                    </span>
+                        way. An app that is off or not installed cannot move and
+                        has no handle: the room it kept read as an empty gutter.
+                        Those rows follow the enabled ones, so each run of rows
+                        keeps one edge. */}
+                    {enabled ? (
+                      <span
+                        aria-hidden="true"
+                        className="open-in-settings__grip"
+                        draggable
+                        onDragEnd={() => {
+                          setDragging(undefined);
+                          setDropTarget(undefined);
+                        }}
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", entry.label);
+                          setDragging(entry.id);
+                        }}
+                        title="Drag to move"
+                      >
+                        <GripVertical size={16} />
+                      </span>
+                    ) : null}
                     {entry.label}
                   </span>
                 }
@@ -163,8 +189,8 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                   <span className="open-in-settings__move">
                     <OctantButton
                       aria-label={`Move ${entry.label} up`}
-                      disabled={!enabled || enabledIndex === 0}
-                      onClick={() => moveTo(entry.id, enabledIndex - 1)}
+                      disabled={!enabled || movableIndex === 0}
+                      onClick={() => step(entry.id, -1)}
                       size="icon"
                       type="button"
                       variant="ghost"
@@ -173,8 +199,8 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     </OctantButton>
                     <OctantButton
                       aria-label={`Move ${entry.label} down`}
-                      disabled={!enabled || enabledIndex === shown.length - 1}
-                      onClick={() => moveTo(entry.id, enabledIndex + 1)}
+                      disabled={!enabled || movableIndex === movable.length - 1}
+                      onClick={() => step(entry.id, 1)}
                       size="icon"
                       type="button"
                       variant="ghost"

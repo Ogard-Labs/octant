@@ -57,7 +57,7 @@ describe("ThreadUsagePanel", () => {
     });
   });
 
-  it("shows the request count on one line and leaves the token split to the dashboard", async () => {
+  it("shows the request count on one line and no split while a request left no usage", async () => {
     const load = vi.fn().mockResolvedValue(dashboard(4));
     await renderOpen(
       <ThreadUsagePanel
@@ -82,7 +82,8 @@ describe("ThreadUsagePanel", () => {
       />,
     );
 
-    expect(await screen.findByText("4 requests")).toBeInTheDocument();
+    // The split takes the form the composer's popover gives it.
+    expect(await screen.findByText("800 in · 200 out · 4 requests")).toBeInTheDocument();
   });
 
   it("hides the spend ceiling row when the setting is off and no ceiling is set", async () => {
@@ -137,7 +138,7 @@ describe("ThreadUsagePanel", () => {
       />,
     );
     expect(
-      await screen.findByRole("button", { name: /^This thread, all requests .* tokens$/ }),
+      await screen.findByRole("button", { name: /^Used by this thread .* tokens$/ }),
     ).toBeVisible();
     unmount();
 
@@ -164,7 +165,7 @@ describe("ThreadUsagePanel", () => {
       />,
     );
     const button = await screen.findByRole("button", {
-      name: "This thread, all requests Incomplete",
+      name: "Used by this thread Incomplete",
     });
     await userEvent.click(button);
     expect(screen.getByText(/Only part of this thread/)).toBeVisible();
@@ -332,7 +333,7 @@ describe("ThreadUsagePanel", () => {
       />
     );
     const { rerender } = renderElement(element("73000000-0000-4000-8000-000000000001"));
-    await userEvent.click(screen.getByRole("button", { name: /^This thread, all requests/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Used by this thread/ }));
     await userEvent.click(await screen.findByRole("button", { name: /^Spend ceiling/ }));
     await userEvent.type(await screen.findByLabelText("Token spend ceiling"), "123");
     rerender(element("73000000-0000-4000-8000-000000000002"));
@@ -608,5 +609,5 @@ async function openSpendCeiling(): Promise<void> {
 /** Usage is a closed Environment row until the reader opens it. */
 async function renderOpen(element: ReactElement): Promise<void> {
   renderElement(element);
-  await userEvent.click(screen.getByRole("button", { name: /^This thread, all requests/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Used by this thread/ }));
 }

@@ -22,6 +22,20 @@ when the person comes back first run continues at Project, never on the step
 they left from, and the host still records no outcome until the person
 finishes or skips.
 
+The readiness view is drawn in Settings' grouped rows. What a thread needs
+is one group of rows, each ending in **Ready** or a **Set up** button (the
+ordinary 28px button with 12px sides, so every Set up in the list is as
+wide); Updates is a switch row right under it; **Optional setup** is one
+group of folds whose heads are as tall as a row, last. Updates stands above
+the folds because its switch is the one answer on this step a person must
+see: in a window about 700px tall it stays in view at first paint, while
+the folds may scroll. What opens inside a fold, such as Computer
+use's guide or the list of capabilities, is that fold's rows and text, with
+no second card: before, the step mixed tick lists, icon folds, cards and
+switches. The dialog is only as tall as its rail (about 22rem, more when
+Model is a step), because a fixed height left a band under Providers'
+short first step.
+
 ## First-run provider folder scan
 
 On first run, the **Project** step (in Code mode) offers a host-side, read-only
@@ -227,10 +241,11 @@ new thread").
 **The list of Projects.** The compose button, Cmd+N and the palette first open
 a list of Projects over the window, in the palette's shape (maintainer
 decision, 2026-12-05): a search field, then the mode's active Projects, each
-with its computer and folder ("Local · ~/Dev/Repos/octant"). A folder path
-longer than 32 characters keeps its first and last folders with the middle
-folded at a folder boundary (`~/…/octant`), and the row's tooltip holds the whole path: cut
-at the row's edge, a long path lost the folder that named it. The list is as
+with its computer and its folder's own name ("Local · octant"), and the row's
+tooltip holds the whole path: a path folded in the middle ("/Volumes/…/repository")
+was noise beside a name a person only reads, and cut at the row's edge a long
+path lost the folder that named it. The search field reads "Search Projects…"
+and the last row **Add Project…**, as the Projects page names them. The list is as
 tall as its rows, so a short list leaves no empty band above the footer. The
 current Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
 **No project** is available in Chat, Work and Code where Git is optional.
@@ -301,7 +316,7 @@ Projects.
 pane's header, the same button in the place a thread's header ends with, and
 the header holds nothing else, since a draft has no side panel or bottom panel
 to show or hide. It follows the [thread inspector placement rules](workspace-presentation.md#right-dock-and-bottom-panel).
-In a narrow pane, **Back to thread** or Escape returns to the same draft.
+In a narrow pane, where it is the side sheet, its close or Escape returns to the same draft.
 The inspector shows the computer, the Project and
 its folder and, in Code, the branch and whether the thread starts on a new
 worktree or in the Project's folder, following the composer's Where. It is read
@@ -437,7 +452,9 @@ counts as holding none.
   actions can move below the title when space is tight. An update to the time
   keeps the header's height.
 - **Status line.** Only the grid has a summary under its header, "2 threads
-  need you · 3 working · 5 open pull requests". Counts wrap on narrow pages.
+  need you · 3 working · 5 open pull requests". Counts wrap whole on narrow
+  pages, and a line never starts with a separator, so a wrapped line reads as
+  the unwrapped one does.
   The first two match the foot of New thread. The pull request count appears
   where GitHub is on and a snapshot can supply a count. An unchecked or
   stale empty snapshot supplies no count. A placeholder bar holds the space
@@ -531,8 +548,14 @@ Branches with work to push opens the whole list in a dialog over Home so
 rows past the tile's slots remain reachable. Under the head, the body is one
 of three host-drawn pieces:
 
-- **A list**: 40px slots, three in a Small or Wide tile and seven in a Large
-  one. A row is a glyph, the title over one line of facts, and a status chip
+- **A list**: 40px slots, three in a Wide tile and seven in a Large one; a
+  Small tile has two 60px slots, so its titles take a second line before they
+  are cut (three one-line rows cut nearly every title at a Small tile's
+  width). A Small tile's one row takes the blank slot under it: its title
+  takes up to three lines, its facts wrap and its chip stands under its words,
+  so nothing is cut while the tile has room below. On the overview, whose
+  rows grow, a title also takes two lines. A
+  row is a glyph, the title over one line of facts, and a status chip
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
@@ -826,24 +849,28 @@ is empty.
 
 **This week** holds four counts, **Pull requests merged**, **Issues closed**,
 **Releases published** and **Successful runs**, over the selected timeframe
-against the matching previous stretch. The timeframe selector heads the
-overview's activity list and stays in the page header for a saved grid.
-The overview puts successful runs first, with values aligned at the end of
-each row. Its timeframe menu is the list's title, its chevron after the words
-as Usage's and Today's follow theirs. Routine comparisons are available on
-hover and to screen readers. Missing, stale or partial readings keep visible
-explanations, except that once any count in the overview has a value, a
-missing one is its dash alone with the reason on hover: "no records for this
-period" above a count of 3 read as a contradiction. While the page shows pull
-requests read from GitHub, the counts drop the "GitHub is not connected" lead
-and keep what Octant recorded. The grid shows
-the context under each figure. Each caption is known before the read
-answers, so a count's place is named from the first frame and only its value
-arrives. The count opens a drill-down dialog listing the records (at most 25 a
-page against the frozen snapshot); a run opens its thread, a pull request or
-issue its GitHub page. The context line compares the count to the previous
-stretch only when the read is complete, and every count names where its answer
-came from: **Your GitHub account** or **Recorded by Octant**. Runs always read
+against the matching previous stretch. The timeframe selector is the board's
+and stands in the page header, on the overview as on a saved grid; the
+overview's list is headed by the timeframe's name with no chevron, since it
+opens no page. As the list's own title the selector was a menu whose down
+chevron stood among headings with right ones. The overview puts successful
+runs first, with values aligned at the end of each row. A figure is its
+caption and its value and nothing more, on the overview and in a grid tile.
+A value that could not be read is an en dash in the meta ink, at 14px and
+regular weight on the overview and in a grid tile alike (a 20px dash under a
+tile's caption read as a different, heavier mark), whatever the reason; the reason, the comparison with the previous stretch and where the
+answer came from are the figure's tooltip and its text for screen readers.
+A dash, "Unavailable", "Not recorded yet." and a source line in one tile read
+as four different states. While the page shows pull requests read from
+GitHub, the counts drop the "GitHub is not connected" lead and keep what
+Octant recorded. Each caption is known before the read answers, so a count's
+place is named from the first frame and only its value arrives. A count with
+records behind it is one button over the whole row, with no chevron after the
+number, and opens a drill-down dialog listing the records (at most 25 a page
+against the frozen snapshot); a run opens its thread, a pull request or issue
+its GitHub page. The comparison with the previous stretch is given only when
+the read is complete, and every count names where its answer came from: **Your
+GitHub account** or **Recorded by Octant**. Runs always read
 Octant's journal; the choice of source, in the widget's arrange menu (History
 from), applies to the three delivery counts. A count pinned to its own
 timeframe before the board stays in the settings and is not read.
@@ -876,14 +903,10 @@ range is not counted. A count reads partial only when a repository could not
 be read or a range holds more than 200 matches per repository, and it says so
 when its read is partial, stale or unavailable. When GitHub is signed out or
 its sign-in lacks secure storage, Home uses Octant's records. Local records
-remain available as **Octant only**. An empty fallback or partial history
-shows a dash because it cannot establish a zero. A complete read that
+remain available, and their tooltip says so. An empty fallback or partial
+history shows a dash because it cannot establish a zero. A complete read that
 found nothing shows **0**, including a run count whose failed or canceled runs
-can still be opened. Short labels such as **Unavailable**, **Rate limited**
-and **Sign-in required** keep the full reason on hover and for screen readers.
-When several missing totals share a reason, the overview shows it once above
-the figures. Each affected figure references the same description. A total
-missing for a different reason keeps its own explanation.
+can still be opened. Each missing total names its own reason in its tooltip.
 A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which
@@ -1131,7 +1154,8 @@ later Octant widgets reach it.
 The gallery floats at the top-right of Home below the Customize header.
 Reset and Done stay clear of the gallery even when the header wraps. The
 gallery is up to 308px wide and follows Done in keyboard order.
-Its header names it ("Widgets") with **Close widgets**, a search
+Its header names it ("Widgets", a side sheet's 15px/600 title in the strong
+ink, so it reads above its section labels) with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
@@ -1144,7 +1168,10 @@ size as it changes.
 Search matches a widget's name, read label, source or plugin's
 name; with no match it says "No widget matches “{text}”." Until the host has
 said which plugins are on, From plugins says "Looking for plugins' widgets…";
-with none, "No plugin you have on offers a widget." **Add** places the widget
+with none, "No plugin you have on offers a widget." An empty section is the
+shared quiet line where its rows would be (`OctantEmpty`, `layout="line"`,
+`tone="lane"`): Yours with none says "No personal widgets yet" over "Make one
+or pin a Canvas block." **Add** places the widget
 at the board's end at the size it starts at. A board holds each widget once and
 at most 32 tiles; when full, the gallery says "Home holds 32 widgets. Remove
 one to add another." and Add is off.
@@ -1491,11 +1518,11 @@ again clears it. Going back clears the choice, and a different Project or
 folder binding never inherits it. **Start a thread** opens the chosen Project’s
 draft with the selected text, if any. Only sending the draft starts a run.
 
-**Optional setup** groups the remaining choices in a flat list. Each disclosure
-has a leading icon and a trailing chevron. Opening one keeps its siblings and
-their selections intact. **Computer use** shows the current desktop status.
-**Show setup** opens the same guided permissions and working test as Settings.
-Merely opening it requests no access. Progress survives relaunch.
+**Optional setup** groups the remaining choices in a flat list, after
+Updates. Each disclosure is a fold with a leading chevron. Opening one keeps
+its siblings and their selections intact. **Computer use** shows the current
+desktop status; opened, it shows the same guided permissions and working test
+as Settings. Merely opening it requests no access. Progress survives relaunch.
 
 **Personalize Octant** offers theme mode, UI font and size, density and a live
 sample. Changes use the usual appearance settings and settle before setup

@@ -10,7 +10,7 @@ import type {
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorkThreadId } from "@octant/contracts/work-threads";
 import { THREAD_BOARD_STATUS_COLUMN_ORDER } from "@octant/domain/thread-board-policy";
-import { Filter, Folder, Search, SlidersHorizontal } from "../ui/icons";
+import { Check, Folder, Search, SlidersHorizontal } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
@@ -22,7 +22,10 @@ import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
 import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
 import {
   BoardColumnMenu,
+  BoardFiltersBar,
+  BoardFiltersToggle,
   BoardRefresh,
+  useBoardFiltersBar,
   cardViewExtras,
   ThreadBoardBody,
 } from "../threadBoard/ThreadBoardView";
@@ -116,7 +119,6 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
       "status",
   );
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [allColumns, setAllColumns] = useState(false);
   const [showEmptyGroups, setShowEmptyGroups] = useState(
@@ -133,6 +135,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
 
   const searchRef = useRef<HTMLInputElement>(null);
   const firstStatusRef = useRef<HTMLInputElement>(null);
+  const filtersBar = useBoardFiltersBar(firstStatusRef);
   const loadBoardRef = useRef(props.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
@@ -212,129 +215,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
         </label>
 
         <div className="code-board__filters">
-          <OctantPopover
-            className="code-board__filters-panel"
-            initialFocus="popup"
-            onOpenChange={setFiltersOpen}
-            open={filtersOpen}
-            title="Filters"
-            trigger={
-              <>
-                <Filter aria-hidden="true" size={16} />
-                <span>Filters</span>
-                {activeAdvancedFilterCount === 0 ? null : (
-                  <span aria-hidden="true" className="code-board__filter-count">
-                    {activeAdvancedFilterCount}
-                  </span>
-                )}
-              </>
-            }
-            triggerClassName="code-board__filters-toggle"
-            triggerDataAttributes={{ "data-active": activeAdvancedFilterCount > 0 }}
-            triggerLabel={
-              activeAdvancedFilterCount === 0
-                ? "Filters"
-                : `Filters, ${activeAdvancedFilterCount} active`
-            }
-            triggerVariant="ghost"
-          >
-            <fieldset className="code-board__status-filter">
-              <legend>Status</legend>
-              <div className="code-board__status-options">
-                {ALL_STATUSES.map((status) => (
-                  <label className="code-board__status-option" key={status}>
-                    <OctantCheckbox
-                      checked={filters.statuses.has(status)}
-                      ref={status === ALL_STATUSES[0] ? firstStatusRef : undefined}
-                      onChange={(event) =>
-                        setFilters((prev) => toggleStatus(prev, status, event.target.checked))
-                      }
-                    />
-                    <span>
-                      <span aria-hidden="true" className={`st st-${status}`} />
-                      {workBoardStatusLabel(status)}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <div className="code-board__filter-fields">
-              {props.projects.length === 0 ? null : (
-                <label>
-                  <span>Project</span>
-                  <OctantSelectField
-                    onValueChange={(value) =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        projectIds: value === "" ? new Set<string>() : new Set<string>([value]),
-                      }))
-                    }
-                    options={[
-                      { id: "", label: "All Projects" },
-                      ...props.projects.map((project) => ({
-                        id: String(project.id),
-                        label: project.name,
-                      })),
-                    ]}
-                    value={firstOrEmpty(filters.projectIds)}
-                  />
-                </label>
-              )}
-
-              <label>
-                <span>Pending request</span>
-                <OctantSelectField
-                  onValueChange={(value) =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      pendingRequest: value as FilterState["pendingRequest"],
-                    }))
-                  }
-                  options={[
-                    { id: "any", label: "Any" },
-                    { id: "only", label: "Only pending" },
-                    { id: "excluded", label: "Exclude pending" },
-                  ]}
-                  value={filters.pendingRequest}
-                />
-              </label>
-
-              <label>
-                <span>Follow-up</span>
-                <OctantSelectField
-                  onValueChange={(value) =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      followUp: value as FilterState["followUp"],
-                    }))
-                  }
-                  options={[
-                    { id: "any", label: "Any" },
-                    { id: "only", label: "Only follow-up" },
-                    { id: "excluded", label: "Exclude follow-up" },
-                  ]}
-                  value={filters.followUp}
-                />
-              </label>
-            </div>
-
-            <div className="code-board__filters-footer">
-              <OctantButton
-                className="code-board__reset-filters"
-                disabled={activeAdvancedFilterCount === 0 && filters.text.trim() === ""}
-                onClick={() => {
-                  setFilters(DEFAULT_FILTERS);
-                  firstStatusRef.current?.focus();
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Reset filters
-              </OctantButton>
-            </div>
-          </OctantPopover>
+          <BoardFiltersToggle activeCount={activeAdvancedFilterCount} bar={filtersBar} />
         </div>
 
         <div className="code-board__view-options">
@@ -382,6 +263,106 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           onRefresh={() => setRefreshNonce((nonce) => nonce + 1)}
         />
       </div>
+
+      <BoardFiltersBar bar={filtersBar}>
+        <fieldset className="code-board__status-filter">
+          <legend>Status</legend>
+          <div className="code-board__status-options">
+            {ALL_STATUSES.map((status) => (
+              <label className="code-board__status-option" key={status}>
+                <OctantCheckbox
+                  checked={filters.statuses.has(status)}
+                  ref={status === ALL_STATUSES[0] ? firstStatusRef : undefined}
+                  onChange={(event) =>
+                    setFilters((prev) => toggleStatus(prev, status, event.target.checked))
+                  }
+                />
+                <span>
+                  <Check aria-hidden="true" className="code-board__status-check" size={12} />
+                  <span aria-hidden="true" className={`st st-${status}`} />
+                  {workBoardStatusLabel(status)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="code-board__filter-fields">
+          {props.projects.length === 0 ? null : (
+            <label>
+              <span>Project</span>
+              <OctantSelectField
+                onValueChange={(value) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    projectIds: value === "" ? new Set<string>() : new Set<string>([value]),
+                  }))
+                }
+                options={[
+                  { id: "", label: "All Projects" },
+                  ...props.projects.map((project) => ({
+                    id: String(project.id),
+                    label: project.name,
+                  })),
+                ]}
+                value={firstOrEmpty(filters.projectIds)}
+              />
+            </label>
+          )}
+
+          <label>
+            <span>Pending request</span>
+            <OctantSelectField
+              onValueChange={(value) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  pendingRequest: value as FilterState["pendingRequest"],
+                }))
+              }
+              options={[
+                { id: "any", label: "Any" },
+                { id: "only", label: "Only pending" },
+                { id: "excluded", label: "Exclude pending" },
+              ]}
+              value={filters.pendingRequest}
+            />
+          </label>
+
+          <label>
+            <span>Follow-up</span>
+            <OctantSelectField
+              onValueChange={(value) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  followUp: value as FilterState["followUp"],
+                }))
+              }
+              options={[
+                { id: "any", label: "Any" },
+                { id: "only", label: "Only follow-up" },
+                { id: "excluded", label: "Exclude follow-up" },
+              ]}
+              value={filters.followUp}
+            />
+          </label>
+        </div>
+
+        <div className="code-board__filters-footer">
+          <OctantButton
+            className="code-board__reset-filters"
+            disabled={activeAdvancedFilterCount === 0 && filters.text.trim() === ""}
+            onClick={() => {
+              setFilters(DEFAULT_FILTERS);
+              firstStatusRef.current?.focus();
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Reset filters
+          </OctantButton>
+        </div>
+      </BoardFiltersBar>
 
       {activeFilters.length === 0 ? null : (
         <div aria-label="Active filters" className="code-board__active-filters" role="status">

@@ -1,0 +1,31 @@
+/* The line that says what a held-back start waits for leads the footer,
+   beside the buttons, where the person looks for why. Beside them it adds no
+   height, so the dialog keeps one height when the choice is made. */
+.babysit-dialog__missing {
+  flex: 1 1 auto;
+  align-self: center;
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+/* Wrapped beside a wide start, Cancel kept the line's row and the start fell
+   under it; a long line takes the whole row above the buttons instead. The
+   bulk dialog keeps a sentence in that row once nothing is missing, so the
+   row never goes away and the dialog never jumps. */
+.babysit-dialog__missing[data-own-row="true"] {
+  flex-basis: 100%;
+}
+
+/* A title with no line under it still stands clear of what follows. Opened
+   from a thread's own /babysit the dialog has no such line, and its title sat
+   on the field's label and on the first pull request. */
+.babysit-dialog__title + :not(.octant-confirmation__description) {
+  margin-top: var(--oct-space-3);
+}
+
+/* The way to several pull requests stands 8px under the chooser it follows;
+   it touched it. */
+.babysit-dialog__bulk {
+  margin-top: var(--oct-space-2);
+}

@@ -30,6 +30,8 @@ export interface TodoQuickAddProps {
    * dialog shows. On the To-dos page it stays at the field's end.
    */
   readonly onCancel?: () => void;
+  /** The field's visible label, in a dialog whose other forms label theirs. */
+  readonly label?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const problemId = useId();
+  const inputId = useId();
   // One id per draft, kept across failed sends: when the host saved the add
   // but its answer was lost, sending again names the same to-do and adds it
   // once. A new id is drawn only after a confirmed save.
@@ -95,32 +98,43 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
       Add
     </OctantButton>
   );
+  const row = (
+    <div className="todo-quick-add__row">
+      <OctantInput
+        aria-describedby={problem === undefined ? undefined : problemId}
+        aria-label="New to-do"
+        autoFocus={props.autoFocus === true}
+        className="todo-quick-add__input"
+        id={inputId}
+        // Read-only, not disabled, while saving: disabling the field blurred it,
+        // and the next to-do needed a click before it could be typed.
+        readOnly={busy}
+        onChange={(event) => {
+          setText(event.target.value);
+          setProblem(undefined);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          void add();
+        }}
+        placeholder="Add a to-do — #tag, @Project"
+        {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
+        value={text}
+      />
+      {props.onCancel === undefined ? submit : null}
+    </div>
+  );
   return (
     <div className="todo-quick-add">
-      <div className="todo-quick-add__row">
-        <OctantInput
-          aria-describedby={problem === undefined ? undefined : problemId}
-          aria-label="New to-do"
-          autoFocus={props.autoFocus === true}
-          className="todo-quick-add__input"
-          // Read-only, not disabled, while saving: disabling the field blurred it,
-          // and the next to-do needed a click before it could be typed.
-          readOnly={busy}
-          onChange={(event) => {
-            setText(event.target.value);
-            setProblem(undefined);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            void add();
-          }}
-          placeholder="Add a to-do — #tag, @Project"
-          {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
-          value={text}
-        />
-        {props.onCancel === undefined ? submit : null}
-      </div>
+      {props.label === undefined ? (
+        row
+      ) : (
+        <div className="todo-quick-add__field">
+          <label htmlFor={inputId}>{props.label}</label>
+          {row}
+        </div>
+      )}
       {chips === 0 ? null : (
         <ul aria-label="Added with this to-do" className="todo-chips">
           {draft.projects.map((link) => (

@@ -353,32 +353,38 @@ Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then More settings, and a 320px side column holds
-the Repository card (Folders on a Work Project). Below that it is one column
-in the order Threads, Context, More settings, Repository. The card floats
+Threads, then Context, then Instructions, then More settings, and a 320px
+side column holds the Repository card (Folders on a Work Project). Below that
+it is one column in the order Repository, Threads, Context, Instructions, More
+settings: at the end of a one-column page the card that says where the Project
+lives fell under twenty setting rows. The card floats
 beside the main column rather than sharing rows with it, so it never stretches
 to the list's height and Context follows Threads whatever the card's height.
-Context holds the rows people use most, **Memory** and **Instructions**, and
-both stand open when the page opens. A row's open panel stands under it on the
+The things people use most come first and stand open when the page opens:
+**Memory** under Context, and the Project's instructions under their own
+**Instructions** heading, a peer of Context rather than a row inside it. A row's open panel stands under it on the
 page, on the column's edges, with no box of its own, and says nothing the row
 already says: Memory's panel has no Memory heading. Every other setting row (design system,
 Linear, brand kit, canvases, provider access, actions, hooks, models, spend
 and the rest) follows folded under **More settings**. Every section heading
-(Threads, Context, More settings and the Repository card's title) is one
-style, the section label at the strong weight in the page's ink: a lighter
-More settings and a grey Repository made three heading styles on one page.
-The Instructions row's label and field stand on the column's edge with the
-other sections, without a Settings row's inset. A row's name (Memory,
-Instructions) is set at the strong weight, heavier than the rows its panel
-holds (Active memory, Project instructions), so the panel reads as under it.
+(Threads, Context, Instructions, More settings and the Repository card's
+title) is one style, the page section heading (15px/600 in the page's ink): a
+lighter More settings and a grey Repository made three heading styles on one
+page. A row's name (Memory, Design system) is 14px/500 under it, so a row
+never reads as heavy as its section, and the headings its panel holds (Active
+memory, Audit history) are 13px/500 under that. **Project instructions** is
+laid out as every other row: its name, its sentence (with More) under it, then
+its field, on the column's edge without a Settings row's inset; a name on the
+left with the sentence beside it over a field across both was a third layout
+on one page.
 Every row on the page is the Project's own, so none prints the Project scope
 badge Settings uses. The Repository card's paths take the short folder form
 the New thread Project list uses (home as `~`; a long path as its first
 folder, an ellipsis and the folder's own name), with the whole path in the
 tooltip and read out in full: written whole, a build folder took two lines of
 the 320px card, and the folder's own name still tells two folders apart.
-The main column has no cards. A section is its label (Threads, Context, More
-settings; the section label, in the page's ink, so a heading never reads
+The main column has no cards. A section is its label (Threads, Context,
+Instructions, More settings; the section label, in the page's ink, so a heading never reads
 lighter than the rows under it) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
@@ -420,9 +426,14 @@ files after the main folder's, each file by its own name with its folder's
 full path beside the size (in Code, each extra folder is a tree of its own beneath the checkout's, headed by its last component, and its files open in the editor), and the Overview's folder list adds each extra
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
 in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
-row of one line: the title, then the New activity, Follow-up and Pinned tags,
+row of one line: the title, then the Follow-up and Pinned tags,
 then the status as a small dot and a word in
-a column of its own (semantic tokens under Colour: `--oct-success` for ready,
+a column of its own. A thread the sidebar lists reads exactly as its sidebar
+row does (`threadRowState`), with a finished turn not yet read saying
+**Finished**, so one thread never has two words: the page once read the
+Board's lane and said Waiting beside the sidebar's Finished. With no state to
+show, the row says the Board's lane (In progress, Done) but never its wait; a
+card the sidebar does not list keeps the Board's reading (semantic tokens under Colour: `--oct-success` for ready,
 `--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
 `--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
 falling back to neutral ink in Mono). A request reads **Input** for an
@@ -430,7 +441,11 @@ answer or **Permission** for an approval. When only Board reports a request
 and does not specify its kind, use **Needs you**. Count all three under
 **Needs you** above the list. A dependency reads **Waiting** and counts
 separately. **Recovering** and **Interrupted** describe the run and count
-in neither group. Then comes the age in its short form (`2m`, `1d`).
+in neither group. Then comes the age in its short form (`2m`, `1d`): the
+thread's own time through the sidebar row's formatter, so the page and the
+sidebar never give one thread two ages (the Board card's last activity said
+`6m` beside a sidebar row's `1d`); the card's time stands in only for a
+thread the sidebar does not list.
 The date and time are Last activity in Details. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader
 still reads it; on a touch screen Pin stands in a slot of its own beside the
@@ -577,8 +592,9 @@ and **Allow once**, the approval card's own words, with the approving answer
 last. Deny has an edge and Allow once is drawn in the ink, each at least 72px
 wide; in the accent and at the compact size they read as tags (maintainer
 decision, 2026-12-03). Nothing is drawn under the row. A row whose thread waits
-shows **Permission** or **Input** (a host that does not say
-which is an older one and reads Permission) and keeps its height, so a thread
+shows the glyph of what it asks, named **Needs you: permission** or **Needs
+you: question** (a host that does not say which is an older one and reads
+permission), and keeps its height, so a thread
 that starts or stops waiting moves no other row; the answers stood under the row
 until the maintainer asked for that (2026-12-03). The row's right-click menu and
 its overflow menu lead with Allow once and Deny, which is how the keyboard
@@ -713,7 +729,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   are listed neither under it nor among the Project's other threads, and the
   row always reports how many of them are working and how many need input,
   through the [sidebar status policy](#sidebar-thread-status), so a hidden
-  worker never hides a request. With it on, the row has a fold button
+  worker never hides a request. It says them in the rows' own words ("1 needs
+  you, 2 working"; "2 need you"), never the policy's "needs attention", since
+  a thread that waits for the person is called Needs you everywhere. With it on, the row has a fold button
   (`aria-expanded`) that shows or hides its workers beneath it; folded, the row
   reports the same counts. Its workers are listed only under it, never again
   among the Project's other threads; finished workers follow the ordinary
@@ -728,7 +746,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 - **Board.** A coordinator is never a board card: the host's board read
   leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
-  Filters popover has no Coordinator choice for it. With it on, each worker's
+  Filters bar has no Coordinator choice for it. With it on, each worker's
   card carries the worker mark and names its coordinator (the id comes from the
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
@@ -756,7 +774,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other, and each carries one line under its name in the menu detail, **Done on the board** and **Put away under Settled**: side by side with bare names the two read as one action. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -897,19 +915,20 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 ### Sidebar thread status
 
 The sidebar speaks about what a thread is doing now with one vocabulary, in
-descending strength: `working` (Working), `attention` (Needs attention),
+descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
 (Ready for review), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
-with a spinner, Permission or Input for Needs you (a shield, or a question
-mark; a wait on the person is not a failure, so the alert mark is kept for
+with a spinner, the glyph alone for Needs you (a shield, or a question
+mark, named Needs you: permission or Needs you: question; a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Ready with a check mark for
 Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Ready and Failed
 the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
-says Ready for review and, for a wait on the person, Permission or Input.
+says Ready for review and, for a wait on the person, Needs you: permission or
+Needs you: question.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
@@ -1765,10 +1784,12 @@ tool is a file viewer: the open files (name and ×) are the tabs of its pane bar
 where Refresh and the tree toggle are the bar's actions; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
-narrowing with the pane to 180px (28% of it), at the right with its filter field on top in a 32px row on the pane's 12px inset.
+narrowing with the pane to 192px (28% of it; the floor holds a 15-character
+name beside its change mark), at the right with its filter field on top in a 32px row on the pane's 12px inset.
 Filtering keeps the ancestors of each match open. Folders folded in the
 results stay folded for that query only. Each changed row retains its Git
-letter and names the change on hover and keyboard focus. When open files
+letter, in one column at the row's end with the name running up to it (4px
+apart), and names the change on hover and keyboard focus. When open files
 share a name, their tabs and close controls use paths and the editor keeps
 the path visible even for a file at the root. A unique top-level filename
 already in a tab needs no repeated line.
@@ -2064,15 +2085,19 @@ and reads are specified in [Start screen](start-screen.md).
 and number in the state colour the pull request and issue lists use (open green), named for
 assistive technology ("Open pull request", "Open issue"). The meta line reads
 `#number · owner/repository`, then "Review requested" for a review request,
-then the age. The unseen dot sits in a fixed slot at the row's trailing edge, so
-reading an item changes a colour and moves nothing. The assigned-work read
+then the age. The unseen dot sits in a fixed slot just before the title it
+marks, as an unread mark does, so reading an item changes a colour and moves
+nothing; at the trailing edge beside the number it was read as the number's. The assigned-work read
 lists open items only. A draft pull request carries the search result's draft
 flag (optional, so an older host still decodes) and wears the draft glyph in
 grey, named "Draft pull request"; merged and closed cannot occur. On the
 Inbox page the number stands on the title's line, as on Issues and Pull
-requests, with the unseen dot just before it, and each source tab counts its
-unseen rows as Needs you counts its own (a count on one tab and a dot on the
-next read as two kinds of news).
+requests, and each source tab counts its unseen rows as Needs you counts its
+own (a count on one tab and a dot on the next read as two kinds of news).
+Every tab has the same controls: the named **Filter** beside the tabs and
+Refresh in the header. Needs you filters by what waits; GitHub and Linear
+filter to **All** or **Unseen**. A Linear row's identifier is in the one meta
+ink, and its state is its glyph's.
 
 ### List pages and empty states
 
@@ -2102,8 +2127,12 @@ header; it opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
-grid ends on a full row. Describe with Octant opens a dialog, "Describe an automation": one field
-for what to automate in the person's own words, the suggestion chips under it,
+grid ends on a full row. It is drawn open, a dashed edge with no fill and a
+plus before its name, because drawn like the others it read as one more
+ready-made suggestion. Describe with Octant opens a dialog, "Describe an automation": one field
+for what to automate in the person's own words, the suggestion chips under it
+(each as wide as its label, wrapping in a row: in even columns a short chip
+stretched under a long one),
 the draft's schedule and work once Octant has read them (the schedule alone
 when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
@@ -2437,9 +2466,9 @@ list column and a reading pane, not a full-width list. The list column is
 384px with its own scroll (the same width whether or not a row is chosen, so choosing one moves
 nothing): a header with Back first when the page can close (its glyph on the
 column's left edge, as on every destination; maintainer request, 2026-11-16),
-then the title and, as icon buttons with
-tooltips, Sort, Filter, Repository settings (only while the list is not
-grouped) and Refresh, on a 16px inset line
+then the title, **Saved views** in words, a **…** menu for Repository
+settings (only while the list is not grouped) and Refresh, with **Filter** and
+**Sort** as words at the end of the count row, on a 16px inset line
 that the title, the count, the search field and the chips share, the icons ending on the search
 field's right edge, the count under the title; a search field that also takes
 a pasted pull-request link and narrows the list to the one it names; quiet
@@ -2609,9 +2638,13 @@ An empty board says so once above its columns ("No Code threads yet"). The
 columns stay. A ready, unfiltered Code board offers **New thread** when the
 window can open the usual draft. It sends nothing. A filtered board offers
 **Clear filters** instead. Clearing the filters returns focus to **Search
-threads** in both Work and Code. Inside the Filters popover, **Reset filters**
-keeps the popover open and focuses the first status checkbox as Reset becomes
-disabled. In side-by-side columns an empty lane says "No threads" in one quiet
+threads** in both Work and Code. **Filters** opens a bar under the toolbar
+that pushes the lanes down, with focus on its first status chip; Escape in it
+closes it and returns focus to Filters. As a popover it covered the first
+lanes' cards. Each status chip keeps one dot form, on or off, and a check marks
+the ones that are on. Inside the bar, **Reset filters** keeps it open and
+focuses the first status chip as Reset becomes disabled. **Refresh** is named
+in words beside View; it was the toolbar's one unnamed icon. In side-by-side columns an empty lane says "No threads" in one quiet
 line, read as a status by assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 
@@ -2670,6 +2703,10 @@ and the phone app), may override the parent folder per repository or per owner a
 subfolder name, sees intra-batch destination collisions before confirming, and decides whether to
 add cloned repositories as Code Projects (enabled by default; turning it off sends
 `issueBinding: false` so repositories clone to disk without creating Projects).
+The bulk dialog keeps a fixed top and grows downward as the queue fills, since a
+centred dialog jumped up with each ticked repository. While a ticked repository
+still needs a destination folder, a sentence under the queue says so beside the
+held-back "Review clone plan", which otherwise gave no reason.
 
 Bulk submission validates up to 50 repositories in one `request-clone-batch` command, consumes each
 distinct parent-folder receipt once for that batch, detects intra-batch duplicates and destination
@@ -2692,7 +2729,8 @@ repositories" lists the clones still queued or running, and cancelling one remov
 A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
-**Several local folders.** Code's Create Project dialog offers "Add several folders at once…", and
+**Several local folders.** Code's Create Project dialog offers "Add several folders…" (the
+quiet action at the start of its footer, as Import HTML… is in New Canvas), and
 the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in
@@ -2900,7 +2938,7 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. The chooser there is drawn as the outline action every tool's empty state uses, without the provider's 7px mark: the model's name already says whose it is, and in dark the filled control matched the panel. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
@@ -3560,7 +3598,7 @@ its own device which stop it last announced, or showed in the thread the
 person was watching, per thread, so a standing stop is announced once per
 client, not on every window load.
 
-**Desktop notifications** in General decides how every notification reaches
+**Desktop notifications** (its row **Banners and sound**) on Notifications decides how every notification reaches
 the person on this device: **Banner**, **Sound**, **Banner and sound** or
 **Off**. It is kept on this device only, never on the host. The desktop app
 starts at Banner, which keeps every banner as it was: approvals and questions

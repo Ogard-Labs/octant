@@ -398,10 +398,12 @@ where Cua documents no `network` `none`.
   person starts a Cua lease, queries off-machine placements, or reconciles an
   already-journaled Cua lease
   ([Disposable desktops: offered providers](disposable-desktops.md#recipe-storage-keys-and-offered-providers)).
-- When no Cua daemon is detected (`daemon-not-connected`), Settings shows a
-  plain "Get Cua Spaces" link (Settings › Computer use › Disposable desktops
-  and the Project desktop recipe editor); Octant never bundles, installs,
-  starts, updates, or signs it in (maintainer decision, 2026-11-28).
+- When no Cua daemon is detected (`daemon-not-connected`), Settings shows
+  "Get Cua Spaces", which only opens Cua's page in the person's browser: the
+  ordinary row button at the row's end in Settings › Computer use › Disposable
+  desktops, and a plain link in the Project desktop recipe editor. Octant
+  never bundles, installs, starts, updates, or signs it in (maintainer
+  decision, 2026-11-28).
 - On macOS a Space gives a Mac with or without a screen a local disposable
   desktop provider, with both Desktop tab screen/input and confined
   [artifact transfer](disposable-desktops.md#artifact-transfer) (`O_NOFOLLOW_ANY`

@@ -6,7 +6,6 @@ import {
   Bot,
   CalendarClock,
   ChartNoAxesColumn,
-  ChevronUp,
   BotSparkle,
   Images,
   Layers,
@@ -127,11 +126,12 @@ export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> =
 };
 
 /**
- * The person using this host, at the foot of the sidebar.
- *
- * The row names them rather than naming a destination, because the settings it
- * opens are theirs. A profile with no name says so and still opens the menu:
- * refusing to open until a name exists would hide the very place a name is set.
+ * The person using this host, at the foot of the sidebar where no rail
+ * stands: the rail's own round face, so the control keeps one form at every
+ * width (the row with a name beside the face read as a second control). Its
+ * tooltip and the menu's first line name the person; a profile with no name
+ * says "Set your name" there and still opens the menu, because refusing to
+ * open until a name exists would hide the very place a name is set.
  */
 export function SidebarProfile(props: SidebarProfileProps) {
   const hideIdentities = useHideAccountIdentitiesPref();
@@ -140,27 +140,21 @@ export function SidebarProfile(props: SidebarProfileProps) {
   return (
     <div className="sidebar-foot sidebar-profile">
       <OctantMenuRoot>
-        {/*
-          The trigger says what it opens and who for. The label span alone is
-          not enough: the compact sidebar clips it, and the accessibility tree
-          has reported the row as an unnamed button.
-        */}
-        <OctantMenuTrigger
-          aria-label={`Account menu, ${spoken}`}
-          className="sidebar-item window-no-drag justify-start"
+        <OctantTooltip
+          align="start"
+          compact
+          label={label === "Set your name" ? label : spoken}
+          side="top"
         >
-          <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={20} />
-          <span className="oct-nav-name sidebar-label">
-            {label === "Set your name" || !hideIdentities ? (
-              label
-            ) : (
-              <Suspense fallback={<span aria-hidden="true">••••</span>}>
-                <MaskedIdentity interactive={false} kind="name" value={label} />
-              </Suspense>
-            )}
-          </span>
-          <ChevronUp aria-hidden="true" className="sidebar-profile__chevron" size={16} />
-        </OctantMenuTrigger>
+          <OctantMenuTrigger
+            aria-label={`Account menu, ${spoken}`}
+            className="sidebar-rail__button rail-account window-no-drag"
+          >
+            <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
+              <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={24} />
+            </span>
+          </OctantMenuTrigger>
+        </OctantTooltip>
         <AccountMenuPopup {...props} side="top" />
       </OctantMenuRoot>
     </div>
@@ -339,19 +333,14 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
       <OctantMenuPositioner align={props.side === "right" ? "end" : "start"} side={props.side}>
         <OctantMenuPopup aria-label="Octant menu" className="w-[min(248px,calc(100vw-24px))]">
           <OctantMenuGroup aria-label="Account">
-            {/*
-              The rail's face shows no name, so the menu names the person.
-              The row under a sidebar already does, except while identities
-              are hidden: that placeholder is not a control (it sits in the
-              trigger), so the menu is the place to reveal it.
-            */}
+            {/* The face shows no name, so the menu names the person. */}
             <OctantMenuGroupLabel>
               <span className="truncate">
                 {hideIdentities && name !== "" ? (
                   <Suspense fallback={<span aria-hidden="true">••••</span>}>
                     <MaskedIdentity kind="name" value={name} />
                   </Suspense>
-                ) : props.side === "right" && name !== "" ? (
+                ) : name !== "" ? (
                   name
                 ) : (
                   "Account"

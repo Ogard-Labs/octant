@@ -1285,6 +1285,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 {...(props.liveThreadTitles === undefined
                   ? {}
                   : { liveThreadTitles: props.liveThreadTitles })}
+                {...(props.canvasRevisionsById === undefined
+                  ? {}
+                  : { canvasRevisionsById: props.canvasRevisionsById })}
                 {...(props.providerByThreadId === undefined
                   ? {}
                   : { providerByThreadId: props.providerByThreadId })}

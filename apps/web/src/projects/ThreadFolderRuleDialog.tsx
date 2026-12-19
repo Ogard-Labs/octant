@@ -8,10 +8,8 @@ import {
   type ThreadFolderRule,
   type ThreadFolderRulePreviewResponse,
 } from "@octant/contracts/thread-folders";
-import {
-  SIDEBAR_THREAD_STATUS_LABEL,
-  SIDEBAR_THREAD_STATUS_ORDER,
-} from "@octant/domain/sidebar-thread-status-policy";
+import { SIDEBAR_THREAD_STATUS_ORDER } from "@octant/domain/sidebar-thread-status-policy";
+import { THREAD_STATUS_NAME } from "./threadRowState";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -178,7 +176,7 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
                   checked={statuses.includes(status)}
                   onChange={(event) => toggleStatus(status, event.target.checked)}
                 />
-                <span>{SIDEBAR_THREAD_STATUS_LABEL[status]}</span>
+                <span>{THREAD_STATUS_NAME[status]}</span>
               </label>
             ))}
           </div>

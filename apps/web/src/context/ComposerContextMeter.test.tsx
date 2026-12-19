@@ -83,7 +83,7 @@ describe("ComposerContextMeter", () => {
       </ComposerContextMeterProvider>,
     );
     await user.click(screen.getByRole("button", { name: /Usage not reported/ }));
-    const popover = screen.getByRole("dialog", { name: "Provider usage" });
+    const popover = screen.getByRole("dialog", { name: "Context and usage" });
     expect(popover).toHaveTextContent(
       "This provider reports no usage, so there is no context meter.",
     );
@@ -143,18 +143,15 @@ describe("ComposerContextMeter", () => {
       );
       await user.click(
         screen.getByRole("button", {
-          name:
-            tokens === undefined ? /Usage not reported/ : /Provider reported 0 input and 0 output/,
+          name: tokens === undefined ? /Usage not reported/ : /Provider reported usage/,
         }),
       );
-      const popover = screen.getByRole("dialog", { name: "Provider usage" });
+      const popover = screen.getByRole("dialog", { name: "Context and usage" });
       expect(popover).toHaveTextContent("5-hour limit9%");
       if (tokens === undefined) {
         expect(popover).toHaveTextContent("No usage has been reported for this thread.");
-        expect(within(popover).getAllByText("Not reported").length).toBeGreaterThan(0);
       } else {
         expect(popover).not.toHaveTextContent("No usage has been reported for this thread.");
-        expect(within(popover).getAllByText("0")).toHaveLength(2);
       }
     },
   );
@@ -755,11 +752,12 @@ describe("ComposerContextMeter", () => {
       </ComposerContextMeterProvider>,
     );
 
-    // The label names the figure so a screen reader is not told the ring is a
-    // context share when it is the account's quota.
+    // The label names the account's quota, but the ring draws no arc for it:
+    // without a window it is the full faint track, which never reads as a
+    // spinner or as a window filling.
     screen.getByRole("button", { name: /ring shows 91% of the 5-hour limit used/i });
-    const used = document.querySelector(".composer-context-meter__used");
-    expect(used).not.toBeNull();
+    expect(document.querySelector(".composer-context-meter__used")).toBeNull();
+    expect(document.querySelector(".composer-context-meter__track")).not.toBeNull();
   });
 
   it("leaves out the account limits section when the provider reports no limit", async () => {
@@ -777,8 +775,8 @@ describe("ComposerContextMeter", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /Provider reported/i }));
-    const popover = screen.getByRole("dialog", { name: "Provider usage" });
-    expect(popover).toHaveTextContent("Input, all turns166K");
+    const popover = screen.getByRole("dialog", { name: "Context and usage" });
+    expect(popover).toHaveTextContent("Context and usage");
     expect(within(popover).queryByRole("region", { name: "Provider account limits" })).toBeNull();
     expect(popover).not.toHaveTextContent("Usage windows");
   });
@@ -809,13 +807,15 @@ describe("ComposerContextMeter", () => {
     );
 
     const button = screen.getByRole("button", {
-      name: /Provider reported 25\.5K input and 38 output/i,
+      name: /Provider reported usage/i,
     });
     await user.click(button);
-    const popover = screen.getByRole("dialog", { name: "Provider usage" });
-    expect(popover).toHaveTextContent("Provider usage");
-    expect(popover).toHaveTextContent("Input, all turns25.5K");
-    expect(popover).toHaveTextContent("Output, all turns38");
+    const popover = screen.getByRole("dialog", { name: "Context and usage" });
+    // Headed for what the ring is; the provider's own sum of its turns is not
+    // a second figure beside the thread's.
+    expect(popover).toHaveTextContent("Context and usage");
+    expect(popover).not.toHaveTextContent("Provider usage");
+    expect(popover).not.toHaveTextContent("all turns");
     // The panel must not imply a share of a window when the provider never
     // reported one; it says so in words rather than as an "Unavailable" row.
     expect(popover).toHaveTextContent("doesn't report a context window");
@@ -862,9 +862,7 @@ describe("ComposerContextMeter", () => {
       </ComposerContextMeterProvider>,
     );
 
-    await user.click(
-      screen.getByRole("button", { name: /Provider reported 25\.5K input and 38 output/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /Provider reported usage/i }));
     const meter = screen.getByRole("meter", { name: "5-hour limit left" });
     expect(meter).toHaveAttribute("aria-valuetext", "9% left, running low");
     expect((meter.firstElementChild as HTMLElement).style.transform).toBe("scaleX(0.09)");
@@ -1027,13 +1025,11 @@ describe("ComposerContextMeter", () => {
     await user.click(screen.getByRole("button", { name: /Context window 50K of 200K/i }));
     const popover = screen.getByRole("dialog", { name: "Context window" });
     await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
-    // The thread's input and output are sums over turns, not parts of the
-    // window's occupancy, so they are not categories of it.
+    // The thread's use is a sum over requests, not a part of the window's
+    // occupancy, so it is not a category of it.
     const rows = within(within(popover).getByRole("table")).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual(["Used50K25%", "Free space150K75%"]);
-    expect(within(popover).getByLabelText("This thread, all turns")).toHaveTextContent(
-      "Input, all turns25.5KOutput, all turns38",
-    );
+    expect(popover).not.toHaveTextContent("25.5K");
   });
 
   it("turns the ring to the warning ink once most of the window is used", () => {
@@ -1086,7 +1082,7 @@ describe("ComposerContextMeter", () => {
         </ComposerContextMeterProvider>,
       );
       await user.click(screen.getByRole("button", { name: /Show context usage/i }));
-      const popover = screen.getByRole("dialog", { name: "Provider usage" });
+      const popover = screen.getByRole("dialog", { name: "Context and usage" });
       // Two scopes are present, so each window keeps the provider's scope name.
       expect(popover).toHaveTextContent("5-hour limitplan-aResets in 2 hr 18 min60%");
       // Spent is a status, not a figure, so a reader relying on the visible
@@ -1118,7 +1114,7 @@ describe("ComposerContextMeter", () => {
       </ComposerContextMeterProvider>,
     );
     await user.click(screen.getByRole("button", { name: /Show context usage/i }));
-    const popover = screen.getByRole("dialog", { name: "Provider usage" });
+    const popover = screen.getByRole("dialog", { name: "Context and usage" });
     // The provider reports both a percentage and a "running low" status; the
     // percentage must not push the status word off the row.
     expect(popover).toHaveTextContent("5-hour limit9% · Low");
@@ -1220,7 +1216,7 @@ describe("Compact session", () => {
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent(
-      "From the next message the model sees a summary and the latest messages; the full history stays in this thread. Compacting sends the conversation to Codex at home · GPT Test and uses tokens.",
+      "From the next message the model sees a summary and the latest messages; the full history stays in this thread. Compacting sends the conversation to GPT Test and uses tokens.",
     );
     expect(controller.compact).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole("button", { name: "Compact" }));
@@ -1246,7 +1242,7 @@ describe("Compact session", () => {
     await user.click(screen.getByRole("button", { name: "Compact session" }));
 
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
-    expect(confirm).toHaveTextContent("to Codex at home · GPT Test and uses tokens.");
+    expect(confirm).toHaveTextContent("to GPT Test and uses tokens.");
     expect(confirm).not.toHaveTextContent("not shown here");
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Compact this session?" })).not.toBeInTheDocument();

@@ -446,8 +446,8 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
 
 /**
  * Hand off for a conversation outside a Project: the one step that leads on is
- * moving it into one, so focus starts there rather than on Cancel, and Write
- * hand-off stays visible but held back until the move is made.
+ * moving it into one, so focus starts there rather than on Cancel. Write
+ * hand-off is offered once the conversation is in a Project.
  */
 function HandOffNeedsProject(props: {
   readonly onCancel: () => void;
@@ -474,14 +474,14 @@ function HandOffNeedsProject(props: {
         Project first.
       </p>
       <div className="octant-dialog__actions">
+        {/* Two looks: the way out outlined and the one step that leads on
+            solid. Write hand-off cannot be taken here, and the sentence above
+            says what comes first; held beside them it was a grey third look. */}
         <OctantButton onClick={props.onCancel} type="button" variant="outline">
           Cancel
         </OctantButton>
-        <OctantButton ref={move} onClick={props.onMove} type="button" variant="outline">
+        <OctantButton ref={move} onClick={props.onMove} type="button">
           Move to Project…
-        </OctantButton>
-        <OctantButton disabled type="button">
-          Write hand-off
         </OctantButton>
       </div>
     </OctantDialog>

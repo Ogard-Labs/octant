@@ -3089,7 +3089,7 @@ describe("WorkThreadWorkspace", () => {
 
     expect(await screen.findByText("Interrupted")).toBeVisible();
     expect(screen.queryByText("Failed")).not.toBeInTheDocument();
-    expect(screen.queryByText("Waiting for approval")).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs you")).not.toBeInTheDocument();
     expect(screen.getByText(/Octant restarted while this turn was running/)).toBeVisible();
   });
 

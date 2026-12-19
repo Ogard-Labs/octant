@@ -17,7 +17,6 @@
 }
 
 .usage-dashboard__status,
-.usage-dashboard__footer,
 .usage-dashboard__action-message,
 .usage-dashboard__unavailable-note,
 .usage-dashboard__filter-error {
@@ -94,12 +93,7 @@
   line-height: 1.2;
 }
 
-/* ── Operational details: the shared disclosure recipe (settings.css) ── */
-
-.usage-dashboard__operational-details {
-  display: grid;
-  gap: var(--oct-space-3);
-}
+/* ── Operational details: the Settings fold (settings.css) ── */
 
 .usage-dashboard__operational-metrics {
   display: grid;
@@ -1087,11 +1081,6 @@ p.provider-limits__warning {
   }
 }
 
-/* The queried line closes the exports block before the next section label. */
-.usage-dashboard__footer {
-  margin-bottom: var(--oct-space-6);
-}
-
 .provider-limits__window meter::-moz-meter-bar {
   background: var(--oct-accent);
   border-radius: var(--oct-radius-pill);
@@ -1120,23 +1109,20 @@ p.provider-limits__warning {
   outline-offset: -1px;
 }
 
-/* The Threads table measures its own box to choose its narrow layout, so its
-   inset is in the cells rather than in that box. */
-.settings-view .settings-usage-stack .usage-thread-metrics-scroll {
-  padding-inline: 0;
-}
-
+/* The Threads table takes the card's 8px inset like every other table, so its
+   header line stops 8px short of the card's edges as theirs do; its cells
+   carry the other 8px to the 16px text edge. */
 .settings-view .settings-usage-stack .usage-thread-metrics tr > :first-child {
-  padding-inline-start: var(--oct-space-4);
+  padding-inline-start: var(--oct-space-2);
 }
 
 .settings-view .settings-usage-stack .usage-thread-metrics tr > :last-child {
-  padding-inline-end: var(--oct-space-4);
+  padding-inline-end: var(--oct-space-2);
 }
 
 @container (max-width: 52rem) {
   .settings-view .settings-usage-stack .usage-thread-metrics tbody tr {
-    padding-inline: var(--oct-space-4);
+    padding-inline: var(--oct-space-2);
   }
 
   .settings-view .settings-usage-stack .usage-thread-metrics tr > :is(:first-child, :last-child) {
@@ -1153,29 +1139,21 @@ p.provider-limits__warning {
 }
 
 /* Operational details and Delete usage data's two rows sit in a grey group
-   like every other Settings card: the fold as the group's one row, its
-   chevron on the 16px inset and its name at the row label's size, and the
-   delete actions as the rows of theirs. On the page ground they read as
-   loose lines between the tables. */
+   like every other Settings card: the fold as the group's one row (the
+   Settings fold, which keeps its own inset), and the delete actions as the
+   rows of theirs. On the page ground they read as loose lines between the
+   tables. */
 .settings-view
   .settings-usage-stack
   :is(.usage-dashboard__operational-details, .usage-dashboard__controls .surface-list) {
-  padding-inline: var(--oct-space-4);
   background: var(--oct-settings-card-fill);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-/* Closed, the fold is one 52px row: the grid's gap opened a track under it. */
-.settings-view .settings-usage-stack .usage-dashboard__operational-details {
-  gap: 0;
-}
-
-.settings-view .settings-usage-stack .usage-dashboard__operational-details > summary {
-  min-height: 52px;
-  color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
+.settings-view .settings-usage-stack .usage-dashboard__controls .surface-list {
+  padding-inline: var(--oct-space-4);
 }
 
 .settings-view .settings-usage-stack .usage-dashboard__controls .surface-row:last-child {

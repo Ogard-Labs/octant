@@ -217,7 +217,11 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
           <span className="environment-group__head-action">{props.action}</span>
         )}
       </div>
-      {open ? <div className="environment-group__body">{props.children}</div> : null}
+      {/* A group whose parent draws what it opens (the checkout's fold, whose
+          rows stay the card's own) has no body of its own. */}
+      {open && props.children !== null ? (
+        <div className="environment-group__body">{props.children}</div>
+      ) : null}
     </section>
   );
 }

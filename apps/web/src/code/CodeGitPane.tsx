@@ -18,6 +18,7 @@ import { ArrowDown, GitBranch, RefreshCw, RotateCcw, Sparkles } from "../ui/icon
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
+import { CodeGitFileDiff } from "./CodeGitFileDiff";
 import type { CodeRepositoryOption } from "./threadRepositories";
 
 const LazyCodeSubmodulesSection = lazy(() =>
@@ -51,7 +52,9 @@ function isFullyStaged(entry: { readonly index: string; readonly worktree: strin
 }
 
 export interface CodeGitPaneProps {
-  readonly client: Pick<CodeClient, "executeOperation">;
+  /** Reading the observation's diff draws the chosen file's lines under the list. */
+  readonly client: Pick<CodeClient, "executeOperation"> &
+    Partial<Pick<CodeClient, "operationContent">>;
   readonly createGitOperationId: () => CodeGitOperationId;
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -87,6 +90,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   const [discarding, setDiscarding] = useState<StatusEntry>();
   const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [shownPath, setShownPath] = useState<string>();
   const staged = props.observation.status.filter(isStaged);
   const head = props.observation.head;
   const remote = props.observation.upstream?.remote ?? props.observation.remotes[0]?.name;
@@ -252,6 +256,14 @@ export function CodeGitPane(props: CodeGitPaneProps) {
     });
   };
   const status = props.observation.status;
+  const untracked = (entry: StatusEntry) => entry.index === "?" || entry.worktree === "?";
+  // The pane shows one file's lines under the list: the one chosen, else the
+  // first with lines to show (a file Git does not track has none).
+  const shown =
+    status.find((entry) => String(entry.path) === shownPath) ??
+    status.find((entry) => !untracked(entry)) ??
+    status[0];
+  const readDiff = props.client.operationContent;
   const everyIncluded = status.length > 0 && status.every(isFullyStaged);
   const discardPaths =
     discarding === undefined || discarding.index === "?" || discarding.worktree === "?"
@@ -323,6 +335,95 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           )}
         </div>
       </header>
+      {plan ? (
+        <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
+          <p>Plan mode is read-only. Git mutation is unavailable.</p>
+          {props.onOpenModeMenu === undefined ? null : (
+            <OctantButton onClick={props.onOpenModeMenu} size="sm" type="button" variant="outline">
+              Change mode
+            </OctantButton>
+          )}
+        </div>
+      ) : status.length === 0 && remote === undefined ? null : (
+        <div className="code-git-pane__commit">
+          {status.length === 0 ? null : (
+            <>
+              <div className="code-git-pane__message-head">
+                <label htmlFor={messageId}>Commit message</label>
+                <OctantButton
+                  aria-label="Suggest a commit message"
+                  disabled={suggesting}
+                  onClick={() => void suggest()}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Sparkles aria-hidden="true" size={16} />
+                  {suggesting ? "Drafting…" : "Suggest"}
+                </OctantButton>
+              </div>
+              <OctantTextarea
+                id={messageId}
+                placeholder="Describe the change"
+                value={commitMessage}
+                onChange={(event) => setCommitMessage(event.target.value)}
+              />
+            </>
+          )}
+          <div className="code-git-pane__answers">
+            {status.length === 0 ? null : (
+              <OctantButton
+                disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
+                onClick={() =>
+                  void execute(
+                    "commit",
+                    staged.map((entry) => entry.path),
+                    {
+                      kind: "commit-git",
+                      operationId: props.createOperationId(),
+                      gitOperationId: props.createGitOperationId(),
+                      message: commitMessage,
+                      stagedSummary: staged as never,
+                      expectedStateToken: props.observation.stateToken,
+                      ...props.scope,
+                    },
+                  )
+                }
+                type="button"
+                variant="default"
+              >
+                {staged.length === 0
+                  ? "Commit"
+                  : staged.length === 1
+                    ? "Commit 1 file"
+                    : `Commit ${staged.length} files`}
+              </OctantButton>
+            )}
+            {/* With no remote there is nowhere to push: a greyed Push stood
+                under a clean folder with nothing it could ever do. */}
+            {remote === undefined ? null : (
+              <OctantButton
+                disabled={busy || head.kind !== "branch"}
+                onClick={() => {
+                  const command = pushCommand();
+                  if (command === undefined) return;
+                  void execute("push", [remote], command);
+                }}
+                type="button"
+                variant="outline"
+              >
+                {`Push to ${remote}`}
+              </OctantButton>
+            )}
+          </div>
+        </div>
+      )}
+      {failure === undefined ? null : (
+        <OctantAlert layout="row" tone="warning">
+          {failure}
+        </OctantAlert>
+      )}
+      {lastResult === undefined ? null : <p role="status">{lastResult}</p>}
       {status.length === 0 ? (
         <OctantEmpty
           detail="The working folder matches the last commit."
@@ -379,10 +480,29 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       }
                     />
                   )}
-                  <span className="code-git-pane__path" title={entry.path}>
-                    <span className="code-git-pane__name">{name}</span>
-                    {folder === "" ? null : <span className="code-git-pane__folder">{folder}</span>}
-                  </span>
+                  {readDiff === undefined ? (
+                    <span className="code-git-pane__path" title={entry.path}>
+                      <span className="code-git-pane__name">{name}</span>
+                      {folder === "" ? null : (
+                        <span className="code-git-pane__folder">{folder}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <OctantButton
+                      aria-current={entry === shown}
+                      aria-label={`Show the changes in ${entry.path}`}
+                      className="code-git-pane__path"
+                      onClick={() => setShownPath(String(entry.path))}
+                      title={entry.path}
+                      type="button"
+                      variant="bare"
+                    >
+                      <span className="code-git-pane__name">{name}</span>
+                      {folder === "" ? null : (
+                        <span className="code-git-pane__folder">{folder}</span>
+                      )}
+                    </OctantButton>
+                  )}
                   <span className="code-git-pane__state">
                     {partly ? `${word}, partly included` : word}
                   </span>
@@ -404,6 +524,17 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               );
             })}
           </ul>
+          {readDiff === undefined || shown === undefined ? null : (
+            <CodeGitFileDiff
+              evidence={props.observation.diff}
+              name={String(shown.path).slice(String(shown.path).lastIndexOf("/") + 1)}
+              operationId={props.observation.operationId}
+              path={String(shown.path)}
+              read={readDiff}
+              threadId={props.scope.threadId}
+              untracked={untracked(shown)}
+            />
+          )}
         </div>
       )}
       {/* Discarding removes work no commit can bring back, so it asks once
@@ -432,97 +563,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
-      {plan ? (
-        <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
-          <p>Plan mode is read-only. Git mutation is unavailable.</p>
-          {props.onOpenModeMenu === undefined ? null : (
-            <OctantButton onClick={props.onOpenModeMenu} size="sm" type="button" variant="outline">
-              Change mode
-            </OctantButton>
-          )}
-        </div>
-      ) : status.length === 0 && remote === undefined ? null : (
-        <div className="code-git-pane__commit">
-          {status.length === 0 ? null : (
-            <>
-              <div className="code-git-pane__message-head">
-                <label htmlFor={messageId}>Commit message</label>
-                <OctantButton
-                  aria-label="Suggest a commit message"
-                  disabled={suggesting}
-                  onClick={() => void suggest()}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Sparkles aria-hidden="true" size={16} />
-                  {suggesting ? "Drafting…" : "Suggest"}
-                </OctantButton>
-              </div>
-              <OctantTextarea
-                id={messageId}
-                placeholder="Describe the change"
-                value={commitMessage}
-                onChange={(event) => setCommitMessage(event.target.value)}
-              />
-            </>
-          )}
-          <div className="code-git-pane__answers">
-            {status.length === 0 ? null : (
-              <OctantButton
-                disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
-                onClick={() =>
-                  void execute(
-                    "commit",
-                    staged.map((entry) => entry.path),
-                    {
-                      kind: "commit-git",
-                      operationId: props.createOperationId(),
-                      gitOperationId: props.createGitOperationId(),
-                      message: commitMessage,
-                      stagedSummary: staged as never,
-                      expectedStateToken: props.observation.stateToken,
-                      ...props.scope,
-                    },
-                  )
-                }
-                size="sm"
-                type="button"
-                variant="default"
-              >
-                {staged.length === 0
-                  ? "Commit"
-                  : staged.length === 1
-                    ? "Commit 1 file"
-                    : `Commit ${staged.length} files`}
-              </OctantButton>
-            )}
-            {/* With no remote there is nowhere to push: a greyed Push stood
-                under a clean folder with nothing it could ever do. */}
-            {remote === undefined ? null : (
-              <OctantButton
-                disabled={busy || head.kind !== "branch"}
-                onClick={() => {
-                  const command = pushCommand();
-                  if (command === undefined) return;
-                  void execute("push", [remote], command);
-                }}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {`Push to ${remote}`}
-              </OctantButton>
-            )}
-          </div>
-        </div>
-      )}
-      {failure === undefined ? null : (
-        <OctantAlert layout="row" tone="warning">
-          {failure}
-        </OctantAlert>
-      )}
-      {lastResult === undefined ? null : <p role="status">{lastResult}</p>}
       {props.submodules !== undefined &&
       (props.submodules.submodules.length > 0 || props.submodules.initFailure !== undefined) ? (
         <Suspense fallback={null}>

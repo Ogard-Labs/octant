@@ -850,7 +850,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-space-2) + var(--oct-space-2));
 }
 
+/* An outline button rests clear on the list's ground, as on a float: the
+   page's ground drew it as a black slab on the dark sidebar. */
 .sidebar__primary {
+  --octant-outline-rest: transparent;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -1170,7 +1173,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-search__field::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 .sidebar__head-row[data-search-open="true"] .sidebar-search__field {
@@ -1181,10 +1184,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .sidebar__head-row[data-search-open="true"] .sidebar-search__field:focus-visible {
   background: var(--oct-fill-3);
-}
-
-.sidebar__head-row[data-search-open="true"] .sidebar-search__field::placeholder {
-  color: var(--octant-text-primary);
 }
 
 .sidebar-search__field:hover {
@@ -2014,6 +2013,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   flex: none;
   align-items: center;
   justify-content: center;
+  min-inline-size: var(--oct-space-3);
   margin-inline-start: auto;
   opacity: 0.78;
 }
@@ -2040,20 +2040,40 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
-/* Let the ending use spare space. A hard cap can wrap away a word while
-   the head still fits, so no ellipsis tells the reader anything is missing.
-   Reserve short endings and show the last whole line of longer ones. */
+/* The ending is whole and unwrapped; the start gives up whole words, down to
+   the ellipsis alone, which the title draws: a browser keeps a first letter
+   (`fitTitleWords`). Held to a share of the title, which the fit narrows, the
+   ending lost letters ("…ocument size)"). */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
-  display: inline-flex;
-  flex: 0 1 auto;
-  min-width: calc-size(max-content, min(size, 55%));
-  max-width: none;
-  align-items: flex-end;
-  max-height: var(--thread-line-title);
-  direction: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  max-width: 100%;
+}
+
+.sidebar-navigation__thread-title[data-head-gone]::before {
+  content: "\2026";
+}
+
+/* A bracketed ending stands against that ellipsis with no space, and one too
+   long beside it gives up its first letters under its own ellipsis in place
+   of the title's (`fitHeadWords`): clipped, it lost its last letter unmarked.
+   A plain last word gives way to the start instead ("Keep the…", not
+   "… modes."). */
+.sidebar-navigation__thread-title:is([data-head-gone="tight"], [data-head-gone="cut"])
+  > .middle-truncated-text__tail {
+  white-space: nowrap;
+}
+
+.sidebar-navigation__thread-title[data-head-gone="cut"]::before {
+  content: none;
+}
+
+.sidebar-navigation__thread-title[data-head-gone="cut"] > .middle-truncated-text__tail {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: calc(100% - 1em);
+}
+
+.sidebar-navigation__thread-title[data-ending-gone] > .middle-truncated-text__tail {
+  max-width: 0;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark
@@ -2266,34 +2286,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   --feed-inset: var(--oct-space-1);
   --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px));
-}
-
-.sidebar-navigation__thread-unread {
-  padding: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  line-height: 1.4;
-  border: 0;
-  border-radius: 0;
-}
-
-/*
- * New-activity marker. Like the follow-up marker it is distinguished by more
- * than colour: a leading dot glyph and the visible "New activity" label, so it
- * stays legible without relying on hue.
- */
-.sidebar-navigation__thread-unread[data-indicator="unread"] {
-  color: var(--oct-fg);
-}
-
-.sidebar-navigation__thread-unread[data-indicator="unread"]::before {
-  content: "\25CF ";
-}
-
-.sidebar-navigation__thread-unread {
-  color: var(--octant-text-primary);
-  background: var(--oct-selection);
-  border-color: var(--octant-border-strong);
 }
 
 /* Show more and Show less are one quiet row at the end of a folded list. */

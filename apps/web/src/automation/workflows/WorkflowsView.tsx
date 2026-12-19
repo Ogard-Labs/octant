@@ -102,11 +102,13 @@ export function WorkflowsView(props: WorkflowsViewProps) {
   if (props.platform === "win32") {
     return (
       <div className="workflows">
-        <OctantEmpty
-          layout="line"
-          detail="Workflows run on macOS and Linux for now."
-          title="Workflows are not supported on Windows yet."
-        />
+        <div className="surface-page-empty">
+          <OctantEmpty
+            layout="line"
+            detail="Workflows run on macOS and Linux for now."
+            title="Workflows are not supported on Windows yet."
+          />
+        </div>
       </div>
     );
   }
@@ -347,41 +349,47 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       ) : null}
 
       {noProjects ? (
-        <OctantEmpty
-          layout="line"
-          detail="Workflows belong to a Work or Code Project. Add one first."
-          title="No Projects"
-        />
+        <div className="surface-page-empty">
+          <OctantEmpty
+            layout="line"
+            detail="Workflows belong to a Work or Code Project. Add one first."
+            title="No Projects"
+          />
+        </div>
       ) : refusedUnavailable ? (
-        <OctantEmpty
-          layout="line"
-          detail="This computer has not started the workflow runtime. Try again in a moment."
-          title="Workflows is not running yet."
-        />
+        <div className="surface-page-empty">
+          <OctantEmpty
+            layout="line"
+            detail="This computer has not started the workflow runtime. Try again in a moment."
+            title="Workflows is not running yet."
+          />
+        </div>
       ) : nothingYet ? (
         <>
           {props.projects.length > 1 ? (
             <div className="workflows__toolbar">{projectSelect}</div>
           ) : null}
-          <OctantEmpty
-            layout="line"
-            {...(props.settings.workflowsEnabled
-              ? {
-                  detail:
-                    "Put a workflow file in the Project's workflows folder and it will be listed here.",
-                }
-              : {
-                  detail:
-                    "Turn Workflows on in Settings, then put a workflow file in the Project's workflows folder.",
-                  action: (
-                    <OctantButton onClick={openSwitch} type="button" variant="outline">
-                      Open Settings
-                    </OctantButton>
-                  ),
-                })}
-            icon={<Network size={20} />}
-            title="No workflows yet"
-          />
+          <div className="surface-page-empty">
+            <OctantEmpty
+              layout="line"
+              {...(props.settings.workflowsEnabled
+                ? {
+                    detail:
+                      "Put a workflow file in the Project's workflows folder and it will be listed here.",
+                  }
+                : {
+                    detail:
+                      "Turn Workflows on in Settings, then put a workflow file in the Project's workflows folder.",
+                    action: (
+                      <OctantButton onClick={openSwitch} type="button" variant="outline">
+                        Open Settings
+                      </OctantButton>
+                    ),
+                  })}
+              icon={<Network size={20} />}
+              title="No workflows yet"
+            />
+          </div>
         </>
       ) : (
         <OctantTabs

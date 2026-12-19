@@ -116,7 +116,7 @@
   flex: 0 0 auto;
 }
 
-/* A signed-in profile (anything but Private) names itself beside its icon, in
+/* The profile, Private included, names itself beside its icon, in
    the meta ink and size the dock's cards use for the same fact. The button
    gives up its words before the address gives up width: they shorten with an
    ellipsis and the icon stays. */
@@ -257,8 +257,10 @@
   text-overflow: ellipsis;
 }
 
+/* The shared fields' hint ink: in the secondary ink, "Enter an address" read
+   as an address already typed beside the composer's quieter "Reply…". */
 .browser-workspace__omnibox input::placeholder {
-  color: var(--oct-muted);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 /* A Browser notice is the callout's quiet row: no fill and no rule, one line

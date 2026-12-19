@@ -18,6 +18,7 @@ import {
   OctantFieldError,
 } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import "./babysit-dialog.css";
 export type BabysitClient = Pick<
   CodeClient,
   "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix" | "mergeProjectPullRequest"
@@ -47,6 +48,28 @@ export function requestNoun(rows: ReadonlyArray<CodeProjectPullRequestRow>): str
 
 export function invalidBabysitLabel(label: string) {
   return /[,\r\n]/.test(label);
+}
+
+/** What a babysitting thread does, said before its rules in every Babysit dialog. */
+export function babysitDescription(noun: string): string {
+  return `This thread fixes failing checks, reviews open findings, and updates the branch when needed. It stops when the ${noun} is ready to merge and its review threads are clear.`;
+}
+
+/**
+ * The line in a dialog's footer that says what its held-back start waits for, so the
+ * grey button is never the only sign that a choice is missing. In its own row it
+ * says what starting does once nothing is missing, so the row stays.
+ */
+export function BabysitMissing(props: {
+  readonly children: string;
+  /** A line too long to sit beside the buttons takes the row above them. */
+  readonly ownRow?: boolean;
+}) {
+  return (
+    <p className="babysit-dialog__missing" data-own-row={props.ownRow} role="status">
+      {props.children}
+    </p>
+  );
 }
 
 export function BabysitRuleFields({
@@ -107,7 +130,11 @@ export function BulkBabysitDialog(props: {
   const title = `Babysit multiple ${noun}s`;
   const linked = props.rows.filter((row) => row.linkedThreads.length > 0);
   const unlinked = props.rows.length - linked.length;
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // From the page every listed request starts ticked, so Start names how many
+  // it will watch; a thread's /babysit picks its own, one at a time.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() =>
+    props.threadId === undefined ? new Set(linked.map(projectPullRequestKey)) : new Set(),
+  );
   const [owners, setOwners] = useState<Readonly<Record<string, string>>>({});
   const [results, setResults] = useState<Readonly<Record<string, StartResult>>>({});
   const [all, setAll] = useState(false);
@@ -124,6 +151,10 @@ export function BulkBabysitDialog(props: {
   const pending = props.rows.filter(
     (row) => selected.has(projectPullRequestKey(row)) && !results[projectPullRequestKey(row)]?.done,
   );
+  const unowned = pending.filter((row) => !owner(row));
+  const started = Object.values(results).some((result) => result.done);
+  // "pull or merge request" would wrap the footer's line in a 420px dialog.
+  const one = noun.includes(" or ") ? "request" : noun;
   async function start() {
     const write = props.client.setProjectPullRequestAutoFix?.bind(props.client);
     if (
@@ -131,7 +162,7 @@ export function BulkBabysitDialog(props: {
       !write ||
       invalidBabysitLabel(label) ||
       !pending.length ||
-      pending.some((row) => !owner(row))
+      unowned.length > 0
     )
       return;
     running.current = true;
@@ -182,7 +213,7 @@ export function BulkBabysitDialog(props: {
         if (!running.current) props.onClose();
       }}
     >
-      <h2 className="octant-confirmation__title" id={titleId}>
+      <h2 className="octant-confirmation__title babysit-dialog__title" id={titleId}>
         {title}
       </h2>
       {/* One list of what can start: a request with no linked thread has no
@@ -214,10 +245,12 @@ export function BulkBabysitDialog(props: {
                 />
                 {display} · {row.title}
               </OctantFieldLabel>
-              {selected.has(key) && !props.threadId && row.linkedThreads.length > 1 && (
+              {/* Held back rather than hidden while its row is unticked, so
+                  ticking a row never changes the dialog's height. */}
+              {!props.threadId && row.linkedThreads.length > 1 && (
                 <OctantSelectField
                   aria-label={`Repairing thread for ${display}`}
-                  disabled={locked}
+                  disabled={locked || !selected.has(key)}
                   value={owner(row) ?? ""}
                   placeholder="Choose the thread for repairs"
                   options={row.linkedThreads.map((t) => ({ id: t.threadId, label: t.title }))}
@@ -233,17 +266,26 @@ export function BulkBabysitDialog(props: {
       </div>
       <BabysitRuleFields all={all} label={label} busy={busy} setAll={setAll} setLabel={setLabel} />
       <div className="octant-dialog__actions">
+        {/* The row always holds a sentence, so the dialog keeps one height as
+            threads are chosen: what is missing while a thread or every tick
+            is, then what starting does. An empty row read as a gap; a row
+            that went away moved the title and the buttons. */}
+        <BabysitMissing ownRow>
+          {!busy && unowned.length > 0
+            ? `Choose the thread that repairs each ${requestNoun(unowned)}.`
+            : !busy && pending.length === 0 && !started
+              ? `Tick a ${one} to babysit it.`
+              : props.threadId === undefined
+                ? `Each thread repairs its ${one} until it is ready to merge.`
+                : // From a thread's own /babysit that thread repairs them all.
+                  `This thread repairs each ${one} until it is ready to merge.`}
+        </BabysitMissing>
         <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
-          Close
+          {pending.length === 0 ? "Close" : "Cancel"}
         </OctantButton>
         <OctantButton
           type="button"
-          disabled={
-            busy ||
-            !pending.length ||
-            pending.some((row) => !owner(row)) ||
-            invalidBabysitLabel(label)
-          }
+          disabled={busy || !pending.length || unowned.length > 0 || invalidBabysitLabel(label)}
           onClick={() => void start()}
         >
           {busy

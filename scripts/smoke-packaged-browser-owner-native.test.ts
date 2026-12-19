@@ -9,6 +9,7 @@ import {
   assertFixedFolderStageReceipt,
   controlName,
   endpointContinueReady,
+  endpointNextReady,
   hasNamedControl,
   workFolderOptionShown,
   workModeEntryReady,
@@ -193,6 +194,16 @@ describe("packaged Browser owner native smoke", () => {
     expect(
       endpointContinueReady("AXButton | Continue and verify tools |  |  | readiness:true"),
     ).toBe(false);
+  });
+
+  it("sees Add provider's Next only once it is the single enabled one", () => {
+    expect(
+      endpointNextReady("AXButton | Cancel |  | \nAXButton | Next |  |  | readiness:true"),
+    ).toBe(true);
+    expect(endpointNextReady("AXButton | Next |  |  | readiness:false")).toBe(false);
+    expect(endpointNextReady("AXButton | Next |  |  | readiness:unknown")).toBe(false);
+    expect(endpointNextReady("AXButton | Next | ")).toBe(false);
+    expect(endpointNextReady("AXButton | Continue |  |  | readiness:true")).toBe(false);
   });
 
   it("finds Work's Project picker as No Project or Choose a Project in either Electron shape", () => {

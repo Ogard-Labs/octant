@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { SurfaceSection } from "../surface/SurfaceHeader";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "../settings/primitives";
 
 interface Metric {
   readonly id: string;
@@ -57,6 +57,13 @@ const METRICS: ReadonlyArray<Metric> = [
   },
 ];
 
+/** What comes before the item at `index` of a list of `count` in running text: "a and b", "a, b, and c". */
+function listJoin(index: number, count: number): string {
+  if (index === 0) return "";
+  if (index < count - 1) return ", ";
+  return count === 2 ? " and " : ", and ";
+}
+
 type LoadState =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly history: HostHealthHistory }
@@ -74,6 +81,8 @@ export function HostHealthSection(props: {
   /** Changes when the page refreshes, so this section reads again with it. */
   readonly readKey: unknown;
   readonly when: (timestamp: string) => string;
+  /** A sample's time on one line for the table's first column; `when` without it. */
+  readonly shortWhen?: (timestamp: string) => string;
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const { client, from, readKey } = props;
@@ -118,20 +127,47 @@ export function HostHealthSection(props: {
           <p className="usage-workspace__note">
             One point per {history.resolution}; an hour keeps its worst minute. Kept for{" "}
             {history.retentionDays} days.{" "}
-            {restarts.length === 0
-              ? "No restart in this range."
-              : `Restarted ${restarts.length} time${restarts.length === 1 ? "" : "s"}: ${restarts
-                  .map(props.when)
-                  .join(", ")}.`}
+            {restarts.length === 0 ? (
+              "No restart in this range."
+            ) : (
+              <>
+                Restarted {restarts.length} time{restarts.length === 1 ? "" : "s"}:{" "}
+                {/* The table's short date, each one unbroken, joined as a list
+                    in words: the full style's own commas read as more dates. */}
+                {restarts.map((restart, index) => (
+                  <Fragment key={`${restart}-${String(index)}`}>
+                    {listJoin(index, restarts.length)}
+                    <time
+                      className="host-health__when"
+                      dateTime={restart}
+                      title={props.when(restart)}
+                    >
+                      {(props.shortWhen ?? props.when)(restart)}
+                    </time>
+                  </Fragment>
+                ))}
+                .
+              </>
+            )}
           </p>
-          <div className="host-health__grid">
-            {METRICS.map((metric) => (
-              <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
-            ))}
-          </div>
-          <OctantCollapsible className="turn-diagnostics__details" summary="Show as a table">
+          {/* Six charts are the page's longest part and a reading for when
+              something went wrong, so they wait in a fold like the table. */}
+          <SettingsFold
+            className="turn-diagnostics__card turn-diagnostics__fold"
+            title="Show as charts"
+          >
+            <div className="host-health__grid">
+              {METRICS.map((metric) => (
+                <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
+              ))}
+            </div>
+          </SettingsFold>
+          <SettingsFold
+            className="turn-diagnostics__card turn-diagnostics__fold"
+            title="Show as a table"
+          >
             <div className="usage-table-scroll">
-              <table aria-label="Octant health" className="usage-table">
+              <table aria-label="Octant health" className="usage-table host-health__table">
                 <thead>
                   <tr>
                     <th scope="col">{history.resolution === "hour" ? "Hour" : "Minute"}</th>
@@ -145,7 +181,11 @@ export function HostHealthSection(props: {
                 <tbody>
                   {[...samples].reverse().map((sample) => (
                     <tr key={sample.sampledAt}>
-                      <th scope="row">{props.when(sample.sampledAt)}</th>
+                      <th scope="row">
+                        <time dateTime={sample.sampledAt} title={props.when(sample.sampledAt)}>
+                          {(props.shortWhen ?? props.when)(sample.sampledAt)}
+                        </time>
+                      </th>
                       {METRICS.map((metric) => {
                         const value = metric.value(sample);
                         return (
@@ -159,7 +199,7 @@ export function HostHealthSection(props: {
                 </tbody>
               </table>
             </div>
-          </OctantCollapsible>
+          </SettingsFold>
         </>
       )}
     </SurfaceSection>

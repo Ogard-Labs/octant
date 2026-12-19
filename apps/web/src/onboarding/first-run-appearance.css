@@ -4,10 +4,6 @@
   --oct-settings-control-height: 28px;
 }
 
-.first-run-appearance > .setgroup {
-  margin-block-start: var(--oct-space-2);
-}
-
 .first-run-appearance .setrow,
 .first-run-appearance__footer {
   display: flex;

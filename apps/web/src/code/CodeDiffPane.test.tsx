@@ -418,7 +418,7 @@ describe("CodeDiffPane", () => {
       />,
     );
     await chooseSideBySide();
-    await userEvent.setup().click(screen.getByRole("button", { name: "added:README.md+1" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "new:README.md+1" }));
     await waitFor(() => expect(fixture.options?.modelUriBase).toContain("README.md"));
     const loads = fixture.loadRuntime.mock.calls.length;
     mounted.rerender(
@@ -430,7 +430,7 @@ describe("CodeDiffPane", () => {
         ignoreWhitespace={{ value: true, onChange: vi.fn() }}
       />,
     );
-    expect(screen.getByRole("button", { name: "added:README.md+1" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "new:README.md+1" })).toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -517,6 +517,66 @@ describe("CodeDiffPane", () => {
     expect(bar).toHaveAttribute("data-has-controls", "true");
   });
 
+  it("leaves Refresh as the bar's one bare icon beside its More menu, which holds hunk selection", async () => {
+    const user = userEvent.setup();
+    render(
+      <SidePanelPanes
+        focusedTabId="review"
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) => ({
+          key: tabId,
+          label: "Review",
+          surface: "review",
+          bodyClassName: "right-utility-dock__tool",
+          inset: false,
+          children: (
+            <CodeDiffPane
+              client={client()}
+              createGitOperationId={() => ids.git as never}
+              createOperationId={() => ids.operation as never}
+              diff={available()}
+              executionPolicy="approval-gated"
+              loadRuntime={runtime().loadRuntime}
+              onRefresh={vi.fn()}
+              requestApproval={vi.fn()}
+            />
+          ),
+        })}
+        share={1}
+        shownTabIds={["review"]}
+      />,
+    );
+    await screen.findByRole("region", { name: "src/index.ts" });
+    const bar = document.querySelector(".dock-tile__bar");
+    if (!(bar instanceof HTMLElement)) throw new Error("The tile has no bar");
+    expect(within(bar).queryByRole("button", { name: "Select Git hunks" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Refresh review" })).toBeInTheDocument();
+    await user.click(within(bar).getByRole("button", { name: "More review actions" }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Select Git hunks" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says how many new files Git counts that the diff leaves out", async () => {
+    const diff = available();
+    const withNewFile = {
+      ...diff,
+      observation: {
+        ...diff.observation,
+        status: [...diff.observation.status, { path: "notes.txt", index: "?", worktree: "?" }],
+      },
+    } as typeof diff;
+    render(
+      <CodeDiffPane client={client()} diff={withNewFile} loadRuntime={runtime().loadRuntime} />,
+    );
+    await screen.findByRole("region", { name: "src/index.ts" });
+    const status = screen
+      .getByRole("region", { name: "Review" })
+      .querySelector(".code-diff-pane__status") as HTMLElement;
+    expect(status).toHaveTextContent("2 files changed · +2 −1 · 1 new file not shown");
+  });
+
   it.each([320, 640])(
     "keeps every named control on the status row, with no toolbar row of its own, in a %ipx pane",
     async (width) => {
@@ -554,23 +614,21 @@ describe("CodeDiffPane", () => {
     };
     expect(block(".code-diff-pane__trail > .code-diff-pane__controls")).toMatch(/flex:\s*none/);
     expect(block(".git-history__toolbar")).toMatch(/flex:\s*none/);
-    // The status line is one row that never wraps: the marks shorten instead.
+    // The status line keeps at least the bar's height; its words never wrap
+    // inside themselves, so a narrow pane moves the marks to a second line.
     expect(block(".code-diff-pane__status")).toMatch(/flex:\s*none/);
+    expect(block(".code-diff-pane__status")).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
     expect(block(".code-diff-pane__status")).toMatch(/white-space:\s*nowrap/);
-    expect(block(".code-diff-pane__status")).not.toMatch(/flex-wrap/);
+    expect(block(".code-diff-pane__status")).toMatch(/flex-wrap:\s*wrap/);
     expect(block(".code-diff-pane__body")).toMatch(/overflow:\s*auto/);
     expect(block(".code-diff-pane__body")).toMatch(/flex:\s*1 1 0/);
   });
 
-  it("lets the checks and findings words leave a narrow tile before anything is cut", () => {
+  it("keeps the checks and findings words in a narrow tile instead of folding them to glyphs", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
-    const from = css.indexOf("@container git-history (max-width: 519px) {");
-    expect(from).toBeGreaterThanOrEqual(0);
-    const query = css.slice(from, css.indexOf("\n}\n", from));
-    expect(query).toContain(".review-status-chip__words {");
-    expect(query).toMatch(/clip-path:\s*inset\(50%\)/);
-    // The words are hidden by clipping, never by display, so they stay the name.
-    expect(query).not.toMatch(/display:\s*none/);
+    // In a 360px sheet the bare glyphs read as unnamed icons; the words take a
+    // second status line instead.
+    expect(css).not.toContain(".review-status-chip__words {");
   });
 
   it("draws every diff line at the one diff line height", () => {
@@ -631,8 +689,8 @@ describe("CodeDiffPane", () => {
     const entries = within(files).getAllByRole("button");
     // A side with no lines is left out, never "−0".
     expect(entries.map((entry) => entry.textContent)).toEqual([
-      "Mmodified: src/index.ts+1−1",
-      "Aadded: README.md+1",
+      "Mchanged: src/index.ts+1−1",
+      "Anew: README.md+1",
     ]);
     expect(entries[0]).toHaveAttribute("aria-current", "true");
     const first = within(files).getByRole("button", { name: /index\.ts/ });
@@ -891,7 +949,7 @@ describe("CodeDiffPane", () => {
     );
     await chooseSideBySide();
     expect(await screen.findByRole("button", { name: "Discard changes" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "added:README.md+1" }));
+    await user.click(screen.getByRole("button", { name: "new:README.md+1" }));
     expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
   });
 

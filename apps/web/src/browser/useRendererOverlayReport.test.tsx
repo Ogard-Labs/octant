@@ -108,15 +108,10 @@ describe("reporting renderer overlays to the desktop host", () => {
       return (
         <>
           {props.dockOpen ? (
-            <OctantDialog
-              label="Browser"
-              onClose={() => undefined}
-              open
-              popupId="right-utility-dock"
-            >
+            <aside className="right-utility-dock" data-sheet="true" id="right-utility-dock">
               <div>Narrow dock Browser</div>
               {props.showDisclosure ? <div className="workspace-disclosure">Tabs</div> : null}
-            </OctantDialog>
+            </aside>
           ) : null}
           {props.showSecondDialog ? (
             <OctantDialog label="Settings" onClose={() => undefined} open popupId="settings-dialog">

@@ -5,7 +5,13 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsCompactRow, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsCompactRow,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 export type ProviderCredentialPassThrough = Readonly<Record<string, ReadonlyArray<string>>>;
 
@@ -120,21 +126,42 @@ export function ProviderCredentialPassThroughSettings(
           );
         })}
         <SettingRow
-          description="The variable's name as your environment has it, such as GH_TOKEN for an agent that runs gh."
+          description="Its name as your environment has it."
           focused={addFocused}
           htmlFor={`${ids}-name`}
           label="Let a credential through"
           scope="host"
           settingId="provider-credential-pass-through-add"
         >
-          <form
-            className="protected-files__add provider-credentials__add"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              add();
-            }}
+          {/* The shared add row: the name, the provider and the button on one
+              line at the row's end. A full-width select over a short field
+              over a button read as a staircase dropped into the list. */}
+          <SettingsAddField
+            error={
+              problem === undefined ? undefined : (
+                <OctantFieldError id={problemId}>{problem}</OctantFieldError>
+              )
+            }
           >
+            <OctantInput
+              aria-label="Variable to let through"
+              {...(problem === undefined
+                ? {}
+                : { "aria-describedby": problemId, "aria-invalid": true })}
+              id={`${ids}-name`}
+              onChange={(event) => {
+                setDraft(event.currentTarget.value);
+                setProblem(undefined);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                add();
+              }}
+              placeholder="GH_TOKEN"
+              type="text"
+              value={draft}
+            />
             <OctantSelectField
               aria-label="Provider"
               id={`${ids}-provider`}
@@ -144,33 +171,11 @@ export function ProviderCredentialPassThroughSettings(
               options={PROVIDERS}
               value={provider}
             />
-            <OctantInput
-              aria-label="Variable to let through"
-              {...(problem === undefined
-                ? {}
-                : { "aria-describedby": problemId, "aria-invalid": true })}
-              className="settings-view__text-input"
-              id={`${ids}-name`}
-              onChange={(event) => {
-                setDraft(event.currentTarget.value);
-                setProblem(undefined);
-              }}
-              placeholder="GH_TOKEN"
-              type="text"
-              value={draft}
-            />
-            <OctantButton disabled={draft.trim() === ""} type="submit">
+            <OctantButton disabled={draft.trim() === ""} onClick={add} type="button">
               Let through
             </OctantButton>
-          </form>
+          </SettingsAddField>
         </SettingRow>
-      </div>
-      <div className="settings-feedback-slot" aria-live="polite">
-        {problem === undefined ? null : (
-          <OctantFieldError className="settings-section-line" id={problemId}>
-            {problem}
-          </OctantFieldError>
-        )}
       </div>
     </SettingsSection>
   );

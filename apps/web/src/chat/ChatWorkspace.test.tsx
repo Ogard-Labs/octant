@@ -4257,7 +4257,8 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
-    await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
+    await user.click(await screen.findByRole("tab", { name: "Engineering" }));
+    await user.click(screen.getByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
     await waitFor(() =>
@@ -4336,7 +4337,8 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
-    await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
+    await user.click(await screen.findByRole("tab", { name: "Engineering" }));
+    await user.click(screen.getByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
     await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());

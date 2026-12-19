@@ -51,7 +51,7 @@ describe("NewThreadProjectList", () => {
     expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
     const current = screen.getByRole("option", { name: /octant/ });
     expect(current).toHaveTextContent("Current");
-    expect(current).toHaveTextContent("Local · ~/Code/octant");
+    expect(current).toHaveTextContent("Local · octant");
     expect(current).toHaveAttribute("title", "/Users/ada/Code/octant");
     expect(current).not.toHaveTextContent("Enter");
     expect(screen.getByText("Select")).toBeVisible();
@@ -113,8 +113,8 @@ describe("NewThreadProjectList", () => {
     const user = userEvent.setup();
     const onAddProject = vi.fn();
     renderList({ onAddProject });
-    expect(optionNames()).toEqual(["octant", "No project", "site", "notes", "Add project…"]);
-    await user.click(screen.getByRole("option", { name: /Add project/ }));
+    expect(optionNames()).toEqual(["octant", "No project", "site", "notes", "Add Project…"]);
+    await user.click(screen.getByRole("option", { name: /Add Project/ }));
     expect(onAddProject).toHaveBeenCalledTimes(1);
   });
 

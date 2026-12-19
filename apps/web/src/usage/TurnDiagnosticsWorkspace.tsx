@@ -1,5 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -32,7 +33,7 @@ import { formatDay } from "./usageHistoryPresentation";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "../settings/primitives";
 
 export interface TurnDiagnosticsWorkspaceProps {
   /** `hostHealth` adds the Host health section; without it the section is left out. */
@@ -60,6 +61,33 @@ const TimeZoneContext = createContext("UTC");
 function useWhen(): (timestamp: string) => string {
   const timeZone = useContext(TimeZoneContext);
   return (timestamp) => formatWhen(timestamp, timeZone);
+}
+
+/**
+ * The same moment in a table cell, where the full style took three lines:
+ * month, day and time, with the year only when it is not this year. The cell's
+ * tooltip keeps the full style.
+ */
+function useShortWhen(): (timestamp: string) => string {
+  const timeZone = useContext(TimeZoneContext);
+  return (timestamp) => formatShortWhen(timestamp, timeZone, Date.now());
+}
+
+function formatShortWhen(timestamp: string, timeZone: string, now: number): string {
+  const date = new Date(timestamp);
+  try {
+    const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone });
+    return date.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      ...(year.format(date) === year.format(new Date(now)) ? {} : { year: "numeric" }),
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    });
+  } catch {
+    return absoluteTimeFormatter.format(date);
+  }
 }
 
 /** The app's one date style (medium date, short time), in the page's zone. */
@@ -306,6 +334,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
     </>
   );
   const zoneWords = `Days and times in ${timeZone}, hours in UTC`;
+  const emptyLine = (
+    <OctantEmpty
+      layout="line"
+      detail="Turns are recorded when they end. Widen the range or clear a filter."
+      title="No turns in this range"
+    />
+  );
   const body = (
     <TimeZoneContext.Provider value={timeZone}>
       {props.embedded === true ? (
@@ -423,11 +458,14 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       ) : null}
 
       {report === undefined ? null : report.turns === 0 ? (
-        <OctantEmpty
-          layout="line"
-          detail="Turns are recorded when they end. Widen the range or clear a filter."
-          title="No turns in this range"
-        />
+        props.embedded === true || props.client.hostHealth !== undefined ? (
+          // Octant health follows, so the page is not empty: the line stands
+          // where the turn figures would.
+          emptyLine
+        ) : (
+          // The page's one empty box, under the title row, as on every page.
+          <div className="surface-page-empty">{emptyLine}</div>
+        )
       ) : (
         <ReportSections
           report={report}
@@ -445,6 +483,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           client={{ hostHealth: props.client.hostHealth.bind(props.client) }}
           from={request.filter.from}
           readKey={request}
+          shortWhen={(timestamp) => formatShortWhen(timestamp, timeZone, Date.now())}
           when={(timestamp) => formatWhen(timestamp, timeZone)}
         />
       )}
@@ -484,7 +523,6 @@ function ReportSections(props: {
         report={report}
         {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
       />
-      <h2 className="diagnostics-dashboard__details-heading">Details</h2>
       <ModelSection report={report} />
       <TrendTableSection report={report} />
       <FailureSection report={report} />
@@ -512,7 +550,10 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
   const label = report.bucket === "hour" ? "hour" : "day";
   return (
     <SurfaceSection label={`Turns by ${label}`}>
-      <OctantCollapsible className="turn-diagnostics__details" summary={<>Show every {label}</>}>
+      <SettingsFold
+        className="turn-diagnostics__card turn-diagnostics__fold"
+        title={`Show every ${label}`}
+      >
         <div className="usage-table-scroll">
           <table aria-label={`Turns by ${label}`} className="usage-table">
             <thead>
@@ -547,7 +588,7 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
             </tbody>
           </table>
         </div>
-      </OctantCollapsible>
+      </SettingsFold>
     </SurfaceSection>
   );
 }
@@ -559,6 +600,10 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
         Each pair shows the median (p50) and 95th percentile (p95). Higher speed means faster
         output, excluding time in tools. Input cache hit is the share of input served from cache.
       </p>
+      {/* Six columns fit the group at every width; the rarer five figures
+          follow on a line under each model, the table's whole width, as
+          label and value pairs, so no column is cut at the group's edge or
+          scrolls sideways. */}
       <div className="usage-table-scroll">
         <table aria-label="Benchmarks by model" className="usage-table turn-diagnostics__models">
           <thead>
@@ -566,41 +611,64 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               <th scope="col">Model</th>
               <th scope="col">Speed p50 / p95</th>
               <th scope="col">First token p50 / p95</th>
-              <th scope="col">Input cache hit</th>
               <th scope="col">Turn p50 / p95</th>
               <th scope="col">Turns</th>
               <th scope="col">Failed</th>
-              <th scope="col">Tool failures</th>
-              <th scope="col">Retries</th>
-              <th scope="col">Likely misses</th>
-              <th scope="col">Cost</th>
             </tr>
           </thead>
           <tbody>
-            {report.models.map((row) => (
-              <tr key={`${String(row.providerInstanceId)}/${String(row.modelId)}`}>
-                <th scope="row">
-                  {String(row.modelId)}
-                  <UsageName id={String(row.providerInstanceId)} kind="provider" />
-                </th>
-                <td>{pair(row.decodeTokensPerSecond, rate)}</td>
-                <td>{pair(row.timeToFirstTokenMs, milliseconds)}</td>
-                <td>
-                  {row.cache === undefined ||
-                  row.cache.inputTokens === 0 ||
-                  row.cache.readTokens > row.cache.inputTokens
-                    ? "Not reported"
-                    : formatCacheHit(row.cache.readTokens / row.cache.inputTokens)}
-                </td>
-                <td>{pair(row.wallMs, milliseconds)}</td>
-                <td>{row.turns}</td>
-                <td>{countAndShare(row.stopReasons.failed, row.turns)}</td>
-                <td>{countAndShare(row.toolFailures, row.toolCalls, "calls")}</td>
-                <td>{row.retries}</td>
-                <td>{row.likelyCacheMisses}</td>
-                <td>{row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}</td>
-              </tr>
-            ))}
+            {report.models.map((row) => {
+              const key = `${String(row.providerInstanceId)}/${String(row.modelId)}`;
+              const cacheHit =
+                row.cache === undefined ||
+                row.cache.inputTokens === 0 ||
+                row.cache.readTokens > row.cache.inputTokens
+                  ? "Not reported"
+                  : formatCacheHit(row.cache.readTokens / row.cache.inputTokens);
+              return (
+                <Fragment key={key}>
+                  <tr className="turn-diagnostics__model-row">
+                    <th scope="row">
+                      {String(row.modelId)}
+                      <UsageName id={String(row.providerInstanceId)} kind="provider" />
+                    </th>
+                    <td>{pair(row.decodeTokensPerSecond, rate)}</td>
+                    <td>{pair(row.timeToFirstTokenMs, milliseconds)}</td>
+                    <td>{pair(row.wallMs, milliseconds)}</td>
+                    <td>{row.turns}</td>
+                    <td>{countAndShare(row.stopReasons.failed, row.turns)}</td>
+                  </tr>
+                  <tr className="turn-diagnostics__model-more">
+                    <td colSpan={6}>
+                      <dl>
+                        <div>
+                          <dt>Input cache hit</dt>
+                          <dd>{cacheHit}</dd>
+                        </div>
+                        <div>
+                          <dt>Tool failures</dt>
+                          <dd>{countOf(row.toolFailures, row.toolCalls, "calls")}</dd>
+                        </div>
+                        <div>
+                          <dt>Retries</dt>
+                          <dd>{row.retries}</dd>
+                        </div>
+                        <div>
+                          <dt>Likely misses</dt>
+                          <dd>{row.likelyCacheMisses}</dd>
+                        </div>
+                        <div>
+                          <dt>Cost</dt>
+                          <dd>
+                            {row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}
+                          </dd>
+                        </div>
+                      </dl>
+                    </td>
+                  </tr>
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -616,7 +684,9 @@ function FailureSection({ report }: { readonly report: TurnDiagnosticsReport }) 
   return (
     <SurfaceSection label="Failures by cause">
       {report.failureGroups.length === 0 ? (
-        <p className="usage-workspace__note">No provider reported a failure in this range.</p>
+        <p className="usage-workspace__note turn-diagnostics__card">
+          No provider reported a failure in this range.
+        </p>
       ) : (
         <div className="usage-table-scroll">
           <table aria-label="Failures by cause" className="usage-table">
@@ -717,7 +787,7 @@ function PressureSection({ report }: { readonly report: TurnDiagnosticsReport })
   const { totals } = report;
   return (
     <SurfaceSection label="Retries, limits, and waits">
-      <dl className="usage-workspace__totals">
+      <dl className="usage-workspace__totals turn-diagnostics__card">
         {totals.retries.map((tally) => (
           <Figure
             key={tally.reason}
@@ -751,6 +821,7 @@ function TroubledTurnSection(props: {
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
 }) {
   const when = useWhen();
+  const shortWhen = useShortWhen();
   const turns = props.report.troubledTurns;
   if (turns.length === 0) return null;
   return (
@@ -759,8 +830,12 @@ function TroubledTurnSection(props: {
         The newest turns that failed, were stopped, were cut off, had a tool fail, or retried. Open
         one to read its transcript.
       </p>
+      {/* One line a cell: the thread takes what the other columns leave, and
+          a long thread, model or reason ends in an ellipsis with the whole
+          text in the tooltip. A narrow window scrolls the table inside its
+          group. */}
       <div className="usage-table-scroll">
-        <table aria-label="Turns to investigate" className="usage-table">
+        <table aria-label="Turns to investigate" className="usage-table turn-diagnostics__troubled">
           <thead>
             <tr>
               <th scope="col">Ended</th>
@@ -780,13 +855,21 @@ function TroubledTurnSection(props: {
               const subjectType = SUBJECT_TYPE[turn.mode];
               return (
                 <tr key={`${turn.threadId}/${turn.endedAt}/${index}`}>
-                  <th scope="row">{when(turn.endedAt)}</th>
-                  <td>
+                  <th scope="row">
+                    <time dateTime={turn.endedAt} title={when(turn.endedAt)}>
+                      {shortWhen(turn.endedAt)}
+                    </time>
+                  </th>
+                  <td className="turn-diagnostics__thread">
                     <UsageName id={turn.threadId} kind={subjectType} />
                   </td>
-                  <td>{String(turn.modelId)}</td>
+                  <td className="turn-diagnostics__model" title={String(turn.modelId)}>
+                    {String(turn.modelId)}
+                  </td>
                   <td>{STOP_WORDS[turn.stopReason]}</td>
-                  <td className="turn-diagnostics__message">{failureWords(turn.failure)}</td>
+                  <td className="turn-diagnostics__reason" title={failureWords(turn.failure)}>
+                    {failureWords(turn.failure)}
+                  </td>
                   <td>{turn.toolFailures}</td>
                   <td>{turn.retries}</td>
                   <td>
@@ -826,7 +909,7 @@ function SamePromptSection(props: {
   return (
     <SurfaceSection label="Same prompt">
       {samePrompt.length === 0 ? (
-        <p className="usage-workspace__note">
+        <p className="usage-workspace__note turn-diagnostics__card">
           No prompt in this range was sent to more than one model. When the same prompt runs on two
           models, their speed, tokens, and cost appear here side by side.
         </p>
@@ -981,6 +1064,12 @@ function countAndShare(count: number, of: number, unit?: string): string {
   return unit === undefined
     ? `${count.toLocaleString("en")} · ${share}`
     : `${count.toLocaleString("en")} of ${of.toLocaleString("en")} ${unit} · ${share}`;
+}
+
+/** "3 of 40 calls (8%)": the share in brackets, on a line that parts its readings with " · ". */
+function countOf(count: number, of: number, unit: string): string {
+  if (of === 0) return `0 of 0 ${unit}`;
+  return `${count.toLocaleString("en")} of ${of.toLocaleString("en")} ${unit} (${percent(count / of)})`;
 }
 
 function percent(ratio: number): string {

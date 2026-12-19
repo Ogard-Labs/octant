@@ -149,11 +149,6 @@ export interface SettingRowProps {
    */
   readonly more?: ReactNode;
   /**
-   * What the fold says in place of "More", when what it holds has a name a
-   * person looks for ("What a purge removes").
-   */
-  readonly moreLabel?: string;
-  /**
    * The value the setting has until someone changes it, named beside the
    * control instead of in the sentence. Pass `atDefault` with it.
    */
@@ -192,7 +187,6 @@ export function SettingRow({
   focused = false,
   labelledBySection = false,
   more,
-  moreLabel = "More",
   defaultValue,
   atDefault = false,
   children,
@@ -203,9 +197,19 @@ export function SettingRow({
 
   useRevealedFocus(rowRef, focused);
 
+  // A no-break space ties More to the sentence's last word, so a full line
+  // carries the word down with it instead of leaving More on a line alone.
+  // The scope label after it is out of the flow, so it neither breaks the tie
+  // nor needs one of its own.
+  const tie = more === undefined ? " " : "\u00a0";
   const hint = (
     <p className="setrow-hint" id={`${settingId}-description`}>
-      {description === undefined ? null : <span>{description} </span>}
+      {description === undefined ? null : (
+        <span>
+          {description}
+          {tie}
+        </span>
+      )}
       {pageScope === scope ? null : <ScopeIndicator scope={scope} />}
     </p>
   );
@@ -267,11 +271,9 @@ export function SettingRow({
             chevron="start"
             chevronSize={12}
             className="setrow-more"
-            summary={moreLabel}
+            summary="More"
             summaryClassName="setrow-more__summary"
-            summaryProps={{
-              "aria-label": moreLabel === "More" ? `More about ${spokenLabel}` : moreLabel,
-            }}
+            summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
           >
             <div className="setrow-more__body">{more}</div>
           </OctantCollapsible>
@@ -624,6 +626,109 @@ export function SettingsOutputWell(props: {
       <summary>{props.summary}</summary>
       <pre tabIndex={0}>{props.children}</pre>
     </details>
+  );
+}
+
+/**
+ * A row's small add form, placed in a {@link SettingRow}'s control slot: the
+ * field, a select when the entry needs one, and the button on one line at the
+ * row's end, ending on the content edge, while the row's title and description
+ * keep the start. A refused entry says why under them. A form with more than
+ * two fields opens in `SettingsFormDialog` instead, so the page keeps its rows.
+ */
+export function SettingsAddField(props: {
+  /** The field, then the select if there is one, then the button. */
+  readonly children: ReactNode;
+  /** Why the last entry was refused, under the line. */
+  readonly error?: ReactNode;
+}) {
+  return (
+    <div className="setadd">
+      <div className="setadd__line">{props.children}</div>
+      {props.error}
+    </div>
+  );
+}
+
+/**
+ * The one fold of Settings. Closed it is an ordinary row of its group: the
+ * chevron at the row's start and the title in the row's ink and weight, one
+ * line at 44px. Open, what it holds follows in the same group under a
+ * hairline, with no fill of its own. Rows inside keep the group's inset, so
+ * their controls end on the content edge; anything else is padded to it. A
+ * fold that stands alone is a one-row group: put it in its own `.setgroup`.
+ * It stays a native disclosure, so find-in-page and a deep link open it, and
+ * it keeps its contents mounted, so closing it keeps an unfinished field.
+ */
+export function SettingsFold(props: {
+  readonly title: string;
+  /**
+   * The title's element. A fold that heads a list a screen reader steps
+   * through by heading (a library's categories) passes `h3`; it keeps the
+   * fold's type either way.
+   */
+  readonly titleAs?: "span" | "h3";
+  /** What the closed fold holds or says, in the meta ink at the row's end. */
+  readonly state?: ReactNode;
+  readonly children: ReactNode;
+  /** Opens on mount, for a deep link that lands on a control inside. */
+  readonly defaultOpen?: boolean;
+  /**
+   * Holds the fold open or closed from outside, for a page that decides it
+   * (a search opens every group). Pass `onOpenChange` with it, or a person's
+   * click is undone at the next render. Leave it out and the fold keeps its
+   * own state.
+   */
+  readonly open?: boolean;
+  /** Called when a person, find-in-page or a deep link opens or closes it. */
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly settingId?: string;
+  readonly focused?: boolean;
+  readonly className?: string;
+}) {
+  const details = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const initialized = useRef(false);
+  const controlled = props.open !== undefined;
+  // Before the first paint, so a fold that starts open never shows closed for
+  // a frame and its rows are there as soon as the page is.
+  useLayoutEffect(() => {
+    const element = details.current;
+    if (element === null) return;
+    if (!initialized.current) {
+      initialized.current = true;
+      if (props.defaultOpen === true && !controlled) element.open = true;
+    }
+    if (props.focused === true) element.open = true;
+  }, [controlled, props.defaultOpen, props.focused]);
+  useRevealedFocus(summary, props.focused === true);
+  const onOpenChange = props.onOpenChange;
+  const Title = props.titleAs ?? "span";
+  return (
+    <OctantCollapsible
+      ref={details}
+      data-setting-id={props.settingId}
+      chevron="start"
+      chevronSize={16}
+      className={["setfold", props.className].filter(Boolean).join(" ")}
+      summaryClassName="setfold__head"
+      summaryProps={{ ref: summary }}
+      {...(props.open === undefined ? {} : { open: props.open })}
+      {...(onOpenChange === undefined
+        ? {}
+        : {
+            onToggle: (event: { readonly currentTarget: HTMLDetailsElement }) =>
+              onOpenChange(event.currentTarget.open),
+          })}
+      summary={
+        <>
+          <Title className="setfold__title">{props.title}</Title>
+          {props.state === undefined ? null : <span className="setfold__state">{props.state}</span>}
+        </>
+      }
+    >
+      <div className="setfold__body">{props.children}</div>
+    </OctantCollapsible>
   );
 }
 

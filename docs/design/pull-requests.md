@@ -1543,7 +1543,27 @@ CI or reviewers should be woken, not left polling; maintainer request,
   linked pull requests. The person selects one and starts Auto-fix with a
   completion rule. With none linked, the dialog offers the thread's own
   **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
-  and a choice of repairing thread when several are linked. Each PR keeps its
+  and a choice of repairing thread when several are linked. Until that
+  choice is made the dialog already shows the rules and a held-back Start
+  babysitting, with one line leading its footer that names the missing
+  choice ("Choose a thread first."), beside the buttons so the dialog keeps
+  one height once the thread is chosen. The bulk dialog's line has a row of
+  its own above the buttons and always holds a sentence: "Choose the thread
+  that repairs each pull request." while a ticked row has no thread, "Tick a
+  pull request to babysit it." while none is ticked, otherwise
+  "Each thread repairs its pull request until it is ready to merge." (from a
+  thread's own `/babysit`, where that one thread repairs them all, "This
+  thread repairs each pull request until it is ready to merge."); an
+  unticked row keeps its thread field, held back, so ticking, unticking and
+  choosing never change the dialog's height. A title with no line under it
+  (a dialog opened from a thread's own `/babysit`) keeps 12px above its first
+  field or row, and **Babysit multiple…** stands 8px under the chooser.
+  A form that grew a third taller once the thread was chosen, with no word on
+  why it could not start yet, read as broken, and a bulk dialog that lost its
+  line's row once every thread was chosen jumped 28px. Rules set before the choice carry into it. A row no thread
+  is linked to offers **Start a Code thread for #N** beside Close: a Code
+  draft in the request's Project that asks to babysit it, so the dialog is
+  never a dead end. Each PR keeps its
   own rules and stop state, including when several belong to the same thread.
   Either surface can start a selection with shared conditions. The host applies
   each start independently and preserves any active owner's rules. The list

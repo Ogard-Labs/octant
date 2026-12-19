@@ -91,14 +91,17 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* The system callout is a flex row of icon and body; this aside holds a bare
-   title and paragraph, so it keeps its own frame with the same anatomy:
-   surface, hairline, and a 2px tone edge that never carries meaning alone. */
+/* A callout is the frame kit's (`.oct-callout`): the surface, an even
+   hairline on all four sides, and a dot in the tone's ink before its title,
+   or before its first line when it has none. The tone is that mark and
+   nothing else, as DESIGN.md asks of every callout; a 2px tone edge on the
+   left made a second callout look beside the kit's on one Canvas. Under
+   forced colours the dot takes the text colour with every border. */
 
 .canvas-block__callout {
+  --oct-callout-tone: var(--oct-accent-fg);
   border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
-  border-left-width: 2px;
   background: var(--oct-surface);
   padding: var(--oct-space-3) var(--oct-space-4);
 }
@@ -109,20 +112,25 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.canvas-block__callout--info {
-  border-left-color: var(--oct-accent-fg);
+.canvas-block__callout-title::before,
+.canvas-block__callout > .chat-rich-text:first-child > :is(p, h2, h3, h4):first-child::before {
+  content: "";
+  display: inline-block;
+  margin-right: var(--oct-space-2);
+  border: 0.25em solid var(--oct-callout-tone);
+  border-radius: 50%;
 }
 
 .canvas-block__callout--warning {
-  border-left-color: var(--octant-warning-text);
+  --oct-callout-tone: var(--octant-warning-text);
 }
 
 .canvas-block__callout--danger {
-  border-left-color: var(--oct-danger-fg);
+  --oct-callout-tone: var(--oct-danger-fg);
 }
 
 .canvas-block__callout--success {
-  border-left-color: var(--oct-success-fg);
+  --oct-callout-tone: var(--oct-success-fg);
 }
 
 .canvas-block__link {
@@ -263,25 +271,29 @@
   }
 }
 
+/* One KPI tile in every Canvas: the surface with a hairline, the label in
+   the meta ink over the figure, as a design's own metric tiles draw it. A
+   grey wash here (a blue one in the colour style) beside a design's white
+   tiles read as two kinds of card for one kind of fact. */
 .canvas-block__metric {
   height: 100%;
   box-sizing: border-box;
   flex-direction: column;
   align-items: flex-start;
   flex-wrap: nowrap;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 7%, transparent);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
 .canvas-block__metric .cmetric-label {
   flex-basis: auto;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-family: inherit;
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.2;
 }
 
@@ -1925,11 +1937,13 @@
    labelled in a narrow sidebar. Only the column header sticks: a group's
    header row scrolls with its rows. */
 
+/* The header row is the rows' own ground with its rule under it: a grey
+   band with a column divider the body lacks read as a second table. */
 .canvas-block__table-grid thead th {
   position: sticky;
   top: 0;
   z-index: var(--oct-z-sticky);
-  background: var(--oct-surface-warm);
+  background: var(--canvas-ground, var(--oct-surface));
   box-shadow: inset 0 -1px 0 var(--oct-border);
 }
 
@@ -2015,7 +2029,7 @@
 .canvas-block__table-grid [data-pinned] {
   position: sticky;
   z-index: 1;
-  background-color: var(--oct-surface-warm);
+  background-color: var(--canvas-ground, var(--oct-surface));
 }
 
 .canvas-block__table-grid thead th[data-pinned] {
@@ -2027,9 +2041,7 @@
 }
 
 .canvas-block__table-grid thead th[data-pinned-edge] {
-  box-shadow:
-    inset -1px 0 0 var(--oct-border),
-    inset 0 -1px 0 var(--oct-border);
+  box-shadow: inset 0 -1px 0 var(--oct-border);
 }
 
 /* Each group is its own row group: a header row whose rowgroup header holds
@@ -2450,6 +2462,12 @@
   border-end-end-radius: inherit;
 }
 
+.canvas-board__zoom-divider {
+  align-self: stretch;
+  width: 1px;
+  background: var(--oct-border);
+}
+
 .canvas-board__zoom {
   min-width: 4ch;
   font-size: var(--oct-text-xs);
@@ -2520,11 +2538,14 @@
   color: var(--oct-muted);
 }
 
+/* What a thread is on and who wrote it are read, not copied, so they take
+   the interface face; in the mono face they read as code. */
 .canvas-comments__meta {
   display: flex;
-  gap: var(--oct-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-2);
   margin: 0;
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
@@ -2542,11 +2563,39 @@
   gap: var(--oct-space-1);
 }
 
-.canvas-comments__actions,
 .canvas-comments__compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
+}
+
+/* A thread's reply field shares its row with Reply, one line tall until
+   something is typed, and what is done to the thread itself (Send to agent,
+   Resolve, Delete) follows on a row of its own, each button at its own
+   width. Stacked at the drawer's width each read as a bar of its own, and all
+   four in one row left Delete alone on a second line in the 300px drawer. */
+.canvas-comments__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__actions > textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--oct-space-8);
+}
+
+/* The row starts a button's padding early, so its first word stands on the
+   line the comment's words and the reply field start on. */
+.canvas-comments__thread-actions {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
 /* The sheet's one action: a solid button of its own width at the end of the
@@ -3745,8 +3794,10 @@
 /* Where the Canvas is wide enough to share (a full tab beside the sidebar,
    the window 900 wide included), the open drawer takes its own room, 360px
    narrowing to 300px, and the document, boards included, reflows into the
-   rest instead of sliding under it. A narrower Canvas, such as the dock's,
-   keeps the drawer laid over it. */
+   rest, a board fitting itself to the narrower column. Laid over a 900-wide
+   tab, the drawer hid a flow's second screen and cut the first, so the thing
+   commented on was out of sight. A narrower Canvas, such as the dock's, keeps
+   the drawer laid over it. */
 @container canvas-workspace-body (min-width: 600px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
@@ -3757,6 +3808,22 @@
     width: clamp(300px, 40cqi, 360px);
     box-shadow: none;
     border-left-color: var(--oct-border);
+  }
+
+  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden])) {
+    --canvas-column-room: calc(100cqi - clamp(300px, 40cqi, 360px));
+  }
+
+  /* A 16:9 box bounds a board in that narrower column by its height (a
+     flow's two phone screens drew 64px wide in a 900-wide window, with the
+     column empty under them), so beside the drawer the box takes the
+     picture's own proportions, as it does in a thread, up to most of the
+     window's height. */
+  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
+    .canvas-board__svg {
+    aspect-ratio: auto;
+    width: 100%;
+    max-height: 70svh;
   }
 }
 
@@ -3807,6 +3874,23 @@
 .canvas-workspace-tab__body[data-tools="true"] .canvas-view {
   padding-left: calc(
     var(--oct-space-2) + var(--oct-rail-button-h) + 2 * var(--oct-space-1) + var(--oct-space-4)
+  );
+}
+
+/* The rail belongs to the content: 16px left of it. A document of prose
+   alone is a 46rem column centred in the room the view leaves (its padding,
+   the rail's gutter included, and an open drawer that takes its own room),
+   so the rail moves in by half the room the column does not fill; it stood
+   in the pane's margin about 200px from the text it acts on. */
+.canvas-workspace-tab__body[data-tools="true"][data-column="prose"] > .canvas-tool-rail {
+  left: calc(
+    var(--oct-space-2) +
+      max(
+        0px,
+        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-space-6) - var(--oct-space-2) -
+            var(--oct-rail-button-h) - 2 * var(--oct-space-1) - var(--oct-space-4)) /
+          2
+      )
   );
 }
 
@@ -4039,6 +4123,38 @@
 @media (hover: none) {
   .canvas-block__comment-marker {
     opacity: 1;
+  }
+}
+
+/* A block with a control row (a board's segmented controls, a deck's Present)
+   keeps its comment marker at the end of that row, beside the controls it
+   belongs with: hung past the block's right edge it stood alone 14px from the
+   window's edge, far from the row. Each block scopes the name, so a marker
+   finds its own block's row. */
+@supports (anchor-name: --canvas-block-controls) {
+  .canvas-block {
+    anchor-scope: --canvas-block-controls;
+  }
+
+  .canvas-board__controls > .canvas-board__zoom-group,
+  .canvas-deck__header > button {
+    anchor-name: --canvas-block-controls;
+  }
+
+  .canvas-block:is([data-block-kind="flow"], [data-block-kind="deck"], :has(> .canvas-board))
+    > .canvas-block__comment-marker {
+    position-anchor: --canvas-block-controls;
+    top: anchor(center);
+    right: auto;
+    left: calc(anchor(right) + var(--oct-space-1));
+    translate: 0 -50%;
+  }
+
+  /* A deck's Present closes its row at the right edge, so the marker stands
+     just before it rather than past the content. */
+  .canvas-block[data-block-kind="deck"] > .canvas-block__comment-marker {
+    right: calc(anchor(left) + var(--oct-space-1));
+    left: auto;
   }
 }
 

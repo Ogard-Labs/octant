@@ -1,6 +1,7 @@
 import {
   CUSTOM_THEME_PRESET_ID,
   DEFAULT_APP_BACKGROUND,
+  DEFAULT_THEME_SETTINGS,
   DEFAULT_PRESET_CONTRAST,
   decodeThemeHexColor,
   decodeThemePresetId,
@@ -19,16 +20,24 @@ import {
 } from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
+import {
+  SettingRow,
+  SettingsDisclosure,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
 import { AppearancePreview } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
+import "./theme-transfer.css";
 import {
   ACCENT_SWATCHES,
   type AccentSwatchId,
@@ -116,6 +125,7 @@ export function ThemeAppearanceEditor(props: {
       : "system";
   const look = props.part === "look";
   const [allAccents, setAllAccents] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const paletteId = useId();
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
@@ -188,7 +198,7 @@ export function ThemeAppearanceEditor(props: {
           <SettingsSection
             className="settings-theme-editor__scheme-section"
             id="settings-color-scheme"
-            title="Colour scheme"
+            title="Color scheme"
           >
             <div className="setgroup">
               <SettingRow
@@ -235,7 +245,7 @@ export function ThemeAppearanceEditor(props: {
               >
                 <div className="settings-accent-wrap">
                   <OctantRadioGroup
-                    aria-label="Accent colour"
+                    aria-label="Accent color"
                     className="settings-accent"
                     id={paletteId}
                     onValueChange={(next) => {
@@ -270,7 +280,7 @@ export function ThemeAppearanceEditor(props: {
                       aria-controls={paletteId}
                       aria-expanded={allAccents}
                       aria-label={
-                        allAccents ? "Show fewer accent colours" : "Show more accent colours"
+                        allAccents ? "Show fewer accent colors" : "Show more accent colors"
                       }
                       onClick={() => setAllAccents((expanded) => !expanded)}
                       size="sm"
@@ -432,7 +442,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                description="Mono softens accents while preserving status and diff colours."
+                description="Mono softens accents while preserving status and diff colors."
                 focused={focusedSetting === "appearance.scheme.style"}
                 label="Style"
                 scope="app"
@@ -447,7 +457,7 @@ export function ThemeAppearanceEditor(props: {
                   }}
                   value={[shownStyle]}
                 >
-                  <OctantToggleGroupItem value="default">Colour</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="default">Color</OctantToggleGroupItem>
                   <OctantToggleGroupItem value="mono">Mono</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
@@ -486,8 +496,50 @@ export function ThemeAppearanceEditor(props: {
                   <OctantToggleGroupItem value="plain">Plain</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
+              {/* The theme's own last row, not a page action: in the header it
+                  sat beside the title as if it reset the whole page. It discards
+                  a person's choices, so a changed theme asks first. */}
+              <SettingRow
+                description="Puts the color scheme, background and fonts back to how Octant starts."
+                focused={focusedSetting === "reset-appearance"}
+                label="Reset theme"
+                scope="app"
+                settingId="reset-appearance"
+              >
+                <OctantButton
+                  onClick={() => {
+                    if (JSON.stringify(draft) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
+                      theme.reset();
+                    } else {
+                      setConfirmingReset(true);
+                    }
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Reset theme
+                </OctantButton>
+              </SettingRow>
             </div>
           </SettingsSection>
+          <OctantDialogPresence>
+            {confirmingReset ? (
+              <OctantConfirmDialog
+                confirmLabel="Reset theme"
+                destructive
+                onCancel={() => setConfirmingReset(false)}
+                onConfirm={() => {
+                  setConfirmingReset(false);
+                  theme.reset();
+                }}
+                title="Reset theme?"
+              >
+                Your color scheme, accent, presets, background and fonts go back to how Octant
+                starts. The choices you made are not kept.
+              </OctantConfirmDialog>
+            ) : null}
+          </OctantDialogPresence>
           {props.afterScheme}
           {/* The fonts live on Text alone. Appearance carried a second copy of
               the face and size pickers, so one choice had two places. */}
@@ -605,10 +657,13 @@ export function ThemeAppearanceEditor(props: {
                   />
                 </SettingRow>
               ) : null}
-              <SettingsDisclosure
+              {/* Code and Terminal typography open their rows in place, as the
+                  Custom font stack fold inside them does, so they are the
+                  same fold: one look for one control in one group. */}
+              <SettingsFold
                 title="Code typography"
                 defaultOpen={focusedSetting?.startsWith("appearance.typography.editor.") === true}
-                description="Font, size, and spacing inside code editors."
+                state="Font, size, and spacing inside code editors."
               >
                 <TypographyControl
                   label="Code typography"
@@ -620,11 +675,11 @@ export function ThemeAppearanceEditor(props: {
                   extended
                   hideLegend
                 />
-              </SettingsDisclosure>
-              <SettingsDisclosure
+              </SettingsFold>
+              <SettingsFold
                 title="Terminal typography"
                 defaultOpen={focusedSetting?.startsWith("appearance.typography.terminal.") === true}
-                description="Font, size, and spacing inside terminals."
+                state="Font, size, and spacing inside terminals."
               >
                 <TypographyControl
                   label="Terminal typography"
@@ -636,7 +691,7 @@ export function ThemeAppearanceEditor(props: {
                   extended
                   hideLegend
                 />
-              </SettingsDisclosure>
+              </SettingsFold>
             </div>
           </SettingsSection>
           {props.afterTypography}
@@ -702,7 +757,7 @@ function CustomSeedsEditor(props: {
               {contrastRatio(sample.foreground, sample.background).toFixed(2)}:1
             </span>
           )}{" "}
-          Kept the previous colours.
+          Kept the previous colors.
         </>,
       );
       return;
@@ -728,7 +783,7 @@ function CustomSeedsEditor(props: {
             style={{ "--settings-seed-swatch": value } as CSSProperties}
           />
           <OctantInput
-            aria-label={`${modeLabel} ${label} colour`}
+            aria-label={`${modeLabel} ${label} color`}
             className="settings-color-seed__input"
             defaultValue={value}
             key={value}
@@ -737,7 +792,7 @@ function CustomSeedsEditor(props: {
               const next = event.currentTarget.value.trim();
               event.currentTarget.value = value;
               if (!HEX_COLOR.test(next)) {
-                setRefusal(`${label} needs a six-digit colour such as #1b1d23.`);
+                setRefusal(`${label} needs a six-digit color such as #1b1d23.`);
                 return;
               }
               if (next !== value) commit({ ...seeds, [field]: decodeThemeHexColor(next) });
@@ -826,17 +881,13 @@ function TypographyControl(props: {
           value={props.value.family}
         />
       </SettingRow>
-      <SettingsDisclosure
-        className="settings-font-picker__custom"
-        title="Custom font stack"
-        variant="inline"
-      >
+      <SettingsFold className="settings-font-picker__custom" title="Custom font stack">
         <OctantInput
           aria-label={`${props.familyLabel} custom stack`}
           onChange={(event) => props.onChange({ family: event.currentTarget.value })}
           value={props.value.family}
         />
-      </SettingsDisclosure>
+      </SettingsFold>
       <SettingRow
         label="Font size"
         scope="app"
@@ -998,11 +1049,14 @@ function ThemeTransfer(props: {
           Export design tokens (JSON)
         </OctantButton>
       </div>
-      {/* The note's two lines are kept from the first paint, so filling it in
-        after an import moves nothing below it either. */}
+      {/* The status is there from the first paint, so a note an import fills
+        in is announced; empty, it takes no room, and the group ends at its
+        usual inset under the buttons rather than two blank lines lower. */}
       <p
         aria-live="polite"
-        className="settings-view__preview-note settings-theme-editor__import-note"
+        className={
+          note === "" ? "sr-only" : "settings-view__preview-note settings-theme-editor__import-note"
+        }
         role="status"
       >
         {note}

@@ -18,11 +18,13 @@
 }
 
 .thread-canvas {
+  /* What a table's sticky header paints, so it reads as the rows' ground. */
+  --canvas-ground: var(--octant-card, var(--octant-workspace));
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-md);
-  background: var(--octant-card, var(--octant-workspace));
+  background: var(--canvas-ground);
 }
 
 /* Inline HTML visuals sit directly on the conversation surface without an outer
@@ -114,6 +116,27 @@
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
+}
+
+/* The header's "…" holds the rarer actions; it is one more quiet icon button. */
+.thread-canvas__overflow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  border-radius: var(--oct-radius-md);
+  color: var(--oct-muted);
+}
+
+.thread-canvas__overflow:hover,
+.thread-canvas__overflow[aria-expanded="true"] {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.thread-canvas__overflow:active {
+  background: var(--oct-wash-pressed);
 }
 
 .thread-canvas__viewport {
@@ -418,6 +441,18 @@
   width: 24px;
   height: 24px;
   min-height: 24px;
+}
+
+/* A deck's card carries Present in words above the row's open control; the
+   miniature's own copy of the button goes, so there is one Present. */
+.canvas-ref__present {
+  position: relative;
+  z-index: 2;
+  flex: none;
+}
+
+.canvas-ref__preview .canvas-deck__header > button {
+  display: none;
 }
 
 /* The column is bounded so a card's unwrapped title cannot set its width:

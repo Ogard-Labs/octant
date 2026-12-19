@@ -8,7 +8,11 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { PROTECTED_FILES_FACT, ProtectedFilesSettings } from "./ProtectedFilesSettings";
+import {
+  PROTECTED_FILES_FACT,
+  ProtectedFilesSettings,
+  shownProtectedPaths,
+} from "./ProtectedFilesSettings";
 
 function snapshot(overrides: Readonly<Record<string, unknown>> = {}): ProtectedFilesSnapshot {
   return decodeProtectedFilesSettings({
@@ -44,22 +48,101 @@ function client(initial: ProtectedFilesSnapshot, answer?: () => ProtectedFilesRe
 }
 
 describe("ProtectedFilesSettings", () => {
-  it("lists the protected groups and says no agent reaches them at any level", async () => {
+  it("folds the protected groups into one row that opens to every path each guards", async () => {
     const { fake } = client(snapshot());
     const user = userEvent.setup();
     render(<ProtectedFilesSettings client={fake} />);
-    expect(await screen.findByText("SSH private keys")).toBeVisible();
-    // A closed row already says it is protected and which paths it guards.
-    expect(screen.getAllByText(/^Protected ·/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/~\/\.ssh\/id_\* \(not \.pub\)/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "SSH private keys" }));
-    expect(screen.getByRole("button", { name: "SSH private keys" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    // The detail holds the full list again, beside the closed row's cut line.
-    expect(screen.getAllByText(/~\/\.ssh\/id_\* \(not \.pub\)/)).toHaveLength(2);
+    const fold = await screen.findByText("Built-in protections");
+    // Closed, the row still says how much is protected.
+    expect(screen.getByText("2 protected")).toBeVisible();
+    expect(screen.getByText("SSH private keys")).not.toBeVisible();
+    await user.click(fold);
+    expect(screen.getByText("SSH private keys")).toBeVisible();
+    // The paths are the row's sentence, each whole in its tooltip.
+    expect(screen.getByTitle("~/.ssh/id_* (not .pub)")).toBeVisible();
     expect(screen.getByText(PROTECTED_FILES_FACT)).toBeVisible();
+  });
+
+  it("names whole only the paths that share one line, never two that read alike, and keeps the count with its word", () => {
+    expect(
+      shownProtectedPaths(["~/.npmrc", "~/.pypirc", "~/.gem/credentials"]).map(
+        (shown) => shown.label,
+      ),
+    ).toEqual(["~/.npmrc", "~/.pypirc"]);
+    // Two browser stores differ only past their shared start: one is named, whole.
+    expect(
+      shownProtectedPaths([
+        "~/Library/Application Support/…/cookie and login stores",
+        "~/Library/Application Support/Firefox/Profiles/…/cookie and login stores",
+        "~/Library/Cookies",
+      ]).map((shown) => shown.label),
+    ).toEqual(["~/Library/Application Support/…/cookie and login stores"]);
+    // A lone path longer than the line is cut in the middle, whole in its tooltip.
+    const long = `~/Library/Group Containers/${"x".repeat(80)}/Data`;
+    const [lone] = shownProtectedPaths([long]);
+    expect(lone?.path).toBe(long);
+    expect(lone?.label.length).toBe(64);
+  });
+
+  it("names the paths of a long group that fit its line and counts the rest, listed whole behind More", async () => {
+    const paths = [
+      "~/Library/Keychains/* (not the login keychain)",
+      "~/Library/Application Support/1Password/Data",
+      "~/Library/Application Support/1Password",
+      "~/Library/Application Support/Bitwarden",
+    ];
+    const { fake } = client(
+      snapshot({
+        builtIns: [
+          {
+            id: "keychains-and-vaults",
+            label: "Keychains and password vaults",
+            paths,
+            channel: "keychain-api",
+            removed: false,
+          },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ProtectedFilesSettings client={fake} />);
+    await user.click(await screen.findByText("Built-in protections"));
+
+    const row = screen.getByRole("group", { name: "Keychains and password vaults setting" });
+    const sentence = row.querySelector(".setrow-hint");
+    // Each path is one unit on its line, so the sentence breaks only between paths.
+    expect(sentence?.querySelectorAll(".protected-files__path")).toHaveLength(1);
+    expect(within(row).getByTitle(paths[0] ?? "")).toBeVisible();
+    expect(sentence?.textContent).toContain(", +3\u00a0more");
+    await user.click(within(row).getByText("More"));
+    const all = within(row).getByRole("list", {
+      name: "Paths Keychains and password vaults covers",
+    });
+    expect(
+      within(all)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(paths);
+  });
+
+  it("shows a path outside the home folder by its last folders, whole in its tooltip", async () => {
+    const data = "/Volumes/Data/Octant/data/remote";
+    const { fake } = client(
+      snapshot({
+        builtIns: [
+          {
+            id: "octant-credentials",
+            label: "Octant credentials and key files",
+            paths: [data],
+            channel: "credential-broker",
+            removed: false,
+          },
+        ],
+      }),
+    );
+    render(<ProtectedFilesSettings client={fake} />);
+    expect(await screen.findByTitle(data)).toHaveTextContent("…/data/remote");
+    expect(screen.queryByText(data)).toBeNull();
   });
 
   it("shows a long added path in full, since the row has no detail to open", async () => {

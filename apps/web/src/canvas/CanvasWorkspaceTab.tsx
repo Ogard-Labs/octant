@@ -65,6 +65,7 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import {
   ChevronDown,
   Ellipsis,
+  GitBranch,
   Globe,
   LayoutGrid,
   MessageSquare,
@@ -76,6 +77,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
 import { CanvasToolRail } from "./CanvasToolRail";
@@ -223,6 +225,19 @@ function CanvasBarControls(props: { readonly children: ReactNode }) {
   return null;
 }
 
+/**
+ * The blocks a document of prose alone is made of; such a document is one
+ * centred column (canvas.css), and the tool rail keeps to that column's edge.
+ */
+const PROSE_COLUMN_KINDS: ReadonlySet<string> = new Set([
+  "heading",
+  "rich-text",
+  "callout",
+  "link",
+  "divider",
+  "citation",
+]);
+
 export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const hosted = useDockBarPlacement() !== undefined;
   const contextHomePinning = useHomePinning();
@@ -363,6 +378,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // the queue keeps identities it has seen and would refuse a reused one.
   const unconfirmedChoiceSends = useRef(new Map<string, string>());
   const closeCommentsButton = useRef<HTMLButtonElement | null>(null);
+  // In a side panel 30rem wide or less (the narrow window's sheet) the tools
+  // keep one row by sending Comments and Share to the "…" menu, so Directions
+  // keeps its word. All three as bare icons said nothing, Directions least of
+  // all. A width not measured yet counts as room enough.
+  const [toolsFold, setToolsFold] = useState(false);
+  const measureTab = useCallback((element: HTMLDivElement | null) => {
+    if (element === null || typeof ResizeObserver === "undefined") return undefined;
+    const read = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const width = element.getBoundingClientRect().width;
+      setToolsFold(width > 0 && width <= 30 * rem);
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const loadCanvas = useCallback(
     async (versionId?: string): Promise<CanvasLoadResult> => {
@@ -513,6 +545,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   useEffect(() => {
     if (commentsOpen) closeCommentsButton.current?.focus();
   }, [commentsOpen, focusedBlockId, focusedRowId]);
+  // The drawer takes its own room and the document reflows narrower, which
+  // can carry the block the comments are on below the fold: it is brought
+  // back into view once the new layout is drawn.
+  useEffect(() => {
+    if (!commentsOpen || focusedBlockId === undefined) return;
+    const body = closeCommentsButton.current?.closest(".canvas-workspace-tab__body");
+    const frame = requestAnimationFrame(() => {
+      const block = [...(body?.querySelectorAll<HTMLElement>("[data-block-id]") ?? [])].find(
+        (candidate) => candidate.dataset.blockId === focusedBlockId,
+      );
+      if (typeof block?.scrollIntoView === "function") block.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [commentsOpen, focusedBlockId]);
   useEffect(() => {
     let alive = true;
     if (props.client === undefined) {
@@ -1941,7 +1987,29 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 },
               ]),
         ];
+  const foldsTools = toolsFold && props.renderArtifactHeader !== undefined;
   const overflowItems = [
+    ...(foldsTools && commentsAvailable
+      ? [
+          {
+            label:
+              openThreads.length === 0
+                ? "Comments"
+                : `Comments, ${String(openThreads.length)} open`,
+            value: "comments",
+          },
+        ]
+      : []),
+    ...(foldsTools && shareItem !== undefined
+      ? [
+          {
+            label: "Share…",
+            value: "share",
+            ...(shareItem.disabled === true ? { disabled: true } : {}),
+            ...(shareItem.description === undefined ? {} : { description: shareItem.description }),
+          },
+        ]
+      : []),
     ...(props.client?.revise !== undefined && reviseBase !== null && reviseBase.mode === "chat"
       ? [
           {
@@ -2352,11 +2420,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           title="Design directions"
           trigger={
             <>
-              <span>{activeDirection === undefined ? "Directions" : activeDirection.name}</span>
+              <GitBranch aria-hidden="true" size={16} />
+              <span className="canvas-workspace-tab__tool-word">
+                {activeDirection === undefined ? "Directions" : activeDirection.name}
+              </span>
               <ChevronDown aria-hidden="true" size={12} />
             </>
           }
           triggerLabel={
+            activeDirection === undefined
+              ? "Design directions"
+              : `Design directions, ${activeDirection.name}`
+          }
+          triggerTooltip={
             activeDirection === undefined
               ? "Design directions"
               : `Design directions, ${activeDirection.name}`
@@ -2563,39 +2639,44 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {kindTools}
       <span className="canvas-workspace-tab__spacer" />
-      {commentsAvailable ? (
-        <OctantButton
-          aria-expanded={commentsOpen}
-          aria-label={
-            openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
-          }
-          onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
-          size="sm"
-          type="button"
-          variant={commentsOpen ? "secondary" : "ghost"}
-        >
-          <MessageSquare aria-hidden="true" size={16} />
-          Comments
-          {openThreads.length === 0 ? null : (
-            <span className="canvas-workspace-tab__count">{openThreads.length}</span>
-          )}
-        </OctantButton>
+      {commentsAvailable && !foldsTools ? (
+        <OctantTooltip label="Comments" side="bottom">
+          <OctantButton
+            aria-expanded={commentsOpen}
+            aria-label={
+              openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
+            }
+            onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
+            size="sm"
+            type="button"
+            variant={commentsOpen ? "secondary" : "ghost"}
+          >
+            <MessageSquare aria-hidden="true" size={16} />
+            <span className="canvas-workspace-tab__tool-word">Comments</span>
+            {openThreads.length === 0 ? null : (
+              <span className="canvas-workspace-tab__count">{openThreads.length}</span>
+            )}
+          </OctantButton>
+        </OctantTooltip>
       ) : null}
-      {shareItem === undefined ? null : (
-        <OctantButton
-          disabled={shareItem.disabled === true}
-          onClick={() => {
-            setExportTargetId(undefined);
-            setDialog("share");
-          }}
-          size="sm"
-          title={shareItem.description}
-          type="button"
-          variant="ghost"
-        >
-          <Share2 aria-hidden="true" size={16} />
-          Share
-        </OctantButton>
+      {shareItem === undefined || foldsTools ? null : (
+        // A held Share says why in its own title, so only the ready one has the chip.
+        <OctantTooltip disabled={shareItem.description !== undefined} label="Share" side="bottom">
+          <OctantButton
+            disabled={shareItem.disabled === true}
+            onClick={() => {
+              setExportTargetId(undefined);
+              setDialog("share");
+            }}
+            size="sm"
+            title={shareItem.description}
+            type="button"
+            variant="ghost"
+          >
+            <Share2 aria-hidden="true" size={16} />
+            <span className="canvas-workspace-tab__tool-word">Share</span>
+          </OctantButton>
+        </OctantTooltip>
       )}
       {overflowItems.length === 0 && tabActions.length === 0 ? null : (
         <OctantMenu
@@ -2603,6 +2684,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           align="end"
           items={overflowItems}
           onValueChange={(value) => {
+            if (value === "comments") {
+              if (commentsOpen) closeComments();
+              else openCommentsOn(undefined);
+              return;
+            }
+            if (value === "share") {
+              setExportTargetId(undefined);
+              setDialog("share");
+              return;
+            }
             if (
               value === "save-html" ||
               value === "copy-html" ||
@@ -2690,6 +2781,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           : "canvas-workspace-tab"
       }
       data-studio={isStudioDocument ? "true" : undefined}
+      ref={measureTab}
     >
       {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker, toolbarControls)}
       <input
@@ -2720,6 +2812,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
+        data-column={
+          displayedDefinition.blocks.every((block) => PROSE_COLUMN_KINDS.has(block.kind))
+            ? "prose"
+            : undefined
+        }
         onBlur={(event) => {
           if (
             editSession.dirty &&

@@ -40,6 +40,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
+import { countProjectThreads } from "../projects/projectThreadCounts";
 import { listedProjects } from "../projects/scratchProject";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
@@ -181,6 +182,8 @@ export interface ReaderPagesContainerProps {
   readonly codePullRequestsOpen: boolean;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
+  /** The Chat sidebar's rows, so the Projects page counts a Chat Project's threads too. */
+  readonly chatThreadRows?: ReadonlyArray<ChatThreadNavigationItem>;
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: import("@octant/client-runtime/github-client").GithubClient;
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */
@@ -309,6 +312,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     codePullRequestsOpen,
     codeProviderGroups,
     codeThreads,
+    chatThreadRows,
     environmentNames,
     githubClient,
     githubIssuesReadAvailable,
@@ -740,23 +744,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ? activeProject.linearTarget
       : undefined;
 
-  const projectThreadCounts = useMemo(() => {
-    // A Project's conversation is not one of its threads: counted, the list
-    // said 3 beside a Project whose own page listed 2.
-    const conversations = new Set(
-      codeNavigationRows
-        .filter((row) => row.projectConversation === true)
-        .map((row) => String(row.threadId)),
-    );
-    const counts = new Map<string, number>();
-    for (const thread of [...(workThreads ?? []), ...(codeThreads ?? [])]) {
-      if (thread.lifecycle === "archived" || thread.projectId === undefined) continue;
-      if (conversations.has(String(thread.id))) continue;
-      const key = String(thread.projectId);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-  }, [codeNavigationRows, codeThreads, workThreads]);
+  const projectThreadCounts = useMemo(
+    () =>
+      countProjectThreads({
+        modeThreads: [...(workThreads ?? []), ...(codeThreads ?? [])],
+        codeNavigationRows,
+        chatRows: chatThreadRows ?? [],
+      }),
+    [chatThreadRows, codeNavigationRows, codeThreads, workThreads],
+  );
 
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
@@ -1013,6 +1009,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           actions.setSelectedProjectPullRequest(undefined);
         }}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
+        onStartPullRequestThread={(row) =>
+          startDraftFromPage(actions, {
+            kind: "prompt",
+            prompt: `Babysit ${row.forge === "gitlab" ? "merge request" : "pull request"} ${row.repositoryOwner}/${row.repositoryName}${row.forge === "gitlab" ? "!" : "#"}${String(row.number)}: ${row.title}`,
+            projectId: row.projectId,
+          })
+        }
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}
         pullRequestBackgroundRefresh={{
           enabledFor: (projectId) =>

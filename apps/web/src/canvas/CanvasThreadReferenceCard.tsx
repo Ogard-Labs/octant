@@ -9,6 +9,7 @@ import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { CanvasView } from "./CanvasView";
+import { DeckPresent } from "./blocks/DeckBlock";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
 
@@ -95,6 +96,13 @@ export function CanvasThreadReferenceCard({
     `Updated ${relativeTimeLabel(card.createdAt)}`,
   ].filter((fact): fact is string => fact !== undefined);
   const progress = digest?.progress;
+  const deck =
+    loaded.kind === "ready"
+      ? loaded.definition.blocks.find(
+          (block): block is Extract<typeof block, { readonly kind: "deck" }> =>
+            block.kind === "deck",
+        )
+      : undefined;
   const face = (
     <>
       {loaded.kind === "ready" ? (
@@ -140,6 +148,16 @@ export function CanvasThreadReferenceCard({
           </span>
         )}
       </span>
+      {deck === undefined || loaded.kind !== "ready" ? null : (
+        // A deck's card says what it is for: Present, in words, beside the
+        // icons, rather than only as a picture of the button in the miniature.
+        <DeckPresent
+          block={deck}
+          blocks={loaded.definition.blocks}
+          className="canvas-ref__present"
+          presentTitle={card.title}
+        />
+      )}
       {onRestoreBeforeTurn === undefined || card.status !== "ready" ? null : (
         <OctantTooltip label="Restore before this turn" side="top">
           <OctantButton

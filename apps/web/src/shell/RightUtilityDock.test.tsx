@@ -131,7 +131,7 @@ describe("RightUtilityDock", () => {
     expect(handlers.onCommitWidth).not.toHaveBeenCalled();
   });
 
-  it("renders one narrow modal without a competing dock landmark and restores the opener", async () => {
+  it("docks the narrow sheet as the one side panel landmark, with no backdrop, and gives the keyboard back to its opener", async () => {
     const user = userEvent.setup();
     const opener = createRef<HTMLButtonElement>();
     const onClose = vi.fn();
@@ -144,11 +144,11 @@ describe("RightUtilityDock", () => {
       </>,
     );
 
-    expect(screen.getByRole("dialog", { name: "Browser" })).toHaveAttribute(
-      "id",
-      "right-utility-dock",
-    );
-    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+    const sheet = screen.getByRole("complementary", { name: "Side panel" });
+    expect(sheet).toHaveAttribute("id", "right-utility-dock");
+    expect(sheet).toHaveAttribute("data-sheet", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".octant-dialog__backdrop")).toBeNull();
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Close side panel" })).toHaveFocus(),
@@ -177,24 +177,24 @@ describe("RightUtilityDock", () => {
     );
   });
 
-  it("waits beneath Settings when the window narrows, and shows once Settings closes", async () => {
-    const settings = document.createElement("div");
-    settings.className = "settings-view";
-    // jsdom lays nothing out; Settings on screen has a box.
-    settings.getBoundingClientRect = () => ({ width: 900, height: 700 }) as DOMRect;
-    document.body.append(settings);
-    try {
-      render(<RightUtilityDock {...props({ isNarrow: true })} />);
-      const sheet = document.getElementById("right-utility-dock");
-      expect(sheet?.hasAttribute("data-open")).toBe(false);
-
-      act(() => settings.remove());
-      await waitFor(() =>
-        expect(document.getElementById("right-utility-dock")?.hasAttribute("data-open")).toBe(true),
-      );
-    } finally {
-      settings.remove();
-    }
+  it("leaves the thread beside the narrow sheet answering: nothing is inert, and Escape there does not close the sheet", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <>
+        <textarea aria-label="Message" />
+        <RightUtilityDock {...props({ isNarrow: true, onClose })} />
+      </>,
+    );
+    const composer = screen.getByRole("textbox", { name: "Message" });
+    expect(composer.closest("[inert]")).toBeNull();
+    expect(composer).not.toHaveAttribute("aria-hidden");
+    await user.click(composer);
+    await user.type(composer, "still typing");
+    expect(composer).toHaveValue("still typing");
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
   });
 
   it("keeps the dock open but empties it when the active pane holds no thread", () => {
@@ -408,19 +408,23 @@ describe("RightUtilityDock beside the Environment card", () => {
       const { rerender } = render(view(false));
       // The sheet's listener can be back on the document before Escape reaches it.
       onCloseTab.mockImplementation(() => rerender(view(false)));
-      const search = within(screen.getByRole("dialog")).getByLabelText("Find file");
+      const sheet = () => {
+        const element = document.getElementById("right-utility-dock");
+        if (element === null) throw new Error("The sheet is gone.");
+        return element;
+      };
+      const search = within(sheet()).getByLabelText("Find file");
       await user.type(search, "Thread.tsx");
       rerender(view(true));
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(sheet()).not.toBeVisible());
       expect(search).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Close Environment" })).toHaveFocus();
       await user.keyboard("{Escape}");
       expect(onCloseTab).toHaveBeenCalledWith("environment");
       expect(onClose).not.toHaveBeenCalled();
-      await waitFor(() =>
-        expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
-      );
-      expect(within(screen.getByRole("dialog")).getByLabelText("Find file")).toBe(search);
+      await waitFor(() => expect(sheet()).toBeVisible());
+      await waitFor(() => expect(sheet().contains(document.activeElement)).toBe(true));
+      expect(within(sheet()).getByLabelText("Find file")).toBe(search);
       expect(search).toHaveValue("Thread.tsx");
       await user.keyboard("{Escape}");
       expect(onClose).toHaveBeenCalledOnce();
@@ -470,7 +474,7 @@ describe("RightUtilityDock beside the Environment card", () => {
       rerender(view(true, true));
       rerender(view(true, true, true));
       expect(screen.queryByRole("dialog")).toBeNull();
-      expect(within(inspector()).getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(within(inspector()).getByRole("button", { name: "Close Environment" })).toHaveFocus();
       expect(screen.getByLabelText("Running page")).toBe(page);
     } finally {
       release();

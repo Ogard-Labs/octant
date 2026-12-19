@@ -64,7 +64,10 @@ describe("AddProviderWizard", () => {
       },
     };
     const ui = render(<AddProviderWizard {...props} />);
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    // From a provider's own Add account the dialog adds an account and starts
+    // on the step after the provider.
+    expect(screen.getByRole("dialog", { name: "Add Codex account" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /login/ })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: /^Add Codex/ }));
     expect(begin).not.toHaveBeenCalled();
@@ -91,7 +94,7 @@ describe("AddProviderWizard", () => {
     const found = screen.getByRole("radiogroup", { name: "Found on this computer" });
     expect(within(found).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
       "aria-checked",
-      "true",
+      "false",
     );
     const more = screen.getByRole("radiogroup", { name: "More providers" });
     expect(within(more).getByRole("radio", { name: /fx/ })).toHaveAttribute(
@@ -101,7 +104,8 @@ describe("AddProviderWizard", () => {
     expect(more.closest("details")).not.toHaveAttribute("open");
   });
 
-  it("never chooses a provider because it was found, and keeps the chosen one in sight", () => {
+  it("opens with nothing chosen and Next off until a provider is chosen", async () => {
+    const user = userEvent.setup();
     wizard({
       providerTypes: ["fx", "claude"],
       discoverySnapshot: {
@@ -118,8 +122,27 @@ describe("AddProviderWizard", () => {
       "false",
     );
     const more = screen.getByRole("radiogroup", { name: "More providers" });
-    expect(within(more).getByRole("radio", { name: /fx/ })).toHaveAttribute("aria-checked", "true");
-    expect(more.closest("details")).toHaveAttribute("open");
+    expect(within(more).getByRole("radio", { name: /fx/ })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    // The strip is there from the start, on Provider, with the same five
+    // names whichever side is chosen.
+    const steps = screen.getByRole("list", { name: "Steps" });
+    expect(
+      within(steps)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
+    expect(within(steps).getAllByRole("listitem")[0]).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    await user.click(within(found).getByRole("radio", { name: /^Claude/ }));
+    expect(within(found).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("list", { name: "Steps" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
   it("shows every provider in one list when none was found on this computer", () => {
@@ -185,6 +208,7 @@ describe("AddProviderWizard", () => {
             : [],
         }),
       });
+      await user.click(screen.getByRole("radio", { name: /^OpenCode/ }));
       await user.click(screen.getByRole("button", { name: "Next" }));
       await user.click(screen.getByRole("radio", { name: /External server/ }));
       await user.type(screen.getByLabelText("OpenCode server URL"), "https://agent.example.com");
@@ -215,6 +239,7 @@ describe("AddProviderWizard", () => {
         },
       },
     } as unknown as Partial<AddProviderWizardProps>);
+    await user.click(screen.getByRole("radio", { name: /^Claude/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Gateway/ }));
 
@@ -248,6 +273,7 @@ describe("AddProviderWizard", () => {
   it("does not keep an Anthropic API key typed before switching to Gateway as the gateway's token", async () => {
     const user = userEvent.setup();
     wizard();
+    await user.click(screen.getByRole("radio", { name: /^Claude/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Anthropic API key/ }));
     await user.type(screen.getByLabelText("Anthropic API key"), "sk-ant-meant-for-anthropic");
@@ -258,6 +284,7 @@ describe("AddProviderWizard", () => {
   it("refuses a public gateway address over plain HTTP before the account is added", async () => {
     const user = userEvent.setup();
     wizard();
+    await user.click(screen.getByRole("radio", { name: /^Claude/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Gateway/ }));
     expect(
@@ -271,6 +298,7 @@ describe("AddProviderWizard", () => {
   it("does not carry a key typed for one provider over to another chosen after Back", async () => {
     const user = userEvent.setup();
     wizard();
+    await user.click(screen.getByRole("radio", { name: /^Claude/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Anthropic API key/ }));
     await user.type(screen.getByLabelText("Anthropic API key"), "sk-ant-meant-for-claude");
@@ -309,6 +337,7 @@ describe("AddProviderWizard", () => {
         status: "completed",
       }),
     });
+    await user.click(screen.getByRole("radio", { name: /Antigravity/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Separate Google account/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -376,6 +405,7 @@ describe("AddProviderWizard", () => {
         status: "completed",
       },
     } as unknown as Partial<AddProviderWizardProps>);
+    await user.click(screen.getByRole("radio", { name: /Antigravity/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("radio", { name: /Personal Google sign-in/ })).toHaveAttribute(
       "aria-checked",

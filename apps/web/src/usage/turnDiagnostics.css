@@ -4,11 +4,6 @@
  * their cards, the host-health strips, and the details below.
  */
 
-.turn-diagnostics__details summary {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
 .usage-table td.turn-diagnostics__message {
   min-width: 240px;
   max-width: 480px;
@@ -43,10 +38,56 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* The rarer five figures of a model ride on one line under its row, from the
+   model's edge across the table: each label in the secondary ink before its
+   value, the pairs parted by " · ". As one run in one ink with no separators
+   the five read as a sentence, and the last wrapped alone. */
+.turn-diagnostics__models .turn-diagnostics__model-row > :is(th, td) {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.turn-diagnostics__model-more > td {
+  padding-top: var(--oct-space-1);
+}
+
+.turn-diagnostics__model-more dl {
+  margin: 0;
+  color: var(--oct-fg);
+  text-wrap: balance;
+}
+
+.turn-diagnostics__model-more dl > div {
+  display: inline;
+  white-space: nowrap;
+}
+
+.turn-diagnostics__model-more dl > div + div::before {
+  content: " · ";
+  color: var(--oct-meta);
+  white-space: pre;
+}
+
+.turn-diagnostics__model-more :is(dt, dd) {
+  display: inline;
+  margin: 0;
+}
+
+.turn-diagnostics__model-more dt {
+  margin-inline-end: var(--oct-space-1);
+  color: var(--oct-meta);
+}
+
 .turn-diagnostics__models th[scope="row"] > span {
   display: block;
   color: var(--oct-muted);
   font-weight: var(--oct-weight-regular);
+}
+
+/* A restart's date in Octant health's line is one unit: it never breaks
+   inside itself. */
+.host-health__when {
+  white-space: nowrap;
 }
 
 .host-health__grid {
@@ -67,6 +108,21 @@
   background: var(--oct-settings-card-fill, var(--oct-surface));
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
+}
+
+/* Folded, the charts are the fold's rows, as More turn metrics' figures are:
+   a hairline over each and no box of their own inside the group. */
+.turn-diagnostics__fold .host-health__grid {
+  column-gap: var(--oct-space-4);
+  row-gap: 0;
+}
+
+.turn-diagnostics__fold .host-health__metric {
+  padding: var(--oct-space-3) 0;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--oct-hairline);
+  border-radius: 0;
 }
 
 .host-health__metric figcaption {
@@ -110,20 +166,87 @@
   gap: var(--oct-space-3);
 }
 
-/* More turn metrics is a fold row in a grey group, a card's step under the
-   tiles, so it reads as the Settings folds do and not as a loose line. */
-.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details {
-  padding-inline: var(--oct-space-4);
+/* In Settings every table, grid, note and fold of the page sits in a grey
+   group under its section's heading, as the tables already did: on the page
+   ground they read as loose lines between the cards. A fold (More turn
+   metrics, Turns by day, Show as a table) is the group's one row, the
+   Settings fold (`SettingsFold`): 44px, its chevron on the row's inset. */
+.settings-view .turn-diagnostics__card {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
   background: var(--oct-settings-card-fill);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-.settings-view .diagnostics-dashboard__metrics > .turn-diagnostics__details > summary {
-  min-height: 52px;
-  color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
+.settings-view .turn-diagnostics__fold.turn-diagnostics__card {
+  padding: 0;
+}
+
+/* Figures and charts are the fold's rows, each with a hairline over it; the
+   first row's lines stand under the head in place of the fold's own. */
+.turn-diagnostics__fold
+  > .setfold__body:has(> :is(.host-health__grid, .diagnostics-dashboard__more)) {
+  padding-top: 0;
+  background-image: none;
+}
+
+/* A table inside an opened fold is already on the group's ground. */
+.settings-view .turn-diagnostics__card .usage-table-scroll {
+  padding: 0 0 var(--oct-space-2);
+  background: none;
+}
+
+.settings-view .turn-diagnostics__card .usage-table-scroll:not(:focus-visible) {
+  outline-color: transparent;
+}
+
+.settings-view .usage-workspace__totals.turn-diagnostics__card {
+  padding-block: var(--oct-space-4);
+}
+
+/* Settings tables wrap their words instead of running past the group's edge:
+   a column cut at the edge, or a table that scrolls sideways, hid figures. */
+.settings-view .settings-usage-stack .usage-table :is(th, td) {
+  overflow-wrap: normal;
+  white-space: normal;
+}
+
+/* Turns to investigate keeps each cell to one line: a date in three lines, a
+   model id broken at its hyphen and a two-line header read as a ragged list.
+   The thread takes what the other columns leave, at least 120px, and a long
+   reason or model ends in an ellipsis; the tooltip holds the whole text. A
+   window too narrow for that scrolls the table inside its group. */
+.settings-view .settings-usage-stack .turn-diagnostics__troubled :is(th, td) {
+  white-space: nowrap;
+}
+
+/* Octant health's table names each sample on one line too: the full date
+   wrapped to three lines in its first column. */
+.host-health__table th[scope="row"],
+.settings-view .settings-usage-stack .host-health__table th[scope="row"] {
+  white-space: nowrap;
+}
+
+.turn-diagnostics__troubled
+  :is(.turn-diagnostics__thread, .turn-diagnostics__reason, .turn-diagnostics__model) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turn-diagnostics__troubled .turn-diagnostics__thread {
+  width: 100%;
+  min-width: 120px;
+  max-width: 0;
+}
+
+.turn-diagnostics__troubled .turn-diagnostics__reason {
+  max-width: 200px;
+}
+
+.turn-diagnostics__troubled .turn-diagnostics__model {
+  max-width: 140px;
 }
 
 .diagnostics-dashboard__kpis {
@@ -138,11 +261,17 @@
   gap: var(--oct-space-1);
 }
 
+/* The headline figures are on the group ground with a hairline, as the charts
+   and folds under them are; a white card stood out among them. */
+.diagnostics-dashboard__kpis .canvas-block__metric {
+  background: var(--oct-settings-card-fill, var(--oct-surface));
+  border-color: var(--oct-hairline);
+}
+
 .diagnostics-dashboard__more {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   column-gap: var(--oct-space-4);
-  margin-top: var(--oct-space-2);
 }
 
 .diagnostics-dashboard__more .canvas-block__metric {
@@ -212,13 +341,6 @@
   font-family: inherit;
 }
 
-.diagnostics-dashboard__details-heading {
-  margin: var(--oct-space-3) 0 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  font-weight: 500;
-}
-
 .turn-diagnostics__same-prompt {
   display: flex;
   flex-direction: column;
@@ -232,4 +354,10 @@
   gap: var(--oct-space-3);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+/* In Settings' reading column a reason gives the thread beside it its share
+   instead of holding 240px for a dash; a long reason still wraps. */
+.settings-view .settings-usage-stack .usage-table td.turn-diagnostics__message {
+  min-width: 160px;
 }

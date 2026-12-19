@@ -12,7 +12,7 @@ export function HostValueRows(props: {
   return (
     <>
       {props.rows.map((row) => (
-        <div className="setrow" key={row.label}>
+        <div className="setrow setrow--fact" key={row.label}>
           <span className="setrow-label">{row.label}</span>
           <div className="setrow-control">
             <span className="host-settings__fact-value">{row.value}</span>

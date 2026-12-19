@@ -1,4 +1,3 @@
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import {
   connectorById,
   googleWorkspaceServiceForResource,
@@ -28,7 +27,7 @@ import {
 } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { SettingsSection } from "../settings/primitives";
+import { SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -39,7 +38,6 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
 import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
@@ -353,39 +351,43 @@ export function LibraryView(props: LibraryViewProps) {
       title="Library"
     >
       <div className="library">
-        <div className="library__search">
-          <Search aria-hidden="true" className="icon" size={16} />
-          <OctantInput
-            aria-label="Search the library"
-            className="library__search-input"
-            id={`${ids}-search`}
-            onChange={(event) => {
-              const query = event.currentTarget.value;
-              setFilter((current) => ({ ...current, query }));
-            }}
-            placeholder="Search the library"
-            type="search"
-            value={filter.query}
-          />
-        </div>
-        <div className="library__filters">
-          <OctantToggleGroup<LibraryFilter["kind"]>
-            aria-label="Kind"
-            className="library__kinds"
-            onValueChange={(value) => {
-              const kind = value[0] ?? "all";
-              setFilter((current) => ({ ...current, kind }));
-            }}
-            value={[filter.kind]}
-          >
-            <OctantToggleGroupItem value="all">All {props.items.length}</OctantToggleGroupItem>
-            {KINDS.map((kind) => (
-              <OctantToggleGroupItem key={kind} value={kind}>
-                {LIBRARY_KIND_LABEL[kind]} {counts[kind]}
-              </OctantToggleGroupItem>
-            ))}
-          </OctantToggleGroup>
+        {/* One toolbar: the search field, then every filter as a select at
+            its end. The kind was a second segmented control under the
+            search, and a filter is never a segmented control. */}
+        <div className="library__toolbar">
+          <div className="library__search">
+            <Search aria-hidden="true" className="icon" size={16} />
+            <OctantInput
+              aria-label="Search the library"
+              className="library__search-input"
+              id={`${ids}-search`}
+              onChange={(event) => {
+                const query = event.currentTarget.value;
+                setFilter((current) => ({ ...current, query }));
+              }}
+              placeholder="Search the library"
+              type="search"
+              value={filter.query}
+            />
+          </div>
           <div className="library__selects">
+            <OctantSelectField
+              aria-label="Kind"
+              className="library__select"
+              onValueChange={(value) => {
+                const kind =
+                  value === "all" ? "all" : KINDS.find((candidate) => candidate === value);
+                if (kind !== undefined) setFilter((current) => ({ ...current, kind }));
+              }}
+              options={[
+                { id: "all", label: `Any kind (${props.items.length})` },
+                ...KINDS.map((kind) => ({
+                  id: kind,
+                  label: `${LIBRARY_KIND_LABEL[kind]} (${counts[kind]})`,
+                })),
+              ]}
+              value={filter.kind}
+            />
             <OctantSelectField
               aria-label="State"
               className="library__select"
@@ -466,26 +468,21 @@ export function LibraryView(props: LibraryViewProps) {
             title={filtering ? "Nothing matches" : "Nothing here yet"}
           />
         ) : (
-          <>
+          <div className="library__groups">
             {lead.length === 0 ? null : (
               <section aria-label="Featured" className="library__group library__group--lead">
-                <OctantCollapsible
-                  chevronSize={12}
-                  className="library__fold"
-                  onToggle={(event) => setGroupOpen("featured", event.currentTarget.open)}
+                <SettingsFold
+                  onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
                   open={groupOpenOverrides["featured"] ?? filtering}
-                  summary={
-                    <h3 className="library__group-title">
-                      Featured <span className="library__count">{lead.length}</span>{" "}
-                      <span className="library__group-note">
-                        Picked for everyday agent work; the list ships with Octant
-                      </span>
-                    </h3>
-                  }
-                  summaryClassName="library__group-summary"
+                  state={lead.length}
+                  title="Featured"
+                  titleAs="h3"
                 >
+                  <p className="library__note">
+                    Picked for everyday agent work; the list ships with Octant.
+                  </p>
                   {renderList("featured", lead, "Featured")}
-                </OctantCollapsible>
+                </SettingsFold>
               </section>
             )}
             {groups.map((group) => (
@@ -494,23 +491,18 @@ export function LibraryView(props: LibraryViewProps) {
                     this computer) stay closed until asked for; what a person has
                     installed, and any search or filter, is open. The count stays
                     on the closed line. */}
-                <OctantCollapsible
-                  chevronSize={12}
-                  className="library__fold"
-                  onToggle={(event) => setGroupOpen(group.key, event.currentTarget.open)}
+                <SettingsFold
+                  onOpenChange={(nextOpen) => setGroupOpen(group.key, nextOpen)}
                   open={groupOpenOverrides[group.key] ?? libraryGroupOpen(group.key, filtering)}
-                  summary={
-                    <h3 className="library__group-title">
-                      {group.title} <span className="library__count">{group.items.length}</span>
-                    </h3>
-                  }
-                  summaryClassName="library__group-summary"
+                  state={group.items.length}
+                  title={group.title}
+                  titleAs="h3"
                 >
                   {renderList(group.key, group.items, group.title)}
-                </OctantCollapsible>
+                </SettingsFold>
               </section>
             ))}
-          </>
+          </div>
         )}
       </div>
       <OctantDialogPresence>

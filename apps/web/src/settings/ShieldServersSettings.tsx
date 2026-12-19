@@ -9,7 +9,16 @@ import type {
   ShieldServersCommand,
   ShieldServersView,
 } from "@octant/contracts/shield-servers";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -26,8 +35,8 @@ import {
 import {
   SettingRow,
   SettingsCompactRow,
-  SettingsDisclosure,
-  SettingsPanel,
+  SettingsFold,
+  SettingsSection,
   SettingsState,
   revealSettingsAncestors,
   revealSettingsWithin,
@@ -279,6 +288,8 @@ interface ServerEditorProps {
   /** Opens Update or Remove Octant for such a server. */
   readonly onUpdateComputer?: ((server: ShieldServer) => void) | undefined;
   readonly onRemoveOctant?: ((server: ShieldServer) => void) | undefined;
+  /** Lines that lead the list, such as whether an SSH agent is running. */
+  readonly lead?: ReactNode;
 }
 
 /**
@@ -302,214 +313,219 @@ function ServerEditor(props: ServerEditorProps) {
 
   return (
     <>
-      {servers.length === 0 ? (
-        <p className="shield-servers__empty">No servers registered.</p>
-      ) : (
-        <ul
-          aria-label={forProject === undefined ? "Registered servers" : `${forProject} servers`}
-          className="shield-servers__list"
-        >
-          {servers.map((server) => (
-            <li className="shield-servers__server" key={String(server.serverId)}>
-              <SettingsCompactRow
-                detail={
-                  <>
-                    <span>
-                      {server.user}@{server.alias}
-                    </span>
-                    {server.runbookPath === undefined ? null : (
-                      <span className="shield-servers__runbook">{server.runbookPath}</span>
-                    )}
-                    {server.signIn === "octant-key" ? (
-                      <span className="shield-servers__deploys">Key Octant keeps</span>
-                    ) : null}
-                    {memberVersion(server) === undefined ? null : (
-                      <span className="shield-servers__deploys">
-                        Octant computer, version {memberVersion(server)}
+      {/* What the list holds is padded to the rows' inset; Add a server
+          follows it as a fold row of the same group. */}
+      <div className="shield-servers__block">
+        {props.lead}
+        {servers.length === 0 ? (
+          <p className="shield-servers__empty">No servers registered.</p>
+        ) : (
+          <ul
+            aria-label={forProject === undefined ? "Registered servers" : `${forProject} servers`}
+            className="shield-servers__list"
+          >
+            {servers.map((server) => (
+              <li className="shield-servers__server" key={String(server.serverId)}>
+                <SettingsCompactRow
+                  detail={
+                    <>
+                      <span>
+                        {server.user}@{server.alias}
                       </span>
-                    )}
-                  </>
-                }
-                label={server.alias}
-                meta={
-                  // What the server may be asked to do reads on the closed row.
-                  server.deployCommands.length === 0
-                    ? PROFILE_LABELS[server.profile]
-                    : `${PROFILE_LABELS[server.profile]} · ${
-                        server.deployCommands.length === 1
-                          ? "1 deploy command"
-                          : `${server.deployCommands.length} deploy commands`
-                      }`
-                }
-              >
-                {memberVersion(server) === undefined ? null : (
-                  <>
-                    {props.onUpdateComputer === undefined ? null : (
-                      <OctantButton
-                        aria-label={`${MEMBER_UPDATE_ACTION} Octant on ${server.alias}`}
-                        disabled={props.busy}
-                        onClick={() => props.onUpdateComputer?.(server)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        {MEMBER_UPDATE_ACTION}
-                      </OctantButton>
-                    )}
-                    {props.onRemoveOctant === undefined ? null : (
-                      <OctantButton
-                        aria-label={`${MEMBER_REMOVAL_ACTION} from ${server.alias}`}
-                        disabled={props.busy}
-                        onClick={() => props.onRemoveOctant?.(server)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        {MEMBER_REMOVAL_ACTION}
-                      </OctantButton>
-                    )}
-                  </>
-                )}
-                {props.onMakeComputer === undefined ||
-                memberVersion(server) !== undefined ? null : (
+                      {server.runbookPath === undefined ? null : (
+                        <span className="shield-servers__runbook">{server.runbookPath}</span>
+                      )}
+                      {server.signIn === "octant-key" ? (
+                        <span className="shield-servers__deploys">Key Octant keeps</span>
+                      ) : null}
+                      {memberVersion(server) === undefined ? null : (
+                        <span className="shield-servers__deploys">
+                          Octant computer, version {memberVersion(server)}
+                        </span>
+                      )}
+                    </>
+                  }
+                  label={server.alias}
+                  meta={
+                    // What the server may be asked to do reads on the closed row.
+                    server.deployCommands.length === 0
+                      ? PROFILE_LABELS[server.profile]
+                      : `${PROFILE_LABELS[server.profile]} · ${
+                          server.deployCommands.length === 1
+                            ? "1 deploy command"
+                            : `${server.deployCommands.length} deploy commands`
+                        }`
+                  }
+                >
+                  {memberVersion(server) === undefined ? null : (
+                    <>
+                      {props.onUpdateComputer === undefined ? null : (
+                        <OctantButton
+                          aria-label={`${MEMBER_UPDATE_ACTION} Octant on ${server.alias}`}
+                          disabled={props.busy}
+                          onClick={() => props.onUpdateComputer?.(server)}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          {MEMBER_UPDATE_ACTION}
+                        </OctantButton>
+                      )}
+                      {props.onRemoveOctant === undefined ? null : (
+                        <OctantButton
+                          aria-label={`${MEMBER_REMOVAL_ACTION} from ${server.alias}`}
+                          disabled={props.busy}
+                          onClick={() => props.onRemoveOctant?.(server)}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          {MEMBER_REMOVAL_ACTION}
+                        </OctantButton>
+                      )}
+                    </>
+                  )}
+                  {props.onMakeComputer === undefined ||
+                  memberVersion(server) !== undefined ? null : (
+                    <OctantButton
+                      aria-label={`${MEMBER_INSTALL_ACTION}: ${server.alias}`}
+                      disabled={props.busy}
+                      onClick={() => props.onMakeComputer?.(server)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      {MEMBER_INSTALL_ACTION}
+                    </OctantButton>
+                  )}
+                  {server.signIn === "octant-key" ? (
+                    <OctantButton
+                      aria-label={`Show the key for ${server.alias}${suffix}`}
+                      disabled={props.busy}
+                      onClick={() => {
+                        const id = String(server.serverId);
+                        void props.onShowKey(server).then((shown) => {
+                          setShownKeys((current) => new Map(current).set(id, shown));
+                        });
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Show key
+                    </OctantButton>
+                  ) : null}
                   <OctantButton
-                    aria-label={`${MEMBER_INSTALL_ACTION}: ${server.alias}`}
-                    disabled={props.busy}
-                    onClick={() => props.onMakeComputer?.(server)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    {MEMBER_INSTALL_ACTION}
-                  </OctantButton>
-                )}
-                {server.signIn === "octant-key" ? (
-                  <OctantButton
-                    aria-label={`Show the key for ${server.alias}${suffix}`}
+                    aria-label={`Change ${server.alias}${suffix}`}
                     disabled={props.busy}
                     onClick={() => {
-                      const id = String(server.serverId);
-                      void props.onShowKey(server).then((shown) => {
-                        setShownKeys((current) => new Map(current).set(id, shown));
-                      });
+                      props.onClearProblem();
+                      setEditingId(String(server.serverId));
                     }}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Show key
+                    Change
                   </OctantButton>
-                ) : null}
-                <OctantButton
-                  aria-label={`Change ${server.alias}${suffix}`}
-                  disabled={props.busy}
-                  onClick={() => {
-                    props.onClearProblem();
-                    setEditingId(String(server.serverId));
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Change
-                </OctantButton>
-                <OctantButton
-                  aria-label={`Remove ${server.alias}${suffix}`}
-                  disabled={props.busy}
-                  onClick={() => {
-                    void props.onRemove(server).then((removed) => {
-                      if (removed && editingId === String(server.serverId)) {
-                        setEditingId(undefined);
-                      }
-                    });
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Remove
-                </OctantButton>
-              </SettingsCompactRow>
-              <ServerKey
-                copied={copiedId === String(server.serverId)}
-                onCopied={() => setCopiedId(String(server.serverId))}
-                server={server}
-                shown={
-                  server.signIn === "octant-key"
-                    ? shownKeys.get(String(server.serverId))
-                    : undefined
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {discoveredHosts.length === 0 ? null : (
-        <div className="shield-servers__discovered">
-          <p className="shield-servers__heading">From your SSH config</p>
-          <p className="shield-servers__note">
-            Add servers from <code>~/.ssh/config</code> to choose their profile and let agents
-            connect directly.
-          </p>
-          <ul aria-label="Servers from your SSH config" className="shield-servers__list">
-            {discoveredHosts.map((entry) => {
-              const summary = [
-                entry.user === undefined ? undefined : `user ${entry.user}`,
-                entry.hostName,
-              ]
-                .filter((part): part is string => part !== undefined)
-                .join(" · ");
-              return (
-                <li className="shield-servers__server" key={entry.alias}>
-                  <SettingsCompactRow
-                    detail={<span>{summary === "" ? "Alias from ~/.ssh/config" : summary}</span>}
-                    label={entry.alias}
-                    meta={entry.user === undefined ? "Needs login user" : entry.user}
+                  <OctantButton
+                    aria-label={`Remove ${server.alias}${suffix}`}
+                    disabled={props.busy}
+                    onClick={() => {
+                      void props.onRemove(server).then((removed) => {
+                        if (removed && editingId === String(server.serverId)) {
+                          setEditingId(undefined);
+                        }
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
                   >
-                    {entry.user === undefined ? null : (
+                    Remove
+                  </OctantButton>
+                </SettingsCompactRow>
+                <ServerKey
+                  copied={copiedId === String(server.serverId)}
+                  onCopied={() => setCopiedId(String(server.serverId))}
+                  server={server}
+                  shown={
+                    server.signIn === "octant-key"
+                      ? shownKeys.get(String(server.serverId))
+                      : undefined
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {discoveredHosts.length === 0 ? null : (
+          <div className="shield-servers__discovered">
+            <p className="shield-servers__heading">From your SSH config</p>
+            <p className="shield-servers__note">
+              Add servers from <code>~/.ssh/config</code> to choose their profile and let agents
+              connect directly.
+            </p>
+            <ul aria-label="Servers from your SSH config" className="shield-servers__list">
+              {discoveredHosts.map((entry) => {
+                const summary = [
+                  entry.user === undefined ? undefined : `user ${entry.user}`,
+                  entry.hostName,
+                ]
+                  .filter((part): part is string => part !== undefined)
+                  .join(" · ");
+                return (
+                  <li className="shield-servers__server" key={entry.alias}>
+                    <SettingsCompactRow
+                      detail={<span>{summary === "" ? "Alias from ~/.ssh/config" : summary}</span>}
+                      label={entry.alias}
+                      meta={entry.user === undefined ? "Needs login user" : entry.user}
+                    >
+                      {entry.user === undefined ? null : (
+                        <OctantButton
+                          aria-label={`Add ${entry.alias} as Read-only`}
+                          disabled={props.busy}
+                          onClick={() => {
+                            props.onClearProblem();
+                            const user = entry.user;
+                            if (user === undefined) return;
+                            void props.onAdd({
+                              alias: entry.alias,
+                              user,
+                              profile: "read-only",
+                              deployCommands: [],
+                            });
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Add (Read-only)
+                        </OctantButton>
+                      )}
                       <OctantButton
-                        aria-label={`Add ${entry.alias} as Read-only`}
+                        aria-label={`Customize ${entry.alias}`}
                         disabled={props.busy}
                         onClick={() => {
                           props.onClearProblem();
-                          const user = entry.user;
-                          if (user === undefined) return;
-                          void props.onAdd({
-                            alias: entry.alias,
-                            user,
-                            profile: "read-only",
-                            deployCommands: [],
-                          });
+                          setEditingId(undefined);
+                          setPrefill(entry);
                         }}
                         size="sm"
                         type="button"
-                        variant="secondary"
+                        variant={entry.user === undefined ? "secondary" : "ghost"}
                       >
-                        Add (Read-only)
+                        {entry.user === undefined ? "Add…" : "Customize"}
                       </OctantButton>
-                    )}
-                    <OctantButton
-                      aria-label={`Customize ${entry.alias}`}
-                      disabled={props.busy}
-                      onClick={() => {
-                        props.onClearProblem();
-                        setEditingId(undefined);
-                        setPrefill(entry);
-                      }}
-                      size="sm"
-                      type="button"
-                      variant={entry.user === undefined ? "secondary" : "ghost"}
-                    >
-                      {entry.user === undefined ? "Add…" : "Customize"}
-                    </OctantButton>
-                  </SettingsCompactRow>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      <SettingsDisclosure
+                    </SettingsCompactRow>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+      <SettingsFold
         defaultOpen={editing !== undefined || prefill !== undefined}
         key={
           editing !== undefined
@@ -519,7 +535,6 @@ function ServerEditor(props: ServerEditorProps) {
               : "add"
         }
         title={editing === undefined ? "Add a server" : "Change a server"}
-        variant="inline"
       >
         <p className="shield-servers__note">
           {editing === undefined
@@ -555,7 +570,7 @@ function ServerEditor(props: ServerEditorProps) {
             problem={props.problem}
           />
         </div>
-      </SettingsDisclosure>
+      </SettingsFold>
     </>
   );
 }
@@ -823,87 +838,195 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
       ref={root}
       tabIndex={-1}
     >
-      <SettingsPanel description={SHIELD_SERVERS_INTRO} title="Your servers">
-        {view.sshAuth?.agent === "onepassword" ? (
-          <p className="shield-servers__note">
-            {view.sshAuth.localKeys
-              ? "1Password SSH agent and local SSH keys are ready on this computer. 1Password asks you to confirm before signing."
-              : "1Password SSH agent is ready on this computer. 1Password asks you to confirm before signing."}
-          </p>
-        ) : view.sshAuth?.agent === "ssh-agent" ? (
-          <p className="shield-servers__note">
-            {view.sshAuth.localKeys
-              ? "Your SSH agent and local SSH keys are ready on this computer."
-              : "Your SSH agent is ready on this computer."}
-          </p>
-        ) : view.sshAgent === "missing" && view.sshAuth?.localKeys === true ? (
-          <SettingsState kind="empty">
-            Local SSH keys were found, but no SSH agent is running for Octant. Start your SSH agent
-            or 1Password SSH agent so agents can sign in without reading key files.
-          </SettingsState>
-        ) : view.sshAgent === "missing" ? (
-          <SettingsState kind="empty">{SHIELD_SSH_AGENT_MISSING_NOTE}</SettingsState>
-        ) : null}
-        <SettingsDisclosure title="What each profile allows" variant="inline">
-          <ul className="shield-servers__profiles">
-            {PROFILE_ORDER.map((id) => (
-              <li key={id}>
-                <strong>{PROFILE_LABELS[id]}:</strong> {PROFILE_EXPLANATIONS[id]}
-              </li>
-            ))}
-          </ul>
-        </SettingsDisclosure>
-        <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
-        <ServerEditor
-          busy={busy}
-          discoveredHosts={view.discoveredHosts}
-          onAdd={(fields) => send({ kind: "register-server", server: fields }, "account")}
-          onChange={(server, fields) =>
-            send({ kind: "change-server", serverId: server.serverId, server: fields }, "account")
-          }
-          onClearProblem={() => setProblem(undefined)}
-          onRemove={(server) =>
-            send({ kind: "remove-server", serverId: server.serverId }, "account")
-          }
-          memberVersions={memberVersions}
-          onMakeComputer={
-            memberInstall === undefined
-              ? undefined
-              : (server) => setSheet({ kind: "install", server })
-          }
-          onRemoveOctant={
-            memberInstall === undefined
-              ? undefined
-              : (server) => setSheet({ kind: "remove", server })
-          }
-          onShowKey={showKey}
-          onUpdateComputer={
-            memberInstall === undefined
-              ? undefined
-              : (server) => setSheet({ kind: "update", server })
-          }
-          problem={problemFor("account")}
-          servers={view.servers}
-        />
-        <SettingRow
-          atDefault={view.localSshDiscovery !== true}
-          defaultValue="Off"
-          description="Share unregistered SSH config aliases and local SSH readiness with agents outside Strict."
-          focused={props.focusedSetting === "shield-servers-ssh-discovery"}
-          label="Share local SSH config with agents"
-          more="Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
-          scope="host"
-          settingId="shield-servers-ssh-discovery"
-        >
-          <OctantSwitch
-            checked={view.localSshDiscovery === true}
-            disabled={busy}
-            label="Share local SSH config with agents"
-            onCheckedChange={(enabled) =>
-              void send({ kind: "set-local-ssh-discovery", enabled }, "account")
+      {/* One group: the servers and Add a server, the switch, then the
+          rarer folds, each a row like every Settings fold. */}
+      <SettingsSection description={SHIELD_SERVERS_INTRO} title="Your servers">
+        <div className="setgroup">
+          <ServerEditor
+            lead={
+              <>
+                {view.sshAuth?.agent === "onepassword" ? (
+                  <p className="shield-servers__note">
+                    {view.sshAuth.localKeys
+                      ? "1Password SSH agent and local SSH keys are ready on this computer. 1Password asks you to confirm before signing."
+                      : "1Password SSH agent is ready on this computer. 1Password asks you to confirm before signing."}
+                  </p>
+                ) : view.sshAuth?.agent === "ssh-agent" ? (
+                  <p className="shield-servers__note">
+                    {view.sshAuth.localKeys
+                      ? "Your SSH agent and local SSH keys are ready on this computer."
+                      : "Your SSH agent is ready on this computer."}
+                  </p>
+                ) : view.sshAgent === "missing" && view.sshAuth?.localKeys === true ? (
+                  <OctantAlert layout="row">
+                    Local SSH keys were found, but no SSH agent is running for Octant. Start your
+                    SSH agent or 1Password SSH agent so agents can sign in without reading key
+                    files.
+                  </OctantAlert>
+                ) : view.sshAgent === "missing" ? (
+                  <OctantAlert layout="row">{SHIELD_SSH_AGENT_MISSING_NOTE}</OctantAlert>
+                ) : null}
+                <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
+              </>
             }
+            busy={busy}
+            discoveredHosts={view.discoveredHosts}
+            onAdd={(fields) => send({ kind: "register-server", server: fields }, "account")}
+            onChange={(server, fields) =>
+              send({ kind: "change-server", serverId: server.serverId, server: fields }, "account")
+            }
+            onClearProblem={() => setProblem(undefined)}
+            onRemove={(server) =>
+              send({ kind: "remove-server", serverId: server.serverId }, "account")
+            }
+            memberVersions={memberVersions}
+            onMakeComputer={
+              memberInstall === undefined
+                ? undefined
+                : (server) => setSheet({ kind: "install", server })
+            }
+            onRemoveOctant={
+              memberInstall === undefined
+                ? undefined
+                : (server) => setSheet({ kind: "remove", server })
+            }
+            onShowKey={showKey}
+            onUpdateComputer={
+              memberInstall === undefined
+                ? undefined
+                : (server) => setSheet({ kind: "update", server })
+            }
+            problem={problemFor("account")}
+            servers={view.servers}
           />
-        </SettingRow>
+          <SettingRow
+            atDefault={view.localSshDiscovery !== true}
+            defaultValue="Off"
+            description="Share unregistered SSH config aliases and local SSH readiness with agents outside Strict."
+            focused={props.focusedSetting === "shield-servers-ssh-discovery"}
+            label="Share local SSH config with agents"
+            more="Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
+            scope="host"
+            settingId="shield-servers-ssh-discovery"
+          >
+            <OctantSwitch
+              checked={view.localSshDiscovery === true}
+              disabled={busy}
+              label="Share local SSH config with agents"
+              onCheckedChange={(enabled) =>
+                void send({ kind: "set-local-ssh-discovery", enabled }, "account")
+              }
+            />
+          </SettingRow>
+          <SettingsFold title="What each profile allows">
+            <ul className="shield-servers__profiles">
+              {PROFILE_ORDER.map((id) => (
+                <li key={id}>
+                  <strong>{PROFILE_LABELS[id]}:</strong> {PROFILE_EXPLANATIONS[id]}
+                </li>
+              ))}
+            </ul>
+          </SettingsFold>
+          <SettingsFold
+            defaultOpen={override !== null}
+            state={
+              projectView === undefined
+                ? "Choose a Project to see or give it servers of its own"
+                : override === null
+                  ? `${projectName} uses the account's servers`
+                  : `${projectName} has its own servers`
+            }
+            title="Project"
+          >
+            <p className="shield-servers__note">{SHIELD_PROJECT_SERVERS_NOTE}</p>
+            <div className="host-settings__field">
+              <label htmlFor={pickerId}>Project</label>
+              <OctantSelectField
+                id={pickerId}
+                aria-label="Project"
+                onValueChange={chooseProject}
+                options={projectOptions}
+                value={projectId}
+              />
+            </div>
+            {readingProject ? (
+              <SettingsState kind="loading">Reading this Project's servers…</SettingsState>
+            ) : null}
+            {projectView === undefined ? null : (
+              <>
+                <div
+                  aria-label={`Servers for ${projectName}`}
+                  className="shield-servers__choice"
+                  role="group"
+                >
+                  <OctantButton
+                    aria-pressed={override === null}
+                    disabled={busy}
+                    onClick={() => {
+                      if (override === null) return;
+                      void send(
+                        { kind: "clear-project-override", projectId: chosenProject() },
+                        "project",
+                      );
+                    }}
+                    size="sm"
+                    type="button"
+                    variant={override === null ? "secondary" : "ghost"}
+                  >
+                    Use the account's servers
+                  </OctantButton>
+                  <OctantButton
+                    aria-pressed={override !== null}
+                    disabled={busy}
+                    onClick={() => {
+                      if (override !== null) return;
+                      // The own list starts as a copy of the account list.
+                      void saveProject(view.servers.map(fieldsOf));
+                    }}
+                    size="sm"
+                    type="button"
+                    variant={override !== null ? "secondary" : "ghost"}
+                  >
+                    Use servers for this Project only
+                  </OctantButton>
+                </div>
+                {override === null ? (
+                  <p className="shield-servers__note">
+                    {projectName} uses the account's servers. Choose its own list to change them for
+                    this Project only.
+                  </p>
+                ) : (
+                  <>
+                    <p className="shield-servers__note">{projectName} has its own servers.</p>
+                    <ServerEditor
+                      busy={busy}
+                      forProject={projectName}
+                      onAdd={(fields) => saveProject([...override.map(fieldsOf), fields])}
+                      onChange={(server, fields) =>
+                        saveProject(
+                          override.map((entry) =>
+                            entry.serverId === server.serverId ? fields : fieldsOf(entry),
+                          ),
+                        )
+                      }
+                      onClearProblem={() => setProblem(undefined)}
+                      onRemove={(server) =>
+                        saveProject(
+                          override
+                            .filter((entry) => entry.serverId !== server.serverId)
+                            .map(fieldsOf),
+                        )
+                      }
+                      onShowKey={showKey}
+                      problem={problemFor("project")}
+                      servers={override}
+                    />
+                  </>
+                )}
+              </>
+            )}
+          </SettingsFold>
+        </div>
         {sheet === undefined || memberInstall === undefined ? null : sheet.kind === "install" ? (
           <MemberInstallSheet
             client={{ memberInstall }}
@@ -924,105 +1047,7 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
             server={sheet.server}
           />
         )}
-      </SettingsPanel>
-      <SettingsPanel
-        collapse={{
-          open: override !== null,
-          summary:
-            projectView === undefined
-              ? "Choose a Project to see or give it servers of its own"
-              : override === null
-                ? `${projectName} uses the account's servers`
-                : `${projectName} has its own servers`,
-        }}
-        description={SHIELD_PROJECT_SERVERS_NOTE}
-        title="Project"
-      >
-        <div className="host-settings__field">
-          <label htmlFor={pickerId}>Project</label>
-          <OctantSelectField
-            id={pickerId}
-            aria-label="Project"
-            onValueChange={chooseProject}
-            options={projectOptions}
-            value={projectId}
-          />
-        </div>
-        {readingProject ? (
-          <SettingsState kind="loading">Reading this Project's servers…</SettingsState>
-        ) : null}
-        {projectView === undefined ? null : (
-          <>
-            <div
-              aria-label={`Servers for ${projectName}`}
-              className="shield-servers__choice"
-              role="group"
-            >
-              <OctantButton
-                aria-pressed={override === null}
-                disabled={busy}
-                onClick={() => {
-                  if (override === null) return;
-                  void send(
-                    { kind: "clear-project-override", projectId: chosenProject() },
-                    "project",
-                  );
-                }}
-                size="sm"
-                type="button"
-                variant={override === null ? "secondary" : "ghost"}
-              >
-                Use the account's servers
-              </OctantButton>
-              <OctantButton
-                aria-pressed={override !== null}
-                disabled={busy}
-                onClick={() => {
-                  if (override !== null) return;
-                  // The own list starts as a copy of the account list.
-                  void saveProject(view.servers.map(fieldsOf));
-                }}
-                size="sm"
-                type="button"
-                variant={override !== null ? "secondary" : "ghost"}
-              >
-                Use servers for this Project only
-              </OctantButton>
-            </div>
-            {override === null ? (
-              <p className="shield-servers__note">
-                {projectName} uses the account's servers. Choose its own list to change them for
-                this Project only.
-              </p>
-            ) : (
-              <>
-                <p className="shield-servers__note">{projectName} has its own servers.</p>
-                <ServerEditor
-                  busy={busy}
-                  forProject={projectName}
-                  onAdd={(fields) => saveProject([...override.map(fieldsOf), fields])}
-                  onChange={(server, fields) =>
-                    saveProject(
-                      override.map((entry) =>
-                        entry.serverId === server.serverId ? fields : fieldsOf(entry),
-                      ),
-                    )
-                  }
-                  onClearProblem={() => setProblem(undefined)}
-                  onRemove={(server) =>
-                    saveProject(
-                      override.filter((entry) => entry.serverId !== server.serverId).map(fieldsOf),
-                    )
-                  }
-                  onShowKey={showKey}
-                  problem={problemFor("project")}
-                  servers={override}
-                />
-              </>
-            )}
-          </>
-        )}
-      </SettingsPanel>
+      </SettingsSection>
     </div>
   );
 }

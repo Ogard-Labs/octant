@@ -56,7 +56,9 @@ describe("Review beside the active thread", () => {
         <DockReviewTool {...bound()} loadRuntime={runtime().loadRuntime} />
       </PhoneContinuationContext>,
     );
-    await user.click(await screen.findByRole("button", { name: "Continue on phone — README.md" }));
+    // Continuing on a phone is a row of the file's own menu, not a bare glyph.
+    await user.click(await screen.findByRole("button", { name: "More actions for README.md" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Continue on phone" }));
     expect(offer).toHaveBeenCalledWith({
       mode: "code",
       threadId: ids.thread,
@@ -75,8 +77,9 @@ describe("Review beside the active thread", () => {
     await user.click(
       await screen.findByRole("button", { name: "Comment on src/index.ts original line 12" }),
     );
+    await user.click(screen.getByRole("button", { name: "More actions for src/index.ts" }));
     await user.click(
-      screen.getByRole("button", { name: "Continue on phone — src/index.ts · original line 12" }),
+      await screen.findByRole("menuitem", { name: "Continue on phone · original line 12" }),
     );
     expect(offer).toHaveBeenCalledWith({
       mode: "code",
@@ -100,7 +103,7 @@ describe("Review beside the active thread", () => {
       within(files)
         .getAllByRole("button")
         .map((entry) => entry.textContent),
-    ).toEqual(["Mmodified: src/index.ts+1−1", "Aadded: README.md+1"]);
+    ).toEqual(["Mchanged: src/index.ts+1−1", "Anew: README.md+1"]);
     expect(screen.getByRole("heading", { name: "Local changes" })).toBeVisible();
     await waitFor(() =>
       expect(fixture.options?.original).toBe("const answer = 41;\nexport { answer };"),
@@ -139,7 +142,7 @@ describe("Review beside the active thread", () => {
     expect(screen.queryByRole("button", { name: "Refresh findings and checks" })).toBeNull();
   });
 
-  it("names the checks and findings in words a narrow tile can hide", async () => {
+  it("names the checks and findings in words, with the same words on their tooltips", async () => {
     render(<DockReviewTool {...bound()} loadRuntime={runtime().loadRuntime} />);
     const findings = (await screen.findByText("No findings")).closest(".review-status-chip");
     expect(findings).toHaveAttribute("title", "No findings");

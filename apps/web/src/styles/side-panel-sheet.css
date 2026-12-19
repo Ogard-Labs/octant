@@ -1,0 +1,64 @@
+/* The narrow window's side panel (960px and below): a sheet docked to the
+   stage's right edge, over the thread, under the stage's top row and above the
+   composer, with no backdrop. It is as wide as the docked panel would be and
+   leaves at least 48px of the window beside it. It stays clear of the composer
+   (--octant-side-sheet-clearance, measured by RightUtilityDock) unless that
+   would leave it under 240px, and stands in the workspace's own layer, so a
+   dialog, a menu, a toast, Settings and the narrow sidebar drawer are all in
+   front of it. */
+.workspace-layer:has(> .right-utility-dock[data-sheet="true"]),
+.workspace-pane:has(> .workspace-pane__environment > [data-placement="thread"]) {
+  position: relative;
+  isolation: isolate;
+}
+
+/* It spans the layer's whole grid: an absolute box in a grid measures from
+   its grid area, and the docked panel's column is not there when narrow.
+   Environment in a pane too narrow for its column is the same sheet, docked
+   to the pane. */
+.workspace-layer > .right-utility-dock[data-sheet="true"],
+.workspace-pane__environment > .floating-environment[data-placement="thread"] {
+  position: absolute;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  z-index: var(--oct-z-overlay);
+  top: var(--oct-pane-header-h);
+  right: 0;
+  bottom: min(
+    var(--octant-side-sheet-clearance, 0px),
+    calc(100% - var(--oct-pane-header-h) - 240px)
+  );
+  /* The docked panel's own width: what it asks for, at most half the
+     workspace, and at least its default 360px, where a tool's own rows fit
+     (a Canvas's actions ran out of room at 330). */
+  width: min(
+    max(360px, min(var(--octant-context-sidebar-width, 360px), 50%)),
+    calc(100vw - 48px),
+    100%
+  );
+  height: auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  /* The panel's ground, opaque: the thread runs on under it. */
+  background: var(--octant-panel-opaque, var(--oct-bg));
+  border-bottom: 1px solid var(--oct-hairline);
+  border-left: 1px solid var(--oct-hairline);
+  border-radius: 0 0 0 var(--oct-radius-md);
+  box-shadow: var(--oct-shadow-float);
+}
+
+.workspace-layer > .right-utility-dock[data-sheet="true"][hidden] {
+  display: none;
+}
+
+/* The docked panel draws its leading line from the stage's top edge; the
+   sheet's own border is its edge. */
+.workspace-layer > .right-utility-dock[data-sheet="true"]::after,
+.workspace-layer > .right-utility-dock[data-sheet="true"]::before {
+  content: none;
+}
+
+.workspace-layer > .right-utility-dock[data-sheet="true"] > .right-utility-dock__surface {
+  min-height: 0;
+  background: transparent;
+}

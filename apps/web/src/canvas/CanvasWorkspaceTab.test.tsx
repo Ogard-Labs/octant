@@ -1636,16 +1636,17 @@ describe("CanvasWorkspaceTab", () => {
     // scrolling a long Canvas no longer carries the drawer away with it.
     expect(cssDeclarations(".canvas-workspace-tab__body").overflow).not.toBe("auto");
     // In the dock and its narrow sheet the tab is given a bounded height, so
-    // it is the document that scrolls under a drawer that stays in view.
+    // it is the document that scrolls under a drawer that stays in view: the
+    // sheet stands between a top and a bottom edge of its own.
     expect(cssDeclarations(".dock-canvas-tool:has(> .canvas-workspace-tab)", dockCss).height).toBe(
       "100%",
     );
-    expect(
-      cssDeclarations(
-        ".octant-dialog__popup:has(> .right-utility-dock__surface .canvas-workspace-tab)",
-        dockCss,
-      ).height,
-    ).toMatch(/^min\(/);
+    const sheet = cssDeclarations(
+      '.workspace-layer > .right-utility-dock[data-sheet="true"]',
+      sheetCss,
+    );
+    expect(sheet).toMatchObject({ position: "absolute", top: "var(--oct-pane-header-h)" });
+    expect(sheet.bottom).toMatch(/^min\(/);
   });
 
   it("pins the row comment gutter to the left edge, opaque, so markers stay in view while a wide table scrolls", () => {
@@ -1911,24 +1912,23 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     throw new Error("No stacking layer above the element.");
   }
 
-  function paintsAbove(upper: Element, lower: Element): boolean {
-    const top = rootLayer(upper);
-    const bottom = rootLayer(lower);
-    if (top.z !== bottom.z) return top.z > bottom.z;
-    // Equal layers paint in document order.
-    return Boolean(
-      bottom.node.compareDocumentPosition(top.node) & Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-  }
-
   it("raises the version history and the More menu above the sheet", async () => {
     renderInSheet(createCanvasClient(readyVersion, twoVersionHistory()));
-    const sheet = await screen.findByRole("dialog", { name: canvasSurface.label });
+    const sheet = await screen.findByRole("complementary", { name: "Side panel" });
     await screen.findByRole("heading", { name: "Signed Q3 report" });
+    // The sheet stands in the workspace's own layer, which isolates it: what
+    // opens outside that layer is in front of it whatever the sheet's level.
+    const sheetLayer = layerNumber(
+      cssDeclarations('.workspace-layer > .right-utility-dock[data-sheet="true"]', sheetCss)[
+        "z-index"
+      ] ?? "",
+    );
+    const paintsAboveSheet = (element: Element) =>
+      !sheet.contains(element) && rootLayer(element).z > sheetLayer;
 
     await openVersionHistory();
     const history = await screen.findByRole("dialog", { name: "Version history" });
-    expect(paintsAbove(history, sheet)).toBe(true);
+    expect(paintsAboveSheet(history)).toBe(true);
     fireEvent.keyDown(history, { key: "Escape" });
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Version history" })).toBeNull(),
@@ -1937,7 +1937,7 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
     const menu = await screen.findByRole("menu");
-    expect(paintsAbove(menu, sheet)).toBe(true);
+    expect(paintsAboveSheet(menu)).toBe(true);
   });
 
   it("closes the comments drawer on the first Escape and the sheet on the next", async () => {
@@ -1962,7 +1962,7 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: canvasSurface.label })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Side panel" })).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -1979,6 +1979,10 @@ const designStudioCss = readFileSync(
   "utf8",
 ).replace(/\/\*[\s\S]*?\*\//g, "");
 const dockCss = readFileSync(join(webRoot, "styles/dock.css"), "utf8").replace(
+  /\/\*[\s\S]*?\*\//g,
+  "",
+);
+const sheetCss = readFileSync(join(webRoot, "styles/side-panel-sheet.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
   "",
 );

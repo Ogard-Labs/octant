@@ -281,6 +281,7 @@ export function CanvasDocument({
       <DeckBlock
         block={item.deck}
         blocks={definition.blocks}
+        {...(blockTitleRepeats(item.deck, definition) ? { presentTitle: definition.title } : {})}
         {...(designSystemStyle === undefined ? {} : { designSystemStyle })}
         {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
       />

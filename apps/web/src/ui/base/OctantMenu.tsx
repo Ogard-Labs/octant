@@ -193,6 +193,11 @@ export interface OctantMenuProps {
    * window's margin and was turned back to the start.
    */
   readonly alignOffset?: number;
+  /**
+   * Where the popup stands beside its trigger. Below by default; a row whose
+   * menu would cover the values under it opens to its side instead.
+   */
+  readonly side?: "bottom" | "left";
   readonly actions?: ReadonlyArray<OctantMenuAction>;
   readonly items: ReadonlyArray<OctantMenuItem>;
   readonly onValueChange: (value: string) => void;
@@ -271,6 +276,7 @@ export function OctantMenu(props: OctantMenuProps) {
         <DropdownMenuPositioner
           align={props.align ?? "start"}
           {...(props.alignOffset === undefined ? {} : { alignOffset: props.alignOffset })}
+          {...(props.side === undefined ? {} : { side: props.side })}
         >
           <DropdownMenuPopup className="window-no-drag">
             {props.selectionMode === "action" ? (

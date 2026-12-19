@@ -1,6 +1,6 @@
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopPaneAnswer, DesktopPaneRequest } from "@octant/contracts/desktop-lease";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopSpendCapSettings } from "./DesktopSpendCapSettings";
@@ -30,15 +30,14 @@ describe("DesktopSpendCapSettings", () => {
 
     expect(await screen.findByText("Off. $1.25 counted this month.")).toBeTruthy();
     const field = screen.getByLabelText("Monthly cap in US dollars");
-    await user.type(field, "fifty");
-    expect(screen.getByText("Enter the cap in dollars, such as 50.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Set cap" })).toBeDisabled();
+    expect(field).toHaveValue(50);
+    expect(screen.getByText("USD")).toBeTruthy();
     await user.clear(field);
-    await user.type(field, "50");
+    await user.type(field, "80");
     await user.click(screen.getByRole("button", { name: "Set cap" }));
 
-    expect(request).toHaveBeenLastCalledWith({ kind: "set-spend-cap", monthlyCapUsdCents: 5_000 });
-    expect(await screen.findByText("$1.25 of $50.00 counted this month (UTC).")).toBeTruthy();
+    expect(request).toHaveBeenLastCalledWith({ kind: "set-spend-cap", monthlyCapUsdCents: 8_000 });
+    expect(await screen.findByText("$1.25 of $80.00 counted this month (UTC).")).toBeTruthy();
   });
 
   it("turns billed desktops off again by clearing the cap", async () => {
@@ -59,7 +58,7 @@ describe("DesktopSpendCapSettings", () => {
     );
     render(<DesktopSpendCapSettings client={{ request }} />);
     expect(await screen.findByText("Set on the computer Octant runs on.")).toBeTruthy();
-    await waitFor(() => expect(screen.getByLabelText("Monthly cap in US dollars")).toBeDisabled());
-    expect(screen.getByRole("button", { name: "Set cap" })).toBeDisabled();
+    expect(screen.queryByLabelText("Monthly cap in US dollars")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set cap" })).toBeNull();
   });
 });

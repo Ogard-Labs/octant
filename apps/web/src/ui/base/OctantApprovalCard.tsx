@@ -128,7 +128,15 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
  * the same head through this part, with the place `useAskPlace` reads for its
  * root.
  */
-export function AskCardHead(props: { readonly kind: AskKind; readonly place: AskPlace }) {
+export function AskCardHead(props: {
+  readonly kind: AskKind;
+  readonly place: AskPlace;
+  /**
+   * Who asks, on the head's line after the kind in the quiet ink: a child's
+   * task, connection, model and folder. Inside the card, not floating above it.
+   */
+  readonly meta?: ReactNode;
+}) {
   const kind = ASK_KIND[props.kind];
   const Icon = kind.icon;
   const place = props.place;
@@ -144,6 +152,7 @@ export function AskCardHead(props: { readonly kind: AskKind; readonly place: Ask
         <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
         <span className="ask-card__kind">{kind.label}</span>
       </span>
+      {props.meta === undefined ? null : <span className="ask-card__meta">{props.meta}</span>}
       {place === undefined || place.total < 2 ? null : (
         // Read straight after the kind, the bare count said "Question 1 of 2",
         // the words a question set uses for its own progress; it is spoken as

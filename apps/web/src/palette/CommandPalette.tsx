@@ -308,9 +308,13 @@ export function CommandPalette() {
             ))}
           </OctantListbox>
           <footer className="command-palette__footer">
-            <p className="command-palette__scope" role="note">
-              Commands from this computer.
-            </p>
+            {/* Keys a person can use, not where the commands come from: "Commands
+                from this computer." told a person nothing they could act on. */}
+            <span aria-hidden="true" className="command-palette__close-hint">
+              <OctantKbd>↑</OctantKbd>
+              <OctantKbd>↓</OctantKbd>
+              <span>Move</span>
+            </span>
             <span aria-hidden="true" className="command-palette__close-hint">
               <OctantKbd>Esc</OctantKbd>
               <span>Close</span>

@@ -16,13 +16,20 @@
   /* Borrow up to 12px from each outer gutter before wrapping the footer. */
   min-inline-size: min(19rem, calc(100vw - 24px));
   /* As tall as its step, its top where the tallest step's would be, so the
-     title stays put and a short step leaves no empty band above the footer. */
-  min-block-size: min(26rem, 100%);
+     title stays put and a short step leaves no empty band above the footer.
+     The least height is the rail's: its title and steps, never more, so the
+     first step's few lines end just above the footer. */
+  min-block-size: min(22rem, 100%);
   align-self: start;
   margin-block-start: calc((100dvh - 48px - min(var(--octant-dialog-height), 100dvh - 48px)) / 2);
   padding: 0;
   overflow-y: auto;
   background: var(--oct-bg);
+}
+
+/* A fifth step (Model) makes the rail taller. */
+.octant-dialog__popup.first-run:has(.first-run__rail-list > :nth-child(5)) {
+  min-block-size: min(25.5rem, 100%);
 }
 
 /* Show a single set of steps and actions while adding an account. */
@@ -544,10 +551,6 @@
   color: var(--oct-fg-2);
 }
 
-.first-run__facts li[data-state="ready"] > svg {
-  color: var(--oct-provider-ready, var(--octant-success-text));
-}
-
 .first-run__provider[data-state="disabled"]:not([data-installation="installed"])
   > .first-run__provider-glyph,
 .first-run__provider[data-state="missing"] > .first-run__provider-glyph {
@@ -704,105 +707,63 @@ button.first-run__fact-action {
   }
 }
 
-.first-run__facts li {
+/* Step 4 is three Settings groups with one row style. A fold's head is as
+   tall as a row with its one line, so every row of the step measures the
+   same; a row list inside an open fold is that fold's rows, not a second
+   card. */
+.first-run .setfold > .setfold__head {
+  min-height: 52px;
+}
+
+.first-run .setfold__body > .setgroup,
+.first-run .setfold__body .settings-card-section--open > .setgroup {
+  background: transparent;
+  outline-color: transparent;
+}
+
+/* Computer use's guide is Settings' own section: inside the fold its rows
+   start on the fold's text edge rather than a second inset. The capability
+   list under Memory is likewise the fold's text, not a card. */
+.first-run__computer-guide {
+  --oct-settings-row-inset: 0px;
+}
+
+.octant-dialog__popup.first-run
+  .first-run__computer-guide
+  .settings-card-section--open
+  > .setgroup
+  > .setrow {
+  padding-inline: 0;
+}
+
+.first-run__capabilities {
   display: grid;
-  grid-template-columns: 16px 6rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 var(--oct-space-3);
-  min-block-size: 32px;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  overflow-wrap: anywhere;
-}
-
-.first-run__fact-label,
-.first-run__computer .setrow-label {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.first-run__fact-detail {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
-}
-
-@container first-run (width < 32rem) {
-  .first-run__facts li {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-  }
-
-  .first-run__fact-detail {
-    grid-column: 2 / -1;
-    grid-row: 2;
-    font-size: var(--oct-text-xs);
-  }
-}
-
-.first-run__facts > h2,
-.first-run__options > h2 {
-  margin-block: 0 var(--oct-space-1);
-  font: var(--oct-weight-strong) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-body);
-  color: var(--oct-muted);
-}
-
-.first-run__options > :is(section, details) + details {
-  border-block-start: 1px solid var(--oct-hairline);
-}
-
-/* Leave the next choice readable above the footer when there is room. */
-.first-run__options > details:has(+ details) {
-  scroll-margin-block-end: max(var(--oct-space-8), 4.5em);
-}
-
-.first-run__optional > summary,
-.first-run__computer .first-run__provider {
-  min-block-size: 40px;
-  padding: var(--oct-space-2);
-  column-gap: var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.first-run__optional > summary > span {
-  flex: 1;
+  gap: var(--oct-space-3);
   min-width: 0;
 }
 
-.first-run__optional > summary > svg {
-  flex: none;
-  color: var(--oct-muted);
+/* Set up is the dialog's ordinary in-step button: 28px with 12px sides. */
+.first-run__facts .setrow-control > button {
+  min-height: 28px;
+  padding-inline: var(--oct-space-3);
 }
 
-.first-run__optional > summary:hover,
-.first-run__optional[open] > summary {
-  background: var(--oct-wash-hover);
-}
-
-.first-run__optional[open] > summary > svg:first-child {
-  color: var(--oct-fg);
-}
-
-.first-run__optional[open] {
-  padding-block-end: var(--oct-space-3);
-}
-
-.first-run__computer .first-run__provider {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+/* Computer use with nothing to open: the fold's row without its chevron, the
+   title on the other titles' edge. */
+.first-run__computer-head {
+  display: flex;
   align-items: center;
-  row-gap: 0;
+  gap: var(--oct-space-2);
+  padding-inline-start: calc(var(--oct-settings-row-inset) + 16px + var(--oct-space-2));
 }
 
-.first-run__computer .first-run__provider-glyph {
-  width: 16px;
-  color: var(--oct-muted);
-}
-
-.first-run__optional > .first-run__caveat {
-  margin-block: var(--oct-space-2) var(--oct-space-4);
+/* Leave the next choice readable above the footer when there is room. */
+.first-run__options .setfold:not(:last-child) {
+  scroll-margin-block-end: max(var(--oct-space-8), 4.5em);
 }
 
 .first-run__optional,
+.first-run__step .setrow-hint,
 .first-run__provider .setrow-hint {
   overflow-wrap: anywhere;
 }
@@ -853,29 +814,7 @@ button.first-run__fact-action {
   }
 }
 
-/* Keep setup beside its status whenever both labels fit. */
-@container first-run (width < 17rem) {
-  .first-run__computer .first-run__provider {
-    grid-template-columns: 16px minmax(0, 1fr);
-  }
-
-  .first-run__computer .first-run__provider > .setrow-control {
-    grid-column: 2;
-    grid-row: 3;
-    justify-self: start;
-  }
-
-  .first-run__computer .setrow-control:not(:empty) {
-    margin-block-start: var(--oct-space-1);
-  }
-}
-
 @container first-run (width < 22rem) {
-  .first-run__computer .first-run__provider {
-    column-gap: var(--oct-space-2);
-    padding-inline-end: var(--oct-space-1);
-  }
-
   .first-run__select-prefix {
     display: none;
   }
@@ -888,7 +827,6 @@ button.first-run__fact-action {
     padding-inline: var(--oct-space-3);
   }
 
-  .first-run__computer .setrow-control > button,
   .first-run__buttons > button {
     padding-inline: var(--oct-space-2);
   }
@@ -970,7 +908,6 @@ button.first-run__fact-action {
   color: var(--oct-muted);
 }
 
-.first-run__capabilities [data-slot="card-title"],
 .first-run__capability-title {
   margin: 0;
   font-size: var(--oct-text-sm);
@@ -1271,7 +1208,6 @@ button.first-run__fact-action {
 
 .first-run__computer-guide {
   container: computer-guide / inline-size;
-  padding-block-start: var(--oct-space-4);
 }
 
 .first-run__computer-guide .settings-view__actions {
@@ -1281,7 +1217,7 @@ button.first-run__fact-action {
 }
 
 /* The setup rail can leave less room here than the window width suggests. */
-@container computer-guide (width < 34rem) {
+@container computer-guide (width < 40rem) {
   .first-run__computer-guide .setrow {
     grid-template-columns: minmax(0, 1fr);
   }

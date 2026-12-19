@@ -8,8 +8,9 @@
  * item or closing the window all still end the app.
  *
  * The page is a static document built here: it needs no renderer bundle, no
- * host and no network, runs no script, and its one button is a link the window
- * intercepts.
+ * host and no network, carries no script, and its one button is a link the
+ * window intercepts. Only the window itself measures it from outside, in a
+ * world of its own, to be as tall as the page.
  */
 
 import type { StartupFailureByHand } from "./startupFailureCopy";
@@ -94,6 +95,13 @@ export function startupFailureDocument(input: {
     border-color: color-mix(in srgb, CanvasText 22%, transparent); border-radius: 8px;
     color: inherit; font-weight: 500; text-decoration: none; }
   a.action.primary { border-color: CanvasText; background: CanvasText; color: Canvas; }
+  /* The app's one focus edge: 2px of the ink at 62%, inside the button, the
+     solid one's in the page colour. The system ring was the accent, orange in
+     light and blue in dark. */
+  a.action:focus-visible, summary:focus-visible {
+    outline: 2px solid color-mix(in srgb, CanvasText 62%, transparent); outline-offset: -2px; }
+  a.action.primary:focus-visible { outline-color: Canvas; }
+  summary:focus-visible { outline-offset: 2px; border-radius: 4px; }
   details { margin-top: 12px; color: color-mix(in srgb, CanvasText 64%, transparent); }
   summary { display: flex; align-items: center; gap: 4px; width: max-content; font-size: 12px;
     list-style: none; }
@@ -113,6 +121,36 @@ export function startupFailureDocument(input: {
 <div class="actions">${buttons.join("\n")}</div>
 ${byHand}</body>
 </html>`;
+}
+
+/** Navigating here asks the window to fit its page again: the fold opened or closed. */
+export const STARTUP_FAILURE_FIT_URL = "octant-startup-failure://fit";
+
+/** The window's height until it has measured its page, and wherever it cannot. */
+export const STARTUP_FAILURE_WINDOW_HEIGHT = 260;
+
+/**
+ * What the window runs in an isolated world of its page (the page's own
+ * script stays off): the page's height, and once per fold a listener that
+ * asks for another fit when the fold opens or closes.
+ */
+export const STARTUP_FAILURE_MEASURE = `(() => {
+  for (const fold of document.querySelectorAll("details")) {
+    if (fold.dataset.fits === "") continue;
+    fold.dataset.fits = "";
+    fold.addEventListener("toggle", () => { location.href = "${STARTUP_FAILURE_FIT_URL}"; });
+  }
+  return Math.ceil(document.body.getBoundingClientRect().bottom);
+})()`;
+
+/**
+ * The window's content height for a page `measured` pixels tall: the page's
+ * own height, so no empty band stands under the closed fold and opening it
+ * grows the window, within bounds that keep a short page a window and a long
+ * one on screen (the reason scrolls in its own block past 120px).
+ */
+export function startupFailureContentHeight(measured: number): number {
+  return Math.round(Math.min(Math.max(measured, 120), 480));
 }
 
 const documentUrl = (document: string): string =>

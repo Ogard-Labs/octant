@@ -9,6 +9,7 @@ import {
   SettingsCompactRow,
   SettingsDisclosure,
   SettingsFactList,
+  SettingsFold,
   SettingsOutlineRegistration,
   SettingsOutputWell,
   SettingsSkeletonRows,
@@ -184,6 +185,14 @@ describe("a SettingRow that keeps the rest behind More", () => {
     expect(rest).toBeVisible();
     await user.click(more);
     expect(rest).not.toBeVisible();
+  });
+
+  it("ties More to the sentence's last word even when the scope label follows it", () => {
+    row();
+    const hint = document.getElementById("protected-files-description")!;
+    // The scope label is out of the flow, so only the space before it could
+    // break; a no-break space keeps More from starting a line alone.
+    expect(hint.textContent).toBe("Keeps agents out of these files.\u00a0This computer");
   });
 
   it("comes before the control in the document, so Tab reaches it before a stacked control", () => {
@@ -383,6 +392,38 @@ describe("SettingGroup", () => {
     expect(group).toBeInTheDocument();
     expect(screen.getByText("Visual workspace preferences.")).toBeInTheDocument();
     expect(within(group).getByRole("slider", { name: "Sidebar width" })).toBeInTheDocument();
+  });
+});
+
+describe("SettingsFold", () => {
+  it("is one row that opens what it holds in place and keeps a draft through closing", async () => {
+    const user = userEvent.setup();
+    render(
+      <SettingsFold state="2 rules" title="Advanced cleanup">
+        <input aria-label="Draft" defaultValue="unfinished" />
+      </SettingsFold>,
+    );
+    const input = screen.getByLabelText("Draft");
+    expect(input).not.toBeVisible();
+    expect(screen.getByText("2 rules")).toBeVisible();
+    await user.click(screen.getByText("Advanced cleanup"));
+    expect(input).toBeVisible();
+    await user.type(input, " text");
+    await user.click(screen.getByText("Advanced cleanup"));
+    await user.click(screen.getByText("Advanced cleanup"));
+    expect(screen.getByLabelText("Draft")).toHaveValue("unfinished text");
+  });
+
+  it("opens for a deep link that lands on a row inside", () => {
+    render(
+      <SettingsFold title="Advanced cleanup">
+        <SettingRow settingId="example" label="Example" scope="app" focused>
+          <input aria-label="Example" />
+        </SettingRow>
+      </SettingsFold>,
+    );
+    expect(screen.getByLabelText("Example")).toBeVisible();
+    expect(screen.getByLabelText("Example")).toHaveFocus();
   });
 });
 

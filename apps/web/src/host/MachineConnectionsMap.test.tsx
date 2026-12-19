@@ -983,7 +983,8 @@ describe("MachineConnectionsMap", () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    // The view switch appears once the roster names another computer.
+    fireEvent.click(await screen.findByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     await vi.waitFor(() => {
       const hubItem = within(list)

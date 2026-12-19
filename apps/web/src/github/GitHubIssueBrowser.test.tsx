@@ -311,7 +311,7 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.getByText("Login timeout")).toBeVisible();
     // The list says the refresh failed, with the one Retry; the reader does
     // not say it a second time.
-    expect(article).not.toHaveTextContent("Results may be stale");
+    expect(article).not.toHaveTextContent("Issues may be out of date");
     expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
     offline = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -708,7 +708,7 @@ describe("GitHubIssueBrowser", () => {
     await selectFirstRepository();
 
     expect(await screen.findByRole("button", { name: /Issue 1/ })).toBeInTheDocument();
-    expect(screen.getByText(/Results may be stale/)).toBeInTheDocument();
+    expect(screen.getByText("Issues may be out of date")).toBeInTheDocument();
     expect(screen.getByText(/rate limit/)).toBeInTheDocument();
     const issuesCalls = () =>
       readCatalogue.mock.calls.filter(([request]) => request.kind === "issues").length;
@@ -815,6 +815,94 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.queryByText("No issues match")).not.toBeInTheDocument();
   });
 
+  it("says the rows under a failed refresh are old and offers no reader prompt beside an empty list", async () => {
+    let limited = false;
+    let empty = false;
+    const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
+      if (request.kind === "recent-repositories") {
+        return {
+          kind: "recent-repositories",
+          rows: [repositoryRow(1)],
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues" && limited) {
+        return {
+          kind: "unavailable",
+          capability: "issues-read",
+          reason: "rate-limited",
+          retryAfterSeconds: 900,
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues" && empty) {
+        return {
+          kind: "issues",
+          page: {
+            rows: [],
+            sort: "updated-desc",
+            hasNextPage: false,
+            freshness: { status: "fresh" },
+          },
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues") return issuesPageOne;
+      throw new Error(`unexpected ${request.kind}`);
+    });
+    render(<GitHubIssueBrowser client={makeClient(readCatalogue)} />);
+    expect(await screen.findByText("Select an issue to read it")).toBeInTheDocument();
+
+    limited = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    const notice = await screen.findByRole("alert");
+    // The reason stays on screen: without it a rate limit read as a Retry to
+    // press at once.
+    expect(
+      within(notice).getByText(/GitHub reported a rate limit\. Try again in 15 minutes\.$/),
+    ).toBeVisible();
+    expect(notice).toHaveTextContent("Showing what was loaded a moment ago.");
+    expect(within(notice).getByRole("button", { name: "Retry" })).toBeVisible();
+
+    limited = false;
+    empty = true;
+    fireEvent.click(within(notice).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No open issues")).toBeInTheDocument();
+    expect(screen.queryByText("Select an issue to read it")).not.toBeInTheDocument();
+  });
+
+  it("goes back to the list column and its empty state when the list empties under a chosen issue", async () => {
+    let empty = false;
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories")
+        return { kind: "recent-repositories", rows: [repositoryRow(1)] };
+      if (request.kind === "issue")
+        return { kind: "unavailable", capability: "issues-read", reason: "unavailable" };
+      if (request.kind === "issues" && empty)
+        return {
+          kind: "issues",
+          page: {
+            rows: [],
+            sort: "updated-desc",
+            hasNextPage: false,
+            freshness: { status: "fresh" },
+          },
+        };
+      if (request.kind === "issues") return issuesPageOne;
+      throw new Error(`unexpected ${request.kind}`);
+    });
+    render(<GitHubIssueBrowser client={client} />);
+    fireEvent.click(await screen.findByText("Login timeout"));
+    const page = screen.getByRole("region", { name: "GitHub issues" });
+    expect(page).toHaveAttribute("data-detail", "open");
+
+    empty = true;
+    const refresh = screen.getByRole("button", { name: "Refresh issues" });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    fireEvent.click(refresh);
+    expect(await screen.findByText("No open issues")).toBeInTheDocument();
+    // A narrow page shows one column: the cleared reader no longer hides the list.
+    expect(page).toHaveAttribute("data-detail", "none");
+    expect(screen.queryByRole("button", { name: "Back to issues" })).toBeNull();
+  });
+
   it("marks the current issue with fill and text emphasis in increased contrast", () => {
     const stylesheet = readFileSync(
       resolve(import.meta.dirname, "../styles/work-list.css"),
@@ -893,11 +981,13 @@ describe("GitHubIssueBrowser", () => {
         );
         expect(within(row).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
         fireEvent.click(row);
-        const article = await screen.findByRole("article", {
-          name: `Issue #${closedRows.find((issue) => issue.title === title)?.number}`,
-        });
+        const number = closedRows.find((issue) => issue.title === title)?.number;
+        const article = await screen.findByRole("article", { name: `Issue #${number}` });
         expect(within(article).getByText(words, { exact: true })).toBeVisible();
-        expect(within(article).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
+        // The reader's chip says the state; its number keeps the meta ink.
+        const where = within(article).getByText(new RegExp(`· #${String(number)}$`));
+        expect(where).not.toHaveAttribute("data-forge-state");
+        expect(where.querySelector("[data-forge-state]")).toBeNull();
       }
 
       const glyph = (title: string) =>

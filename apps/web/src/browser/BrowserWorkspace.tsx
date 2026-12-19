@@ -2938,12 +2938,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   </header>
                   <ul aria-label="Running servers" className="browser-workspace__servers">
                     {serverSuggestions.map((server) => {
-                      const name = serverName(server);
+                      const { name, detail } = serverRow(server, serverSuggestions);
                       const address = serverAddressLabel(server.url);
                       return (
                         <li className="browser-workspace__server-row" key={server.listenerId}>
                           <OctantButton
-                            aria-label={`Open ${name} at ${address}`}
+                            aria-label={
+                              detail === address
+                                ? `Open ${name} at ${address}`
+                                : `Open ${detail} at ${address}`
+                            }
+                            {...(detail === address ? {} : { title: address })}
                             disabled={starting}
                             onClick={() => void openServer(server)}
                             type="button"
@@ -2959,7 +2964,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                               </span>
                               <span className="browser-workspace__server-text">
                                 <span className="browser-workspace__server-name">{name}</span>
-                                <span className="browser-workspace__server-meta">{address}</span>
+                                <span className="browser-workspace__server-meta">{detail}</span>
                               </span>
                               {/* Every listed server answered the host's probe, so the
                                   dot marks it running rather than telling rows apart. */}
@@ -3226,10 +3231,37 @@ function openableServers(snapshot: LocalServerSnapshot): LocalServerSnapshot["cu
  * A server by what runs it and where: "vite · web". Named by the folder alone,
  * three servers of one checkout all read "server" and differed only by port.
  */
-function serverName(server: LocalServerSnapshot["currentCheckout"][number]): string {
+type ListedServer = LocalServerSnapshot["currentCheckout"][number];
+
+function baseServerName(server: ListedServer): string {
   const kind = server.framework ?? server.processName;
   const place = server.workspaceLabel ?? server.workingDirectory?.split(/[\\/]/).findLast(Boolean);
   return place === undefined || place === kind ? kind : `${kind} · ${place}`;
+}
+
+/**
+ * A server's row: its name and the line under it. Two servers of one command
+ * in one place were both "bun · server", so a name another row shares takes
+ * the folder it runs in (its last two parts). When that is shared too, only
+ * the port tells them apart: the port is the name and what runs it is the
+ * line under it, where "bun · server on port 47861" over "127.0.0.1:47861"
+ * said the port twice.
+ */
+function serverRow(
+  server: ListedServer,
+  listed: ReadonlyArray<ListedServer>,
+): { readonly name: string; readonly detail: string } {
+  const base = baseServerName(server);
+  const address = serverAddressLabel(server.url);
+  const twins = listed.filter((other) => baseServerName(other) === base);
+  if (twins.length < 2) return { name: base, detail: address };
+  const folder = (entry: ListedServer) =>
+    entry.workingDirectory?.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
+  const own = folder(server);
+  if (own !== undefined && twins.filter((other) => folder(other) === own).length < 2) {
+    return { name: `${server.framework ?? server.processName} · ${own}`, detail: address };
+  }
+  return { name: `Port ${String(server.port)}`, detail: base };
 }
 
 function serverAddressLabel(value: string): string {

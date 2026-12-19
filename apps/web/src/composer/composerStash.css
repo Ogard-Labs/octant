@@ -60,6 +60,11 @@
 .saved-drafts__header {
   justify-content: space-between;
 }
+/* With nothing saved the dialog is its two lines: the page's 48px empty
+   inset left about 60px of white under the sentence. */
+.saved-drafts > .surface-empty {
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
+}
 .saved-drafts__search {
   position: relative;
 }

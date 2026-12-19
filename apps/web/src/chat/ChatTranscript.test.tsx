@@ -775,7 +775,7 @@ describe("ChatTranscript", () => {
       "Queued",
       // A streaming attempt counts its time from when it started.
       "Working",
-      "Waiting for approval",
+      "Needs you",
       "Interrupted",
       "Failed",
       "You stopped this turn",

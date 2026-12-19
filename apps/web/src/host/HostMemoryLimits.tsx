@@ -7,7 +7,7 @@ import {
   type HostMemoryStatus,
 } from "@octant/contracts/host-control";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantInput } from "../ui/base/OctantInput";
+import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsState } from "../settings/primitives";
 
@@ -78,10 +78,10 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
     mode === limits.kind &&
     (mode === "automatic" || (pressured === savedPressured && critical === savedCritical));
 
-  const save = async () => {
+  const save = async (target: Mode = mode) => {
     setFeedback(undefined);
     let request: Parameters<HostControlClient["setMemoryLimits"]>[0];
-    if (mode === "automatic") {
+    if (target === "automatic") {
       request = { limits: { kind: "automatic" } };
     } else {
       const pressuredGb = pressured.trim() === "" ? Number.NaN : Number(pressured);
@@ -108,6 +108,10 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
     }
   };
 
+  // The choice is the row's control at the content edge. Automatic applies as
+  // it is chosen, as every other select on the page does; Custom opens its two
+  // sizes as rows with their own Save, since a pair is saved together. A Save
+  // after the select pushed the select off the edge.
   return (
     <>
       <div className="setgroup">
@@ -118,73 +122,78 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
           scope="host"
           settingId="host-memory-limits"
         >
-          <div
-            className="host-settings__controls"
-            data-inline={mode === "automatic" ? "true" : undefined}
-          >
-            <OctantSelectField
-              aria-label="Memory limits"
-              id={`${fieldId}-mode`}
-              onValueChange={(value) => {
-                if (value === "automatic" || value === "custom") setMode(value);
-              }}
-              options={[
-                { id: "automatic", label: "Automatic" },
-                { id: "custom", label: "Custom" },
-              ]}
-              triggerClassName="w-(--oct-settings-control)"
-              value={mode}
-            />
-            {mode === "custom" ? (
-              <>
-                <div className="host-settings__field">
-                  <label htmlFor={`${fieldId}-pressured`}>Low at (GB)</label>
-                  <OctantInput
-                    id={`${fieldId}-pressured`}
-                    inputMode="decimal"
-                    max={HOST_MEMORY_LIMIT_MAX_GB}
-                    min={HOST_MEMORY_LIMIT_MIN_GB}
-                    onChange={(event) => setPressured(event.currentTarget.value)}
-                    step="0.5"
-                    type="number"
-                    value={pressured}
-                  />
-                </div>
-                <div className="host-settings__field">
-                  <label htmlFor={`${fieldId}-critical`}>Very low at (GB)</label>
-                  <OctantInput
-                    id={`${fieldId}-critical`}
-                    inputMode="decimal"
-                    max={HOST_MEMORY_LIMIT_MAX_GB}
-                    min={HOST_MEMORY_LIMIT_MIN_GB}
-                    onChange={(event) => setCritical(event.currentTarget.value)}
-                    step="0.5"
-                    type="number"
-                    value={critical}
-                  />
-                </div>
-              </>
-            ) : null}
-            <OctantButton
-              disabled={busy || unchanged}
-              onClick={() => void save()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Save memory limits
-            </OctantButton>
-          </div>
+          <OctantSelectField
+            aria-label="Memory limits"
+            disabled={busy}
+            id={`${fieldId}-mode`}
+            onValueChange={(value) => {
+              if (value !== "automatic" && value !== "custom") return;
+              setMode(value);
+              if (value === "automatic" && limits.kind !== "automatic") void save("automatic");
+            }}
+            options={[
+              { id: "automatic", label: "Automatic" },
+              { id: "custom", label: "Custom" },
+            ]}
+            value={mode}
+          />
         </SettingRow>
+        {mode === "custom" ? (
+          <>
+            <SettingRow
+              description="How much memory Octant itself uses when it counts memory as low."
+              label="Low at"
+              scope="host"
+              settingId="host-memory-limits-low"
+            >
+              <OctantNumberStepper
+                field
+                label="Low at"
+                max={HOST_MEMORY_LIMIT_MAX_GB}
+                min={HOST_MEMORY_LIMIT_MIN_GB}
+                onChange={(value) => setPressured(formatGb(value))}
+                step={0.5}
+                suffix="GB"
+                value={Number(pressured)}
+              />
+            </SettingRow>
+            <SettingRow
+              description="The size at which it counts memory as very low; above low."
+              label="Very low at"
+              scope="host"
+              settingId="host-memory-limits-very-low"
+            >
+              <OctantNumberStepper
+                field
+                label="Very low at"
+                max={HOST_MEMORY_LIMIT_MAX_GB}
+                min={HOST_MEMORY_LIMIT_MIN_GB}
+                onChange={(value) => setCritical(formatGb(value))}
+                step={0.5}
+                suffix="GB"
+                value={Number(critical)}
+              />
+            </SettingRow>
+            <SettingRow
+              description={`Each from ${HOST_MEMORY_LIMIT_MIN_GB} to ${HOST_MEMORY_LIMIT_MAX_GB} GB, applied as entered on any Mac.`}
+              label="Apply custom limits"
+              more="They change when Octant frees idle work, never what a running turn does."
+              scope="host"
+              settingId="host-memory-limits-save"
+            >
+              <OctantButton
+                disabled={busy || unchanged}
+                onClick={() => void save()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Save memory limits
+              </OctantButton>
+            </SettingRow>
+          </>
+        ) : null}
       </div>
-      {mode === "custom" ? (
-        <p className="settings-section-line">
-          Each limit is the size of the Octant host process, from {HOST_MEMORY_LIMIT_MIN_GB} to{" "}
-          {HOST_MEMORY_LIMIT_MAX_GB} GB, and very low must be above low. Custom limits apply as
-          entered on any Mac. They change when Octant frees idle work, never what a running turn
-          does.
-        </p>
-      ) : null}
       {feedback === undefined ? null : (
         <SettingsState kind={feedback.kind}>{feedback.text}</SettingsState>
       )}

@@ -1,5 +1,5 @@
 import { forwardRef, type ComponentProps } from "react";
-import { fieldPaint } from "./field-paint";
+import { fieldHint, fieldPaint } from "./field-paint";
 import { cn } from "./utils";
 
 export type TextareaProps = ComponentProps<"textarea"> & {
@@ -12,7 +12,7 @@ export type TextareaProps = ComponentProps<"textarea"> & {
  * fixed height, so `min-h` is a floor rather than the size.
  */
 const fieldRecipe = cn(
-  "flex field-sizing-content min-h-[4rem] w-full px-2 py-2 text-base text-foreground outline-none placeholder:text-(--oct-fg-faint) disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm",
+  "flex field-sizing-content min-h-[4rem] w-full px-2 py-2 text-base text-foreground outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm",
   fieldPaint,
 );
 
@@ -22,7 +22,12 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
 ) {
   return (
     <textarea
-      className={cn("resize-none", unstyled === true ? undefined : fieldRecipe, className)}
+      className={cn(
+        "resize-none",
+        fieldHint,
+        unstyled === true ? undefined : fieldRecipe,
+        className,
+      )}
       data-slot="textarea"
       ref={ref}
       {...props}

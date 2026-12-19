@@ -1,32 +1,14 @@
 /* This computer, Remote access and Data & storage: the rules only these
    pages use, loaded with Settings. */
 
-/* A pairing code is one line with Pair beside it. */
-.paired-computers__entry {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.paired-computers__entry > input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 /* A computer's address can be long; it wraps rather than widening the row. */
 .federated-hosts-lifecycle__facts {
   overflow-wrap: anywhere;
 }
 
-/* Data folder: the path stands on its own line under the row's sentence. */
-.setrow-hint .data-folder-settings__path {
-  display: flex;
-  max-width: 100%;
-  margin-top: var(--oct-space-1);
-}
-
 /* Remote access: the listener's fields are rows. A hostname or a PEM block
-   takes twice a select's width at the row's end, a port a select's width. */
+   takes twice a select's width at the row's end; the port is the shared
+   number field and the certificate the shared select. */
 .settings-view
   .setrow[data-setting-id^="remote-listener-"]
   > .setrow-control
@@ -35,13 +17,31 @@
   max-width: 100%;
 }
 
-.settings-view .setrow[data-setting-id] > .setrow-control > .remote-listener__port {
-  width: var(--oct-settings-control);
+/* What do you want to do remotely?: the journey choice is the guide group's
+   first row, with what the journey keeps where under it in the meta ink. */
+.settings-view .remote-setup__choice {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
-/* "Made by this computer" is read whole: the choice grows past a select's
-   width rather than cut it. */
-.settings-view .setrow[data-setting-id="remote-listener-certificate"] .settings-view__select {
-  width: auto;
-  min-width: var(--oct-settings-control);
+.remote-setup__summary {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-leading-meta);
+}
+
+/* Paired devices keeps its groups 12px apart, so its heading takes the same
+   12px to its sentence as every other section's, not that gap and its own. */
+.settings-view
+  .settings-card-section.settings-card-section--open.remote-devices-section
+  > :is(h2, .settings-section-note) {
+  padding-bottom: 0;
+}
+
+/* How it works opens into the fold's own inset, with no second gap above. */
+.setfold__body > .remote-setup__details {
+  margin-top: 0;
 }

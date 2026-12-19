@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { localHostDisplayName } from "@octant/client-runtime";
 import type { HostDataMap } from "@octant/contracts/host-data-map";
@@ -117,6 +117,9 @@ describe("HostDataMapView", () => {
     render(<HostDataMapView report={populated} />);
 
     expect(screen.getByText("Data map")).toBeInTheDocument();
+    // Reference material starts folded; each closed line says what it holds.
+    expect(screen.getByText("Local provider usage history")).not.toBeVisible();
+    fireEvent.click(screen.getByText("Octant's own files"));
     expect(screen.getByText("Local provider usage history")).toBeVisible();
     // A path reads from the data folder down, whole in its tooltip.
     expect(screen.getByText("Octant/local-usage-cache.sqlite3")).toHaveAttribute(
@@ -134,8 +137,10 @@ describe("HostDataMapView", () => {
     expect(screen.queryByRole("button", { name: /purge/i })).not.toBeInTheDocument();
   });
 
-  it("names where history lives once, counts credentials, and keeps Projects in one section", () => {
+  it("names where history lives once, counts credentials, and keeps Projects in one fold", () => {
     render(<HostDataMapView report={populated} />);
+    fireEvent.click(screen.getByText("Octant's own files"));
+    fireEvent.click(screen.getByText("Projects"));
 
     // One file for history and the workspace is listed once, in plain words.
     expect(screen.queryByText("Journal")).not.toBeInTheDocument();
@@ -145,10 +150,12 @@ describe("HostDataMapView", () => {
     // The Keychain names wait behind a count.
     expect(screen.getByText("Keychain · 2 items")).toBeVisible();
     expect(screen.getByText("app.octant.host-identity.v1")).not.toBeVisible();
-    // A Project is a part of the Projects section, not a section of its own.
+    // The map is one section; a Project is a part of the Projects fold, not a
+    // section of its own.
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Data map", "Projects"]);
+    ).toEqual(["Data map"]);
+    expect(screen.getByText("1 Project")).toBeVisible();
     expect(screen.getByRole("region", { name: "Notes" })).toBeInTheDocument();
   });
 

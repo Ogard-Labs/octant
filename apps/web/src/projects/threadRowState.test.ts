@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { threadRowState, threadRowTime } from "./threadRowState";
+import {
+  describeProjectRollup,
+  threadRowState,
+  threadRowTime,
+  threadStatusCount,
+} from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
 const row = { activity: "idle" as const, unread: false, woke: false, now };
@@ -25,23 +30,28 @@ describe("a sidebar row stopped on a usage limit", () => {
     ).toEqual({});
   });
 
-  it("names the specific request beside its mark in every layout", () => {
+  it("names what a waiting thread asks for, as Needs you, in every layout", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
     expect(input.state).toMatchObject({
       status: "attention",
-      text: "Input",
+      text: "Needs you: question",
       word: "Input",
       tone: "held",
       glyph: "question",
     });
     expect(
       threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
-    ).toMatchObject({ text: "Permission", word: "Permission", tone: "held", glyph: "shield" });
+    ).toMatchObject({
+      text: "Needs you: permission",
+      word: "Permission",
+      tone: "held",
+      glyph: "shield",
+    });
   });
 
   it("names the permission when the host gave no kind and the thread also has a limit", () => {
     expect(threadRowState({ ...row, activity: "attention", limited: {} }).state?.text).toBe(
-      "Permission",
+      "Needs you: permission",
     );
   });
 
@@ -66,7 +76,7 @@ describe("a sidebar row's short age beside its status mark", () => {
       activity: "attention",
       updatedAt: "2026-07-19T10:55:00.000Z",
     });
-    expect(state).toMatchObject({ status: "attention", text: "Permission", age: "5m" });
+    expect(state).toMatchObject({ status: "attention", text: "Needs you: permission", age: "5m" });
     expect(state?.glyph).toBe("shield");
   });
 
@@ -110,7 +120,7 @@ describe("a sidebar row's accessible name", () => {
     expect(
       threadRowState({ ...row, activity: "attention", updatedAt: "2026-07-19T09:00:00.000Z" })
         .label,
-    ).toBe("Needs attention, Permission, 2 hours");
+    ).toBe("Needs you: permission, 2 hours");
     expect(
       threadRowState({ ...row, activity: "working", startedAt: "2026-07-18T11:00:00.000Z" }).label,
     ).toBe("Working, 1 day");
@@ -125,7 +135,7 @@ describe("a sidebar row's accessible name", () => {
         updatedAt: "2026-07-19T10:59:00.000Z",
         limited: {},
       }).label,
-    ).toBe("Needs attention, Permission, 1 minute, Limited, Ready for review");
+    ).toBe("Needs you: permission, 1 minute, Limited, Ready for review");
   });
 });
 
@@ -151,5 +161,19 @@ describe("a sidebar row whose latest turn failed", () => {
 
   it("says nothing of the failure on a thread that rests", () => {
     expect(threadRowState({ ...row, failed: true, shelf: "completed" })).toEqual({});
+  });
+});
+
+describe("a count of threads that wait for the person", () => {
+  it("says they need you, in the one name the rows use", () => {
+    expect(threadStatusCount("attention", 1)).toBe("1 needs you");
+    expect(threadStatusCount("attention", 2)).toBe("2 need you");
+    expect(threadStatusCount("working", 3)).toBe("3 working");
+    expect(describeProjectRollup("Backlog", { status: "attention", count: 2 })).toBe(
+      "Backlog: Needs you (2 threads)",
+    );
+    expect(describeProjectRollup("Backlog", { status: "working", count: 1 })).toBe(
+      "Backlog: Working",
+    );
   });
 });

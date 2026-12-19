@@ -49,7 +49,7 @@ describe("PreviewWorkspaceTab native handoff lifecycle", () => {
         client={undefined}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reveal preview in Finder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show preview in Finder" }));
     fireEvent.click(screen.getByRole("button", { name: "Open preview in Quick Look" }));
     fireEvent.click(screen.getByRole("button", { name: "Open preview externally" }));
     expect(handoff).toHaveBeenNthCalledWith(1, "reveal-in-finder");

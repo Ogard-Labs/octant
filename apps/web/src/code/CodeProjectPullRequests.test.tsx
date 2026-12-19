@@ -266,10 +266,17 @@ describe("CodeProjectPullRequests", () => {
     const action = await screen.findByRole("button", { name: "Babysit octant/octant#12" });
     expect(read).not.toHaveBeenCalled();
     await user.click(action);
-    expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
+    // The form stands whole before a thread is chosen, its start held back
+    // under a line that says what it waits for.
+    expect(screen.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
+    expect(screen.getByText("Choose a thread first.")).toBeVisible();
+    expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
-    await user.click(await screen.findByRole("button", { name: "Start babysitting" }));
+    const start = screen.getByRole("button", { name: "Start babysitting" });
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(screen.queryByText("Choose a thread first.")).toBeNull();
+    await user.click(start);
     expect(write).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
       threadId: otherThread,
@@ -285,6 +292,31 @@ describe("CodeProjectPullRequests", () => {
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#13" }));
     expect(await screen.findByText(/No Code thread is linked to this pull request/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
+  });
+
+  it("offers to start a Code thread for a pull request no thread is linked to", async () => {
+    const user = userEvent.setup();
+    const base = view().rows[0]!;
+    const unlinked = { ...base, number: 13, linkedThreads: [] };
+    const snapshot = view({ rows: [unlinked] });
+    const onStartThread = vi.fn();
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        onStartThread={onStartThread}
+        babysitClient={{
+          queryProjectPullRequestSwitches: vi.fn(),
+          setProjectPullRequestAutoFix: vi.fn(),
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Babysit octant/octant#13" }));
+    await user.click(await screen.findByRole("button", { name: "Start a Code thread for #13" }));
+    expect(onStartThread).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ number: 13, repositoryName: unlinked.repositoryName }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("restores saved rules in the dialog and resumes directly from Needs me with the displayed budget", async () => {
@@ -329,7 +361,7 @@ describe("CodeProjectPullRequests", () => {
     expect(await screen.findByRole("checkbox", { name: /Require all checks/ })).toBeChecked();
     expect(screen.getByLabelText("Required label (optional)")).toHaveValue("release");
     expect(screen.getByRole("button", { name: "Resume babysitting" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Resume babysitting octant/octant#12" }));
     expect(write).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
@@ -464,11 +496,31 @@ describe("CodeProjectPullRequests", () => {
     );
     await user.click(await screen.findByRole("button", { name: /Babysit multiple/ }));
     const dialog = within(screen.getByRole("dialog"));
+    for (const number of [12, 13, 14, 15])
+      expect(dialog.getByRole("checkbox", { name: new RegExp("#" + number) })).toBeChecked();
+    await user.click(dialog.getByRole("checkbox", { name: /#15/ }));
+    expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toBeDisabled();
+    expect(dialog.getByText("Choose the thread that repairs each pull request.")).toBeVisible();
+    // An unticked row keeps its thread field, held back, and the line says what
+    // starting does instead of going away.
+    await user.click(dialog.getByRole("checkbox", { name: /#13/ }));
+    expect(dialog.getByRole("combobox", { name: /Repairing thread/ })).toBeDisabled();
+    expect(
+      dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
+    ).toBeVisible();
+    // With nothing ticked the held-back start still has its reason.
+    for (const number of [12, 14])
+      await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
+    expect(dialog.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
+    expect(dialog.getByText("Tick a pull request to babysit it.")).toBeVisible();
     for (const number of [12, 13, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
-    expect(dialog.getByRole("button", { name: /Start babysitting/ })).toBeDisabled();
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
+    expect(dialog.queryByText("Choose the thread that repairs each pull request.")).toBeNull();
+    expect(
+      dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
+    ).toBeVisible();
     await user.click(dialog.getByRole("checkbox", { name: /all checks/ }));
     await user.type(dialog.getByLabelText("Required label (optional)"), "qa");
     await user.click(dialog.getByRole("button", { name: "Start babysitting 3 pull requests" }));
@@ -1705,6 +1757,21 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
+  it("writes Saved views, Filter and Sort in words and keeps the repositories' settings behind one menu", async () => {
+    renderWorkspace({
+      agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
+    });
+    await screen.findByText("List active pull requests");
+
+    expect(screen.getByRole("button", { name: "Saved views" })).toHaveTextContent("Saved views");
+    expect(screen.getByRole("button", { name: "Filter pull requests" })).toHaveTextContent(
+      "Filter",
+    );
+    expect(screen.getByRole("button", { name: "Sort pull requests" })).toHaveTextContent("Sort");
+    // The one glyph-only control left beside the title is the "…" menu.
+    expect(screen.getByRole("button", { name: "Repository settings" })).toHaveTextContent("");
+  });
+
   it("leaves the Repository settings button unmarked when no agent may merge", async () => {
     renderWorkspace({
       agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
@@ -2664,7 +2731,9 @@ describe("GitLab merge requests on the Pull requests page", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(read).toHaveBeenCalledWith(gitlabTarget);
     expect(dialog.getByText(/the merge request is ready to merge/)).toBeVisible();
-    await user.click(await dialog.findByRole("button", { name: "Start babysitting" }));
+    const start = dialog.getByRole("button", { name: "Start babysitting" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
     expect(write).toHaveBeenCalledWith({ kind: "enable", threadId, target: gitlabTarget, babysit });
     await user.click(await dialog.findByRole("button", { name: "Stop babysitting" }));
     expect(write).toHaveBeenLastCalledWith({ kind: "disable", threadId, target: gitlabTarget });

@@ -68,6 +68,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   dataFolderMove: "octant-only",
   dataFolderCancelMove: "octant-only",
   dataFolderTrashPrevious: "octant-only",
+  revealDataFolder: "octant-only",
   // Sleep prevention belongs to the app that owns the host.
   keepAwakeStatus: "octant-only",
   keepAwakeRefresh: "octant-only",

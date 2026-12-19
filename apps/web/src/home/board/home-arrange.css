@@ -149,11 +149,13 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
 }
 
+/* The panel's title is a side sheet's: 15px/600 in the strong ink. At 13px
+   in the meta ink it was lighter than the section labels under it. */
 .home-gallery__title {
   margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
 .home-gallery__search {

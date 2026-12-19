@@ -22,22 +22,11 @@
   container: inbox-cards / inline-size;
 }
 
-/* An Inbox with nothing in it is a page with nothing on it: its one line
-   stands centred in the room under the tabs, as To-dos' does, not at the top
-   of an empty card. A tab that is not shown keeps its own display. */
-.inbox-page > .surface__body > .surface__inner:has(.inbox-card__body > .surface-empty),
-.inbox-page__cards:has(.inbox-card__body > .surface-empty),
-.inbox-page__cards > [role="tabpanel"]:not([hidden]):has(.inbox-card__body > .surface-empty),
-.inbox-card:has(> .inbox-card__body > .surface-empty),
-.inbox-card__body:has(> .surface-empty) {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
-.inbox-card__body > .surface-empty {
-  flex: 1 1 auto;
-  align-content: center;
+/* With nothing in the list, the count row has nothing under it to divide
+   from, so it keeps no rule. */
+.inbox-page__cards:has(> [role="tabpanel"]:not([hidden]) .surface-page-empty)
+  > .inbox-page__toolbar {
+  border-bottom: 0;
 }
 
 .inbox-page__toolbar {
@@ -220,15 +209,16 @@
 /* An assigned-work row is the Issues and Pull requests row (work-list.css):
    the state glyph, the title over one meta line, the number at the trailing
    edge, and a fixed slot for the unseen dot on the title line, so reading an
-   item changes a colour and moves nothing. */
-/* The number stands on the title's line, as it does on Issues and Pull
-   requests, with the unseen dot just before it; the meta line runs under. */
+   item changes a colour and moves nothing. The dot sits just before the
+   title it marks, as an unread mark does; at the trailing edge beside the
+   number it was read as the number's. The meta line runs under the title. */
 .inbox-view__row.inbox-view__row--work {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  grid-template-columns: 16px 7px minmax(0, 1fr) auto;
   grid-template-areas:
-    "state title status number"
-    "state meta meta meta";
+    "state unseen title number"
+    "state . meta meta";
+  column-gap: var(--oct-space-2);
   padding: var(--oct-space-2);
   color: inherit;
   text-decoration: none;
@@ -240,6 +230,7 @@
 
 .inbox-view__unseen {
   display: flex;
+  grid-area: unseen;
   width: 7px;
   /* The title line's height, so the dot sits on its centre like the glyph. */
   height: calc(var(--oct-text-sm) * 1.3);

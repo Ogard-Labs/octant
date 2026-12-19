@@ -9,6 +9,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import "./native-harness.css";
 import { UnreachedSteeringFollowUp } from "./UnreachedSteeringFollowUp";
+import { InCardFoot } from "../composer/cardFoot";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 
 export interface ThreadHarnessSteeringProps {
@@ -113,82 +114,88 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
   const unreached = !steerable && notes.some((note) => note.status === "queued");
   if (!steerable && notes.length === 0 && queue === undefined) return null;
 
+  // While a card waits above the composer, the note field is the card's own
+  // row under its answers, so the thread's foot is the card and the composer.
   return (
-    <section aria-label="Notes for the lead" className="thread-harness-steering">
-      {queue === undefined ? null : (
-        <UnreachedSteeringFollowUp
-          key={threadId}
-          client={client}
-          queue={queue}
-          threadId={threadId}
-          mode={view.session.mode}
-          settled={!running && (view.session.status === "idle" || view.session.status === "failed")}
-          blocked={busy}
-          onBusy={forwardingChanged}
-          onRetryPending={props.onRetryPending}
-          notes={notes}
-          refresh={reload}
-        />
-      )}
-      {notes.length === 0 ? null : (
-        <ul aria-label="Notes for the running turn" className="native-harness-steering">
-          {notes.map((note) => (
-            <li key={note.id}>
-              <span className="native-harness-steering__status">
-                {note.status === "delivered" ? "delivered" : steerable ? "queued" : "not reached"}
-              </span>{" "}
-              {note.text}
-            </li>
-          ))}
-        </ul>
-      )}
-      {steerable ? (
-        <form
-          aria-label="Steer the running turn"
-          className="native-harness-panel__actions"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            const trimmed = draft.trim();
-            if (trimmed.length > 0) void send(trimmed);
-          }}
-        >
-          <OctantInput
-            aria-label="Note for the agent"
-            className="thread-harness-steering__input"
-            maxLength={4_096}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Add a note the agent reads at its next step"
-            value={draft}
+    <InCardFoot slot="note">
+      <section aria-label="Notes for the lead" className="thread-harness-steering">
+        {queue === undefined ? null : (
+          <UnreachedSteeringFollowUp
+            key={threadId}
+            client={client}
+            queue={queue}
+            threadId={threadId}
+            mode={view.session.mode}
+            settled={
+              !running && (view.session.status === "idle" || view.session.status === "failed")
+            }
+            blocked={busy}
+            onBusy={forwardingChanged}
+            onRetryPending={props.onRetryPending}
+            notes={notes}
+            refresh={reload}
           />
-          <OctantButton
-            disabled={busy || draft.trim().length === 0}
-            size="sm"
-            type="submit"
-            variant="secondary"
+        )}
+        {notes.length === 0 ? null : (
+          <ul aria-label="Notes for the running turn" className="native-harness-steering">
+            {notes.map((note) => (
+              <li key={note.id}>
+                <span className="native-harness-steering__status">
+                  {note.status === "delivered" ? "delivered" : steerable ? "queued" : "not reached"}
+                </span>{" "}
+                {note.text}
+              </li>
+            ))}
+          </ul>
+        )}
+        {steerable ? (
+          <form
+            aria-label="Steer the running turn"
+            className="native-harness-panel__actions"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmed = draft.trim();
+              if (trimmed.length > 0) void send(trimmed);
+            }}
           >
-            Send note
-          </OctantButton>
-        </form>
-      ) : null}
-      {unreached ? (
-        <div className="native-harness-panel__actions">
-          <OctantButton
-            disabled={busy || forwarding}
-            onClick={() => void discard()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Discard unsent notes
-          </OctantButton>
-        </div>
-      ) : null}
-      {notice === undefined ? null : (
-        <OctantAlert className="native-harness-panel__error" tone="warning">
-          {notice}
-        </OctantAlert>
-      )}
-    </section>
+            <OctantInput
+              aria-label="Note for the agent"
+              className="thread-harness-steering__input"
+              maxLength={4_096}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Add a note the agent reads at its next step"
+              value={draft}
+            />
+            <OctantButton
+              disabled={busy || draft.trim().length === 0}
+              size="sm"
+              type="submit"
+              variant="secondary"
+            >
+              Send note
+            </OctantButton>
+          </form>
+        ) : null}
+        {unreached ? (
+          <div className="native-harness-panel__actions">
+            <OctantButton
+              disabled={busy || forwarding}
+              onClick={() => void discard()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Discard unsent notes
+            </OctantButton>
+          </div>
+        ) : null}
+        {notice === undefined ? null : (
+          <OctantAlert className="native-harness-panel__error" tone="warning">
+            {notice}
+          </OctantAlert>
+        )}
+      </section>
+    </InCardFoot>
   );
 }

@@ -510,10 +510,61 @@ img.zen-appearance__thumb {
   border-radius: var(--oct-radius-xl);
 }
 
-/* The empty space's one line of guidance sits on the picture like any other
-   object, so it can be read over a busy or dithered ground. */
+/* The empty space's one line of guidance sits on the picture on an opaque
+   card ground, not frost: a light frosted pane over a night photo was a pale
+   grey whose text read faintly, and it must read over any busy or dithered
+   ground. */
 .zen-surface .zen-surface__empty {
   padding: var(--oct-space-5) var(--oct-space-6);
+  background-color: var(--oct-surface);
+  background-image: none;
+}
+
+/* The dock, the spaces pill and the empty desk's card are night chrome in
+   both themes. The desk's ground is a night photo whichever theme the app
+   wears, and in light a white card and pale frosted keys on it were the
+   brightest things on the screen (design review, 2026-12-18). The glass
+   tokens follow color-scheme; the bridged inks are set by the theme, so this
+   scope draws its own from the float surface and the scrim. */
+html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-surface__empty) {
+  --zen-night-ink: color-mix(in srgb, var(--octant-float) 90%, var(--octant-scrim));
+  --zen-night-card: color-mix(in srgb, var(--octant-scrim) 88%, var(--octant-float));
+  --octant-text-strong: var(--zen-night-ink);
+  --octant-text-primary: var(--zen-night-ink);
+  --octant-text-secondary: var(--zen-night-ink);
+  --octant-text-muted: color-mix(in srgb, var(--zen-night-ink) 72%, var(--zen-night-card));
+  --oct-fg-strong: var(--zen-night-ink);
+  --oct-fg: var(--zen-night-ink);
+  --oct-fg-2: var(--zen-night-ink);
+  --oct-muted: var(--zen-night-ink);
+  --oct-meta: var(--octant-text-muted);
+  --foreground: var(--zen-night-ink);
+  --secondary-foreground: var(--zen-night-ink);
+  --accent-foreground: var(--zen-night-ink);
+  --muted-foreground: var(--octant-text-muted);
+  --oct-fill-1: color-mix(in oklab, var(--zen-night-ink) 14%, transparent);
+  --oct-fill-2: color-mix(in oklab, var(--zen-night-ink) 8%, transparent);
+  --oct-fill-3: color-mix(in oklab, var(--zen-night-ink) 6%, transparent);
+  --oct-fill-4: color-mix(in oklab, var(--zen-night-ink) 4%, transparent);
+  --oct-wash-hover: var(--oct-fill-4);
+  --oct-wash-selected: color-mix(in oklab, var(--zen-night-ink) 10%, transparent);
+  --secondary: color-mix(in oklab, var(--zen-night-ink) 14%, transparent);
+  --muted: var(--oct-fill-2);
+  --accent: color-mix(in oklab, var(--zen-night-ink) 10%, transparent);
+  --oct-surface: var(--zen-night-card);
+  --oct-bg: var(--zen-night-card);
+  /* The glass pour, at the dark theme's strengths: the light pour over the
+     frosted night photo was the pale grey this replaces. */
+  --zen-glass-fill: color-mix(in srgb, var(--zen-night-card) 67%, transparent);
+  --zen-glass-fill-clear: color-mix(in srgb, var(--zen-night-card) 56%, transparent);
+  --oct-glass-stroke: color-mix(in srgb, var(--zen-night-ink) 14%, transparent);
+  --zen-glass-edge: color-mix(
+    in oklab,
+    var(--zen-night-ink) calc(20% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
+  color: var(--zen-night-ink);
+  color-scheme: dark;
 }
 
 /* Where the window draws a backdrop filter (a browser), the pane frosts
@@ -521,7 +572,6 @@ img.zen-appearance__thumb {
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .zen-surface .zen-el,
   .zen-surface .zen-research:not(.zen-research--collapsed),
-  .zen-surface .zen-surface__empty,
   .zen-surface [data-slot="card"][data-variant="glass"] {
     background-color: var(--zen-glass-fill);
     background-image: var(--zen-glass-sheen);
@@ -562,7 +612,6 @@ img.zen-appearance__thumb {
       .zen-research:not(.zen-research--collapsed),
       .zen-bar,
       .zen-pill,
-      .zen-surface__empty,
       [data-slot="card"][data-variant="glass"]
     ) {
     --zen-pane-fill: var(--zen-glass-fill);

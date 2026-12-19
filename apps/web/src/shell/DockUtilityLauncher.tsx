@@ -152,15 +152,23 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
       >
         <DockToolIcon surface={tool.id} />
         <span className="side-panel-add__label">{tool.label}</span>
-        {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
         {/* A check, not the word: with every tool open each row said "Open". The
             row's description still says so to a screen reader. Its slot is kept
-            on every row, last, so the checks and the letters each line up. */}
+            on every row, so the checks line up. */}
         <Check
           aria-hidden="true"
           className={tool.open || tool.pressed ? "oct-meta" : "oct-meta invisible"}
           size={16}
         />
+        {/* The letter ends the row as a menu's shortcut does: plain text in a
+            slot every row keeps, not a boxed key beside the check. */}
+        <span aria-hidden="true" className="side-panel-add__key">
+          {key === undefined ? null : (
+            <OctantKbd decorative form="bare">
+              {key}
+            </OctantKbd>
+          )}
+        </span>
       </OctantMenuItem>
     );
   }

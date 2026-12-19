@@ -77,9 +77,11 @@ export interface SubagentWorker {
 /** A worker as the window's thread list names it, before the host's run facts are joined. */
 export type SubagentWorkerThread = Omit<SubagentWorker, "runs" | "runsTruncated">;
 
+// A worker that waits on the person says "Needs you", the sidebar row's name
+// for it; the two stand side by side when the Agents tool is open.
 const WORKER_STATE_WORDS: Readonly<Record<SubagentWorker["state"], string>> = {
   working: "Working",
-  attention: "Needs attention",
+  attention: "Needs you",
   done: "Done",
   idle: "Idle",
 };

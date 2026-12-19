@@ -53,10 +53,10 @@ import {
   readStoredValue,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { IssueListNotice } from "../tracker/IssueListNotice";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -871,14 +871,16 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                 reported a rate limit" said one thing twice. */}
             {staleReason === undefined || everyRepositoryRefused ? null : (
               <UnavailableNotice
-                message={`Results may be stale — ${staleReason}`}
+                message={staleReason}
                 onRetry={reload}
                 busy={busy || detailBusy}
+                loadedAt={rows.length === 0 ? undefined : updatedAt}
                 role="status"
               />
             )}
             {scope === "all" && across.kind === "ready" ? (
               <AcrossNotes
+                loadedAt={rows.length === 0 ? undefined : updatedAt}
                 onRetry={reload}
                 repositoryCount={recents?.length ?? 0}
                 result={across.result}
@@ -936,8 +938,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
     );
 
   // With no rows left the reader is cleared, so it never shows an issue the
-  // list no longer holds.
+  // list no longer holds. A narrow page shows the list column then, with its
+  // search, tabs and empty state: still following the cleared selection, it
+  // hid the list for an empty reader and left the page blank under its header.
   const listEmptied = listReady && rows.length === 0 && !busy;
+  const reading = listEmptied ? undefined : selected;
   return (
     <section
       aria-label="GitHub issues"
@@ -946,12 +951,12 @@ function IssueReader(props: GitHubIssueBrowserProps) {
         if (target === listPane.current) position.current.list = listPane.current.scrollTop;
         if (target === readingPane.current) position.current.detail = readingPane.current.scrollTop;
       }}
-      data-detail={selected === undefined ? "none" : "open"}
+      data-detail={reading === undefined ? "none" : "open"}
       data-empty={scope !== undefined && !browsing ? "true" : undefined}
     >
       <div className="pr-page__frame">
         <header className="pr-page__list-head github-issue-browser__bar">
-          {selected === undefined ? null : (
+          {reading === undefined ? null : (
             <OctantButton
               aria-label="Back to issues"
               className="github-issue-browser__back"
@@ -1025,6 +1030,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                 <div className="pr-page__list-actions">
                   <WorkListSortMenu
                     label="Sort issues"
+                    word="Sort"
                     onValueChange={setSort}
                     options={sortOptions}
                     value={sort}
@@ -1065,9 +1071,10 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             busy={detailBusy}
             detail={detail}
             listCarriesNotice={refreshFailed}
+            listHasRows={listReady && rows.length > 0}
             onRetry={() => setDetailEpoch((epoch) => epoch + 1)}
             {...(props.onStartThread === undefined ? {} : { onStartThread: props.onStartThread })}
-            {...(selected === undefined || listEmptied ? {} : { selected })}
+            {...(reading === undefined ? {} : { selected: reading })}
           />
         </div>
       </div>
@@ -1084,6 +1091,7 @@ function AcrossNotes(props: {
   readonly result: IssuesAcrossRepositories;
   readonly repositoryCount: number;
   readonly onRetry: () => void;
+  readonly loadedAt?: number | undefined;
 }) {
   const { result } = props;
   if (result.refused.length === 0 && result.truncated.length === 0) return null;
@@ -1105,6 +1113,7 @@ function AcrossNotes(props: {
               ? message
               : `${names.join(", ")}: ${message}`
           }
+          loadedAt={props.loadedAt}
           onRetry={props.onRetry}
           role="alert"
         />
@@ -1206,15 +1215,20 @@ function IssueDetailPane(props: {
   readonly detail: IssueDetailState;
   /** The list already says the last refresh failed, with its own Retry. */
   readonly listCarriesNotice: boolean;
+  /**
+   * "Select an issue" is said only beside rows to select: beside an empty
+   * list it was a second empty state, at another height, about nothing.
+   */
+  readonly listHasRows: boolean;
   readonly selected?: SelectedIssue;
   readonly onRetry: () => void;
   readonly onStartThread?: (issue: RepositoryIssueRow) => void;
 }) {
   const { detail, selected } = props;
   if (selected === undefined || detail.kind === "idle") {
-    return (
+    return props.listHasRows ? (
       <OctantEmpty icon={<Issue size={20} />} layout="line" title="Select an issue to read it" />
-    );
+    ) : null;
   }
   if (detail.kind === "loading") {
     return <OctantEmpty layout="line" title="Loading issue…" />;
@@ -1267,8 +1281,9 @@ function IssueDetailPane(props: {
               {label}
             </span>
             <span className="oct-meta">
-              {`${selected.owner}/${selected.name} · `}
-              <span data-forge-state={forgeState}>#{issue.number}</span>
+              {/* The number keeps the meta ink, as in the list: the state
+                  chip before it already says the state. */}
+              {`${selected.owner}/${selected.name} · #${String(issue.number)}`}
             </span>
             {startThread === undefined ? null : (
               <OctantButton
@@ -1381,37 +1396,18 @@ function UnavailableNotice(props: {
   readonly role: "alert" | "status";
   /** A failure's heading; the Linear page draws the same notice. */
   readonly title?: string;
+  /** When the rows still listed under the notice were read. */
+  readonly loadedAt?: number | undefined;
 }) {
-  if (props.role === "alert") {
-    return (
-      <OctantEmpty
-        action={{ label: "Retry", onClick: props.onRetry }}
-        message={props.message}
-        role="alert"
-        state="warning"
-        title={props.title ?? "Issues unavailable"}
-      />
-    );
-  }
   return (
-    <OctantAlert
-      action={
-        <OctantButton
-          disabled={props.busy}
-          onClick={props.onRetry}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Retry
-        </OctantButton>
-      }
-      className="github-issue-browser__stale"
-      role="status"
-      tone="neutral"
-    >
-      <p className="github-issue-browser__note">{props.message}</p>
-    </OctantAlert>
+    <IssueListNotice
+      busy={props.busy}
+      loadedAt={props.loadedAt}
+      message={props.message}
+      onRetry={props.onRetry}
+      role={props.role}
+      title={props.title ?? (props.role === "status" ? "Issues may be out of date" : undefined)}
+    />
   );
 }
 

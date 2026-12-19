@@ -4,14 +4,16 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
+import "../styles/side-panel-sheet.css";
+import { useComposerClearance } from "./useComposerClearance";
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { PaneDockToolsContext } from "./PaneDockTools";
-import { OctantDialog } from "../ui/base/OctantDialog";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { PageIconState } from "./PageFavicon";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import {
@@ -70,53 +72,42 @@ export interface RightUtilityDockProps {
   readonly width: number;
 }
 
-const SHEET_ID = "right-utility-dock";
-
 /**
- * Whether another dialog or Settings stands in front where the narrow sheet
- * would appear. The sheet then waits beneath it, mounted, and shows once that
- * closes: a window narrowed to 900 with Find in repository, a Settings form or
- * Settings itself open raised the panel over them, out of the order the person
- * opened them in. Asked only as the sheet appears, so a dialog a tool opens
- * from inside the sheet never hides the sheet under it.
+ * The narrow sheet takes the keyboard when it opens, on its Close, and gives
+ * it back to what opened it when it closes holding the keyboard. A window
+ * that narrows with the panel already open moves nothing.
  */
-function useHeldBehindWhatIsInFront(presented: boolean): boolean {
-  const [held, setHeld] = useState(false);
+function useSheetFocus(
+  sheet: boolean,
+  open: boolean,
+  dock: RefObject<HTMLElement | null>,
+  closeButton: RefObject<HTMLButtonElement | null>,
+  restoreFocus: RefObject<HTMLElement | null> | undefined,
+): void {
+  const opener = useRef<HTMLElement | null>(null);
+  const sheetRef = useRef(sheet);
+  sheetRef.current = sheet;
   useLayoutEffect(() => {
-    if (!presented || !somethingInFront()) {
-      setHeld(false);
-      return;
-    }
-    setHeld(true);
-    if (typeof MutationObserver === "undefined") return;
-    const observer = new MutationObserver(() => {
-      if (somethingInFront()) return;
-      observer.disconnect();
-      setHeld(false);
-    });
-    observer.observe(document.body, {
-      attributeFilter: ["class", "hidden", "inert"],
-      attributes: true,
-      childList: true,
-      subtree: true,
-    });
-    return () => observer.disconnect();
-  }, [presented]);
-  return held;
-}
-
-function somethingInFront(): boolean {
-  const shown = (element: Element) =>
-    !element.hasAttribute("inert") && element.getBoundingClientRect().width > 0;
-  // The shared dialog, sheet and page popups: every modal the app draws.
-  const popups = document.querySelectorAll(
-    ".octant-dialog__popup, .octant-sheet__popup, .octant-page",
-  );
-  for (const popup of Array.from(popups)) {
-    if (popup.id !== SHEET_ID && shown(popup)) return true;
-  }
-  const settings = document.querySelector(".settings-view");
-  return settings !== null && shown(settings);
+    if (!open || !sheetRef.current) return;
+    const before = document.activeElement;
+    opener.current = before instanceof HTMLElement && before !== document.body ? before : null;
+    closeButton.current?.focus({ preventScroll: true });
+    const panel = dock.current;
+    return () => {
+      const held = panel?.contains(document.activeElement) === true || !panel?.isConnected;
+      if (!held) return;
+      const giveBack = () => {
+        const current = document.activeElement;
+        if (current !== null && current !== document.body && current.isConnected) return;
+        (
+          restoreFocus?.current ??
+          (opener.current?.isConnected === true ? opener.current : null) ??
+          document.querySelector<HTMLElement>('[data-dock-opener="true"]')
+        )?.focus({ preventScroll: true });
+      };
+      setTimeout(giveBack, 0);
+    };
+  }, [open, dock, closeButton, restoreFocus]);
 }
 
 export function RightUtilityDock(props: RightUtilityDockProps) {
@@ -137,7 +128,23 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const [hadSheet, setHadSheet] = useState(false);
   const sheet = props.isNarrow && (!inspecting || hadSheet);
   if (hadSheet !== (sheet && props.open)) setHadSheet(sheet && props.open);
-  const heldBehind = useHeldBehindWhatIsInFront(sheet && props.open);
+  const clearance = useComposerClearance(dock, sheet && props.open && !inspecting);
+  useSheetFocus(sheet, props.open, dock, closeButton, props.restoreFocus);
+  // Back from Environment, the keyboard returns to the sheet it left.
+  const wasInspecting = useRef(inspecting);
+  useLayoutEffect(() => {
+    const back = wasInspecting.current && !inspecting;
+    wasInspecting.current = inspecting;
+    if (!back || !sheet || !props.open) return;
+    const take = () => {
+      const current = document.activeElement;
+      if (current === null || current === document.body) closeButton.current?.focus();
+    };
+    const timers = [0, 60].map((delay) => setTimeout(take, delay));
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [inspecting, sheet, props.open]);
   // Stay mounted through a resize into a narrow inspection view. A native
   // Browser cannot draw over it, and its page and the split are still there
   // when the column returns.
@@ -204,7 +211,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       primaryMinimum,
     }) >= TILED_DOCK_MIN_WIDTH;
 
-  if (!props.open && !sheet) return null;
+  if (!props.open) return null;
 
   const resizeHandle = (
     <ShellResizeHandle
@@ -230,8 +237,8 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     />
   );
 
-  // Only the narrow sheet is a modal that nothing else can dismiss. Docked, the
-  // thread's header hides it, so the bar carries no second close of its own.
+  // Only the narrow sheet carries a Close of its own. Docked, the thread's
+  // header hides it, so the bar carries no second close.
   const dismiss = sheet ? { closeButtonRef: closeButton, onClose: props.onClose } : {};
   const surface = (
     <RightUtilityDockSurface
@@ -273,25 +280,34 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     />
   );
 
+  // Escape closes the sheet from anywhere inside it, unless something in it
+  // answered the key first (a drawer, a field, a running program). A menu or
+  // dialog a tool opened stands outside the sheet and closes on its own.
+  const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    event.preventDefault();
+    props.onClose();
+  };
+
   if (sheet) {
+    // A narrow window docks the panel to the stage's right edge, over the
+    // thread, under its top row and above its composer: no backdrop, and
+    // nothing outside it stops answering. Inspection borrows the pane, so the
+    // sheet stays mounted and hidden meanwhile, keeping its tools as they were.
     return (
-      <OctantDialogPresence>
-        {props.open ? (
-          <OctantDialog
-            initialFocus={closeButton}
-            keepMounted
-            label={
-              props.resolution.kind === "closed" ? "Side panel" : props.resolution.surface.label
-            }
-            onClose={props.onClose}
-            open={!inspecting && !heldBehind}
-            popupId={SHEET_ID}
-            {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
-          >
-            {surface}
-          </OctantDialog>
-        ) : null}
-      </OctantDialogPresence>
+      <aside
+        aria-label="Side panel"
+        className="right-utility-dock"
+        data-sheet="true"
+        hidden={inspecting || undefined}
+        id="right-utility-dock"
+        onKeyDown={closeOnEscape}
+        ref={dock}
+        style={{ "--octant-side-sheet-clearance": `${clearance}px` } as CSSProperties}
+      >
+        {surface}
+      </aside>
     );
   }
 

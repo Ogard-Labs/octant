@@ -28,24 +28,26 @@ export interface ZenBarProps {
  * It held nine text controls, a model label, and a prompt field, which is more
  * chrome than the surface it sits on. Four destinations are left, each one a
  * place to go rather than a thing to read: what to put on the wall, what is
- * already on it, how it looks, and the Navigator. They are drawn as icons in
- * one glass dock; a row of words was the loudest thing on a calm surface. Each
- * keeps its name for assistive technology and in a tooltip.
+ * already on it, how it looks, and the Navigator. They sit in one glass dock;
+ * a row of words was the loudest thing on a calm surface, so at most three
+ * keys are glyphs alone. Every key keeps its name for assistive technology
+ * and in a tooltip.
  */
 export function ZenBar(props: ZenBarProps) {
   if (props.collapsed) {
     return (
       <div className="zen-pill window-no-drag" role="group" aria-label="Zen pill">
         <BarControl icon={ChevronUp} label="Show Navigator bar" onClick={props.onExpand} />
-        <BarControl icon={LogOut} label="Exit Zen" onClick={props.onExit} />
+        <BarControl icon={LogOut} label="Exit Zen" onClick={props.onExit} showLabel />
       </div>
     );
   }
 
   return (
     <div className="zen-bar window-no-drag" role="toolbar" aria-label="Navigator Bar">
-      {/* The empty desk's sentence names Threads and Add, so those two carry
-          their names on the bar; the rest stay glyphs with tooltips. */}
+      {/* The empty desk's sentence names Threads and Add, and the way out is
+          never a glyph to decode, so those three carry their names; the
+          other three stay glyphs with tooltips. */}
       <BarControl
         deferrable
         icon={MessagesSquare}
@@ -58,7 +60,7 @@ export function ZenBar(props: ZenBarProps) {
       <BarControl deferrable icon={Palette} label="Appearance" onClick={props.onOpenAppearance} />
       <span className="zen-bar-sep" aria-hidden="true" />
       <BarControl icon={ChevronDown} label="Hide Navigator bar" onClick={props.onHide} />
-      <BarControl icon={LogOut} label="Exit Zen" onClick={props.onExit} />
+      <BarControl icon={LogOut} label="Exit Zen" onClick={props.onExit} showLabel />
     </div>
   );
 }

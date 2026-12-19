@@ -14,8 +14,86 @@
   white-space: nowrap;
 }
 
-/* Journal growth closed is its line of totals; the chevron opens the table. */
-.journal-growth__toggle {
-  min-height: 28px;
+/* The failure report is a button under the row's sentence, like Save
+   diagnostics beside it; its fields open in the Settings form dialog. */
+.diagnostics-export {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-1);
+}
+
+.diagnostics-export__receipt {
+  margin: 0;
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  overflow-wrap: anywhere;
+}
+
+/* Permissions: rules only this Settings page uses. */
+
+/* Configure protections' second group is as wide as its longest choice,
+   "Follow Safe networks settings", so no select there is cut. */
+#settings-permissions .sandbox-policy {
+  --oct-settings-control: 240px;
+}
+
+#settings-permissions .sandbox-policy__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+#settings-permissions .sandbox-policy__denial {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+#settings-permissions .sandbox-policy__denial > p {
+  margin: 0;
+}
+
+/* A section's card and the group of fold rows under it are a card's step apart. */
+#settings-permissions .settings-panel__body + .setgroup {
+  margin-top: var(--oct-space-3);
+}
+
+/* What a list of servers or bound folders says, in a group of rows, is padded
+   to the rows' inset; inside a fold the fold pads it. */
+#settings-permissions .setgroup > .shield-servers__block {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+#settings-permissions .shield-servers__block > :is(.shield-servers__note, .shield-servers__empty),
+#settings-permissions .setfold__body > :is(.shield-servers__note, .shield-servers__empty) {
+  max-width: none;
+  margin: 0;
+}
+
+/* A missing SSH agent is the group's notice row, on the block's inset and in
+   the size of the notes under it: the empty-state face drew it at 15px, above
+   every other line of the group. */
+#settings-permissions .shield-servers__block > .callout--row {
+  padding-inline: 0;
+  font-size: var(--oct-text-xs);
+}
+
+/* A named path is one unit of the sentence: it never breaks inside. */
+#settings-permissions .protected-files__path {
+  white-space: nowrap;
+}
+
+/* A protection's whole list behind its More: one path a line, whole. */
+#settings-permissions .protected-files__all {
+  padding: 0;
+  list-style: none;
+}
+
+/* Block a tool's line holds a field, a provider and Block; a tool's name is
+   short, so the field is narrower and the row's sentence keeps its width. */
+#settings-permissions .setrow[data-setting-id="blocked-tools-add"] .setadd__line > input {
+  width: 140px;
 }

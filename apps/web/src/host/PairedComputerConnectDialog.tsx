@@ -6,7 +6,7 @@ import type { PairedComputersBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
-import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { OctantInput } from "../ui/base/OctantInput";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import type { HostFederationStack } from "./useHostFederationLifecycle";
 
@@ -108,6 +108,7 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
 
   return (
     <OctantDialog
+      className="settings-form-dialog"
       label={`Connect to ${hostName}`}
       labelledBy={titleId}
       onClose={resetAndClose}
@@ -139,13 +140,13 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
             </p>
             <OctantField>
               <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
-              <OctantTextarea
+              {/* One line, as Settings' pairing field is: a three-line code
+                  block was the heaviest thing in the dialog. */}
+              <OctantInput
                 autoComplete="off"
-                className="font-mono"
                 id={codeId}
                 onChange={(event) => setCode(event.target.value)}
-                placeholder="octant-pair-1.…"
-                rows={3}
+                placeholder="Paste the pairing code"
                 spellCheck={false}
                 value={code}
               />

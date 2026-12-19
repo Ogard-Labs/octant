@@ -1856,7 +1856,10 @@ workflow client over `/api/workflows`.
   digest, the declaration and the facts sit under one **Details** disclosure,
   folded when the sheet opens (a path in mono under the title asked a person
   to read a file name first). Lists of what it may do and of changes are
-  bulleted, as in a message. A digest or revision id shows its
+  bulleted, as in a message. A changed region shows its removed lines over its
+  added ones, each line marked − or + in a gutter so old and new differ in more
+  than tint; the marks are drawn, so a copy keeps the file's own lines. A digest
+  or revision id shows its
   first eight characters, the whole value in its tooltip. The Reauthorize
   sheet follows the same order: what the run was approved for as named fields
   (level, models, who it runs as, each fact), then one sentence per change

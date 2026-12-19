@@ -37,6 +37,33 @@ describe("ZenBar", () => {
     expect(onHide).toHaveBeenCalledOnce();
   });
 
+  it("writes the way out in words and leaves at most three keys as glyphs alone", () => {
+    render(
+      <ZenBar
+        collapsed={false}
+        onExit={() => undefined}
+        onHide={() => undefined}
+        onOpenAdd={() => undefined}
+        onOpenAppearance={() => undefined}
+        onOpenNavigator={() => undefined}
+        onOpenThreads={() => undefined}
+      />,
+    );
+
+    const buttons = within(screen.getByRole("toolbar", { name: "Navigator Bar" })).getAllByRole(
+      "button",
+    );
+    expect(
+      within(screen.getByRole("button", { name: "Exit Zen" })).getByText("Exit Zen"),
+    ).toBeVisible();
+    const glyphsAlone = buttons.filter((button) => (button.textContent ?? "").trim() === "");
+    expect(glyphsAlone.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Navigator",
+      "Appearance",
+      "Hide Navigator bar",
+    ]);
+  });
+
   it("collapses to a small bar that still exits Zen", () => {
     const onExit = vi.fn();
     const onExpand = vi.fn();
@@ -45,6 +72,7 @@ describe("ZenBar", () => {
     expect(screen.queryByRole("toolbar", { name: "Navigator Bar" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show Navigator bar" }));
     expect(onExpand).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Exit Zen" })).toHaveTextContent("Exit Zen");
     fireEvent.click(screen.getByRole("button", { name: "Exit Zen" }));
     expect(onExit).toHaveBeenCalledOnce();
   });

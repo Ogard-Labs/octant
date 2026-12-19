@@ -901,12 +901,27 @@ describe("the public-block visual language", () => {
     expect(cards).not.toMatch(/--oct-warn|--octant-warning/);
     expect(block(cards, ".ask-card__badge")).not.toMatch(/background|color:/);
     expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
+    // Who asks is one line in the head, in its quiet ink, never above the card
+    // (maintainer decision, 2026-12-18).
+    expect(block(cards, ".ask-card__meta")).not.toMatch(/color:|background/);
+    expect(readFileSync(join(webRoot, "agents/ChildRunRequests.tsx"), "utf8")).not.toContain(
+      '<p className="oct-meta">{connection}</p>',
+    );
     // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
     expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");
     expect(block(cards, ".ask-card__question")).toMatch(/display:\s*grid/);
     // The foot is part of the one surface: no rule above it and no band.
     expect(block(cards, ".ask-card__foot")).not.toMatch(/border-top|background/);
+    // The composer's note field and queue line are the shown card's last rows
+    // (maintainer decision, 2026-12-18): two blocks at a thread's foot, not
+    // four. The tail is the card's surface too, with no rule and no band.
+    const tail = block(cards, ".ask-card__tail");
+    expect(tail).toContain("padding: 0 var(--oct-space-4) var(--oct-space-4);");
+    expect(tail).not.toMatch(/border|background/);
+    expect(readFileSync(join(webRoot, "composer/cardFoot.tsx"), "utf8")).toContain(
+      'element.className = "ask-card__tail";',
+    );
     // The stack ends 12px above the composer's box and pads 12px under its
     // last card: 24px from the card to the composer.
     expect(block(stack, ".ask-stack.thread-pending-requests")).toContain(
@@ -923,6 +938,15 @@ describe("the public-block visual language", () => {
     expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
       "min-width: 72px",
     );
+    // One button family (maintainer decision, 2026-12-18): the way out and
+    // every further choice wear the one outline button, and only the answer
+    // that proceeds is the solid ink.
+    expect(readFileSync(join(webRoot, "ui/base/AskAnswer.tsx"), "utf8")).toContain(
+      'variant={tone === "proceed" ? "solid" : "outline"}',
+    );
+    // An answer that cannot be given yet is the ordinary quiet held button,
+    // never the ink fill faded (maintainer decision, 2026-12-18).
+    expect(system).not.toMatch(/\.ask-stack \.octant-button-ink:disabled/);
     // Keep the one-call and denial controls paired on a narrow card.
     expect(cards).toMatch(
       /@container decision [^{]+\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,

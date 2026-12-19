@@ -194,7 +194,9 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
 };
 
 /** Keep the last words of similar titles. Both parts are still in the row's
- * text, and the browser only elides the middle when the line runs out of room. */
+ * text: the start gives up whole words when the line runs out of room
+ * (`fitTitleWords`), and the ending is never wrapped, so it never shows only
+ * its last word beside blank room ("Cart p… size)" for "(phone size)"). */
 function oneLineTitle(title: string): ReactNode {
   if (title.length < 20) return title;
   // A title that was stored cut short ends in an ellipsis, and its last word
@@ -203,16 +205,20 @@ function oneLineTitle(title: string): ReactNode {
   if (title.endsWith("…") || title.endsWith("...")) return title;
   const lastSpace = title.lastIndexOf(" ");
   const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
-  // Two words only while they stay short: the ending may take 55% of the
-  // line, and a wider one wrapped inside it, so "switching modes." showed
-  // "modes." beside blank room and the start of the title read "Keep the…".
-  const split =
-    previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
+  // A bracketed ending is kept whole, up to 24 characters: cut to its last
+  // word, "Cart prototype (document size)" read "Cart… size)", and the word
+  // that told it from "Cart prototype (phone size)" was gone.
+  const opening = title.endsWith(")") ? title.lastIndexOf(" (") : -1;
+  const bracket = opening > 0 && title.length - opening <= 25;
+  // Two words only while they stay short, so the start keeps some room.
+  const split = bracket
+    ? opening
+    : previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
       ? previousSpace
       : lastSpace;
   const suffix =
-    split >= title.length / 2 && split < title.length - 1
-      ? title.slice(split + 1)
+    bracket || (split >= title.length / 2 && split < title.length - 1)
+      ? title.slice(split)
       : Array.from(title).slice(-8).join("");
   return (
     <>
@@ -222,6 +228,109 @@ function oneLineTitle(title: string): ReactNode {
       </span>
     </>
   );
+}
+
+const ellipsisWidths = new Map<string, number>();
+
+function ellipsisWidth(element: HTMLElement): number {
+  const font = getComputedStyle(element).font;
+  const known = ellipsisWidths.get(font);
+  if (known !== undefined) return known;
+  const context = document.createElement("canvas").getContext("2d");
+  if (context === null) return 0;
+  context.font = font;
+  const width = context.measureText("…").width;
+  ellipsisWidths.set(font, width);
+  return width;
+}
+
+/**
+ * Narrows the title's start to its last whole word that fits with the
+ * ellipsis, so the browser's own ellipsis follows that word directly: cut at
+ * the line's edge it fell inside a word ("Keep the sidebar scrol…") or after
+ * a space ("Keep the sidebar …"). The leftover room is never more than the
+ * next word, and it sits after the title, where a short title's room is.
+ * When not even the first word fits beside a kept bracketed ending, the start
+ * is the ellipsis alone ("…(phone size)"), never a cut word ("Car… (phone
+ * size)"); a title with no kept ending keeps the line's own cut. A bracket
+ * needs no space after that ellipsis: with it, "… (document size)" was 3px too
+ * wide for a 127px line and lost its last bracket with nothing to show it, and
+ * one row with the space over one without read as two styles ("tight"). An
+ * ending still too long loses its first letters under its own ellipsis
+ * ("cut"). A plain last word is not kept at that price: beside "Finished" in
+ * the narrowest sidebar a row read "… modes." and named nothing, so the
+ * ending gives way and the start takes the line on whole words ("Keep the…").
+ */
+function fitHeadWords(title: HTMLElement) {
+  const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
+  head.style.removeProperty("max-width");
+  title.removeAttribute("data-head-gone");
+  title.removeAttribute("data-ending-gone");
+  const text = head.firstChild;
+  const range = document.createRange();
+  if (!(text instanceof Text) || typeof range.getBoundingClientRect !== "function") return;
+  const widthTo = (end: number): number => {
+    range.setStart(text, 0);
+    range.setEnd(text, end);
+    return range.getBoundingClientRect().width;
+  };
+  const room = head.clientWidth;
+  // A kept ending as wide as the line leaves the start no room at all.
+  const crowded = room <= 0 && head !== title && title.clientWidth > 0;
+  if (!crowded && (room <= 0 || widthTo(text.data.length) <= room + 0.5)) return;
+  const ellipsis = ellipsisWidth(head);
+  // The widest start that ends on a whole word and leaves the ellipsis room.
+  const wholeWords = (line: number): number | undefined => {
+    let cut: number | undefined;
+    for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
+      const width = widthTo(space);
+      if (width + ellipsis > line) break;
+      cut = Math.ceil(width + ellipsis) + 1;
+    }
+    return cut;
+  };
+  const cut = wholeWords(room);
+  if (cut !== undefined) head.style.maxWidth = `${cut}px`;
+  else if (head === title) return;
+  else if (title.lastElementChild?.textContent?.startsWith(" (") === true) {
+    head.style.maxWidth = "0";
+    for (const fit of ["tight", "cut"]) {
+      title.setAttribute("data-head-gone", fit);
+      if (title.scrollWidth <= title.clientWidth) break;
+    }
+  } else {
+    title.setAttribute("data-ending-gone", "");
+    const line = head.clientWidth;
+    const start = wholeWords(line);
+    const whole = widthTo(text.data.length);
+    if (start !== undefined) head.style.maxWidth = `${start}px`;
+    // One word that fits whole would stand as if it were the whole title.
+    else if (whole <= line) head.style.maxWidth = `${Math.max(0, Math.floor(whole) - 1)}px`;
+  }
+}
+
+/**
+ * Fits a one-line title on whole words, and fits it again whenever its room
+ * changes: the line's width, or a word, mark or action at the row's end (a
+ * row that gained "Finished" kept the fit made for its age and read "Keep
+ * th…"; one left by the pointer kept the fit made beside its actions).
+ */
+function fitTitleWords(title: HTMLSpanElement | null) {
+  if (title === null || typeof ResizeObserver === "undefined") return;
+  const line = title.parentElement;
+  if (line === null) return;
+  const observer = new ResizeObserver(() => fitHeadWords(title));
+  // The spacer or the age grows back when the row's hover actions leave, and
+  // the title, sized to its fit, does not.
+  for (const box of [line, ...line.children]) observer.observe(box);
+  return () => {
+    observer.disconnect();
+    title.removeAttribute("data-head-gone");
+    title.removeAttribute("data-ending-gone");
+    (
+      title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title
+    ).style.removeProperty("max-width");
+  };
 }
 
 /** Measure the full inline combination even while the mark and
@@ -368,7 +477,9 @@ export function SidebarThreadRowContent(props: {
     const { status } = props.state;
     const shortLabel =
       props.layout?.activityFeed && (status === "attention" || status === "unread");
-    const word = shortLabel && status === "unread" ? "Done" : props.state.word;
+    // "Finished", not "Done": Done is the Board's word for a thread the person
+    // confirmed, and the same thread sat under the Board's Waiting.
+    const word = shortLabel && status === "unread" ? "Finished" : props.state.word;
     const time = wakes || shortLabel ? undefined : props.age?.label;
     return (
       <>
@@ -386,8 +497,16 @@ export function SidebarThreadRowContent(props: {
             data-glyph={props.state.glyph}
             data-tone={props.state.tone}
           >
-            {stateGlyph}
-            <span>{word}</span>
+            {props.state.status === "attention" ? (
+              <span aria-label={props.state.text} role="img">
+                {stateGlyph}
+              </span>
+            ) : (
+              <>
+                {stateGlyph}
+                <span>{word}</span>
+              </>
+            )}
           </span>
           {time === undefined ? null : (
             <>
@@ -423,8 +542,16 @@ export function SidebarThreadRowContent(props: {
         data-tone={props.state.tone}
         title={props.state.text}
       >
-        {stateGlyph}
-        {props.state.word}
+        {props.state.status === "attention" ? (
+          <span aria-label={props.state.text} role="img">
+            {stateGlyph}
+          </span>
+        ) : (
+          <>
+            {stateGlyph}
+            {props.state.word}
+          </>
+        )}
       </span>
     );
 
@@ -439,7 +566,12 @@ export function SidebarThreadRowContent(props: {
       <span className="sidebar-navigation__thread-provider" title={`Worker of ${props.workerOf}`}>
         <WorkerMark coordinatorName={props.workerOf} />
       </span>
-    ) : props.provider === undefined ? null : (
+    ) : props.provider === undefined ? (
+      // A thread with no provider keeps the mark's empty place, so its age
+      // ends at the same edge as every other row's and its title has the
+      // same room.
+      <span aria-hidden="true" className="sidebar-navigation__thread-provider" />
+    ) : (
       <span className="sidebar-navigation__thread-provider" title={props.provider.displayName}>
         <ProviderGlyph
           displayName={props.provider.displayName}
@@ -679,6 +811,7 @@ export function SidebarThreadRowContent(props: {
               <span
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
+                ref={item.display === "one-line" ? fitTitleWords : undefined}
               >
                 {item.display === "one-line" ? oneLineTitle(props.title) : props.title}
               </span>
@@ -968,7 +1101,7 @@ export function SidebarThreadRowContent(props: {
   return (
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
-        <span className="oct-nav-name sidebar-navigation__thread-title">
+        <span className="oct-nav-name sidebar-navigation__thread-title" ref={fitTitleWords}>
           {oneLineTitle(props.title)}
         </span>
         {props.workerCounts}

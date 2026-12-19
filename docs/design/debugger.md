@@ -822,6 +822,10 @@ the addendum left a choice open.
   refreshed; the panel does not poll for one. An answer of `403`, which the remote gate and the routes
   give a device session the host's own person did not pair, shows that
   debugging stays on this computer and offers nothing to start or confirm.
+  With no adapter switched on, the panel says so in one line and offers
+  **Open Skills & Extensions**, which opens that Settings section, beside
+  **Check again**: the three-line sentence named the path to Settings, and
+  Check again was the only thing to press.
 - **Breakpoints.** A line breakpoint is set from the editor's glyph gutter
   or with F9 on the cursor's line, so the pointer is never the only way.
   They are shared by the editor and panel and saved as configuration only.

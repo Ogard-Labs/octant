@@ -24,6 +24,9 @@ export const RENDERER_OVERLAY_SELECTOR = [
   ".octant-dialog__popup",
   // The workspace and its Browser remain mounted behind a full page.
   ".octant-page",
+  // The narrow window's side panel, docked over the thread: a page under it
+  // leaves the window, and a page inside it stays (it contains its mount).
+  '#right-utility-dock[data-sheet="true"]',
   ".octant-sheet__backdrop",
   ".octant-sheet__viewport",
   ".octant-sheet__popup",
@@ -78,12 +81,12 @@ const WINDOW_OVERLAY_SELECTOR = [
  * The visible renderer overlays matching `selector` that do not host
  * `mountElement`.
  *
- * At narrow widths (<= 960px), the Right Utility Dock wraps its contents —
- * including Browser — inside `<OctantDialog>`. That dialog's viewport and
- * popup are ancestors of `mountElement`, and its `.octant-dialog__backdrop` is
- * the sibling preceding that viewport in the same portal. Those belong to the
- * dialog hosting the Browser itself; any other overlay — including a second
- * dialog, sheet, popover, disclosure, or toast — does not host `mountElement`.
+ * A Browser can stand inside a dialog, or inside the narrow window's side
+ * panel sheet: that dialog's viewport and popup, or the sheet, are ancestors
+ * of `mountElement`, and a dialog's `.octant-dialog__backdrop` is the sibling
+ * preceding its viewport in the same portal. Those belong to what hosts the
+ * Browser itself; any other overlay (a second dialog, a sheet, a popover, a
+ * disclosure or a toast) does not host `mountElement`.
  */
 function overlaysAround(selector: string, mountElement: Element): ReadonlyArray<Element> {
   const hostViewport = mountElement.closest(".octant-dialog__viewport");
@@ -167,16 +170,16 @@ function settledBox(overlay: Element): {
 }
 
 const NARROW_RIGHT_UTILITY_DOCK_POPUP_SELECTOR =
-  "#right-utility-dock.octant-dialog__popup:not([hidden]):not([hidden] *)";
+  '#right-utility-dock[data-sheet="true"]:not([hidden]):not([hidden] *)';
 
 /**
  * Whether any visible renderer overlay matching `selector` is open outside the
- * narrow Right Utility Dock's own dialog shell.
+ * narrow window's side panel sheet.
  *
- * When the narrow dock is open, `RENDERER_OVERLAY_SELECTOR` already matches the
- * dock dialog itself so background Code approval views stay hidden, while a
+ * When the narrow sheet is open, `RENDERER_OVERLAY_SELECTOR` already matches the
+ * sheet itself so background Code approval views stay hidden, while a
  * Browser surface hosted inside the dock remains interactive and may open a
- * native extension popup. Tracking overlays outside the dock dialog lets
+ * native extension popup. Tracking overlays outside the sheet lets
  * `useRendererOverlayReport` re-notify the desktop host to dismiss that popup
  * when a toast, disclosure, sheet, or second dialog opens above the dock.
  */

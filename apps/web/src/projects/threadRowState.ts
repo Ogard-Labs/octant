@@ -19,6 +19,41 @@ import { threadRowAwaitsWord } from "./threadRowAsk";
 import { threadRowShortAge } from "./threadRowShortAge";
 
 /**
+ * Each status as the renderer names it. The policy calls a thread that waits
+ * on the person "Needs attention"; every list, filter and rule here says
+ * "Needs you", the one name the row's mark and its tooltip use.
+ */
+export const THREAD_STATUS_NAME: Readonly<Record<SidebarThreadStatus, string>> = {
+  ...SIDEBAR_THREAD_STATUS_LABEL,
+  attention: "Needs you",
+};
+
+/**
+ * How many threads are in one status, said as part of a sentence: "1 needs
+ * you", "2 need you", "3 working". A coordinator's count of its workers once
+ * said "1 needs attention" beside rows that say "Needs you".
+ */
+export function threadStatusCount(status: "attention" | "working", count: number): string {
+  if (status === "working") return `${String(count)} working`;
+  return `${String(count)} ${count === 1 ? "needs" : "need"} you`;
+}
+
+/**
+ * A folded Project's roll-up read aloud, in the words its rows use. The count
+ * is said only when it adds something: "(1 thread)" invites the reader to
+ * wonder what the other threads are doing.
+ */
+export function describeProjectRollup(
+  projectName: string,
+  rollup: { readonly status: SidebarThreadStatus; readonly count: number },
+): string {
+  const name = THREAD_STATUS_NAME[rollup.status];
+  return rollup.count > 1
+    ? `${projectName}: ${name} (${String(rollup.count)} threads)`
+    : `${projectName}: ${name}`;
+}
+
+/**
  * The mark a Project heading's roll-up wears for one status, the same glyph
  * the status has on a thread's own row. `unread` has none there: a heading
  * that marked every finished turn would mark most Projects.
@@ -145,10 +180,17 @@ export function threadRowState(props: {
           : status === "limited"
             ? limitedAge(props.limited?.resetsAt, now)
             : undefined;
+  // One name for a thread that waits on the person: "Needs you", with what it
+  // asks. The row draws only the kind's glyph, so the title keeps the room a
+  // word took; these words are its tooltip and accessible name. The policy's
+  // own label ("Needs attention") is renamed here, where the row says it.
+  const needsYou = `Needs you: ${props.awaitingKind === "user-input" ? "question" : "permission"}`;
   const text =
-    (status === "working" || status === "waiting" || status === "limited") && age !== undefined
-      ? `${word} ${age}`
-      : word;
+    status === "attention"
+      ? needsYou
+      : (status === "working" || status === "waiting" || status === "limited") && age !== undefined
+        ? `${word} ${age}`
+        : word;
   // The row draws the age at the end of its title line, so its accessible name
   // says it in words after the status it belongs to: "Working, 5 minutes". It
   // also names the word the row shows, which "Needs attention" alone does not.
@@ -156,7 +198,7 @@ export function threadRowState(props: {
   const label = [
     ...statuses.map((each) => {
       if (each !== named) return each;
-      const said = status === "attention" ? `${each}, ${word}` : each;
+      const said = status === "attention" ? needsYou : each;
       if (spoken === undefined) return said;
       return status === "limited" ? `${said}, resets in ${spoken}` : `${said}, ${spoken}`;
     }),

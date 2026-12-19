@@ -51,6 +51,12 @@ function setup(options: {
 }
 
 async function chooseProject(user: ReturnType<typeof userEvent.setup>, name: string) {
+  // A Project's list is a fold row, closed until the person opens it.
+  const fold = (await screen.findByText("Project", { selector: ".setfold__title" })).closest(
+    "details",
+  );
+  const summary = fold?.querySelector("summary");
+  if (fold?.open === false && summary instanceof HTMLElement) await user.click(summary);
   await chooseSelectFieldOption(
     user,
     await screen.findByRole("combobox", { name: "Project" }),
@@ -67,7 +73,8 @@ describe("SafeNetworksSettings", () => {
     expect(within(list).getByText("registry.example.com")).toBeVisible();
     expect(within(list).getByText("port 443")).toBeVisible();
     expect(within(list).getByText("This Mac")).toBeVisible();
-    expect(screen.getByText("Nothing has been refused lately.")).toBeVisible();
+    // Recently refused is a closed fold row whose line says it is empty.
+    expect(screen.getByText("Nothing has been refused lately")).toBeVisible();
   });
 
   it("adds a domain and saves the whole every-Project list", async () => {
@@ -137,6 +144,17 @@ describe("SafeNetworksSettings", () => {
     const refusedRow = within(list).getByText("169.254.0.0/16").closest("li");
     expect(refusedRow).toHaveAttribute("data-refused", "true");
     expect(within(refusedRow as HTMLElement).getByText("Refused")).toBeVisible();
+  });
+
+  it("holds Add place until the place has a name or address", async () => {
+    const { user } = setup({});
+    const list = await screen.findByRole("group", { name: "Every Project places" });
+    const addPlace = within(list).getByRole("button", { name: "Add place" });
+    expect(addPlace).toBeDisabled();
+    await user.type(within(list).getByLabelText("Host"), "   ");
+    expect(addPlace).toBeDisabled();
+    await user.type(within(list).getByLabelText("Host"), "example.com");
+    expect(addPlace).toBeEnabled();
   });
 
   it("does not send a port that is not a number from 1 to 65535", async () => {

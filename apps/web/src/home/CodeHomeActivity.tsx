@@ -431,11 +431,14 @@ function activityFigure(
   };
 }
 
-/** The activity heading on the overview, or a header control on saved boards. */
+/**
+ * The board's timeframe, a control in Home's header. On the overview it was
+ * This week's heading, a menu whose down chevron stood among headings that
+ * open a page with a right one.
+ */
 export function ActivityTimeframeField(props: {
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
-  readonly overview?: boolean;
   /** Overrides the locale's week start; absent reads the client's own. */
   readonly weekStartsOn?: number;
 }) {
@@ -460,7 +463,6 @@ export function ActivityTimeframeField(props: {
       }
       resolve={resolve}
       value={activity.sharedRange}
-      variant={props.overview ? "bare" : "default"}
     />
   );
 }

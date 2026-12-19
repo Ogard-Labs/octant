@@ -334,17 +334,17 @@ describe("CodeThreadBoard", () => {
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
   });
 
-  it("keeps advanced filters in a Filters popover and summarizes active choices", async () => {
+  it("keeps advanced filters in a Filters bar above the lanes and summarizes active choices", async () => {
     const loadBoard = vi.fn(async () => view([card({ id: "01", status: "ready" })]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
     await screen.findByText("Thread 01");
-    expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filters" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Pull request" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const panel = await screen.findByRole("group", { name: "Filters" });
     expect(within(panel).getByRole("checkbox", { name: "Ready" })).toBeChecked();
     const user = userEvent.setup();
     await user.click(within(panel).getByRole("combobox", { name: "Project" }));
@@ -372,12 +372,11 @@ describe("CodeThreadBoard", () => {
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
     expect(screen.getByRole("button", { name: "Filters" })).toBeVisible();
 
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument();
-    // Escape unmounts the dialog the person was in, so focus goes back to the
-    // control that opened it rather than falling to the document body. Base UI
-    // restores focus inside a microtask, so this settles a tick after close.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Filters" })).toHaveFocus());
+    fireEvent.keyDown(within(panel).getByRole("checkbox", { name: "Ready" }), { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Filters" })).not.toBeInTheDocument();
+    // Escape closes the bar the person was in, so focus goes back to the
+    // control that opened it rather than falling to the document body.
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveFocus();
   });
 
   it("shows a typed search term as typed in the active filters, not as an uppercase label", async () => {
@@ -549,7 +548,7 @@ describe("CodeThreadBoard", () => {
     await screen.findByText("Ordinary thread");
     expect(screen.queryByText("Fix the flaky test")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const panel = await screen.findByRole("group", { name: "Filters" });
     expect(within(panel).queryByRole("combobox", { name: "Coordinator" })).toBeNull();
   });
 
@@ -583,7 +582,7 @@ describe("CodeThreadBoard", () => {
     ).toBeVisible();
   });
 
-  it("filters the board to one coordinator's workers from the Filters popover", async () => {
+  it("filters the board to one coordinator's workers from the Filters bar", async () => {
     const loadBoard = vi.fn(async (_query: CodeBoardQuery) =>
       view([card({ id: "02", status: "ready", coordinatorThreadId: COORDINATOR_ID })]),
     );
@@ -597,7 +596,7 @@ describe("CodeThreadBoard", () => {
     );
     await screen.findByText("Thread 02");
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const panel = await screen.findByRole("group", { name: "Filters" });
     const user = userEvent.setup();
     await user.click(within(panel).getByRole("combobox", { name: "Coordinator" }));
     await user.click(await screen.findByRole("option", { name: "Backlog coordinator" }));
@@ -621,7 +620,7 @@ describe("CodeThreadBoard", () => {
     );
     await screen.findByText("Thread 01");
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const panel = await screen.findByRole("group", { name: "Filters" });
     expect(within(panel).queryByRole("combobox", { name: "Coordinator" })).toBeNull();
   });
 

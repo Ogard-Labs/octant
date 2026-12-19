@@ -19,6 +19,8 @@ export interface HomeStatusLineProps {
  * The summary under Home's header shows how many threads need the person, how
  * many are working and, where GitHub is on, how many pull requests are open.
  * A pending read reserves two digits. The thread counts match New thread.
+ * Each dot stands in the gap before its count, where the line's clipped edge
+ * hides it on a wrapped line's first count.
  */
 export function HomeStatusLine(props: HomeStatusLineProps) {
   const parts: ReadonlyArray<{ readonly count: number | undefined; readonly words: string }> = [

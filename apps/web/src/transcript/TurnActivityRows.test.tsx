@@ -169,7 +169,7 @@ describe("TurnActivityRows", () => {
         waitingOnPerson
       />,
     );
-    expect(screen.getByRole("button", { name: "bash, waiting for you" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "bash, needs you" })).toBeInTheDocument();
     expect(container.querySelector(".octant-spinner")).toBeNull();
     expect(container.querySelector(".turn-activity__duration")).toBeNull();
   });

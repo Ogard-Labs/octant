@@ -130,7 +130,10 @@ describe("the Diagnostics page", () => {
     expect(within(row).getByText("Claude Code")).toBeInTheDocument();
     expect(within(row).getByText("1.2 s / 1.2 s")).toBeInTheDocument();
     expect(within(row).getByText("50 tok/s / 50 tok/s")).toBeInTheDocument();
-    expect(within(row).getByText("80%")).toBeInTheDocument();
+    // The rarer figures follow on the line under the model, inside the table.
+    const more = row.nextElementSibling;
+    expect(more).not.toBeNull();
+    expect(more).toHaveTextContent("Input cache hit80%");
   });
 
   it("preserves a partial input cache hit and omits an inconsistent reading", async () => {
@@ -144,14 +147,10 @@ describe("the Diagnostics page", () => {
       ]),
     );
     const models = await screen.findByRole("table", { name: "Benchmarks by model" });
-    const headers = within(models).getAllByRole("columnheader");
-    const hit = headers.findIndex((header) => header.textContent === "Input cache hit");
-    const rows = within(models).getAllByRole("row");
-    expect(rows.map((row) => row.children[hit]?.textContent)).toEqual([
-      "Input cache hit",
-      "99.5%",
-      "Not reported",
-    ]);
+    const hits = within(models)
+      .getAllByText("Input cache hit")
+      .map((term) => term.nextElementSibling?.textContent);
+    expect(hits).toEqual(["99.5%", "Not reported"]);
   });
 
   it("opens the thread of a turn to investigate", async () => {
@@ -207,8 +206,34 @@ describe("the Diagnostics page", () => {
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    expect(await screen.findByText("No turns in this range")).toBeInTheDocument();
+    const empty = await screen.findByText("No turns in this range");
+    // On its own page the line takes the box every page's empty line takes.
+    expect(empty.closest(".surface-page-empty")).not.toBeNull();
     expect(client.diagnostics.mock.calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps an empty range's line in place when Octant health follows it on the page", async () => {
+    render(
+      <TurnDiagnosticsWorkspace
+        client={{
+          diagnostics: async () => report([]),
+          hostHealth: async () => ({
+            generatedAt: "2026-11-07T12:00:00.000Z" as never,
+            resolution: "minute",
+            retentionDays: 14,
+            samples: [],
+            restarts: [],
+          }),
+        }}
+        now={() => now}
+        providers={[]}
+        timeZone="UTC"
+      />,
+    );
+    const empty = await screen.findByText("No turns in this range");
+    // A page box would stand over the health section that follows it.
+    expect(empty.closest(".surface-page-empty")).toBeNull();
+    expect(await screen.findByRole("region", { name: "Octant health" })).toBeInTheDocument();
   });
 });
 

@@ -97,6 +97,30 @@ describe("rendering a canvas as a document", () => {
     expect(style).not.toMatch(/[<>]|url\(|@import/);
   });
 
+  it("draws a callout as an even hairline box with a dot in its tone's ink before its first line", () => {
+    const callout = decodeCanvasBlock({
+      blockId: "watch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "callout",
+      tone: "warning",
+      title: "Worth watching",
+      text: "Signups dipped on Tuesday.",
+    });
+    const html = renderArtifactHtml(definition([callout]));
+    expect(html.kind).toBe("rendered");
+    if (html.kind !== "rendered") return;
+    expect(html.body).toContain(
+      '<aside class="callout callout--warning"><strong>Worth watching</strong><p>Signups dipped on Tuesday.</p></aside>',
+    );
+    // The tone is a mark in its own ink and nothing else: no edge of the box
+    // takes it, as the frame kit's callout and the Canvas's own block draw it.
+    expect(html.body).not.toContain("border-left");
+    expect(html.body).toMatch(/\.callout\{border:1px solid [^;]+;border-radius:8px;/);
+    expect(html.body).toContain(
+      `.callout--warning :first-child::before{border-color:${DEFAULT_LIGHT_TOKENS["warning-text"] ?? "#141414"}}`,
+    );
+  });
+
   it("exports a decision form's questions under their sections, with no answers", () => {
     const form = decodeCanvasBlock({
       blockId: "decisions",

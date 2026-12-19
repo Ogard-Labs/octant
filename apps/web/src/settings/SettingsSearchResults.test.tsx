@@ -47,7 +47,7 @@ describe("SettingsSearchResults", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lists results as a listbox with one option per result showing label, section, and scope", () => {
+  it("lists results as a listbox with one option per result under its scope heading", () => {
     render(
       <SettingsSearchResults
         query="sidebar"
@@ -62,8 +62,34 @@ describe("SettingsSearchResults", () => {
     expect(listbox).toContainElement(options[0]!);
     expect(options[0]).toHaveTextContent("Sidebar width");
     expect(options[0]).toHaveTextContent("Appearance");
-    expect(options[0]).toHaveTextContent("This app");
+    expect(options[0]).not.toHaveTextContent("This app");
     expect(options[2]).toHaveTextContent("Providers & Models");
+    const scope = screen.getByRole("group", { name: "This app" });
+    expect(scope.querySelectorAll('[role="option"]')).toHaveLength(3);
+  });
+
+  it("names each scope once above its results, the best result's scope first", () => {
+    render(
+      <SettingsSearchResults
+        query="sidebar"
+        results={[RESULTS[0]!, { ...RESULTS[1]!, scope: "host" }, RESULTS[2]!]}
+        sectionLabels={SECTION_LABELS}
+        onSelect={vi.fn()}
+      />,
+    );
+    const groups = screen.getAllByRole("group");
+    expect(groups).toHaveLength(2);
+    expect(screen.getAllByText("This app")).toHaveLength(1);
+    expect(screen.getAllByText("This computer")).toHaveLength(1);
+    expect(screen.getAllByRole("option").map((option) => option.id)).toEqual([
+      "settings-search-result-0",
+      "settings-search-result-1",
+      "settings-search-result-2",
+    ]);
+    expect(screen.getAllByRole("option")[1]).toHaveTextContent("Providers & Models");
+    expect(screen.getByRole("group", { name: "This computer" })).toHaveTextContent(
+      "Translucent sidebar",
+    );
   });
 
   it("selects a setting result on click with a section plus setting deep link", async () => {

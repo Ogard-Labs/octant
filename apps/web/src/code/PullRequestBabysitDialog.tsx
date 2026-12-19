@@ -22,7 +22,9 @@ import {
 
 import {
   BulkBabysitDialog,
+  BabysitMissing,
   BabysitRuleFields,
+  babysitDescription,
   invalidBabysitLabel,
   targetFor,
   requestNoun,
@@ -111,6 +113,7 @@ export function PullRequestBabysitDialog(props: {
       title={`Babysit a ${noun}`}
       field={`Linked ${noun}`}
       placeholder={`Choose a linked ${noun}`}
+      missing={`Choose a ${noun} first.`}
       empty={
         props.onCreatePullRequest === undefined
           ? `Link an open ${noun} to this Code thread to start babysitting.`
@@ -126,10 +129,18 @@ export function PullRequestBabysitDialog(props: {
 export function OverviewBabysitDialog(props: {
   readonly client: BabysitClient;
   readonly row: CodeProjectPullRequestRow;
+  /**
+   * Starts a Code thread in the request's Project that asks to babysit it.
+   * With nothing linked it is the way on: the dialog said where to go and
+   * offered only Close.
+   */
+  readonly onStartThread?: ((row: CodeProjectPullRequestRow) => void) | undefined;
   readonly onClose: () => void;
 }) {
   const { row } = props;
   const noun = row.forge === "gitlab" ? "merge request" : "pull request";
+  const shortRef = `${row.forge === "gitlab" ? "!" : "#"}${String(row.number)}`;
+  const onStartThread = props.onStartThread;
   const choices = useMemo(
     () =>
       row.linkedThreads.map((thread) => ({
@@ -150,9 +161,23 @@ export function OverviewBabysitDialog(props: {
       detail={pullRequestRef(row)}
       field="Repairing Code thread"
       placeholder="Choose the thread for repairs"
+      missing="Choose a thread first."
       // The list has no action that links a thread, so the sentence names the
-      // place that does: a request created from a Code thread is linked to it.
-      empty={`No Code thread is linked to this ${noun}. Babysitting runs in the Code thread that made it: open that thread and type /babysit.`}
+      // places that do: the Code thread that made the request, or a new one
+      // started from its branch.
+      empty={
+        onStartThread === undefined
+          ? `No Code thread is linked to this ${noun}. Babysitting runs in the Code thread that made it: open that thread and type /babysit.`
+          : `No Code thread is linked to this ${noun}. Babysitting runs in a Code thread: open the one that made it and type /babysit, or start one for it here.`
+      }
+      {...(onStartThread === undefined
+        ? {}
+        : {
+            emptyAction: {
+              label: `Start a Code thread for ${shortRef}`,
+              run: () => onStartThread(row),
+            },
+          })}
     />
   );
 }
@@ -169,6 +194,8 @@ function WatchChoiceDialog(props: {
   readonly initialChoice?: string;
   readonly field: string;
   readonly placeholder: string;
+  /** Says what the held-back start waits for while nothing is chosen. */
+  readonly missing: string;
   readonly empty: string;
   readonly emptyAction?: { readonly label: string; readonly run: () => void };
 }) {
@@ -176,10 +203,13 @@ function WatchChoiceDialog(props: {
   const fieldId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const [selected, setSelected] = useState(props.initialChoice ?? "");
+  // Rules set before a thread is chosen carry into its form.
+  const [draft, setDraft] = useState<BabysitDraft>();
   const choice =
     props.choices?.length === 1
       ? props.choices[0]
       : props.choices?.find((item) => item.id === selected);
+  const first = props.choices?.[0];
   return (
     <OctantDialog
       initialFocus={title}
@@ -189,7 +219,12 @@ function WatchChoiceDialog(props: {
       className="octant-confirmation"
       onClose={props.onClose}
     >
-      <h2 ref={title} tabIndex={-1} className="octant-confirmation__title" id={titleId}>
+      <h2
+        ref={title}
+        tabIndex={-1}
+        className="octant-confirmation__title pr-page__watch-title babysit-dialog__title"
+        id={titleId}
+      >
         {props.title}
       </h2>
       {props.detail === undefined ? null : (
@@ -216,7 +251,12 @@ function WatchChoiceDialog(props: {
         </OctantField>
       )}
       {props.onBulk && (
-        <OctantButton type="button" variant="outline" onClick={props.onBulk}>
+        <OctantButton
+          className="babysit-dialog__bulk"
+          type="button"
+          variant="outline"
+          onClick={props.onBulk}
+        >
           Babysit multiple…
         </OctantButton>
       )}
@@ -227,11 +267,42 @@ function WatchChoiceDialog(props: {
           threadId={choice.threadId}
           client={props.client}
           onClose={props.onClose}
+          {...(draft === undefined ? {} : { draft })}
         />
+      ) : first !== undefined && props.choices !== undefined && props.choices.length > 1 ? (
+        // Several linked threads: the form stands whole from the start, its
+        // start held back under one line that says what it waits for, so the
+        // dialog keeps one height when the thread is chosen.
+        <>
+          <p className="octant-confirmation__description">
+            {babysitDescription(first.target.forge === "gitlab" ? "merge request" : "pull request")}
+          </p>
+          <BabysitRuleFields
+            all={draft?.all ?? false}
+            label={draft?.label ?? ""}
+            busy={false}
+            setAll={(all) => setDraft({ all, label: draft?.label ?? "" })}
+            setLabel={(label) => setDraft({ all: draft?.all ?? false, label })}
+          />
+          <div className="octant-dialog__actions">
+            <BabysitMissing>{props.missing}</BabysitMissing>
+            <OctantButton type="button" variant="outline" onClick={props.onClose}>
+              Cancel
+            </OctantButton>
+            <OctantButton type="button" disabled>
+              Start babysitting
+            </OctantButton>
+          </div>
+        </>
       ) : (
         <div className="octant-dialog__actions">
+          {/* Cancel beside something to choose or start, as every form
+              dialog says it; Close where the dialog only tells. */}
           <OctantButton type="button" variant="outline" onClick={props.onClose}>
-            Close
+            {(props.choices?.length ?? 0) > 0 ||
+            (props.choices?.length === 0 && props.emptyAction !== undefined)
+              ? "Cancel"
+              : "Close"}
           </OctantButton>
           {props.choices?.length === 0 && props.emptyAction !== undefined ? (
             <OctantButton
@@ -250,16 +321,25 @@ function WatchChoiceDialog(props: {
   );
 }
 
+interface BabysitDraft {
+  readonly all: boolean;
+  readonly label: string;
+}
+
 function BabysitControls(props: {
   readonly onClose: () => void;
   readonly target: CodeProjectPullRequestForgeTarget;
   readonly threadId: CodeThreadId;
   readonly client: BabysitClient;
+  /** Rules the person set before choosing the thread. */
+  readonly draft?: BabysitDraft;
 }) {
   const noun = props.target.forge === "gitlab" ? "merge request" : "pull request";
   const [state, setState] = useState<CodeProjectPullRequestAutoFixState>();
-  const [all, setAll] = useState(false);
-  const [label, setLabel] = useState("");
+  const [all, setAll] = useState(props.draft?.all ?? false);
+  const [label, setLabel] = useState(props.draft?.label ?? "");
+  // Rules the person set win over a stopped watch's saved ones, read later.
+  const drafted = useRef(props.draft !== undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const seededStop = useRef<string | undefined>(undefined);
@@ -280,7 +360,8 @@ function BabysitControls(props: {
               watch.status === "stopped" &&
               String(watch.threadId) === String(props.threadId) &&
               watch.babysit &&
-              seededStop.current !== watch.stoppedAt
+              seededStop.current !== watch.stoppedAt &&
+              !drafted.current
             ) {
               setAll(watch.babysit.checks === "all");
               setLabel(watch.babysit.requiredLabel ?? "");
@@ -348,9 +429,11 @@ function BabysitControls(props: {
       setBusy(false);
     }
   }
+  // While the watch is read the form keeps its place with its start held, so
+  // the dialog does not shrink and grow back once a thread is chosen.
+  const reading = !state && !readError;
   return (
     <>
-      {!state && !readError && <p role="status">Reading watch settings…</p>}
       {state?.status === "stopped" && (
         <p role="status">{autoFixCopy(state, undefined, undefined, props.target.forge)}</p>
       )}
@@ -361,18 +444,21 @@ function BabysitControls(props: {
             : autoFixCopy(state, undefined)}
         </p>
       ) : (
-        state && (
+        (state || reading) && (
           <>
-            <p className="octant-confirmation__description">
-              This thread fixes failing checks, reviews open findings, and updates the branch when
-              needed. It stops when the {noun} is ready to merge and its review threads are clear.
-            </p>
+            <p className="octant-confirmation__description">{babysitDescription(noun)}</p>
             <BabysitRuleFields
               all={all}
               label={label}
               busy={busy}
-              setAll={setAll}
-              setLabel={setLabel}
+              setAll={(value) => {
+                drafted.current = true;
+                setAll(value);
+              }}
+              setLabel={(value) => {
+                drafted.current = true;
+                setLabel(value);
+              }}
             />
           </>
         )
@@ -380,13 +466,16 @@ function BabysitControls(props: {
       {readError && <OctantAlert tone="warning">{readError}</OctantAlert>}
       {error && <OctantAlert tone="warning">{error}</OctantAlert>}
       <div className="octant-dialog__actions">
+        {reading ? <BabysitMissing>Reading watch settings…</BabysitMissing> : null}
+        {/* Beside Start or Resume it is Cancel, as in every form dialog; once
+            the watch runs there is nothing to cancel, only to close. */}
         <OctantButton type="button" variant="outline" onClick={props.onClose}>
-          Close
+          {(state || reading) && !anotherThread && !active ? "Cancel" : "Close"}
         </OctantButton>
-        {state && !anotherThread && (
+        {(state || reading) && !anotherThread && (
           <OctantButton
             type="button"
-            disabled={busy || (!active && invalidLabel)}
+            disabled={reading || busy || (!active && invalidLabel)}
             onClick={() => void change()}
           >
             {active

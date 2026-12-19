@@ -11,6 +11,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { SettingRow } from "./primitives";
 import type { RemoteSetupIntent } from "./RemoteSetupGuide";
 
 const REMEDIES: Readonly<Record<RemoteSetupCheckReason, string>> = {
@@ -171,48 +172,76 @@ export function RemoteSetupChecks(props: {
       if (sequence.current === attempt) active.current = undefined;
     }
   };
+  const phaseWord =
+    phase === "idle"
+      ? "Not checked"
+      : phase === "checking"
+        ? "Checking…"
+        : phase === "reconnecting"
+          ? "Reconnecting…"
+          : phase === "connected"
+            ? host
+              ? "Ready"
+              : "Connected"
+            : phase === "disconnected"
+              ? "Disconnected"
+              : "Stopped";
+  // Why the check cannot run here, as the row's sentence and what to do instead.
+  const unavailable: readonly [string, string] | undefined = host
+    ? props.readHostStatus === undefined
+      ? [
+          "These checks need the Octant desktop app on that computer.",
+          "Open its Remote access settings and check the listener there.",
+        ]
+      : undefined
+    : props.client?.check === undefined
+      ? [
+          "Read-only connection checks are unavailable from this Octant version or client.",
+          "Use the existing server controls; no connection has been proved.",
+        ]
+      : undefined;
+  const steps = host ? undefined : (
+    <ol className="remote-setup__steps">
+      <li>Check registration, runtime support and this computer’s SSH agent.</li>
+      <li>
+        Open a fresh SSH connection with strict identity checking and noninteractive authentication.
+      </li>
+      <li>
+        Read the server’s current directory
+        {props.intent === "server-folder" ? " after opening the directory above" : ""}.
+      </li>
+    </ol>
+  );
+  const answer = [
+    result === undefined ? undefined : REMEDIES[result.reason],
+    result?.folder === undefined ? undefined : `Server directory: ${result.folder}`,
+    hostMessage,
+  ].filter((line): line is string => line !== undefined);
+  // The checks are rows of the guide's group: what to check, then the check
+  // with its state and its button at the row's end, then what it found. As a
+  // sentence, two loose buttons and a bare "Not checked" under one another
+  // they read as a form dropped into the card.
   return (
-    <div className="remote-setup__details" aria-label="Read-only setup checks">
-      <p>Check readiness without starting a thread or changing registration, keys or SSH trust.</p>
+    <>
       {host ? null : (
-        <ol className="remote-setup__steps">
-          <li>Check registration, runtime support and this computer’s SSH agent.</li>
-          <li>
-            Open a fresh SSH connection with strict identity checking and noninteractive
-            authentication.
-          </li>
-          <li>
-            Read the server’s current directory
-            {props.intent === "server-folder" ? " after opening the directory below" : ""}.
-          </li>
-        </ol>
-      )}
-      {host ? (
-        props.readHostStatus === undefined ? (
-          <p>
-            These checks need the Octant desktop app on that computer. Open its Remote access
-            settings and check the listener there.
-          </p>
-        ) : null
-      ) : (
-        <>
-          {props.servers === undefined ? (
-            <p>
-              Servers cannot be registered here. Use the Octant app on the computer running Octant.
-            </p>
-          ) : loadFailed ? (
-            <OctantAlert tone="danger">
-              This computer could not load registered servers. Reload to recheck; no SSH connection
-              was started.
-            </OctantAlert>
-          ) : servers === undefined ? (
-            <p>Loading registered servers…</p>
-          ) : servers.length === 0 ? (
-            <p>Register a server under Permissions › Servers, then return here to check it.</p>
-          ) : (
-            <>
-              <div className="host-settings__field">
-                <label htmlFor={`${id}-server`}>Registered server to check</label>
+        <SettingRow
+          description={
+            props.servers === undefined
+              ? "Servers cannot be registered here. Use the Octant app on the computer running Octant."
+              : servers === undefined && !loadFailed
+                ? "Loading registered servers…"
+                : servers !== undefined && servers.length === 0
+                  ? "Register a server under Permissions › Servers, then return here to check it."
+                  : "The SSH alias and login user registered under Permissions › Servers."
+          }
+          htmlFor={`${id}-server`}
+          label="Registered server to check"
+          scope="host"
+          settingId="remote-setup-server"
+        >
+          {props.servers === undefined ? null : (
+            <div className="host-settings__controls">
+              {servers === undefined || servers.length === 0 ? null : (
                 <OctantSelectField
                   id={`${id}-server`}
                   value={serverId}
@@ -227,126 +256,146 @@ export function RemoteSetupChecks(props: {
                   }}
                   disabled={busy}
                 />
-              </div>
-              {props.intent === "server-folder" ? (
-                <>
-                  <div className="host-settings__field">
-                    <label htmlFor={`${id}-folder`}>Directory to check on the server</label>
-                    <OctantInput
-                      id={`${id}-folder`}
-                      value={folder}
-                      onChange={(event) => {
-                        invalidate();
-                        setFolder(event.currentTarget.value);
-                      }}
-                      placeholder="/srv/website"
-                      autoComplete="off"
-                      spellCheck={false}
-                      disabled={busy}
-                    />
-                  </div>
-                  <div className="host-settings__field">
-                    <label htmlFor={`${id}-runtime`}>Runtime for this server Project</label>
-                    <OctantSelectField
-                      id={`${id}-runtime`}
-                      value={runtime}
-                      options={[
-                        { id: "octant-harness", label: "Octant Harness" },
-                        { id: "native-provider", label: "Native provider runtime" },
-                      ]}
-                      onValueChange={(value) => {
-                        invalidate();
-                        setRuntime(value);
-                      }}
-                      disabled={busy}
-                    />
-                  </div>
-                </>
-              ) : null}
-            </>
+              )}
+              <OctantButton
+                aria-label="Reload registered servers"
+                size="sm"
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  invalidate();
+                  setLoadFailed(false);
+                  setServers(undefined);
+                  setRegistryRevision((value) => value + 1);
+                }}
+              >
+                Reload
+              </OctantButton>
+            </div>
           )}
-          {props.client?.check === undefined ? (
-            <p>
-              Read-only connection checks are unavailable from this Octant version or client. Use
-              the existing server controls; no connection has been proved.
-            </p>
-          ) : null}
-        </>
+        </SettingRow>
       )}
-      <div className="shield-servers__actions">
-        {!host && props.servers !== undefined ? (
+      {!host && loadFailed ? (
+        <OctantAlert layout="row" tone="danger">
+          This computer could not load registered servers. Reload to recheck; no SSH connection was
+          started.
+        </OctantAlert>
+      ) : null}
+      {!host && props.intent === "server-folder" && servers !== undefined && servers.length > 0 ? (
+        <>
+          <SettingRow
+            description="An absolute path the server Project would use."
+            htmlFor={`${id}-folder`}
+            label="Directory to check on the server"
+            scope="host"
+            settingId="remote-setup-folder"
+          >
+            <OctantInput
+              id={`${id}-folder`}
+              value={folder}
+              onChange={(event) => {
+                invalidate();
+                setFolder(event.currentTarget.value);
+              }}
+              placeholder="/srv/website"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+            />
+          </SettingRow>
+          <SettingRow
+            description="Server Projects run on Octant Harness."
+            htmlFor={`${id}-runtime`}
+            label="Runtime for this server Project"
+            scope="host"
+            settingId="remote-setup-runtime"
+          >
+            <OctantSelectField
+              id={`${id}-runtime`}
+              value={runtime}
+              options={[
+                { id: "octant-harness", label: "Octant Harness" },
+                { id: "native-provider", label: "Native provider runtime" },
+              ]}
+              onValueChange={(value) => {
+                invalidate();
+                setRuntime(value);
+              }}
+              disabled={busy}
+            />
+          </SettingRow>
+        </>
+      ) : null}
+      <SettingRow
+        description={
+          unavailable?.[0] ??
+          "Check readiness without starting a thread or changing registration, keys or SSH trust."
+        }
+        label="Read-only checks"
+        {...(unavailable === undefined && steps === undefined
+          ? {}
+          : {
+              more: (
+                <>
+                  {unavailable === undefined ? null : <p>{unavailable[1]}</p>}
+                  {steps}
+                </>
+              ),
+            })}
+        scope="host"
+        settingId="remote-setup-checks"
+      >
+        <div className="host-settings__controls">
+          {/* The state is the row's meta text, as Computer use's Working test
+              says it: a chip of the same 7% fill beside the button read as a
+              second, dimmed button. */}
+          <span aria-busy={busy} aria-live="polite" className="oct-meta">
+            {phaseWord}
+          </span>
+          {busy ? (
+            <OctantButton
+              size="sm"
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                sequence.current++;
+                active.current?.abort();
+                active.current = undefined;
+                setPhase("stopped");
+                setResult({ status: "stopped", reason: "cancelled" });
+              }}
+            >
+              Stop check
+            </OctantButton>
+          ) : null}
           <OctantButton
             size="sm"
             type="button"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              invalidate();
-              setLoadFailed(false);
-              setServers(undefined);
-              setRegistryRevision((value) => value + 1);
-            }}
+            variant="secondary"
+            onClick={() => void run()}
+            disabled={
+              busy ||
+              (host
+                ? props.readHostStatus === undefined
+                : props.client?.check === undefined ||
+                  serverId === "" ||
+                  (props.intent === "server-folder" && !folder.trim().startsWith("/")))
+            }
           >
-            Reload registered servers
+            {phase === "idle" ? "Run read-only checks" : "Recheck read-only"}
           </OctantButton>
-        ) : null}
-        <OctantButton
-          size="sm"
-          type="button"
-          variant="secondary"
-          onClick={() => void run()}
-          disabled={
-            busy ||
-            (host
-              ? props.readHostStatus === undefined
-              : props.client?.check === undefined ||
-                serverId === "" ||
-                (props.intent === "server-folder" && !folder.trim().startsWith("/")))
-          }
+        </div>
+      </SettingRow>
+      {answer.length === 0 ? null : (
+        <OctantAlert
+          layout="row"
+          role="status"
+          tone={phase === "connected" ? "success" : phase === "stopped" ? "neutral" : "warning"}
         >
-          {phase === "idle" ? "Run read-only checks" : "Recheck read-only"}
-        </OctantButton>
-        {busy ? (
-          <OctantButton
-            size="sm"
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              sequence.current++;
-              active.current?.abort();
-              active.current = undefined;
-              setPhase("stopped");
-              setResult({ status: "stopped", reason: "cancelled" });
-            }}
-          >
-            Stop check
-          </OctantButton>
-        ) : null}
-      </div>
-      <div aria-live="polite" aria-busy={busy}>
-        <p>
-          {phase === "idle"
-            ? "Not checked"
-            : phase === "checking"
-              ? "Checking prerequisites and a fresh connection…"
-              : phase === "reconnecting"
-                ? "Reconnecting for a read-only check…"
-                : phase === "connected"
-                  ? host
-                    ? "Computer readiness checked"
-                    : "Connected for this check"
-                  : phase === "disconnected"
-                    ? "Disconnected"
-                    : "Stopped"}
-        </p>
-        {result === undefined ? null : <p>{REMEDIES[result.reason]}</p>}
-        {result?.folder === undefined ? null : (
-          <p>
-            Server directory: <code>{result.folder}</code>
-          </p>
-        )}
-        {hostMessage === undefined ? null : <p>{hostMessage}</p>}
-      </div>
-    </div>
+          {answer.join(" ")}
+        </OctantAlert>
+      )}
+    </>
   );
 }

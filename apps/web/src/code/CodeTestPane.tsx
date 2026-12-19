@@ -229,7 +229,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 className="text-xs"
                 onClick={() => void run()}
                 type="button"
-                variant="secondary"
+                variant="outline"
               >
                 <Play aria-hidden="true" size={16} />
                 Run
@@ -239,7 +239,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             icon={<FlaskConical aria-hidden="true" size={16} />}
             message={
               <>
-                Runs <code className="oct-meta--mono">{selected.argv.join(" ")}</code> in{" "}
+                Runs <code className="code">{selected.argv.join(" ")}</code> in{" "}
                 {runFolder(selected.cwd, props.folderName)}.
               </>
             }

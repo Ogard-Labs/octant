@@ -10,6 +10,7 @@ import {
 import { ComposerNoticeCard, noticeCardId } from "./ComposerNoticeCard";
 import { useFrozenBar } from "./frozenBarScope";
 import { ComposerSubagents } from "./ComposerSubagents";
+import { CardFootProvider, useCardFoot } from "./cardFoot";
 import { ComposerOutsideContentMark, useReportOutsideContentBusy } from "./OutsideContentNotice";
 import {
   Fragment,
@@ -302,6 +303,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const followUp = props.presentation === "follow-up";
   useReportOutsideContentBusy(props.threadBusy === true);
   const frameClassName = `${baseClassName} composer--carded${followUp ? " composer--follow-up" : ""}`;
+  // A thread's note field and queue line join the card that waits above.
+  const frameRef = useRef<HTMLElement>(null);
+  const cardFoot = useCardFoot(frameRef, followUp && !props.held);
   // Remaining plan usage renders as a calm centered pill strip below the
   // composer on start screens that pass `planUsage` directly.
   const startRow =
@@ -563,6 +567,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     props.ariaLabel === undefined ? (
       <div
         className={frameClassName}
+        ref={(element) => {
+          frameRef.current = element;
+        }}
         {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
         {...(dropActive ? { "data-drop-target": "true" } : {})}
         {...(dropKey === undefined
@@ -576,6 +583,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       <section
         aria-label={props.ariaLabel}
         className={frameClassName}
+        ref={frameRef}
         {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
         {...(dropActive ? { "data-drop-target": "true" } : {})}
         {...(dropKey === undefined
@@ -589,7 +597,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   return (
     <ComposerNoticeSinkProvider set={publish}>
       <ComposerMenuActionProvider offered={!props.held && props.row.attach !== undefined}>
-        <ComposerControlProvider value={controlRegistry}>{frame}</ComposerControlProvider>
+        <ComposerControlProvider value={controlRegistry}>
+          <CardFootProvider value={cardFoot}>{frame}</CardFootProvider>
+        </ComposerControlProvider>
       </ComposerMenuActionProvider>
     </ComposerNoticeSinkProvider>
   );

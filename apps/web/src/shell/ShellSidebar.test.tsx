@@ -1181,13 +1181,12 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("menuitem", { name: "Automations" })).not.toBeInTheDocument();
   });
 
-  it("renders an available Image generator promoted from the account menu", async () => {
+  it("draws no Image generator row for an arrangement that promoted it", async () => {
     const user = userEvent.setup();
-    const imageLibrary = vi.fn();
     render(
       <ShellSidebar
         codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), "image-library": imageLibrary },
+          actions: { "new-code-thread": vi.fn(), "image-library": vi.fn() },
         }}
         imageLibraryAvailable
         onAddFolder={vi.fn()}
@@ -1197,7 +1196,7 @@ describe("ShellSidebar", () => {
         settings={{
           ...defaultShellSettings(),
           sidebarDestinations: {
-            order: [],
+            order: ["image-library"],
             visibility: [{ id: "image-library", visibility: "shown" }],
           },
         }}
@@ -1205,8 +1204,7 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Image generator" }));
-    expect(imageLibrary).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Image generator" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await screen.findByRole("menuitem", { name: "Settings" });
     expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();

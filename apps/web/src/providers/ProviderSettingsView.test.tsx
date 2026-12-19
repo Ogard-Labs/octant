@@ -42,6 +42,38 @@ function renderProviderSettings(ui: ReactElement, hostPlatform: HostPlatform = "
   return render(ui, { wrapper: OnHost });
 }
 
+/** Opens a provider card's "…" menu and chooses one of its rarer steps. */
+async function chooseCardAction(
+  user: ReturnType<typeof userEvent.setup>,
+  providerName: string,
+  action: string,
+) {
+  await user.click(screen.getByRole("button", { name: `More actions for ${providerName}` }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
+}
+
+/** The steps a provider card's "…" menu offers; none when it has no menu. */
+async function cardMenuActions(
+  user: ReturnType<typeof userEvent.setup>,
+  providerName: string,
+): Promise<ReadonlyArray<string | null>> {
+  const trigger = screen.queryByRole("button", { name: `More actions for ${providerName}` });
+  if (trigger === null) return [];
+  await user.click(trigger);
+  const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+  await user.keyboard("{Escape}");
+  return items;
+}
+
+/** A Settings fold row by its title: the native disclosure that holds it. */
+function fold(title: string, container: HTMLElement = document.body): HTMLDetailsElement {
+  const details = within(container)
+    .getByText(title, { selector: ".setfold__title" })
+    .closest("details");
+  if (details === null) throw new Error(`No fold row named ${title}`);
+  return details;
+}
+
 function renderExpanded(ui: ReactElement, hostPlatform: HostPlatform = "darwin") {
   const result = renderProviderSettings(ui, hostPlatform);
   // Octant Harness: a single endpoint opens on its detail page, where its
@@ -628,8 +660,7 @@ describe("ProviderSettingsView", () => {
     expect(within(dialog).getByRole("radiogroup", { name: "Custom endpoint" })).toBeVisible();
     expect(within(dialog).queryByRole("radiogroup", { name: "Accounts" })).toBeNull();
     expect(within(dialog).queryByRole("radio", { checked: true })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(within(dialog).getByText("Choose an API provider or an endpoint.")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
   it("creates and edits Ollama as a loopback-only native API without credentials or binary controls", async () => {
@@ -841,21 +872,17 @@ describe("ProviderSettingsView", () => {
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
   });
 
-  it("adds another Claude account from the Claude card in a wizard that starts on Claude", async () => {
+  it("adds another Claude account from the Claude card in an Add account dialog past the provider step", async () => {
     const user = userEvent.setup();
     const props = fixture({ instance: claudeProvider() });
     renderProviderSettings(<GrowingSettings base={props} template={claudeProvider()} />);
 
     await user.click(screen.getByRole("button", { name: "Details for Claude local" }));
-    await user.click(screen.getByRole("button", { name: "Add account for Claude local" }));
+    await chooseCardAction(user, "Claude local", "Add account");
 
     // The page stays where it is: the wizard opens over it.
-    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
-    expect(within(dialog).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add Claude account" });
+    // Claude is chosen already, so the steps start on how it signs in.
     expect(within(dialog).getByRole("radio", { name: /^Claude subscription/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -901,7 +928,7 @@ describe("ProviderSettingsView", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Details for Claude local" }));
-    await user.click(screen.getByRole("button", { name: "Sign in Claude local" }));
+    await chooseCardAction(user, "Claude local", "Sign in");
     expect(onBegin).toHaveBeenCalledWith(props.instances[0]?.id);
     expect(await screen.findByText("Finish signing in in your browser.")).toBeInTheDocument();
 
@@ -939,7 +966,7 @@ describe("ProviderSettingsView", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Details for Claude local" }));
-    await user.click(screen.getByRole("button", { name: "Sign in Claude local" }));
+    await chooseCardAction(user, "Claude local", "Sign in");
     await user.type(await screen.findByLabelText("Code from the sign-in page"), "abc#def");
     await user.click(screen.getByRole("button", { name: "Use code" }));
 
@@ -967,7 +994,7 @@ describe("ProviderSettingsView", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
-    await user.click(screen.getByRole("button", { name: "Sign in Codex local" }));
+    await chooseCardAction(user, "Codex local", "Sign in");
     expect(await screen.findByText("Finish signing in in your browser.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Code from the sign-in page")).toBeNull();
     expect(
@@ -982,9 +1009,11 @@ describe("ProviderSettingsView", () => {
     renderProviderSettings(<GrowingSettings base={props} template={codexProvider()} />);
 
     await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
-    await user.click(screen.getByRole("button", { name: "Add account for Codex local" }));
+    await chooseCardAction(user, "Codex local", "Add account");
 
-    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
+    const dialog = await screen.findByRole("dialog", { name: "Add Codex account" });
+    // Back still reaches the provider step, with Codex chosen there.
+    await user.click(within(dialog).getByRole("button", { name: "Back" }));
     expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -1004,7 +1033,7 @@ describe("ProviderSettingsView", () => {
     expect((command as HTMLTextAreaElement).value).toContain("'/opt/homebrew/bin/codex' login");
     expect(
       within(within(dialog).getByRole("list", { name: "Steps" }))
-        .getByText("Connect")
+        .getByText("Verify")
         .closest("li"),
     ).toHaveAttribute("aria-current", "step");
     expect(within(dialog).queryByText("Not checked yet.")).toBeNull();
@@ -1121,7 +1150,7 @@ describe("ProviderSettingsView", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Details for Claude local" }));
-    await user.click(screen.getByRole("button", { name: "Add account for Claude local" }));
+    await chooseCardAction(user, "Claude local", "Add account");
 
     expect(screen.getByLabelText("Provider name")).toHaveValue("Claude local (3)");
   });
@@ -1135,9 +1164,7 @@ describe("ProviderSettingsView", () => {
     renderProviderSettings(<ProviderSettingsView {...fixture({ instance: research })} />);
 
     await user.click(screen.getByRole("button", { name: "Details for Claude Research (2024)" }));
-    await user.click(
-      screen.getByRole("button", { name: "Add account for Claude Research (2024)" }),
-    );
+    await chooseCardAction(user, "Claude Research (2024)", "Add account");
 
     expect(screen.getByLabelText("Provider name")).toHaveValue("Claude Research (2024) (2)");
   });
@@ -1155,7 +1182,7 @@ describe("ProviderSettingsView", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Details for Claude local (2)" }));
-    await user.click(screen.getByRole("button", { name: "Add account for Claude local (2)" }));
+    await chooseCardAction(user, "Claude local (2)", "Add account");
 
     expect(screen.getByLabelText("Provider name")).toHaveValue("Claude local (3)");
   });
@@ -1166,7 +1193,43 @@ describe("ProviderSettingsView", () => {
 
     await user.click(screen.getByRole("button", { name: "Details for Existing CLI" }));
     expect(screen.getByRole("button", { name: "Check connection for Existing CLI" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Add account/ })).not.toBeInTheDocument();
+    expect(await cardMenuActions(user, "Existing CLI")).not.toContain("Add account");
+  });
+
+  it("keeps two actions and a '…' on a provider, with Sign in first while the account needs it", async () => {
+    const user = userEvent.setup();
+    renderProviderSettings(
+      <ProviderSettingsView
+        {...fixture({
+          instance: codexProvider(),
+          observed: observation({ readiness: "unauthenticated" }),
+        })}
+        onLocateBinary={vi.fn(async () => ({ kind: "cancelled" }) as const)}
+        onUpdateProviderCli={vi.fn(async () => true)}
+      />,
+    );
+    const card = screen.getByRole("article", { name: "Codex local" });
+    // A row that needs a sign-in opens by itself.
+    await waitFor(() =>
+      expect(within(card).getByRole("button", { name: "Details for Codex local" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      ),
+    );
+    const actions = card.querySelector(".provider-card__actions");
+    expect(
+      [...(actions?.querySelectorAll("button") ?? [])].map((button) =>
+        button.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Sign in Codex local", "Configure Codex local", "More actions for Codex local"]);
+
+    await user.click(screen.getByRole("button", { name: "More actions for Codex local" }));
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Check connection",
+      "Locate binary…",
+      "Add account",
+      "Update CLI",
+    ]);
   });
 
   it("hides the Claude sign-in command until the binary path is absolute", async () => {
@@ -1435,22 +1498,19 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
-    const update = screen.getByRole("button", { name: "Update CLI for Kimi local" });
-    expect(update).toHaveTextContent("Update CLI");
     await user.click(
-      within(screen.getByRole("article", { name: "Kimi local" })).getByRole("button", {
-        name: "Connection details",
-      }),
+      within(screen.getByRole("article", { name: "Kimi local" })).getByText("Connection details"),
     );
     expect(
       screen.getByText("CLI updates: Provider-owned update available on this computer"),
     ).toBeVisible();
-    await user.click(update);
+    await chooseCardAction(user, "Kimi local", "Update CLI");
     expect(onUpdateProviderCli).toHaveBeenCalledWith(id);
     expect(screen.queryByText(/login profile was preserved/i)).not.toBeInTheDocument();
   });
 
-  it("says an update is available beside Update CLI only when the newest release is newer than the installed one", () => {
+  it("says an update is available beside Update CLI only when the newest release is newer than the installed one", async () => {
+    const user = userEvent.setup();
     const onCheckLatestVersions = vi.fn();
     const view = (latest: string) => (
       <ProviderSettingsView
@@ -1466,13 +1526,18 @@ describe("ProviderSettingsView", () => {
     const { unmount } = renderExpanded(view("0.27.1"));
     expect(onCheckLatestVersions).toHaveBeenCalled();
     expect(screen.getByText("Update available (0.26.0 → 0.27.1)")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Update CLI for Kimi local" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "More actions for Kimi local" }));
+    expect(await screen.findByRole("menuitem", { name: "Update CLI" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     unmount();
     renderExpanded(view("0.26.0"));
     expect(screen.queryByText(/Update available/)).not.toBeInTheDocument();
   });
 
-  it("replaces a ready badge with a scoped Updating state during a CLI update", () => {
+  it("replaces a ready badge with a scoped Updating state during a CLI update", async () => {
+    const user = userEvent.setup();
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -1486,13 +1551,18 @@ describe("ProviderSettingsView", () => {
 
     expect(screen.getByText("Updating")).toBeVisible();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Update CLI for Kimi local" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "More actions for Kimi local" }));
+    expect(await screen.findByRole("menuitem", { name: "Updating…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(screen.getByRole("status", { name: "Provider readiness summary" })).toHaveTextContent(
       /0 ready/,
     );
   });
 
-  it("names the CLI update once, for a provider whose own name already ends in CLI", () => {
+  it("names the CLI update once, for a provider whose own name already ends in CLI", async () => {
+    const user = userEvent.setup();
     renderExpanded(
       <ProviderSettingsView
         {...fixture({ instance: cliNamedProvider("Codex CLI") })}
@@ -1500,8 +1570,8 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
-    const update = screen.getByRole("button", { name: "Update CLI for Codex CLI" });
-    expect(update).toHaveTextContent("Update CLI");
+    await user.click(screen.getByRole("button", { name: "More actions for Codex CLI" }));
+    expect(await screen.findByRole("menuitem", { name: "Update CLI" })).toBeVisible();
   });
 
   it("does not offer Update CLI for providers without a verified updater", () => {
@@ -1567,6 +1637,9 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Devin local" });
     expect(within(card).getByText("Devin ACP")).toBeVisible();
     expect(within(card).getByText(/devin auth login/i)).toBeVisible();
+    // One that only needs a sign-in keeps its connection facts folded.
+    expect(fold("Connection details", card)).not.toHaveAttribute("open");
+    fireEvent.click(within(card).getByText("Connection details"));
     expect(within(card).getByLabelText("devin binary path for Devin local")).toHaveValue(
       "/Users/example/.local/bin/devin",
     );
@@ -1615,7 +1688,7 @@ describe("ProviderSettingsView", () => {
 
     const card = screen.getByRole("article", { name: "Pi local" });
     expect(within(card).getByText("Pi RPC")).toBeVisible();
-    await user.click(within(card).getByRole("button", { name: "Connection details" }));
+    await user.click(within(card).getByText("Connection details"));
     expect(within(card).getByText(/provider-owned/i)).toBeVisible();
     expect(within(card).getByLabelText("Binary path for Pi local")).toHaveValue(
       "/opt/homebrew/bin/pi",
@@ -1642,10 +1715,7 @@ describe("ProviderSettingsView", () => {
     expect(card.querySelector(".prov-state")).toHaveTextContent("Unavailable");
     expect(within(card).getByText(/did not confirm the selected tools/i)).toBeVisible();
     expect(card.textContent).not.toMatch(/verify the binary path/i);
-    expect(within(card).getByRole("button", { name: "Connection details" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(fold("Connection details", card)).toHaveAttribute("open");
     expect(within(card).getByText(/provider-owned Oh My Pi credentials/i)).toBeVisible();
     expect(within(card).getByText(/Minimum version: 19.5.1/)).toBeVisible();
     expect(within(card).getByLabelText("Binary path for Oh My Pi local")).toHaveValue(
@@ -1687,8 +1757,8 @@ describe("ProviderSettingsView", () => {
       "win32",
     );
     const openCodeCard = screen.getByRole("article", { name: "OpenCode local" });
-    await user.click(within(openCodeCard).getByRole("button", { name: "Connection details" }));
-    await user.click(within(openCodeCard).getByRole("button", { name: "Runtime details" }));
+    await user.click(within(openCodeCard).getByText("Connection details"));
+    await user.click(within(openCodeCard).getByText("Runtime details"));
     expect(within(openCodeCard).getByText("Chat on Windows")).toBeVisible();
     expect(
       within(openCodeCard).getByText(
@@ -1707,8 +1777,8 @@ describe("ProviderSettingsView", () => {
       "win32",
     );
     const kiloCard = screen.getByRole("article", { name: "Kilo local" });
-    await user.click(within(kiloCard).getByRole("button", { name: "Connection details" }));
-    await user.click(within(kiloCard).getByRole("button", { name: "Runtime details" }));
+    await user.click(within(kiloCard).getByText("Connection details"));
+    await user.click(within(kiloCard).getByText("Runtime details"));
     expect(within(kiloCard).getByText("Chat on Windows")).toBeVisible();
     expect(
       within(kiloCard).getByText(
@@ -1727,7 +1797,7 @@ describe("ProviderSettingsView", () => {
       "darwin",
     );
     const macCard = screen.getByRole("article", { name: "OpenCode local" });
-    await user.click(within(macCard).getByRole("button", { name: "Connection details" }));
+    await user.click(within(macCard).getByText("Connection details"));
     expect(within(macCard).queryByText("Chat on Windows")).not.toBeInTheDocument();
   });
 
@@ -2009,8 +2079,8 @@ describe("ProviderSettingsView", () => {
     renderExpanded(<ProviderSettingsView {...fixture({ observed: observation() })} />);
     const card = screen.getByRole("article", { name: "Existing CLI" });
     expect(within(card).getByText("Ready")).toBeVisible();
-    expect(within(card).queryByText(/Process: Running/)).not.toBeInTheDocument();
-    await user.click(within(card).getByRole("button", { name: "Connection details" }));
+    expect(within(card).getByText(/Process: Running/)).not.toBeVisible();
+    await user.click(within(card).getByText("Connection details"));
     expect(within(card).getByText(/Process: Running/)).toBeVisible();
     expect(within(card).getByText("Model One")).toBeVisible();
     expect(within(card).getAllByText("Supported").length).toBeGreaterThan(0);
@@ -2030,16 +2100,16 @@ describe("ProviderSettingsView", () => {
     ).not.toBeInTheDocument();
 
     await user.click(within(card).getByRole("button", { name: "Details for Existing CLI" }));
-    expect(within(card).queryByText(/Process: Running/)).not.toBeInTheDocument();
+    expect(within(card).getByText(/Process: Running/)).not.toBeVisible();
     expect(
       within(card).getByRole("textbox", { name: "Search models for Existing CLI" }),
     ).toBeVisible();
 
     const search = within(card).getByRole("textbox", { name: "Search models for Existing CLI" });
-    const details = within(card).getByRole("button", { name: "Connection details" });
+    const details = within(card).getByText("Connection details");
     expect(search.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 
-    await user.click(within(card).getByRole("button", { name: "Connection details" }));
+    await user.click(within(card).getByText("Connection details"));
     expect(within(card).getByText(/Process: Running/)).toBeVisible();
   });
 
@@ -3783,10 +3853,12 @@ describe("ProviderSettingsView", () => {
     });
     render(<ProviderSettingsView {...props} />);
 
-    const disclosure = screen.getByRole("button", { name: "Agent-eligible models" });
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("checkbox", { name: "Existing CLI — Model One" })).toBeNull();
-    await user.click(disclosure);
+    const disclosure = fold("Agent-eligible models");
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(
+      screen.getByRole("checkbox", { name: "Existing CLI — Model One", hidden: true }),
+    ).not.toBeVisible();
+    await user.click(within(disclosure).getByText("Agent-eligible models"));
 
     expect(
       screen.getByText(/never configures credentials, activates a provider, or widens authority/i),
@@ -3819,9 +3891,9 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
-    const disclosure = screen.getByRole("button", { name: "Agent-eligible models" });
-    expect(within(disclosure).getByText("2")).toBeVisible();
-    await user.click(disclosure);
+    const disclosure = fold("Agent-eligible models");
+    expect(within(disclosure).getByText("2 models")).toBeVisible();
+    await user.click(within(disclosure).getByText("Agent-eligible models"));
 
     const stale = screen.getByRole("checkbox", {
       name: "Existing CLI — model-gone (unavailable)",
@@ -3838,7 +3910,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ observed: observation({ readiness: "unauthenticated" }) });
     render(<ProviderSettingsView {...props} />);
 
-    await user.click(screen.getByRole("button", { name: "Agent-eligible models" }));
+    await user.click(within(fold("Agent-eligible models")).getByText("Agent-eligible models"));
 
     expect(screen.queryByRole("checkbox", { name: /Model One/ })).toBeNull();
     expect(screen.getByText(/No configured, ready models are available/i)).toBeVisible();
@@ -3884,7 +3956,7 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Agent-eligible models" }));
+    await user.click(within(fold("Agent-eligible models")).getByText("Agent-eligible models"));
 
     expect(screen.getByRole("checkbox", { name: "Foundry — Flash" })).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: "Foundry — Plain" })).toBeNull();
@@ -4038,9 +4110,7 @@ describe("ProviderSettingsView", () => {
     await user.click(
       within(detectedCard).getByRole("button", { name: "Details for Detected Codex" }),
     );
-    await user.click(
-      within(detectedCard).getByRole("button", { name: "Locate binary for Detected Codex" }),
-    );
+    await chooseCardAction(user, "Detected Codex", "Locate binary…");
     expect(onLocateBinary).toHaveBeenLastCalledWith(id);
     expect(await within(detectedCard).findByRole("status")).toHaveTextContent(
       "Octant checked the chosen binary and will use it (codex-cli 0.48.0).",
@@ -4052,9 +4122,7 @@ describe("ProviderSettingsView", () => {
     await user.click(
       within(missingCard).getByRole("button", { name: "Details for Missing OpenCode" }),
     );
-    await user.click(
-      within(missingCard).getByRole("button", { name: "Locate binary for Missing OpenCode" }),
-    );
+    await chooseCardAction(user, "Missing OpenCode", "Locate binary…");
     expect(onLocateBinary).toHaveBeenLastCalledWith(missingId);
     expect(
       await within(missingCard).findByText(
@@ -4063,7 +4131,8 @@ describe("ProviderSettingsView", () => {
     ).toBeVisible();
   });
 
-  it("offers Locate binary only with a native picker and only for runtimes it can check", () => {
+  it("offers Locate binary only with a native picker and only for runtimes it can check", async () => {
+    const user = userEvent.setup();
     const glm = provider({
       displayName: "GLM",
       driverKind: "glm",
@@ -4074,7 +4143,7 @@ describe("ProviderSettingsView", () => {
       },
     });
     const { unmount } = renderExpanded(<ProviderSettingsView {...fixture()} />);
-    expect(screen.queryByRole("button", { name: /^Locate binary for/ })).toBeNull();
+    expect(await cardMenuActions(user, "Existing CLI")).not.toContain("Locate binary…");
     unmount();
 
     renderExpanded(
@@ -4083,7 +4152,7 @@ describe("ProviderSettingsView", () => {
         onLocateBinary={vi.fn(async () => ({ kind: "cancelled" }) as const)}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Locate binary for GLM" })).toBeNull();
+    expect(await cardMenuActions(user, "GLM")).not.toContain("Locate binary…");
   });
 
   it("opens a provider as a page of its own and goes back to the list", async () => {
@@ -4129,14 +4198,15 @@ describe("ProviderSettingsView", () => {
     const details = await screen.findByRole("button", { name: /^Details for / });
     await waitFor(() => expect(details).toHaveAttribute("aria-expanded", "true"));
 
-    const runtime = screen.getByRole("button", { name: "Runtime details" });
-    expect(runtime).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("region", { name: "Capabilities" })).toBeNull();
+    const runtime = fold("Runtime details");
+    expect(runtime).not.toHaveAttribute("open");
+    expect(screen.getByRole("region", { name: "Capabilities", hidden: true })).not.toBeVisible();
     // What is on or failing stays readable while the grid is closed.
     expect(screen.getByRole("switch", { name: /^Enable / })).toBeVisible();
 
-    await user.click(runtime);
-    expect(runtime).toHaveAttribute("aria-expanded", "true");
+    await user.click(within(runtime).getByText("Runtime details"));
+    expect(runtime).toHaveAttribute("open");
+    await user.click(screen.getByText("Connection details"));
     expect(screen.getByRole("region", { name: "Capabilities" })).toBeVisible();
   });
 

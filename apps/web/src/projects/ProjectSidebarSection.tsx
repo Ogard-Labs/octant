@@ -2,8 +2,10 @@ import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import {
+  describeProjectRollup,
   NO_THREAD_ROW_STATE,
   sidebarThreadStatusIcon,
+  THREAD_STATUS_NAME,
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
@@ -156,9 +158,7 @@ import {
 } from "../shell/activityViewModel";
 import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
-  describeSidebarProjectStatus,
   rollUpSidebarProjectStatus,
-  SIDEBAR_THREAD_STATUS_LABEL,
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
 import { groupThreadsByProject, nestFollowUpThreads } from "./projectThreadGrouping";
@@ -265,7 +265,7 @@ export interface ThreadFoldersSidebarBinding {
 const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
   normalizeFilters: normalizeProjectViewFilters,
   statusOrder: SIDEBAR_THREAD_STATUS_ORDER,
-  statusLabel: SIDEBAR_THREAD_STATUS_LABEL,
+  statusLabel: THREAD_STATUS_NAME,
   ThreadListViewGroup,
 };
 
@@ -804,6 +804,17 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const projectHeadings = activity.groups.some((group) => group.project !== undefined);
   // Only the upper list goes flat. The pinned groups keep their counts and folds.
   const listHeadings = arrangement !== "status" || statusHeadings || projectHeadings;
+  // A status list in which no row has a state says so over its rows, as the
+  // headings' Idle does: "By status" over Project groups alone named one
+  // thing and showed another.
+  const idleRun =
+    arrangement === "status" &&
+    !statusHeadings &&
+    rollUpSidebarProjectStatus(
+      activity.groups.flatMap((group) =>
+        group.threads.map((thread) => threadRowStatusInput(thread)),
+      ),
+    ) === undefined;
   const hasVisibleThreads =
     (threadsByProject !== undefined &&
       (unfiled.length > 0 ||
@@ -1248,9 +1259,13 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       <span className="oct-nav-group sidebar-section">
         {viewingArchivedProjects
           ? "Archived Projects"
-          : { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
-              arrangement
-            ]}
+          : // The heading names the view as the filter menu's Show threads as does.
+            {
+              activity: "Activity feed",
+              status: "By status",
+              projects: "Project tree",
+              folders: "Folders",
+            }[arrangement]}
       </span>
       <div className="project-section__header-actions">
         {viewingArchivedProjects && currentFilters !== undefined ? (
@@ -1560,6 +1575,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                           pinTarget={pinTarget}
                           counted={arrangement === "status"}
                           headings={listHeadings}
+                          {...(idleRun ? { lead: "Idle" } : {})}
                           groups={activity.groups}
                           mode={activityMode}
                           lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
@@ -2085,7 +2101,7 @@ function ProjectStatusRollup(props: {
     props.threads.map((thread) => threadRowStatusInput(thread, now)),
   );
   if (rollup === undefined) return null;
-  const label = describeSidebarProjectStatus(props.projectName, rollup);
+  const label = describeProjectRollup(props.projectName, rollup);
   const Icon = sidebarThreadStatusIcon(rollup.status);
   return (
     <span aria-label={label} className="project-row__rollup" role="img" title={label}>
@@ -2281,6 +2297,8 @@ function ActivityThreadList(props: {
   readonly pinTarget?: boolean;
   /** False draws each group as rows alone, with no heading and no fold. */
   readonly headings?: boolean;
+  /** A caption over every group, the state all of them share. */
+  readonly lead?: string;
 }) {
   // Every other group is bounded by its day. "Earlier" is everything older than
   // a week, so it is the one group that only grows, and left open it pushed the
@@ -2314,6 +2332,11 @@ function ActivityThreadList(props: {
   );
   return (
     <div className="activity-nav">
+      {/* A caption, not a heading: the groups under it keep their own, and
+          the tour's Projects step points at the list's first heading. */}
+      {props.lead === undefined ? null : (
+        <p className="oct-nav-group sidebar-section">{props.lead}</p>
+      )}
       {props.groups.map((group) => {
         const headed = props.headings !== false;
         const statusFold = headed && props.counted === true;

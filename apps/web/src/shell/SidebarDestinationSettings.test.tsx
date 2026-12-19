@@ -19,7 +19,6 @@ describe("SidebarDestinationSettings", () => {
       "Agents",
       "Automations",
       "Artifacts",
-      "Image generator",
     ]) {
       expect(screen.getByRole("combobox", { name: `${label} visibility` })).toHaveTextContent(
         ["New thread", "Board", "Pull requests", "Issues", "Linear", "Projects"].includes(label)
@@ -27,6 +26,13 @@ describe("SidebarDestinationSettings", () => {
           : "Menu only",
       );
     }
+  });
+
+  it("does not list the Image generator, which opens from Artifacts", () => {
+    render(<SidebarDestinationSettings customization={untouched} onChange={vi.fn()} />);
+    expect(
+      screen.queryByRole("combobox", { name: "Image generator visibility" }),
+    ).not.toBeInTheDocument();
   });
 
   it("does not list Plugins, which the sidebar no longer draws, and still moves a row past its stored place", async () => {

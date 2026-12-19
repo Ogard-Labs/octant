@@ -200,7 +200,13 @@ quoted path) sits under a folded **Fix it by hand** line below the buttons, in
 the mono face, because a shell command in running text read as the main
 instruction. The fold is marked with the app's chevron, drawn in the window's
 own document, which turns down when open; the native disclosure triangle read
-as another program's control. The running text writes a folder in the home
+as another program's control. The window is as tall as its page, between 120 and
+480px: it measures the page after each load and when the fold opens or closes,
+in an isolated world of its own (the page's script stays off), so nothing
+stands empty under the closed fold and opening it grows the window. At a fixed
+260px a short reason left an 80px band. A focused button or fold line shows the app's one focus edge
+(2px of the ink at 62%, the solid button's in the page colour) in both schemes,
+where the system ring was orange in light and blue in dark. The running text writes a folder in the home
 folder from `~`, because the whole absolute path filled its first lines; the
 command under the fold keeps the whole path, as it is typed. Every other button in these windows (Quit alone, a notice's
 Close, the data move's Cancel) is outlined, and the data move's Open Octant is
@@ -401,9 +407,12 @@ megabytes, the limits in force as set and as resolved for this machine, the last
 relief as counts, and any unclean stop) and nothing named:
 no provider, thread, or path. The renderer shows it as one dismissible, quiet
 notice and as rows in Settings > Host, only when the host stopped something, when
-memory was very low, or after an unclean stop. The Memory limits control (an
-Automatic or Custom choice with two fields) sits in its own Memory section on
-the same page whenever the host reports memory. Dismissal is local to the
+memory was very low, or after an unclean stop. The Memory limits control sits in its own Memory section on
+the same page whenever the host reports memory: a select at the row's end
+whose Automatic applies as it is chosen, and whose Custom opens two rows, Low
+at and Very low at (the shared number field in GB), with an Apply custom
+limits row holding Save, since a pair is saved together (a Save after the
+select pushed it off the content edge). Dismissal is local to the
 renderer. Nothing leaves the machine.
 
 The host keeps `host-memory.json` in its data directory (owner-only: the last
@@ -523,6 +532,11 @@ could relieve), and first run offers the same move under Optional setup
 Octant's desktop app on macOS and Linux;
 Windows keeps its data in the native profile folder and shows no Data folder
 row, and Nightly's own test data is not affected.
+
+On a Mac the row also shows the folder in Finder. That request carries no
+path: the main process reveals the data folder it opened, so a renderer can
+never ask it to reveal another folder, and Nightly, which never shows the
+row, has no such request.
 
 - **Where the choice lives.** `~/.octant/data-location.json`, outside every
   data folder, so the desktop, the `octant` command and the background service

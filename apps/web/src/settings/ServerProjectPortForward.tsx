@@ -3,8 +3,8 @@ import type { ServerProjectsClient } from "@octant/client-runtime";
 import type { ServerProject, ServerPortForwardView } from "@octant/contracts/server-projects";
 import { remoteForwardNote } from "../home/runningServices";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
+import { SettingsFold } from "./primitives";
 
 /**
  * Forwards any TCP port on a server Project's server, such as a database, to
@@ -70,11 +70,7 @@ export function ServerProjectPortForward(props: {
   const running = view !== null && (view.status === "listening" || view.status === "lost");
   const valid = /^\d+$/.test(remotePort) && Number(remotePort) > 0 && Number(remotePort) <= 65535;
   return (
-    <OctantCollapsible
-      className="w-full min-w-0"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      summary="Forward a port"
-    >
+    <SettingsFold className="shield-servers__fold" onOpenChange={setOpen} title="Forward a port">
       <p className="shield-servers__note">
         Reach any TCP port on 127.0.0.1 of this Project's server, such as a database, from tools on
         this computer. It ends after an hour.
@@ -129,6 +125,6 @@ export function ServerProjectPortForward(props: {
           Forward port
         </OctantButton>
       )}
-    </OctantCollapsible>
+    </SettingsFold>
   );
 }

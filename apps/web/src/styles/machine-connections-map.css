@@ -47,6 +47,15 @@
   container-type: inline-size;
 }
 
+/* In the section's group the map is drawn on the group's own ground: a second
+   card inside the first read as a box in a box. */
+.settings-view .connections-map.settings-panel__body > .connections-map__canvas {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
 .connections-map__nodes {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

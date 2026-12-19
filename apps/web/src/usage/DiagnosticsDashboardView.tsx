@@ -3,7 +3,7 @@ import { BarListBlock } from "../canvas/blocks/BarListBlock";
 import { ChartBlock } from "../canvas/blocks/ChartBlock";
 import { DataBlocks } from "../canvas/blocks/DataBlocks";
 import { SurfaceSection } from "../surface/SurfaceHeader";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { SettingsFold } from "../settings/primitives";
 import { diagnosticsDashboard } from "./diagnosticsDashboard";
 
 /**
@@ -26,13 +26,16 @@ export function DiagnosticsDashboardView(props: {
             <DataBlocks block={block} key={block.blockId} />
           ))}
         </section>
-        <OctantCollapsible className="turn-diagnostics__details" summary="More turn metrics">
+        <SettingsFold
+          className="turn-diagnostics__card turn-diagnostics__fold"
+          title="More turn metrics"
+        >
           <div className="diagnostics-dashboard__more">
             {dashboard.more.map((block) => (
               <DataBlocks block={block} key={block.blockId} />
             ))}
           </div>
-        </OctantCollapsible>
+        </SettingsFold>
       </div>
 
       {dashboard.turnsOverTime === undefined ? null : (

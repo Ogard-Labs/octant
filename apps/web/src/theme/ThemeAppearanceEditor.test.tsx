@@ -35,7 +35,7 @@ function controller(): ThemeController {
 
 /** The blocks each page's half of the theme editor draws. */
 const BLOCKS_BY_PART = [
-  ["look", ["Colour scheme", "Accessibility", "Import or export theme"]],
+  ["look", ["Color scheme", "Accessibility", "Import or export theme"]],
   ["text", ["Typography"]],
 ] as const;
 
@@ -154,7 +154,7 @@ describe("ThemeAppearanceEditor", () => {
     });
     const custom = { ...draft, lightPresetId: decodeThemePresetId("custom") };
     rerender(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft: custom }} />);
-    const field = screen.getByLabelText("Light ink colour");
+    const field = screen.getByLabelText("Light ink color");
     fireEvent.change(field, { target: { value: "#f8f8f7" } });
     fireEvent.blur(field);
     expect(screen.getByRole("alert")).toHaveTextContent(/text-strong.*1.00/);
@@ -164,7 +164,7 @@ describe("ThemeAppearanceEditor", () => {
       customThemeLight: expect.objectContaining({ ink: "#0d0d0f", contrast: "soft" }),
     });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByLabelText("Light ink colour")).toHaveValue("#0d0d0f");
+    expect(screen.getByLabelText("Light ink color")).toHaveValue("#0d0d0f");
   });
 
   it("previews a project and conversation in the current mode and keeps mode switching on the keyboard", async () => {
@@ -196,9 +196,9 @@ describe("ThemeAppearanceEditor", () => {
     const { rerender } = render(
       <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
     );
-    const palette = within(screen.getByRole("radiogroup", { name: "Accent colour" }));
+    const palette = within(screen.getByRole("radiogroup", { name: "Accent color" }));
     expect(palette.getAllByRole("radio")).toHaveLength(6);
-    const more = screen.getByRole("button", { name: "Show more accent colours" });
+    const more = screen.getByRole("button", { name: "Show more accent colors" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     more.focus();
     await user.keyboard("{Enter}");
@@ -223,7 +223,7 @@ describe("ThemeAppearanceEditor", () => {
           controller={{ ...controller(), settings, draft: settings }}
         />,
       );
-      await user.click(screen.getByRole("button", { name: "Show more accent colours" }));
+      await user.click(screen.getByRole("button", { name: "Show more accent colors" }));
       const paint = (name: string) =>
         screen.getByRole("radio", { name }).style.getPropertyValue("--settings-accent-swatch");
       expect(paint("Mono")).not.toBe(paint("White"));
@@ -232,7 +232,7 @@ describe("ThemeAppearanceEditor", () => {
     }
   });
 
-  it("offers Colour and Mono styles, shows a stored Vivid row as Colour, and lets the Mono swatch set Mono", async () => {
+  it("offers Color and Mono styles, shows a stored Vivid row as Color, and lets the Mono swatch set Mono", async () => {
     const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
     const user = userEvent.setup();
     const vivid = { ...DEFAULT_THEME_SETTINGS, style: "vivid" as const };
@@ -242,7 +242,7 @@ describe("ThemeAppearanceEditor", () => {
         controller={{ ...controller(), applyPatch, settings: vivid, draft: vivid }}
       />,
     );
-    expect(screen.getByRole("button", { name: "Colour" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Color" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Mono" }));
     expect(applyPatch).toHaveBeenCalled();
   });

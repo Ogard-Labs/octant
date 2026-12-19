@@ -58,3 +58,16 @@
   gap: var(--oct-space-2);
   margin-block-start: var(--oct-space-1);
 }
+
+/* Move to a new worktree says its one decision in two lines; the rest of the
+   move waits under What happens, in the dialog's secondary ink. */
+.move-to-worktree__more {
+  margin: calc(-1 * var(--oct-space-2)) 0 var(--oct-space-4);
+}
+
+.move-to-worktree__more > p {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-line-snug);
+}

@@ -6,10 +6,13 @@ How a thread reads in Chat, Work, and Code: the turn header, the transcript, wha
 
 Every assistant reply in Chat, Work, and Code opens with the same line: who
 answered (provider and model as the picker names them), how the turn stands
-(Working, Waiting for approval, Completed with how long it took, Failed with
+(Working, Needs you, Completed with how long it took, Failed with
 the host's sanitized reason on the line below, in the secondary ink: the status
 word alone carries the outcome's colour), and when it last changed at the
-right edge. While a turn runs and has a start time, the header holds no status;
+right edge. A turn that waits on the person says **Needs you**, the name its
+sidebar row uses, in the header and in Code's waiting line alike, where both
+said "Waiting for approval"; a Code turn the host parked itself says
+"Waiting". While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away
@@ -304,9 +307,12 @@ message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
 reply before it (maintainer request, 2026-11-30). An older reply's row gives
-all of its 28px up, so a reply's last line stands one 32px turn gap (the
-window's 20px and the next message's 12px) above the next message; a reply's
-empty completed header adds nothing. A message's and a reply's More actions
+20 of its 28px up in every mode, as a message's row does (one shared rule:
+Code alone once overrode a 28px default), so shown on hover it ends where the
+next message's box begins, 12px above its bubble, and at rest a reply's last
+line stands 40px above the next message (2026-12-18: given up whole for one
+32px turn gap, the shown row ended 4px above the next bubble at 900); a
+reply's empty completed header adds nothing. A message's and a reply's More actions
 stands at the end of that foot row, after Copy, the link and the time, outside
 the bubble at every width: at the turn's top corner it lay inside the bubble,
 and above a reply that opened with a Canvas card it floated on a line of its
@@ -389,9 +395,11 @@ Their interface type scales independently of the transcript. Tool rows are
 mark (spinner, check, cross), indented together and parted by their height
 alone. While a card above the composer holds the turn on the person, an
 unfinished call shows the clock mark with no running clock, and a Code turn
-with no reply yet reads "Waiting for you" in the meta ink where it reads
+with no reply yet reads "Needs you" in the meta ink where it reads
 "Thinking…"; a spinner and a ticking timer said the call was running while it
-waited for the answer. A call that failed or was stopped still names what it
+waited for the answer. "Needs you" is the one name for that state, as the
+thread title's chip says it (2026-12-18: "Waiting for you" under the call
+beside "Needs you" in the title read as two states). A call that failed or was stopped still names what it
 ran ("bash ls -la"), as it did while running. Rows have no line between them
 (a hairline under every row made a turn's
 steps read as a table); at
@@ -728,7 +736,9 @@ end of a following transcript, **Jump to latest** stands in the gap between
 the transcript and the composer, centred on the thread column, its bottom edge
 8px above the composer's top edge: a small outline icon button with a down
 arrow, named and titled "Jump to latest". The transcript's text fades out
-before the button's top edge while it shows, so it lies on no line of text;
+over the 24px above its last 24px while it shows, so it is gone 12px above the
+button's top edge and the button lies on no line of text (2026-12-18: gone 4px
+above it, the last line read as touching the button);
 when a card or a held queue stands between the transcript and the composer,
 the button keeps to the transcript's foot above it. Floating inside the
 transcript, it sat on the text, and over a held queue it rose to mid-pane. It
@@ -1340,14 +1350,20 @@ account face and the account menu's Plan usage group, on a start screen as the [
 centred under the composer, as a ring round each account's logo in the
 [model picker's rail](#model-picker), and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
-context window and **This thread, all requests**, the cumulative tokens recorded for this
-thread. Three figures read usage, and each label says what it counts, because
-they count different things and read as contradictions under one name: the
-context popover's **Input, all turns** and **Output, all turns** sum the
-provider's turn reports; Environment's total sums every request the usage
-ledger recorded for the thread, across sessions; the Agents card's **Session
-usage** is the coordination session's own requests. All three use one compact
-form (`55.2K`). The plan meter uses the start
+context window and **Used by this thread**. A thread's usage is read one way
+wherever it shows, under two names: **In context now**, what the last request
+held, shown only when the runtime reported it, and **Used by this thread**, the
+sum of input and output over every request the usage ledger recorded for the
+thread, across sessions. The composer's context popover, Environment and the
+Agents tool give the same figure under that name, in one form (`57.1K tokens
+(55.2K in · 1.9K out)`); the provider's own sum of its turns and the
+coordination session's own count are no longer shown beside it, since three
+numbers for one thread read as a contradiction (2026-12-18). Where the Agents
+card is narrower than 400px (the side panel's sheet) its value keeps one line,
+`57.1K tokens`, with the split in its tooltip, since the bracket wrapped and left
+"out)" alone. The Agents card's
+**Session stats** keeps only how the session's requests ran (cache, speed,
+first token). The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
@@ -1731,7 +1747,9 @@ the current composer as the destination, with its mode and Project when known.
 
 The row offers **Restore**, **Add to draft** when content would be combined,
 or the reason the draft cannot move. The accessible action names and removal
-confirmation identify the draft by its preview and known Project. From search,
+confirmation identify the draft by its preview and known Project. The dialog
+opens on its Close button, not in search: a search focused on open drew its
+stepped edge and read heavier than the list it filters. From search,
 Enter takes a compatible result only when it is the sole match. Down focuses
 the first available draft. Up and Down move between available drafts, skipping
 Remove, and Up from the first returns to search. Tab reaches Remove. Escape
@@ -1954,7 +1972,12 @@ the rounded percentage is in its tooltip and accessible name, never beside it,
 since a `0%` beside the ring in threads with a known window and a bare ring in
 the rest read as two different controls. While healthy (`< 80%`)
 the ring stays calm monochrome meta ink; warning alerts step it to the strong ink,
-and from 80% used or exhausted it turns danger red. It
+and from 80% used or exhausted it turns danger red. A thread whose window no
+one named shows the full faint track alone, never an arc: an account quota's
+share drawn there read as a spinner, so the quota keeps the ring's alert dot,
+its accessible name and its rows in the popover (2026-12-18). That popover is
+headed **Context and usage**, what the ring is, and gives **In context now**
+when reported and **Used by this thread**. It
 opens an opaque 320px popover: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
@@ -1976,8 +1999,8 @@ either case one `Other (provider)` remainder so the parts add up to what the
 window holds. When Octant sent instructions, skills or attachments it cannot
 count (the runtime does not say what it keeps, it compacted, or a turn went
 uncounted), a line under the key says why they are in the remainder. With no parts it shows used and
-free. The thread's input and output totals stay apart because they are sums over
-turns, not parts of the window. A part Octant counted is marked `Estimated`,
+free. **Used by this thread** stays apart from the parts because it is a sum
+over requests, not a part of the window. A part Octant counted is marked `Estimated`,
 with its accuracy (the existing exact tokenizer, model-family estimate and
 conservative estimate labels) in the part's tooltip and in a line under the key;
 the remainder after an estimate is marked the same way. Counts (tools, MCP, memory
@@ -2101,9 +2124,10 @@ into a field in place with **Save message** and **Cancel edit**.
 The count precedes the bubbles and ends at their trailing edge, so the line
 and the messages under it share one edge. While a card that asks stands above
 the composer (a provider's question or a tool approval, in Code and in Chat), an unheld queue folds to that one line with **Show**,
-which opens the bubbles in place (and **Hide** folds them again); with the
-card's note and the composer, four stacked blocks left the card cramped at the
-foot of the thread. A held queue never folds. With nothing asking above it,
+which opens the bubbles in place (and **Hide** folds them again), and the line
+is the card's last row, under its answers and the note field (maintainer
+decision, 2026-12-18): card, note field, queue line and composer were four
+stacked blocks at the foot of the thread, and now they are two. A held queue never folds. With nothing asking above it,
 the queue stands one turn's space under the last reply, as a person's message
 would: the transcript's foot alone, without the composer's own top margin,
 which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,

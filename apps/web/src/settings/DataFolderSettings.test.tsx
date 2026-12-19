@@ -17,7 +17,7 @@ describe("DataFolderSettings", () => {
     );
     expect(
       await screen.findByTitle("/Users/ada/Library/Application Support/Octant"),
-    ).toHaveTextContent("~/Library/Application Support/Octant");
+    ).toHaveTextContent(/^Octant$/);
     unmount();
 
     const readUnsupported = vi.fn(
@@ -29,6 +29,21 @@ describe("DataFolderSettings", () => {
     await waitFor(() => expect(readUnsupported).toHaveBeenCalledOnce());
     await act(async () => undefined);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("offers Show in Finder only where the desktop can show the folder", async () => {
+    const user = userEvent.setup();
+    const revealDataFolder = vi.fn(async () => undefined);
+    const { unmount } = render(
+      <DataFolderSettings bridge={{ readDataFolder: async () => usual, revealDataFolder }} />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Show in Finder" }));
+    expect(revealDataFolder).toHaveBeenCalledWith();
+    unmount();
+
+    render(<DataFolderSettings bridge={{ readDataFolder: async () => usual }} />);
+    expect(await screen.findByRole("button", { name: "Move…" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show in Finder" })).not.toBeInTheDocument();
   });
 
   it("asks before moving, naming the size, the destination and that the old folder stays", async () => {

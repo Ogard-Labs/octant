@@ -193,10 +193,12 @@ describe("This week on Home", () => {
     );
     render(<Harness read={source.read} />);
     const card = await figure("Pull requests merged");
-    expect(card).toHaveAttribute("title", "Pull requests merged · Recorded by Octant");
     const explanation = "GitHub is not connected — showing what Octant recorded.";
-    expect(within(card).getByText("Octant only")).toBeVisible();
-    expect(within(card).getByTitle(explanation)).toBeInTheDocument();
+    expect(card).toHaveAttribute(
+      "title",
+      `Pull requests merged · Recorded by Octant · ${explanation}`,
+    );
+    expect(within(card).queryByText("Octant only")).toBeNull();
     expect(within(card).getByText(explanation)).toBeInTheDocument();
     expect(within(await figure("Successful runs")).queryByText("Octant only")).toBeNull();
   });
@@ -212,17 +214,17 @@ describe("This week on Home", () => {
     });
     render(<Harness read={source.read} />);
     const merged = await figure("Pull requests merged");
-    expect(within(merged).getByText("Octant only")).toBeVisible();
     expect(within(merged).getByRole("button", { name: /2. Show records/ })).toBeVisible();
+    // No value is the dash alone, whatever the reason; the reason is its tooltip.
     const closed = await figure("Issues closed");
-    expect(within(closed).getByText("—")).toBeVisible();
-    expect(within(closed).getByText("Unavailable")).toBeVisible();
-    expect(within(closed).getByTitle(/GitHub sign-in is not stored safely/)).toBeInTheDocument();
+    expect(within(closed).getByText("–")).toBeVisible();
+    expect(within(closed).queryByText("Unavailable")).toBeNull();
+    expect(closed.getAttribute("title")).toMatch(/GitHub sign-in is not stored safely/);
     expect(within(closed).queryByRole("button")).toBeNull();
     expect(within(await figure("Successful runs")).getByText("0")).toBeVisible();
   });
 
-  it("explains missing totals once in the overview and names the reason on each affected figure", async () => {
+  it("names the reason for each missing total in its tooltip, with no sentence of its own", async () => {
     const source = reads((query) =>
       query.kind === "read" && query.card === "releases-published"
         ? view({ status: "unavailable", reason: "not-recorded", records: [] })
@@ -255,11 +257,19 @@ describe("This week on Home", () => {
     );
     const reason = "GitHub is not connected. Octant has no records for this period.";
     const merged = await figure("Pull requests merged");
-    await waitFor(() => expect(merged).toHaveAccessibleDescription(reason));
-    expect(await figure("Issues closed")).toHaveAccessibleDescription(reason);
-    expect(within(await figure("Releases published")).getByText("Not recorded yet.")).toBeVisible();
-    expect(await figure("Successful runs")).not.toHaveAccessibleDescription(reason);
-    expect(screen.getByText(reason)).toBeVisible();
+    await waitFor(() =>
+      expect(merged).toHaveAccessibleDescription(expect.stringContaining(reason)),
+    );
+    expect(await figure("Issues closed")).toHaveAccessibleDescription(
+      expect.stringContaining(reason),
+    );
+    expect(await figure("Releases published")).toHaveAccessibleDescription(
+      expect.stringContaining("Not recorded yet."),
+    );
+    expect(await figure("Successful runs")).not.toHaveAccessibleDescription(
+      expect.stringContaining(reason),
+    );
+    expect(document.querySelector(".home-figures__note")).toBeNull();
   });
 
   it("leaves a missing figure its dash alone once another figure counts something", async () => {
@@ -326,8 +336,8 @@ describe("This week on Home", () => {
     );
     render(<Harness read={source.read} />);
     const card = await figure("Pull requests merged");
-    expect(within(card).getByText("—")).toBeVisible();
-    expect(within(card).getByText("Sign-in required")).toBeVisible();
+    expect(within(card).getByText("–")).toBeVisible();
+    expect(within(card).queryByText("Sign-in required")).toBeNull();
     expect(
       within(card).getByText(
         "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example.",
@@ -341,7 +351,10 @@ describe("This week on Home", () => {
     const card = await figure("Pull requests merged");
     expect(await within(card).findByText("0")).toBeInTheDocument();
     expect(within(card).getByText("None this week.")).toBeInTheDocument();
-    expect(card).toHaveAttribute("title", "Pull requests merged · Your GitHub account");
+    expect(card).toHaveAttribute(
+      "title",
+      "Pull requests merged · Your GitHub account · None this week.",
+    );
   });
 
   it("shows a dash, the reason and the source when a figure cannot be read", async () => {
@@ -350,9 +363,12 @@ describe("This week on Home", () => {
     );
     render(<Harness read={source.read} />);
     const card = await figure("Pull requests merged");
-    expect(await within(card).findByText("—")).toBeInTheDocument();
+    expect(await within(card).findByText("–")).toBeInTheDocument();
     expect(within(card).getByText("The source's rate limit was reached.")).toBeInTheDocument();
-    expect(card).toHaveAttribute("title", "Pull requests merged · Your GitHub account");
+    expect(card).toHaveAttribute(
+      "title",
+      "Pull requests merged · Your GitHub account · The source's rate limit was reached.",
+    );
   });
 
   it("reads the same count as the last window without a delta", async () => {

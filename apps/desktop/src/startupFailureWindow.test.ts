@@ -6,6 +6,7 @@ import { showStartupFailure } from "./startupFailureElectron";
 import {
   NOTICE_CLOSE_URL,
   STARTUP_FAILURE_ALTERNATIVE_URL,
+  STARTUP_FAILURE_FIT_URL,
   STARTUP_FAILURE_QUIT_URL,
   createNotices,
   showStartupFailureWindow,
@@ -21,11 +22,27 @@ const electron = vi.hoisted(() => {
     readonly isVisible: () => boolean;
     readonly on: (event: string, listener: () => void) => void;
   }> = [];
+  /** The page's height as the window measures it, its navigation listeners, and the heights it took. */
+  const page = { height: 181 };
+  const navigations: Array<(event: { preventDefault: () => void }, url: string) => void> = [];
+  const heights: number[] = [];
   class FakeBrowserWindow {
     static getAllWindows = () => windows;
     #visible = false;
     #owner: unknown = null;
-    readonly webContents = { setWindowOpenHandler: () => undefined, on: () => undefined };
+    #size = [520, 260];
+    readonly webContents = {
+      setWindowOpenHandler: () => undefined,
+      on: (event: string, listener: (typeof navigations)[number]) => {
+        if (event === "will-navigate") navigations.push(listener);
+      },
+      executeJavaScriptInIsolatedWorld: async () => page.height,
+    };
+    getContentSize = () => [...this.#size];
+    setContentSize = (width: number, height: number) => {
+      this.#size = [width, height];
+      heights.push(height);
+    };
     constructor() {
       calls.push("create");
     }
@@ -46,7 +63,7 @@ const electron = vi.hoisted(() => {
     on = () => undefined;
     once = () => undefined;
   }
-  return { calls, windows, FakeBrowserWindow };
+  return { calls, windows, page, navigations, heights, FakeBrowserWindow };
 });
 vi.mock("electron", () => ({
   app: {
@@ -537,6 +554,31 @@ describe("the failure window in the desktop app", () => {
       "move to the top",
       "focus",
     ]);
+  });
+
+  it("is as tall as its page, so nothing stands empty under the fold and opening it grows the window", async () => {
+    electron.windows.length = 0;
+    electron.heights.length = 0;
+    electron.navigations.length = 0;
+    electron.page.height = 181;
+    await failToStart();
+    // Fitted before it was shown.
+    expect(electron.heights).toEqual([181]);
+
+    const fold = async (height: number) => {
+      electron.page.height = height;
+      const prevented = vi.fn();
+      for (const listener of electron.navigations) {
+        listener({ preventDefault: prevented }, STARTUP_FAILURE_FIT_URL);
+      }
+      expect(prevented).toHaveBeenCalled();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    await fold(238);
+    await fold(181);
+    await fold(2000);
+
+    expect(electron.heights).toEqual([181, 238, 181, 480]);
   });
 
   it("goes back over a launch window that opens after it", async () => {

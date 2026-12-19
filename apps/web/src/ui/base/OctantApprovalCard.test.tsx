@@ -43,7 +43,7 @@ describe("the card every ask is drawn on", () => {
     const answers = within(card).getAllByRole("button");
     expect(answers.map((button) => [button.textContent, button.dataset.variant])).toEqual([
       ["Deny", "outline"],
-      ["Remember for this Project", "secondary"],
+      ["Remember for this Project", "outline"],
       ["Allow once", "solid"],
     ]);
   });

@@ -304,34 +304,30 @@
   flex: 0 0 auto;
 }
 
-/* Late sections keep the same slot. Chips beyond More stay measurable at
-   their natural width without taking part in keyboard navigation. The chips
-   end where the rows' controls end, so More never sits past them. */
+/* Late sections keep at least the one line's slot. Every chip shows: the row
+   wraps onto a second line where the column ends, the rows' controls' edge,
+   rather than hiding chips behind More while their boxes ran sideways past
+   the column (Limits measured 1632 against a 1216 edge). */
 .settings-view__outline {
-  height: 28px;
+  min-height: 28px;
   min-width: 0;
   padding-inline-end: var(--oct-space-4);
 }
 
 .settings-view__outline ul {
   display: flex;
-  height: 100%;
+  flex-wrap: wrap;
+  min-height: 28px;
   align-items: center;
   gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
-  overflow: clip;
   list-style: none;
 }
 
 .settings-view__outline li {
   display: flex;
   flex: 0 0 auto;
-}
-
-.settings-view__outline li[inert] {
-  order: 1;
-  visibility: hidden;
 }
 
 .settings-view__outline-link {
@@ -357,8 +353,7 @@
   background: var(--oct-wash-pressed);
 }
 
-.settings-view__outline-link[aria-current="location"],
-.settings-view__outline-link[aria-expanded="true"] {
+.settings-view__outline-link[aria-current="location"] {
   background: var(--oct-fill-2);
   color: var(--octant-text-primary);
 }
@@ -855,11 +850,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   display: inline;
 }
 
-.host-resources__keep-awake-status {
-  display: block;
-  min-height: 1lh;
-}
-
 .setgroup-note {
   margin: 0;
   padding: 0 0 12px;
@@ -873,14 +863,14 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 /* Compound editors (multi-field controls) stack under their label instead of
    hanging off the right edge as a one-line value. Background's rebuilt rows
    are ordinary value rows, so only its catalog is compound, and the row no
-   longer appears here. */
+   longer appears here. The two diagnostics rows are ordinary button rows
+   until what they open (the file's review, an export's receipt) needs the
+   row's width. */
 .setrow[data-setting-id="sidebar-background"],
 .setrow[data-setting-id="environment-presentation"],
 .setrow[data-setting-id="user-profile"],
-.setrow[data-setting-id="keybindings"],
-.setrow[data-setting-id="save-diagnostics"],
-.setrow[data-setting-id="export-diagnostics"],
-.setrow[data-setting-id="journal-growth"],
+.setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review),
+.setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt),
 .setrow[data-setting-id="chat-personality"],
 .setrow[data-setting-id="code-editor-arguments"],
 .setrow[data-setting-id="execution-context"],
@@ -889,10 +879,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-computer-address"],
 .setrow[data-setting-id="browser-hub-claim"],
 .setrow[data-setting-id="skill-folders-added"],
-.setrow[data-setting-id="sandbox-policy-add-folder"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
-.setrow[data-setting-id="agent-access-connect-an-app"],
-.setrow[data-setting-id="paired-computers-code"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-transparency) {
@@ -902,10 +889,8 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="sidebar-background"] > .setrow-control,
 .setrow[data-setting-id="environment-presentation"] > .setrow-control,
 .setrow[data-setting-id="user-profile"] > .setrow-control,
-.setrow[data-setting-id="keybindings"] > .setrow-control,
-.setrow[data-setting-id="save-diagnostics"] > .setrow-control,
-.setrow[data-setting-id="export-diagnostics"] > .setrow-control,
-.setrow[data-setting-id="journal-growth"] > .setrow-control,
+.setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review) > .setrow-control,
+.setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt) > .setrow-control,
 .setrow[data-setting-id="chat-personality"] > .setrow-control,
 .setrow[data-setting-id="code-editor-arguments"] > .setrow-control,
 .setrow[data-setting-id="execution-context"] > .setrow-control,
@@ -913,10 +898,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-computer-address"] > .setrow-control,
 .setrow[data-setting-id="browser-hub-claim"] > .setrow-control,
 .setrow[data-setting-id="skill-folders-added"] > .setrow-control,
-.setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
-.setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
-.setrow[data-setting-id="paired-computers-code"] > .setrow-control,
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
@@ -927,20 +909,50 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   margin-top: var(--oct-space-3);
 }
 
-/* Local service exceptions: the address field, at the controls' width, and
-   Add end the row; a refused address says why under them. */
-.sandbox-local-services__add {
+/* A row's small add form (`SettingsAddField`): the field at the controls'
+   width, a select sized to its longest choice, and the button, on one line at
+   the row's end; a refused entry says why under them. A field stacked over a
+   select over a button, or a field running the card's width, read as a form
+   dropped into a list of rows. */
+.setadd {
   display: grid;
   justify-items: end;
   gap: var(--oct-space-1);
 }
 
-.sandbox-local-services__add > .settings-view__actions {
-  flex-wrap: nowrap;
+/* It keeps the row's two columns on a row that used to stack its form. */
+.setrow:has(> .setrow-control > .setadd) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.sandbox-local-services__add input {
+.setrow:has(> .setrow-control > .setadd) > .setrow-control {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  justify-self: end;
+  margin-top: 0;
+}
+
+.setadd__line {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-view .setadd__line > input {
   width: var(--oct-settings-control);
+  flex: 0 0 auto;
+}
+
+.settings-view .setadd__line > button {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+/* A select in the line is the 180px of every other select in Settings: sized
+   to its choice, a provider picker stood 121px wide beside them. */
+.settings-view .setadd__line > .contents > [data-slot="select-trigger"] {
+  width: 180px;
+  flex: 0 0 auto;
 }
 
 /* A speech endpoint is three fields and two actions; they read as one form
@@ -1035,14 +1047,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    declarations mirror the block above; new rows keep landing here while that
    one stays as the Background change left it. */
 .setrow[data-setting-id="sidebar-destinations"],
-.setrow[data-setting-id="remote-pairing"],
 .setrow[data-setting-id="sync-bucket"],
 .setrow[data-setting-id="dictation-dictionary"] {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .setrow[data-setting-id="sidebar-destinations"] > .setrow-control,
-.setrow[data-setting-id="remote-pairing"] > .setrow-control,
 .setrow[data-setting-id="sync-bucket"] > .setrow-control,
 .setrow[data-setting-id="dictation-dictionary"] > .setrow-control {
   grid-column: 1;
@@ -1129,7 +1139,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 .settings-search-results__option {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   min-height: 40px;
@@ -1137,6 +1147,13 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   cursor: default;
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-type-row-label);
+}
+
+.settings-search-results__group-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .settings-search-results__option + .settings-search-results__option {
@@ -1176,12 +1193,13 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   font-weight: var(--oct-weight-medium);
 }
 
+/* Where the results below it apply, said once above them. */
 .settings-search-results__scope {
+  display: block;
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-1);
   color: var(--octant-text-muted);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 .settings-search-results__empty {
@@ -1421,6 +1439,16 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   gap: var(--oct-space-2);
 }
 
+/* On the page ground the head spans the group's outer edge, so its actions
+   end the group's inset in from it, on the edge every row control under them
+   ends on. A folded section's head is a row of its own and pads itself. */
+.settings-view
+  .settings-card-section--open
+  > .settings-section-head:not(.settings-section-head--collapsible)
+  > .settings-section-head__actions {
+  margin-inline-end: var(--oct-settings-row-inset);
+}
+
 /* Same specificity trick as the open `> h2` rule below: the shared heading
    rule declares the card padding later in the file, so the open head needs
    both classes to win. */
@@ -1576,6 +1604,80 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 .settings-disclosure--inline > .settings-disclosure__body {
   padding-block: 4px 8px;
+}
+
+/* The one fold (`SettingsFold`). Closed, it is an ordinary row of its group:
+   the chevron at the row's start, the title in the row's ink and weight, one
+   line at 44px. Open, what it holds follows under a hairline with no fill of
+   its own. Five looks before it (a filled pill, a trailing chevron, a 74px
+   card for one line, an indented chevron line, a bold category head) made one
+   control read as five different ones. */
+.setfold > .setfold__head {
+  min-height: 44px;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  color: var(--octant-text-primary);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
+}
+
+.setfold > .setfold__head > svg {
+  color: var(--octant-text-muted);
+}
+
+.setfold > .setfold__head:hover > svg {
+  color: var(--octant-text-primary);
+}
+
+/* An h3 title keeps its level for screen readers and takes the fold's type. */
+.setfold__title {
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
+.setfold__state {
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  text-align: end;
+}
+
+/* The hairline under the head, and between the rows it holds, at the rows'
+   inset. Rows keep their own padding; anything else takes the same inset, so
+   a field in a fold ends on the content edge with the controls above it. */
+.setfold__body,
+.setfold__body > .setgroup > * + *,
+.setfold__body > .setrow + .setrow {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
+}
+
+/* A row list inside the fold is the group's own rows: no second card. */
+.settings-view .setfold__body > .setgroup {
+  background-color: transparent;
+  outline-color: transparent;
+}
+
+.setfold__body:not(:has(> :is(.setrow, .setgroup))) {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+/* The fold pads a free-form stack (a map's facts) once. */
+.setfold__body > .settings-panel__stack {
+  padding: 0;
+}
+
+/* A fold's sentence above the rows it holds takes the rows' inset. */
+.setfold__body:has(> :is(.setrow, .setgroup)) > p {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
 }
 
 .settings-collection-scroll {
@@ -2649,15 +2751,6 @@ textarea.settings-view__text-input {
   font-size: var(--oct-text-xs);
 }
 
-.settings-font-picker__custom {
-  padding: 0 0 var(--oct-space-2);
-}
-
-.settings-font-picker__custom > input {
-  max-width: 100%;
-  margin-top: var(--oct-space-2);
-}
-
 /* Rides the `.textarea` recipe. Theme JSON is code, so the face is mono and
    the box keeps a bounded width inside the wide settings pane. */
 .settings-view__textarea {
@@ -2673,17 +2766,28 @@ textarea.settings-view__text-input {
 .settings-view__theme-transfer {
   display: grid;
   gap: var(--oct-space-2);
-  padding-top: 8px;
 }
 
-/* Outranks the two-column Appearance field rule above: this field is a
-   block, label over control. */
-.settings-theme-editor .setgroup .settings-view__theme-transfer .settings-view__field {
-  display: grid;
+/* Theme JSON is a block, its label over the field, and the actions take the
+   row's inset under it: as a two-column row the field's width was a share of
+   a column sized to it, and it drew 35px wide. */
+.settings-view .settings-view__theme-transfer > .setrow {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
-  min-height: 0;
-  padding: 0;
+}
+
+.settings-view .settings-view__theme-transfer > .setrow > .setrow-control {
+  grid-column: 1;
+  grid-row: auto;
+  justify-self: stretch;
+  margin-top: var(--oct-space-2);
+}
+
+.settings-view .settings-view__theme-transfer > :not(.setrow) {
+  margin-inline: var(--oct-settings-row-inset);
+}
+
+.settings-view .settings-view__theme-transfer > :last-child {
+  margin-bottom: var(--oct-space-3);
 }
 
 .settings-theme-editor__disclosure[open] > summary {
@@ -2808,9 +2912,30 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* A read-only value at a row's end (automation delivery) is in the row
-   label's size and ink: the row is an ordinary row, not a small grey fact. */
+   label's size and ink: the row is an ordinary row, not a small grey fact.
+   A block, so its slot is one line of the label's height, and the label spans
+   the row's tracks as the value does, so the two share a baseline: centred
+   over the empty hint track, the value sat 2.7px under its label. */
+.setrow--fact > .setrow-label {
+  grid-row: 1 / -1;
+}
+
+/* A long value wraps at the row's end; it never squeezes its label into a
+   column of single words ("Last memory relief" on three lines). */
+@media (min-width: 561px) {
+  .setrow.setrow--fact {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .setrow--fact > .setrow-control {
+    justify-self: stretch;
+  }
+}
+
 .host-settings__fact-value {
+  display: block;
   color: var(--oct-fg);
+  text-align: end;
   font-size: var(--oct-type-row-label);
   line-height: var(--oct-line-label);
 }
@@ -3157,32 +3282,6 @@ html[data-octant-increased-contrast="true"]
   justify-content: flex-end;
 }
 
-/* The privacy explanation for an update check stays one disclosure under the
-   rows; the person weighing the switch opens it, everyone else reads three
-   rows. */
-.app-update__disclosure {
-  padding: 4px 0 8px;
-}
-
-.app-update__disclosure-body {
-  display: grid;
-  gap: 8px;
-  max-width: 64ch;
-  padding: 4px 0 4px var(--oct-space-5);
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-.app-update__disclosure-body p,
-.app-update__disclosure-body ul {
-  margin: 0;
-}
-
-.app-update__disclosure-body ul {
-  padding-left: var(--oct-space-5);
-}
-
 .app-update__offer-notes {
   margin: 0 0 8px;
   max-width: 64ch;
@@ -3266,10 +3365,6 @@ html[data-octant-increased-contrast="true"]
 
 .fleet-update__step-retry {
   grid-column: 1 / -1;
-}
-
-.marketplace-fetch-settings__details {
-  padding: 0 0 var(--oct-space-3);
 }
 
 .marketplace-fetch-settings__disclosure,
@@ -3483,15 +3578,14 @@ html[data-octant-increased-contrast="true"]
   cursor: grab;
 }
 
-.open-in-settings__grip[data-hidden="true"] {
-  visibility: hidden;
+.setrow:has(.open-in-settings__name) > .setrow-hint {
+  font-size: var(--oct-type-meta);
 }
 
-/* "Installed" sits under the app's name, past the handle's room, so the two
-   lines share one left edge. */
-.setrow:has(.open-in-settings__name) > .setrow-hint {
+/* "Installed" sits under the app's name, past the handle, so the two lines
+   share one left edge. */
+.setrow:has(.open-in-settings__grip) > .setrow-hint {
   padding-inline-start: calc(16px + var(--oct-space-2));
-  font-size: var(--oct-type-meta);
 }
 
 .open-in-settings__name[data-dragging="true"] {
@@ -4289,10 +4383,6 @@ html[data-octant-increased-contrast="true"]
   padding: var(--oct-space-3) var(--oct-space-4);
 }
 
-.settings-view .settings-card-section--open > .setgroup > .app-update__disclosure {
-  padding: var(--oct-space-3) var(--oct-space-4);
-}
-
 /* A label that carries actions on its own line pads the same way. */
 .settings-view .settings-card-section.settings-card-section--open > :is(legend, summary) {
   padding: 0 0 var(--oct-space-3);
@@ -4513,6 +4603,34 @@ html[data-octant-increased-contrast="true"]
   padding-inline: var(--oct-space-4);
 }
 
+/* The drill-in row (Text's Code and Terminal typography, Appearance's Theme
+   file): the whole row is the button, its chevron at the row's end on the
+   content edge. Rows it opens keep the group's own inset, under a hairline
+   and divided like the group's rows: padded once more by the body, Code
+   typography's fields ended 16px and 56px short of the content edge. */
+.settings-view
+  .setgroup
+  > .settings-disclosure--section
+  > .settings-disclosure__body:has(
+    > :is(.settings-view__theme-group, .settings-view__theme-transfer, .setgroup, .setrow)
+  ) {
+  padding: 0;
+}
+
+.settings-view .setgroup > .settings-disclosure--section > .settings-disclosure__body,
+.settings-view
+  .setgroup
+  > .settings-disclosure--section
+  > .settings-disclosure__body
+  > .settings-view__theme-group
+  > :not(legend)
+  ~ :not(legend) {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
+}
+
 .settings-view
   .setgroup
   > .settings-disclosure--section
@@ -4553,15 +4671,20 @@ html[data-octant-increased-contrast="true"]
   > .setgroup
   > .settings-view__theme-group
   > :not(legend)
-  ~ :not(legend) {
+  ~ :not(legend),
+.settings-view .setfold__body > .settings-view__theme-group > :not(legend) ~ :not(legend) {
   background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
-.settings-view .setgroup > .settings-view__theme-group > .settings-disclosure--inline {
-  padding-inline: var(--oct-space-4);
+/* A fold of typography rows (Text's Code and Terminal typography) holds them
+   in a fieldset: those are the fold's own rows, so the body adds no inset of
+   its own around them. */
+.settings-view .setfold__body:has(> .settings-view__theme-group) {
+  display: block;
+  padding: 0;
 }
 
 /* ── Providers on the kit ───────────────────────────────────────────────
@@ -4723,26 +4846,6 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-xs);
 }
 
-/* The agent-eligible pool is a disclosure row in a card of its own. */
-.settings-view .agent-eligible-models {
-  overflow: visible;
-  padding-inline: var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-}
-
-.settings-view .agent-eligible-models__trigger {
-  min-height: 52px;
-  padding-inline: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-view .agent-eligible-models__body {
-  padding-inline: 0;
-}
-
 /* Add image provider and Add video provider are their list's last row, with
    the row inset; with no provider yet, the empty line is the row above it. */
 .settings-view .provider-list .provider-settings__foot,
@@ -4833,13 +4936,6 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Journal growth: kind rows with a 14-day sparkline and a total. */
-.journal-growth {
-  display: grid;
-  gap: var(--oct-space-2);
-  width: 100%;
-}
-
-.journal-growth__summary,
 .journal-growth__note,
 .journal-growth__caption {
   margin: 0;
@@ -5101,24 +5197,10 @@ html[data-octant-increased-contrast="true"]
 
 /* Let through under Strict: a variable name is one long word, so it keeps its
    width and the provider beside it is cut first; past 70% of the row it
-   wraps. The add form wraps on a narrow page instead of squeezing the name
-   field to a few characters. */
+   wraps. */
 .provider-credentials .crow__name {
   flex-shrink: 0;
   max-width: 70%;
-}
-
-.provider-credentials__add {
-  flex-wrap: wrap;
-}
-
-.provider-credentials__add > * {
-  flex: 1 1 9rem;
-  min-width: 0;
-}
-
-.provider-credentials__add > button[type="submit"] {
-  flex: 0 0 auto;
 }
 
 .protected-files__paths {
@@ -5142,6 +5224,27 @@ html[data-octant-increased-contrast="true"]
   display: grid;
   gap: var(--oct-space-1);
   min-width: 0;
+}
+
+/* Ignored files' longest choice, "Remove ignored files (keep edits &
+   untracked)", is read whole: the row's select, the only one in its group,
+   takes that choice's width. Where that would leave the sentence narrower
+   than it reads, the select goes under it. */
+.setrow[data-setting-id="code-worktree-cleanup-ignored-files"] {
+  --oct-settings-control: 340px;
+}
+
+@container settings-content (max-width: 800px) {
+  .setrow[data-setting-id="code-worktree-cleanup-ignored-files"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setrow[data-setting-id="code-worktree-cleanup-ignored-files"] > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: var(--oct-space-3);
+  }
 }
 
 /* Under its sentence the path field takes the row, so the default it names
@@ -5197,12 +5300,6 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-danger-fg);
 }
 
-.skill-folder-settings__added {
-  display: grid;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-
 .skill-folder-settings__list {
   display: grid;
   gap: var(--oct-space-2);
@@ -5211,8 +5308,7 @@ html[data-octant-increased-contrast="true"]
   list-style: none;
 }
 
-.skill-folder-settings__list li,
-.skill-folder-settings__form {
+.skill-folder-settings__list li {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -5572,6 +5668,16 @@ html[data-octant-increased-contrast="true"]
   grid-template-columns: auto 32px;
 }
 
+/* In a group where any number has a unit, every number keeps the slot, so all
+   its fields end on one x: Workflows ended three fields at the content edge
+   and the fourth, in seconds, 40px short of it. */
+.settings-view
+  :is(.setgroup, .settings-card-section):has(.octant-number-field__suffix)
+  .octant-number-field {
+  display: inline-grid;
+  grid-template-columns: auto 32px;
+}
+
 /* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
   --octant-text-muted: var(--octant-text-primary);
@@ -5806,22 +5912,18 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   font-size: var(--oct-type-row-label);
 }
 
-/* The choice is as wide as its words and at least a row's control, so the
-   rule's name stays on its line beside it; in a narrow window the pair wraps. */
+/* The choice is the wider control, the model chooser's 288px, so every select
+   of the group starts at one edge and the longest choice is whole: grown to
+   its words, "Use default (Runtime decides)" stood 54px out of line, and at a
+   row's 180px it read "Use default (Runtim…". */
 .compaction-account__rule [data-slot="select-trigger"] {
-  width: auto;
-  min-width: var(--oct-settings-control);
+  width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 
 /* A long account name is cut on its line rather than widening the page: in a
    390px window it pushed the list 90px past the column. */
 .compaction-accounts,
-.compaction-accounts > .setgroup,
-.compaction-accounts .crow__line {
+.compaction-accounts > .setgroup {
   min-width: 0;
-}
-
-.compaction-accounts .crow__toggle {
-  flex-shrink: 1;
 }

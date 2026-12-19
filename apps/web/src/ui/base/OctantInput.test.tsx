@@ -14,21 +14,26 @@ describe("OctantInput", () => {
     expect(field.className).not.toContain("placeholder:text-(--oct-fg-faint)");
   });
 
-  it("uses secondary ink to identify an available search field", () => {
+  it("shows a search field's placeholder in the same hint ink as every other field", () => {
     render(<OctantInput type="search" placeholder="Search settings" />);
-    expect(screen.getByRole("searchbox").className).toContain(
-      "placeholder:text-(--octant-text-secondary)",
+    const field = screen.getByRole("searchbox");
+    expect(field.className).toContain(
+      "placeholder:text-(--oct-field-hint,var(--octant-text-muted))",
     );
+    expect(field.className).not.toContain("placeholder:text-(--octant-text-secondary)");
   });
 
   it("drops only the frame when a feature draws the box itself", () => {
     render(<OctantInput aria-label="Search" unstyled />);
     const field = screen.getByRole("textbox", { name: "Search" });
-    expect(field.className).not.toContain("oct-field");
+    expect(field.className.split(/\s+/)).not.toContain("oct-field");
     expect(field.className).not.toContain("rounded-lg");
     expect(field.className).not.toContain("hover:border");
     expect(field.className).not.toContain("focus-visible:bg");
-    expect(field.className).toContain("placeholder:text-(--oct-fg-faint)");
+    expect(field.className).toContain(
+      "placeholder:text-(--oct-field-hint,var(--octant-text-muted))",
+    );
+    expect(field.className).not.toContain("placeholder:text-(--oct-fg-faint)");
     expect(field.className).toContain("selection:bg-primary");
   });
 });

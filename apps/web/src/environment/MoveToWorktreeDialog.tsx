@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
+import "../styles/worktree-launch.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantInput } from "../ui/base/OctantInput";
 
@@ -62,11 +64,22 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
       </div>
       {moved === undefined ? (
         <>
+          {/* The decision in two lines; the rest waits under What happens, so
+              one choice is not a five-line paragraph. */}
           <p id={descriptionId}>
-            This thread gets a worktree of its own on a new branch. Its uncommitted changes are
-            copied there, and {props.sourceLabel} keeps them as they are. The current session ends;
-            the next message continues with this conversation.
+            This thread moves to a worktree of its own on a new branch, with its uncommitted
+            changes.
           </p>
+          <OctantCollapsible
+            className="move-to-worktree__more"
+            summary="What happens"
+            summaryClassName="text-sm text-(--oct-muted)"
+          >
+            <p>
+              The changes are copied there, and {props.sourceLabel} keeps them as they are. The
+              current session ends; the next message continues this conversation.
+            </p>
+          </OctantCollapsible>
           <label className="project-dialog__field" htmlFor={branchId}>
             Branch (optional)
             <OctantInput

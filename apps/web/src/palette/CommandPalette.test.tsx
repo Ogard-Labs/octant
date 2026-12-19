@@ -286,15 +286,15 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⌥E");
   });
 
-  it("names where commands come from and the close key in a quiet footer, without mechanism words", async () => {
+  it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {
     const user = userEvent.setup();
     harness(hostCommands());
 
     await openPalette(user);
 
     const footer = screen.getByRole("contentinfo");
-    expect(footer).toHaveTextContent("Commands from this computer.");
-    expect(footer).not.toHaveTextContent(/authority/);
+    expect(footer).toHaveTextContent("↑↓Move");
+    expect(footer).not.toHaveTextContent(/authority|from this computer/);
     expect(footer).toHaveTextContent("Esc");
     expect(footer).toHaveTextContent("Close");
   });

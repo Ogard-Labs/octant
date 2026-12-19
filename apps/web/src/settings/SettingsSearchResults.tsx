@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsDeepLink, SettingsSectionId } from "@octant/contracts";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { settingsQueryWords, type SettingsSearchResult } from "./registry";
@@ -22,11 +22,16 @@ export interface SettingsSearchResultsProps {
  */
 export function SettingsSearchResults({
   query,
-  results,
+  results: ranked,
   sectionLabels,
   onSelect,
   onEscape,
 }: SettingsSearchResultsProps) {
+  // The scope (This app, This computer) heads its results once instead of
+  // riding on every row. Each scope keeps the ranking's order inside it, and
+  // the scope of the best result comes first, so Enter still opens it.
+  const scopes = useMemo(() => scopeGroups(ranked), [ranked]);
+  const results = useMemo(() => scopes.flatMap((group) => group.results), [scopes]);
   // -1 means no option is highlighted yet; the first ArrowDown lands on the
   // top result. When the result set changes (e.g. the user keeps typing), the
   // top result is pre-selected so Enter immediately opens it.
@@ -81,30 +86,49 @@ export function SettingsSearchResults({
       }}
       tabIndex={0}
     >
-      {results.map((result, index) => (
-        <OctantListboxOption
-          as="li"
-          className="settings-search-results__option"
-          id={optionId(index)}
-          key={resultKey(result)}
-          onClick={() => onSelect(searchResultLink(result))}
-          // The pointer moves the one lit row: lit on hover beside the
-          // keyboard's row, two rows showed as chosen at once.
-          onMouseMove={() => {
-            if (index !== listbox.activeIndex) setActiveIndex(index);
-          }}
-          selected={index === listbox.activeIndex}
+      {scopes.map((group) => (
+        <li
+          aria-labelledby={`settings-search-scope-${group.scope}`}
+          className="settings-search-results__group"
+          key={group.scope}
+          role="group"
         >
-          <span className="settings-search-results__label">
-            <MatchedLabel label={resultLabel(result)} words={queryWords} />
+          <span
+            className="settings-search-results__scope"
+            id={`settings-search-scope-${group.scope}`}
+          >
+            {scopeLabel(group.scope)}
           </span>
-          <span className="settings-search-results__section">
-            {result.kind === "section"
-              ? "Page"
-              : `in ${sectionLabels[result.sectionId] ?? result.sectionId}`}
-          </span>
-          <span className="settings-search-results__scope">{scopeLabel(result.scope)}</span>
-        </OctantListboxOption>
+          <ul className="settings-search-results__group-list" role="none">
+            {group.results.map((result) => {
+              const index = results.indexOf(result);
+              return (
+                <OctantListboxOption
+                  as="li"
+                  className="settings-search-results__option"
+                  id={optionId(index)}
+                  key={resultKey(result)}
+                  onClick={() => onSelect(searchResultLink(result))}
+                  // The pointer moves the one lit row: lit on hover beside the
+                  // keyboard's row, two rows showed as chosen at once.
+                  onMouseMove={() => {
+                    if (index !== listbox.activeIndex) setActiveIndex(index);
+                  }}
+                  selected={index === listbox.activeIndex}
+                >
+                  <span className="settings-search-results__label">
+                    <MatchedLabel label={resultLabel(result)} words={queryWords} />
+                  </span>
+                  <span className="settings-search-results__section">
+                    {result.kind === "section"
+                      ? "Page"
+                      : `in ${sectionLabels[result.sectionId] ?? result.sectionId}`}
+                  </span>
+                </OctantListboxOption>
+              );
+            })}
+          </ul>
+        </li>
       ))}
     </OctantListbox>
   );
@@ -131,6 +155,24 @@ function MatchedLabel(props: { readonly label: string; readonly words: ReadonlyA
       })}
     </>
   );
+}
+
+type SearchScope = SettingsSearchResult["scope"];
+
+/** The results under each scope, the scopes in the order their best result ranks. */
+function scopeGroups(
+  results: ReadonlyArray<SettingsSearchResult>,
+): ReadonlyArray<{ readonly scope: SearchScope; readonly results: Array<SettingsSearchResult> }> {
+  const groups: Array<{
+    readonly scope: SearchScope;
+    readonly results: Array<SettingsSearchResult>;
+  }> = [];
+  for (const result of results) {
+    const group = groups.find((candidate) => candidate.scope === result.scope);
+    if (group === undefined) groups.push({ scope: result.scope, results: [result] });
+    else group.results.push(result);
+  }
+  return groups;
 }
 
 function optionId(index: number): string {

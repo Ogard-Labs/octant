@@ -1013,7 +1013,7 @@ function ActivityDisclosure(props: {
         aria-expanded={props.open}
         aria-label={
           heldOnPerson && row.kind === "tool"
-            ? `${toolDisplayName(row.toolName)}, waiting for you`
+            ? `${toolDisplayName(row.toolName)}, needs you`
             : disclosureName(row, props.settled)
         }
         onKeyDown={props.onKeyDown}
@@ -1046,7 +1046,7 @@ function ActivityDisclosure(props: {
             nothing beside it moves. The word is for assistive technology. */}
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">
-            {heldOnPerson ? "waiting for you" : outcomeLabel(row, props.settled)}
+            {heldOnPerson ? "needs you" : outcomeLabel(row, props.settled)}
           </span>
           <StatusMark icon={stateIcon} />
         </span>

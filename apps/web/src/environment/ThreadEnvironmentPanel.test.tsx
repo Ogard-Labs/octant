@@ -1,5 +1,5 @@
 import { decodeEnvironmentCompactIdentity, LOCAL_HOST_ID } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
@@ -64,7 +64,12 @@ describe("the thread environment panel", () => {
     expect(within(region).queryByRole("heading", { name: "Environment" })).toBeNull();
     expect(within(region).queryByRole("button", { name: "Environment" })).toBeNull();
     expect(within(region).queryByText("Environment")).toBeNull();
-    // The checkout's rows are still there.
+    // The checkout's rows are still there, folded under one row that starts
+    // closed: the lead above already names the branch.
+    const fold = within(region).getByRole("button", { name: /^Checkout details/ });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(within(region).queryByText("Octant")).toBeNull();
+    fireEvent.click(fold);
     expect(within(region).getByText("Octant")).toBeVisible();
   });
 
@@ -127,7 +132,8 @@ describe("the thread environment panel", () => {
     );
     const workspace = screen.getByRole("group", { name: "Workspace" });
     expect(within(workspace).queryByText("Workspace")).toBeNull();
-    expect(workspace).toHaveTextContent(/Octant.*feature\/name.*Open in editor.*Build host/);
+    await user.click(within(workspace).getByRole("button", { name: /^Checkout details/ }));
+    expect(workspace).toHaveTextContent(/Octant.*feature\/name.*Build host.*Open in editor/);
     expect(screen.queryByText("~/Dev/Octant/.worktrees/blue")).toBeNull();
     await user.tab();
     await user.tab();

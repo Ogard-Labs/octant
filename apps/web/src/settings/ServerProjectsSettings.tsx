@@ -33,7 +33,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { SettingsPanel, SettingsState, revealSettingsWithin } from "./primitives";
+import { SettingsFold, SettingsSection, SettingsState } from "./primitives";
 import { ShieldServersSettings } from "./ShieldServersSettings";
 
 export interface ServerProjectsSettingsProps {
@@ -144,13 +144,13 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
       (target ?? panel).focus();
       panel.scrollIntoView?.({ block: "center" });
     };
-    // The bind form sits in a collapsed section; it opens on the next frame.
-    if (!revealSettingsWithin(panel)) {
-      land();
-      return;
+    // The bind form sits in a closed fold row; opening it shows the form at once.
+    for (const fold of panel.querySelectorAll<HTMLDetailsElement>(
+      "details.server-projects__bind",
+    )) {
+      fold.open = true;
     }
-    const frame = requestAnimationFrame(land);
-    return () => cancelAnimationFrame(frame);
+    land();
   }, [loaded, props.focusedSetting]);
 
   async function send(command: ServerProjectsCommand): Promise<boolean> {
@@ -243,216 +243,309 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
 
   return (
     <div className="shield-servers" data-setting-id="server-projects" ref={root} tabIndex={-1}>
-      <SettingsPanel
-        collapse={{
-          open: view.projects.length > 0 || notice !== undefined,
-          summary:
-            view.projects.length === 0
-              ? "No folders on a server are bound"
-              : view.projects.length === 1
-                ? "1 folder bound"
-                : `${view.projects.length} folders bound`,
-        }}
-        description={SERVER_PROJECTS_INTRO}
-        title="Projects on your servers"
-      >
-        <div aria-live="polite">
-          {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
-        </div>
-        {view.projects.length === 0 ? (
-          <p className="shield-servers__empty">No folders on a server are bound.</p>
-        ) : (
-          <ul aria-label="Server Projects" className="shield-servers__list">
-            {view.projects.map((project) => (
-              <li className="shield-servers__server" key={String(project.id)}>
-                <span className="shield-servers__name">{project.name}</span>
-                <span className="shield-servers__login">
-                  {project.mode === "work" ? "Work · " : "Code · "}
-                  {aliasOf(String(project.serverId))}:{project.folder}
-                </span>
-                {project.cloudMachine?.state === "suspended" ? (
-                  <div className="basis-full min-w-0">
-                    <OctantAlert tone="warning">{CLOUD_MACHINE_SUSPENDED_NOTICE}</OctantAlert>
-                    {cloudClient === undefined ? null : (
-                      <OctantButton
-                        aria-label={`Resume the machine for ${project.name}`}
-                        disabled={busy}
-                        onClick={() => {
-                          const machine = project.cloudMachine;
-                          if (machine !== undefined)
-                            void resumeMachine(String(project.id), machine.machineId);
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Resume machine
-                      </OctantButton>
-                    )}
-                    {resumeProblem?.projectId === String(project.id) ? (
-                      <OctantAlert tone="danger">{resumeProblem.message}</OctantAlert>
-                    ) : null}
-                  </div>
-                ) : null}
-                <span className="shield-servers__row-actions">
-                  {project.mode === "work" && project.developerTools?.enabled !== true ? null : (
-                    <OctantButton
-                      aria-expanded={editingActions === String(project.id)}
-                      onClick={() =>
-                        setEditingActions((current) =>
-                          current === String(project.id) ? undefined : String(project.id),
-                        )
-                      }
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Actions
-                    </OctantButton>
-                  )}
-                  <OctantButton
-                    aria-label={`Remove ${project.name}`}
-                    disabled={busy}
-                    onClick={() =>
-                      void send({ kind: "remove-server-project", projectId: project.id })
-                    }
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Remove
-                  </OctantButton>
-                </span>
-                {project.mode === "work" ? (
-                  <div className="basis-full min-w-0">
-                    <div className="project-overview-inspector__row">
-                      <div>
-                        <h3>Developer tools</h3>
-                        <p id={`${fieldId}-${project.id}-actions`}>
-                          Show saved actions, and under Strict your Project terminal. Threads keep
-                          their existing access.
-                        </p>
-                      </div>
-                      <OctantSwitch
-                        label={`Show developer tools for ${project.name}`}
-                        describedBy={`${fieldId}-${project.id}-actions`}
-                        checked={project.developerTools?.enabled === true}
-                        disabled={busy}
-                        onCheckedChange={(enabled) =>
-                          void send({
-                            kind: "set-server-work-developer-tools",
-                            projectId: project.id,
-                            enabled,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                ) : null}
-                {project.mode === "work" &&
-                (project.developerTools?.enabled === true || props.workStrict !== true) &&
-                String(props.workProjectId) === String(project.id) &&
-                props.terminalClient !== undefined ? (
-                  <ServerWorkProjectTerminal
-                    key={String(project.id)}
-                    client={props.terminalClient}
-                    projectId={project.id}
-                    login={`${servers.find((server) => String(server.serverId) === String(project.serverId))?.user ?? "unavailable"}@${aliasOf(String(project.serverId))}`}
-                    folder={project.folder}
-                  />
-                ) : null}
-                {(project.mode === "work" && project.developerTools?.enabled !== true) ||
-                props.terminalClient === undefined ? null : (
-                  <span className="shield-servers__row-actions min-w-0 max-w-full flex-wrap">
-                    {String(project.mode === "work" ? props.workProjectId : props.codeProjectId) !==
-                    String(project.id) ? (
-                      <>
-                        <span>Open this Project to run actions and read suggestions.</span>
-                        {props.onOpenServerProject === undefined ? null : (
+      {/* One group: what is bound, then binding a folder and the cloud
+          machines as fold rows, each closed line saying what it holds. */}
+      <SettingsSection description={SERVER_PROJECTS_INTRO} title="Projects on your servers">
+        <div className="setgroup">
+          <div className="shield-servers__block">
+            <div aria-live="polite">
+              {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+            </div>
+            {view.projects.length === 0 ? (
+              <p className="shield-servers__empty">No folders on a server are bound.</p>
+            ) : (
+              <ul aria-label="Server Projects" className="shield-servers__list">
+                {view.projects.map((project) => (
+                  <li className="shield-servers__server" key={String(project.id)}>
+                    <span className="shield-servers__name">{project.name}</span>
+                    <span className="shield-servers__login">
+                      {project.mode === "work" ? "Work · " : "Code · "}
+                      {aliasOf(String(project.serverId))}:{project.folder}
+                    </span>
+                    {project.cloudMachine?.state === "suspended" ? (
+                      <div className="basis-full min-w-0">
+                        <OctantAlert tone="warning">{CLOUD_MACHINE_SUSPENDED_NOTICE}</OctantAlert>
+                        {cloudClient === undefined ? null : (
                           <OctantButton
+                            aria-label={`Resume the machine for ${project.name}`}
+                            disabled={busy}
+                            onClick={() => {
+                              const machine = project.cloudMachine;
+                              if (machine !== undefined)
+                                void resumeMachine(String(project.id), machine.machineId);
+                            }}
                             size="sm"
                             type="button"
-                            variant="ghost"
-                            onClick={() => props.onOpenServerProject?.(project)}
+                            variant="secondary"
                           >
-                            Open {project.name}
+                            Resume machine
                           </OctantButton>
                         )}
-                      </>
-                    ) : (
-                      (project.actions ?? []).map((action) => (
-                        <OctantButton
-                          key={String(action.id)}
-                          size="sm"
-                          type="button"
-                          variant="ghost"
-                          onClick={() =>
-                            setActionTarget({ projectId: project.id, actionId: action.id })
-                          }
-                        >
-                          Run {action.name}
-                        </OctantButton>
-                      ))
-                    )}
-                  </span>
-                )}
-                {(project.mode === "work" && project.developerTools?.enabled !== true) ||
-                editingActions !== String(project.id) ? null : (
-                  <div className="basis-full min-w-0">
-                    <ProjectActionsSection
-                      key={`${project.id}:${project.actionsVersion ?? 0}`}
-                      project={project}
-                      {...(props.terminalClient === undefined ||
-                      String(
-                        project.mode === "work" ? props.workProjectId : props.codeProjectId,
-                      ) !== String(project.id)
-                        ? {}
-                        : { client: props.terminalClient })}
-                      disabled={busy}
-                      onChange={(actions) =>
-                        send({
-                          kind: "set-server-project-actions",
-                          projectId: project.id,
-                          expectedVersion: Schema.decodeUnknownSync(AggregateVersion)(
-                            project.actionsVersion ?? 0,
-                          ),
-                          actions,
-                        })
-                      }
-                    />
-                    {actionProblem === undefined ? null : (
-                      <OctantAlert tone="danger">{actionProblem}</OctantAlert>
-                    )}
-                    {actionsChanged ? (
-                      <>
-                        <p className="project-provider-policy__hint">
-                          Reloading replaces this action draft with the current saved list.
-                        </p>
-                        <OctantButton
-                          size="sm"
-                          type="button"
-                          variant="ghost"
-                          onClick={() => void load()}
-                        >
-                          Reload current actions
-                        </OctantButton>
-                      </>
+                        {resumeProblem?.projectId === String(project.id) ? (
+                          <OctantAlert tone="danger">{resumeProblem.message}</OctantAlert>
+                        ) : null}
+                      </div>
                     ) : null}
-                  </div>
-                )}
-                <ServerProjectPreviewTunnel
-                  client={client}
-                  project={project}
-                  {...(props.onOpenRelayedPreview === undefined
-                    ? {}
-                    : { onOpenRelayedPreview: props.onOpenRelayedPreview })}
-                />
-                <ServerProjectPortForward client={client} project={project} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </SettingsPanel>
+                    <span className="shield-servers__row-actions">
+                      {project.mode === "work" &&
+                      project.developerTools?.enabled !== true ? null : (
+                        <OctantButton
+                          aria-expanded={editingActions === String(project.id)}
+                          onClick={() =>
+                            setEditingActions((current) =>
+                              current === String(project.id) ? undefined : String(project.id),
+                            )
+                          }
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Actions
+                        </OctantButton>
+                      )}
+                      <OctantButton
+                        aria-label={`Remove ${project.name}`}
+                        disabled={busy}
+                        onClick={() =>
+                          void send({ kind: "remove-server-project", projectId: project.id })
+                        }
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Remove
+                      </OctantButton>
+                    </span>
+                    {project.mode === "work" ? (
+                      <div className="basis-full min-w-0">
+                        <div className="project-overview-inspector__row">
+                          <div>
+                            <h3>Developer tools</h3>
+                            <p id={`${fieldId}-${project.id}-actions`}>
+                              Show saved actions, and under Strict your Project terminal. Threads
+                              keep their existing access.
+                            </p>
+                          </div>
+                          <OctantSwitch
+                            label={`Show developer tools for ${project.name}`}
+                            describedBy={`${fieldId}-${project.id}-actions`}
+                            checked={project.developerTools?.enabled === true}
+                            disabled={busy}
+                            onCheckedChange={(enabled) =>
+                              void send({
+                                kind: "set-server-work-developer-tools",
+                                projectId: project.id,
+                                enabled,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                    {project.mode === "work" &&
+                    (project.developerTools?.enabled === true || props.workStrict !== true) &&
+                    String(props.workProjectId) === String(project.id) &&
+                    props.terminalClient !== undefined ? (
+                      <ServerWorkProjectTerminal
+                        key={String(project.id)}
+                        client={props.terminalClient}
+                        projectId={project.id}
+                        login={`${servers.find((server) => String(server.serverId) === String(project.serverId))?.user ?? "unavailable"}@${aliasOf(String(project.serverId))}`}
+                        folder={project.folder}
+                      />
+                    ) : null}
+                    {(project.mode === "work" && project.developerTools?.enabled !== true) ||
+                    props.terminalClient === undefined ? null : (
+                      <span className="shield-servers__row-actions min-w-0 max-w-full flex-wrap">
+                        {String(
+                          project.mode === "work" ? props.workProjectId : props.codeProjectId,
+                        ) !== String(project.id) ? (
+                          <>
+                            <span>Open this Project to run actions and read suggestions.</span>
+                            {props.onOpenServerProject === undefined ? null : (
+                              <OctantButton
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                                onClick={() => props.onOpenServerProject?.(project)}
+                              >
+                                Open {project.name}
+                              </OctantButton>
+                            )}
+                          </>
+                        ) : (
+                          (project.actions ?? []).map((action) => (
+                            <OctantButton
+                              key={String(action.id)}
+                              size="sm"
+                              type="button"
+                              variant="ghost"
+                              onClick={() =>
+                                setActionTarget({ projectId: project.id, actionId: action.id })
+                              }
+                            >
+                              Run {action.name}
+                            </OctantButton>
+                          ))
+                        )}
+                      </span>
+                    )}
+                    {(project.mode === "work" && project.developerTools?.enabled !== true) ||
+                    editingActions !== String(project.id) ? null : (
+                      <div className="basis-full min-w-0">
+                        <ProjectActionsSection
+                          key={`${project.id}:${project.actionsVersion ?? 0}`}
+                          project={project}
+                          {...(props.terminalClient === undefined ||
+                          String(
+                            project.mode === "work" ? props.workProjectId : props.codeProjectId,
+                          ) !== String(project.id)
+                            ? {}
+                            : { client: props.terminalClient })}
+                          disabled={busy}
+                          onChange={(actions) =>
+                            send({
+                              kind: "set-server-project-actions",
+                              projectId: project.id,
+                              expectedVersion: Schema.decodeUnknownSync(AggregateVersion)(
+                                project.actionsVersion ?? 0,
+                              ),
+                              actions,
+                            })
+                          }
+                        />
+                        {actionProblem === undefined ? null : (
+                          <OctantAlert tone="danger">{actionProblem}</OctantAlert>
+                        )}
+                        {actionsChanged ? (
+                          <>
+                            <p className="project-provider-policy__hint">
+                              Reloading replaces this action draft with the current saved list.
+                            </p>
+                            <OctantButton
+                              size="sm"
+                              type="button"
+                              variant="ghost"
+                              onClick={() => void load()}
+                            >
+                              Reload current actions
+                            </OctantButton>
+                          </>
+                        ) : null}
+                      </div>
+                    )}
+                    <ServerProjectPreviewTunnel
+                      client={client}
+                      project={project}
+                      {...(props.onOpenRelayedPreview === undefined
+                        ? {}
+                        : { onOpenRelayedPreview: props.onOpenRelayedPreview })}
+                    />
+                    <ServerProjectPortForward client={client} project={project} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {cloudClient === undefined ? null : (
+            <CloudMachinesSettings
+              client={cloudClient}
+              onChanged={() => {
+                void load();
+                refreshServerProjectsContext();
+              }}
+              revision={cloudRevision}
+            />
+          )}
+          <SettingsFold
+            className="server-projects__bind"
+            state={chosenServer === undefined ? "Register a server first" : undefined}
+            title="Bind a folder on a server"
+          >
+            <p className="shield-servers__note">
+              Octant checks the folder on the server before it binds it.
+            </p>
+            {chosenServer === undefined ? (
+              <p className="shield-servers__empty">Register a server above first.</p>
+            ) : (
+              <form
+                aria-label="Bind a folder on a server"
+                className="shield-servers__form"
+                noValidate
+                onSubmit={submit}
+              >
+                <div className="host-settings__field">
+                  <label htmlFor={`${fieldId}-name`}>Project name</label>
+                  <OctantInput
+                    autoComplete="off"
+                    id={`${fieldId}-name`}
+                    onChange={(event) => setName(event.currentTarget.value)}
+                    placeholder="Website"
+                    type="text"
+                    value={name}
+                  />
+                </div>
+                <div className="host-settings__field">
+                  <label htmlFor={`${fieldId}-mode`}>Project kind</label>
+                  <OctantSelectField
+                    aria-label="Project kind"
+                    id={`${fieldId}-mode`}
+                    onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
+                    options={[
+                      { id: "code", label: "Code" },
+                      { id: "work", label: "Work" },
+                    ]}
+                    value={mode}
+                  />
+                </div>
+                <div className="host-settings__field">
+                  <label htmlFor={`${fieldId}-server`}>Server</label>
+                  <OctantSelectField
+                    aria-label="Server"
+                    id={`${fieldId}-server`}
+                    onValueChange={(next) => setServerId(next)}
+                    options={servers.map((server) => ({
+                      id: String(server.serverId),
+                      label: `${server.user}@${server.alias}`,
+                    }))}
+                    value={String(chosenServer.serverId)}
+                  />
+                </div>
+                <div className="host-settings__field">
+                  <label htmlFor={`${fieldId}-folder`}>Folder on the server</label>
+                  <OctantInput
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    id={`${fieldId}-folder`}
+                    onChange={(event) => setFolder(event.currentTarget.value)}
+                    placeholder="/srv/website"
+                    spellCheck={false}
+                    type="text"
+                    value={folder}
+                  />
+                </div>
+                <div aria-live="polite">
+                  {problem === undefined ? null : (
+                    <OctantAlert className="shield-servers__problem" tone="danger">
+                      {problem}
+                    </OctantAlert>
+                  )}
+                </div>
+                <div className="shield-servers__actions">
+                  <OctantButton
+                    disabled={busy || name.trim() === "" || !folder.trim().startsWith("/")}
+                    size="sm"
+                    type="submit"
+                    variant="secondary"
+                  >
+                    {busy ? "Checking the folder…" : "Bind folder"}
+                  </OctantButton>
+                </div>
+              </form>
+            )}
+          </SettingsFold>
+        </div>
+      </SettingsSection>
       <OctantDialogPresence>
         {actionTarget === undefined || props.terminalClient === undefined ? null : (
           <ProjectActionRunDialog
@@ -465,100 +558,6 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
           />
         )}
       </OctantDialogPresence>
-      {cloudClient === undefined ? null : (
-        <CloudMachinesSettings
-          client={cloudClient}
-          onChanged={() => {
-            void load();
-            refreshServerProjectsContext();
-          }}
-          revision={cloudRevision}
-        />
-      )}
-      <SettingsPanel
-        collapse={{ summary: "Bind a folder on a registered server" }}
-        description="Octant checks the folder on the server before it binds it."
-        title="Bind a folder on a server"
-      >
-        {chosenServer === undefined ? (
-          <p className="shield-servers__empty">Register a server above first.</p>
-        ) : (
-          <form
-            aria-label="Bind a folder on a server"
-            className="shield-servers__form"
-            noValidate
-            onSubmit={submit}
-          >
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-name`}>Project name</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-name`}
-                onChange={(event) => setName(event.currentTarget.value)}
-                placeholder="Website"
-                type="text"
-                value={name}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-mode`}>Project kind</label>
-              <OctantSelectField
-                aria-label="Project kind"
-                id={`${fieldId}-mode`}
-                onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
-                options={[
-                  { id: "code", label: "Code" },
-                  { id: "work", label: "Work" },
-                ]}
-                value={mode}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-server`}>Server</label>
-              <OctantSelectField
-                aria-label="Server"
-                id={`${fieldId}-server`}
-                onValueChange={(next) => setServerId(next)}
-                options={servers.map((server) => ({
-                  id: String(server.serverId),
-                  label: `${server.user}@${server.alias}`,
-                }))}
-                value={String(chosenServer.serverId)}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-folder`}>Folder on the server</label>
-              <OctantInput
-                autoCapitalize="off"
-                autoComplete="off"
-                id={`${fieldId}-folder`}
-                onChange={(event) => setFolder(event.currentTarget.value)}
-                placeholder="/srv/website"
-                spellCheck={false}
-                type="text"
-                value={folder}
-              />
-            </div>
-            <div aria-live="polite">
-              {problem === undefined ? null : (
-                <OctantAlert className="shield-servers__problem" tone="danger">
-                  {problem}
-                </OctantAlert>
-              )}
-            </div>
-            <div className="shield-servers__actions">
-              <OctantButton
-                disabled={busy || name.trim() === "" || !folder.trim().startsWith("/")}
-                size="sm"
-                type="submit"
-                variant="secondary"
-              >
-                {busy ? "Checking the folder…" : "Bind folder"}
-              </OctantButton>
-            </div>
-          </form>
-        )}
-      </SettingsPanel>
     </div>
   );
 }

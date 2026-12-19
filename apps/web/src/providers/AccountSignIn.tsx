@@ -50,6 +50,12 @@ export function AccountSignIn(props: {
   readonly onWaitingChange?: (waiting: boolean) => void;
   readonly onSignedIn: () => void;
   readonly onOpenExternalUrl?: (url: string) => void;
+  /**
+   * Leaves out the Sign in button while nothing is under way, for a card that
+   * offers signing in from its "…" menu; each new `startRequest` starts it.
+   */
+  readonly withoutButton?: boolean;
+  readonly startRequest?: number;
 }) {
   const [state, setState] = useState<SignInState>({ kind: "idle" });
   const [code, setCode] = useState("");
@@ -107,6 +113,16 @@ export function AccountSignIn(props: {
     setState(started === undefined ? { kind: "idle" } : { kind: "waiting", attempt: started });
   };
 
+  // A menu's Sign in asks by counting up; the first value is where it starts.
+  const handledRequest = useRef(props.startRequest);
+  const beginRef = useRef(begin);
+  beginRef.current = begin;
+  useEffect(() => {
+    if (props.startRequest === handledRequest.current) return;
+    handledRequest.current = props.startRequest;
+    void beginRef.current();
+  }, [props.startRequest]);
+
   const openPage = (url: string) => {
     if (props.onOpenExternalUrl !== undefined) props.onOpenExternalUrl(url);
     else window.open(url, "_blank", "noopener,noreferrer");
@@ -123,16 +139,18 @@ export function AccountSignIn(props: {
   if (state.kind !== "waiting") {
     return (
       <>
-        <OctantButton
-          aria-label={`Sign in ${props.displayName}`}
-          disabled={props.disabled || state.kind === "starting"}
-          onClick={() => void begin()}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {state.kind === "starting" ? "Opening sign-in…" : "Sign in"}
-        </OctantButton>
+        {props.withoutButton === true ? null : (
+          <OctantButton
+            aria-label={`Sign in ${props.displayName}`}
+            disabled={props.disabled || state.kind === "starting"}
+            onClick={() => void begin()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {state.kind === "starting" ? "Opening sign-in…" : "Sign in"}
+          </OctantButton>
+        )}
         {state.kind === "signed-in" ? (
           <p className="provider-card__guidance" role="status">
             Signed in.

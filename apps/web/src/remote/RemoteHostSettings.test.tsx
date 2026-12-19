@@ -321,8 +321,8 @@ describe("RemoteHostSettings", () => {
 
     await user.click(screen.getByRole("button", { name: "Providers" }));
     await user.click(await screen.findByRole("button", { name: /Claude personal/i }));
-    const connectionDetails = await screen.findByRole("button", { name: "Connection details" });
-    if (connectionDetails.getAttribute("aria-expanded") === "false") {
+    const connectionDetails = await screen.findByText("Connection details");
+    if (connectionDetails.closest("details")?.open !== true) {
       await user.click(connectionDetails);
     }
     const artifactsSwitch = await screen.findByRole("switch", {

@@ -11,15 +11,7 @@ import {
   type OctantChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isApplePlatform, isDesktopApp } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -28,9 +20,10 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingsDisclosure, SettingsOutlineRegistration } from "../settings/primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { useKeybindings, type KeybindingController } from "./useKeybindings";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import "./keybinding-settings.css";
 
 type KeybindingAction = (typeof OCTANT_KEYBINDING_ACTIONS)[number];
 type KeybindingArea = KeybindingAction["area"];
@@ -53,6 +46,8 @@ function chordKeys(chord: OctantChord, apple: boolean): string {
 export interface KeybindingSettingsProps {
   /** Injected in tests; otherwise the app's own store. */
   readonly controller?: KeybindingController;
+  /** A Settings search or deep link landed on the shortcuts. */
+  readonly focused?: boolean;
 }
 
 /**
@@ -165,16 +160,32 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     return OCTANT_KEYBINDING_ACTIONS.find((other) => other.id === holder)?.label;
   };
 
+  // One grey group per area, each a Settings section with the area as its
+  // heading, so each joins the page's "On this page" chips; the list was one
+  // card about 3,000px tall. The search leads them as the first group's row.
   return (
-    <div className="keybinding-settings">
-      <OctantInput
-        aria-label="Search shortcuts"
-        className="keybinding-settings__search"
-        onChange={(event) => setQuery(event.currentTarget.value)}
-        placeholder="Search by action or key"
-        type="search"
-        value={query}
-      />
+    <>
+      <div className="settings-card-section settings-card-section--open">
+        <div className="setgroup">
+          <SettingRow
+            description="Click a shortcut, then press the new keys."
+            more="Changes apply at once."
+            focused={props.focused === true}
+            label="Shortcuts"
+            scope="app"
+            settingId="keybindings"
+          >
+            <OctantInput
+              aria-label="Search shortcuts"
+              className="keybinding-settings__search"
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              placeholder="Search by action or key"
+              type="search"
+              value={query}
+            />
+          </SettingRow>
+        </div>
+      </div>
       {groups.length === 0 ? (
         <OctantEmpty
           detail="Search by what the shortcut does, or by its keys."
@@ -185,8 +196,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
       {groups.map((group) => {
         const headingId = `keybinding-settings-${group.area.toLowerCase()}`;
         return (
-          <KeybindingGroup area={group.area} headingId={headingId} key={group.area}>
-            <ul className="keybinding-settings__list">
+          <SettingsSection id={headingId} key={group.area} title={group.area}>
+            <ul className="setgroup keybinding-settings__list">
               {group.actions.map((action) => {
                 const chord = controller.keybindings.bindings.get(action.id);
                 const bound = chord === undefined ? "Not set" : chordKeys(chord, apple);
@@ -249,7 +260,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                 );
               })}
             </ul>
-          </KeybindingGroup>
+          </SettingsSection>
         );
       })}
       {controller.keybindings.rejected.map((rejection) => {
@@ -267,49 +278,47 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
           default.
         </OctantAlert>
       )}
-      <SettingsDisclosure
-        className="keybinding-settings__advanced"
-        title="Edit keybindings JSON"
-        variant="inline"
-      >
-        <div className="keybinding-settings__advanced-body">
-          <label className="keybinding-settings__json">
-            Keybindings JSON
-            <OctantTextarea
-              onChange={(event) => setDraft(event.target.value)}
-              rows={8}
-              value={draft ?? controller.document}
-            />
-          </label>
-          <div className="keybinding-settings__actions">
-            <OctantButton
-              disabled={draft === undefined}
-              onClick={() => {
-                if (draft === undefined) return;
-                const failure = controller.saveDocument(draft);
-                setDraftError(failure);
-                if (failure === undefined) setDraft(undefined);
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              Save JSON
-            </OctantButton>
-            <OctantButton
-              onClick={() => setConfirmResetAll(true)}
-              ref={resetAllRef}
-              size="sm"
-              variant="ghost"
-            >
-              Reset all to defaults
-            </OctantButton>
-          </div>
-          {draftError === undefined ? null : (
-            /* ui-boundary-exception: inline-field-error */
-            <p role="alert">{draftError}</p>
-          )}
+      <div className="settings-card-section settings-card-section--open">
+        <div className="setgroup">
+          <SettingsFold title="Edit keybindings JSON">
+            <label className="keybinding-settings__json">
+              Keybindings JSON
+              <OctantTextarea
+                onChange={(event) => setDraft(event.target.value)}
+                rows={8}
+                value={draft ?? controller.document}
+              />
+            </label>
+            <div className="keybinding-settings__actions">
+              <OctantButton
+                disabled={draft === undefined}
+                onClick={() => {
+                  if (draft === undefined) return;
+                  const failure = controller.saveDocument(draft);
+                  setDraftError(failure);
+                  if (failure === undefined) setDraft(undefined);
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                Save JSON
+              </OctantButton>
+              <OctantButton
+                onClick={() => setConfirmResetAll(true)}
+                ref={resetAllRef}
+                size="sm"
+                variant="ghost"
+              >
+                Reset all to defaults
+              </OctantButton>
+            </div>
+            {draftError === undefined ? null : (
+              /* ui-boundary-exception: inline-field-error */
+              <p role="alert">{draftError}</p>
+            )}
+          </SettingsFold>
         </div>
-      </SettingsDisclosure>
+      </div>
       <OctantDialogPresence>
         {confirmResetAll ? (
           <OctantConfirmDialog
@@ -330,31 +339,6 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
-    </div>
-  );
-}
-
-/**
- * One area's shortcuts. Inside Settings the area joins the page's "On this
- * page" row, so a long list is one click from Terminal or Review.
- */
-function KeybindingGroup(props: {
-  readonly area: KeybindingArea;
-  readonly headingId: string;
-  readonly children: ReactNode;
-}) {
-  const register = useContext(SettingsOutlineRegistration);
-  const element = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (register === undefined || element.current === null) return;
-    return register({ id: props.headingId, title: props.area, element: element.current });
-  }, [register, props.headingId, props.area]);
-  return (
-    <section aria-labelledby={props.headingId} className="keybinding-settings__group" ref={element}>
-      <h3 className="oct-section-label" id={props.headingId}>
-        {props.area}
-      </h3>
-      {props.children}
-    </section>
+    </>
   );
 }

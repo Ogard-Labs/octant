@@ -6,7 +6,7 @@ The picture or drawn field behind the start screens, or behind every page, and h
 
 The screen sits on the application ground, set as two plain
 choices. What: one of the first-party Zen pictures, a person's photo, a field
-of pulsing characters (the ASCII field), the pixel ground, a flowing colour field, or
+of pulsing characters (the ASCII field), the pixel ground, a flowing color field, or
 the plain page. A fresh install starts on the ASCII field, behind the start
 screens only: the glow it replaces competed with the heading. Soft glow, Graphite
 and Sunset stay in the catalog as three Gradient pictures that each carry a light
@@ -24,7 +24,7 @@ two. An ASCII cell is never smaller than 10 pixels (a 5×5 glyph below that
 reads as a checker pattern on a phone), and choosing ASCII at a smaller saved
 size starts it at 14; the ground at half the cell's colour keeps titles laid
 over it readable. It has no
-Colours dial. An ASCII print is always still: a wave pushing through
+Colors dial. An ASCII print is always still: a wave pushing through
 characters read as flicker, so it offers no Motion. Like every print,
 increased contrast turns it off. Any other printed picture is still unless a person sets
 its Motion to Wave: then a click on a start screen's empty space (never one on

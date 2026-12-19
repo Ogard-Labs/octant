@@ -112,6 +112,19 @@
   white-space: normal;
 }
 
+/* The blank card is open: a dashed edge and no fill, with a plus before its
+   name, so it does not read as one more ready-made suggestion. */
+.automation-center__suggestion--new {
+  background: transparent;
+  outline: 1px dashed var(--oct-hairline-strong);
+}
+
+.automation-center__suggestion--new strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
 .automation-center__search {
   display: flex;
   align-items: center;
@@ -394,11 +407,12 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Five presets do not fit one row at the dialog's width: three over two in
-   even columns, so the last one never stands alone on a second row. */
+/* The presets hug their labels and wrap in a row. Laid in even columns, a
+   short one stretched to the width of the long one above it, so the pills
+   came in two sizes. */
 .routine-composer__suggestions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, max-content));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
   margin: 0;
   padding: 0;
@@ -406,7 +420,6 @@
 }
 
 .routine-composer__chip {
-  width: 100%;
   font-size: var(--oct-text-xs);
 }
 
@@ -858,15 +871,4 @@
   font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-code);
   white-space: pre;
-}
-
-/* Held on Workflows: the space stays and the switch keeps its place; hidden
-   this way the button is out of the tab order and the accessibility tree. */
-.automation-center__new {
-  display: contents;
-}
-
-.automation-center__new[data-held] {
-  display: inline-flex;
-  visibility: hidden;
 }

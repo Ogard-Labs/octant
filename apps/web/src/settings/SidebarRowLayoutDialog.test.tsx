@@ -32,19 +32,19 @@ describe("SidebarRowLayoutDialog", () => {
     // preview drops it.
     const preview = screen.getByRole("region", { name: "Row preview" });
     expect(preview.querySelector("[data-activity-feed] .sidebar-navigation__thread")).toBeVisible();
-    expect(within(preview).getAllByText("Studio Mac").length).toBeGreaterThan(0);
+    expect(within(preview).getAllByText("Studio").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Hide Environment" }));
-    expect(within(preview).queryByText("Studio Mac")).toBeNull();
+    expect(within(preview).queryByText("Studio")).toBeNull();
 
     // Reveal Environment on the row and confirm it appears in the live preview.
     await user.click(screen.getByRole("button", { name: "Show Environment" }));
-    expect(within(preview).getAllByText("Studio Mac").length).toBeGreaterThan(0);
+    expect(within(preview).getAllByText("Studio").length).toBeGreaterThan(0);
 
     // Switch Environment to Icon only and verify the text name disappears from the preview.
     await user.click(screen.getByRole("combobox", { name: "Environment display" }));
     await user.click(await screen.findByRole("option", { name: "Icon only" }));
-    expect(within(preview).queryByText("Studio Mac")).toBeNull();
-    expect(within(preview).getAllByRole("img", { name: "Studio Mac" }).length).toBeGreaterThan(0);
+    expect(within(preview).queryByText("Studio")).toBeNull();
+    expect(within(preview).getAllByRole("img", { name: "Studio" }).length).toBeGreaterThan(0);
   });
 
   it("toggles row height mode, adds and removes spacers, and resets the active view", async () => {
@@ -104,8 +104,8 @@ describe("SidebarRowLayoutDialog", () => {
     await user.click(screen.getByRole("combobox", { name: "Environment display" }));
     await user.click(await screen.findByRole("option", { name: "Icon only" }));
     await user.click(screen.getByRole("button", { name: "Show Environment" }));
-    expect(within(preview).queryByText("Studio Mac")).toBeNull();
-    expect(within(preview).getAllByRole("img", { name: "Studio Mac" }).length).toBeGreaterThan(0);
+    expect(within(preview).queryByText("Studio")).toBeNull();
+    expect(within(preview).getAllByRole("img", { name: "Studio" }).length).toBeGreaterThan(0);
 
     // Apply Detailed preset: Time and status renders labels ("Working 4m") and PR shows checks.
     await user.click(screen.getByRole("button", { name: "Detailed" }));

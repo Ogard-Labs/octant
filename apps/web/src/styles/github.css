@@ -177,11 +177,59 @@
   justify-self: start;
 }
 
-.github-issue-browser__stale {
+/* Over rows from an earlier read the notice spans the list column: the
+   heading after the warning mark with Retry at its end, then what went wrong
+   and how old the rows are as one paragraph. Each sentence is a box that
+   breaks as a whole, so in a narrow column they stand on two lines and in a
+   wide one share a line, and a sentence that is longer than the column wraps
+   with no word left alone. As the card it was a 36px mark column beside a
+   246px text column, four lines over the rows; with the reason only in a
+   tooltip, a rate limit read as a Retry to press at once. */
+.issue-list-notice--over-rows {
+  display: grid;
+  gap: var(--oct-space-1);
+  padding-block: var(--oct-space-1) var(--oct-space-2);
+}
+
+.issue-list-notice--over-rows > p {
+  margin: 0;
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-snug);
+}
+
+.issue-list-notice__reason {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.issue-list-notice__reason > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.issue-list-notice__reason > svg {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+/* Retry is the 32px outline every Retry beside a failure wears, as in the
+   shared state card. */
+.issue-list-notice__reason > button {
+  flex: none;
+  min-height: 32px;
+  padding-inline: var(--oct-space-3);
+}
+
+.issue-list-notice__age {
+  color: var(--oct-meta);
+  text-wrap: pretty;
+}
+
+.issue-list-notice__age > span {
+  display: inline-block;
 }
 
 .github-issue-browser__note {

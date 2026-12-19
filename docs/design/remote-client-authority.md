@@ -830,7 +830,7 @@
     computer from its app pairing code and pin it (below). The phone app's
     web build has no native module that can check a pin, so it refuses a
     code before sending anything. Settings → Remote access starts the
-    listener form on **Certificate: Made by this computer**, which sends no
+    listener form on **Certificate: Made by Octant**, which sends no
     PEMs, and offers **My own certificate** for pasting a certificate and
     key. Moving a listener that serves a pasted certificate starts on **My
     own certificate** instead, because a self-made replacement would cut off

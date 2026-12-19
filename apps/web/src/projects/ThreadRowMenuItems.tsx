@@ -43,7 +43,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 
-import { Fragment, useContext, type ReactNode } from "react";
+import { Fragment, useContext, useId, type ReactNode } from "react";
 import type { IconComponent } from "../ui/icons";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import type { ThreadRowActions } from "./ThreadRowMenu";
@@ -254,13 +254,12 @@ export function ThreadRowMenu(props: {
             )}
             {props.thread.markedDone === true ||
             props.actions.onMarkThreadDone === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
+              <DescribedMenuItem
+                detail="Done on the board"
+                icon={CircleCheck}
                 label="Mark done"
                 onClick={() => props.actions.onMarkThreadDone?.(threadId)}
-              >
-                <MenuContent icon={CircleCheck}>Mark done</MenuContent>
-              </OctantContextMenuItem>
+              />
             )}
             {closed ? (
               props.actions.onReopenThread === undefined ? null : (
@@ -273,13 +272,12 @@ export function ThreadRowMenu(props: {
                 </OctantContextMenuItem>
               )
             ) : props.actions.onCompleteThread === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
+              <DescribedMenuItem
+                detail="Put away under Settled"
+                icon={ListChecks}
                 label="Settle"
                 onClick={() => props.actions.onCompleteThread?.(threadId)}
-              >
-                <MenuContent icon={ListChecks}>Settle</MenuContent>
-              </OctantContextMenuItem>
+              />
             )}
             {snoozed ? (
               props.actions.onWakeThread === undefined ? null : (
@@ -557,6 +555,43 @@ async function copyText(value: string): Promise<void> {
   } catch {
     // The host refused the clipboard; nothing was copied and nothing is claimed.
   }
+}
+
+/**
+ * A row with one line under its name. Mark done and Settle are different
+ * actions (Done is the board's state; Settle puts the thread away under
+ * Settled), and side by side with bare names they read as one; the line says
+ * which is which. The name alone names the item, the line describes it.
+ */
+function DescribedMenuItem(props: {
+  readonly label: string;
+  readonly detail: string;
+  readonly icon: IconComponent;
+  readonly onClick: () => void;
+}) {
+  const id = useId();
+  const Icon = props.icon;
+  return (
+    <OctantContextMenuItem
+      aria-describedby={`${id}-detail`}
+      aria-labelledby={`${id}-label`}
+      className="thread-row-context-menu__item"
+      label={props.label}
+      onClick={props.onClick}
+    >
+      <span aria-hidden="true" className="thread-row-context-menu__icon">
+        <Icon size={16} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="thread-row-context-menu__item-label" id={`${id}-label`}>
+          {props.label}
+        </span>
+        <span className="truncate oct-menu-detail" id={`${id}-detail`}>
+          {props.detail}
+        </span>
+      </span>
+    </OctantContextMenuItem>
+  );
 }
 
 function MenuContent(props: { readonly icon: IconComponent; readonly children: ReactNode }) {

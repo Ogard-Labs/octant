@@ -311,7 +311,11 @@ Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label.
 Linked threads and compact Automatic actions switches with accessible
 explanations follow; the switches stand under a hairline with 16px above
-their heading, since they are settings and not another fact. A fresh read is said once, by the page header's
+their heading, since they are settings and not another fact. Description,
+the comment count and Automatic actions are sibling sections and wear one
+head: 15px at the strong weight in the reading ink, with no glyph before the
+count; at three sizes, two weights and an icon on one, they read as three
+kinds of thing. A fresh read is said once, by the page header's
 "Updated" line; the column adds a freshness line only for a failed or missing
 read, and in the side panel, which has no such header. There
 is no Request reviewers action because the host offers no such command.
@@ -462,6 +466,11 @@ row. In Work and Code the frame also holds **Open in sidebar**, which opens
 the same Canvas in the dock tool, and a row opens it there too. Chat has no
 Canvas dock tool, so there the frame holds **Open Canvas**, and the frame and a row open
 the Canvas as a content tab beside the thread. Editing, comments, and sharing stay there.
+The frame's header keeps its size action (**Expand in thread** or
+**Collapse**) and the open action as icons; **Show as card**, **Expand in
+thread** on a card, and **Restore before this turn** wait in its **…** menu
+(More Canvas actions), because four unlabelled icons in one header read as a
+puzzle.
 A design that runs script is a prototype. Wherever it is drawn, a note under its
 header says what it can still send out: on desktop that it runs with no network
 connection, and in a browser that its script can still connect to another
@@ -490,7 +499,10 @@ what is left), that it is kept as a Canvas of the thread and opens beside it,
 and confirms with **Write hand-off**; a thread outside a Project is told so
 there, with **Move to Project…** in place of a hand-off the host would refuse,
 and focus starts on it, the one step that leads on (on Cancel the dialog read as
-nothing to do), and a refusal stays in the dialog. Hand off is authorized exactly as export is: an unreadable
+nothing to do). It is the footer's one solid button, last, after an outlined
+Cancel and an outlined, held **Write hand-off** (2026-12-18: outlined and
+focused it read as a grey third look beside a faded solid). A refusal stays in
+the dialog. Hand off is authorized exactly as export is: an unreadable
 thread is refused identically, and a paired device may hand off only threads
 it may read. The dock follows the active
 pane's thread and Project, restores that subject's open tools, and presents an
@@ -588,7 +600,10 @@ existing host Settings. Neither recovery grants access by navigation.
 address bar, never a placeholder site. In a Code thread it lists the servers the
 host reports as openable for the thread's Project, this checkout's first and
 then leftovers from elsewhere, leaving out any the host could not reach, the
-same reading Local servers shows. It fills the address with the first until the
+same reading Local servers shows. A server is named by its process or framework
+and its place; two that share that name take the folder they run in (its last
+two parts) and, when that is shared too, their port, since two rows both named
+"bun · server" differed only in their second line. It fills the address with the first until the
 person types, and choosing one opens it. It reads the servers only while no page
 is open. Under them, Recent lists the last eight pages the Browser showed, however
 they were reached (address bar, server row, conversation link, or a navigation

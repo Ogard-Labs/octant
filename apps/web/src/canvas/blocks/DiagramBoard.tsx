@@ -17,7 +17,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { BoardZoomControls } from "./BoardZoomControls";
+import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 
 /**
@@ -138,6 +138,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
   const viewWidth = committedLayout.width + FIT_MARGIN * 2;
   const viewHeight = committedLayout.height + FIT_MARGIN * 2;
   const viewBox = `${viewport.x} ${viewport.y} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
+  const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
   const diagramStyle: CSSProperties & { readonly "--octant-diagram-aspect-ratio": string } = {
     "--octant-diagram-aspect-ratio": `${viewWidth} / ${viewHeight}`,
   };
@@ -366,7 +367,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
           onFit={fit}
           onZoomIn={() => zoomBy(ZOOM_STEP)}
           onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
-          zoom={viewport.zoom}
+          zoom={viewport.zoom * fitScale}
         />
       </div>
       <svg

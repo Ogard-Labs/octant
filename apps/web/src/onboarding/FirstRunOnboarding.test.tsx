@@ -507,7 +507,8 @@ describe("FirstRunOnboarding", () => {
     });
     await openHandoff(user);
     expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Off");
-    await user.click(screen.getByRole("button", { name: "Show setup for Computer use" }));
+    // Computer use opens like every other optional answer: its row is a fold.
+    await user.click(screen.getByText("Computer use", { selector: ".setfold__title" }));
     expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
     expect(onSettingsChange).not.toHaveBeenCalled();
     expect(requestComputerUsePermissions).not.toHaveBeenCalled();

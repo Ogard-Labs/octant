@@ -14,7 +14,7 @@ import {
   threadTitleEndpointSource,
   type AutomaticModelJob,
 } from "@octant/domain/automatic-model-policy";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { CodeSettingsUpdate } from "../code/CodeSettingsView";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -284,9 +284,11 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           />
         )}
         <SettingRow
-          description={
-            <JobNote choice={judgeChoice} job="shield-judge" snapshot={props.providerSnapshot} />
-          }
+          {...jobNote({
+            choice: judgeChoice,
+            job: "shield-judge",
+            snapshot: props.providerSnapshot,
+          })}
           focused={props.focusedSetting === "automatic-model-judge"}
           label={AUTOMATIC_MODEL_JOB_LABELS["shield-judge"]}
           scope="host"
@@ -302,9 +304,11 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           />
         </SettingRow>
         <SettingRow
-          description={
-            <JobNote choice={memoryChoice} job="person-memory" snapshot={props.providerSnapshot} />
-          }
+          {...jobNote({
+            choice: memoryChoice,
+            job: "person-memory",
+            snapshot: props.providerSnapshot,
+          })}
           focused={props.focusedSetting === "automatic-model-memory"}
           label={AUTOMATIC_MODEL_JOB_LABELS["person-memory"]}
           scope="host"
@@ -324,13 +328,11 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           )}
         </SettingRow>
         <SettingRow
-          description={
-            <JobNote
-              choice={reviewChoice}
-              job="decision-review"
-              snapshot={props.providerSnapshot}
-            />
-          }
+          {...jobNote({
+            choice: reviewChoice,
+            job: "decision-review",
+            snapshot: props.providerSnapshot,
+          })}
           focused={props.focusedSetting === "automatic-model-decision-review"}
           label={AUTOMATIC_MODEL_JOB_LABELS["decision-review"]}
           scope="host"
@@ -488,28 +490,42 @@ function ThreadTitleRows(props: {
   );
 }
 
-function JobNote(props: {
+/**
+ * A job's row: where its content goes, in one sentence, and what it sends
+ * behind the row's More. The whole disclosure ran four or five lines beside
+ * a select; the destination and any problem with it stay in view.
+ */
+function jobNote(props: {
   readonly job: AutomaticModelJob;
   readonly choice: ShieldModelChoice | undefined;
   readonly snapshot: ProviderRegistrySnapshot | undefined;
-}) {
+}): { readonly description: ReactNode; readonly more: ReactNode } {
   const unavailable = accountProblem(props.snapshot, props.choice);
+  const disclosure = AUTOMATIC_MODEL_DISCLOSURE[props.job];
+  const split = disclosure.indexOf(": ");
+  const head = split === -1 ? disclosure : disclosure.slice(0, split);
+  const sent = split === -1 ? undefined : disclosure.slice(split + 2);
   // A second opinion goes nowhere until an account is chosen.
-  if (props.job === "decision-review" && props.choice === undefined) {
-    return <>{AUTOMATIC_MODEL_DISCLOSURE[props.job]} While it is off, nothing is sent.</>;
-  }
-  return (
-    <>
-      {AUTOMATIC_MODEL_DISCLOSURE[props.job]} It goes to {destination(props.snapshot, props.choice)}
-      .
-      {unavailable === undefined ? null : (
-        <>
-          {" "}
-          <strong>
-            {unavailable} {CONSEQUENCE[props.job]}
-          </strong>
-        </>
-      )}
-    </>
-  );
+  const off = props.job === "decision-review" && props.choice === undefined;
+  const lead = off
+    ? "While it is off, nothing is sent."
+    : split === -1
+      ? `${disclosure} It goes to ${destination(props.snapshot, props.choice)}.`
+      : `${head.replace("this provider", destination(props.snapshot, props.choice))}.`;
+  return {
+    description: (
+      <>
+        {lead}
+        {unavailable === undefined ? null : (
+          <>
+            {" "}
+            <strong>
+              {unavailable} {CONSEQUENCE[props.job]}
+            </strong>
+          </>
+        )}
+      </>
+    ),
+    more: sent === undefined ? undefined : `${off ? "Once on, it sends" : "It sends"} ${sent}`,
+  };
 }

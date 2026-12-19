@@ -261,7 +261,7 @@ describe("ProjectThreadRows", () => {
       unread: true,
       woke: false,
       word: "Permission",
-      label: "Controller foundation, Needs attention, Permission, Ready for review",
+      label: "Controller foundation, Needs you: permission, Ready for review",
     },
     {
       activity: "unread",
@@ -280,9 +280,12 @@ describe("ProjectThreadRows", () => {
       expect(words).toHaveLength(1);
       expect(words[0]).toHaveAttribute(
         "title",
-        expect.stringContaining(state.activity === "attention" ? "Permission" : state.word),
+        expect.stringContaining(
+          state.activity === "attention" ? "Needs you: permission" : state.word,
+        ),
       );
-      expect(words[0]).toHaveTextContent(state.word);
+      // A thread that waits on the person shows its glyph alone.
+      expect(words[0]).toHaveTextContent(state.activity === "attention" ? "" : state.word);
     },
   );
 
@@ -594,7 +597,7 @@ describe("ProjectThreadRows", () => {
       />,
     );
 
-    expect(screen.getByTitle("Permission")).toBeVisible();
+    expect(screen.getByTitle("Needs you: permission")).toBeVisible();
     expect(screen.queryByText("active")).toBeNull();
   });
 
@@ -620,6 +623,59 @@ describe("ProjectThreadRows", () => {
       expect(document.querySelector(".thread-row-context-menu")).toBeInTheDocument(),
     );
     await waitFor(() => expect(preview).not.toBeInTheDocument());
+  });
+
+  it("steps the card aside when the window crosses the narrow line while it is open", async () => {
+    const user = userEvent.setup();
+    const listeners = new Set<() => void>();
+    const narrow = {
+      matches: false,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    };
+    vi.stubGlobal("matchMedia", () => narrow);
+    try {
+      render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
+      await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+      const card = await findThreadDetails();
+      expect(within(card).getByText("Controller foundation")).toBeVisible();
+
+      // Placed beside the sidebar for the wide window, the card would be drawn
+      // as wide as the sidebar's edge once narrow, so it gives way.
+      narrow.matches = true;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      expect(within(card).queryByText("Controller foundation")).toBeNull();
+      expect(card.querySelector(".thread-row-info-card[data-moved]")).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the hover card closed while a notice is showing, and opens it on the next approach once the notice is gone", async () => {
+    const user = userEvent.setup();
+    render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
+    // A notice stands over everything at the window's top, where the card
+    // would open under it.
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    const notice = document.createElement("div");
+    notice.className = "toast";
+    notice.textContent = "Copied";
+    stack.append(notice);
+    document.body.append(stack);
+
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    await user.hover(row);
+    // Well past the card's 400ms delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(screen.queryByRole("group", { name: "Thread details" })).toBeNull();
+
+    await user.unhover(row);
+    stack.remove();
+    await user.hover(row);
+    expect(await findThreadDetails()).toBeVisible();
   });
 
   it("opens the thread and attaches files dropped on a row outside the sidebar, even after a cancelled drag", () => {
@@ -1036,9 +1092,10 @@ describe("ProjectThreadRows", () => {
       keys: "[MouseRight]",
     });
 
+    // A row's name, without the line some rows carry under it.
     const top = within(await screen.findByRole("menu", { name: /Actions for/ }))
       .getAllByRole("menuitem")
-      .map((item) => item.textContent);
+      .map((item) => item.querySelector(".thread-row-context-menu__item-label")?.textContent);
     expect(top).toEqual([
       "Open beside",
       "Pin to sidebar",
@@ -1178,7 +1235,7 @@ describe("ProjectThreadRows", () => {
     );
   });
 
-  it("names the thread's model beside its provider in the info card", async () => {
+  it("names the thread's model in the info card as the composer names it, after its provider's glyph", async () => {
     const user = userEvent.setup();
     render(
       <ProjectThreadRows
@@ -1190,7 +1247,8 @@ describe("ProjectThreadRows", () => {
     await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
 
     const card = await findThreadDetails();
-    expect(card).toHaveTextContent("Claude · Opus 5.5");
+    expect(card).toHaveTextContent("Claude Opus 5.5");
+    expect(card).not.toHaveTextContent("Claude · Opus");
     // The provider's own glyph stands before its name, not a generic mark.
     expect(card.querySelector('[data-driver-kind="claude"]')).not.toBeNull();
   });
@@ -1994,6 +2052,10 @@ describe("completing and snoozing from a thread row", () => {
       keys: "[MouseRight]",
     });
     expect(screen.queryByRole("menuitem", { name: "Un-settle" })).toBeNull();
+    // Mark done and Settle are different actions: each says what it does.
+    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toHaveAccessibleDescription(
+      "Done on the board",
+    );
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark done" }));
     expect(onMarkThreadDone).toHaveBeenCalledWith("thread-one");
 
@@ -2666,9 +2728,7 @@ describe("coordinators in a Project's thread list", () => {
       "false",
     );
     expect(screen.queryByRole("button", { name: /Fix the flaky test/ })).toBeNull();
-    expect(
-      screen.getByRole("img", { name: "Backlog: 1 needs attention, 1 working" }),
-    ).toBeVisible();
+    expect(screen.getByRole("img", { name: "Backlog: 1 needs you, 1 working" })).toBeVisible();
 
     unmount();
     renderList();
@@ -2701,9 +2761,7 @@ describe("coordinators in a Project's thread list", () => {
       />,
     );
     expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(1);
-    expect(
-      screen.getByRole("img", { name: "Backlog: 1 needs attention, 2 working" }),
-    ).toBeVisible();
+    expect(screen.getByRole("img", { name: "Backlog: 1 needs you, 2 working" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Workers of Backlog are in its thread" }),
     ).toBeDisabled();

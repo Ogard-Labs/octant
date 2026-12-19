@@ -89,7 +89,7 @@ describe("DesktopLeaseSettings", () => {
     expect(screen.getByRole("combobox", { name: "Desktops per thread" })).toBeDisabled();
   });
 
-  it("shows a plain Get Cua Spaces link when no Cua daemon is detected, and hides it when ready", async () => {
+  it("shows a Get Cua Spaces button when no Cua daemon is detected, and hides it when ready", async () => {
     const user = userEvent.setup();
     const openBrowserExternal = vi.fn(async () => undefined);
     const cuaMissing = decodeLeasableDesktopProvider({
@@ -105,9 +105,8 @@ describe("DesktopLeaseSettings", () => {
       <DesktopLeaseSettings client={missingClient} externalUrlHost={{ openBrowserExternal }} />,
     );
 
-    const link = await screen.findByRole("link", { name: "Get Cua Spaces" });
-    expect(link).toHaveAttribute("href", "https://cua.ai");
-    await user.click(link);
+    const button = await screen.findByRole("button", { name: "Get Cua Spaces" });
+    await user.click(button);
     expect(openBrowserExternal).toHaveBeenCalledWith("https://cua.ai");
 
     const cuaReady = decodeLeasableDesktopProvider({
@@ -122,6 +121,8 @@ describe("DesktopLeaseSettings", () => {
       <DesktopLeaseSettings client={readyClient} externalUrlHost={{ openBrowserExternal }} />,
     );
 
-    await waitFor(() => expect(screen.queryByRole("link", { name: "Get Cua Spaces" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Get Cua Spaces" })).toBeNull(),
+    );
   });
 });

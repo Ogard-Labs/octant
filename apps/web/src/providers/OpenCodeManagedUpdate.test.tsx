@@ -78,7 +78,8 @@ describe("OpenCode managed update", () => {
         onChangeBinary={vi.fn(async () => true)}
       />,
     );
-    expect(await screen.findByText("2.0.21")).toBeInTheDocument();
+    // The closed fold row names the installed copy; its rows say the rest.
+    expect(await screen.findByText("2.0.21", { selector: ".setfold__state" })).toBeVisible();
     expect(screen.getByText("2.0.22")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Tool archive hash does not match.");
     await user.click(screen.getByRole("button", { name: "Update" }));

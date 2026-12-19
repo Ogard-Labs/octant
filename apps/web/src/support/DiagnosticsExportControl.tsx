@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type {
   CorrelationId,
@@ -12,6 +12,8 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
+import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 
 /**
  * Browser-first support flow: a local authenticated user picks a
@@ -19,6 +21,9 @@ import { OctantAlert } from "../ui/base/OctantAlert";
  * evidence packet and its bounded receipt — or a typed failure, never a
  * fabricated success. All authority and redaction happen server-side; this
  * component only collects input and renders the outcome the server returned.
+ * The three fields open in the Settings form dialog from one button at the
+ * row's end: drawn under the row, their labels stood over full-width fields,
+ * a form of its own among one-line rows.
  */
 
 const DOMAIN_OPTIONS: ReadonlyArray<{
@@ -40,6 +45,8 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
   const domainId = useId();
   const correlationIdInputId = useId();
   const summaryId = useId();
+  const opener = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const [domain, setDomain] = useState<DiagnosticFailureDomain>("provider");
   const [correlationId, setCorrelationId] = useState("");
   const [summary, setSummary] = useState("");
@@ -53,7 +60,10 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
         domain,
         summary: summary.trim(),
       });
-      if (outcome.kind === "exported") downloadDiagnosticsPacket(outcome.packet);
+      if (outcome.kind === "exported") {
+        downloadDiagnosticsPacket(outcome.packet);
+        setOpen(false);
+      }
       setState({ kind: "done", outcome });
     } catch (error) {
       const message =
@@ -62,60 +72,74 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
     }
   };
 
+  const problem =
+    state.kind === "error" ? (
+      <OctantAlert tone="warning">{state.message}</OctantAlert>
+    ) : state.kind === "done" && state.outcome.kind === "failed" ? (
+      <OctantAlert tone="warning">{state.outcome.failure.message}</OctantAlert>
+    ) : undefined;
+
   return (
-    <div className="settings-view__setting">
-      <label className="settings-view__field" htmlFor={domainId}>
-        Failure domain
-      </label>
-      <OctantSelectField
-        id={domainId}
-        onValueChange={(value) => setDomain(value as DiagnosticFailureDomain)}
-        options={DOMAIN_OPTIONS.map((option) => ({
-          id: option.id,
-          label: option.label,
-        }))}
-        value={domain}
-      />
-
-      <label className="settings-view__field" htmlFor={correlationIdInputId}>
-        Failure correlation ID
-      </label>
-      <OctantInput
-        id={correlationIdInputId}
-        onChange={(event) => setCorrelationId(event.target.value)}
-        placeholder="Paste the correlation ID from the failed operation"
-        value={correlationId}
-      />
-
-      <label className="settings-view__field" htmlFor={summaryId}>
-        Describe what happened
-      </label>
-      <OctantTextarea
-        id={summaryId}
-        maxLength={2_000}
-        onChange={(event) => setSummary(event.target.value)}
-        placeholder="A short safe description. Do not include passwords, keys, tokens, or private content."
-        value={summary}
-      />
-
+    <div className="diagnostics-export">
       <OctantButton
-        className="settings-view__action"
-        disabled={
-          summary.trim().length === 0 ||
-          !isCorrelationId(correlationId.trim()) ||
-          state.kind === "pending"
-        }
         onClick={() => {
-          void onSubmit();
+          if (state.kind !== "pending") setState({ kind: "idle" });
+          setOpen(true);
         }}
+        ref={opener}
+        size="sm"
         type="button"
         variant="secondary"
       >
-        {state.kind === "pending" ? "Exporting…" : "Export diagnostics"}
+        Export a failure report…
       </OctantButton>
-
-      {state.kind === "done" ? <DiagnosticsExportOutcomeView outcome={state.outcome} /> : null}
-      {state.kind === "error" ? <OctantAlert tone="warning">{state.message}</OctantAlert> : null}
+      {state.kind === "done" && state.outcome.kind === "exported" ? (
+        <DiagnosticsExportReceipt receipt={state.outcome.receipt} />
+      ) : null}
+      <SettingsFormDialog
+        description="Octant finds the failed action by its ID and redacts the report. Check it before sharing."
+        onClose={() => setOpen(false)}
+        onSubmit={() => void onSubmit()}
+        open={open}
+        pending={state.kind === "pending"}
+        problem={problem}
+        restoreFocus={opener}
+        submitDisabled={summary.trim().length === 0 || !isCorrelationId(correlationId.trim())}
+        submitLabel={state.kind === "pending" ? "Exporting…" : "Export diagnostics"}
+        title="Export a failure report"
+      >
+        <OctantField>
+          <OctantFieldLabel htmlFor={domainId}>Failure domain</OctantFieldLabel>
+          <OctantSelectField
+            id={domainId}
+            onValueChange={(value) => setDomain(value as DiagnosticFailureDomain)}
+            options={DOMAIN_OPTIONS.map((option) => ({
+              id: option.id,
+              label: option.label,
+            }))}
+            value={domain}
+          />
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={correlationIdInputId}>Failure correlation ID</OctantFieldLabel>
+          <OctantInput
+            id={correlationIdInputId}
+            onChange={(event) => setCorrelationId(event.target.value)}
+            placeholder="Paste the correlation ID from the failed operation"
+            value={correlationId}
+          />
+        </OctantField>
+        <OctantField>
+          <OctantFieldLabel htmlFor={summaryId}>Describe what happened</OctantFieldLabel>
+          <OctantTextarea
+            id={summaryId}
+            maxLength={2_000}
+            onChange={(event) => setSummary(event.target.value)}
+            placeholder="A short safe description. Do not include passwords, keys, tokens, or private content."
+            value={summary}
+          />
+        </OctantField>
+      </SettingsFormDialog>
     </div>
   );
 }
@@ -138,15 +162,16 @@ function downloadDiagnosticsPacket(packet: DiagnosticEvidencePacket): void {
   URL.revokeObjectURL(url);
 }
 
-function DiagnosticsExportOutcomeView({ outcome }: { readonly outcome: DiagnosticsExportOutcome }) {
-  if (outcome.kind === "failed") {
-    return <OctantAlert tone="warning">{outcome.failure.message}</OctantAlert>;
-  }
+/** What was saved, under the button: the packet to quote and what was taken out. */
+function DiagnosticsExportReceipt({
+  receipt,
+}: {
+  readonly receipt: Extract<DiagnosticsExportOutcome, { readonly kind: "exported" }>["receipt"];
+}) {
   return (
-    <div aria-live="polite">
-      <p>Exported</p>
-      <p>Packet id: {outcome.receipt.packetId}</p>
-      <p>Redactions applied: {outcome.receipt.redactions.join(", ") || "none"}</p>
-    </div>
+    <p aria-live="polite" className="diagnostics-export__receipt">
+      <span>Exported</span> · Packet {receipt.packetId} · Redactions applied:{" "}
+      {receipt.redactions.join(", ") || "none"}
+    </p>
   );
 }

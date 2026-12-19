@@ -266,23 +266,20 @@
   padding-top: var(--oct-space-4);
 }
 
-/* A page with nothing on it centres its one line in the room under the
-   header, the way an empty window does. */
-.surface__inner:has(
-  > .surface-empty,
-  > .review-page__body > .surface-empty,
-  > .agents-center__body > .agents-center__list-pane > .surface-empty
-) {
-  display: flex;
+/* A page's empty line: one box, the body under the title row, just above its
+   middle, so every page shows it at one height. A page without the shared
+   header (the standalone Turn health page) has no body: its one column is
+   the box. */
+.surface__inner:has(.surface-page-empty, > .surface-empty) {
+  position: relative;
   flex: 1 1 auto;
-  flex-direction: column;
 }
 
-.surface__inner > .surface-empty,
-.surface__inner > .review-page__body:has(> .surface-empty),
-.surface__inner > .agents-center__body:has(> .agents-center__list-pane > .surface-empty) {
-  flex: 1 1 auto;
-  align-content: center;
+.surface-page-empty,
+.surface__body > .surface__inner > .surface-empty {
+  position: absolute;
+  top: calc(50% - 88px);
+  inset-inline: 0;
 }
 
 .surface--wide > .surface__inner,
@@ -433,16 +430,14 @@
 }
 
 /* ── Sections and rows ─────────────────────────────────────────────────
-   The same hairline grammar Settings uses: a label, a rule, rows. A section
-   of cards (`rule={false}`) leaves the rule out: the cards' own edges divide
-   it from the label. */
+   A page section's heading: the label in ink over a hairline. */
 
 .surface-section {
   display: grid;
   margin: 0 0 var(--oct-space-6);
 }
 
-.surface-section:not([data-rule="none"]) > :where(:first-child) {
+.surface-section > :where(:first-child) {
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -464,6 +459,11 @@
 
 .surface-section__head > .oct-section-label {
   padding: 0;
+}
+
+/* Not in Settings. */
+.surface :is(.surface-section, .surface-section__head) > .oct-section-label {
+  color: var(--oct-fg);
 }
 
 .surface-section__actions {
@@ -1966,10 +1966,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-status {
-  container: home-status / inline-size;
   display: flex;
-  column-gap: var(--oct-space-2);
+  column-gap: var(--oct-space-6);
   flex-wrap: wrap;
+  overflow-x: clip;
   min-height: 20px;
   margin: 0 0 var(--oct-space-3);
   color: var(--oct-fg-2);
@@ -1978,14 +1978,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-status__separator {
-  margin-inline-end: var(--oct-space-2);
+  display: inline-block;
+  width: var(--oct-space-6);
+  margin-inline-start: calc(-1 * var(--oct-space-6));
   color: var(--oct-meta);
-}
-
-@container home-status (width < 456px) {
-  .home-status__separator {
-    display: none;
-  }
+  text-align: center;
 }
 
 /* Known counts read inline in strong ink without a fixed 2ch leading gap after

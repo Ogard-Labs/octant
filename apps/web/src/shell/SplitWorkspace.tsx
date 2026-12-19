@@ -166,6 +166,8 @@ export interface SplitWorkspaceProps {
    * from here instead.
    */
   readonly liveThreadTitles?: ReadonlyMap<string, string>;
+  /** The thread each Canvas came from, so a Canvas kept from another thread names it. */
+  readonly canvasRevisionsById?: ReadonlyMap<string, { readonly originThreadId: string }>;
   /** The same preference controls provider marks in navigation and pane tabs. */
   readonly showProviderIcons?: boolean;
   /** The Project a thread pane names in its context chip when it has no facts of its own. */
@@ -623,6 +625,26 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   }
   const tabLabel = (title: string, kind: string) =>
     sharedTitles.has(title) ? `${title}, ${kind}` : title;
+  const otherTitles = new Set(
+    navigation.filter((entry) => entry.kind !== "canvas").map((entry) => titleOf(entry)),
+  );
+  const paneThreadIds = new Set(
+    navigation.flatMap((entry) =>
+      entry.kind !== "canvas" && "threadId" in entry && entry.threadId !== undefined
+        ? [String(entry.threadId)]
+        : [],
+    ),
+  );
+  // A Canvas kept from another thread says which in its tooltip.
+  const tabTooltip = (entry: WorkspaceTab, label: string) => {
+    if (entry.kind !== "canvas") return label;
+    const origin = props.canvasRevisionsById?.get(String(entry.canvasId))?.originThreadId;
+    const from =
+      origin === undefined || paneThreadIds.has(origin)
+        ? undefined
+        : props.liveThreadTitles?.get(origin);
+    return from === undefined ? label : `${label} · from the thread ${from}`;
+  };
   const active = String(props.activePaneId) === String(pane.paneId);
   const focused = String(props.focusedPaneId) === String(pane.paneId);
   const canSplit = canSplitPane(props.layout, pane.paneId, props.totalWorkspacePaneCount);
@@ -1056,6 +1078,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       {navigation.map((entry) => {
                         const title = titleOf(entry);
                         const label = tabLabel(title, contentTabKinds[entry.kind].name);
+                        // A Canvas named like a tab beside it shows its kind, so the
+                        // strip never reads one name twice; the name stays in its tooltip.
+                        const shown =
+                          entry.kind === "canvas" && otherTitles.has(title)
+                            ? contentTabKinds.canvas.name
+                            : title;
                         const state = tabState(entry, props);
                         const provider =
                           props.showProviderIcons !== false &&
@@ -1105,15 +1133,15 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               onPointerMove={props.drag.onPointerMove}
                               onPointerUp={props.drag.onPointerUp}
                               value={entry.id}
-                              title={label}
+                              title={tabTooltip(entry, label)}
                             >
                               {state === "running" ? (
                                 <OctantSpinner size={16} />
                               ) : (
                                 <PaneTabMark entry={entry} provider={provider} />
                               )}
-                              <span aria-hidden={label !== title}>{title}</span>
-                              {label !== title ? <span className="sr-only">{label}</span> : null}
+                              <span aria-hidden={label !== shown}>{shown}</span>
+                              {label !== shown ? <span className="sr-only">{label}</span> : null}
                               {entry.kind === "code-terminal" &&
                               runningPrograms.has(String(entry.id)) ? (
                                 <span

@@ -632,7 +632,12 @@ svg :focus-visible {
 }
 
 /* A container that takes focus only to hold the keyboard shows no edge of its
-   own; the item inside it that the user is on shows one. */
+   own; the item inside it that the user is on shows one. A text field shows
+   its caret and its own edge stepped up instead (the input edge in
+   components.css), however focus arrived: New to-do opened by keys drew the
+   2px edge round its field while New plan, opened by the pointer, only
+   stepped its edge, two focus looks for one field. */
+.oct-field:is(input, textarea):focus-visible,
 .octant-menu__positioner:focus-visible,
 .octant-dialog__popup:focus-visible,
 .octant-sheet__popup:focus-visible,
@@ -1322,11 +1327,6 @@ html {
   font-size: var(--oct-text-sm);
   color: var(--oct-muted);
 }
-.field-hint {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-}
 .field-error {
   font-size: var(--oct-text-xs);
   color: var(--oct-danger-fg);
@@ -1410,7 +1410,6 @@ html {
   transform: rotate(-45deg) translate(1px, -1px);
 }
 .check input[type="radio"]:checked::after {
-  content: "";
   width: 6px;
   height: 6px;
   border: 0;
@@ -1461,14 +1460,8 @@ input.switch::after {
 }
 input.switch:checked {
   background: var(--oct-accent);
-  border-color: transparent;
 }
 input.switch:checked::after {
-  content: "";
-  width: 16px;
-  height: 16px;
-  border: 0;
-  border-radius: var(--oct-radius-pill);
   transform: translateX(16px);
   background: var(--oct-accent-on);
 }
@@ -1516,6 +1509,10 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
 .octant-switch[data-slot="switch"][data-checked][data-disabled] {
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
+}
+/* Its off knob takes the muted ink there, so on stays the stronger state. */
+[data-octant-window-inactive="true"] .octant-switch[data-unchecked] {
+  --octant-text-strong: var(--octant-text-muted);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
@@ -2507,12 +2504,12 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   display: grid;
   gap: var(--oct-space-2);
   z-index: var(--oct-z-toast);
-  /* Leave the rail clear and stop above the centred quit hint. The padding
-     is the shadow's whole reach, so the scroller never cuts it square. */
+  /* Clear of the rail. One inset, the shadow's reach, so the scroller never
+     cuts it; the margin keeps a notice 12px under the window row. */
   width: min(calc(420px + 2 * var(--oct-space-12)), calc(100vw - 2 * var(--oct-rail-w)));
-  max-height: max(6rem, calc(50dvh - var(--oct-titlebar-h) - 2.5rem));
-  padding: var(--oct-space-3) var(--oct-space-12) 4rem;
-  margin-top: calc(-1 * var(--oct-space-3));
+  max-height: max(10rem, calc(50dvh - var(--oct-titlebar-h)));
+  padding: var(--oct-space-12);
+  margin-top: calc(-1 * var(--oct-space-12));
   overflow-y: auto;
   overscroll-behavior: contain;
   /* The stack is a column floating at the window's top centre: only a notice takes a
@@ -2540,17 +2537,15 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
+/* components.css draws the float; over a thread's text it is opaque. */
 .toast {
+  --octant-float-glass: var(--octant-float);
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
   min-width: 0;
   padding: var(--oct-space-3);
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-float);
-  box-shadow: var(--octant-shadow-overlay);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
   color: var(--oct-muted);
@@ -2697,7 +2692,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-base);
 }
 .palette-input::placeholder {
-  color: var(--oct-fg-faint);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 .palette-input:focus {
   outline: none;
@@ -3050,14 +3045,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    ask-cards.css, which loads with the first card. */
 .ask-card__answer:not([data-ask-answer="quiet"]) {
   min-width: 72px;
-}
-/* A held answer on a card above the composer keeps its ink fill under the
-   shared disabled opacity. Everywhere else a held-back primary steps down to
-   a quiet wash (button.tsx); these cards' look is locked, and their pictures
-   showed the step-down on Save securely and Submit. */
-.ask-stack .octant-button-ink:disabled {
-  background-color: var(--oct-fg-strong);
-  color: var(--background);
 }
 
 @media (max-width: 680px) {

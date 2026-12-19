@@ -163,7 +163,9 @@ function StateEmpty(props: OctantEmptyStateProps) {
       </EmptyHeader>
       {props.action === undefined ? null : (
         <EmptyContent>
-          <OctantButton onClick={props.action.onClick} type="button" variant="secondary">
+          {/* Outline, as every Retry beside a failure and every tool's
+              empty-state action: a grey fill read as a second, louder kind. */}
+          <OctantButton onClick={props.action.onClick} type="button" variant="outline">
             {props.action.glyph === undefined ? (
               <RefreshCw aria-hidden="true" size={16} />
             ) : (

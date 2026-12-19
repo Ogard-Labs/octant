@@ -172,14 +172,30 @@ export function WorkListGroup(props: {
 /**
  * A header icon button that opens a menu, with a tooltip. `active` puts a dot
  * on it: a narrowing filter or a permission that is on says so while the menu
- * is closed.
+ * is closed. With `word` it is a small word button after its glyph, as the
+ * Inbox writes its Filter, and the word names it so no tooltip repeats it.
  */
 export function WorkListMenuTrigger(props: {
   readonly label: string;
   readonly tooltip: string;
   readonly active?: boolean;
+  readonly word?: string;
   readonly children: ReactNode;
 }) {
+  if (props.word !== undefined) {
+    return (
+      <OctantMenuTrigger
+        aria-label={props.label}
+        className={`${octantButtonClassName({ variant: "ghost", size: "sm" })} work-list__icon-button`}
+      >
+        {props.children}
+        <span>{props.word}</span>
+        {props.active === true ? (
+          <OctantStatusDot className="work-list__active-dot" small tone="accent" />
+        ) : null}
+      </OctantMenuTrigger>
+    );
+  }
   return (
     <OctantTooltip label={props.tooltip}>
       <OctantMenuTrigger
@@ -198,6 +214,8 @@ export function WorkListMenuTrigger(props: {
 /** Sort by one of the options and, where the data supports it, group by repository. */
 export function WorkListSortMenu<T extends string>(props: {
   readonly label: string;
+  /** Writes the trigger as a word button ("Sort") rather than a bare glyph. */
+  readonly word?: string;
   readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
   readonly value: T;
   readonly onValueChange: (value: T) => void;
@@ -207,7 +225,11 @@ export function WorkListSortMenu<T extends string>(props: {
 }) {
   return (
     <OctantMenuRoot>
-      <WorkListMenuTrigger label={props.label} tooltip="Sort and group">
+      <WorkListMenuTrigger
+        label={props.label}
+        tooltip="Sort and group"
+        {...(props.word === undefined ? {} : { word: props.word })}
+      >
         <ArrowUpDown aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>

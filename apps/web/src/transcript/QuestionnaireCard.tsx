@@ -47,6 +47,8 @@ import { QuestionnaireSummary, type QuestionnaireAnswerRule } from "./Questionna
 export { QuestionnaireSummary, type QuestionnaireAnswerRule };
 
 export interface QuestionnaireCardProps {
+  /** Who asks (a child's task, connection, model and folder), in the card's head. */
+  readonly meta?: ReactNode | undefined;
   readonly draftIdentity?: QuestionnaireDraftIdentity | undefined;
   readonly fileTarget?: QuestionFileTarget | undefined;
   /** A disconnected child still shows the question and lets the person leave it. */
@@ -428,7 +430,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       }}
       ref={form}
     >
-      <AskCardHead kind="question" place={place} />
+      <AskCardHead kind="question" meta={props.meta} place={place} />
       <div className="ask-card__body">
         <div className="questionnaire__heading">
           <AskCardQuestion question={title} {...(reason === undefined ? {} : { reason })} />

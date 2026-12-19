@@ -323,6 +323,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.context-window-popover__facts dt {
+  flex: none;
+}
+
+.context-window-popover__facts dd {
+  text-align: end;
+}
+
+/* A figure's split, under it: "92K in · 3.1K out". */
+.context-window-popover__fact-detail {
+  display: block;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-xs);
+}
+
 .context-window-popover__facts dt,
 .context-window-popover__capabilities p > span:last-child {
   color: var(--octant-text-secondary);

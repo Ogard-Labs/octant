@@ -922,6 +922,17 @@ describe("desktop preload bridge", () => {
     ]);
   });
 
+  it("shows the data folder on macOS with a request that names no folder", async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    const ipc: IpcRendererPort = { invoke, on: vi.fn(), removeListener: vi.fn() };
+    const linux = createHostBridge(ipc, projectWindowCapability, undefined, "linux");
+    expect(linux).toHaveProperty("readDataFolder");
+    expect(linux).not.toHaveProperty("revealDataFolder");
+    const mac = createHostBridge(ipc, projectWindowCapability, undefined, "darwin");
+    await mac.revealDataFolder?.();
+    expect(invoke.mock.calls).toEqual([[IPC_CHANNELS.revealDataFolder]]);
+  });
+
   it("refuses a window capture that is not in the agreed shape", async () => {
     const asked = vi.fn();
     const bridgeFor = (reply: unknown) =>
@@ -1227,6 +1238,7 @@ describe("desktop preload bridge", () => {
       "resizeCanvasPrototype",
       "restartPrivateListener",
       "revealAppInFinder",
+      "revealDataFolder",
       "revokeAllRemoteDevices",
       "revokeRemoteDevice",
       "rotateRemoteHostIdentity",

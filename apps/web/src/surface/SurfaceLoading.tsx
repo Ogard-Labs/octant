@@ -87,9 +87,7 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
               <p className="oct-meta surface-header__detail">{homeDateLabel(Date.now())}</p>
             </div>
             <div className="surface-header__actions">
-              {props.timeframe && !props.overview ? (
-                <span className="home-page__timeframe" />
-              ) : null}
+              {props.timeframe ? <span className="home-page__timeframe" /> : null}
               {/* Refresh, Customize and New thread. */}
               <span className="home-page__control" />
               <span className="home-page__action home-page__customize" />

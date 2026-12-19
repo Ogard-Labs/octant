@@ -372,7 +372,7 @@ describe("AgentHierarchyPanel", () => {
         "Working · 2 agents · 1 working",
       );
       expect(within(section).getByRole("button", { name: /Audit dependencies/ })).toHaveTextContent(
-        "Needs attention",
+        "Needs you",
       );
       // It delegated nothing itself, but it is not empty: its workers are listed.
       expect(screen.queryByText(/No subagents yet/)).not.toBeInTheDocument();

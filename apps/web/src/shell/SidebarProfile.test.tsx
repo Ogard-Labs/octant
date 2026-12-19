@@ -22,7 +22,7 @@ describe("SidebarProfile", () => {
     );
 
     const row = screen.getByRole("button", { name: "Account menu, Set your name" });
-    expect(row).toHaveClass("sidebar-item");
+    expect(row).toHaveClass("rail-account");
     expect(container.querySelector(".sidebar-foot")).toContainElement(row);
 
     await user.click(row);
@@ -52,7 +52,8 @@ describe("SidebarProfile", () => {
     expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveTextContent("Settings⌘,");
   });
 
-  it("names the identity button after the account menu and the person, with the label visible", () => {
+  it("draws the rail's round face under a sidebar and names the person in its menu", async () => {
+    const user = userEvent.setup();
     render(
       <SidebarProfile
         onOpenNavigator={vi.fn()}
@@ -61,10 +62,12 @@ describe("SidebarProfile", () => {
       />,
     );
 
-    const row = screen.getByRole("button", { name: "Account menu, Henrik" });
-    const label = row.querySelector(".sidebar-label");
-    expect(label).toHaveTextContent("Henrik");
-    expect(label).not.toHaveAttribute("aria-hidden");
+    // One form at every width: the face alone, as on the rail.
+    const face = screen.getByRole("button", { name: "Account menu, Henrik" });
+    expect(face).toHaveClass("rail-account");
+    expect(face).not.toHaveTextContent("Henrik");
+    await user.click(face);
+    expect(await screen.findByRole("group", { name: "Henrik" })).toBeVisible();
   });
 
   it("hides the person's name on the account row when hiding identities is on", () => {

@@ -140,6 +140,18 @@ export function BrowserSessionGrantsSection(props: {
     }
   };
 
+  // Why New … stays off, said in the row's own sentence beside it: a
+  // disabled button with its reason only in the empty line under the group
+  // read as dead (review, 2026-12-18).
+  const purpose =
+    "Lets an automation or managed child act as you on the sites you list, in a profile you choose.";
+  const blockedReason = !loaded
+    ? undefined
+    : props.profiles.length === 0
+      ? "This computer has no Browser profile to grant one in."
+      : targets.length === 0
+        ? "No automation or managed child in this Project can take one yet."
+        : undefined;
   return (
     <SettingsSection title="Session permissions">
       <div className="setgroup">
@@ -148,14 +160,14 @@ export function BrowserSessionGrantsSection(props: {
           scope="host"
           settingId="browser-session-permissions"
           focused={props.focusedSetting === "browser-session-permissions"}
-          description="Lets an automation or managed child act as you on the sites you list, in a profile you choose."
+          description={blockedReason === undefined ? purpose : `${purpose} ${blockedReason}`}
           more="An automation's or child's permission is kept across a restart until it expires, is revoked or its caller changes; a terminal's ends when Octant stops. File transfers and login or script permissions stay separate. Reviewing a permission starts nothing."
         >
           <div className="host-settings__controls">
             <OctantButton
               size="sm"
               variant="secondary"
-              disabled={!loaded || targets.length === 0 || props.profiles.length === 0 || pending}
+              disabled={!loaded || blockedReason !== undefined || pending}
               onClick={() => {
                 setEditing(true);
                 setReview(undefined);
@@ -182,13 +194,7 @@ export function BrowserSessionGrantsSection(props: {
           <SettingsState kind="loading">Loading session permissions…</SettingsState>
         ) : null}
         {loaded && grants.length === 0 ? (
-          <SettingsState kind="empty">
-            {props.profiles.length === 0
-              ? "No session permissions. This computer has no Browser profile to grant one in."
-              : targets.length === 0
-                ? "No session permissions. No automation or managed child in this Project can take one yet."
-                : "No session permissions."}
-          </SettingsState>
+          <SettingsState kind="empty">No session permissions.</SettingsState>
         ) : null}
         {grants.map((grant) => (
           <SettingRow

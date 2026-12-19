@@ -81,6 +81,8 @@ describe("Linear issue browser", () => {
     const article = await screen.findByRole("article", { name: "ENG-12" });
     expect(within(article).getByText("Read-only description.")).toBeVisible();
     expect(within(article).getByText("In Progress")).toBeVisible();
+    // The chip says the state; the identifier beside it keeps the list's ink.
+    expect(within(article).getByText("ENG-12")).not.toHaveAttribute("data-forge-state");
     const link = within(article).getByRole("link", { name: "Open in Linear" });
     expect(link).toHaveAttribute("href", row.url);
     expect(link).toHaveAttribute("target", "_blank");
@@ -132,6 +134,31 @@ describe("Linear issue browser", () => {
     expect(await screen.findByRole("heading", { name: "Issues unavailable" })).toBeVisible();
     expect(screen.getByText("Connect Linear to authorize this host.")).toBeVisible();
     expect(screen.queryByText("ENG-12")).not.toBeInTheDocument();
+  });
+
+  it("keeps the rows it last read under the notice when a refresh fails, with the reason on screen", async () => {
+    const user = userEvent.setup();
+    let failing = false;
+    renderBrowser({
+      listIssues: vi.fn(async () => {
+        if (failing) throw new Error("Linear did not answer. Try again in a few minutes.");
+        return page;
+      }),
+    });
+    expect(await screen.findByText("ENG-12")).toBeVisible();
+
+    failing = true;
+    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    const notice = await screen.findByRole("alert", { name: "Issues unavailable" });
+    expect(
+      within(notice).getByText("Linear did not answer. Try again in a few minutes."),
+    ).toBeVisible();
+    expect(within(notice).getByText("Showing what was loaded a moment ago.")).toBeVisible();
+    expect(screen.getByText("ENG-12")).toBeVisible();
+
+    await user.click(within(notice).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("alert", { name: "Issues unavailable" })).toBeVisible();
+    expect(screen.getByText("ENG-12")).toBeVisible();
   });
 
   it("names what each filter narrows while it narrows nothing", async () => {

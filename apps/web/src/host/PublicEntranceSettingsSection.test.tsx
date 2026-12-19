@@ -67,7 +67,7 @@ describe("Public entrance settings", () => {
         return { status: 200, body: { status: "changed", enabled: true } };
       },
     });
-    const toggle = await screen.findByRole("switch", { name: "Public entrance" });
+    const toggle = await screen.findByRole("switch", { name: "Open the public entrance" });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByRole("switch", { name: "Serve the public entrance" })).toBeNull();
     expect(document.body).not.toHaveTextContent(/hub|standby/i);
@@ -106,7 +106,7 @@ describe("Public entrance settings", () => {
       },
     });
 
-    const toggle = await screen.findByRole("switch", { name: "Public entrance" });
+    const toggle = await screen.findByRole("switch", { name: "Open the public entrance" });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByRole("switch", { name: "Tailscale Funnel" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Visitor links" })).toBeNull();
@@ -179,7 +179,7 @@ describe("Public entrance settings", () => {
 
   it("offers no choice to serve to a member the hub never named", async () => {
     renderEntrance({ status: { status: 200, body: memberWithEntrance(false, false) } });
-    await screen.findByRole("switch", { name: "Public entrance" });
+    await screen.findByRole("switch", { name: "Open the public entrance" });
     expect(screen.queryByRole("switch", { name: "Serve the public entrance" })).toBeNull();
   });
 

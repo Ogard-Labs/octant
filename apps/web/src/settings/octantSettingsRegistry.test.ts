@@ -351,6 +351,8 @@ describe("octantSettingsRegistry", () => {
       "sandbox-policy-services",
       "sandbox-policy-local-services",
       "sandbox-policy-credentials",
+      "sandbox-policy-denials",
+      "sandbox-policy-save",
       "protected-files",
       "protected-files-add",
       "blocked-tools",
@@ -889,6 +891,18 @@ const UNLISTED_SETTING_ROWS = new Set([
   "hub-public-standby",
   // The code field inside Pair a device, found through that row.
   "remote-pairing-code",
+  // The pairing link's network, found through the Pairing link row under it.
+  "remote-pairing-network",
+  // What the read-only setup checks check and the journey's next step: search
+  // lands on the checks row of the same group.
+  "remote-setup-server",
+  "remote-setup-folder",
+  "remote-setup-runtime",
+  "remote-setup-next",
+  // Memory limits' custom sizes and their Save: search lands on Memory limits above them.
+  "host-memory-limits-low",
+  "host-memory-limits-very-low",
+  "host-memory-limits-save",
   // Remote access's way into the shut-down dialog, which the command palette
   // also offers by name.
   "prepare-shutdown",
@@ -910,6 +924,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.contrast": "appearance.custom",
   "resource-*": "resource-limits",
   "custom-image-source-*": "custom-image-sources",
+  "protected-files-*": "protected-files",
   "provider-*-display-name": "provider-display-name",
   "provider-*-binary-path": "provider-binary-path",
   "provider-*-authentication": "provider-authentication",

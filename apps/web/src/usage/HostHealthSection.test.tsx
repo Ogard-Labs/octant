@@ -55,11 +55,36 @@ describe("host health on the Diagnostics page", () => {
     const section = await screen.findByRole("region", { name: "Octant health" });
     expect(within(section).getByText("Peak 900 MB · 10:02")).toBeInTheDocument();
     expect(within(section).getByText("Peak 1,250 ms · 10:02")).toBeInTheDocument();
-    expect(within(section).getByText(/Restarted 1 time: 10:02\./)).toBeInTheDocument();
+    expect(within(section).getByText(/Restarted/u)).toHaveTextContent("Restarted 1 time: 10:02.");
     expect(client.hostHealth).toHaveBeenCalledWith({ from: "2026-11-07T00:00:00.000Z" });
 
     await userEvent.click(within(section).getByText("Show as a table"));
     expect(within(section).getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("lists restarts by their short date, each unbroken with the full date in its tooltip, joined in words", async () => {
+    const client = {
+      hostHealth: vi.fn(async () =>
+        history([
+          sample(1),
+          sample(2, { processStartedAt: "2026-11-07T10:01:30.000Z" as never }),
+          sample(3, { processStartedAt: "2026-11-07T10:02:30.000Z" as never }),
+        ]),
+      ),
+    };
+    render(
+      <HostHealthSection
+        client={client}
+        from={undefined}
+        readKey={1}
+        shortWhen={(timestamp) => `at ${timestamp.slice(11, 16)}`}
+        when={when}
+      />,
+    );
+    const line = await screen.findByText(/Restarted/u);
+    expect(line).toHaveTextContent("Restarted 2 times: at 10:01 and at 10:02.");
+    const dates = line.querySelectorAll("time.host-health__when");
+    expect([...dates].map((date) => date.getAttribute("title"))).toEqual(["10:01", "10:02"]);
   });
 
   it("says when there are no samples yet, and when the host does not answer", async () => {

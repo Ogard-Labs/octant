@@ -36,7 +36,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
   SettingRow,
-  SettingsFactList,
+  SettingsFold,
   SettingsPanel,
   SettingsSection,
   SettingsState,
@@ -123,12 +123,32 @@ const OWNER_MODE_LABELS: Readonly<Record<HostControlStatus["identity"]["serviceM
 const BACKUP_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const isDriverKind = Schema.is(ProviderDriverKind);
 
-function capabilityLabel(capability: string): string {
+const PLATFORM_CAPABILITY_LABELS: Readonly<Record<string, string>> = {
+  "process-inspection": "Process inspection",
+  "service-manager": "Service manager",
+  "login-session": "Login session",
+  "secret-store": "Secret store",
+};
+
+/** An id the renderer has no name for, in words: "systemd-user-units" reads "Systemd user units". */
+function idWords(id: string): string {
+  const words = id.replace(/[-_.]+/gu, " ").trim();
+  return words === "" ? id : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+/** A capability in words; its id stays in the row's tooltip for support. */
+export function capabilityLabel(capability: string): string {
   if (capability === "local-loopback") return "Local loopback";
   if (capability === "private-listener") return "Private remote listener";
-  if (!capability.startsWith("provider:")) return capability;
-  const kind = capability.slice("provider:".length);
-  return `Provider: ${isDriverKind(kind) ? driverLabel(kind) : kind}`;
+  if (capability.startsWith("provider:")) {
+    const kind = capability.slice("provider:".length);
+    return `Provider: ${isDriverKind(kind) ? driverLabel(kind) : idWords(kind)}`;
+  }
+  if (capability.startsWith("platform:")) {
+    const name = capability.slice("platform:".length);
+    return PLATFORM_CAPABILITY_LABELS[name] ?? idWords(name);
+  }
+  return idWords(capability.slice(capability.indexOf(":") + 1));
 }
 
 const policyUpdatedFormatter = new Intl.DateTimeFormat(undefined, {
@@ -300,20 +320,32 @@ export function HostSettingsSection({
           description="What to quote when you report a problem."
           title="Versions and ids"
         >
-          <SettingsFactList
-            facts={[
-              { label: "Octant version", value: <Identifier>{status.versions.server}</Identifier> },
-              { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
-              { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
-              { label: "Instance", value: <Identifier>{status.identity.instanceId}</Identifier> },
-            ]}
-          />
+          {/* Facts are the rows This computer draws: the label in the row
+              label's ink at the start, the value at the row's end. */}
+          <div className="setgroup">
+            <HostValueRows
+              rows={[
+                {
+                  label: "Octant version",
+                  value: <Identifier>{status.versions.server}</Identifier>,
+                },
+                { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
+                { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
+                {
+                  label: "Instance",
+                  value: <Identifier>{status.identity.instanceId}</Identifier>,
+                },
+              ]}
+            />
+          </div>
         </SettingsSection>
         <SettingsSection
           description="How the store and the service are doing now."
           title="Readiness"
         >
-          <SettingsFactList facts={readinessFacts(status)} />
+          <div className="setgroup">
+            <HostValueRows rows={readinessFacts(status)} />
+          </div>
         </SettingsSection>
         <SettingsSection
           description="What Octant's service can use on this computer."
@@ -324,8 +356,10 @@ export function HostSettingsSection({
           ) : (
             <ul className="setgroup host-settings__capabilities">
               {status.capabilities.map((capability) => (
-                <li className="oct-row-detail" key={capability}>
-                  {capabilityLabel(capability)}
+                <li className="setrow" key={capability}>
+                  <span className="setrow-label" title={capability}>
+                    {capabilityLabel(capability)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -1035,18 +1069,7 @@ function ThreadRetentionPanel({
               </label>
             </>
           }
-          // What a purge deletes and keeps is one fold away, under the sentence
-          // the tick box agrees to: in view it ran to five lines.
-          more={
-            <>
-              It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-              worktrees and initialized submodule commits inside them. It keeps{" "}
-              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
-              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
-            </>
-          }
           label="Purge thread history"
-          moreLabel="What a purge removes"
           scope="host"
           settingId="thread-retention-purge"
         >
@@ -1066,12 +1089,13 @@ function ThreadRetentionPanel({
                     if (!("kind" in result)) {
                       await forgetHere([...result.purged, ...result.alreadyPurged]);
                     }
-                    // A reload that fails leaves the purge's own report standing.
+                    // A reload that fails leaves the report of the purge standing.
                     await load().catch(() => undefined);
                   },
                   async (error: unknown) => {
-                    // Only the purge's own failure: the host's words, what
-                    // stopped it and what to do.
+                    // Only the failure of the purge itself: the words of the host,
+                    // what stopped it and what to do. (No apostrophes in this
+                    // handler: the stylesheet check reads them as quotes.)
                     setOutcome(undefined);
                     setPurgeFailure(
                       error instanceof Error ? error.message : "The purge could not be completed.",
@@ -1105,6 +1129,18 @@ function ThreadRetentionPanel({
             Purge
           </OctantButton>
         </SettingRow>
+        {/* What a purge deletes and keeps is the group's own grey fold row
+            under the sentence the tick box agrees to: in view it ran to five
+            lines, and as the row's More its chevron sat indented. It reads
+            as a row's sentence does. */}
+        <SettingsFold title="What a purge removes">
+          <div className="setrow-hint">
+            It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+            worktrees and initialized submodule commits inside them. It keeps{" "}
+            {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
+            {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
+          </div>
+        </SettingsFold>
       </div>
       {breakpointCleanup?.store === breakpointStore && breakpointCleanup.threadIds.length > 0 ? (
         <SettingsState kind="error">

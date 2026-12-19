@@ -39,7 +39,7 @@ export interface TurnHeaderProps {
   readonly outcome: TurnHeaderOutcome;
   /** Who produced the turn, as the model picker names it. */
   readonly provider?: string;
-  /** Overrides the outcome's default word, e.g. "Waiting for approval". */
+  /** Overrides the outcome's default word, e.g. "Waiting for your answer". */
   readonly label?: string;
   /** "Worked for 6s"; only a finished turn has one. */
   readonly workedFor?: string;
@@ -64,8 +64,9 @@ const OUTCOME_LABELS: Record<TurnHeaderOutcome, string> = {
   streaming: "Streaming",
   running: "Working…",
   // Keep the slot filled while paused on approval so the transcript does not
-  // jump when an elapsed indicator would otherwise drop.
-  waiting: "Waiting for approval",
+  // jump when an elapsed indicator would otherwise drop. "Needs you" is the
+  // app's one name for a turn that waits on the person, as its row says.
+  waiting: "Needs you",
   interrupted: "Interrupted",
   failed: "Failed",
   // A stop the person asked for is one quiet line, never a failure.

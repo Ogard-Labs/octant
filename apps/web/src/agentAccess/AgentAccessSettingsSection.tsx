@@ -36,6 +36,7 @@ import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
 import { ConnectAnApp } from "./ConnectAnApp";
 import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
+import "./agent-grant-dialog.css";
 
 /**
  * A key that has just claimed a connection code waits for the person to
@@ -509,9 +510,9 @@ export function AgentAccessSettingsSection(props: {
             )}
           </SettingRow>
         ))}
-      </div>
-      {administration === undefined ? null : (
-        <div className="setgroup">
+        {/* The grants' last row: a card of its own for one button read as a
+            second section without a heading. */}
+        {administration === undefined ? null : (
           <SettingRow
             description="Copy the setup for the app an agent runs in."
             label="Connect an app"
@@ -528,8 +529,8 @@ export function AgentAccessSettingsSection(props: {
               Set up an app…
             </OctantButton>
           </SettingRow>
-        </div>
-      )}
+        )}
+      </div>
       {administration === undefined ? null : (
         <OctantDialog
           className="settings-form-dialog"
@@ -720,7 +721,7 @@ function GrantForm(props: {
         <OctantInput
           id={`${id}-name`}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Home bot"
+          placeholder="For example, Home bot"
           value={name}
         />
       </OctantField>
@@ -806,6 +807,7 @@ function GrantForm(props: {
           />
         </OctantField>
       ) : null}
+      <span aria-hidden="true" className="agent-grant-form__more" />
     </SettingsFormDialog>
   );
 }

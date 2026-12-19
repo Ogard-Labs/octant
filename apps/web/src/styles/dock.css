@@ -9,6 +9,27 @@
   color: var(--oct-fg);
   background: var(--oct-bg);
   border-left: 0;
+  /* Every tool body stands on the panel's own ground, a Terminal included. */
+  --octant-terminal-well: var(--octant-workspace-base);
+}
+
+/* Review names a lone file once, in its sticky header, not again in a list.
+   In a narrow panel its count line gives up its end before the review chips. */
+.right-utility-dock .code-diff-pane__files:has(> ul > li:only-child) {
+  display: none;
+}
+
+.right-utility-dock .code-diff-pane__totals {
+  min-width: 0;
+  flex: 0 100 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The Terminal's folder line is its foot, set off from the output by a hairline. */
+.right-utility-dock .terminal-status {
+  padding-top: var(--oct-space-1);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .right-utility-dock[data-maximized="true"] {
@@ -128,7 +149,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 /* Pinned inside the thread pane's trailing edge on wide windows: flat on the
    canvas with no floating shadow, radius, or glass tint. */
 @media (min-width: 681px) {
-  .shell-frame .workspace-pane__environment > .floating-environment[data-pinned="true"] {
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"]:not([data-placement="thread"]) {
     height: 100%;
     min-height: 0;
     border-radius: 0;
@@ -1130,6 +1153,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: 1 1 auto;
 }
 
+.side-panel-add__key {
+  min-width: 1em;
+  text-align: end;
+}
+
 /* The tools in front: one pane, or the two sides of a split. A pane is square,
    flat, on the one pane fill, sharing its edges with its neighbour, and told
    apart by its tab. From 681px up a pane draws the one line on its top and
@@ -1164,12 +1192,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
   border-radius: 0;
   background: var(--octant-pane-fill);
-}
-
-/* The tile owns the Browser ground so it extends through the entire pane.
-   A standalone Browser stays transparent on the workspace sheet. */
-.dock-tile[data-dock-tile="browser"] {
-  background: var(--workspace-tool-surface);
 }
 
 /* The line is drawn above the tool, on the tile's top and left edges: the
@@ -2018,29 +2040,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow-wrap: anywhere;
 }
 
-/* The narrow dock sheet stands at its full height, as the docked column does,
-   so the tool scrolls inside itself. Tiles are positioned by percentages of
-   the tile area, and a sheet sized to its content gave them no height at all
-   (a 78px dialog holding only the tab strip). A Canvas had the same need, so
-   the document scrolls inside itself and its comments drawer stays put. */
-/* The panel's own ground runs to the sheet's edge: one frame, not a float rim
-   around a page-coloured body. */
+/* A dialog that holds the panel's surface stands at a definite height, as the
+   docked column does, so the tool fills it and scrolls inside itself. The
+   narrow window's sheet is no longer a dialog (side-panel-sheet.css). */
 .octant-dialog__popup:has(> .right-utility-dock__surface) {
   height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
   padding: 0;
   overflow: hidden;
-}
-
-/* A Canvas pins its own rule: the general one above gives every sheet this
-   height, and a Canvas depends on it so its sticky table header stays inside
-   the document, under the comments drawer. */
-.octant-dialog__popup:has(> .right-utility-dock__surface .canvas-workspace-tab) {
-  height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
-}
-
-.octant-dialog__popup > .right-utility-dock__surface {
-  width: 100%;
-  height: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

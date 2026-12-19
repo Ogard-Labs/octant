@@ -376,14 +376,16 @@ export function TodosView(props: TodosPageProps) {
             Reading your to-dos…
           </p>
         ) : view === undefined ? null : pageIsEmpty ? (
-          <OctantEmpty
-            // No button: the add field directly above is the way in, and a
-            // second control for the same thing read as two ways to do it.
-            detail="Hand a to-do to an agent when you are ready."
-            icon={<SquareCheck size={20} />}
-            layout="line"
-            title="No to-dos yet"
-          />
+          <div className="surface-page-empty">
+            <OctantEmpty
+              // No button: the add field directly above is the way in, and a
+              // second control for the same thing read as two ways to do it.
+              detail="Hand a to-do to an agent when you are ready."
+              icon={<SquareCheck size={20} />}
+              layout="line"
+              title="No to-dos yet"
+            />
+          </div>
         ) : shown.length === 0 ? (
           <p className="oct-row-detail todos-page__note" role="status">
             No to-do matches these filters.

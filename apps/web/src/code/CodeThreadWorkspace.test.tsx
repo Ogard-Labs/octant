@@ -126,7 +126,12 @@ describe("Babysitting a pull request", () => {
     const bulk = within(
       await screen.findByRole("dialog", { name: "Babysit multiple pull requests" }),
     );
+    expect(bulk.getByText("Tick a pull request to babysit it.")).toBeVisible();
     await user.click(bulk.getByRole("checkbox", { name: /octant\/cli#42/ }));
+    // Here one thread repairs every ticked request, and the line says so.
+    expect(
+      bulk.getByText("This thread repairs each pull request until it is ready to merge."),
+    ).toBeVisible();
     await user.click(bulk.getByRole("button", { name: "Start babysitting 1 pull request" }));
     expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
@@ -170,7 +175,9 @@ describe("Babysitting a pull request", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Babysit a pull request" }));
     await user.click(await dialog.findByRole("checkbox", { name: /all checks/ }));
     await user.type(dialog.getByLabelText("Required label (optional)"), "qa");
-    await user.click(dialog.getByRole("button", { name: "Start babysitting" }));
+    const start = dialog.getByRole("button", { name: "Start babysitting" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
     expect(set).toHaveBeenCalledWith({ kind: "enable", target, threadId, babysit });
     await user.click(await dialog.findByRole("button", { name: "Stop babysitting" }));
     expect(set).toHaveBeenCalledWith({ kind: "disable", target, threadId });
@@ -2228,9 +2235,7 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen
-        .getByText("Waiting for approval · Plan mode cannot approve tools.")
-        .closest('[role="status"]'),
+      screen.getByText("Needs you · Plan mode cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
   });

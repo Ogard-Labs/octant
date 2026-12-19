@@ -376,7 +376,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                     props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))
                   }
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                 >
                   Open Navigator settings
                 </OctantButton>

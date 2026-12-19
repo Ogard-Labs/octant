@@ -89,7 +89,9 @@
 }
 
 /* A page keeps a page's room until it is drawn, so the scroll does not jump
-   as pages arrive. */
+   as pages arrive. The page's own hairline is its one frame: a grey well round
+   it drew a second frame for one page. The pixel of padding keeps that
+   hairline inside the scroll's clip. */
 .attachment-file-dialog__body > .pdf-attachment {
   display: grid;
   grid-template-columns: 100%;
@@ -98,9 +100,7 @@
   gap: var(--oct-space-3);
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fg-soft);
+  padding: 1px;
 }
 
 .pdf-attachment__controls {

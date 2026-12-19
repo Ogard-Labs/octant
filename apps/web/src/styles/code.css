@@ -1539,16 +1539,17 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   margin-inline-start: auto;
 }
 
-/* One status line: the counts lead and keep their whole text, the checks and
-   findings marks trail and shorten first. It never wraps to a second line. */
+/* The counts lead and keep their whole text; where the checks and findings
+   do not fit beside them they take a second line, words and all. */
 .code-diff-pane__status {
   display: flex;
-  height: var(--oct-pane-header-h);
+  min-height: var(--oct-pane-header-h);
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--oct-space-3);
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
+  gap: 0 var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
@@ -1588,26 +1589,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
    measured 9.5px wide. */
 .review-status-chip > svg {
   flex: none;
-}
-
-/* Where the tile cannot hold the checks and findings words beside the counts
-   (measured: "No tests run" and "No findings" cut to "No te" and "No fi" at a
-   320px tile), the chips keep their glyph and the words stay for screen readers
-   and the tooltip. This is the first thing to give way, ahead of any ellipsis.
-   The review measures itself: a tile's width is not the viewport's. */
-@container git-history (max-width: 519px) {
-  .review-status-chip {
-    position: relative;
-  }
-
-  .review-status-chip__words {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 .code-diff-pane__file-status {

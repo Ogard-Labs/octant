@@ -562,7 +562,11 @@ function attachGpuRenderer(
  * worked out here each time the colours arrive.
  */
 function terminalTheme(element: HTMLElement, colors: TerminalColorProjection): ITheme {
-  const plate = glassPlate(element, colors.palette.background, colors.palette.foreground);
+  const plate = glassPlate(
+    element,
+    wellGround(element) ?? colors.palette.background,
+    colors.palette.foreground,
+  );
   return {
     ...colors.palette,
     background: plate,
@@ -821,6 +825,18 @@ function asHex(color: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The ground the stylesheet gives the terminal's well where it stands
+ * (`--octant-terminal-well`). The side panel sets it to the panel's own
+ * ground, so a Terminal there is no longer the one white (or near-black) body
+ * among the tools; elsewhere it is the theme's page colour, as the palette's.
+ */
+function wellGround(element: HTMLElement): string | undefined {
+  if (typeof getComputedStyle !== "function") return undefined;
+  const well = getComputedStyle(element).getPropertyValue("--octant-terminal-well").trim();
+  return well === "" ? undefined : asHex(well);
 }
 
 /**

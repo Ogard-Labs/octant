@@ -15,7 +15,13 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsCompactRow, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsCompactRow,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 /**
  * Web search on Settings › Integrations: where Octant's own `web-search` may
@@ -422,12 +428,15 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                   </SettingsCompactRow>
                 );
               })}
+          {/* The row's sentence stays at two lines beside the form; what a
+              SearXNG instance does with a query needs the card's width, so
+              it is a line of the group under the row. */}
           <SettingRow
             description={
               addOffer.address === "never"
                 ? `${addOffer.index}. Its key is asked for once it is added.`
                 : addKind === "searxng"
-                  ? `The instance's address: HTTPS, or HTTP on a loopback address. ${SEARXNG_WARNING}`
+                  ? "Its address: HTTPS, or HTTP on this computer."
                   : `${addOffer.index}. The EU host your agreement names, if it names one.`
             }
             focused={props.focusedSetting === "web-search-add"}
@@ -436,7 +445,10 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
             scope="host"
             settingId="web-search-add"
           >
-            <span className="web-search-settings__add">
+            {/* The service-address add form: the kind, its address when it
+                has one, and Add on one line at the row's end, as every
+                Settings add form is. */}
+            <SettingsAddField>
               <OctantSelectField
                 aria-label="Backend kind"
                 className="settings-view__select window-no-drag"
@@ -461,7 +473,11 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 />
               )}
               <OctantButton
-                disabled={busy || draft.backends.length >= MAX_WEB_SEARCH_BACKENDS}
+                disabled={
+                  busy ||
+                  draft.backends.length >= MAX_WEB_SEARCH_BACKENDS ||
+                  (addOffer.address === "required" && addAddress.trim() === "")
+                }
                 onClick={add}
                 size="sm"
                 type="button"
@@ -469,8 +485,9 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               >
                 Add
               </OctantButton>
-            </span>
+            </SettingsAddField>
           </SettingRow>
+          {addKind === "searxng" ? <p className="setgroup-note">{SEARXNG_WARNING}</p> : null}
         </div>
         {message === undefined ? null : (
           <SettingsState kind={message.tone === "error" ? "error" : "success"}>

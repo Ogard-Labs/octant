@@ -119,6 +119,7 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
  * it here and in DESIGN.md Icons.
  */
 const FITTED_DRAWINGS = [
+  "Issue16Fitted",
   "Issue24Fitted",
   "Issue24FittedFilled",
   "Key12Fitted",

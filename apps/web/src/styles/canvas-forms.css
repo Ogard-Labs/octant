@@ -27,20 +27,20 @@
   gap: var(--oct-space-2);
 }
 
-/* Show canvas opens this dialog over the thread: a title, the templates as a
-   compact list, the labelled fields, then Import HTML… at the footer's start
+/* Show canvas opens this dialog over the thread: a title, the templates in
+   their groups, the labelled fields, then Import HTML… at the footer's start
    and Cancel and Create at its trailing edge. The fields are the shared field,
    at its own height and text size. */
 
 .octant-dialog__popup.chat-workspace__canvas-dialog {
-  --octant-dialog-width: 600px;
-  --octant-dialog-height: 760px;
+  --octant-dialog-width: 720px;
+  --octant-dialog-height: 820px;
   padding: var(--oct-space-4);
 }
 
 .chat-workspace__canvas-dialog .chat-workspace__canvas {
   display: grid;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
   margin: 0;
 }
 
@@ -65,9 +65,70 @@
   resize: vertical;
 }
 
-/* Where a new Canvas starts: one line per option, in as many columns as the
-   dialog holds, so every recipe shows at once. The chosen one carries a check
-   and the selection wash; its summary reads under the list. */
+.canvas-create__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+/* New Canvas holds the chooser above its fields; three lines of description
+   keep the dialog inside a 860px window with no scroll. The fields under
+   Title keep the room of the tallest set (Ask the agent, its label and its
+   field), so choosing a template never resizes the dialog. */
+.chat-workspace__canvas-dialog .canvas-revise-form textarea {
+  min-height: 56px;
+}
+
+.chat-workspace__canvas-dialog .canvas-create__details {
+  min-height: 121px;
+}
+
+/* In a window too short for the whole of New Canvas, only the templates
+   scroll: every box from the dialog down to the chooser is a column that may
+   shrink, and everything else in them keeps its height, so Title,
+   Description and the footer's buttons stay in view. The whole dialog used to
+   scroll, with Title cut at its foot and no sign of what lay below. */
+.octant-dialog__popup.chat-workspace__canvas-dialog:has(.canvas-start-from) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat-workspace__canvas-dialog
+  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(.canvas-start-from) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-workspace__canvas-dialog
+  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form, .canvas-start-from):has(
+    .canvas-start-from
+  )
+  > * {
+  flex: none;
+}
+
+.chat-workspace__canvas-dialog
+  :is(.chat-workspace__canvas, .canvas-create-panel)
+  > :has(.canvas-start-from),
+.chat-workspace__canvas-dialog .canvas-revise-form > .canvas-start-from,
+.chat-workspace__canvas-dialog .canvas-start-from > .canvas-start-from__panes {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* Where a new Canvas starts: the groups as a short list on the left, the open
+   group's options as rows on the right, both inside one hairline frame. A row
+   is a check slot, the name and its summary in at most two lines. A row is as
+   tall as its text, with the same air above and under it: with two lines
+   always reserved, a one-line row stood in a hole and a two-line summary
+   touched the next name. Every group's panel stands in one grid cell, and
+   the frame is as tall as the shortest group's rows (New Canvas measures
+   them into --canvas-start-frame), so the dialog keeps its size as the group
+   changes and no group shows an empty band: sized to the tallest group, the
+   frame stood about 140px empty under Documents. Each pane scrolls on its own
+   and fades where its list is cut. */
 
 .canvas-start-from {
   display: flex;
@@ -78,37 +139,142 @@
 .canvas-start-from__label {
   margin: 0;
   font-size: var(--oct-text-sm);
-  font-weight: 600;
+  font-weight: var(--oct-weight-medium);
   color: var(--oct-fg);
 }
 
-.canvas-start-from__options {
+.canvas-start-from__panes {
+  height: var(--canvas-start-frame, auto);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
-  gap: 2px var(--oct-space-1);
-  align-content: start;
+  grid-template-columns: 152px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+}
+
+.canvas-start-from__groups {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: var(--oct-space-1);
+  overflow-y: auto;
+  border-right: 1px solid var(--oct-border);
+}
+
+.canvas-start-from__group {
+  justify-content: flex-start;
+  height: var(--oct-rail-button-h);
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+}
+
+.canvas-start-from__group:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.canvas-start-from__group[data-active] {
+  background: var(--oct-wash-selected);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-start-from__stack {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+@property --canvas-start-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --canvas-start-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* A scroll timeline drives each fade, so a list that fits draws none, the
+   foot fades while more lies below and the top once the list has moved. */
+.canvas-start-from__panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--oct-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--oct-space-6);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--canvas-start-fade-top),
+    var(--oct-fg) calc(100% - var(--canvas-start-fade-bottom)),
+    transparent
+  );
+  animation:
+    canvas-start-fade-top linear both,
+    canvas-start-fade-bottom linear both;
+  animation-range:
+    0 var(--oct-space-6),
+    calc(100% - var(--oct-space-6)) 100%;
+  animation-timeline: scroll(self block), scroll(self block);
+}
+
+@keyframes canvas-start-fade-top {
+  to {
+    --canvas-start-fade-top: var(--oct-space-6);
+  }
+}
+
+@keyframes canvas-start-fade-bottom {
+  from {
+    --canvas-start-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --canvas-start-fade-bottom: 0px;
+  }
+}
+
+.canvas-start-from__panel[data-open="false"] {
+  visibility: hidden;
+}
+
+.canvas-start-from__options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
 }
 
 .canvas-start-from__option {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-start;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
   height: auto;
-  min-height: var(--oct-rail-button-h);
-  padding: 2px var(--oct-space-2) 2px var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg);
   text-align: left;
 }
 
 .canvas-start-from__option:hover {
   background: var(--oct-wash-hover);
-  color: var(--oct-fg);
 }
 .canvas-start-from__option:active {
   background: var(--oct-wash-pressed);
@@ -117,11 +283,12 @@
 .canvas-start-from__option[aria-checked="true"] {
   background: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
 }
 
+/* The check sits on the name's line. */
 .canvas-start-from__check {
   flex: none;
+  margin-block: 1px;
   visibility: hidden;
 }
 
@@ -129,19 +296,46 @@
   visibility: visible;
 }
 
-/* A long name wraps onto a second line in its cell rather than being cut:
-   "App redesign prototype" read "App redesign protot…" in a 187px column. */
-.canvas-start-from__title {
+.canvas-start-from__text {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  line-height: var(--oct-leading-snug);
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
+.canvas-start-from__title {
+  overflow: hidden;
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* At most two lines; one line takes one line's room. */
 .canvas-start-from__summary {
-  margin: var(--oct-space-1) 0 0;
-  font-size: var(--oct-type-meta);
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-snug);
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .canvas-start-from__panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .canvas-start-from__groups {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--oct-border);
+  }
 }
 
 .canvas-start-from__note {

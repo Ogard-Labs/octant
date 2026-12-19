@@ -108,6 +108,12 @@
   container-type: inline-size;
 }
 
+/* An empty list is the page's empty line, placed in the page's own box
+   (surface.css): a container pane would hold it at the pane's top instead. */
+.agents-center__list-pane:has(> .surface-page-empty) {
+  container-type: normal;
+}
+
 /* The list is the page table (surface-table.css): the agent (its task, where it
    ran and on what), its status, when it started, how long it ran, and what
    it used. This sheet names the columns and draws the cells. */

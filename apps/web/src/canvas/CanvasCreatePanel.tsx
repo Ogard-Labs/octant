@@ -6,7 +6,7 @@ import type {
   CanvasThreadReferenceCard,
 } from "@octant/contracts/canvas-cards";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CreateCanvasDraft,
   type CanvasCreationContext,
@@ -41,6 +41,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   // cancelled, so the dialog holds one form at a time.
   const [importing, setImporting] = useState(false);
   const createdCard = useRef<CanvasThreadReferenceCard | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const client = props.client;
   const create = client.create;
   // A host without the import route offers no import, rather than a form
@@ -67,10 +68,21 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     };
   }, [client]);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (panel === null || importing) return;
+    return fitTemplateFrame(panel);
+  }, [recipes, importing]);
+
   if (create === undefined && importHtml === undefined) return null;
 
   return (
-    <section aria-label="Create Canvas" data-testid="canvas-create-panel">
+    <section
+      aria-label="Create Canvas"
+      className="canvas-create-panel"
+      data-testid="canvas-create-panel"
+      ref={panelRef}
+    >
       {/* Offer the create draft only where the client carries plain create,
           rather than a form every submit of which the host would refuse. */}
       {create === undefined || importing ? null : (
@@ -129,4 +141,77 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
       )}
     </section>
   );
+}
+
+/**
+ * Holds the template chooser's frame to the shortest group's rows (or the
+ * group list, if that is taller), so no group shows an empty band and the
+ * longer ones scroll inside the frame under its fade; the frame, and with it
+ * the dialog, keeps one height from group to group. Sized to the tallest
+ * group, the frame stood about 140px empty under Documents' last row. Also
+ * keeps the chosen template in view when its group opens.
+ */
+function fitTemplateFrame(panel: HTMLElement): (() => void) | undefined {
+  const frame = panel.querySelector<HTMLElement>(".canvas-start-from__panes");
+  const groups = frame?.querySelector<HTMLElement>(".canvas-start-from__groups") ?? null;
+  const stack = frame?.querySelector<HTMLElement>(".canvas-start-from__stack") ?? null;
+  if (frame === null || groups === null || stack === null) return undefined;
+  const panes = Array.from(stack.querySelectorAll<HTMLElement>(".canvas-start-from__panel"));
+  const lists = Array.from(stack.querySelectorAll<HTMLElement>(".canvas-start-from__options"));
+  const tabs = Array.from(groups.querySelectorAll<HTMLElement>(".canvas-start-from__group"));
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  const fit = () => {
+    const first = panes[0];
+    const lastTab = tabs[tabs.length - 1];
+    if (first === undefined || lastTab === undefined || lists.length === 0) return;
+    const paneStyle = getComputedStyle(first);
+    const rows =
+      Math.min(...lists.map((list) => list.offsetHeight)) +
+      px(paneStyle.paddingTop) +
+      px(paneStyle.paddingBottom);
+    const frameStyle = getComputedStyle(frame);
+    const frameBox = frame.getBoundingClientRect();
+    const groupsBox = groups.getBoundingClientRect();
+    const stackBox = stack.getBoundingClientRect();
+    const groupRows =
+      lastTab.getBoundingClientRect().bottom -
+      groupsBox.top +
+      groups.scrollTop +
+      px(getComputedStyle(groups).paddingBottom);
+    // In a narrow window the groups are a row above the list rather than a
+    // column beside it.
+    const height =
+      stackBox.top >= groupsBox.bottom - 1
+        ? stackBox.top - frameBox.top + rows + px(frameStyle.borderBottomWidth)
+        : Math.max(rows, groupRows) +
+          px(frameStyle.borderTopWidth) +
+          px(frameStyle.borderBottomWidth);
+    panel.style.setProperty("--canvas-start-frame", `${String(Math.ceil(height))}px`);
+  };
+  // The chosen row clears the fade at the list's edge, as the arrow keys'
+  // scrolling does.
+  const reveal = () => {
+    const open = panes.find((pane) => pane.dataset.open === "true");
+    const chosen = open?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (open === undefined || chosen === null || chosen === undefined) return;
+    const edge = px(getComputedStyle(open).scrollPaddingTop);
+    const openBox = open.getBoundingClientRect();
+    const chosenBox = chosen.getBoundingClientRect();
+    if (chosenBox.top < openBox.top + edge) {
+      open.scrollTop -= openBox.top + edge - chosenBox.top;
+    } else if (chosenBox.bottom > openBox.bottom - edge) {
+      open.scrollTop += chosenBox.bottom - (openBox.bottom - edge);
+    }
+  };
+  fit();
+  reveal();
+  const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+  for (const element of [groups, ...lists]) resized?.observe(element);
+  const opened = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(reveal);
+  opened?.observe(stack, { attributeFilter: ["data-open"], subtree: true });
+  return () => {
+    resized?.disconnect();
+    opened?.disconnect();
+    panel.style.removeProperty("--canvas-start-frame");
+  };
 }

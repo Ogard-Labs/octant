@@ -155,7 +155,7 @@ describe("AppBackgroundSettings", () => {
       "true",
     );
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: "Colours" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Colors" })).toBeInTheDocument();
     // A row saved before scenes existed shows Drift; the picker offers all four.
     const scene = screen.getByRole("combobox", { name: "Pixel ground scene" });
     expect(scene).toHaveTextContent("Drift");
@@ -209,7 +209,7 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "characters" });
   });
 
-  it("saves flowing colour as the ground in one choice, then stills the field", async () => {
+  it("saves flowing color as the ground in one choice, then stills the field", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(
@@ -400,7 +400,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
-    expect(screen.queryByRole("slider", { name: "Colours" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
     // A print stays still until a person asks it to wave.
     const motion = screen.getByRole("group", { name: "Background motion" });
     expect(within(motion).getByRole("button", { name: "Still" })).toHaveAttribute(
@@ -419,7 +419,7 @@ describe("AppBackgroundSettings", () => {
         onChange={onChange}
       />,
     );
-    fireEvent.change(screen.getByRole("slider", { name: "Colours" }), {
+    fireEvent.change(screen.getByRole("slider", { name: "Colors" }), {
       target: { value: "5" },
     });
     expect(onChange).toHaveBeenLastCalledWith(
@@ -439,7 +439,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
-    expect(screen.queryByRole("slider", { name: "Colours" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
   });
 
@@ -470,7 +470,7 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ effect: "dither", effectCell: 5, effectTones: 4 }),
     );
-    fireEvent.change(screen.getByRole("slider", { name: "Colours" }), {
+    fireEvent.change(screen.getByRole("slider", { name: "Colors" }), {
       target: { value: "6" },
     });
     expect(onChange).toHaveBeenLastCalledWith(

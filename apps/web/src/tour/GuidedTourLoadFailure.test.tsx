@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GuidedTour } from "./GuidedTour";
 import { GUIDED_TOUR_STORAGE_KEY, isGuidedTourOpen, readGuidedTourRecord } from "./guidedTourState";
@@ -29,7 +29,8 @@ describe("GuidedTour when its card cannot load", () => {
         <GuidedTour blocked={false} firstRunStatus="completed" />
       </>,
     );
-    expect(isGuidedTourOpen()).toBe(true);
+    // The offer comes once the tour's steps have loaded.
+    await waitFor(() => expect(isGuidedTourOpen()).toBe(true));
 
     await act(async () => {
       await vi.dynamicImportSettled();

@@ -48,7 +48,6 @@ import {
   threadRowStatusInput,
   type ChatThreadNavigationItem,
 } from "../shell/navigationModel";
-import { SIDEBAR_THREAD_STATUS_LABEL } from "@octant/domain/sidebar-thread-status-policy";
 import {
   morePullRequestsThanTheFirst,
   NO_THREAD_ROW_COUNTS,
@@ -78,6 +77,7 @@ import {
   sidebarThreadStatusIcon,
   threadRowState,
   threadRowTime,
+  threadStatusCount,
 } from "./threadRowState";
 import {
   useOtherComputersListed,
@@ -248,12 +248,20 @@ export function ThreadRowInfoPopup(props: {
   readonly thread: ChatThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
+  // A notice stands over everything at the window's top: a card opened while
+  // one shows would sit under it, so it waits until the row is approached
+  // again with no notice showing.
+  const [underNotice, setUnderNotice] = useState(false);
+  // Where the side panel is a sheet (960px and below) the thread's text
+  // starts a few pixels past the sidebar, and a card beside the sidebar lay
+  // over it: there the card opens under its row, in the sidebar's column.
+  const [underRow, setUnderRow] = useState(false);
   return (
     <OctantPreviewCard
       align="start"
-      besideSidebar
+      besideSidebar={!underRow}
       delay={400}
-      held={props.menuOpen === true}
+      held={props.menuOpen === true || underNotice}
       content={
         <Suspense fallback={null}>
           <ThreadRowInfoCard
@@ -268,8 +276,12 @@ export function ThreadRowInfoPopup(props: {
         </Suspense>
       }
       label="Thread details"
-      onApproach={() => void loadThreadRowInfoCard()}
-      side="right"
+      onApproach={() => {
+        setUnderNotice(document.querySelector(".toast-stack .toast") !== null);
+        setUnderRow(globalThis.matchMedia?.("(max-width: 960px)").matches === true);
+        void loadThreadRowInfoCard();
+      }}
+      side={underRow ? "bottom" : "right"}
     >
       {props.children}
     </OctantPreviewCard>
@@ -1617,9 +1629,7 @@ export function CoordinatorWorkerCounts(props: {
   const reported = (["attention", "working"] as const).filter((status) => counts[status] > 0);
   if (reported.length === 0) return null;
   const label = `${props.coordinatorTitle}: ${reported
-    .map(
-      (status) => `${String(counts[status])} ${SIDEBAR_THREAD_STATUS_LABEL[status].toLowerCase()}`,
-    )
+    .map((status) => threadStatusCount(status, counts[status]))
     .join(", ")}`;
   return (
     <span aria-label={label} className="project-coordinator__counts" role="img" title={label}>

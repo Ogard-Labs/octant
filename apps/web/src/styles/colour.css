@@ -91,11 +91,6 @@
   background: var(--canvas-hue);
 }
 
-:root[data-octant-style="colour"] .thread-canvas[data-kind] .canvas-block__metric {
-  border-color: color-mix(in oklab, var(--canvas-hue) 24%, transparent);
-  background: color-mix(in oklab, var(--canvas-hue) 9%, transparent);
-}
-
 :root[data-octant-style="colour"] .thread-canvas[data-kind] .canvas-chart__headline-change {
   background: color-mix(in oklab, var(--canvas-hue) 18%, transparent);
   color: var(--canvas-hue);

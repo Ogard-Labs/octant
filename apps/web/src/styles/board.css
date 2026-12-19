@@ -515,21 +515,12 @@ ul.board-col-body {
   display: flex;
 }
 
+/* A ghost button: its recipe paints hover, press and open; the count says
+   when filters are on. */
 .code-board__filters-toggle {
   gap: var(--oct-space-1);
   height: var(--oct-rail-button-h);
   padding: 0 12px;
-  color: var(--oct-fg-2);
-}
-
-.code-board__filters-toggle[aria-expanded="true"],
-.code-board__filters-toggle[data-active="true"],
-.code-board__filters-toggle:hover {
-  color: var(--oct-fg);
-  background: var(--oct-fg-soft);
-}
-.code-board__filters-toggle:active {
-  background: var(--oct-wash-pressed);
 }
 
 .code-board__filter-count {
@@ -552,27 +543,38 @@ ul.board-col-body {
   z-index: 6;
 }
 
-.code-board__filters-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
-  width: min(440px, calc(100vw - 2rem));
-  max-height: calc(100vh - 220px);
-  padding: var(--oct-space-3);
-  overflow-y: auto;
+/* The filters open as a bar under the toolbar and push the lanes down: as a
+   popover they covered the first lanes' cards. Status, each choice and Reset
+   are items of one wrapping row, tops aligned so every label sits on one
+   line, with Reset at the row's end: wrapped as a group, the choices and
+   Reset each took a line of their own. */
+.code-board .surface-toolbar:has(+ .code-board__filters-bar) {
+  margin-bottom: var(--oct-space-3);
 }
 
-.code-board__filters-panel legend,
+.code-board__filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--oct-space-3);
+  margin-bottom: var(--oct-space-6);
+  padding: var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+}
+
+.code-board__filters-bar legend,
 .code-board__filter-fields label > span:first-child {
   margin-bottom: var(--oct-space-1);
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-leading-detail);
   font-weight: var(--oct-weight-medium);
   letter-spacing: 0;
   text-transform: none;
   color: var(--oct-muted);
 }
 
-.code-board__filters-panel legend {
+.code-board__filters-bar legend {
   display: block;
   padding: 0;
 }
@@ -597,11 +599,13 @@ ul.board-col-body {
   pointer-events: none;
 }
 
+/* A chip is as tall as the selects beside it. */
 .code-board__status-option > span {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-1) 8px;
+  min-height: round(2rem, 2px);
+  padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
   background: transparent;
@@ -613,8 +617,23 @@ ul.board-col-body {
   background: var(--oct-wash-hover);
 }
 
+/* One dot form for every status, on or off: the check says which are on.
+   The shared dots are hollow for two statuses and filled for two, so beside
+   a faded "off" the dot told nothing. */
 .code-board__status-option > span .st {
-  opacity: 0.45;
+  background: currentColor;
+}
+
+/* An off chip has no check and centres its dot and words in the width the
+   check (12px and its 4px gap) takes when on, half on each side, so turning
+   one off moves none of its neighbours; an empty check slot read as a gap
+   before the dot. */
+.code-board__status-option input:not(:checked) + span {
+  padding-inline: var(--oct-space-4);
+}
+
+.code-board__status-option input:not(:checked) + span .code-board__status-check {
+  display: none;
 }
 
 /* The app's filter chips, as Pull requests and Inbox draw them: a chosen
@@ -626,44 +645,34 @@ ul.board-col-body {
   background: var(--oct-wash-selected);
 }
 
-.code-board__status-option input:checked + span .st {
-  opacity: 1;
-}
-
 .code-board__filter-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-2) var(--oct-space-3);
+  display: contents;
 }
 
 .code-board__filter-fields label {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  min-width: 8rem;
 }
 
-.code-board__filters-panel select {
-  width: 100%;
-  min-width: 0;
-  padding: var(--oct-space-2) 8px;
-  font-size: var(--oct-text-sm);
-  color: var(--oct-fg);
-  background: var(--oct-bg);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-}
-
+/* Quiet, at the end of the row, level with the controls under the labels. */
 .code-board__filters-footer {
   display: flex;
-  justify-content: flex-end;
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border);
+  align-items: center;
+  align-self: flex-end;
+  height: round(2rem, 2px);
+  margin-inline-start: auto;
 }
 
 .code-board__view-options {
   margin-left: auto;
   display: flex;
   flex-direction: column;
+}
+
+.code-board__refresh {
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2);
 }
 
 .code-board__view-toggle {
@@ -908,10 +917,6 @@ ul.board-col-body {
 
 /* Narrow windows use a vertically-scrolled grouped list. */
 @media (max-width: 560px) {
-  .code-board__filter-fields {
-    grid-template-columns: 1fr;
-  }
-
   .code-board__body {
     overflow-x: hidden;
     overflow-y: auto;

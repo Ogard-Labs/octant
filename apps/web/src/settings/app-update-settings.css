@@ -1,0 +1,19 @@
+/* What a check sends: the Updates group's last row is the Settings fold, and
+   what it holds reads at the row's inset in the explanation's ink and size. */
+.app-update__check-sends {
+  display: grid;
+  gap: var(--oct-space-2);
+  max-width: 64ch;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.app-update__check-sends :is(p, ul) {
+  margin: 0;
+}
+
+.app-update__check-sends ul {
+  padding-left: var(--oct-space-5);
+  list-style: disc;
+}

@@ -738,8 +738,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           )}
         </div>
         {/*
-          The rows people use most (Memory, Instructions) come first and open;
-          everything else follows folded under one more heading. A dozen
+          The things people use most (Memory, then Instructions under its own
+          heading) come first and open; everything else follows folded under
+          one more heading. A dozen
           folded rows at one weight gave a reader nothing to start from.
         */}
         {/* Every row here is the Project's own, so none repeats "Project"
@@ -765,19 +766,18 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </ProjectOverviewInspector>
               )}
+            </ProjectOverviewGroup>
+            {/* Instructions is a peer of Context, not a row inside it: its
+                one setting stands open under its own heading, laid out as a
+                row's name and sentence over its field. */}
+            <ProjectOverviewGroup label="Instructions">
               {props.octantInstructionsClient === undefined ? null : (
-                <ProjectOverviewInspector
-                  defaultOpen
+                <ProjectInstructionsSettings
                   key={`${String(props.project.id)}-instructions`}
-                  label="Instructions"
-                  summary="Your rules for work in this Project"
-                >
-                  <ProjectInstructionsSettings
-                    client={props.octantInstructionsClient}
-                    projectId={String(props.project.id)}
-                    readOnly={archived || connectionStale}
-                  />
-                </ProjectOverviewInspector>
+                  client={props.octantInstructionsClient}
+                  projectId={String(props.project.id)}
+                  readOnly={archived || connectionStale}
+                />
               )}
             </ProjectOverviewGroup>
             <ProjectOverviewGroup label="More settings">
@@ -811,7 +811,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   label="Linear"
                   summary={
                     props.project.linearTarget === undefined
-                      ? "Bind a Linear team to scope issues and octant_linear reads"
+                      ? "Bind a Linear team so agents read its issues"
                       : props.project.linearTarget.projectName === undefined
                         ? `${props.project.linearTarget.teamName} (${props.project.linearTarget.teamKey})`
                         : `${props.project.linearTarget.teamName} (${props.project.linearTarget.teamKey}) · ${props.project.linearTarget.projectName}`
@@ -839,8 +839,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   label="Brand kit"
                   summary={
                     props.project.type === "chat"
-                      ? "Colours and fonts your designs can use"
-                      : "Colours and fonts for designs without a DESIGN.md"
+                      ? "Colors and fonts your designs can use"
+                      : "Colors and fonts for designs without a DESIGN.md"
                   }
                 >
                   <ProjectBrandKitSection

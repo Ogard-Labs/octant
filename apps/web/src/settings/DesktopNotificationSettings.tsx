@@ -86,7 +86,9 @@ export function DesktopNotificationSettings(props: {
           description="How every banner reaches you: finished turns, approvals, questions, follow-ups, failed turns and usage limits."
           more="Sound plays Octant's own sounds, one for a finished turn and one for anything that needs you, whether or not the window is in front. The Inbox and the waiting count are not banners and stay as they are. Kept on this device only."
           focused={props.focusedSetting === "desktop-notifications"}
-          label="Desktop notifications"
+          // Named for what it chooses: under the section's own title the row
+          // read "Desktop notifications" twice.
+          label="Banners and sound"
           scope="app"
           settingId="desktop-notifications"
         >

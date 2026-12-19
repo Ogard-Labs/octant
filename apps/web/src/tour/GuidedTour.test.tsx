@@ -115,19 +115,20 @@ describe("GuidedTour", () => {
     // The ring stands 4px off the 312x32 row, not off the 600px-tall panel.
     expect(ring?.style.top).toBe("52px");
     expect(ring?.style.height).toBe("40px");
-    // The card sits right of the sidebar with its top on the ring's top.
-    expect(card.style.left).toBe("378px");
+    // The card sits right of the sidebar, 16px clear of the ring, with its top on the ring's top.
+    expect(card.style.left).toBe("384px");
     expect(card.style.top).toBe("52px");
   });
 
-  it("keeps the card centred on the control for the other steps", async () => {
+  it("sets the first card beside the sidebar rather than over the rows under New chat", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
     const card = screen.getByRole("dialog", { name: "Start work in a new thread" });
-    // Below the 28px New chat button, centred on it (a card with no measured width sits at its centre).
-    expect(card.style.top).toBe("50px");
-    expect(card.style.left).toBe("254px");
+    // Right of the 28px New chat button, 16px clear of its ring, its top level
+    // with the ring and kept 12px inside the window.
+    expect(card.style.left).toBe("288px");
+    expect(card.style.top).toBe("12px");
   });
 
   it("includes the Tools step when its buttons are drawn", async () => {

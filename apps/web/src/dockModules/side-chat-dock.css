@@ -12,3 +12,16 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
+
+/* Its first state stands on the line every tool's state shares (dock.css):
+   the title 40px above the panel's middle less the mark and its gap. Centred
+   between the read-only sentence and the composer, it stood 26px higher. */
+.right-utility-dock__tool .side-chat .chat-transcript__empty {
+  position: absolute;
+  inset: max(0px, calc(50% - 40px)) 0 auto;
+  gap: var(--oct-space-1);
+}
+
+.right-utility-dock__tool .side-chat .chat-transcript__empty > svg {
+  margin-bottom: var(--oct-space-2);
+}

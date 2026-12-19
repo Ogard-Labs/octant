@@ -216,21 +216,28 @@
 }
 
 /* The model chooser is the empty state's one action. Its trigger is drawn
-   for a composer's foot, where it is a quiet label; here it reads as a clear
-   filled control. */
+   for a composer's foot, where it is a quiet label; here it reads as the
+   outline button every other tool's empty state uses, whose edge holds in
+   dark where a control fill matches the panel. The provider's 7px mark is
+   left out: the model's name already says whose it is. */
 .navigator-panel__setup .composer-model-picker__trigger,
 .navigator-panel__notice .composer-model-picker__trigger {
   min-height: 32px;
   padding-inline: var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
+  border: 1px solid var(--border);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  background: var(--octant-control);
+  background: var(--octant-outline-rest, var(--background));
 }
 
 .navigator-panel__setup .composer-model-picker__trigger:hover,
 .navigator-panel__notice .composer-model-picker__trigger:hover {
-  background: var(--octant-control-hover);
+  background: var(--oct-fill-4);
+}
+
+.navigator-panel__setup .composer-model-picker__trigger-glyph,
+.navigator-panel__notice .composer-model-picker__trigger-glyph {
+  display: none;
 }
 
 /* The conversation is a whole thread workspace: it takes the room the panel

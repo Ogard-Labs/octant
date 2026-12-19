@@ -13,7 +13,7 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingsPanel } from "./primitives";
+import { SettingsFold } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 
 export type CloudMachinesClient = Required<
@@ -223,147 +223,145 @@ export function CloudMachinesSettings(props: {
   }
 
   return (
-    <div className="shield-servers" data-setting-id="cloud-machines">
-      <SettingsPanel
-        collapse={{
-          open: view.machines.length > 0,
-          summary:
-            view.machines.length === 0
-              ? "No cloud machines"
-              : view.machines.length === 1
-                ? "1 cloud machine"
-                : `${view.machines.length} cloud machines`,
-        }}
-        description={CLOUD_MACHINES_INTRO}
-        title="Machines in your cloud account"
-      >
-        {view.machines.length === 0 ? (
-          <p className="shield-servers__empty">No machines were created.</p>
-        ) : (
-          <ul aria-label="Cloud machines" className="shield-servers__list">
-            {view.machines.map((machine) => {
-              const machineId = machine.id;
-              const created = machine.lifecycle === "created";
-              return (
-                <li className="shield-servers__server" key={String(machineId)}>
-                  <span className="shield-servers__name">{machine.name}</span>
-                  <span className="shield-servers__login">
-                    {stateLabel(machine)} · {targetName(machine.targetId)}
-                    {machine.stateObservedAt === undefined
-                      ? ""
-                      : ` · last seen ${seen(machine.stateObservedAt)}`}
-                  </span>
-                  <span className="shield-servers__row-actions">
-                    {created ? (
-                      <OctantButton
-                        aria-label={`Refresh ${machine.name}`}
-                        disabled={busy}
-                        onClick={() => void send({ kind: "refresh-cloud-machine", machineId })}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Refresh
-                      </OctantButton>
-                    ) : null}
-                    {created && machine.state === "running" ? (
-                      <OctantButton
-                        aria-label={`Suspend ${machine.name}`}
-                        disabled={busy}
-                        onClick={() => void send({ kind: "suspend-cloud-machine", machineId })}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Suspend
-                      </OctantButton>
-                    ) : null}
-                    {created && machine.state === "suspended" ? (
-                      <OctantButton
-                        aria-label={`Resume ${machine.name}`}
-                        disabled={busy}
-                        onClick={() => void send({ kind: "resume-cloud-machine", machineId })}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Resume
-                      </OctantButton>
-                    ) : null}
-                    {created && machine.projectId === undefined ? (
-                      <OctantButton
-                        aria-label={`Bind a Project on ${machine.name}`}
-                        disabled={busy}
-                        onClick={() => void send({ kind: "bind-cloud-machine-project", machineId })}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Bind Project
-                      </OctantButton>
-                    ) : null}
-                    {created ? (
-                      <OctantButton
-                        aria-label={`Destroy ${machine.name}`}
-                        disabled={busy}
-                        onClick={() =>
-                          void send({ kind: "request-cloud-machine-destroy", machineId })
-                        }
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Destroy
-                      </OctantButton>
-                    ) : null}
-                  </span>
-                  <div className="basis-full min-w-0">
-                    {machine.costPerHour === undefined ? null : (
-                      <p className="shield-servers__login">
-                        {machine.costPerHour.amount} {machine.costPerHour.currency} per hour, as
-                        reported by {machine.costPerHour.source} at{" "}
-                        {seen(machine.costPerHour.observedAt)}
-                      </p>
-                    )}
-                    {created && machine.endpoint !== undefined ? (
-                      <p className="shield-servers__login">
-                        {machine.endpoint.user}@{machine.endpoint.host} ·{" "}
-                        {machine.endpoint.hostKeys === undefined
-                          ? "host key not reported; your known hosts decide"
-                          : "host key pinned as the provider reported it"}
-                      </p>
-                    ) : null}
-                    {machine.detail === undefined ? null : (
-                      <p className="shield-servers__login">{machine.detail}</p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+    // A fold row of the group it is placed in, so its dialogs live inside it.
+    <SettingsFold
+      defaultOpen={view.machines.length > 0}
+      state={
+        view.machines.length === 0
+          ? "No cloud machines"
+          : view.machines.length === 1
+            ? "1 cloud machine"
+            : `${view.machines.length} cloud machines`
+      }
+      title="Machines in your cloud account"
+    >
+      <p className="shield-servers__note">{CLOUD_MACHINES_INTRO}</p>
+      {view.machines.length === 0 ? (
+        <p className="shield-servers__empty">No machines were created.</p>
+      ) : (
+        <ul aria-label="Cloud machines" className="shield-servers__list">
+          {view.machines.map((machine) => {
+            const machineId = machine.id;
+            const created = machine.lifecycle === "created";
+            return (
+              <li className="shield-servers__server" key={String(machineId)}>
+                <span className="shield-servers__name">{machine.name}</span>
+                <span className="shield-servers__login">
+                  {stateLabel(machine)} · {targetName(machine.targetId)}
+                  {machine.stateObservedAt === undefined
+                    ? ""
+                    : ` · last seen ${seen(machine.stateObservedAt)}`}
+                </span>
+                <span className="shield-servers__row-actions">
+                  {created ? (
+                    <OctantButton
+                      aria-label={`Refresh ${machine.name}`}
+                      disabled={busy}
+                      onClick={() => void send({ kind: "refresh-cloud-machine", machineId })}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Refresh
+                    </OctantButton>
+                  ) : null}
+                  {created && machine.state === "running" ? (
+                    <OctantButton
+                      aria-label={`Suspend ${machine.name}`}
+                      disabled={busy}
+                      onClick={() => void send({ kind: "suspend-cloud-machine", machineId })}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Suspend
+                    </OctantButton>
+                  ) : null}
+                  {created && machine.state === "suspended" ? (
+                    <OctantButton
+                      aria-label={`Resume ${machine.name}`}
+                      disabled={busy}
+                      onClick={() => void send({ kind: "resume-cloud-machine", machineId })}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Resume
+                    </OctantButton>
+                  ) : null}
+                  {created && machine.projectId === undefined ? (
+                    <OctantButton
+                      aria-label={`Bind a Project on ${machine.name}`}
+                      disabled={busy}
+                      onClick={() => void send({ kind: "bind-cloud-machine-project", machineId })}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Bind Project
+                    </OctantButton>
+                  ) : null}
+                  {created ? (
+                    <OctantButton
+                      aria-label={`Destroy ${machine.name}`}
+                      disabled={busy}
+                      onClick={() =>
+                        void send({ kind: "request-cloud-machine-destroy", machineId })
+                      }
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Destroy
+                    </OctantButton>
+                  ) : null}
+                </span>
+                <div className="basis-full min-w-0">
+                  {machine.costPerHour === undefined ? null : (
+                    <p className="shield-servers__login">
+                      {machine.costPerHour.amount} {machine.costPerHour.currency} per hour, as
+                      reported by {machine.costPerHour.source} at{" "}
+                      {seen(machine.costPerHour.observedAt)}
+                    </p>
+                  )}
+                  {created && machine.endpoint !== undefined ? (
+                    <p className="shield-servers__login">
+                      {machine.endpoint.user}@{machine.endpoint.host} ·{" "}
+                      {machine.endpoint.hostKeys === undefined
+                        ? "host key not reported; your known hosts decide"
+                        : "host key pinned as the provider reported it"}
+                    </p>
+                  ) : null}
+                  {machine.detail === undefined ? null : (
+                    <p className="shield-servers__login">{machine.detail}</p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div aria-live="polite">
+        {problem === undefined ? null : (
+          <OctantAlert className="shield-servers__problem" tone="danger">
+            {problem}
+          </OctantAlert>
         )}
-        <div aria-live="polite">
-          {problem === undefined ? null : (
-            <OctantAlert className="shield-servers__problem" tone="danger">
-              {problem}
-            </OctantAlert>
-          )}
+      </div>
+      {chosenTarget === undefined ? null : (
+        <div className="shield-servers__actions">
+          <OctantButton
+            disabled={busy}
+            onClick={() => setCreating(true)}
+            ref={createOpener}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Create a machine…
+          </OctantButton>
         </div>
-        {chosenTarget === undefined ? null : (
-          <div className="shield-servers__actions">
-            <OctantButton
-              disabled={busy}
-              onClick={() => setCreating(true)}
-              ref={createOpener}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Create a machine…
-            </OctantButton>
-          </div>
-        )}
-      </SettingsPanel>
+      )}
       <OctantDialogPresence>
         {confirming === undefined ? null : (
           <OctantConfirmDialog
@@ -431,7 +429,7 @@ export function CloudMachinesSettings(props: {
               autoComplete="off"
               id={`${fieldId}-name`}
               onChange={(event) => setName(event.currentTarget.value)}
-              placeholder="Build box"
+              placeholder="For example, Build box"
               type="text"
               value={name}
             />
@@ -537,6 +535,6 @@ export function CloudMachinesSettings(props: {
           </OctantField>
         </SettingsFormDialog>
       )}
-    </div>
+    </SettingsFold>
   );
 }

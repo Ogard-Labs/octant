@@ -87,12 +87,12 @@ export const PanelBottom16Fitted = /* @__PURE__ */ fitted(
  * button beside the outline glyphs. The dot is drawn at half its size (a
  * 4-unit disc) at rest and whole when the place is selected.
  */
-function issue(displayName: string, dot: number) {
+function issue(displayName: string, dot: number, size = 24) {
   const Issue = forwardRef<SVGSVGElement, Omit<DrawingProps, "ref">>(
     function IssueDrawing(props, ref) {
       const at = (24 - dot) / 2;
       return (
-        <svg {...props} ref={ref} height={24} viewBox="0 0 24 24" width={24}>
+        <svg {...props} ref={ref} height={size} viewBox="0 0 24 24" width={size}>
           <RadioButton24Regular />
           <g transform={`translate(${String(at)} ${String(at)}) scale(${String(dot / 24)})`}>
             <CircleSmall24Filled />
@@ -106,4 +106,10 @@ function issue(displayName: string, dot: number) {
 }
 
 export const Issue24Fitted = /* @__PURE__ */ issue("Issue24Fitted", 12);
+/**
+ * The same ring and small dot at a sidebar row's 16 (a 1px line, the row
+ * glyphs' weight): the family's filled 16px radio button drew a heavy disc in
+ * the narrow window's list beside the rail's thin ring for the same place.
+ */
+export const Issue16Fitted = /* @__PURE__ */ issue("Issue16Fitted", 12, 16);
 export const Issue24FittedFilled = /* @__PURE__ */ issue("Issue24FittedFilled", 18);

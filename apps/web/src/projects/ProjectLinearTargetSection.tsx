@@ -229,7 +229,7 @@ export function ProjectLinearTargetSection(props: ProjectLinearTargetSectionProp
     <div className="linear-settings__advanced">
       <p className="linear-settings__note">
         {current === undefined
-          ? "Not bound to a Linear team. Choose a team to scope Create from…, the Linear browser, and octant_linear reads to this Project."
+          ? "Not bound to a Linear team. Choose a team to scope Create from…, the Linear browser, and what agents read from Linear to this Project."
           : boundAccountLabel !== undefined && isMultiAccount
             ? `Bound to ${linearAccountDisplayLabel(boundAccountLabel)} · ${formatProjectLinearTarget(current)}.`
             : accounts !== undefined && !accountConnected

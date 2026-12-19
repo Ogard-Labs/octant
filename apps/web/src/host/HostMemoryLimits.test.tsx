@@ -34,14 +34,15 @@ describe("HostMemoryLimits", () => {
     expect(
       screen.getByText("Automatic. On this Mac Octant treats 1 GB as low and 2 GB as very low."),
     ).toBeVisible();
-    expect(screen.queryByLabelText("Low at (GB)")).toBeNull();
-    expect(screen.getByRole("button", { name: "Save memory limits" })).toBeDisabled();
+    expect(screen.queryByLabelText("Low at")).toBeNull();
+    // Automatic applies as it is chosen, so there is nothing to save.
+    expect(screen.queryByRole("button", { name: "Save memory limits" })).toBeNull();
   });
 
   it("shows the saved custom pair in two fields and asks nothing until something changes", () => {
     setup(custom);
-    expect(screen.getByLabelText("Low at (GB)")).toHaveValue(3);
-    expect(screen.getByLabelText("Very low at (GB)")).toHaveValue(6);
+    expect(screen.getByLabelText("Low at")).toHaveValue(3);
+    expect(screen.getByLabelText("Very low at")).toHaveValue(6);
     expect(screen.getByRole("button", { name: "Save memory limits" })).toBeDisabled();
   });
 
@@ -55,11 +56,11 @@ describe("HostMemoryLimits", () => {
       screen.getByRole("combobox", { name: "Memory limits" }),
       "Custom",
     );
-    expect(screen.getByLabelText("Low at (GB)")).toHaveValue(1);
-    expect(screen.getByLabelText("Very low at (GB)")).toHaveValue(2);
+    expect(screen.getByLabelText("Low at")).toHaveValue(1);
+    expect(screen.getByLabelText("Very low at")).toHaveValue(2);
 
-    const low = screen.getByLabelText("Low at (GB)");
-    const veryLow = screen.getByLabelText("Very low at (GB)");
+    const low = screen.getByLabelText("Low at");
+    const veryLow = screen.getByLabelText("Very low at");
     await user.clear(low);
     await user.type(low, "1.5");
     await user.clear(veryLow);
@@ -73,14 +74,13 @@ describe("HostMemoryLimits", () => {
     expect(screen.getByText("Memory limits saved.")).toBeVisible();
   });
 
-  it("returns to automatic with one save", async () => {
+  it("returns to automatic as it is chosen", async () => {
     const { setMemoryLimits, user } = setup(custom);
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Memory limits" }),
       "Automatic",
     );
-    await user.click(screen.getByRole("button", { name: "Save memory limits" }));
     await waitFor(() =>
       expect(setMemoryLimits).toHaveBeenCalledWith({ limits: { kind: "automatic" } }),
     );
@@ -92,7 +92,7 @@ describe("HostMemoryLimits", () => {
       code: "critical-not-above-pressured",
       message: "The critical limit must be above the pressured limit.",
     });
-    const veryLow = screen.getByLabelText("Very low at (GB)");
+    const veryLow = screen.getByLabelText("Very low at");
     await user.clear(veryLow);
     await user.type(veryLow, "2");
     await user.click(screen.getByRole("button", { name: "Save memory limits" }));
@@ -104,19 +104,19 @@ describe("HostMemoryLimits", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("asks for both numbers before sending anything", async () => {
+  it("takes back the last number when a size is cleared, so it never sends an empty one", async () => {
     const { setMemoryLimits, user } = setup(custom);
-    await user.clear(screen.getByLabelText("Low at (GB)"));
-    await user.click(screen.getByRole("button", { name: "Save memory limits" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Enter both limits as a number of GB.",
-    );
+    const low = screen.getByLabelText("Low at");
+    await user.clear(low);
+    await user.tab();
+    expect(low).toHaveValue(3);
+    expect(screen.getByRole("button", { name: "Save memory limits" })).toBeDisabled();
     expect(setMemoryLimits).not.toHaveBeenCalled();
   });
 
   it("says so when the host cannot be reached instead of claiming success", async () => {
     const { onSaved, user } = setup(custom, new Error("unreachable"));
-    const veryLow = screen.getByLabelText("Very low at (GB)");
+    const veryLow = screen.getByLabelText("Very low at");
     await user.clear(veryLow);
     await user.type(veryLow, "8");
     await user.click(screen.getByRole("button", { name: "Save memory limits" }));

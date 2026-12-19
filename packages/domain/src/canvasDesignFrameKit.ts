@@ -31,8 +31,14 @@ a {
 
 /* ── article ── */
 
-.oct-article {
+/* The reading measure holds the running text, not the article: tiles, tabs,
+   tables, callouts and code span the page's width, so every box shares one
+   right edge. The rch unit is the page's body ch, so a heading keeps the
+   measure its paragraphs have; a browser without it uses the heading's ch. */
+.oct-article :where(h1, h2, h3, h4, p, ul, ol, blockquote, figcaption) {
+  box-sizing: border-box;
   max-width: 72ch;
+  max-width: 72rch;
 }
 
 .oct-article > :first-child {
@@ -250,12 +256,15 @@ a {
 
 /* ── callouts ── */
 
+/* A quiet note: one hairline all round, like the tiles and tables beside it.
+   The tone is a small dot in its ink before the first line, never a coloured
+   edge, and a callout with no tone has the dot in the meta ink. */
+
 .oct-callout {
   margin: 0 0 var(--oct-space-4);
   padding: var(--oct-space-3) var(--oct-space-4);
   border: 1px solid var(--oct-border);
-  border-left-width: 3px;
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
 }
 
@@ -263,22 +272,31 @@ a {
   margin-bottom: 0;
 }
 
-.oct-callout__title {
+.oct-callout > :where(p, h2, h3, h4):first-child::before {
+  content: "";
+  display: inline-block;
+  margin-right: var(--oct-space-2);
+  border: 0.25em solid var(--oct-callout-tone, var(--oct-meta));
+  border-radius: 50%;
+}
+
+/* Two classes, so the title keeps its tight gap inside an article too. */
+.oct-callout .oct-callout__title {
   margin: 0 0 var(--oct-space-1);
   color: var(--oct-fg);
   font-weight: var(--oct-weight-strong);
 }
 
 .oct-callout--success {
-  border-left-color: var(--oct-success-fg);
+  --oct-callout-tone: var(--oct-success-fg);
 }
 
 .oct-callout--warn {
-  border-left-color: var(--oct-warn-fg);
+  --oct-callout-tone: var(--oct-warn-fg);
 }
 
 .oct-callout--danger {
-  border-left-color: var(--oct-danger-fg);
+  --oct-callout-tone: var(--oct-danger-fg);
 }
 
 /* ── tables ── */
@@ -413,7 +431,8 @@ pre {
 }
 
 /* Forced colours replace every fill, so a tone keeps its meaning through its
-   border and words, and the chosen tab through a system highlight. */
+   border and words (a callout's dot turns to the text colour), and the chosen
+   tab through a system highlight. */
 @media (forced-colors: active) {
   .oct-badge,
   .oct-badge--accent,

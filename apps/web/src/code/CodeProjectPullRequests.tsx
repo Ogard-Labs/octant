@@ -30,7 +30,6 @@ import {
   Pin,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   X,
   type IconComponent,
 } from "../ui/icons";
@@ -187,6 +186,8 @@ const windowFirstVisitFetch = createFirstVisitFetch();
 
 export interface CodeProjectPullRequestsProps {
   readonly babysitClient?: BabysitClient;
+  /** Starts a Code thread for a request no thread is linked to, from Babysit. */
+  readonly onStartThread?: (row: CodeProjectPullRequestRow) => void;
   readonly load: (query: CodeProjectPullRequestQuery) => Promise<CodeProjectPullRequestView>;
   readonly refresh: (
     command: CodeProjectPullRequestRefreshCommand,
@@ -878,19 +879,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           )}
         </div>
       ) : (
-        <div className="surface-toolbar">
-          {searchField}
-          {watchAction && babysitRows.filter((row) => row.linkedThreads.length > 0).length > 1 && (
-            <OctantButton
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setBulkRows(babysitRows)}
-            >
-              Babysit multiple…
-            </OctantButton>
-          )}
-        </div>
+        <div className="surface-toolbar">{searchField}</div>
       )}
       {ready && !dock && scopedRows.length > 0 ? (
         <div aria-label="Narrow by status" className="pr-page__chips" role="group">
@@ -954,6 +943,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           key={watchKey}
           row={watchRow}
           client={props.babysitClient}
+          onStartThread={props.onStartThread}
           onClose={() => {
             setWatchKey(undefined);
             void reloadCached();
@@ -989,7 +979,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <OctantButton
               disabled={busy}
               onClick={refreshList}
-              size="sm"
+              // In the side panel, the size of every tool's empty-state action.
+              size={dock ? "default" : "sm"}
               type="button"
               variant="outline"
             >
@@ -1029,7 +1020,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               <OctantButton
                 disabled={busy}
                 onClick={refreshList}
-                size="sm"
+                size={dock ? "default" : "sm"}
                 type="button"
                 variant="outline"
               >
@@ -1310,17 +1301,34 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   if (dock) return body;
 
-  const listActions =
+  // Beside the title, what concerns the whole page: Saved views in words and
+  // the repositories' settings behind "…". Filter and Sort shape the list, so
+  // they end the list's count row in words, as the Inbox writes its Filter and
+  // Issues its Sort; four bare icons read as one unlabelled cluster.
+  const listTools =
     ready && !firstLoad ? (
-      <>
+      <div className="pr-page__list-tools">
+        <FilterMenu
+          filters={filters}
+          onChange={chooseFilters}
+          onClearRepositories={() => chooseRepositories([])}
+          repositoryCount={repositories.length}
+          viewerLogin={props.viewerLogin}
+        />
         <WorkListSortMenu
           grouped={grouped}
           label="Sort pull requests"
+          word="Sort"
           onGroupedChange={chooseGrouped}
           onValueChange={chooseSort}
           options={PULL_REQUEST_SORT_OPTIONS}
           value={sort}
         />
+      </div>
+    ) : null;
+  const listActions =
+    ready && !firstLoad ? (
+      <>
         <SavedPullRequestViewsMenu
           onDelete={(id) => changeSavedViews(savedViews.filter((entry) => entry.id !== id))}
           onOpen={openSavedView}
@@ -1331,13 +1339,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           }
           onSave={saveCurrentView}
           views={savedViews}
-        />
-        <FilterMenu
-          filters={filters}
-          onChange={chooseFilters}
-          onClearRepositories={() => chooseRepositories([])}
-          repositoryCount={repositories.length}
-          viewerLogin={props.viewerLogin}
         />
         {grouped ? null : (
           <RepositorySettingsMenu
@@ -1375,6 +1376,23 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       </OctantTooltip>
     ) : null;
 
+  // Babysit multiple acts on the page's pull requests, so it is one of the
+  // header's actions; under the search it stood alone on a row of its own.
+  const bulkBabysit =
+    ready &&
+    !firstLoad &&
+    watchAction &&
+    babysitRows.filter((row) => row.linkedThreads.length > 0).length > 1 ? (
+      <OctantButton
+        className="pr-page__bulk"
+        onClick={() => setBulkRows(babysitRows)}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        Babysit multiple…
+      </OctantButton>
+    ) : null;
   const withDetail = props.renderDetail !== undefined;
   return (
     <section
@@ -1406,6 +1424,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <div aria-label="List options" className="pr-page__list-actions" role="group">
               {listActions}
             </div>
+            {bulkBabysit}
             {headerFreshness === undefined ? null : (
               <span className="oct-meta pr-page__freshness" role="status">
                 {busy ? "Checking…" : headerFreshness}
@@ -1415,9 +1434,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           </div>
         </header>
         <div className="pr-page__list">
-          {ready &&
-          !firstLoad &&
-          (countCopy !== undefined || repositoriesSpanned >= 2 || repositories.length > 0) ? (
+          {ready && !firstLoad ? (
             <div className="pr-page__list-header">
               <div className="pr-page__list-sub">
                 {countCopy === undefined ? null : (
@@ -1430,6 +1447,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                     selected={repositories}
                   />
                 )}
+                {listTools}
               </div>
             </div>
           ) : null}
@@ -1494,6 +1512,7 @@ function FilterMenu(props: {
           count === 0 ? "Filter pull requests" : `Filter pull requests, ${String(count)} active`
         }
         tooltip="Filter"
+        word="Filter"
       >
         <Filter aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
@@ -1758,7 +1777,7 @@ function RepositorySettingsMenu(props: {
             : `Repository settings. Agents may merge in ${mergeRepositories.join(", ")}`
         }
       >
-        <SlidersHorizontal aria-hidden="true" size={16} />
+        <Ellipsis aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">

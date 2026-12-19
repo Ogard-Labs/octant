@@ -5,7 +5,7 @@ import { desktopDollars } from "../desktop/desktopPaneModel";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
-import { OctantInput } from "../ui/base/OctantInput";
+import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { SettingRow, SettingsSection } from "./primitives";
 
 type Loaded =
@@ -15,12 +15,8 @@ type Loaded =
   | { readonly status: "local-only" }
   | { readonly status: "failed" };
 
-/** Whole dollars and cents as typed (`50`, `$12.50`), in cents, or undefined. */
-function capCentsOf(typed: string): number | undefined {
-  const match = /^\$?\s*(\d{1,6})(?:\.(\d{1,2}))?$/.exec(typed.trim());
-  if (match === null) return undefined;
-  return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-}
+/** The cap the field offers while billed desktops are off. */
+const SUGGESTED_CAP_DOLLARS = 50;
 
 /**
  * Settings › Computer use › the monthly cap for disposable desktops that bill
@@ -34,7 +30,7 @@ export function DesktopSpendCapSettings(props: {
 }) {
   const { client } = props;
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [typed, setTyped] = useState("");
+  const [dollars, setDollars] = useState(SUGGESTED_CAP_DOLLARS);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -42,7 +38,7 @@ export function DesktopSpendCapSettings(props: {
     if (answer.status === "spend") {
       setLoaded({ status: "loaded", summary: answer.summary });
       const cap = answer.summary.monthlyCapUsdCents;
-      setTyped(cap === undefined ? "" : (cap / 100).toFixed(2));
+      setDollars(cap === undefined ? SUGGESTED_CAP_DOLLARS : Math.round(cap / 100));
     } else if (answer.status === "refused" && answer.reason === "spend-cap-local-only") {
       setLoaded({ status: "local-only" });
     } else {
@@ -82,9 +78,6 @@ export function DesktopSpendCapSettings(props: {
   }
 
   const summary = loaded.status === "loaded" ? loaded.summary : undefined;
-  const typedCents = capCentsOf(typed);
-  const invalid = typed.trim() !== "" && typedCents === undefined;
-  const unchanged = typedCents === summary?.monthlyCapUsdCents;
   const status =
     loaded.status === "loading"
       ? "Checking this month's spending…"
@@ -110,42 +103,47 @@ export function DesktopSpendCapSettings(props: {
           scope="host"
           focused={props.focusedSetting === "desktop-spend-cap"}
         >
-          <div className="settings-view__actions">
-            <OctantInput
-              aria-label="Monthly cap in US dollars"
-              disabled={busy || summary === undefined}
-              inputMode="decimal"
-              onChange={(event) => setTyped(event.currentTarget.value)}
-              placeholder="50.00"
-              value={typed}
-            />
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy || summary === undefined || typedCents === undefined || unchanged}
-              onClick={() => void save(typedCents)}
-            >
-              Set cap
-            </OctantButton>
-            {summary?.monthlyCapUsdCents === undefined ? null : (
+          {/* The field and its buttons wait for the host's answer: a window
+              it does not answer has nothing to change, and the line under
+              the row says why. */}
+          {summary === undefined ? null : (
+            <div className="settings-view__actions">
+              <OctantNumberStepper
+                field
+                label="Monthly cap in US dollars"
+                max={999_999}
+                min={0}
+                onChange={setDollars}
+                suffix="USD"
+                value={dollars}
+              />
               <OctantButton
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 disabled={busy}
-                onClick={() => void save(undefined)}
+                onClick={() => void save(dollars * 100)}
               >
-                Turn off
+                Set cap
               </OctantButton>
-            )}
-          </div>
+              {summary.monthlyCapUsdCents === undefined ? null : (
+                <OctantButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void save(undefined)}
+                >
+                  Turn off
+                </OctantButton>
+              )}
+            </div>
+          )}
         </SettingRow>
         {/* The month's count belongs to the cap's group; under it, outside
             any card, it read as loose text (review, 2026-12-18). */}
         <OctantAlert layout="row">{status}</OctantAlert>
       </div>
-      {invalid ? <OctantFieldError>Enter the cap in dollars, such as 50.</OctantFieldError> : null}
       {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
     </SettingsSection>
   );

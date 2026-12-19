@@ -1048,7 +1048,8 @@ the model at another size.
   thread pane reads that view once for everything that shows it (the lead's
   approval card and a Work lead's question card in the stack above the
   composer, and the steering notes and the notice after a restart interrupted
-  a turn, which ask nothing and stay inside the composer), only while one of
+  a turn, which ask nothing and stay inside the composer; while a card waits
+  above, the note field is that card's row under its answers), only while one of
   them is on screen, so a thread still loading or one a move holds asks the
   host nothing, and refreshes it on one timer: quickly while the thread waits on the person
   or shows a card, more slowly while a turn runs or unreached notes wait to be

@@ -274,7 +274,7 @@ describe("embedded Browser pointer ownership", () => {
     function Hosted(props: { readonly secondDialogOpen: boolean }) {
       return (
         <>
-          <OctantDialog label="Browser" onClose={() => undefined} open popupId="right-utility-dock">
+          <aside className="right-utility-dock" data-sheet="true" id="right-utility-dock">
             <EmbeddedBrowserSurface
               bridge={bridge}
               contextId={contextId}
@@ -282,7 +282,7 @@ describe("embedded Browser pointer ownership", () => {
               overlaySelector={RENDERER_OVERLAY_SELECTOR}
               onState={vi.fn()}
             />
-          </OctantDialog>
+          </aside>
           {props.secondDialogOpen ? (
             <OctantDialog label="Settings" onClose={() => undefined} open popupId="settings-dialog">
               <p>Dialog above the dock</p>

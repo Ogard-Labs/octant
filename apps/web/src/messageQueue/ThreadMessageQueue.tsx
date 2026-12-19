@@ -6,6 +6,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
+import { InCardFoot } from "../composer/cardFoot";
 
 const OptionalQuestion = lazy(() => import("./OptionalQuestion"));
 
@@ -171,323 +172,331 @@ export function ThreadMessageQueue({
         : stoppedHold
           ? holdMessage.cancelled
           : holdMessage[holdReason];
+  // While a card waits above the composer, the queue's line is the card's
+  // last row; alone, the queue stays above the composer's box.
   return (
-    <section
-      aria-label="Message queue"
-      className="thread-message-queue"
-      data-connection={quiet ? "lost" : "ok"}
-    >
-      {snapshot?.question === undefined ? null : (
-        <Suspense fallback={null}>
-          <OptionalQuestion
-            key={snapshot.question.id}
-            offer={snapshot.question}
-            mode={snapshot.scope.mode}
-            disabled={disabled}
-            change={queue.change}
-          />
-        </Suspense>
-      )}
-      {snapshot !== undefined && (held || snapshot.items.length > 0) && (
-        <div
-          className="thread-message-queue__state"
-          data-held={held && !stoppedHold}
-          data-stopped={stoppedHold}
-        >
-          <p role="status">
-            <strong>
-              {snapshot.items.length === 0
-                ? "Queue held"
-                : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${stoppedHold ? "waiting" : held ? "held" : "in queue"}`}
-            </strong>{" "}
-            {reason !== undefined && (
-              <>
-                {interrupted ? <span className="sr-only">Interrupted. </span> : null}
-                {reason}
-                {dispatching && holdReason !== "delivery-unknown"
-                  ? " Waiting for delivery confirmation."
-                  : null}
-              </>
-            )}
-          </p>
-          {held && (dispatching || missingContent) ? (
-            queue.available &&
-            !queue.uncertain && (
+    <InCardFoot slot="queue">
+      <section
+        aria-label="Message queue"
+        className="thread-message-queue"
+        data-connection={quiet ? "lost" : "ok"}
+      >
+        {snapshot?.question === undefined ? null : (
+          <Suspense fallback={null}>
+            <OptionalQuestion
+              key={snapshot.question.id}
+              offer={snapshot.question}
+              mode={snapshot.scope.mode}
+              disabled={disabled}
+              change={queue.change}
+            />
+          </Suspense>
+        )}
+        {snapshot !== undefined && (held || snapshot.items.length > 0) && (
+          <div
+            className="thread-message-queue__state"
+            data-held={held && !stoppedHold}
+            data-stopped={stoppedHold}
+          >
+            <p role="status">
+              <strong>
+                {snapshot.items.length === 0
+                  ? "Queue held"
+                  : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${stoppedHold ? "waiting" : held ? "held" : "in queue"}`}
+              </strong>{" "}
+              {reason !== undefined && (
+                <>
+                  {interrupted ? <span className="sr-only">Interrupted. </span> : null}
+                  {reason}
+                  {dispatching && holdReason !== "delivery-unknown"
+                    ? " Waiting for delivery confirmation."
+                    : null}
+                </>
+              )}
+            </p>
+            {held && (dispatching || missingContent) ? (
+              queue.available &&
+              !queue.uncertain && (
+                <OctantButton
+                  type="button"
+                  variant="solid"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => void queue.refresh()}
+                >
+                  Check queue
+                </OctantButton>
+              )
+            ) : held || movable.length > 1 ? (
               <OctantButton
                 type="button"
-                variant="solid"
+                variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
                 size="sm"
                 disabled={disabled}
-                onClick={() => void queue.refresh()}
+                onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
               >
-                Check queue
+                {stoppedHold ? "Resume" : held ? "Resume queue" : "Pause queue"}
               </OctantButton>
-            )
-          ) : held || movable.length > 1 ? (
-            <OctantButton
-              type="button"
-              variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
-              size="sm"
-              disabled={disabled}
-              onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
-            >
-              {stoppedHold ? "Resume" : held ? "Resume queue" : "Pause queue"}
-            </OctantButton>
-          ) : null}
-          {foldable ? (
-            <OctantButton
-              aria-expanded={!folded}
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setUnfolded(folded)}
-            >
-              {folded ? "Show" : "Hide"}
-            </OctantButton>
-          ) : null}
-        </div>
-      )}
-      {message !== undefined && (
-        <p className="thread-message-queue__note" role="status">
-          {message}
-        </p>
-      )}
-      {(queue.uncertain || !queue.available) && !quiet && (
-        <OctantButton
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={queue.busy}
-          onClick={() => void queue.retry()}
-        >
-          Check queue
-        </OctantButton>
-      )}
-      {/* Each waiting message stands where it will be sent: a person's bubble
+            ) : null}
+            {foldable ? (
+              <OctantButton
+                aria-expanded={!folded}
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setUnfolded(folded)}
+              >
+                {folded ? "Show" : "Hide"}
+              </OctantButton>
+            ) : null}
+          </div>
+        )}
+        {message !== undefined && (
+          <p className="thread-message-queue__note" role="status">
+            {message}
+          </p>
+        )}
+        {(queue.uncertain || !queue.available) && !quiet && (
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={queue.busy}
+            onClick={() => void queue.retry()}
+          >
+            Check queue
+          </OctantButton>
+        )}
+        {/* Each waiting message stands where it will be sent: a person's bubble
           at the end of the thread, dashed while it waits, its controls inside
           it. Listed in a panel with a header they read as a form to fill in;
           under the bubble the controls floated apart from the message. */}
-      <ol hidden={folded}>
-        {snapshot?.items.map((item, index) => {
-          const position = movable.findIndex((candidate) => candidate.messageId === item.messageId);
-          const editable = isEditable(item);
-          const edit = editing?.id === item.messageId ? editing : undefined;
-          // Only mark this edit stale when the edited item itself changed or
-          // became non-editable (steering/dispatched). Unrelated queue changes
-          // (another item added, reordered, or popped) rebase onto the current
-          // snapshot version on save.
-          const editStale =
-            edit !== undefined && (!editable || edit.itemRevision !== item.revision);
-          const editScope = `queue-edit:${item.messageId}`;
-          const attachments = item.payload?.attachmentIds?.length ?? 0;
-          const move = (offset: number) => {
-            const ids = movable.map((entry) => entry.messageId);
-            const other = ids[position + offset];
-            if (other === undefined) return;
-            ids[position + offset] = item.messageId;
-            ids[position] = other;
-            let queuedIndex = 0;
-            const ordered = snapshot.items.map((entry) =>
-              entry.status === "queued" && entry.steering !== true
-                ? (ids[queuedIndex++] ?? entry.messageId)
-                : entry.messageId,
+        <ol hidden={folded}>
+          {snapshot?.items.map((item, index) => {
+            const position = movable.findIndex(
+              (candidate) => candidate.messageId === item.messageId,
             );
-            void queue.change({ kind: "reorder", messageIds: ordered });
-          };
-          return (
-            <li key={item.messageId} aria-label={`Queued message ${index + 1}`}>
-              {edit !== undefined ? (
-                <div className="thread-message-queue__edit">
-                  {editStale && (
-                    <p role="status">
-                      The queue changed while you were editing. Cancel and reopen this edit to
-                      review the current message.
-                    </p>
-                  )}
-                  <OctantTextarea
-                    aria-label={`Edit queued message ${index + 1}`}
-                    ref={(element) => {
-                      // Opened from the composer's chord: the keyboard follows.
-                      if (element === null || !focusEdit.current) return;
-                      focusEdit.current = false;
-                      element.focus();
-                    }}
-                    value={edit.prompt}
-                    maxLength={200000}
-                    onKeyDown={(event) => {
-                      if (event.nativeEvent.isComposing) return;
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        setEditing(undefined);
-                        return;
-                      }
-                      if (
-                        event.key === "Enter" &&
-                        (event.metaKey || event.ctrlKey) &&
-                        !disabled &&
-                        !editStale
-                      ) {
-                        event.preventDefault();
-                        void queue
-                          .change({
-                            kind: "edit",
-                            messageId: item.messageId,
-                            prompt: edit.prompt,
-                            ...typedClaimFor(editScope, edit.prompt),
-                            expectedVersion: snapshot.version,
-                          })
-                          .then((outcome) => {
-                            if (outcome === "accepted") setEditing(undefined);
-                          });
-                      }
-                    }}
-                    onChange={(event) => {
-                      // The person's own edit of a queued message claims typing
-                      // as a composer does; opening it writes nothing.
-                      noteTypedComposerText(editScope, event.currentTarget.value);
-                      setEditing({ ...edit, prompt: event.currentTarget.value });
-                    }}
-                  />
-                  <div className="thread-message-queue__actions">
-                    <OctantButton
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditing(undefined)}
-                    >
-                      Cancel edit
-                    </OctantButton>
-                    <OctantButton
-                      type="button"
-                      size="sm"
-                      disabled={disabled || editStale}
-                      onClick={async () => {
-                        if (
-                          (await queue.change({
-                            kind: "edit",
-                            messageId: item.messageId,
-                            prompt: edit.prompt,
-                            ...typedClaimFor(editScope, edit.prompt),
-                            expectedVersion: snapshot.version,
-                          })) === "accepted"
-                        )
-                          setEditing(undefined);
+            const editable = isEditable(item);
+            const edit = editing?.id === item.messageId ? editing : undefined;
+            // Only mark this edit stale when the edited item itself changed or
+            // became non-editable (steering/dispatched). Unrelated queue changes
+            // (another item added, reordered, or popped) rebase onto the current
+            // snapshot version on save.
+            const editStale =
+              edit !== undefined && (!editable || edit.itemRevision !== item.revision);
+            const editScope = `queue-edit:${item.messageId}`;
+            const attachments = item.payload?.attachmentIds?.length ?? 0;
+            const move = (offset: number) => {
+              const ids = movable.map((entry) => entry.messageId);
+              const other = ids[position + offset];
+              if (other === undefined) return;
+              ids[position + offset] = item.messageId;
+              ids[position] = other;
+              let queuedIndex = 0;
+              const ordered = snapshot.items.map((entry) =>
+                entry.status === "queued" && entry.steering !== true
+                  ? (ids[queuedIndex++] ?? entry.messageId)
+                  : entry.messageId,
+              );
+              void queue.change({ kind: "reorder", messageIds: ordered });
+            };
+            return (
+              <li key={item.messageId} aria-label={`Queued message ${index + 1}`}>
+                {edit !== undefined ? (
+                  <div className="thread-message-queue__edit">
+                    {editStale && (
+                      <p role="status">
+                        The queue changed while you were editing. Cancel and reopen this edit to
+                        review the current message.
+                      </p>
+                    )}
+                    <OctantTextarea
+                      aria-label={`Edit queued message ${index + 1}`}
+                      ref={(element) => {
+                        // Opened from the composer's chord: the keyboard follows.
+                        if (element === null || !focusEdit.current) return;
+                        focusEdit.current = false;
+                        element.focus();
                       }}
-                    >
-                      Save message
-                    </OctantButton>
-                  </div>
-                </div>
-              ) : (
-                <div className="thread-message-queue__bubble">
-                  <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
-                  <div className="thread-message-queue__actions">
-                    <p className="thread-message-queue__facts">
-                      {attachments > 0 && (
-                        <span>
-                          {attachments} {attachments === 1 ? "attachment" : "attachments"}
-                        </span>
-                      )}
-                      {item.status !== "queued" && (
-                        <span role="status">
-                          {item.status === "dispatching" ? "Starting" : "Accepted on this computer"}
-                        </span>
-                      )}
-                      {item.status === "queued" && item.steering === true && (
-                        <span role="status">Sending into the running turn</span>
-                      )}
-                      {item.status === "queued" && item.waitsForNextTurn === true && (
-                        <span>Waits for the next turn</span>
-                      )}
-                    </p>
-                    {held || item.steering === true ? null : (
-                      // The message goes first and may steer the running turn
-                      // where its runtime steers (maintainer decision,
-                      // 2026-12-13, for Chat). One already going into the
-                      // running turn offers no Send now: the two read as
-                      // contradicting each other.
+                      value={edit.prompt}
+                      maxLength={200000}
+                      onKeyDown={(event) => {
+                        if (event.nativeEvent.isComposing) return;
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          setEditing(undefined);
+                          return;
+                        }
+                        if (
+                          event.key === "Enter" &&
+                          (event.metaKey || event.ctrlKey) &&
+                          !disabled &&
+                          !editStale
+                        ) {
+                          event.preventDefault();
+                          void queue
+                            .change({
+                              kind: "edit",
+                              messageId: item.messageId,
+                              prompt: edit.prompt,
+                              ...typedClaimFor(editScope, edit.prompt),
+                              expectedVersion: snapshot.version,
+                            })
+                            .then((outcome) => {
+                              if (outcome === "accepted") setEditing(undefined);
+                            });
+                        }
+                      }}
+                      onChange={(event) => {
+                        // The person's own edit of a queued message claims typing
+                        // as a composer does; opening it writes nothing.
+                        noteTypedComposerText(editScope, event.currentTarget.value);
+                        setEditing({ ...edit, prompt: event.currentTarget.value });
+                      }}
+                    />
+                    <div className="thread-message-queue__actions">
                       <OctantButton
                         type="button"
                         size="sm"
                         variant="ghost"
-                        aria-label={`Send queued message ${index + 1} now`}
+                        onClick={() => setEditing(undefined)}
+                      >
+                        Cancel edit
+                      </OctantButton>
+                      <OctantButton
+                        type="button"
+                        size="sm"
+                        disabled={disabled || editStale}
+                        onClick={async () => {
+                          if (
+                            (await queue.change({
+                              kind: "edit",
+                              messageId: item.messageId,
+                              prompt: edit.prompt,
+                              ...typedClaimFor(editScope, edit.prompt),
+                              expectedVersion: snapshot.version,
+                            })) === "accepted"
+                          )
+                            setEditing(undefined);
+                        }}
+                      >
+                        Save message
+                      </OctantButton>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="thread-message-queue__bubble">
+                    <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
+                    <div className="thread-message-queue__actions">
+                      <p className="thread-message-queue__facts">
+                        {attachments > 0 && (
+                          <span>
+                            {attachments} {attachments === 1 ? "attachment" : "attachments"}
+                          </span>
+                        )}
+                        {item.status !== "queued" && (
+                          <span role="status">
+                            {item.status === "dispatching"
+                              ? "Starting"
+                              : "Accepted on this computer"}
+                          </span>
+                        )}
+                        {item.status === "queued" && item.steering === true && (
+                          <span role="status">Sending into the running turn</span>
+                        )}
+                        {item.status === "queued" && item.waitsForNextTurn === true && (
+                          <span>Waits for the next turn</span>
+                        )}
+                      </p>
+                      {held || item.steering === true ? null : (
+                        // The message goes first and may steer the running turn
+                        // where its runtime steers (maintainer decision,
+                        // 2026-12-13, for Chat). One already going into the
+                        // running turn offers no Send now: the two read as
+                        // contradicting each other.
+                        <OctantButton
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Send queued message ${index + 1} now`}
+                          disabled={disabled || !editable}
+                          onClick={() =>
+                            void (sendNow === undefined
+                              ? queue.change({ kind: "send-now", messageId: item.messageId })
+                              : sendNow(item.messageId))
+                          }
+                        >
+                          <ArrowUp aria-hidden="true" />
+                          Send now
+                        </OctantButton>
+                      )}
+                      {/* One waiting message has no order to change. */}
+                      {snapshot.items.length > 1 && (
+                        <>
+                          <OctantButton
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`Move queued message ${index + 1} up`}
+                            className="thread-message-queue__move"
+                            title="Move up"
+                            disabled={disabled || !editable || position <= 0}
+                            onClick={() => move(-1)}
+                          >
+                            <ChevronUp aria-hidden="true" />
+                          </OctantButton>
+                          <OctantButton
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`Move queued message ${index + 1} down`}
+                            className="thread-message-queue__move"
+                            title="Move down"
+                            disabled={disabled || !editable || position >= movable.length - 1}
+                            onClick={() => move(1)}
+                          >
+                            <ChevronDown aria-hidden="true" />
+                          </OctantButton>
+                        </>
+                      )}
+                      <OctantButton
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Edit queued message ${index + 1}`}
+                        title="Edit"
                         disabled={disabled || !editable}
                         onClick={() =>
-                          void (sendNow === undefined
-                            ? queue.change({ kind: "send-now", messageId: item.messageId })
-                            : sendNow(item.messageId))
+                          setEditing({
+                            id: item.messageId,
+                            prompt: item.payload?.prompt ?? "",
+                            itemRevision: item.revision,
+                          })
                         }
                       >
-                        <ArrowUp aria-hidden="true" />
-                        Send now
+                        <Pencil aria-hidden="true" />
                       </OctantButton>
-                    )}
-                    {/* One waiting message has no order to change. */}
-                    {snapshot.items.length > 1 && (
-                      <>
-                        <OctantButton
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`Move queued message ${index + 1} up`}
-                          className="thread-message-queue__move"
-                          title="Move up"
-                          disabled={disabled || !editable || position <= 0}
-                          onClick={() => move(-1)}
-                        >
-                          <ChevronUp aria-hidden="true" />
-                        </OctantButton>
-                        <OctantButton
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`Move queued message ${index + 1} down`}
-                          className="thread-message-queue__move"
-                          title="Move down"
-                          disabled={disabled || !editable || position >= movable.length - 1}
-                          onClick={() => move(1)}
-                        >
-                          <ChevronDown aria-hidden="true" />
-                        </OctantButton>
-                      </>
-                    )}
-                    <OctantButton
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`Edit queued message ${index + 1}`}
-                      title="Edit"
-                      disabled={disabled || !editable}
-                      onClick={() =>
-                        setEditing({
-                          id: item.messageId,
-                          prompt: item.payload?.prompt ?? "",
-                          itemRevision: item.revision,
-                        })
-                      }
-                    >
-                      <Pencil aria-hidden="true" />
-                    </OctantButton>
-                    <OctantButton
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`Remove queued message ${index + 1}`}
-                      title="Remove"
-                      disabled={disabled || item.status !== "queued" || item.steering === true}
-                      onClick={() =>
-                        void queue.change({ kind: "remove", messageId: item.messageId })
-                      }
-                    >
-                      <X aria-hidden="true" />
-                    </OctantButton>
+                      <OctantButton
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Remove queued message ${index + 1}`}
+                        title="Remove"
+                        disabled={disabled || item.status !== "queued" || item.steering === true}
+                        onClick={() =>
+                          void queue.change({ kind: "remove", messageId: item.messageId })
+                        }
+                      >
+                        <X aria-hidden="true" />
+                      </OctantButton>
+                    </div>
                   </div>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </InCardFoot>
   );
 }

@@ -741,6 +741,11 @@ export interface OctantHostBridge
   /** Moves the folder the last move copied from to the Trash. */
   readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
   /**
+   * Shows the data folder in Finder; macOS only. It takes no folder: the
+   * desktop main process shows the one it runs on.
+   */
+  readonly revealDataFolder?: () => Promise<void>;
+  /**
    * Live sleep-prevention status held by the desktop main process (built from
    * counts only, never thread titles). Absent in Nightly and on remote clients.
    */

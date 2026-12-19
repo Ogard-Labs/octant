@@ -10,17 +10,12 @@ import { offeredAcpAuthentication } from "../configuration/AcpConfigurationForms
 import type { ProviderCreateProviderType } from "../configuration/ProviderCreateForm";
 import { driverLabel } from "../providerSettingsPresentation";
 
-/** The steps of the wizard, in order. The account exists from "connect" on. */
+/**
+ * The account steps, in order; the strip names them as Add endpoint names its
+ * own. The account exists from "connect" on.
+ */
 export const WIZARD_STEPS = ["provider", "sign-in", "details", "connect", "done"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
-
-export const WIZARD_STEP_LABELS: Readonly<Record<WizardStep, string>> = {
-  provider: "Provider",
-  "sign-in": "Sign-in",
-  details: "Details",
-  connect: "Connect",
-  done: "Done",
-};
 
 export interface WizardProviderCard {
   readonly type: ProviderCreateProviderType;
@@ -139,7 +134,7 @@ export function wizardSignInChoices(
         id: "subscription",
         label: "Claude subscription",
         detail:
-          "You sign in with the Claude CLI in a terminal on the last step. Octant never reads or stores that login.",
+          "You sign in with the Claude CLI in a terminal on the Verify step. Octant never reads or stores that login.",
         needsKey: false,
       },
       {
@@ -200,7 +195,7 @@ export function wizardSignInChoices(
     {
       id: "provider-owned",
       label: `${own} login`,
-      detail: `${own} signs in with its own CLI. Octant never reads or stores that login; you sign in in a terminal on the last step.`,
+      detail: `${own} signs in with its own CLI. Octant never reads or stores that login; you sign in in a terminal on the Verify step.`,
       needsKey: false,
     },
   ];

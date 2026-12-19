@@ -32,7 +32,10 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     title: "Start work in a new thread",
     body: "New chat or New thread opens a thread in Chat, Work or Code. Pick the agent and model before you send.",
     targets: ['button[aria-label="New chat"]', 'button[aria-label="New thread"]'],
-    sides: ["below", "right"],
+    // The button ends the sidebar's top row: below it the card covered the
+    // thread rows it introduces, so it stands beside the sidebar instead.
+    sides: ["right", "below"],
+    align: "start",
   },
   {
     id: "projects",
@@ -141,7 +144,11 @@ export interface TourCardPlacement {
   readonly top: number;
 }
 
-const GAP = 14;
+/**
+ * How far the card stands off the control: 16px clear of the ring around it.
+ * At 14px from the control the composer's card sat 10px above its ring.
+ */
+const GAP = 16 + TOUR_RING_PAD;
 const MARGIN = 12;
 
 function overlaps(

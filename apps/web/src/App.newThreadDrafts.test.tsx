@@ -403,7 +403,9 @@ describe("New thread's drafts", () => {
     ).toHaveAccessibleDescription(/Chat .*1 file.*file mention/i);
     expect(dialog).not.toHaveTextContent("missing-project");
     expect(dialog).toHaveAccessibleDescription(/composer in Planning without sending/);
-    await waitFor(() => expect(search).toHaveFocus());
+    // The search waits to be chosen, so the dialog opens on its list.
+    expect(search).not.toHaveFocus();
+    await user.click(search);
     await user.keyboard("{Enter}{ArrowDown}");
     expect(first).toHaveFocus();
     await user.keyboard("{ArrowDown}");
@@ -998,7 +1000,7 @@ describe("New thread's drafts", () => {
     await user.click(environment);
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(environment).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Close Environment" })).toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(environment).toHaveFocus());
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(draft);

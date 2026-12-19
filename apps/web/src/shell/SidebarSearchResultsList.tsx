@@ -5,6 +5,7 @@ import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent"
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { highlightedSnippet } from "./highlightedSnippet";
+import type { ThreadSearchMatchRange } from "./threadSearchViewModel";
 import {
   optionId,
   optionKeys,
@@ -66,6 +67,7 @@ export function SidebarSearchResultsList(props: {
       onOpen={updating ? undefined : () => search.onOpen(each)}
       onPoint={updating ? undefined : () => cursor.setActiveKey(each.key)}
       open={each.key === search.openThreadKey}
+      query={search.query}
       row={each}
       state={search.stateOf?.(each)}
       {...(search.now === undefined ? {} : { now: search.now })}
@@ -117,7 +119,37 @@ export function SidebarSearchResultsList(props: {
   );
 }
 
+/**
+ * Where the words searched for stand in a Project's name. The host marks
+ * matches in a title and a message; a thread found by its Project's name alone
+ * showed no mark at all, so the row did not say why it was listed.
+ */
+export function projectNameMatches(
+  name: string,
+  query: string,
+): ReadonlyArray<ThreadSearchMatchRange> {
+  const lower = name.toLocaleLowerCase();
+  const found: Array<ThreadSearchMatchRange> = [];
+  for (const term of query.toLocaleLowerCase().split(/\s+/)) {
+    if (term === "") continue;
+    for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length)) {
+      found.push({ start: at, end: at + term.length });
+    }
+  }
+  const ranges: Array<ThreadSearchMatchRange> = [];
+  for (const range of found.sort((left, right) => left.start - right.start)) {
+    const last = ranges.at(-1);
+    if (last !== undefined && range.start <= last.end) {
+      ranges[ranges.length - 1] = { start: last.start, end: Math.max(last.end, range.end) };
+    } else {
+      ranges.push(range);
+    }
+  }
+  return ranges;
+}
+
 function SidebarSearchResult(props: {
+  readonly query: string;
   readonly row: SidebarSearchRow;
   readonly active: boolean;
   readonly open: boolean;
@@ -145,7 +177,13 @@ function SidebarSearchResult(props: {
           name={row.folderLabel}
           {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
         />
-        <span className="sidebar-search-result__folder">{row.folderLabel}</span>
+        <span className="sidebar-search-result__folder">
+          {highlightedSnippet(
+            row.folderLabel,
+            projectNameMatches(row.folderLabel, props.query),
+            "sidebar-search-result__mark",
+          )}
+        </span>
         {state === undefined ? (
           age === undefined ? null : (
             <span className="sidebar-search-result__age">{age}</span>

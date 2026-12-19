@@ -230,6 +230,9 @@ describe("ServerProjectsSettings", () => {
     await user.click(await screen.findByRole("button", { name: "Actions" }));
     await user.click(screen.getByRole("button", { name: "Remove Website" }));
     expect(await screen.findByText("No folders on a server are bound.")).toBeVisible();
+    await user.click(
+      screen.getByText("Bind a folder on a server", { selector: ".setfold__title" }),
+    );
     const form = screen.getByRole("form", { name: "Bind a folder on a server" });
     await user.type(within(form).getByLabelText("Project name"), "Replacement");
     await user.type(within(form).getByLabelText("Folder on the server"), "/srv/missing");
@@ -353,6 +356,10 @@ describe("ServerProjectsSettings", () => {
         message: "That folder does not exist on the server, or is not a folder.",
       }),
     });
+    // Binding a folder is a fold row, closed until the person opens it.
+    await user.click(
+      await screen.findByText("Bind a folder on a server", { selector: ".setfold__title" }),
+    );
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
 
     await user.type(within(form).getByLabelText("Project name"), "Website");
@@ -403,7 +410,9 @@ describe("ServerProjectsSettings", () => {
   it("asks for a registered server before a folder can be bound", async () => {
     setup({ initial: { projects: [] }, servers: [] });
 
-    expect(await screen.findByText("Register a server above first.")).toBeVisible();
+    // The closed fold row already says why, and its body says it again.
+    expect(await screen.findByText("Register a server first")).toBeVisible();
+    expect(screen.getByText("Register a server above first.")).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Bind a folder on a server" })).toBeNull();
   });
 
@@ -432,14 +441,16 @@ describe("ServerProjectsSettings", () => {
         servers={servers as never}
       />,
     );
-    expect(await screen.findByText("Register a server above first.")).toBeVisible();
+    expect(await screen.findByText("Register a server above first.")).toBeInTheDocument();
 
     const add = await screen.findByRole("form", { name: "Add a server" });
     await user.type(within(add).getByLabelText("Host alias"), "web-1");
     await user.type(within(add).getByLabelText("Login user"), "deploy");
     await user.click(within(add).getByRole("button", { name: "Add server" }));
 
-    expect(await screen.findByRole("form", { name: "Bind a folder on a server" })).toBeVisible();
+    expect(
+      await screen.findByRole("form", { name: "Bind a folder on a server" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -571,6 +582,11 @@ describe("machines in the person's cloud account", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Create a machine…" }));
     const form = await screen.findByRole("form", { name: "Create a cloud machine" });
+    // The example reads as one, not as a name already filled in.
+    expect(within(form).getByLabelText("Machine and Project name")).toHaveAttribute(
+      "placeholder",
+      "For example, Build box",
+    );
     await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
     await user.type(within(form).getByLabelText("Folder on the machine"), "/home/octant/work");
     await user.type(within(form).getByLabelText("Image"), "ubuntu-24.04");

@@ -756,13 +756,13 @@ describe("one question at a time or all at once", () => {
       ).map((answer) => [answer.textContent, answer.getAttribute("data-variant")]);
     expect(answers()).toEqual([
       ["Dismiss", "outline"],
-      ["Back", "secondary"],
+      ["Back", "outline"],
       ["Next", "solid"],
     ]);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(answers()).toEqual([
       ["Dismiss", "outline"],
-      ["Back", "secondary"],
+      ["Back", "outline"],
       ["Send answers", "solid"],
     ]);
     expect(screen.getByRole("button", { name: "Send answers" })).toHaveAttribute("type", "submit");

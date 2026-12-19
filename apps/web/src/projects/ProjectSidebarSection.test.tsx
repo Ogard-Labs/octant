@@ -115,9 +115,9 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       threads: [],
     };
     const { rerender } = render(<ProjectSidebarSection {...props} />);
-    expect(screen.getByRole("img", { name: "Test: 1 needs attention, 2 working" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: 1 needs you, 2 working" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Collapse Test" }));
-    expect(screen.getByRole("img", { name: "Test: 1 needs attention, 2 working" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: 1 needs you, 2 working" })).toBeVisible();
     rerender(
       <ProjectSidebarSection
         {...props}
@@ -127,7 +127,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         }}
       />,
     );
-    expect(screen.queryByRole("img", { name: /needs attention, 2 working/ })).toBeNull();
+    expect(screen.queryByRole("img", { name: /needs you, 2 working/ })).toBeNull();
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {
@@ -1694,8 +1694,53 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
+  it("says Idle over the flat Status list while no thread in it has a state, and drops it once one needs you", () => {
+    window.localStorage.clear();
+    const section = (waits: boolean) => (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T15:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threads={[
+          {
+            projectId: String(chatProjectA.id),
+            threadId: "thread-a",
+            title: "Estimate app rebrand effort",
+            updatedAt: "2026-08-13T18:00:00.000Z",
+            ...(waits ? { activity: "attention" as const, awaitingKind: "approval" as const } : {}),
+          },
+          {
+            threadId: "thread-b",
+            title: "Draft release notes",
+            updatedAt: "2026-08-12T10:00:00.000Z",
+          },
+        ]}
+      />
+    );
+
+    try {
+      const { rerender } = render(section(false));
+      expect(screen.getByText("Idle", { selector: "p" })).toBeVisible();
+      // A caption, not a heading the tour's Projects step could point at.
+      expect(screen.queryByRole("heading", { name: "Idle" })).not.toBeInTheDocument();
+
+      rerender(section(true));
+      expect(screen.queryByText("Idle")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Draft release notes/ })).toBeVisible();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
   it.each(["status", "activity"] as const)(
-    "shows Input and Done on %s rows and keeps permission requests distinct",
+    "shows Input and Finished on %s rows and keeps permission requests distinct",
     (arrangement) => {
       window.localStorage.clear();
       if (arrangement === "activity")
@@ -1736,12 +1781,21 @@ describe("ProjectSidebarSection activity view", () => {
             ]}
           />,
         );
-        expect(screen.getByText(arrangement === "status" ? "Status" : "Activity")).toBeVisible();
-        expect(screen.getByRole("button", { name: /Pick one/ })).toHaveTextContent("Input");
-        expect(screen.getByRole("button", { name: /Approve access/ })).toHaveTextContent(
-          "Permission",
-        );
-        expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Done");
+        expect(
+          screen.getByText(arrangement === "status" ? "By status" : "Activity feed"),
+        ).toBeVisible();
+        expect(
+          within(screen.getByRole("button", { name: /Pick one/ })).getByRole("img", {
+            name: "Needs you: question",
+          }),
+        ).toBeVisible();
+        expect(
+          within(screen.getByRole("button", { name: /Approve access/ })).getByRole("img", {
+            name: "Needs you: permission",
+          }),
+        ).toBeVisible();
+        // Finished, not Done: Done is the Board's word for a thread the person confirmed.
+        expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
         for (const name of [/Pick one/, /Check work/]) {
           const row = screen.getByRole("button", { name });
           expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
@@ -2038,10 +2092,10 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
-      expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
+      expect(within(priority).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);
       // A running thread is listed once, under Active at the foot of the feed.
       const foot = screen.getByRole("group", { name: "Active, Settled" });
       expect(
@@ -2276,7 +2330,8 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New view" }));
     const name = await screen.findByLabelText("Project view name");
     await user.type(name, "Releases");
     const share = screen.getByRole("checkbox", { name: "Share with paired devices" });
@@ -2520,7 +2575,8 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New view" }));
     const name = await screen.findByLabelText("Project view name");
     await user.type(name, "Main");
     await user.tab();
@@ -2834,7 +2890,8 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New view" }));
     expect(await screen.findByRole("dialog", { name: "New project view" })).toBeVisible();
   });
 
@@ -2902,7 +2959,7 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await user.click(await screen.findByRole("menuitem", { name: "Show views as" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
     expect(await screen.findByRole("menuitemradio", { name: "Dropdown" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -3031,11 +3088,13 @@ describe("ProjectSidebarSection code project views", () => {
     await user.keyboard("{ArrowDown}");
     const lifecycle = await screen.findByRole("menuitem", { name: "Projects" });
     await waitFor(() => expect(lifecycle).toHaveFocus());
-    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
+    // Group by sits under View options, the arrangements a view is rarely changed by.
+    screen.getByRole("menuitem", { name: "View options" }).focus();
+    await user.keyboard("{ArrowRight}");
     await waitFor(() =>
       expect(screen.getByRole("menuitemradio", { name: "Project" })).toHaveFocus(),
     );
-    await user.keyboard("{End} ");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown} ");
 
     expect(
       JSON.parse(window.localStorage.getItem("octant.code.project-view-preferences.v1") ?? "{}"),
@@ -3044,6 +3103,59 @@ describe("ProjectSidebarSection code project views", () => {
       JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}").views[0]
         .filters,
     ).toBeUndefined();
+  });
+
+  it("offers Group by only for the Project tree, and says so where it is off", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[codeProjectA, codeProjectB]}
+        threads={[
+          {
+            projectId: String(codeProjectA.id),
+            threadId: "thread-a",
+            title: "Plan the release",
+            updatedAt: "2026-08-13T18:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+    const openViewOptions = async () => {
+      await user.click(screen.getByRole("button", { name: /^Project view filters/ }));
+      const viewOptions = await screen.findByRole(
+        "menuitem",
+        { name: "View options" },
+        { timeout: 5_000 },
+      );
+      viewOptions.focus();
+      await user.keyboard("{ArrowRight}");
+    };
+
+    // By status lists threads, not Projects: a checked "Project" there said
+    // one thing about the list while Show threads as said another.
+    await openViewOptions();
+    const groupBy = await screen.findByRole("menuitem", { name: "Group by" });
+    expect(groupBy).toHaveAttribute("aria-disabled", "true");
+    expect(groupBy).toHaveAccessibleDescription("Only for the Project tree");
+    expect(screen.queryByRole("menuitemradio", { name: "Project" })).toBeNull();
+    await user.keyboard("{Escape}{Escape}");
+
+    await chooseArrangement(user, "Project tree");
+    await openViewOptions();
+    expect(await screen.findByRole("menuitemradio", { name: "Project" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 
   it("restores a saved view's complete filter state when switching views", async () => {
@@ -3963,7 +4075,8 @@ describe("ProjectSidebarSection row property visibility", () => {
     const trigger = screen.getByRole("button", { name: /Project view filters/ });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await user.click(await screen.findByRole("menuitem", { name: "Customize thread rows…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "View options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Customize thread rows…" }));
     await screen.findByRole("heading", { name: "Sidebar thread rows" });
   }
 
@@ -4285,13 +4398,13 @@ describe("ProjectSidebarSection folded Project status", () => {
     const user = userEvent.setup();
     renderProject([{ threadId: "thread-a", title: "Planning", activity: "attention" }]);
     await fold(user);
-    expect(screen.getByRole("img", { name: "Test: Needs attention" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: Needs you" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Expand Test" }));
     await screen.findByRole("button", { name: "Collapse Test" });
 
     expect(screen.queryByRole("img", { name: /^Test:/ })).toBeNull();
-    expect(screen.getByTitle("Permission")).toBeVisible();
+    expect(screen.getByTitle("Needs you: permission")).toBeVisible();
   });
 
   it("stays quiet about a folded Project for a reader who turned status marks off", async () => {

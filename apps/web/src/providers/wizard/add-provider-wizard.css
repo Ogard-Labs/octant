@@ -61,6 +61,15 @@
   border-radius: 50%;
 }
 
+/* The digit's box is trimmed to its figure height, so it sits on the
+   circle's middle rather than on the line box's lower half. */
+.add-provider-wizard__step-number {
+  display: block;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+  font-variant-numeric: tabular-nums;
+}
+
 .add-provider-wizard__steps li[data-state="current"] {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-strong);
@@ -192,6 +201,25 @@
 
 .add-provider-wizard__card[data-unavailable="true"] {
   color: var(--octant-text-muted);
+}
+
+/* Every card's mark in one tile: a logo and a two-letter badge share its
+   size, corner and ground, so the letters drop their own circle in here. */
+.add-provider-wizard__mark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-bg);
+}
+
+.add-provider-wizard__mark .provider-glyph--monogram {
+  border: 0;
+  background: none;
+  color: var(--oct-fg);
 }
 
 .add-provider-wizard__card-text {

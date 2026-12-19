@@ -362,6 +362,33 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(pressed, [pressed, menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
   });
 
+  it("draws a destructive button as the outline button with a readable danger label, at rest, pointed at and pressed", () => {
+    const destructive = /destructive:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
+    const outline = /outline:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
+    // One danger look: the outline's ground and edge, never a fill at rest.
+    expect(utility(destructive, "bg-")).toBe(utility(outline, "bg-"));
+    expect(destructive).toContain("border-border");
+    expect(destructive).toContain("text-destructive");
+    for (const [ground, onFloat] of [
+      [float(scheme), true],
+      [root(scheme), false],
+    ] as const) {
+      for (const state of ["bg-", "hover:bg-", "active:bg-"]) {
+        const fill = utility(destructive, state);
+        expect(fill, state).toBeDefined();
+        const ink = utility(destructive, state.replace("bg-", "text-")) ?? "var(--destructive)";
+        const face = ground.child(
+          new Map([
+            ["background", fill ?? ""],
+            ["color", ink],
+          ]),
+        );
+        const layers = onFloat ? [face, ground] : [face];
+        expect(score(face, layers, page()), state).toBeGreaterThanOrEqual(TEXT);
+      }
+    }
+  });
+
   it("keeps a pointed-at model row's meta line readable", () => {
     const menu = float(scheme);
     for (const state of [":hover", ":focus-within"]) {
@@ -503,6 +530,22 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
       expect(placeholderScore).toBeLessThanOrEqual(5.3);
       expect(score(typed, layers, page())).toBeGreaterThan(placeholderScore * 1.5);
     }
+  });
+
+  it("keeps the request card's note placeholder a hint on the card's well, lighter than typed text", () => {
+    // The card restates the meta ink as its own (the reading ink in dark), so
+    // the note's hint is resolved on the root, before the card restates it.
+    const page0 = root(scheme).child(declarations(askCards, ":root"));
+    const card = page0.child(declarations(components, ".ask-card:not(.canvas-choice *)"));
+    const field = card.child(declarations(components, ".ask-card .oct-field"));
+    const placeholder = field.child(
+      declarations(askCards, ".ask-card__tail .oct-field::placeholder"),
+    );
+    const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
+    const placeholderScore = score(placeholder, [field, card], page());
+    expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
+    expect(placeholderScore).toBeLessThanOrEqual(5.3);
+    expect(score(typed, [field, card], page())).toBeGreaterThan(placeholderScore * 1.5);
   });
 
   it("keeps the value on a pointed-at or open Where row readable", () => {

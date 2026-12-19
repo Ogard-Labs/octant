@@ -434,45 +434,47 @@ function AgentsCenterListBody(props: {
   if (controller.visibleItems.length === 0) {
     const hasActiveFilters = filtersAreActive(controller);
     return (
-      <OctantEmpty
-        layout="line"
-        {...(hasActiveFilters
-          ? {
-              action: (
-                <OctantButton
-                  onClick={() => {
-                    controller.setStatusFilter("all");
-                    controller.setModeFilter("all");
-                    controller.setSearch("");
-                    controller.setProjectId(undefined);
-                    controller.setProviderInstanceId(undefined);
-                    controller.setParentThreadId(undefined);
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Clear filters
-                </OctantButton>
-              ),
-            }
-          : {})}
-        detail={
-          hasActiveFilters
-            ? "Clear or adjust the active filters to see other runs."
-            : props.graph === true
-              ? "The graph draws each agent under the thread that started it."
-              : "Agents appear here when a thread hands off part of its work."
-        }
-        icon={<Bot size={20} />}
-        title={
-          hasActiveFilters
-            ? "No agent runs match these filters"
-            : props.graph === true
-              ? "No agents to draw yet"
-              : "No agent runs yet"
-        }
-      />
+      <div className="surface-page-empty">
+        <OctantEmpty
+          layout="line"
+          {...(hasActiveFilters
+            ? {
+                action: (
+                  <OctantButton
+                    onClick={() => {
+                      controller.setStatusFilter("all");
+                      controller.setModeFilter("all");
+                      controller.setSearch("");
+                      controller.setProjectId(undefined);
+                      controller.setProviderInstanceId(undefined);
+                      controller.setParentThreadId(undefined);
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Clear filters
+                  </OctantButton>
+                ),
+              }
+            : {})}
+          detail={
+            hasActiveFilters
+              ? "Clear or adjust the active filters to see other runs."
+              : props.graph === true
+                ? "The graph draws each agent under the thread that started it."
+                : "Agents appear here when a thread hands off part of its work."
+          }
+          icon={<Bot size={20} />}
+          title={
+            hasActiveFilters
+              ? "No agent runs match these filters"
+              : props.graph === true
+                ? "No agents to draw yet"
+                : "No agent runs yet"
+          }
+        />
+      </div>
     );
   }
   const contextLabel = (item: AgentRunCenterSummary) => {

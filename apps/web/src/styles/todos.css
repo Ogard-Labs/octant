@@ -312,8 +312,22 @@
   margin-inline-end: -4px;
 }
 
-/* New to-do over any page: its title, then the add line. */
+/* New to-do over any page: its title, then the add line under its label,
+   as New plan labels its fields. */
 .todo-quick-add-dialog {
   display: grid;
   gap: var(--oct-space-3);
+}
+
+/* The add line's own gap already stands above the footer, so the footer
+   keeps 16px under the field as New plan's does, not 24px. */
+.todo-quick-add-dialog .todo-quick-add > .octant-dialog__actions {
+  margin-top: var(--oct-space-2);
+}
+
+.todo-quick-add__field {
+  display: grid;
+  gap: var(--oct-space-1);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
 }

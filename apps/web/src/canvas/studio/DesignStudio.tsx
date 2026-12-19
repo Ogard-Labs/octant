@@ -1132,21 +1132,24 @@ export function DesignStudio({
               <PanelLeft aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
-          {/* The canvas bar above already names the design, so this bar names only the frame. */}
-          {activeFrame === undefined ? (
-            <span className="design-studio__title">{block.title}</span>
-          ) : block.frames.length > 1 ? (
+          {/* Each frame's caption on the board names it, so this bar does not:
+              it offers the frame picker when there are several, and in the
+              expanded studio, which has no Canvas bar above it, the design's
+              name. */}
+          {activeFrame !== undefined && block.frames.length > 1 ? (
             <OctantMenu
               items={framePickerItems}
               onValueChange={focusFrame}
               selectionMode="radio"
-              trigger={<span className="design-studio__title">{activeFrame.title}</span>}
-              triggerLabel={`Active frame: ${activeFrame.title}`}
+              trigger={
+                <span className="design-studio__title">{`${String(block.frames.length)} frames`}</span>
+              }
+              triggerLabel={`Frames, ${activeFrame.title} active`}
               value={activeFrameId}
             />
-          ) : (
-            <span className="design-studio__title">{activeFrame.title}</span>
-          )}
+          ) : mode === "dialog" ? (
+            <span className="design-studio__title">{block.title}</span>
+          ) : null}
           {readOnly ? (
             <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">
               History · read-only

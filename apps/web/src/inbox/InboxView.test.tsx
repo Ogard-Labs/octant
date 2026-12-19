@@ -540,12 +540,56 @@ describe("InboxView", () => {
     expect(
       await screen.findByRole("link", { name: /Browse issues in the workspace/ }),
     ).toBeVisible();
-    expect(screen.getByText("ENG-12")).toHaveAttribute("data-forge-state", "open");
+    // The identifier is in the one meta ink; the row's glyph carries its state.
+    expect(screen.getByText("ENG-12")).not.toHaveAttribute("data-forge-state");
 
     expect(screen.getByRole("link")).toHaveAccessibleName(/Unseen/);
     for (const label of screen.getAllByText("Unseen")) {
       expect(label).toHaveClass("sr-only");
     }
+  });
+
+  it("gives the GitHub tab the same Filter as Needs you, narrowing to what is unseen", async () => {
+    const item = (number: number, title: string) => ({
+      category: "issue" as const,
+      owner: "octant",
+      name: "octant",
+      number,
+      title,
+      author: "octocat",
+      updatedAt: "2026-08-28T10:00:00.000Z",
+      url: `https://github.com/octant/octant/issues/${String(number)}`,
+    });
+    render(
+      <InboxView
+        attentionItems={[]}
+        loadAssignedGithubWork={vi.fn(async () => ({
+          kind: "assigned-work" as const,
+          page: {
+            items: [item(31, "Read already"), item(32, "Not read yet")],
+            freshness: { status: "fresh" as const },
+          },
+        }))}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: /GitHub/ }));
+    const read = await screen.findByRole("link", { name: /Read already/ });
+    read.addEventListener("click", (event) => event.preventDefault());
+    await user.click(read);
+    // The unseen mark comes before the title it marks.
+    const unread = screen.getByRole("link", { name: /Not read yet/ });
+    const dot = unread.querySelector(".inbox-view__unseen");
+    const title = unread.querySelector(".work-list__title");
+    expect(dot?.nextElementSibling).toBe(title);
+
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    await user.click(screen.getByRole("button", { name: /^Unseen/ }));
+    expect(screen.queryByRole("link", { name: /Read already/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Not read yet/ })).toBeVisible();
   });
 
   it("draws an assigned pull request and issue with the list's open glyph and a state name", async () => {

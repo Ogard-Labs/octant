@@ -12,6 +12,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -216,7 +217,7 @@ import { UserProfileSettingsView } from "../profile/UserProfileSettingsView";
 import {
   ScopeIndicator,
   SettingRow,
-  SettingsDisclosure,
+  SettingsFold,
   SettingsOutlineRegistration,
   SettingsPageScope,
   SettingsSection,
@@ -485,7 +486,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   diagnostics: "Reports to send with a problem, versions, and where each file lives.",
   "secret-stores": "Use a password manager for API keys.",
   sync: "Where artifact versions go when sync is on.",
-  appearance: "Theme, colours, and how the window looks.",
+  appearance: "Theme, colors, and how the window looks.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   code: "What new Code threads start with, and where files open.",
@@ -562,7 +563,6 @@ export function SettingsView(props: SettingsViewProps) {
     setHarnessEndpoint(undefined);
     setCatalogEntry(undefined);
   }, []);
-  const resetAppearanceButton = useRef<HTMLButtonElement>(null);
   const [outline, setOutline] = useState<ReadonlyArray<SettingsOutlineEntry>>([]);
   const registerSection = useCallback((entry: SettingsOutlineEntry) => {
     setOutline((current) =>
@@ -639,12 +639,6 @@ export function SettingsView(props: SettingsViewProps) {
       setSelectedProviderHostId(String(LOCAL_HOST_ID));
     }
   }, [focusedSettingId]);
-  useEffect(() => {
-    if (route.activeSection !== "appearance") return;
-    if (focusedSettingId !== settingId("reset-appearance")) return;
-    resetAppearanceButton.current?.focus();
-  }, [route.activeSection, focusedSettingId, themeController === undefined]);
-
   useEffect(() => {
     const sectionChanged = previousSection.current !== route.activeSection;
     previousSection.current = route.activeSection;
@@ -900,20 +894,6 @@ export function SettingsView(props: SettingsViewProps) {
                     </p>
                   ) : null}
                 </div>
-                {!hasQuery &&
-                route.activeSection === "appearance" &&
-                themeController !== undefined ? (
-                  <OctantButton
-                    className="settings-view__header-action"
-                    onClick={() => themeController.reset()}
-                    ref={resetAppearanceButton}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Reset theme
-                  </OctantButton>
-                ) : null}
               </header>
               {/* Links, not headings: the page already has its h1 and one h2 per
                   section, and this row only moves the reader between them. */}
@@ -1550,56 +1530,61 @@ function ActiveSectionContent({
                         }
                       />
                     </SettingRow>
-                    <SettingRow
-                      description="The stalled-turn limit for a Work or Code turn at Full access."
-                      atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
-                      defaultValue="Off"
-                      more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
-                      focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
-                      label="Stalled-turn limit at Full access"
-                      scope="host"
-                      settingId="full-access-stalled-turn-limit"
-                    >
-                      <StalledTurnLimitSelect
-                        id="full-access-stalled-turn-limit"
+                    {/* The other three limits are rarely changed; in a closed fold
+                        row they no longer stand between the providers and
+                        their channels. */}
+                    <SettingsFold title="More limits">
+                      <SettingRow
+                        description="The stalled-turn limit for a Work or Code turn at Full access."
+                        atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
+                        defaultValue="Off"
+                        more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
+                        focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
                         label="Stalled-turn limit at Full access"
-                        minutes={props.settings.fullAccessStalledTurnLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
-                      focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
-                      label="Tool-call pause limit"
-                      scope="host"
-                      settingId="provider-tool-call-pause-limit"
-                    >
-                      <ProviderToolCallPauseLimitSelect
-                        minutes={props.settings.providerToolCallPauseLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      description="Stops a provider session that only runs background work once its thread has had no turn for this long."
-                      more="Background work is something like a dev server. Its tasks stop with it."
-                      focused={focusedSetting === settingId("background-session-idle-limit")}
-                      label="Background work limit"
-                      scope="host"
-                      settingId="background-session-idle-limit"
-                    >
-                      <ProviderToolCallPauseLimitSelect
-                        id="background-session-idle-limit"
+                        scope="host"
+                        settingId="full-access-stalled-turn-limit"
+                      >
+                        <StalledTurnLimitSelect
+                          id="full-access-stalled-turn-limit"
+                          label="Stalled-turn limit at Full access"
+                          minutes={props.settings.fullAccessStalledTurnLimitMinutes}
+                          onChange={(minutes) =>
+                            props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
+                          }
+                        />
+                      </SettingRow>
+                      <SettingRow
+                        description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
+                        focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
+                        label="Tool-call pause limit"
+                        scope="host"
+                        settingId="provider-tool-call-pause-limit"
+                      >
+                        <ProviderToolCallPauseLimitSelect
+                          minutes={props.settings.providerToolCallPauseLimitMinutes}
+                          onChange={(minutes) =>
+                            props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
+                          }
+                        />
+                      </SettingRow>
+                      <SettingRow
+                        description="Stops a provider session that only runs background work once its thread has had no turn for this long."
+                        more="Background work is something like a dev server. Its tasks stop with it."
+                        focused={focusedSetting === settingId("background-session-idle-limit")}
                         label="Background work limit"
-                        minutes={props.settings.backgroundSessionIdleLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
+                        scope="host"
+                        settingId="background-session-idle-limit"
+                      >
+                        <ProviderToolCallPauseLimitSelect
+                          id="background-session-idle-limit"
+                          label="Background work limit"
+                          minutes={props.settings.backgroundSessionIdleLimitMinutes}
+                          onChange={(minutes) =>
+                            props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
+                          }
+                        />
+                      </SettingRow>
+                    </SettingsFold>
                   </div>
                 </SettingsSection>
               </div>
@@ -2112,28 +2097,6 @@ function ActiveSectionContent({
             projects={props.serverProjectsClient}
             servers={props.shieldServersClient}
           />
-          <RememberedBrowserOriginsPanel
-            origins={props.settings.rememberedBrowserOrigins}
-            profileSites={props.settings.rememberedBrowserProfileSites}
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-            {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            onForget={(origin) =>
-              props.onSettingsChange({
-                rememberedBrowserOrigins: props.settings.rememberedBrowserOrigins.filter(
-                  (entry) => entry !== origin,
-                ),
-              })
-            }
-            onForgetProfileSite={(site) =>
-              props.onSettingsChange({
-                rememberedBrowserProfileSites: props.settings.rememberedBrowserProfileSites.filter(
-                  (entry) =>
-                    entry.origin !== site.origin ||
-                    browserProfileKey(entry.profile) !== browserProfileKey(site.profile),
-                ),
-              })
-            }
-          />
           <SettingsSection title="Tool-call records">
             <div className="setgroup">
               <SettingRow
@@ -2165,13 +2128,42 @@ function ActiveSectionContent({
               </div>
             </SettingsSection>
           )}
-          {props.extensionClient === undefined ? null : (
-            <RememberedToolApprovalsPanel
-              client={props.extensionClient}
-              projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-              {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            />
-          )}
+          {/* What the person chose to always allow, as one group of fold
+              rows, each closed line saying how much is remembered. */}
+          <SettingsSection title="Remembered approvals">
+            <div className="setgroup">
+              <RememberedBrowserOriginsPanel
+                origins={props.settings.rememberedBrowserOrigins}
+                profileSites={props.settings.rememberedBrowserProfileSites}
+                projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+                {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                onForget={(origin) =>
+                  props.onSettingsChange({
+                    rememberedBrowserOrigins: props.settings.rememberedBrowserOrigins.filter(
+                      (entry) => entry !== origin,
+                    ),
+                  })
+                }
+                onForgetProfileSite={(site) =>
+                  props.onSettingsChange({
+                    rememberedBrowserProfileSites:
+                      props.settings.rememberedBrowserProfileSites.filter(
+                        (entry) =>
+                          entry.origin !== site.origin ||
+                          browserProfileKey(entry.profile) !== browserProfileKey(site.profile),
+                      ),
+                  })
+                }
+              />
+              {props.extensionClient === undefined ? null : (
+                <RememberedToolApprovalsPanel
+                  client={props.extensionClient}
+                  projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                />
+              )}
+            </div>
+          </SettingsSection>
         </div>
       );
     case "limits":
@@ -2405,22 +2397,25 @@ function RememberedBrowserOriginsPanel(props: {
       setForgetting(undefined);
     }
   };
+  const count = props.origins.length + props.profileSites.length;
   return (
-    <SettingsSection
-      collapse={{
-        // Sites the Browser may open without asking are authority, so any
-        // remembered one opens the section; the closed line still counts them.
-        open: props.origins.length + props.profileSites.length > 0,
-        summary:
-          props.origins.length + props.profileSites.length === 0
-            ? "None remembered"
-            : props.origins.length + props.profileSites.length === 1
-              ? "1 site always allowed"
-              : `${props.origins.length + props.profileSites.length} sites always allowed`,
-      }}
-      description="Granted by “Always allow” or “Allow all sites in this profile” on a Browser approval. Forget one and the next open asks again."
+    // Sites the Browser may open without asking are authority, so any
+    // remembered one opens the fold; the closed line still counts them.
+    <SettingsFold
+      defaultOpen={count > 0}
+      state={
+        count === 0
+          ? "None remembered"
+          : count === 1
+            ? "1 site always allowed"
+            : `${count} sites always allowed`
+      }
       title="Remembered websites"
     >
+      <p className="oct-meta">
+        Granted by “Always allow” or “Allow all sites in this profile” on a Browser approval. Forget
+        one and the next open asks again.
+      </p>
       {props.origins.length === 0 && props.profileSites.length === 0 ? (
         <SettingsState kind="empty">No remembered websites.</SettingsState>
       ) : (
@@ -2481,7 +2476,7 @@ function RememberedBrowserOriginsPanel(props: {
           ))}
         </div>
       )}
-    </SettingsSection>
+    </SettingsFold>
   );
 }
 
@@ -2678,75 +2673,93 @@ function ProviderCatalogSection(props: {
     ...(props.onProviderOAuth === undefined ? {} : { onProviderOAuth: props.onProviderOAuth }),
   };
   const [setupOpen, setSetupOpen] = useState(false);
+  // The catalog is one drill-in row, so On this page names it once; its own
+  // lists stay out of that row, which named them while they were folded away.
+  const registerSection = useContext(SettingsOutlineRegistration);
+  const catalogElement = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (registerSection === undefined || catalogElement.current === null) return;
+    return registerSection({
+      id: "settings-provider-catalog",
+      title: "Provider catalog",
+      element: catalogElement.current,
+    });
+  }, [registerSection]);
   return (
-    <div id="settings-provider-catalog">
+    <div id="settings-provider-catalog" ref={catalogElement}>
       {/* Every provider Octant can set up is a long reference list. Standing
           open under the providers a person already has, it made this page six
-          screens tall; it opens when someone goes looking for one to add. */}
-      <SettingsDisclosure
-        // A provider's setup replaces the catalog's lists, so it stands
-        // without the disclosure's own heading above it.
-        {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-        description="Every agent runtime and model endpoint Octant can set up, and how to install each."
-        title="Provider catalog"
-      >
-        <ProviderCatalogView
-          busy={controller.busy}
-          {...(discoveryController === undefined
-            ? {}
-            : {
-                discovery: {
-                  snapshot: discoveryController.snapshot,
-                  scanning: discoveryController.scanning,
-                  ...(discoveryController.message === undefined
-                    ? {}
-                    : { message: discoveryController.message }),
-                  connectingPaths: discoveryController.connectingPaths,
-                  onScan: discoveryController.scan,
-                  onConnect: discoveryController.connect,
-                },
-              })}
-          credentialManagementAvailable={controller.credentialManagementAvailable}
-          instances={controller.instances}
-          {...(controller.message === undefined ? {} : { message: controller.message })}
-          observedByInstance={controller.observedByInstance}
-          onAddOutsideProvider={controller.createOutsideProvider}
-          {...(client === undefined
-            ? {}
-            : {
-                onInstallCli: (driverKind: ProviderCliInstallDriverKind) =>
-                  installProviderCli(client, driverKind),
-                onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
-                  stopProviderCliInstall(client, driverKind),
-              })}
-          {...(controller.snapshot?.outsideDrivers === undefined
-            ? {}
-            : { outsideDrivers: controller.snapshot.outsideDrivers })}
-          onDetailChange={(entryName) => {
-            setSetupOpen(entryName !== undefined);
-            props.onDetailChange(entryName);
-          }}
-          onOpenModelEndpoints={props.onOpenModelEndpoints}
-          onOpenProviders={props.onOpenProviders}
-          onProbe={(instanceId) => controller.probe(instanceId)}
-          onSetEnabled={controller.setEnabled}
-          probingIds={controller.probingIds}
-          renderRuntimeCard={(instance) => (
-            <ProviderSettingsList
-              {...cardProps}
-              {...(onLocateBinary === undefined ? {} : { onLocateBinary })}
-              {...(onUseScannedBinary === undefined ? {} : { onUseScannedBinary })}
-              discoverySnapshot={discoveryController?.snapshot}
-              heading="Its provider"
-              instances={[instance]}
-              note="The same card as on Providers & Models: sign-in, Locate binary, and what its last check found."
-              showAgentEligibleModels={false}
-              showReorder={false}
+          screens tall; it opens when someone goes looking for one to add. It
+          is the shared fold row in a grey group of its own, like the page's
+          other folds; with its chevron at the end it read as a second kind. */}
+      <div className={setupOpen ? "provider-catalog-group" : "setgroup provider-catalog-group"}>
+        <SettingsFold
+          // A provider's setup replaces the catalog's lists, so it stands
+          // without the fold's own row above it.
+          {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
+          state="Every runtime and endpoint Octant can set up"
+          title="Provider catalog"
+        >
+          <SettingsOutlineRegistration.Provider value={undefined}>
+            <ProviderCatalogView
+              busy={controller.busy}
+              {...(discoveryController === undefined
+                ? {}
+                : {
+                    discovery: {
+                      snapshot: discoveryController.snapshot,
+                      scanning: discoveryController.scanning,
+                      ...(discoveryController.message === undefined
+                        ? {}
+                        : { message: discoveryController.message }),
+                      connectingPaths: discoveryController.connectingPaths,
+                      onScan: discoveryController.scan,
+                      onConnect: discoveryController.connect,
+                    },
+                  })}
+              credentialManagementAvailable={controller.credentialManagementAvailable}
+              instances={controller.instances}
+              {...(controller.message === undefined ? {} : { message: controller.message })}
+              observedByInstance={controller.observedByInstance}
+              onAddOutsideProvider={controller.createOutsideProvider}
+              {...(client === undefined
+                ? {}
+                : {
+                    onInstallCli: (driverKind: ProviderCliInstallDriverKind) =>
+                      installProviderCli(client, driverKind),
+                    onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                      stopProviderCliInstall(client, driverKind),
+                  })}
+              {...(controller.snapshot?.outsideDrivers === undefined
+                ? {}
+                : { outsideDrivers: controller.snapshot.outsideDrivers })}
+              onDetailChange={(entryName) => {
+                setSetupOpen(entryName !== undefined);
+                props.onDetailChange(entryName);
+              }}
+              onOpenModelEndpoints={props.onOpenModelEndpoints}
+              onOpenProviders={props.onOpenProviders}
+              onProbe={(instanceId) => controller.probe(instanceId)}
+              onSetEnabled={controller.setEnabled}
+              probingIds={controller.probingIds}
+              renderRuntimeCard={(instance) => (
+                <ProviderSettingsList
+                  {...cardProps}
+                  {...(onLocateBinary === undefined ? {} : { onLocateBinary })}
+                  {...(onUseScannedBinary === undefined ? {} : { onUseScannedBinary })}
+                  discoverySnapshot={discoveryController?.snapshot}
+                  heading="Its provider"
+                  instances={[instance]}
+                  note="The same card as on Providers & Models: sign-in, Locate binary, and what its last check found."
+                  showAgentEligibleModels={false}
+                  showReorder={false}
+                />
+              )}
+              status={controller.status}
             />
-          )}
-          status={controller.status}
-        />
-      </SettingsDisclosure>
+          </SettingsOutlineRegistration.Provider>
+        </SettingsFold>
+      </div>
     </div>
   );
 }
@@ -3382,8 +3395,8 @@ function MarketplaceSection({ focusedSetting, props }: SectionProps) {
             }
           />
         </SettingRow>
+        <MarketplaceFetchDisclosure />
       </div>
-      <MarketplaceFetchDisclosure />
     </SettingsSection>
   );
 }
@@ -3391,24 +3404,10 @@ function MarketplaceSection({ focusedSetting, props }: SectionProps) {
 function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetting">) {
   return (
     <section aria-label="Keybindings" className="settings-section-stack" id="settings-keybindings">
-      {/* The page title names the shortcuts already, so their card has no
-          heading of its own; each area inside it is a link in the page's
-          "On this page" row. */}
-      <div className="settings-card-section settings-card-section--open">
-        <div className="setgroup">
-          <SettingRow
-            description="Click a shortcut, then press the new keys."
-            more="Changes apply at once."
-            focused={focusedSetting === settingId("keybindings")}
-            label="Shortcuts"
-            labelledBySection
-            scope="app"
-            settingId="keybindings"
-          >
-            <KeybindingSettings />
-          </SettingRow>
-        </div>
-      </div>
+      {/* The page title names the shortcuts already: the search is the first
+          group's row, then each area is a group of its own and a link in the
+          page's "On this page" row. */}
+      <KeybindingSettings focused={focusedSetting === settingId("keybindings")} />
       <SettingsSection title="Typing in the composer">
         <div className="setgroup">
           <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />
@@ -3701,7 +3700,7 @@ function AppearanceSection({
           )}
         </div>
         {theme === undefined || !isAvailable("app-background") ? (
-          <SettingsSection title="Source and effect">
+          <SettingsSection title="Source">
             <SettingsState kind="empty">
               The background cannot be changed in this window.
             </SettingsState>
@@ -3718,20 +3717,18 @@ function AppearanceSection({
             <SettingsState kind="empty">Background settings are unavailable.</SettingsState>
           ) : null
         ) : (
-          <SettingsSection className="settings-app-background" title="Source and effect">
-            <AppBackgroundSettings
-              background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
-              focused={focusedSetting === settingId("app-background")}
-              increasedContrast={theme.draft.increasedContrast === true}
-              library={props.backgroundImageLibrary}
-              onChange={(appBackground) => {
-                void theme.applyPatch({ appBackground });
-              }}
-              onPreview={(appBackground) => {
-                theme.updateDraft({ appBackground });
-              }}
-            />
-          </SettingsSection>
+          <AppBackgroundSettings
+            background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
+            focused={focusedSetting === settingId("app-background")}
+            increasedContrast={theme.draft.increasedContrast === true}
+            library={props.backgroundImageLibrary}
+            onChange={(appBackground) => {
+              void theme.applyPatch({ appBackground });
+            }}
+            onPreview={(appBackground) => {
+              theme.updateDraft({ appBackground });
+            }}
+          />
         )}
       </section>
     );
@@ -4089,7 +4086,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           {isAvailable("sidebar-background") ? (
             <SettingRow
               description="A preset gradient behind the sidebar, or none."
-              more="Adjust the overlay colour and opacity for readability."
+              more="Adjust the overlay color and opacity for readability."
               focused={focusedSetting === settingId("sidebar-background")}
               label="Sidebar background"
               scope="app"
@@ -4422,16 +4419,10 @@ function DiagnosticsReportsSection({
         >
           <DiagnosticsExportControl client={diagnosticsExportClient} />
         </SettingRow>
-        <SettingRow
-          description="Events per kind over the last 14 days."
-          more="Counts only. Read when Settings opens."
+        <JournalGrowthTable
+          client={diagnosticsExportClient}
           focused={focusedSetting === settingId("journal-growth")}
-          label="Journal growth"
-          scope="host"
-          settingId="journal-growth"
-        >
-          <JournalGrowthTable client={diagnosticsExportClient} />
-        </SettingRow>
+        />
       </div>
     </SettingsSection>
   );
@@ -4546,9 +4537,9 @@ function SidebarBackgroundSettings({
         </div>
       ) : null}
       <label className="settings-view__field">
-        <span>Overlay colour</span>
+        <span>Overlay color</span>
         <OctantInput
-          aria-label="Sidebar overlay colour"
+          aria-label="Sidebar overlay color"
           disabled={suspended}
           className="settings-view__text-input"
           onChange={(event) =>

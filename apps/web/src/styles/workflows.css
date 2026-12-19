@@ -46,23 +46,6 @@
   margin-top: 0;
 }
 
-/* With nothing on it the page centres its one line in the room under the
-   header, at the height every other empty page uses. */
-.surface__inner:has(> .workflows > .surface-empty) {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
-.surface__inner > .workflows:has(> .surface-empty) {
-  flex: 1 1 auto;
-}
-
-.workflows > .surface-empty {
-  flex: 1 1 auto;
-  align-content: center;
-}
-
 /* Each choice is as wide as its words and at least a settings control, so the
    selects sit side by side and wrap only when the width runs out. */
 .workflows__toolbar [data-slot="select-trigger"],

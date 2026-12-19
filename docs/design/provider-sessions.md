@@ -720,9 +720,11 @@ watched has ended.
 - The confirm uses the shared alert recipe. Title: "Compact this session?" Body,
   two sentences: "From the next message the model sees a summary and the latest
   messages; the full history stays in this thread. Compacting sends the
-  conversation to {provider} · {model} and uses tokens." It does not name the
-  runtime that writes the summary: a six-line confirm naming a part the person
-  never chose read as fine print. Actions: **Compact** and Cancel.
+  conversation to {model} and uses tokens." The model is named as the composer
+  names it ("Atlas Large"), or the provider when no model is known: "Atlas ·
+  Atlas Large" beside the composer's "Atlas Large" was two names for one model.
+  It does not name the runtime that writes the summary: a six-line confirm
+  naming a part the person never chose read as fine print. Actions: **Compact** and Cancel.
 - While it runs, the popover reads "Compacting…", the composer's send is
   disabled with "Compacting session" as the reason, and no new turn starts.
   The server enforces the last part, not the window: a Chat send, rewind, retry,

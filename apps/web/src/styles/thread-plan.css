@@ -4,12 +4,9 @@
   gap: 8px;
 }
 
-/* The New plan sheet is a plain shared dialog: its fields are the shared
-   fields, not the Project dialogs' own. */
-.thread-plan-proposal {
-  --octant-dialog-width: 460px;
-}
-
+/* The New plan sheet is a plain shared dialog at the short form's 420px, as
+   New to-do, Share and Compact are: its fields are the shared fields, not the
+   Project dialogs' own. */
 .thread-plan-proposal .octant-dialog__title {
   margin-bottom: var(--oct-space-3);
 }

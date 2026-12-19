@@ -180,7 +180,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       settings: [
         {
           id: settingId("desktop-notifications"),
-          label: "Desktop notifications",
+          label: "Banners and sound",
           scope: "app",
           keywords:
             "desktop notifications banner sound alert off browser tab count failed turn usage limit approval question follow-up finished in-app notice toast open thread",
@@ -193,14 +193,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-phone-notifications"),
-          label: "Phone notifications",
+          label: "Send to paired phones",
           scope: "host",
           keywords:
             "phone notifications push paired phone mobile lock screen direct apple google firebase apns fcm credentials development sandbox production testflight p8 key id team id bundle id service account json keychain",
         },
         {
           id: settingId("host-automation-notifications"),
-          label: "Automation notifications",
+          label: "Send automation updates",
           scope: "host",
           keywords:
             "automation notifications push waiting approval failure completion opt-in redacted destinations receipts apns fcm unavailable",
@@ -294,7 +294,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("appearance.scheme.accent"),
-          label: "Accent colour",
+          label: "Accent color",
           scope: "app",
           keywords: "accent colour color highlight theme",
         },
@@ -359,7 +359,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("app-background-effect-tones"),
-          label: "Background colours",
+          label: "Background colors",
           scope: "app",
           keywords: "background colours colors tones shades dither bold",
         },
@@ -1687,6 +1687,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           ["sandbox-policy-services", "Sandbox local services"],
           ["sandbox-policy-local-services", "Local service exceptions"],
           ["sandbox-policy-credentials", "Sandbox credentials"],
+          ["sandbox-policy-denials", "Recently blocked actions"],
+          ["sandbox-policy-save", "Save sandbox restrictions"],
         ].map(([id, label]) => ({
           id: settingId(id ?? "sandbox-restrictions"),
           label: label ?? "Sandbox restrictions",
@@ -2540,7 +2542,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("hub-public-entrance"),
-          label: "Public entrance",
+          label: "Open the public entrance",
           scope: "host",
           keywords:
             "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy standby stand in standing in failover serve answer",

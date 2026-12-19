@@ -6327,9 +6327,11 @@ describe("App", () => {
       "option",
     );
     expect(rows.map((row) => row.querySelector(".new-thread-projects__name")?.textContent)).toEqual(
-      ["Octant", "No project", "Add project…"],
+      ["Octant", "No project", "Add Project…"],
     );
-    expect(rows[0]).toHaveTextContent("Local · ~/Dev/Repos/octant");
+    // The folder by its last name; the row's tooltip holds the whole path.
+    expect(rows[0]).toHaveTextContent("Local · octant");
+    expect(rows[0]).toHaveAttribute("title", expect.stringContaining("/Dev/Repos/octant"));
 
     // Escape closes the list and opens the ready New Thread draft screen directly.
     await user.keyboard("{Escape}");
@@ -7190,7 +7192,7 @@ describe("App", () => {
     },
   );
 
-  it("uses one narrow modal dock and restores focus through Escape dismissal", async () => {
+  it("docks one narrow side panel sheet beside the thread and restores focus through Escape", async () => {
     const user = userEvent.setup();
     const projectApi = projects();
     vi.mocked(projectApi.memory).mockResolvedValue({ projectId, active: [], history: [] });
@@ -7209,14 +7211,16 @@ describe("App", () => {
     const toggle = await waitFor(() => paneHeaderButton("Show side panel"));
     await user.click(toggle);
 
-    expect(await screen.findByRole("dialog", { name: "Side panel" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
-    expect(document.querySelectorAll(".octant-dialog__backdrop")).toHaveLength(1);
-    expect(document.querySelectorAll(".octant-dialog__viewport")).toHaveLength(1);
-    expect(document.querySelectorAll(".octant-dialog__popup")).toHaveLength(1);
+    const sheet = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(sheet).toHaveAttribute("data-sheet", "true");
+    expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
+    // No backdrop and nothing held behind it: the thread beside it still answers.
+    expect(document.querySelectorAll(".octant-dialog__backdrop")).toHaveLength(0);
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(toggle).toHaveFocus());
-    expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 
   it("opens the pinned conversation by keyboard and keeps the ordinary Project's Overview choice", async () => {
@@ -7483,8 +7487,10 @@ describe("App", () => {
     if (!pane) throw new Error("Expected an active thread pane");
     vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 560, 700));
     await user.click(opener);
-    const back = await screen.findByRole("button", { name: "Back to thread" });
-    expect(back).toHaveFocus();
+    // The sheet's own Close is the way back; the thread stays beside it.
+    const close = await screen.findByRole("button", { name: "Close Environment" });
+    expect(close).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Back to thread" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(opener).toHaveFocus());
@@ -7731,6 +7737,8 @@ describe("App", () => {
       expect(
         screen.queryByRole("complementary", { name: "Octant sidebar" }),
       ).not.toBeInTheDocument();
+      // The Project row is one of the checkout's rows, folded under Checkout details.
+      await user.click(within(environment).getByRole("button", { name: /^Checkout details/ }));
       await user.click(within(environment).getByRole("button", { name: /Octant/ }));
       const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
       expect(dialog).toBeVisible();
@@ -7853,6 +7861,7 @@ describe("App", () => {
     await openQuickDockTool(user, dock, "Environment");
     const environment = await screen.findByRole("region", { name: "Environment" });
     await within(environment).findByRole("region", { name: "Environment details" });
+    await user.click(within(environment).getByRole("button", { name: /^Checkout details/ }));
     await user.click(within(environment).getByRole("button", { name: /Octant/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
     await user.click(within(dialog).getByRole("radio", { name: "Stop and move now" }));
@@ -8578,7 +8587,7 @@ describe("App", () => {
     ).toHaveClass("window-no-drag");
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
-    ).toHaveClass("sidebar-item");
+    ).toHaveClass("rail-account");
     for (const button of within(sidebar).getAllByRole("button")) {
       expect(button).toHaveClass("window-no-drag");
     }
@@ -9274,7 +9283,9 @@ describe("App", () => {
       }),
     );
     await user.click(screen.getByRole("button", { name: "More destinations" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Image generator" }));
+    expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await user.click(await screen.findByRole("button", { name: "Image generator" }));
     expect(await screen.findByRole("region", { name: "Image generator" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
@@ -9315,7 +9326,9 @@ describe("App", () => {
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await user.click(screen.getByRole("button", { name: "More destinations" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Image generator" }));
+    expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await user.click(await screen.findByRole("button", { name: "Image generator" }));
 
     const generator = await screen.findByRole("region", { name: "Image generator" });
     expect(await within(generator).findByRole("button", { name: "Create image" })).toBeEnabled();
@@ -11422,7 +11435,7 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "No Code Project open" })).not.toBeInTheDocument();
   });
 
-  it("opens Review in the narrow dock drawer and restores focus when it closes", async () => {
+  it("opens Review in the narrow side panel sheet and restores focus when it closes", async () => {
     const user = userEvent.setup();
     const projectApi = projects({
       ...projectBootstrap(),
@@ -11446,14 +11459,15 @@ describe("App", () => {
     // A narrow window's header holds the same toggle, which opens the sheet.
     const toggle = await waitFor(() => paneHeaderButton("Show side panel"));
     await user.click(toggle);
-    await screen.findByRole("dialog", { name: "Side panel" });
+    const sheet = await screen.findByRole("complementary", { name: "Side panel" });
     // The sheet holds the same tab bar as the docked panel, + and all.
     await openFromPanelAdd(user, "Review");
-    expect(await screen.findByRole("dialog", { name: "Review" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+    expect(await within(sheet).findByRole("region", { name: "Review" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Review" })).toBeNull();
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(toggle).toHaveFocus());
-    expect(screen.queryByRole("dialog", { name: "Review" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();

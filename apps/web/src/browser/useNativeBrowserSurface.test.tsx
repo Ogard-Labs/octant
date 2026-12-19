@@ -415,7 +415,7 @@ describe("a native browser surface", () => {
     }
   });
 
-  it("stays attached inside the narrow Right Utility Dock dialog and detaches when a second dialog or toast opens above it", async () => {
+  it("stays attached inside the narrow side panel sheet and detaches when a second dialog or toast opens above it", async () => {
     const { bridge } = setup();
     function NarrowDockShell(props: {
       readonly secondDialogOpen: boolean;
@@ -423,9 +423,9 @@ describe("a native browser surface", () => {
     }) {
       return (
         <>
-          <OctantDialog label="Browser" onClose={() => undefined} open popupId="right-utility-dock">
+          <aside className="right-utility-dock" data-sheet="true" id="right-utility-dock">
             <Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />
-          </OctantDialog>
+          </aside>
           {props.secondDialogOpen ? (
             <OctantDialog label="Settings" onClose={() => undefined} open popupId="settings-dialog">
               <p>Dialog above the dock</p>
@@ -445,9 +445,8 @@ describe("a native browser surface", () => {
     }
 
     const { rerender } = render(<NarrowDockShell secondDialogOpen={false} />);
-    expect(document.querySelector(".octant-dialog__backdrop")).not.toBeNull();
-    expect(document.querySelector(".octant-dialog__viewport")).not.toBeNull();
-    expect(document.querySelector("#right-utility-dock.octant-dialog__popup")).not.toBeNull();
+    expect(document.querySelector('#right-utility-dock[data-sheet="true"]')).not.toBeNull();
+    expect(document.querySelector(".octant-dialog__backdrop")).toBeNull();
     await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
     expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
 

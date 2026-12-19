@@ -612,6 +612,35 @@
   text-align: start;
 }
 
+/* Every other select of a group that holds a model chooser takes its width,
+   so a group never mixes 288 and 180 (Chat & Work's Chat defaults did). */
+.settings-view
+  .setgroup:has(.setrow-control .composer-model-picker)
+  .setrow-control
+  > :is(.settings-view__select, [data-slot="select-trigger"]),
+.settings-view
+  .setgroup:has(.setrow-control .composer-model-picker)
+  .setrow-control
+  > .contents
+  > [data-slot="select-trigger"] {
+  width: calc(1.6 * var(--oct-settings-control));
+}
+
+/* In a row the chooser looks exactly like the shared select: no provider
+   mark or letter badge before the value ('None' read as a model of provider
+   A), the select's 8px inset before the value and its chevron's muted ink. */
+.settings-view .setrow-control .composer-model-picker__trigger-glyph {
+  display: none;
+}
+
+.settings-view .setrow-control .composer-model-picker__trigger {
+  padding-inline: var(--oct-space-2);
+}
+
+.settings-view .setrow-control .composer-model-picker__chevron {
+  color: var(--muted-foreground);
+}
+
 /* A long notice row keeps its icon beside the sentence: with the body's own
    width as its basis it wrapped under the icon on Permissions. */
 .settings-view
@@ -622,18 +651,11 @@
   flex-basis: 0;
 }
 
-/* Add backend's description is two sentences: beside a select, a field and a
-   button it was squeezed into a 290px column over five lines. The controls
-   take a line of their own under it, the address field the free width. */
-.settings-view .setrow[data-setting-id="web-search-add"] > .setrow-control {
-  grid-column: 1 / -1;
-  grid-row: auto;
-  justify-self: stretch;
-  margin-top: var(--oct-space-2);
-}
-
-.settings-view .setrow[data-setting-id="web-search-add"] .settings-view__text-input {
-  flex: 1 1 12rem;
+/* What a SearXNG instance does with a query is Add backend's own note, at the
+   card's width under the row: no hairline parts it from the row it explains. */
+.settings-view .setgroup > .setrow[data-setting-id="web-search-add"] + .setgroup-note {
+  margin-top: calc(-1 * var(--oct-space-1));
+  background-image: none;
 }
 
 /* Branch prefix is a short text value, drawn at the control column's width
@@ -655,10 +677,6 @@
 .settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions {
   flex-wrap: nowrap;
   align-items: center;
-}
-
-.settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions > input {
-  width: 8rem;
 }
 
 /* A long form (an agent grant) scrolls inside the dialog; its answers stay at
@@ -686,5 +704,20 @@
 @container scroll-state(scrollable: y) {
   .settings-form-dialog .octant-dialog__actions {
     border-top-color: var(--oct-hairline);
+  }
+}
+
+/* While rows wait under the answers, they fade into the answers' ground above
+   the hairline, so the row the bar meets reads as going on, not as cut
+   through. At the end of the form the fade goes and only the line stays. */
+@container scroll-state(scrollable: bottom) {
+  .settings-form-dialog .octant-dialog__actions::before {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--oct-space-6);
+    background: linear-gradient(to bottom, transparent, var(--octant-float));
+    content: "";
+    pointer-events: none;
   }
 }

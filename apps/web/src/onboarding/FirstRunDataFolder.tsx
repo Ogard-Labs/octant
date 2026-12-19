@@ -6,7 +6,6 @@ import {
 } from "../settings/DataFolderSettings";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Database } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 
 /**
@@ -26,7 +25,6 @@ export function FirstRunDataFolder(props: {
   return (
     <FirstRunOption
       className="first-run__data-folder"
-      icon={Database}
       label="Data folder"
       onOpenChange={props.onOpenChange}
       open={props.open}

@@ -204,7 +204,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
           <div className="setgroup">
             <UnavailableRow
               focused={focused("hub-public-entrance")}
-              label="Public entrance"
+              label="Open the public entrance"
               reason={unavailable}
               settingId="hub-public-entrance"
               toggle

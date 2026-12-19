@@ -45,12 +45,21 @@ import {
   NO_USAGE_REPORTED,
   reportedWindow,
 } from "./composerContextMeterReading";
+import {
+  IN_CONTEXT_NOW,
+  USED_BY_THIS_THREAD,
+  threadUsedSplit,
+  threadUsedTotal,
+  useThreadUsed,
+} from "../usage/threadUsageReading";
 import "./context.css";
 
 const RING_SIZE = 16;
 const RING_RADIUS = 7;
 /** The share at which the ring and a limit's bar take the warning ink. */
 const NEAR_LIMIT_PERCENT = 80;
+/** What the ring is, and so what its popover is called when no window shows. */
+const CONTEXT_AND_USAGE = "Context and usage";
 
 export function ComposerContextMeter() {
   const scope = useComposerContextMeterScope();
@@ -98,12 +107,12 @@ export function ComposerContextMeter() {
   const windowModel = snapshot === undefined ? undefined : contextWindowModel(snapshot);
   const health = snapshot === undefined ? undefined : snapshot.next.plan.health;
   const reported = fallback === undefined ? undefined : reportedWindow(fallback);
-  const limit =
-    fallback === undefined || reported !== undefined ? undefined : bindingLimit(fallback);
-  // A window nothing named has no share to draw: the ring stays empty rather
-  // than reading a guessed denominator as a full window.
+  // A window nothing named has no share to draw: the ring stays a full faint
+  // track rather than reading a guessed denominator, or an account quota's
+  // share, as a window filling. An arc there read as a spinner; the account
+  // limit keeps its dot and its rows in the popover.
   const reading = composerContextReading({ snapshot, fallback });
-  const percent = reading.kind === "window" ? reading.percent : (limit?.percent ?? 0);
+  const percent = reading.kind === "window" ? reading.percent : 0;
   const usedPercent = Math.round(Math.max(0, Math.min(100, percent)) * 10) / 10;
   const limitAlert =
     snapshot?.serviceLimits.quota === "exhausted"
@@ -147,7 +156,7 @@ export function ComposerContextMeter() {
       ? fallback === undefined
         ? "Context usage"
         : reported === undefined
-          ? "Provider usage"
+          ? CONTEXT_AND_USAGE
           : "Context window"
       : windowModel.totalTokens === undefined
         ? "Context used"
@@ -185,6 +194,7 @@ export function ComposerContextMeter() {
             <ContextUsageFallback
               compactControls={compactControls}
               fallback={fallback}
+              {...(scope.subjectKey === undefined ? {} : { subjectKey: scope.subjectKey })}
               {...(scope.usageReporting === undefined
                 ? {}
                 : { usageReporting: scope.usageReporting })}
@@ -348,10 +358,9 @@ function UsageRing(props: { readonly alert: boolean; readonly usedPercent: numbe
 }
 
 /**
- * The fullest provider account window, when no context share exists to draw.
- * A provider that cannot say how large the model's window is may still report
- * how much of the account's quota is spent — a dead ring next to a number the
- * popover already carries is the misleading option.
+ * The fullest provider account window, which the ring's name reads when no
+ * context share exists. The ring itself does not draw it: an account's quota
+ * drawn as an arc read as a window filling, or as something still turning.
  */
 function bindingLimit(
   fallback: ComposerContextUsageFallback,
@@ -383,17 +392,24 @@ function limitAlertState(
   return state;
 }
 
+/**
+ * What the ring's name says of a thread the provider reports for. No figure:
+ * the popover gives "Used by this thread" under the name Environment and the
+ * Agents tool use, and the provider's own sum of its turns here was a third
+ * number for one thread.
+ */
 function providerUsageLabel(fallback: ComposerContextUsageFallback): string {
   if (fallback.inputTokens === undefined || fallback.outputTokens === undefined) {
     return "Usage not reported";
   }
-  return `Provider reported ${compactTokens(fallback.inputTokens)} input and ${compactTokens(fallback.outputTokens)} output`;
+  return "Provider reported usage";
 }
 
 function ContextUsageFallback(props: {
   readonly compactControls: ReactNode;
   readonly fallback: ComposerContextUsageFallback;
   readonly onOpenUsage?: () => void;
+  readonly subjectKey?: string;
   readonly usageReporting?: ProviderUsageReporting;
 }) {
   const { fallback } = props;
@@ -401,13 +417,21 @@ function ContextUsageFallback(props: {
   const room = fallbackAutoCompactRoom(fallback, reported?.usedTokens ?? fallback.contextTokens);
   const [expanded, setExpanded] = useState(false);
   const breakdownId = useId();
-  const totals = <ThreadTotals fallback={fallback} />;
+  const totals = (
+    <ThreadTotals
+      fallback={fallback}
+      {...(reported === undefined && fallback.contextTokens !== undefined
+        ? { inContextNow: fallback.contextTokens }
+        : {})}
+      {...(props.subjectKey === undefined ? {} : { subjectKey: props.subjectKey })}
+    />
+  );
 
   return (
     <>
       {reported === undefined ? (
         <>
-          <UsageHeader title="Provider usage" />
+          <UsageHeader title={CONTEXT_AND_USAGE} />
           <p className="context-window-popover__source">
             {fallback.inputTokens === undefined || fallback.outputTokens === undefined
               ? props.usageReporting === "not-reported"
@@ -562,26 +586,39 @@ function AutoCompactRoom(props: { readonly room: ReturnType<typeof autoCompactRo
 }
 
 /**
- * The thread's own totals. They are sums over every turn the provider
- * reported, which is why they sit apart from the window's occupancy rather
- * than inside its breakdown.
+ * The thread's two figures, named and read as the Environment panel and the
+ * Agents tool read them (usage/threadUsageReading): what the last request
+ * held, when nothing above already says it, and what every request the host
+ * recorded for the thread used. The provider's own sum of its turns stays out:
+ * beside the host's it was a third number for one thread.
  */
-function ThreadTotals(props: { readonly fallback: ComposerContextUsageFallback }) {
+function ThreadTotals(props: {
+  readonly fallback: ComposerContextUsageFallback;
+  readonly inContextNow?: number;
+  readonly subjectKey?: string;
+}) {
   const { fallback } = props;
+  const separator = props.subjectKey?.indexOf(":") ?? -1;
+  const used = useThreadUsed({
+    subjectType: separator <= 0 ? undefined : props.subjectKey?.slice(0, separator),
+    subjectId: separator <= 0 ? undefined : props.subjectKey?.slice(separator + 1),
+  });
+  const usedTotal = threadUsedTotal(used);
+  const usedSplit = threadUsedSplit(used);
   return (
-    <dl aria-label="This thread, all turns" className="context-window-popover__facts">
-      <Fact
-        label="Input, all turns"
-        value={
-          fallback.inputTokens === undefined ? "Not reported" : formatTokens(fallback.inputTokens)
-        }
-      />
-      <Fact
-        label="Output, all turns"
-        value={
-          fallback.outputTokens === undefined ? "Not reported" : formatTokens(fallback.outputTokens)
-        }
-      />
+    <dl aria-label={CONTEXT_AND_USAGE} className="context-window-popover__facts">
+      {props.inContextNow === undefined ? null : (
+        <Fact label={IN_CONTEXT_NOW} value={formatTokens(props.inContextNow)} />
+      )}
+      {/* The figure on the row, its split under it in the form Environment
+          gives it when its row opens. */}
+      {usedTotal === undefined ? null : (
+        <Fact
+          label={USED_BY_THIS_THREAD}
+          value={usedTotal}
+          {...(usedSplit === undefined ? {} : { detail: usedSplit })}
+        />
+      )}
       {fallback.costUsd === undefined ? null : (
         <Fact
           label="Cost"
@@ -1038,11 +1075,16 @@ function PopoverFooter(props: {
   );
 }
 
-function Fact(props: { readonly label: string; readonly value: string }) {
+function Fact(props: { readonly detail?: string; readonly label: string; readonly value: string }) {
   return (
     <div>
       <dt>{props.label}</dt>
-      <dd>{props.value}</dd>
+      <dd>
+        {props.value}
+        {props.detail === undefined ? null : (
+          <span className="context-window-popover__fact-detail">{props.detail}</span>
+        )}
+      </dd>
     </div>
   );
 }
