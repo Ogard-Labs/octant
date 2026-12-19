@@ -48,6 +48,24 @@ export const CANVAS_BRAND_BUNDLED_FACES = [
 export const CANVAS_BRAND_SCHEMES = ["light", "dark"] as const;
 export type CanvasBrandScheme = (typeof CANVAS_BRAND_SCHEMES)[number];
 
+/** Octant's looks, by id. Their tokens live in the domain package. */
+export const CANVAS_LOOK_IDS = [
+  "quiet",
+  "editorial",
+  "keynote",
+  "technical",
+  "studio",
+  "high-contrast",
+] as const;
+export type CanvasLookId = (typeof CANVAS_LOOK_IDS)[number];
+
+/** A look and the scheme to wear it in, as a person or an agent chooses one. */
+export const CanvasLookChoice = Schema.Struct({
+  look: Schema.Literals(CANVAS_LOOK_IDS),
+  scheme: Schema.Literals(CANVAS_BRAND_SCHEMES),
+});
+export type CanvasLookChoice = typeof CanvasLookChoice.Type;
+
 /**
  * The scheme a brand names, or undefined for a brand that names none. A brand
  * that names its scheme is a complete look: it draws on a base for that

@@ -2484,6 +2484,32 @@ describe("canvas routes", () => {
     );
     expect(JSON.parse(await off!.text())).toMatchObject({ kind: "accepted", sequence: 3 });
     expect((await read()).version.definition).not.toHaveProperty("designSystem");
+
+    // A look needs no file: the host holds its tokens, and the Canvas keeps a copy.
+    const look = await apply(
+      command({
+        versionId: "66666666-6666-4666-8666-666666666666",
+        expectedSequence: 3,
+        designSystem: { look: "editorial", scheme: "dark" },
+      }),
+    );
+    expect(JSON.parse(await look!.text())).toMatchObject({ kind: "accepted", sequence: 4 });
+    const worn = (await read()).version.definition;
+    expect(worn.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+    expect(worn.designSystem).toMatchObject({
+      name: "Editorial",
+      source: "octant-look:editorial",
+      brand: { "color-scheme": "dark", "font-heading": "Fraunces, Georgia, serif" },
+    });
+    expect(resolveDesignSystem).toHaveBeenCalledTimes(2);
+    const unknown = await apply(
+      command({
+        versionId: "77777777-7777-4777-8777-777777777777",
+        expectedSequence: 4,
+        designSystem: { look: "neon", scheme: "dark" },
+      }),
+    );
+    expect(JSON.parse(await unknown!.text())).toMatchObject({ kind: "denied" });
   });
 
   it("journals a proposed deck for the host window and refuses it without a window, on a stale head, or with too little to present", async () => {

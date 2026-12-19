@@ -124,6 +124,38 @@ describe("a Canvas's design system", () => {
     ).toBe("#222222");
   });
 
+  it("gives typed blocks every role of a look, on the look's own scheme", () => {
+    const properties = new Map(
+      canvasDesignSystemProperties({
+        brand: {
+          "color-scheme": "dark",
+          "color-background": "#101014",
+          "color-text": "#f4f4f5",
+          "color-primary": "#7dd3fc",
+          "color-chart-1": "#f97316",
+          "color-warning": "#facc15",
+          "font-heading": "Fraunces, serif",
+          "font-body": "Geist, sans-serif",
+        },
+      }),
+    );
+    expect(properties.get("color-scheme")).toBe("dark");
+    expect(properties.get("--oct-bg")).toBe("#101014");
+    expect(properties.get("--octant-workspace")).toBe("#101014");
+    expect(properties.get("--oct-fg")).toBe("#f4f4f5");
+    expect(properties.get("--oct-series-1")).toBe("#f97316");
+    expect(properties.get("--oct-accent")).toBe("#7dd3fc");
+    expect(properties.get("--octant-warning-text")).toBe("#facc15");
+    expect(properties.get("--oct-font-heading")).toBe("Fraunces, serif");
+    expect(properties.get("--oct-font-body")).toBe("Geist, sans-serif");
+    // What the app derives from its own ink is restated from the look's.
+    expect(properties.get("--oct-fill-2")).toContain("color-mix");
+    expect(properties.get("--oct-chart-grid")).toContain("#101014");
+    // A role the look leaves out comes from its scheme's base.
+    expect(properties.get("--oct-surface")).toBe("#1c1c21");
+    for (const [, value] of properties) expect(value).not.toMatch(/[;{}<>]/);
+  });
+
   it("writes no property a value could escape from", () => {
     expect(
       canvasDesignSystemProperties({ brand: { "color-primary": "red; } body { display: none" } }),

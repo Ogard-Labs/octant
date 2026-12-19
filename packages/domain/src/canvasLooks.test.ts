@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { CANVAS_BRAND_SCHEMES, canvasBrandUsesLookFields } from "@octant/contracts/canvas";
+import {
+  CANVAS_LOOK_IDS,
+  CANVAS_LOOKS,
+  canvasContrastRatio,
+  canvasLookDesignSystem,
+  canvasLookOf,
+  checkCanvasLook,
+} from "./canvasLooks";
+import { designBrandDeclarations } from "./canvasDesignFrameKit";
+
+describe("Octant's looks", () => {
+  it("ships the six looks, each with a light and a dark scheme", () => {
+    expect(CANVAS_LOOKS.map((look) => look.id)).toEqual([...CANVAS_LOOK_IDS]);
+    for (const look of CANVAS_LOOKS) {
+      for (const scheme of CANVAS_BRAND_SCHEMES) {
+        expect(look.schemes[scheme]["color-scheme"]).toBe(scheme);
+        expect(canvasBrandUsesLookFields(look.schemes[scheme])).toBe(true);
+      }
+    }
+  });
+
+  it.each(
+    CANVAS_LOOKS.flatMap((look) =>
+      CANVAS_BRAND_SCHEMES.map((scheme) => [look.id, scheme, look] as const),
+    ),
+  )("%s in %s passes contrast, series, status-tone, and budget checks", (_id, scheme, look) => {
+    expect(checkCanvasLook(look.schemes[scheme], look.textContrast)).toEqual([]);
+  });
+
+  it("holds High contrast to 7:1 text", () => {
+    const highContrast = CANVAS_LOOKS.find((look) => look.id === "high-contrast");
+    expect(highContrast?.textContrast).toBe(7);
+  });
+
+  it("writes every token of every look into a frame's stylesheet", () => {
+    for (const look of CANVAS_LOOKS) {
+      for (const scheme of CANVAS_BRAND_SCHEMES) {
+        const css = designBrandDeclarations(look.schemes[scheme]);
+        for (const name of Object.keys(look.schemes[scheme])) {
+          expect(css).toContain(`--brand-${name}:`);
+        }
+        expect(css).toContain("--oct-font-heading:");
+      }
+    }
+  });
+
+  it("makes a design system from a look that names its preset", () => {
+    const system = canvasLookDesignSystem("editorial", "dark");
+    expect(system?.name).toBe("Editorial");
+    expect(system?.brand["color-scheme"]).toBe("dark");
+    expect(canvasLookOf(system)).toBe("editorial");
+    expect(canvasLookOf({ source: "DESIGN.md" })).toBeUndefined();
+    expect(canvasLookDesignSystem("neon", "dark")).toBeUndefined();
+  });
+
+  it("reports what a look falls short on", () => {
+    const findings = checkCanvasLook({
+      "color-background": "#ffffff",
+      "color-surface": "#ffffff",
+      "color-text": "#bbbbbb",
+      "color-success": "#00aa00",
+      "color-warning": "#00aa00",
+      "color-danger": "#cc0000",
+      "font-body": "Comic Neue",
+    });
+    expect(findings.map((finding) => finding.check)).toEqual(
+      expect.arrayContaining(["token", "scheme", "contrast", "distinct"]),
+    );
+    expect(canvasContrastRatio("#000", "#fff")).toBeCloseTo(21, 5);
+    expect(canvasContrastRatio("oklch(50% 0 0)", "#fff")).toBeUndefined();
+  });
+});

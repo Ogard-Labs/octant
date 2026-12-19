@@ -114,6 +114,8 @@ import {
 import {
   authorizeCanvasInventoryAccess,
   canvasExportPlannedName,
+  canvasLookChoiceOf,
+  canvasLookDesignSystem,
   filterCanvasInventoryEntries,
   projectInventoryEntryFromProjection,
   referencedBundledDesignFonts,
@@ -1096,9 +1098,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (route === "design-system-apply") {
           // The host reads the chosen file itself, under the Canvas's own
           // Project, so a window names a location and never hands over tokens.
+          // A look needs no Project: the host holds its tokens.
           const location = (body.value as { designSystem?: unknown }).designSystem;
           let designSystem: CanvasDesignSystem | undefined;
-          if (location !== null) {
+          const look = canvasLookChoiceOf(location);
+          if (look !== undefined) {
+            designSystem = canvasLookDesignSystem(look.look, look.scheme);
+          } else if (location !== null) {
             const projectId = context.activeContext.projectId;
             designSystem =
               projectId === null || dependencies.resolveDesignSystem === undefined

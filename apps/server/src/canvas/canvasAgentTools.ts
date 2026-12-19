@@ -80,12 +80,20 @@ import {
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
+  CANVAS_LOOK_IDS,
+  CANVAS_LOOKS,
+  canvasLookChoiceOf,
+  canvasLookDesignSystem,
   type CanvasDesignLayerOp,
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
+import type { CanvasLookChoice } from "@octant/contracts/canvas";
 
 export const CANVAS_TOOL_NAME = "octant_canvas";
+
+const LOOK_GUIDE =
+  'To give a new Canvas a finished look, pass look: { look, scheme } on create, choosing from looks by what the work is for and light or dark. Every typed block then draws in the look, and a design with "theme": "brand" takes it as its brand. Leave look out to follow the Project\'s design system or the workspace theme.';
 
 /**
  * Said back with every inline result. Agents read the guidance once and still
@@ -213,6 +221,7 @@ export const canvasDefinitionSchema = {
       items: { type: "object" },
       description: "For revise: [{op, blockId?, afterBlockId?, block?}].",
     },
+    look: { type: "object", description: "For create: { look, scheme } from describe." },
     presentation: {
       type: "string",
       enum: ["inline", "sidebar"],
@@ -885,6 +894,8 @@ interface CanvasAuthoringInput {
     readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
   }>;
   readonly presentation?: CanvasPresentation;
+  /** For create: the look the new Canvas wears. */
+  readonly look?: CanvasLookChoice;
 }
 
 function parseMockupEdits(
@@ -1511,6 +1522,13 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   if (presentation !== undefined && presentation !== "inline" && presentation !== "sidebar") {
     return { error: "A Canvas presentation is inline or sidebar." };
   }
+  const lookInput = record["look"];
+  const look = lookInput === undefined ? undefined : canvasLookChoiceOf(lookInput);
+  if (lookInput !== undefined && (operation !== "create" || look === undefined)) {
+    return {
+      error: `A look is chosen when a Canvas is created: { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }.`,
+    };
+  }
   const title = record["title"];
   const canvasId = record["canvasId"];
   const expectedSequence = record["expectedSequence"];
@@ -1518,6 +1536,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   return {
     operation,
     blocks: decoded,
+    ...(look === undefined ? {} : { look }),
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
     ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
@@ -1762,6 +1781,13 @@ function canvasToolSet(options: {
               recipes: listedDocumentRecipes(
                 options.port.documentRecipes?.() ?? inTreeCanvasDocumentRecipes(),
               ),
+              looks: CANVAS_LOOKS.map((look) => ({
+                look: look.id,
+                name: look.name,
+                character: look.character,
+                madeFor: look.madeFor,
+              })),
+              lookGuide: LOOK_GUIDE,
               example: {
                 operation: "create",
                 title: "Report",
@@ -2040,21 +2066,33 @@ function canvasToolSet(options: {
         } catch {
           projectBrand = undefined;
         }
+        // A look the agent names wins: it chose one for this Canvas.
         const designSystem =
-          projectBrand?.source === "design-system"
+          input.look !== undefined
+            ? canvasLookDesignSystem(input.look.look, input.look.scheme)
+            : projectBrand?.source === "design-system"
             ? {
                 name: projectBrand.name.slice(0, 128) || "Design system",
                 source: projectBrand.path.slice(0, 1024),
                 brand: projectBrand.brand,
               }
             : undefined;
+        // A design the agent puts in the brand theme wears the look it named.
+        const blocks =
+          input.look === undefined || designSystem === undefined
+            ? input.blocks
+            : input.blocks.map((block) =>
+                block.kind === "design" && block.theme === "brand"
+                  ? { ...block, brand: designSystem.brand }
+                  : block,
+              );
         const result =
           designSystem !== undefined
             ? options.port.canvas.create(
                 request,
                 target.context,
                 target.project,
-                input.blocks,
+                blocks,
                 options.author,
                 placed.presentation,
                 designSystem,

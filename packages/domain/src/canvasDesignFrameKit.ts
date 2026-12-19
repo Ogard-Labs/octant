@@ -1011,6 +1011,17 @@ export function designBrandDeclarations(brand: Readonly<Record<string, string>>)
   return [...base, ...roles, ...own].map(([name, value]) => `${name}: ${value};`).join(" ");
 }
 
+/**
+ * Every kit role a brand design is drawn with: its scheme's base, then the
+ * roles the brand sets. Typed blocks under a look read the same values, so a
+ * chart and a slide in one Canvas agree on every colour and face.
+ */
+export function designBrandRoleValues(
+  brand: Readonly<Record<string, string>>,
+): ReadonlyMap<string, string> {
+  return new Map([...brandBaseTokens(designBrandScheme(brand)), ...designBrandRoles(brand)]);
+}
+
 /** The scheme a brand design is drawn in: the one its look names, else light, as before looks. */
 export function designBrandScheme(brand: Readonly<Record<string, string>>): CanvasBrandScheme {
   return canvasBrandScheme(brand) ?? "light";

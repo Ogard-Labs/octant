@@ -552,6 +552,73 @@ describe("createCanvasAgentTools", () => {
     expect(create.mock.calls[0]?.[6]).toEqual({ name: "Acme", source: "DESIGN.md", brand });
   });
 
+  it("lists Octant's looks and lets a created Canvas wear one, ahead of the Project's", async () => {
+    const { create, set } = tools({
+      brandKit: async () => ({
+        source: "design-system" as const,
+        brand: { "color-primary": "#123456" },
+        path: "DESIGN.md",
+        name: "Acme",
+      }),
+    });
+    const overview = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe" }),
+      })
+    ).result as { looks?: ReadonlyArray<{ look: string }>; lookGuide?: string };
+    expect(overview.looks?.map((look) => look.look)).toEqual([
+      "quiet",
+      "editorial",
+      "keynote",
+      "technical",
+      "studio",
+      "high-contrast",
+    ]);
+    expect(overview.lookGuide).toContain("look: { look, scheme }");
+
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        title: "Launch",
+        look: { look: "keynote", scheme: "dark" },
+        blocks: [
+          {
+            blockId: "deck",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "design",
+            title: "Launch",
+            size: "slide",
+            theme: "brand",
+            brand: { "color-primary": "#000000" },
+            frames: [{ frameId: "intro", title: "Intro", html: "<h1>Launch</h1>" }],
+          },
+        ],
+      }),
+    });
+    expect(created.isError).not.toBe(true);
+    const designSystem = create.mock.calls[0]?.[6] as
+      | { name: string; source: string; brand: Record<string, string> }
+      | undefined;
+    expect(designSystem).toMatchObject({ name: "Keynote", source: "octant-look:keynote" });
+    expect(designSystem?.brand["color-scheme"]).toBe("dark");
+    const blocks = create.mock.calls[0]?.[3] as ReadonlyArray<{ brand?: unknown }>;
+    expect(blocks[0]?.brand).toEqual(designSystem?.brand);
+
+    const refused = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        look: { look: "neon", scheme: "dark" },
+        blocks: [
+          { blockId: "a", schemaVersion: CANVAS_SCHEMA_VERSION, kind: "rich-text", text: "A" },
+        ],
+      }),
+    });
+    expect(refused.isError).toBe(true);
+  });
+
   it("says nothing about a brand kit when the Project has none", async () => {
     const { set } = tools();
     const design = (

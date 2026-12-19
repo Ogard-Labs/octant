@@ -1,5 +1,6 @@
 import {
   CanvasVersion,
+  canvasBrandScheme,
   decodeCanvasVersion,
   type CanvasDefinition,
   type CanvasDesignSystem,
@@ -10,7 +11,7 @@ import {
   type CanvasDesignSystemApplyCommand,
 } from "@octant/contracts/canvas-board";
 import type { UtcTimestamp } from "@octant/contracts";
-import { designBrandTokenRefusal } from "./canvasDesignFrameKit";
+import { designBrandRoleValues, designBrandTokenRefusal } from "./canvasDesignFrameKit";
 import { validateCanvasDefinition } from "./canvasPolicy";
 import type { CanvasDiagramLayoutRevisionAdmitResult } from "./canvasBoardPolicy";
 
@@ -46,15 +47,19 @@ export function canvasDesignSystemSeries(
 
 /**
  * The custom properties a Canvas sets on its typed blocks so they draw with
- * its design system: each series colour it names, and its primary colour as
- * the accent callout edges, diagram strokes, and highlighted marks take. Every value
- * passes the brand rule again, wherever it came from, so nothing written can
- * end a declaration.
+ * its design system. A look (a brand that names its scheme) sets every role:
+ * see `canvasLookProperties`. Any other design system sets each series colour
+ * it names, and its primary colour as the accent callout edges, diagram
+ * strokes, and highlighted marks take. Every value passes the brand rule
+ * again, wherever it came from, so nothing written can end a declaration.
  */
 export function canvasDesignSystemProperties(
   designSystem: Pick<CanvasDesignSystem, "brand"> | undefined,
 ): ReadonlyArray<readonly [name: string, value: string]> {
   if (designSystem === undefined) return [];
+  if (canvasBrandScheme(designSystem.brand) !== undefined) {
+    return canvasLookProperties(designSystem.brand);
+  }
   const properties: Array<readonly [string, string]> = [];
   canvasDesignSystemSeries(designSystem.brand).forEach((value, index) => {
     if (value !== undefined) properties.push([`--oct-series-${String(index + 1)}`, value]);
@@ -64,6 +69,112 @@ export function canvasDesignSystemProperties(
     properties.push(["--oct-accent", primary.trim()]);
   }
   return properties;
+}
+
+/**
+ * The properties a Canvas wearing a look sets on its document, so every typed
+ * block draws in the look rather than the workspace theme: its scheme, the
+ * `--oct-*` roles the blocks read, and the app roles a few of them read
+ * directly. The app derives its fills, hairlines, and chart chrome from its
+ * own ink where they are declared, so a look restates each of them from its
+ * own colours; inheriting them would keep the workspace's.
+ */
+export function canvasLookProperties(
+  brand: Readonly<Record<string, string>>,
+): ReadonlyArray<readonly [name: string, value: string]> {
+  const scheme = canvasBrandScheme(brand);
+  if (scheme === undefined) return [];
+  const roles = designBrandRoleValues(brand);
+  const role = (name: string): string => roles.get(name) ?? "";
+  const bg = role("--oct-bg");
+  const surface = role("--oct-surface");
+  const control = role("--oct-surface-warm");
+  const strong = role("--oct-fg-strong");
+  const text = role("--oct-fg");
+  const muted = role("--oct-muted");
+  const meta = role("--oct-meta");
+  const border = role("--oct-border");
+  const accent = role("--oct-accent");
+  const accentText = role("--oct-accent-fg");
+  const onAccent = role("--oct-accent-on");
+  const success = role("--oct-success-fg");
+  const warning = role("--oct-warn-fg");
+  const danger = role("--oct-danger-fg");
+  const ink = (percent: number) =>
+    `color-mix(in oklab, ${strong} ${String(percent)}%, transparent)`;
+  const tint = (color: string, percent: number) =>
+    `color-mix(in oklab, ${color} ${String(percent)}%, transparent)`;
+  const properties: Array<readonly [string, string]> = [
+    ["color-scheme", scheme],
+    // The app roles the Canvas stylesheets read by name.
+    ["--octant-workspace", bg],
+    ["--octant-card", surface],
+    ["--octant-floating", surface],
+    ["--octant-control", control],
+    ["--octant-text-strong", strong],
+    ["--octant-text-primary", text],
+    ["--octant-text-secondary", muted],
+    ["--octant-text-muted", meta],
+    ["--octant-border", border],
+    ["--octant-border-strong", border],
+    ["--octant-accent", accent],
+    ["--octant-accent-text", accentText],
+    ["--octant-accent-foreground", onAccent],
+    ["--octant-success-text", success],
+    ["--octant-warning-text", warning],
+    ["--octant-danger-text", danger],
+    // The roles typed blocks draw with.
+    ["--oct-bg", bg],
+    ["--oct-surface", surface],
+    ["--oct-surface-warm", control],
+    ["--oct-fg-strong", strong],
+    ["--oct-fg", text],
+    ["--oct-fg-2", muted],
+    ["--oct-muted", muted],
+    ["--oct-meta", meta],
+    ["--oct-fg-faint", role("--oct-fg-faint")],
+    ["--oct-fg-soft", ink(7)],
+    ["--oct-border", border],
+    ["--oct-border-soft", `color-mix(in oklab, ${border} 55%, ${bg})`],
+    ["--oct-selection", tint(accent, 24)],
+    ["--oct-focus-edge", `color-mix(in srgb, ${text} 62%, transparent)`],
+    ["--oct-fill-1", ink(14)],
+    ["--oct-fill-2", ink(8)],
+    ["--oct-fill-3", ink(6)],
+    ["--oct-fill-4", ink(4)],
+    ["--oct-wash-hover", ink(4.5)],
+    ["--oct-wash-selected", ink(9.5)],
+    ["--oct-wash-pressed", ink(12.5)],
+    ["--oct-hairline", ink(8)],
+    ["--oct-hairline-strong", ink(13)],
+    ["--oct-chart-grid", `color-mix(in oklab, ${border} 70%, ${bg})`],
+    ["--oct-chart-axis", border],
+    ["--oct-accent", accent],
+    ["--oct-accent-fg", accentText],
+    ["--oct-accent-on", onAccent],
+    ["--oct-accent-soft", tint(accentText, 14)],
+    ["--oct-accent-tint", tint(accent, 13)],
+    ["--oct-success", success],
+    ["--oct-success-fg", success],
+    ["--oct-success-soft", tint(success, 14)],
+    ["--oct-warn", warning],
+    ["--oct-warn-fg", warning],
+    ["--oct-warn-soft", tint(warning, 14)],
+    ["--oct-danger", danger],
+    ["--oct-danger-fg", danger],
+    ["--oct-danger-soft", tint(danger, 20)],
+    ...Array.from({ length: CANVAS_SERIES_COUNT }, (_, index) => {
+      const name = `--oct-series-${String(index + 1)}`;
+      return [name, role(name)] as const;
+    }),
+    ["--oct-font-body", role("--oct-font-body")],
+    ["--oct-font-mono", role("--oct-font-mono")],
+    ["--oct-radius-sm", role("--oct-radius-sm")],
+    ["--oct-radius-md", role("--oct-radius-md")],
+  ];
+  const heading = roles.get("--oct-font-heading");
+  if (heading !== undefined) properties.push(["--oct-font-heading", heading]);
+  return properties.filter(([, value]) => value.length > 0);
 }
 
 /**
