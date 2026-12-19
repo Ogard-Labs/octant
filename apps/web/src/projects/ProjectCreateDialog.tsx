@@ -91,9 +91,11 @@ function projectNameProblem(name: string): string | undefined {
 }
 
 /**
- * The name field with its label and its one red line. A blank name is said
- * once the person leaves the field; a name past the limit is said at once,
- * since typing more cannot mend it.
+ * The name field with its label and its one red line. A name emptied again is
+ * said once the person leaves the field; a name past the limit is said at
+ * once, since typing more cannot mend it. A field never typed in says nothing
+ * when left: the line it added moved the centred dialog under the pointer,
+ * and a press on GitHub, which is what had left the field, missed.
  */
 function ProjectNameField(props: {
   readonly name: string;
@@ -103,8 +105,10 @@ function ProjectNameField(props: {
 }) {
   const errorId = useId();
   const [left, setLeft] = useState(false);
+  const [typed, setTyped] = useState(props.name !== "");
   const problem = projectNameProblem(props.name);
-  const shown = problem !== undefined && (left || props.name.trim() !== "") ? problem : undefined;
+  const shown =
+    problem !== undefined && ((left && typed) || props.name.trim() !== "") ? problem : undefined;
   return (
     <>
       <label className="project-dialog__field-label" htmlFor="project-name">
@@ -116,7 +120,10 @@ function ProjectNameField(props: {
         autoFocus={props.autoFocus === true}
         id="project-name"
         onBlur={() => setLeft(true)}
-        onChange={(event) => props.onChange(event.target.value)}
+        onChange={(event) => {
+          setTyped(true);
+          props.onChange(event.target.value);
+        }}
         placeholder="Untitled Project"
         ref={props.inputRef}
         required
@@ -129,16 +136,13 @@ function ProjectNameField(props: {
 
 /** Why Create Project waits, said once at the footer's leading edge. */
 function createHeldReason(name: string, folderChosen: boolean): string | undefined {
-  const problem = projectNameProblem(name);
   if (!folderChosen) {
-    return problem === undefined
-      ? "Choose the Project's folder."
-      : "Name the Project and choose its folder.";
+    // A name that is too long says so under its field.
+    return name.trim() === "" ? "Add a name and a folder." : "Choose a folder first.";
   }
+  const problem = projectNameProblem(name);
   if (problem === undefined) return undefined;
-  return name.trim() === ""
-    ? "Name the Project to create it."
-    : "Shorten the name to create the Project.";
+  return name.trim() === "" ? "Add a name first." : "Shorten the name first.";
 }
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {

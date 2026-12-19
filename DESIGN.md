@@ -2966,7 +2966,10 @@ block and one footer now serve them all:
   field (`OctantFieldError`, with the field's `aria-invalid`), shown when the
   person leaves the field or presses the acting answer (at once for a
   character the value can never hold, such as a space in a branch name) and
-  gone as soon as the value is valid. A grey note, a red card or silence is
+  gone as soon as the value is valid. A required field the person has not
+  typed in stays quiet when left: the line it added moved the centred dialog
+  under the pointer, so the press that left the field missed its target; the
+  footer's held reason already says what is missing. A grey note, a red card or silence is
   not a field's error. A paragraph in a dialog fills the dialog's
   width (`text-wrap: wrap` over the page's `pretty`): balanced breaks left a
   short last line under a wider list or field and read as ragged. A dialog that draws to its edges sets its inset

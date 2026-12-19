@@ -83,10 +83,14 @@ describe("ProjectCreateDialog renderer flows", () => {
     );
     const create = screen.getByRole("button", { name: "Create Project" });
     expect(create).toBeDisabled();
-    expect(create).toHaveAccessibleDescription("Name the Project and choose its folder.");
+    expect(create).toHaveAccessibleDescription("Add a name and a folder.");
 
     const name = screen.getByLabelText("Project name");
     await user.click(name);
+    await user.tab();
+    expect(name).not.toHaveAttribute("aria-invalid");
+    await user.type(name, "Field");
+    await user.clear(name);
     await user.tab();
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name).toHaveAccessibleDescription("Give the Project a name.");
@@ -96,12 +100,12 @@ describe("ProjectCreateDialog renderer flows", () => {
     await user.clear(name);
     await user.type(name, "Fieldwork");
     expect(name).not.toHaveAttribute("aria-invalid");
-    expect(create).toHaveAccessibleDescription("Choose the Project's folder.");
+    expect(create).toHaveAccessibleDescription("Choose a folder first.");
 
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await screen.findByRole("button", { name: /Documents/ });
     expect(screen.getByRole("button", { name: "Create Project" })).toBeEnabled();
-    expect(screen.queryByText("Choose the Project's folder.")).toBeNull();
+    expect(screen.queryByText("Choose a folder first.")).toBeNull();
   });
 
   it("waits for the person to ask before opening the folder chooser", () => {

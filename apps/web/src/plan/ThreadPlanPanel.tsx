@@ -72,10 +72,10 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
     ? undefined
     : title.trim() === ""
       ? stepCount === 0
-        ? "Add a title and at least one step."
-        : "Add a title to propose the plan."
+        ? "Add a title and a step."
+        : "Add a title first."
       : stepCount === 0
-        ? "Add at least one step to propose the plan."
+        ? "Add a step first."
         : undefined;
   if (artifactOnly && (plan === null || plan.status === "withdrawn")) {
     return (

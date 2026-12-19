@@ -1068,7 +1068,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
           {profileSwitcher}
           {pickerElement}
           <OctantDialogFooter
-            reason="Choose a repository to clone it into the new Project."
+            reason="Choose a repository first."
             reasonId="github-single-pick-reason"
           >
             <OctantButton onClick={props.onDone} type="button" variant="outline">
