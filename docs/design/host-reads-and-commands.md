@@ -190,8 +190,8 @@ where it admits Archive, before anything is written: a window on this computer,
 a device the host's person paired, and an agent whose grant includes
 `archive_thread` for a thread the grant may manage
 ([Agent access](agent-access.md)). Each mode's service checks the thread, the
-window's Project and the version as it does for Archive, and refuses a thread
-that is not archived as it refuses archiving an archived one. The archive reads
+window's Project and the version as it does for Archive, and refuses to
+restore a thread that is not archived. The archive reads
 are not forwarded to a paired computer in any mode, so a window that shows
 another computer's threads lists none of its archived threads and offers no
 Restore on its Archive page or in a notice for them; the Undo of an Archive the

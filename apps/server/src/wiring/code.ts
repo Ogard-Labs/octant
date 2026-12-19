@@ -1050,6 +1050,7 @@ export function wireCode(deps: CodeDependencies) {
           projectId,
         ).cleanup?.ignoredFiles,
     });
+    yield* Effect.addFinalizer(() => Effect.sync(() => archivedWorktrees.close()));
     const cleanedUpWorktrees = createCleanedUpWorktrees({
       readCodeThreads: () => persistence.readCodeThreads(),
       readCodeThread: (threadId) => persistence.readCodeThread(threadId),
@@ -1880,7 +1881,7 @@ export function wireCode(deps: CodeDependencies) {
             },
           },
           onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
-          onThreadArchived: (threadId) => void archivedWorktrees.reclaimOnArchive(threadId),
+          onThreadArchived: (threadId) => archivedWorktrees.reclaimAfterUndoWindow(threadId),
           onThreadCheckoutLeft: (left) => void codeOperationRuntime?.endThreadTerminalsIn?.(left),
           waitForThreadChange: (signal) =>
             machineChangeFeed.waitForOutcome("code-navigation", signal),

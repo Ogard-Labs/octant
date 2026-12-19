@@ -523,10 +523,11 @@ commands still use the folder, so while the runtime reports one
 Removal keeps the
 branch, so committed work is never lost; a squash or rebase merge leaves the
 original commit uncontained, and that worktree stays for a person to remove.
-The removal's idle check, asked again once it holds the receipt's lock and
-right before Git is asked, also reads the thread's lifecycle, so a Restore
-that lands while the removal waits leaves the worktree as it was. A host that
-stops during the wait removes nothing, and the worktree stays listed below.
+The removal reads the thread again when the wait ends, and its idle check,
+asked again once it holds the receipt's lock, also reads the lifecycle, so a
+Restore that lands before then leaves the worktree as it was. A second Archive
+of the same thread starts the wait again. A host that stops during the wait
+removes nothing, and the worktree stays listed below.
 
 **Restore** of an archived Code thread (see
 [Workspace: Archive](workspace.md#navigation-and-projects)) changes its lifecycle and nothing

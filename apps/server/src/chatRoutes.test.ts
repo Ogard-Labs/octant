@@ -226,6 +226,19 @@ describe("Chat routes", () => {
     expect(archivedThreads).toHaveBeenCalledTimes(2);
   });
 
+  it("narrows the archive read to one Chat Project, and refuses a value that is not a Project id", async () => {
+    const archivedThreads = vi.fn(() => ({ threads: [] }));
+    const route = routeFixture({ archivedThreads });
+    const projectId = "20000000-0000-4000-8000-000000000001";
+
+    const page = await route(request(`/api/chat/archived?limit=20&projectId=${projectId}`));
+    const refused = await route(request("/api/chat/archived?projectId=not-a-project"));
+
+    expect(page?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenCalledExactlyOnceWith({ limit: 20, projectId });
+    expect(refused?.status).toBe(400);
+  });
+
   it("returns authenticated transcript search hits", async () => {
     const payload = {
       query: "migration",
