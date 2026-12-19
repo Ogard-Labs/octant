@@ -1,6 +1,7 @@
 import { Minus, Plus } from "../icons";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { OctantButton } from "./OctantButton";
+import { OctantFieldError } from "./OctantField";
 import { OctantInput } from "./OctantInput";
 import { fieldPaint } from "../shadcn/field-paint";
 
@@ -24,6 +25,10 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
   const step = props.step ?? 1;
   const decimals = decimalPlaces(step);
   const [draft, setDraft] = useState(String(props.value));
+  // Why the last committed value is not what was typed: kept from the clamp
+  // until the next keystroke, so a limit never changes a number unsaid.
+  const [clampedTo, setClampedTo] = useState<"min" | "max">();
+  const noteId = useId();
   // Follow a new value during render, not in an effect. An effect also ran on
   // mount, and when the stepper mounted outside act (a settings panel that
   // appears once its load resolves) a first edit could land before it: React
@@ -36,6 +41,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
   }
   const commit = (next: number) => {
     const bounded = Math.min(props.max, Math.max(props.min, next));
+    setClampedTo(next > props.max ? "max" : next < props.min ? "min" : undefined);
     const normalized = Number(bounded.toFixed(decimals));
     setDraft(String(normalized));
     props.onChange(normalized);
@@ -55,9 +61,24 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
   };
 
   if (props.field === true) {
+    // A number past the top can only grow as more digits come, so it is said
+    // while it is typed; one under the bottom may still be on its way to a
+    // valid one ("7" of "75"), so it is said once the field commits it.
+    const typed = Number(draft);
+    const over = draft.trim() !== "" && Number.isFinite(typed) && typed > props.max;
+    const bound = over ? "max" : clampedTo;
+    const unit = props.suffix === undefined ? "" : ` ${props.suffix}`;
+    const note =
+      bound === "max"
+        ? `Up to ${String(props.max)}${unit}`
+        : bound === "min"
+          ? `At least ${String(props.min)}${unit}`
+          : undefined;
     return (
       <span className="octant-number-field window-no-drag">
         <OctantInput
+          aria-describedby={note === undefined ? undefined : noteId}
+          aria-invalid={over ? true : undefined}
           aria-label={props.label}
           className={`octant-number-field__input ${fieldPaint}`}
           unstyled
@@ -66,6 +87,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
           onChange={(event) => {
             const nextDraft = event.currentTarget.value;
             setDraft(nextDraft);
+            setClampedTo(undefined);
             const next = Number(nextDraft);
             if (
               nextDraft !== "" &&
@@ -77,6 +99,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
             }
           }}
           onBlur={commitDraft}
+          onFocus={() => setClampedTo(undefined)}
           onKeyDown={(event) => {
             if (event.key === "Enter") commitDraft();
           }}
@@ -86,6 +109,11 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
         />
         {props.suffix === undefined ? null : (
           <span className="octant-number-field__suffix">{props.suffix}</span>
+        )}
+        {note === undefined ? null : (
+          <OctantFieldError className="octant-number-field__note" id={noteId}>
+            {note}
+          </OctantFieldError>
         )}
       </span>
     );

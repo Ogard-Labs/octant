@@ -2039,12 +2039,15 @@ is costly to render mounts only while open.
 - **Purpose.** A number with minus and plus. With `field` it is a plain
   right-aligned number field instead (the shared field, 28px, 88px wide, the
   unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
-  Settings row uses it. In Settings a unit has a 32px slot after the field, so
-  fields with a unit end on one edge whatever the unit: sized to its unit, each
-  field ended at its own x. A field without a unit has no slot and ends on the
-  row's edge with the selects and switches, since an empty slot left a 40px hole
-  there. The row's title does not repeat the unit; the field's spoken name
-  carries it.
+  Settings row uses it. In Settings every number field keeps a 32px slot after
+  it, unit or not, so every number on a page ends on one edge and the units
+  read down one column: kept only in groups with a unit, it put Limits' fields
+  at 1160 in one group and 1200 in the next. Units are short and spelled one
+  way (s, min, hr, d, px, %). The row's title does not repeat the unit; the
+  field's spoken name carries it. A number typed past the range is kept to it
+  when it is committed, and the range ("Up to 99", "At least 8 px") is said
+  under the field, as an error line, while the typed number is outside it and
+  after the commit until the next edit: 999999 silently became 99.
 - **Anatomy.** `label`, `value`, `min`, `max`, `step`, `suffix`, `onChange`.
 - **Tokens.** 28px with the field paint, `--oct-radius-sm`, one border; ghost
   end buttons with 16px glyphs; the middle input `unstyled`, 14px, centred, the
