@@ -329,9 +329,9 @@ any moment.
   and your templates.
 - **Composer commands.** Octant's own `/` list gains `/doc`, `/sheet`, `/deck`,
   and `/design`. Each opens the thread's newest artifact of that kind beside
-  the conversation, or, with words after it (`/deck launch review for the
-  board`), asks the thread's agent to make one. These are ordinary turns under
-  the thread's authority.
+  the conversation, or, with words after it
+  (`/deck launch review for the board`), asks the thread's agent to make one.
+  These are ordinary turns under the thread's authority.
 - **Ask about a selection.** Selected text, cells, a slide, or layers offer
   quick actions (rewrite, shorten, expand, translate, explain this formula,
   chart this range, visualize this point) and a free prompt. They reuse the
