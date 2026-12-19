@@ -243,8 +243,9 @@ what Octant sends while a person is away: **Phone notifications**, whose
 Apple push key and Google service account are rows in the same group as its
 switches, each saying whether it is stored, with **Add key…** or **Add
 account…** opening the fields in a Settings form dialog (a key is set once,
-so its four fields no longer fill the page every visit). Below those rows
-the local window shows the host's audience, whether a pilot is required,
+so its four fields no longer fill the page every visit). The group's last row,
+in the shared notice as Automation notifications ends its group (a grey box
+under the group was a second notice look), shows the host's audience, whether a pilot is required,
 pilot size when applicable and aggregate registration and failure counts.
 Unavailable counts stay distinct from zero. This snapshot is independent of
 the switch and proves neither permission nor delivery. Next come **Push for other
@@ -253,8 +254,9 @@ the hub's switch there (the switch stays with the hub it belongs to; Settings
 search finds it from both words; a row's action is a button, not a link in a
 sentence), and **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
-ordinary rows and, while push is not set up on the computer, that notice as
-the card's last row. Each section's first row is named for what it does
+ordinary rows (one **Delivery** row, Not set up, On or Off, since a provider
+delivery row over a delivery row said one thing twice) and, while push is not
+set up on the computer, that notice as the card's last row. Each section's first row is named for what it does
 (**Banners and sound**, **Send to paired phones**, **Send automation
 updates**) and carries the section's introduction as its sentence: a first
 row that repeated its section's title, under an introduction standing loose
