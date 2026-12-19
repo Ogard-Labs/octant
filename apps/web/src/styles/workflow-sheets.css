@@ -10,7 +10,10 @@
    scrolls past that, so the foot sits under the last section rather than a
    band of empty sheet lower. A narrow window keeps the sheet filling it. */
 @media (min-width: 961px) {
+  /* A review reads as one column of sentences, so the sheet stays about
+     880px wide instead of the 1280px Settings takes. */
   .octant-sheet__popup.workflow-sheet {
+    width: min(880px, 100%);
     height: auto;
     max-height: min(1000px, 100%);
   }
@@ -143,7 +146,9 @@
 
 .workflow-sheet__pickers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  /* The level and each model stack, one field to a row, at a width a
+     model's name fits. */
+  grid-template-columns: minmax(0, 24rem);
   gap: var(--oct-space-3);
 }
 
