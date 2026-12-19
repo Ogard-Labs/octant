@@ -62,6 +62,22 @@ rather than on every turn; a launch outside Strict shows nothing. It is the
 same meta-ink note as a provider handoff's (`role="note"`), not a page banner
 or a card. `strictKeptSentence` in `@octant/domain` is the one wording.
 
+## Archived thread
+
+An archived Chat, Work or Code thread opens to be read with one neutral
+composer notice above its composer: "This thread is archived." with
+**Restore** (maintainer request, 2026-12-19). It is an `OctantAlert`, which
+stands above the box outside the stack of cards that ask
+([DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)),
+because it asks nothing. The composer stays readable and holds sending until
+the thread is restored. Restore sends the thread's own mode's lifecycle command
+with `active`; once the host accepts it the notice goes, the thread is back in
+its list and the composer works, and the person may Undo it for five seconds
+([Workspace: Undo](workspace.md#thread-visibility-and-completion)). A refusal
+shows the host's sentence where thread notices appear and leaves the notice.
+On a Code thread whose worktree was cleaned up, this notice stands alone while
+the thread is archived; the cleaned-up card below appears once it is restored.
+
 ## Cleaned-up worktree
 
 When the host has removed a Code thread's managed worktree folder to save space
