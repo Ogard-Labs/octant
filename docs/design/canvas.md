@@ -3077,8 +3077,15 @@ agent co-editing cues without widening frame isolation.
   the Design Studio thread and design it last made while that thread is still
   listed and neither settled nor snoozed. A window that remembers none (another
   window, a cleared profile) returns to the newest open thread named "Design
-  Studio" that holds a design; otherwise they ask the host for a new thread
-  beside a blank artboard. A second design is made with **New design**.
+  Studio", opened first and its design read after, with a blank artboard drawn
+  beside it when it holds none; only with no such thread do they ask the host
+  for a new thread beside a blank artboard. Read before the switch to Work, from
+  Code mode, the design was not found and every visit made another "Design
+  Studio" thread. A second design is made with **New design**. At 960px and
+  under, where the side panel is a sheet over the thread, the sheet holding the
+  studio takes the stage's whole width: the person switches between the
+  conversation and the canvas with the sheet's Close and the side panel button,
+  where the sheet over half the conversation cut its words mid-way.
   The Studio's own bar names no frame: each frame's caption on the board names
   it, and a second name in the bar said "Frame 1" twice. With several frames
   the bar offers a frame picker that counts them; the expanded Studio, which

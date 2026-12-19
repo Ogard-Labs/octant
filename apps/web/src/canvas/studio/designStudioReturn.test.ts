@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   designStudioVisitToReturnTo,
+  openDesignStudio,
   openDesignStudioThreadByName,
   readDesignStudioVisit,
   rememberDesignStudioVisit,
@@ -61,5 +62,77 @@ describe("returning to Design Studio without a remembered visit", () => {
     ];
     expect(openDesignStudioThreadByName(threads)?.threadId).toBe("c");
     expect(openDesignStudioThreadByName(threads.slice(0, 2))).toBeUndefined();
+  });
+});
+
+describe("opening Design Studio", () => {
+  function opening(
+    threads: ReadonlyArray<{ readonly threadId: string; readonly title: string }>,
+    design:
+      | { readonly threadId: string; readonly canvasId: string; readonly title: string }
+      | undefined,
+    visit?: { readonly threadId: string; readonly canvasId: string; readonly title: string },
+  ) {
+    const calls: Array<string> = [];
+    let open: string | undefined;
+    return {
+      calls,
+      steps: {
+        visit,
+        threads,
+        openThread: async (thread: { readonly threadId: string }) => {
+          calls.push(`open ${thread.threadId}`);
+          open = thread.threadId;
+          return true;
+        },
+        // The design is only found once its thread is open, as from Code mode.
+        readDesign: async (thread: { readonly threadId: string }) =>
+          open === thread.threadId ? design : undefined,
+        showDesign: (shown: { readonly canvasId: string }) => {
+          calls.push(`show ${shown.canvasId}`);
+        },
+        createDesign: async (thread: { readonly threadId: string }) => {
+          calls.push(`design beside ${thread.threadId}`);
+        },
+        createThread: async () => {
+          calls.push("new thread");
+        },
+      },
+    };
+  }
+
+  it("opens the studio's thread before reading its design, so no second thread is made", async () => {
+    const run = opening([{ threadId: "c", title: "Design Studio" }], {
+      threadId: "c",
+      canvasId: "canvas-c",
+      title: "Untitled design",
+    });
+    await openDesignStudio(run.steps);
+    expect(run.calls).toEqual(["open c", "show canvas-c"]);
+  });
+
+  it("draws a blank design beside the studio's thread when it has none", async () => {
+    const run = opening([{ threadId: "c", title: "Design Studio" }], undefined);
+    await openDesignStudio(run.steps);
+    expect(run.calls).toEqual(["open c", "design beside c"]);
+  });
+
+  it("makes a new thread only when no open thread is the studio's", async () => {
+    const run = opening([{ threadId: "a", title: "Why does the sidebar jump" }], undefined);
+    await openDesignStudio(run.steps);
+    expect(run.calls).toEqual(["new thread"]);
+  });
+
+  it("returns to the remembered design", async () => {
+    const run = opening(
+      [
+        { threadId: "a", title: "Design Studio" },
+        { threadId: "thread-1", title: "Design Studio" },
+      ],
+      undefined,
+      visit,
+    );
+    await openDesignStudio(run.steps);
+    expect(run.calls).toEqual(["open thread-1", "show canvas-1"]);
   });
 });
