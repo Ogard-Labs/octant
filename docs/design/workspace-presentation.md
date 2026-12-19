@@ -114,9 +114,9 @@ selected tab on selection or resize. Each label starts 8px after its 16px mark.
 A conversation shows its provider when available and enabled, otherwise a
 speech bubble. Other marks identify the content, such as a Canvas or file.
 When titles coincide, the tooltip, accessible tab name and close action
-include the kind, and a Canvas tab shows the word Canvas in place of the name
-it shares (a thread and its Canvas read "Launch review deck" twice side by
-side; the name stays in the tooltip). A Canvas kept from another thread names
+include the kind. Every Canvas tab reads its own name, beside a thread of the
+same name too, and its Canvas mark tells the two apart (a Canvas tab that read
+"Canvas" beside one that read its name named Canvases two ways in one strip). A Canvas kept from another thread names
 that thread in its tooltip ("Search flow · from the thread Weekly signups"),
 since its tab alone no longer says where it came from. The selected tab uses a medium label on a quiet fill
 with a hairline edge. A pane tab's own button spans the whole tab with
