@@ -4639,6 +4639,38 @@ describe("CodeService commands", () => {
     });
   });
 
+  it("restores only an archived thread", async () => {
+    const active = serviceFixture();
+    await expect(
+      active.service.execute(ids.window, {
+        kind: "change-code-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        lifecycle: "active",
+      }),
+    ).rejects.toEqual(
+      new CodeServiceError({ category: "invalid", message: "This thread is not archived." }),
+    );
+    expect(active.persistence.journal.append).not.toHaveBeenCalled();
+
+    const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
+    await expect(
+      archived.service.execute(ids.window, {
+        kind: "change-code-thread-lifecycle",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        lifecycle: "active",
+      }),
+    ).resolves.toEqual({
+      kind: "thread-lifecycle-changed",
+      threadId: ids.thread,
+      lifecycle: "active",
+      version: 2,
+    });
+    // Restore asks nothing of the worktree.
+    expect(archived.onThreadArchived).not.toHaveBeenCalled();
+  });
+
   it("validates the target before journaling an unavailable provider", async () => {
     const current = thread();
     const probeProvider = vi.fn(async () => ({ readiness: "unavailable", models: [] }) as never);

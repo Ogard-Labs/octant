@@ -4438,6 +4438,15 @@ export class CodeService {
       if (current.version !== command.expectedVersion) {
         throw this.#failure("stale", "Code state changed; reload and retry.");
       }
+      // Restore takes back an Archive; a thread that is not archived has
+      // nothing to restore, and its lifecycle stays the host's own.
+      if (
+        command.kind === "change-code-thread-lifecycle" &&
+        command.lifecycle === "active" &&
+        current.lifecycle !== "archived"
+      ) {
+        throw this.#failure("invalid", "This thread is not archived.");
+      }
       if (command.kind === "mark-code-thread-done") {
         if (current.lifecycle === "archived") {
           throw this.#failure("invalid", "An archived thread cannot be marked Done.");

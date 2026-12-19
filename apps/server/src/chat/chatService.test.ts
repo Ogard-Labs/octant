@@ -9699,14 +9699,26 @@ describe("ChatService", () => {
     });
     if (archived.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
+    const restored = await service.execute({
+      kind: "change-chat-thread-lifecycle",
+      threadId: created.thread.id,
+      expectedVersion: archived.thread.version,
+      lifecycle: "active",
+    });
+    expect(restored).toMatchObject({ kind: "thread-updated", thread: { lifecycle: "active" } });
+    if (restored.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+    // A thread that is not archived has nothing to restore.
     await expect(
       service.execute({
         kind: "change-chat-thread-lifecycle",
         threadId: created.thread.id,
-        expectedVersion: archived.thread.version,
+        expectedVersion: restored.thread.version,
         lifecycle: "active",
       }),
-    ).resolves.toMatchObject({ kind: "thread-updated", thread: { lifecycle: "active" } });
+    ).rejects.toMatchObject({
+      failure: { category: "invalid", message: "This thread is not archived." },
+    });
   });
 
   it("allows explicit provider-native research without an app executor", async () => {

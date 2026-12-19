@@ -164,7 +164,7 @@ import {
 import type { LinkedModels } from "./app/PromptLinkHost";
 import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
-import { threadRestRowActions } from "./app/threadRestRowActions";
+import { restoreArchivedThread, threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
 import type {
   DesktopContinuation,
@@ -8144,6 +8144,9 @@ function LaunchedShell(
       aimDraftAtThisComputer,
       archiveChatThread: chatController.archiveThread,
       archiveCodeThread: codeController.archiveThread,
+      restoreChatThread: chatController.restoreThread,
+      restoreCodeThread: codeController.restoreThread,
+      restoreArchivedThread: (entry, onUndone) => restoreArchivedThread(actions, entry, onUndone),
       clearFocus: controller.clearFocus,
       closeBottomPanel,
       closeBottomPanelTab,
@@ -9679,6 +9682,9 @@ function LaunchedShell(
       onRetry: () => void chatController.retry(),
       onSelectThread: selectChatThread,
       threads: markedChatNavigation,
+      // The same handler as the sidebar row, so the host decides and Undo is offered.
+      onPinThread: (threadId, pinned) =>
+        threadRestRowActions(actions).chat.onPinThread?.(threadId, pinned),
     },
     code: {
       status: codeController.status,

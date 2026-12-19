@@ -57,6 +57,8 @@ export interface ChatClient {
   archivedThreads?(page?: {
     readonly before?: string;
     readonly limit?: number;
+    /** Only this Project's archived threads; a host that predates it refuses the query. */
+    readonly projectId?: string;
   }): Promise<ChatArchivedThreads>;
   search(query: string): Promise<ReadonlyArray<ChatBootstrap["threads"][number]>>;
   searchTranscript(query: string): Promise<ChatTranscriptSearch>;
@@ -135,6 +137,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       const url = new URL("/api/chat/archived", options.baseUrl);
       if (page?.limit !== undefined) url.searchParams.set("limit", String(page.limit));
       if (page?.before !== undefined) url.searchParams.set("before", page.before);
+      if (page?.projectId !== undefined) url.searchParams.set("projectId", page.projectId);
       return request(
         fetch,
         url.toString(),

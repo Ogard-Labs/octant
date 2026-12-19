@@ -29,14 +29,18 @@ const said = (entry: MobileInboxRow) =>
   );
 
 describe("a thread row's actions", () => {
-  it("offers Snooze and Settle on a quiet thread, and Pin on a Code thread only", () => {
-    expect(said(row())).toEqual([
-      "Snooze ▸",
-      "Settle",
-      "Never settle automatically",
-      "Rename",
-      "More ▸",
-    ]);
+  it("offers Snooze, Settle and Pin on a quiet thread of every mode, and Mark done on a Code thread only", () => {
+    for (const mode of ["chat", "work"] as const) {
+      expect(said(row({ mode }))).toEqual([
+        "Snooze ▸",
+        "Settle",
+        "Pin",
+        "Never settle automatically",
+        "Rename",
+        "More ▸",
+      ]);
+      expect(said(row({ mode, pinned: true }))).toContain("Unpin");
+    }
     expect(said(row({ mode: "code" }))).toEqual([
       "Snooze ▸",
       "Settle",

@@ -100,6 +100,8 @@ export function projectThreadsAccessForMode(input: {
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (threadId: string) => void;
+    /** The sidebar row's own pin, for the Chat Project page's rows. */
+    readonly onPinThread?: (threadId: string, pinned: boolean) => void;
     readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
   };
   readonly code: {
@@ -126,6 +128,7 @@ export function projectThreadsAccessForMode(input: {
         : {}),
       onRetry: input.chat.onRetry,
       onSelectThread: input.chat.onSelectThread,
+      ...(input.chat.onPinThread === undefined ? {} : { onPinThread: input.chat.onPinThread }),
       status:
         input.chat.status === "ready"
           ? "ready"

@@ -16,12 +16,28 @@ export type ThreadRestRowActions = Pick<
   | "onPinThread"
   | "onMarkThreadDone"
   | "onSetAutoSettle"
+  | "onArchiveThread"
 >;
 
 /** A sidebar state change, as the person asked for it or as its Undo sends it. */
 export type ThreadRestChange =
-  | { readonly kind: "pin" | "unpin" | "settle" | "mark-done" | "reopen" | "wake" }
+  | {
+      readonly kind:
+        | "pin"
+        | "unpin"
+        | "settle"
+        | "mark-done"
+        | "reopen"
+        | "wake"
+        | "archive"
+        | "restore";
+    }
   | { readonly kind: "snooze"; readonly until: string };
+
+/** What the host did with one change: accepted it, or refused it in its own words. */
+export type ThreadRestOutcome =
+  | { readonly status: "ok" }
+  | { readonly status: "refused"; readonly message: string };
 
 /** The row a change was made from, read before the change is sent. */
 export type ThreadRestRow = Pick<
@@ -86,6 +102,10 @@ export function runAsOneThreadRestBatch(send: () => void): void {
 
 export type ThreadRestShellActions = Pick<
   ShellActions,
+  | "archiveChatThread"
+  | "archiveCodeThread"
+  | "restoreChatThread"
+  | "restoreCodeThread"
   | "completeChatThread"
   | "reopenChatThread"
   | "snoozeChatThread"
@@ -105,41 +125,94 @@ export type ThreadRestShellActions = Pick<
 >;
 
 /**
- * Settle, reopen, snooze, wake, pin and Mark done for each mode's threads. The
- * sidebar row menu, a row dragged within the sidebar and the command palette
- * all use these same handlers, so a host refusal reaches the person the same
- * way from each: none has anywhere of its own to report one, so it reads where
- * thread notices already appear. Every change the host accepts offers Undo,
- * which sends the inverse command as a new request; the host may refuse that
- * too, and its sentence shows.
+ * Sends one change, numbered as it is asked for, with Undo once the host
+ * accepts it. `before` is the row as it stood; an archived thread has no row,
+ * so its Restore names what it knows of the thread itself. Inside a selection
+ * the change is gathered for the batch instead, which answers for it.
+ */
+function runRestChange(
+  actions: ThreadRestShellActions,
+  mode: OctantMode,
+  threadId: string,
+  change: ThreadRestChange,
+  before: ThreadRestRow | undefined = actions.threadRestRow(mode, threadId),
+  onUndone?: () => void,
+): Promise<ThreadRestOutcome | undefined> {
+  if (gathering !== undefined) {
+    gathering.push({ actions, mode, threadId, change, before });
+    return Promise.resolve(undefined);
+  }
+  lastRestChange += 1;
+  const sequence = lastRestChange;
+  return import("./threadRestRun").then(
+    ({ runThreadRestChange }) =>
+      runThreadRestChange({
+        actions,
+        mode,
+        threadId,
+        change,
+        sequence,
+        before,
+        ...(onUndone === undefined ? {} : { onUndone }),
+      }),
+    () => {
+      actions.setWindowNotice(couldNotLoadNotice("this change to the thread"));
+      return undefined;
+    },
+  );
+}
+
+/**
+ * Restore for an archived thread, from the Archive page or the notice above
+ * its composer. It offers Undo as every row change does, and says whether the
+ * host accepted it, so the page can drop the row, and `onUndone` once its Undo
+ * archived the thread again, so the page can show the row again; a refusal
+ * reads where thread notices appear. The thread has no row while archived, so
+ * the caller names it.
+ */
+export function restoreArchivedThread(
+  actions: ThreadRestShellActions,
+  thread: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+    readonly title: string;
+    /** A Work task marked Done, which Restore un-marks and its Undo marks again. */
+    readonly workDone?: boolean;
+  },
+  onUndone?: () => void,
+): Promise<boolean> {
+  return runRestChange(
+    actions,
+    thread.mode,
+    thread.threadId,
+    { kind: "restore" },
+    {
+      title: thread.title,
+      ...(thread.workDone === true ? { workDone: true } : {}),
+    },
+    onUndone,
+  ).then((outcome) => outcome?.status === "ok");
+}
+
+/**
+ * Settle, reopen, snooze, wake, pin, Mark done and Archive for each mode's
+ * threads. The sidebar row menu, a row dragged within the sidebar and the
+ * command palette all use these same handlers, so a host refusal reaches the
+ * person the same way from each: none has anywhere of its own to report one,
+ * so it reads where thread notices already appear. Every change the host
+ * accepts offers Undo, which sends the inverse command as a new request; the
+ * host may refuse that too, and its sentence shows.
  *
  * Each change is numbered and its row read as it is made; sending it, and the
  * Undo, load with the first change (`threadRestRun`), so the window's first
- * load does not carry them. Every mode has the list pin; Mark done from a
- * row is Code-only.
+ * load does not carry them. Every mode has the list pin and Archive; Mark done
+ * from a row is Code-only.
  */
 export function threadRestRowActions(
   actions: ThreadRestShellActions,
 ): Record<OctantMode, ThreadRestRowActions> {
   const run = (mode: OctantMode, threadId: string, change: ThreadRestChange): void => {
-    if (gathering !== undefined) {
-      gathering.push({
-        actions,
-        mode,
-        threadId,
-        change,
-        before: actions.threadRestRow(mode, threadId),
-      });
-      return;
-    }
-    lastRestChange += 1;
-    const sequence = lastRestChange;
-    const before = actions.threadRestRow(mode, threadId);
-    void import("./threadRestRun").then(
-      ({ runThreadRestChange }) =>
-        runThreadRestChange({ actions, mode, threadId, change, sequence, before }),
-      () => actions.setWindowNotice(couldNotLoadNotice("this change to the thread")),
-    );
+    void runRestChange(actions, mode, threadId, change);
   };
   // Never is a standing choice, not a state change, so it offers no Undo: the
   // same menu item takes it back.
@@ -166,6 +239,7 @@ export function threadRestRowActions(
     onReopenThread: (threadId) => run(mode, threadId, { kind: "reopen" }),
     onSnoozeThread: (threadId, until) => run(mode, threadId, { kind: "snooze", until }),
     onWakeThread: (threadId) => run(mode, threadId, { kind: "wake" }),
+    onArchiveThread: (threadId) => run(mode, threadId, { kind: "archive" }),
   });
   return {
     code: {

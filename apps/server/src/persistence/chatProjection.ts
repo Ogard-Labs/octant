@@ -985,10 +985,15 @@ export function readArchivedChatThreads(
     readonly excludeIds?: ReadonlyArray<string>;
     /** Only rows older than this one, in the listing's order. */
     readonly before?: { readonly updatedAt: string; readonly id: string };
+    /** Only one Project's threads, for a Chat Project's page. */
+    readonly projectId?: string;
     readonly limit: number;
   },
 ): ReadonlyArray<ChatThread> {
   const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
+  if (options.projectId !== undefined) {
+    where.push({ sql: "t.project_id = ?", values: [options.projectId] });
+  }
   if (options.excludeIds !== undefined && options.excludeIds.length > 0) {
     where.push({
       sql: "t.thread_id NOT IN (SELECT value FROM json_each(?))",

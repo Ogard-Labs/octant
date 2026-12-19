@@ -385,12 +385,18 @@ export function useWorkThreadNavigation(
     return listed;
   }, []);
 
+  // A restored thread is not in the list, which holds no archived thread, so
+  // its answer lists it again; any other answer only replaces a listed row.
   const applyThread = useCallback((thread: WorkThread) => {
     answeredThreads.current.set(String(thread.id), thread);
     setBootstrap((current) => {
       if (current === undefined) return current;
       const index = current.threads.findIndex((candidate) => candidate.id === thread.id);
-      if (index === -1) return current;
+      if (index === -1) {
+        return thread.lifecycle === "active"
+          ? { ...current, threads: [...current.threads, thread] }
+          : current;
+      }
       const threads = current.threads.slice();
       threads[index] = thread;
       return { ...current, threads };

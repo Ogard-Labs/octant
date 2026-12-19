@@ -1034,6 +1034,118 @@ describe("useChatController", () => {
     expect(readCursorStore.isUnread(threadId, 9)).toBe(false);
   });
 
+  it("keeps a read thread read through its Archive and the Restore sent right after it, as Undo sends them", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    const listed = bootstrap().threads[0];
+    if (listed === undefined) throw new Error("The fixture lists no thread.");
+    // 7 as first seen and read; Archive and Restore are one record each.
+    let position = 7;
+    let held = listed;
+    const listedNow = () =>
+      bootstrap().threads.filter(
+        (thread) => held.lifecycle === "active" || String(thread.id) !== String(threadId),
+      );
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: listedNow().map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          providerInstanceId: thread.providerInstanceId,
+          updatedAt: thread.updatedAt,
+          lastSequence: String(thread.id) === String(threadId) ? position : 7,
+          followUpOpen: false,
+        })),
+      }),
+    );
+    const execute = vi.fn<ChatClient["execute"]>(async (command) => {
+      position += 1;
+      const answer = decodeChatCommandResult({
+        kind: "thread-updated",
+        thread: {
+          ...held,
+          version: held.version + 1,
+          ...(command.kind === "change-chat-thread-lifecycle"
+            ? { lifecycle: command.lifecycle }
+            : {}),
+        },
+      });
+      if (answer.kind === "thread-updated") held = answer.thread;
+      return answer;
+    });
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: listedNow() })),
+      navigation,
+      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(position), thread: held })),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    const row = () =>
+      result.current.navigation.find((thread) => thread.threadId === String(threadId));
+    await waitFor(() => expect(row()?.unread).toBe(false));
+
+    // One closure sends both, so no render falls between them.
+    const controller = result.current;
+    await act(async () => {
+      expect(await controller.archiveThread(threadId)).toEqual({ status: "ok" });
+      expect(await controller.restoreThread(threadId)).toEqual({ status: "ok" });
+    });
+    expect(execute.mock.calls.map(([command]) => command)).toEqual([
+      expect.objectContaining({ lifecycle: "archived", expectedVersion: listed.version }),
+      expect.objectContaining({ lifecycle: "active", expectedVersion: listed.version + 1 }),
+    ]);
+    const reads = navigation.mock.calls.length;
+    await waitFor(() => expect(navigation.mock.calls.length).toBeGreaterThan(reads + 1));
+    expect(row()).toMatchObject({ unread: false });
+    expect(readCursorStore.isUnread(threadId, 9)).toBe(false);
+  });
+
+  it("restores a thread the list never held, and says the host's refusal", async () => {
+    const listed = bootstrap().threads[0];
+    if (listed === undefined) throw new Error("The fixture lists no thread.");
+    const archived = { ...listed, lifecycle: "archived" as const, version: 4 };
+    const execute = vi.fn<ChatClient["execute"]>(async () => {
+      throw new ChatClientFailure({ category: "invalid", message: "This thread is not archived." });
+    });
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: bootstrap().threads.slice(1) })),
+      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(3), thread: archived })),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    const { result } = renderHook(() => useChatController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    await act(async () => {
+      expect(await result.current.restoreThread(threadId)).toEqual({
+        status: "refused",
+        message: "This thread is not archived.",
+      });
+    });
+    expect(execute).toHaveBeenCalledWith({
+      kind: "change-chat-thread-lifecycle",
+      threadId,
+      expectedVersion: 4,
+      lifecycle: "active",
+    });
+
+    execute.mockImplementationOnce(async () =>
+      decodeChatCommandResult({
+        kind: "thread-updated",
+        thread: { ...archived, lifecycle: "active", version: 5 },
+      }),
+    );
+    await act(async () => {
+      expect(await result.current.restoreThread(threadId)).toEqual({ status: "ok" });
+    });
+    expect(result.current.navigation.map((thread) => thread.threadId)).toContain(String(threadId));
+  });
+
   it("reads only its own pin: a reply that reaches the thread right after it stays unread", async () => {
     const readCursorStore = createChatReadCursorStore({
       getItem: () => null,

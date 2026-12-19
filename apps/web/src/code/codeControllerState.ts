@@ -554,6 +554,27 @@ export function applyResult(current: CodeBootstrap | undefined, result: CodeComm
 }
 
 /**
+ * The open view of a thread whose controller reads the window's list rather
+ * than its own. A row's or the palette's Archive and Restore answer the
+ * window's controller, never this one, so the list it shares is where this
+ * view learns of them. Only a newer record is laid on: this view's own command
+ * answers, such as a model change, run ahead of the list until its next read.
+ */
+export function withNewerListedThread(
+  current: CodeThreadView | undefined,
+  next: CodeBootstrap,
+): CodeThreadView | undefined {
+  if (current === undefined) return current;
+  const listed = next.threads.find(
+    (candidate) => String(candidate.id) === String(current.thread.id),
+  );
+  if (listed === undefined || Number(listed.version) <= Number(current.thread.version)) {
+    return current;
+  }
+  return { ...current, thread: listed };
+}
+
+/**
  * The open thread view after a command result that rewrote its thread record.
  * A model or reasoning change no longer re-opens the thread, so the record the
  * host returned is laid onto the view in place.
@@ -562,7 +583,17 @@ export function withUpdatedThread(
   current: CodeThreadView | undefined,
   result: CodeCommandResult,
 ): CodeThreadView | undefined {
-  if (current === undefined || result.kind !== "thread-updated") return current;
+  if (current === undefined) return current;
+  // Archive and Restore answer with the lifecycle alone; the open thread
+  // follows it, so its view says it is archived and Restore sends its version.
+  if (result.kind === "thread-lifecycle-changed") {
+    if (String(result.threadId) !== String(current.thread.id)) return current;
+    return {
+      ...current,
+      thread: { ...current.thread, lifecycle: result.lifecycle, version: result.version },
+    };
+  }
+  if (result.kind !== "thread-updated") return current;
   if (String(result.thread.id) !== String(current.thread.id)) return current;
   return { ...current, thread: result.thread };
 }

@@ -50,6 +50,16 @@ export function archiveCodeThread(thread: CodeThread): CodeCommand {
   };
 }
 
+/** Restore: Archive's own command with `active`, which the host admits where it admits Archive. */
+export function restoreCodeThread(thread: CodeThread): CodeCommand {
+  return {
+    kind: "change-code-thread-lifecycle",
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    lifecycle: "active",
+  };
+}
+
 export function completeCodeThread(thread: CodeThread): CodeCommand {
   return {
     kind: "complete-code-thread",

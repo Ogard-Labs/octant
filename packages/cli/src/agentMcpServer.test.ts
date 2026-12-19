@@ -88,6 +88,8 @@ function host(
     readonly projectScoped?: ReadonlyArray<{ readonly projectId: string; readonly row: unknown }>;
     /** The pending-requests read fails. */
     readonly pendingFails?: boolean;
+    /** Answers to plain reads, by path. */
+    readonly reads?: Readonly<Record<string, unknown>>;
   } = {},
 ) {
   const seen: LocalControlRequest[] = [];
@@ -145,6 +147,8 @@ function host(
           return { status: 201, body: { receiptId: "receipt-1" } };
         }
         if (request.path === "/api/projects/commands") return { status: 200, body: {} };
+        const read = options.reads?.[request.path];
+        if (request.method === "GET" && read !== undefined) return { status: 200, body: read };
         if (request.path === "/api/code/commands") {
           const command = request.body as { providerInstanceId?: string; modelId?: string };
           return {
@@ -709,6 +713,83 @@ describe("octant agent mcp managing a thread", () => {
     ]);
   });
 
+  const codeThreadView = (lifecycle: "active" | "archived") => ({
+    thread: {
+      id: threadId,
+      projectId,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+      repositoryId: `repo_${"a".repeat(64)}`,
+      checkoutId: "40000000-0000-4000-8000-000000000001",
+      title: "Put away",
+      lifecycle,
+      providerInstanceId: "50000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "put-away",
+        remoteName: "origin",
+        proposedBaseRepository: "acme/app",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: now,
+      },
+      version: 3,
+      createdAt: now,
+      updatedAt: now,
+    },
+    checkout: {
+      id: "40000000-0000-4000-8000-000000000001",
+      repositoryId: `repo_${"a".repeat(64)}`,
+      kind: "existing-worktree",
+      availability: "available",
+      head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+      observedAt: now,
+    },
+    lastSequence: 1,
+  });
+
+  it("restore_thread puts back an archived thread the archive tick reaches, and nothing else", async () => {
+    const fake = host({ reads: { [`/api/code/threads/${threadId}`]: codeThreadView("archived") } });
+    const policy = managing((id) => id === threadId);
+
+    const stranger = await call(fake, "restore_thread", { threadId: "someone-elses" }, policy);
+    expect(stranger.isError).toBe(true);
+    expect(stranger.value).toContain("not in this agent's grant");
+    const unticked = await call(
+      fake,
+      "restore_thread",
+      { threadId },
+      { ...policy, tools: new Set(["read_thread"]) },
+    );
+    expect(unticked.value).toContain("grant does not include archive_thread");
+    expect(commands(fake)).toEqual([]);
+
+    const own = await call(fake, "restore_thread", { threadId }, policy);
+    expect(own.isError).toBe(false);
+    expect(own.value).toMatchObject({ threadId, restored: true });
+    // The lifecycle command Archive sends, with `active`, at the version read.
+    expect(commands(fake).map((request) => request.body)).toEqual([
+      { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 3, lifecycle: "active" },
+    ]);
+
+    const active = host({ reads: { [`/api/code/threads/${threadId}`]: codeThreadView("active") } });
+    const notArchived = await call(active, "restore_thread", { threadId }, policy);
+    expect(notArchived.isError).toBe(true);
+    expect(notArchived.value).toContain("not archived");
+    expect(commands(active)).toEqual([]);
+
+    // A thread no mode answers for is named as missing; no command is sent.
+    const missing = host();
+    const gone = await call(missing, "restore_thread", { threadId }, policy);
+    expect(gone.value).toContain(`No thread ${threadId}`);
+    expect(missing.seen.map((request) => request.path)).toEqual([
+      `/api/code/threads/${threadId}`,
+      `/api/work/threads/${threadId}`,
+      `/api/chat/threads/${threadId}`,
+    ]);
+  });
+
   it("set_thread_model sets the model for the thread's next turn", async () => {
     const fake = host();
     vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValue({
@@ -746,10 +827,14 @@ describe("octant agent mcp managing a thread", () => {
     ]);
   });
 
-  it("lists archive_thread and set_thread_model when the grant allows them, and not otherwise", async () => {
+  it("lists archive_thread, restore_thread and set_thread_model when the grant allows them, and not otherwise", async () => {
     const names = (policy: AgentToolPolicy | undefined) =>
       agentToolList(policy).map((tool) => tool["name"]);
-    expect(names(managing(() => true))).toEqual(["archive_thread", "set_thread_model"]);
+    expect(names(managing(() => true))).toEqual([
+      "archive_thread",
+      "restore_thread",
+      "set_thread_model",
+    ]);
     expect(names({ ...managing(() => true), tools: new Set(["read_thread"]) })).toEqual([
       "read_thread",
     ]);
@@ -765,7 +850,7 @@ describe("octant agent mcp managing a thread", () => {
     const listed = await server.request("tools/list");
     expect(
       (listed["result"] as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name),
-    ).toEqual(expect.arrayContaining(["archive_thread", "set_thread_model"]));
+    ).toEqual(expect.arrayContaining(["archive_thread", "restore_thread", "set_thread_model"]));
     await server.end();
   });
 });

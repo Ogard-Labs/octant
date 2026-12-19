@@ -274,6 +274,12 @@ describe("the agent grant guard", () => {
     expect(read(projectThread)).toBe("refused");
     expect(read(projectThread, "project")).toBe("allowed");
     expect(read(strangerThread, "project")).toBe("refused");
+    // One Work thread by id, so an archived one can be restored; the archive
+    // list itself stays out of reach.
+    const workRead = (path: string) => guard({ path, method: "GET" }, { threads: "project" });
+    expect(workRead(`/api/work/threads/${workThread}`)).toBe("allowed");
+    expect(workRead(`/api/work/threads/${strangerThread}`)).toBe("refused");
+    expect(workRead("/api/work/threads/archived")).toBe("refused");
     expect(
       guard({
         path: "/api/code/commands",
@@ -362,8 +368,11 @@ describe("managing a thread's lifecycle and model", () => {
     // only when the grant reaches every thread in its Projects.
     expect(archive(projectThread, { threads: "project" })).toBe("allowed");
     expect(archive(strangerThread, { threads: "project" })).toBe("refused");
-    // Restoring a thread stays with the person.
-    expect(archive(ownThread, {}, "active")).toBe("refused");
+    // Restore is the same command with `active`, under the same tick and rule.
+    expect(archive(ownThread, {}, "active")).toBe("allowed");
+    expect(archive(strangerThread, {}, "active")).toBe("refused");
+    expect(archive(ownThread, { tools: ["start_work"] }, "active")).toBe("refused");
+    expect(archive(ownThread, {}, "deleted")).toBe("refused");
     // Unticked, the tool is not the grant's, whichever thread it names.
     expect(archive(ownThread, { tools: ["start_work", "read_thread"] })).toBe("refused");
     expect(

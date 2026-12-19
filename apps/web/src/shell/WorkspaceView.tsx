@@ -3474,6 +3474,12 @@ function renderNonCodeTab(
                                 props.onOpenChatThread?.(thread.id, thread.title, project.id);
                               }
                             },
+                            onOpenArchivedThread: ({ threadId, title }) =>
+                              props.onOpenChatThread?.(
+                                decodeChatThreadId(threadId),
+                                title,
+                                project.id,
+                              ),
                           })}
                       {...(project.lifecycle !== "active" ||
                       props.onViewAllChatProjectThreads === undefined

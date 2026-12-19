@@ -12,6 +12,11 @@ import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-co
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
+  ARCHIVED_THREAD_SEND_REASON,
+  archivedThreadNotice,
+  useArchivedThreadRestore,
+} from "../composer/archivedThreadNotice";
+import {
   ThreadConnectionLostContext,
   onAnotherComputer,
   ThreadConnectionNotice,
@@ -1270,6 +1275,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
+  const archiveRestore = useArchivedThreadRestore();
   const onOpenCitedFile = props.onOpenCitedFile;
   const fileActions = useMemo(
     () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
@@ -1428,6 +1434,25 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const fileMentionListId = useId();
   const trimmed = prompt.trim();
   const completionLocked = thread?.completionConfirmed === true;
+  // An archived thread is read here and takes no turn until it is restored;
+  // the host clears a task's Done mark on Restore, and the Undo marks it again.
+  // Restore goes to this window's own host, so another computer's thread
+  // shows the notice without it.
+  const archived = thread?.lifecycle === "archived";
+  const restoreArchived = archiveRestore.restore;
+  const restoreThread =
+    readOnly ||
+    onAnotherComputer(props.hostId) ||
+    restoreArchived === undefined ||
+    thread === undefined
+      ? undefined
+      : () =>
+          restoreArchived({
+            mode: "work",
+            threadId: String(thread.id),
+            title: thread.title,
+            ...(completionLocked ? { workDone: true } : {}),
+          });
   const [deliveryChanging, setDeliveryChanging] = useState(false);
   const [confirmArtifacts, setConfirmArtifacts] = useState(false);
   // The account must allow Claude artifacts for the thread to choose them; a
@@ -2190,6 +2215,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   });
   const returnCompaction = useComposerReturnCompaction();
   const canSubmit =
+    !archived &&
     trimmed.length > 0 &&
     compactionSend !== "holds" &&
     !creating &&
@@ -4975,6 +5001,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       ? "Create artifact"
                       : "Send follow-up",
                   disabled: !canSubmit,
+                  ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),
                   onSend: () => void submit(),
                 },
                 stop: {
@@ -5054,9 +5081,18 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
               ...(workflowCutOffNotice === undefined ? [] : [workflowCutOffNotice]),
+              // While archived its own notice stands alone; the others follow
+              // its Restore.
+              ...[
+                archivedThreadNotice({
+                  archived,
+                  busy: archiveRestore.busy,
+                  onRestore: restoreThread,
+                }),
+              ].filter((notice) => notice !== undefined),
               // A settled thread says when, with the way back; a task marked
               // Done says so below instead, and its Reopen also un-settles it.
-              ...(completionLocked
+              ...(completionLocked || archived
                 ? []
                 : [
                     settledThreadNotice({
@@ -5068,7 +5104,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   ].filter((notice) => notice !== undefined)),
               // A locked task is a fact the person acts on: it stays until
               // they reopen it, which is one click from here.
-              ...(completionLocked
+              ...(completionLocked && !archived
                 ? [
                     {
                       key: "locked",

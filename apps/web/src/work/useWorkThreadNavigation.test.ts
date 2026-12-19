@@ -176,6 +176,12 @@ describe("useWorkThreadNavigation", () => {
     });
     act(() => result.current.applyThread(unlisted));
     expect(result.current.threadNow(String(unlisted.id))).toBeUndefined();
+
+    // Its Restore's answer lists it again, so it is back in its list at once.
+    const restored = decodeWorkThread({ ...unlisted, lifecycle: "active", version: 2 });
+    act(() => result.current.applyThread(restored));
+    expect(result.current.threadNow(String(restored.id))?.version).toBe(2);
+    expect(result.current.navigation.map((row) => row.threadId)).toContain(String(restored.id));
   });
 
   it("keeps a fresh runtime sidecar when applyThread updates thread metadata", async () => {
