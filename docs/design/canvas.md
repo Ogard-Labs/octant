@@ -591,7 +591,13 @@ and **Directions** where a design can branch), then Comments, **Share** and the
 menu on the right. Attaching the Canvas to the message, pinning it in Zen,
 refining, exports and the other occasional actions wait in the menu. A deck's
 **Present** stays on the deck it plays. The preview and direction tools were
-bars of their own, so a mockup opened under four stacked bars.
+bars of their own, so a mockup opened under four stacked bars. Every control
+in the toolbar is the toolbar's 28px at the 8px control radius (Comments and
+Share stood 24px beside a 28px version and a "…" at 12px). A block's comment
+marker and **Pin to Home** are 28px icon buttons in the gutter right of the
+block, 4px past its edge, and a Canvas that takes comments keeps that gutter
+40px wide, so they stand 8px inside the pane (at 20 by 28 they hung 4px from
+a side panel's edge).
 
 ## Charts and dashboards
 

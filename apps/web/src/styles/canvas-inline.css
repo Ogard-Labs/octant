@@ -125,7 +125,7 @@
   justify-content: center;
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
 }
 
@@ -438,9 +438,6 @@
   position: relative;
   z-index: 2;
   flex: none;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
 }
 
 /* A deck's card carries Present in words above the row's open control; the

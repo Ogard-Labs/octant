@@ -2588,7 +2588,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         </span>
       ) : null}
       {network.allowed === true ? (
-        <OctantButton onClick={() => setDialog("network")} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={() => setDialog("network")} type="button" variant="ghost">
           <Globe aria-hidden="true" size={16} />
           Network on
         </OctantButton>
@@ -2597,7 +2597,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         <OctantButton
           aria-expanded={outlineOpen}
           onClick={() => setOutlineOpen((open) => !open)}
-          size="sm"
           type="button"
           variant={outlineOpen ? "secondary" : "ghost"}
         >
@@ -2609,7 +2608,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <OctantButton
             disabled={!editSession.canUndo}
             onClick={editSession.undo}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -2618,7 +2616,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <OctantButton
             disabled={!editSession.canRedo}
             onClick={editSession.redo}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -2628,7 +2625,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             <OctantButton
               disabled={editSession.saving}
               onClick={() => void editSession.flush()}
-              size="sm"
               type="button"
               variant="secondary"
             >
@@ -2647,7 +2643,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
             }
             onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
-            size="sm"
             type="button"
             variant={commentsOpen ? "secondary" : "ghost"}
           >
@@ -2668,7 +2663,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               setExportTargetId(undefined);
               setDialog("share");
             }}
-            size="sm"
             title={shareItem.description}
             type="button"
             variant="ghost"

@@ -3638,7 +3638,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
 }
 
@@ -3875,6 +3875,7 @@
   padding-left: calc(
     var(--oct-space-2) + var(--oct-rail-button-h) + 2 * var(--oct-space-1) + var(--oct-space-4)
   );
+  padding-right: calc(var(--oct-rail-button-h) + var(--oct-space-3));
 }
 
 /* The rail belongs to the content: 16px left of it. A document of prose
@@ -3887,8 +3888,9 @@
     var(--oct-space-2) +
       max(
         0px,
-        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-space-6) - var(--oct-space-2) -
-            var(--oct-rail-button-h) - 2 * var(--oct-space-1) - var(--oct-space-4)) /
+        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-rail-button-h) - var(--oct-space-3) -
+            var(--oct-space-2) - var(--oct-rail-button-h) - 2 * var(--oct-space-1) -
+            var(--oct-space-4)) /
           2
       )
   );
@@ -4083,14 +4085,17 @@
   position: relative;
 }
 
+/* A block's comment marker and Pin to Home are 28px icon buttons in the
+   gutter right of the block, 4px past its edge; the view keeps that gutter
+   wide enough to hold them 8px inside the pane (see the tool rail's padding
+   below). At 20 by 28 they hung 4px from a side panel's edge. */
 .canvas-block__comment-marker {
   position: absolute;
   top: 0;
-  right: calc(-1 * var(--oct-space-5));
+  right: calc(-1 * (var(--oct-rail-button-h) + var(--oct-space-1)));
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 4px;
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: transparent;
@@ -4163,11 +4168,10 @@
    first line of the text. */
 .canvas-block__pin-home {
   position: absolute;
-  top: var(--oct-space-5);
-  right: calc(-1 * var(--oct-space-5));
+  top: calc(var(--oct-rail-button-h) + var(--oct-space-1));
+  right: calc(-1 * (var(--oct-rail-button-h) + var(--oct-space-1)));
   z-index: 2;
   display: inline-flex;
-  padding: 2px 4px;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
   opacity: 0;
@@ -4185,7 +4189,7 @@
 /* Inside a dashboard cell the comment marker moves into the corner; the pin
    stays under it. */
 .canvas-dashboard__cell > .canvas-block > .canvas-block__pin-home {
-  top: calc(var(--oct-space-1) + var(--oct-space-5));
+  top: calc(2 * var(--oct-space-1) + var(--oct-rail-button-h));
   right: var(--oct-space-1);
 }
 

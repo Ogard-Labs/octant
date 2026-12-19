@@ -478,7 +478,9 @@ The frame's header keeps its size action (**Expand in thread** or
 **Collapse**) and the open action as icons; **Show as card**, **Expand in
 thread** on a card, and **Restore before this turn** wait in its **…** menu
 (More Canvas actions), because four unlabelled icons in one header read as a
-puzzle.
+puzzle. A card's or row's own icon actions are the 28px ghost icon buttons
+every card action is, each with its tooltip, and the **…** takes the 8px
+control radius.
 A design that runs script is a prototype. Wherever it is drawn, a note under its
 header says what it can still send out: on desktop that it runs with no network
 connection, and in a browser that its script can still connect to another
