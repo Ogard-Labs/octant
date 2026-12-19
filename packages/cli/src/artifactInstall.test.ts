@@ -24,13 +24,17 @@ import {
 } from "@octant/host-runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  assertUninstallDataConfinement,
+  buildWindowsDeferredUninstallScript,
   installHeadlessArtifact,
+  isManagedInstallRootEntry,
   removeHeadlessUserData,
   rollbackHeadlessArtifact,
   stageHeadlessArtifact,
   uninstallHeadlessArtifact,
   upgradeHeadlessArtifact,
   type HeadlessUpgradePorts,
+  type WindowsDeferredUninstallPlan,
 } from "./artifactInstall";
 
 const roots: string[] = [];
@@ -698,6 +702,196 @@ describe("uninstallHeadlessArtifact", () => {
       code: "data-confinement",
     });
     expect(existsSync(dataDirectory)).toBe(true);
+  });
+
+  it("removes only managed installation entries and preserves unrelated files inside the install root", async () => {
+    const base = temporaryRoot("octant-uninstall-");
+    const installRoot = join(base, "install");
+    const dataDirectory = join(base, "data");
+    mkdirSync(dataDirectory, { recursive: true });
+    const artifact = writeArtifact({ version: "1.0.0", storeVersion: 1 });
+    await installHeadlessArtifact({ artifactRoot: artifact, installRoot, runtime, signature });
+    writeFileSync(join(installRoot, "installation.json"), '{"owner":"self-managed"}\n');
+    writeFileSync(join(installRoot, "unrelated-notes.txt"), "keep-this");
+    mkdirSync(join(installRoot, "custom-folder"), { recursive: true });
+    writeFileSync(join(installRoot, "custom-folder", "data.txt"), "also-keep");
+
+    const report = await uninstallHeadlessArtifact({ installRoot, dataDirectory });
+
+    expect(report).toMatchObject({ outcome: "uninstalled", dataPreserved: true });
+    expect(existsSync(join(installRoot, "current"))).toBe(false);
+    expect(existsSync(join(installRoot, "versions"))).toBe(false);
+    expect(existsSync(join(installRoot, "installation.json"))).toBe(false);
+    expect(existsSync(installRoot)).toBe(true);
+    expect(readFileSync(join(installRoot, "unrelated-notes.txt"), "utf8")).toBe("keep-this");
+    expect(readFileSync(join(installRoot, "custom-folder", "data.txt"), "utf8")).toBe("also-keep");
+  });
+
+  it("refuses a symlinked install root and does not traverse a symlinked versions directory", async () => {
+    const base = temporaryRoot("octant-uninstall-symlink-");
+    const outside = join(base, "outside");
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, "precious.txt"), "untouched");
+    const linkedInstallRoot = join(base, "linked-install");
+    symlinkSync(outside, linkedInstallRoot);
+
+    await expect(
+      uninstallHeadlessArtifact({
+        installRoot: linkedInstallRoot,
+        dataDirectory: join(base, "data"),
+      }),
+    ).rejects.toMatchObject({ code: "data-confinement" });
+    expect(readFileSync(join(outside, "precious.txt"), "utf8")).toBe("untouched");
+
+    const realInstallRoot = join(base, "real-install");
+    mkdirSync(realInstallRoot, { recursive: true });
+    symlinkSync(outside, join(realInstallRoot, "versions"));
+    const report = await uninstallHeadlessArtifact({
+      installRoot: realInstallRoot,
+      dataDirectory: join(base, "data"),
+    });
+    expect(report).toMatchObject({ outcome: "uninstalled", dataPreserved: true });
+    expect(existsSync(realInstallRoot)).toBe(false);
+    expect(readFileSync(join(outside, "precious.txt"), "utf8")).toBe("untouched");
+  });
+
+  it("enforces case-insensitive and extended-prefix data confinement on Windows", () => {
+    expect(() =>
+      assertUninstallDataConfinement(
+        "C:\\Users\\Henrik\\AppData\\Local\\Octant\\headless\\install",
+        "\\\\?\\c:\\users\\henrik\\appdata\\local\\octant\\headless\\install\\data",
+        "win32",
+      ),
+    ).toThrow(/destroy user data/);
+    expect(() =>
+      assertUninstallDataConfinement(
+        "C:\\Users\\Henrik\\AppData\\Local\\Octant\\headless\\install",
+        "\\\\?\\C:\\Users\\Henrik\\AppData\\Local\\Octant\\hosts\\octant\\data",
+        "win32",
+      ),
+    ).not.toThrow();
+  });
+
+  it("defers removal to a post-exit helper on Windows when invoked from inside the install root", async () => {
+    const base = temporaryRoot("octant-uninstall-win-");
+    const installRoot = join(base, "install");
+    const dataDirectory = join(base, "data");
+    mkdirSync(dataDirectory, { recursive: true });
+    const artifact = writeArtifact({ version: "1.0.0", storeVersion: 1 });
+    await installHeadlessArtifact({ artifactRoot: artifact, installRoot, runtime, signature });
+    writeFileSync(join(installRoot, "installation.json"), '{"owner":"self-managed"}\n');
+    writeFileSync(join(installRoot, "unrelated.txt"), "keep-me");
+
+    const scheduled: WindowsDeferredUninstallPlan[] = [];
+    const report = await uninstallHeadlessArtifact({
+      installRoot,
+      dataDirectory,
+      platform: "win32",
+      currentPid: 4242,
+      windowsSystemRoot: "C:\\Windows",
+      runningProcessPaths: [join(installRoot, "current", "lib", "runtime", "bun.exe")],
+      scheduleWindowsSelfUninstall: async (plan) => {
+        scheduled.push(plan);
+      },
+    });
+
+    expect(report).toEqual({ outcome: "uninstalled", dataPreserved: true, deferred: true });
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0]?.pid).toBe(4242);
+    expect(scheduled[0]?.installRoot).toBe(installRoot);
+    expect(scheduled[0]?.systemRoot).toBe("C:\\Windows");
+    expect([...(scheduled[0]?.managedEntries ?? [])].sort()).toEqual([
+      "current",
+      "installation.json",
+      "versions",
+    ]);
+    // Unmanaged files are never included in the scheduled plan, and nothing is half-deleted before exit.
+    expect(scheduled[0]?.managedEntries).not.toContain("unrelated.txt");
+    expect(existsSync(join(installRoot, "versions"))).toBe(true);
+    expect(existsSync(join(installRoot, "unrelated.txt"))).toBe(true);
+  });
+
+  it("fails honestly and leaves the install root intact when Windows self-uninstall cannot be scheduled", async () => {
+    const base = temporaryRoot("octant-uninstall-win-fail-");
+    const installRoot = join(base, "install");
+    const dataDirectory = join(base, "data");
+    mkdirSync(dataDirectory, { recursive: true });
+    const artifact = writeArtifact({ version: "1.0.0", storeVersion: 1 });
+    await installHeadlessArtifact({ artifactRoot: artifact, installRoot, runtime, signature });
+
+    await expect(
+      uninstallHeadlessArtifact({
+        installRoot,
+        dataDirectory,
+        platform: "win32",
+        windowsSystemRoot: "C:\\NotWindows;calc.exe",
+        runningProcessPaths: [join(installRoot, "current", "bin", "octant.cmd")],
+      }),
+    ).rejects.toMatchObject({ code: "uninstall-failed" });
+    expect(existsSync(join(installRoot, "current"))).toBe(true);
+    expect(existsSync(join(installRoot, "versions"))).toBe(true);
+
+    await expect(
+      uninstallHeadlessArtifact({
+        installRoot,
+        dataDirectory,
+        platform: "win32",
+        windowsSystemRoot: "C:\\Windows",
+        runningProcessPaths: [join(installRoot, "versions", "1.0.0", "lib", "runtime", "bun.exe")],
+        scheduleWindowsSelfUninstall: async () => {
+          throw new Error("spawn EACCES");
+        },
+      }),
+    ).rejects.toMatchObject({ code: "uninstall-failed" });
+    expect(existsSync(join(installRoot, "current"))).toBe(true);
+    expect(existsSync(join(installRoot, "versions"))).toBe(true);
+  });
+
+  it("encodes Windows deferred uninstall plans safely without shell interpolation or symlink traversal", () => {
+    expect(isManagedInstallRootEntry("current")).toBe(true);
+    expect(isManagedInstallRootEntry("versions")).toBe(true);
+    expect(isManagedInstallRootEntry("staging")).toBe(true);
+    expect(isManagedInstallRootEntry("installation.json")).toBe(true);
+    expect(isManagedInstallRootEntry(".current-abcdef012345")).toBe(true);
+    expect(isManagedInstallRootEntry("notes.txt")).toBe(false);
+    expect(isManagedInstallRootEntry("..\\other")).toBe(false);
+
+    const trickyRoot = "C:\\Users\\O'Neil $env\\AppData\\Local\\Octant;dir\\headless\\install";
+    const script = buildWindowsDeferredUninstallScript({
+      pid: 9876,
+      installRoot: `\\\\?\\${trickyRoot}`,
+      managedEntries: ["current", "versions", "installation.json"],
+    });
+    // Raw path characters must never be interpolated into PowerShell syntax.
+    expect(script).not.toContain("O'Neil");
+    expect(script).not.toContain("Octant;dir");
+    expect(script).toContain("$proc.WaitForExit()");
+    expect(script.indexOf("$proc.WaitForExit()")).toBeLessThan(
+      script.indexOf("$removeDeadline = [DateTime]::UtcNow.AddSeconds(20)"),
+    );
+    expect(script).toContain("ReparsePoint");
+    expect(script).toContain("GetFileSystemEntries($installRoot).Length -eq 0");
+
+    const encodedMatch = /FromBase64String\('([A-Za-z0-9+/=]+)'\)/.exec(script);
+    expect(encodedMatch?.[1]).toBeDefined();
+    const decoded = JSON.parse(Buffer.from(encodedMatch?.[1] ?? "", "base64").toString("utf8")) as {
+      readonly pid: number;
+      readonly installRoot: string;
+      readonly managedEntries: string[];
+    };
+    expect(decoded).toEqual({
+      pid: 9876,
+      installRoot: trickyRoot,
+      managedEntries: ["current", "versions", "installation.json"],
+    });
+
+    expect(() =>
+      buildWindowsDeferredUninstallScript({
+        pid: 9876,
+        installRoot: "C:\\Octant\\install",
+        managedEntries: ["versions", "user-notes.txt"],
+      }),
+    ).toThrow(/unmanaged entry/);
   });
 });
 
