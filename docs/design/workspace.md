@@ -811,11 +811,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Code › Coordinators › **Show workers** has two
-  checkboxes, both off by default: **In the sidebar** (workers listed folded
-  under their coordinator) and **On the board** (worker cards and the
-  Coordinator filter). A Code Project's overview has **Use Settings**, on by
-  default, and the same two checkboxes; once Use Settings is turned off the
+- **Show workers.** Settings › Code › Coordinators › **Show workers** is one
+  select among the page's selects, **Nowhere else** by default: **In the
+  sidebar** (workers listed folded under their coordinator), **On the board**
+  (worker cards and the Coordinator filter) or **Sidebar and board**. Two
+  checkboxes there were the only inline pair on the page, their words a size
+  larger than every control's. A Code Project's overview has **Use Settings**,
+  on by default, and two checkboxes, **In the sidebar** and **On the board**;
+  once Use Settings is turned off the
   Project's choice wins over Settings, and turning it on again removes the
   Project's entry. It is a view preference stored with the other Code settings
   (`coordinatorWorkerListing`, with per-Project overrides in

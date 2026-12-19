@@ -1292,11 +1292,12 @@ inactivity** (off, with **Days of inactivity** 1 to 365, default 30), an
 **Advanced cleanup** `SettingsDisclosure` holding **Clean up settled
 worktrees** (off, with **Days after settling** 0 to 365, default 2, where 0
 removes at the next pass), **Clean up unchanged worktrees** (off), and
-**Ignored files on automatic cleanup** (Keep worktrees with ignored files by
-default, or Remove ignored files while keeping uncommitted edits and untracked
-files, disclosing that `.env` and build caches such as `node_modules` are
-deleted), and on local hosts a **Run cleanup now** action that runs a sweep
-immediately and refreshes the lists below. Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
+**Ignored files on automatic cleanup** (Keep them by default, or Remove them
+while keeping uncommitted edits and untracked files, disclosing that `.env`
+and build caches such as `node_modules` are deleted), and on local hosts the
+group's last row, **Check every worktree now** with **Run cleanup now**, that
+runs a sweep immediately and refreshes the lists below (a group of its own
+under no heading, it read as a section that had lost its name). Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
 a line of Project, branch in mono, and size ("more than" when the count stopped
 early), then the folder in mono. Each row's secondary **Remove** opens
 `OctantConfirmDialog` in the destructive role ("Remove this worktree?", Cancel

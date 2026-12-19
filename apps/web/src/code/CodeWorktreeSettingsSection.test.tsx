@@ -104,7 +104,7 @@ describe("CodeWorktreeSettingsSection", () => {
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Ignored files on automatic cleanup" }),
-      "Remove ignored files (keep edits & untracked)",
+      "Remove them",
     );
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({ worktrees: { cleanup: { ignoredFiles: "remove" } } }),
