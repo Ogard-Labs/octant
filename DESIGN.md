@@ -1724,7 +1724,11 @@ float follows [Translucency](#translucency).
   body says what comes first; held beside a ready step, Hand off's Write
   hand-off was a grey third look. Glass: secondary and ghost fills
   are ink washes; outline rests on the card step; default and solid keep their
-  fills.
+  fills. On a destination page (Home, the Board, the Inbox, To-dos, To review,
+  Agents, Automations) an outline button rests on the in-page card's fill
+  (`--octant-card-surface`), a step lighter than the page in dark: on the
+  page's card token, darker than those pages' ground, Workflows' Open Settings
+  read as a hole in the page.
 - **Keyboard and accessibility.** A native button; an icon-only button always
   has a label and a tooltip.
 - **Do.** Use `bare` for a card-shaped button whose feature owns its face, `chip`

@@ -343,3 +343,9 @@
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
 }
+
+/* An outline button rests on the in-page card's fill, a step lighter than the
+   page in dark; on the page's card token it stood darker, a hole in the page. */
+.todos-page {
+  --octant-outline-rest: var(--octant-card-surface);
+}

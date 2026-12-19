@@ -388,3 +388,9 @@
     column-gap: 2px;
   }
 }
+
+/* An outline button rests on the in-page card's fill, a step lighter than the
+   page in dark; on the page's card token it stood darker, a hole in the page. */
+.inbox-page {
+  --octant-outline-rest: var(--octant-card-surface);
+}
