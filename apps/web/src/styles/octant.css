@@ -5288,12 +5288,17 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   text-align: left;
   border-radius: var(--oct-radius-sm);
 }
-.composer-row .composer-model-picker__trigger {
+/* Work's Project chooser stands in this row: it wears the fill the tray's
+   chooser does (surface.css), never bare beside a filled model pill. */
+.composer-row .composer-model-picker__trigger,
+.composer-row .composer-folder-selector__trigger {
   background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
   color: var(--oct-fg);
 }
 .composer-row .composer-model-picker__trigger:hover:not(:disabled),
-.composer-row .composer-model-picker__trigger[aria-expanded="true"] {
+.composer-row .composer-model-picker__trigger[aria-expanded="true"],
+.composer-row .composer-folder-selector__trigger:hover:not(:disabled),
+.composer-row .composer-folder-selector__trigger[aria-expanded="true"] {
   background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 

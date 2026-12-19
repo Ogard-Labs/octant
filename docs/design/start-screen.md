@@ -274,7 +274,8 @@ picker. Switching between the two keeps unsent content in Drafts.
    checkout, with optional setup such as Create from at the other end.
    Tab follows the visible controls. The model and mode sit below the prompt
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
-3. **The mode's suggestions**, one row of plain chips centred under the box:
+3. **The mode's suggestions**, one row of chips centred under the box, each
+   led by its 16px mark in Code as in Chat:
    Code's four prompts appear once a Project is selected and a usable model is
    available. Until then a short line explains what Send needs. Chat shows
    starter ideas and Work has none. A chip fills

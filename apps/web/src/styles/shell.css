@@ -3301,11 +3301,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   background: var(--octant-workspace);
 }
 
-.new-thread-welcome__mark {
-  margin-bottom: 4px;
-  color: var(--oct-accent-fg);
-}
-
 /* Worker limits and model routing sit under the composer so the work comes first. */
 .coordinator-draft-settings {
   display: flex;

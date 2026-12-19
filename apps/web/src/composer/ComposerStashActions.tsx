@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -185,6 +185,7 @@ function BoundComposerStashActions(
             onValueChange={() => {}}
             selectionMode="action"
             trigger={<Plus size={16} />}
+            triggerClassName={octantButtonClassName({ variant: "secondary", size: "icon" })}
             triggerLabel="Draft actions"
             triggerTitle="Draft actions"
             value=""

@@ -93,7 +93,17 @@ import {
   type PickerGroup,
   type WorkerRoles,
 } from "@octant/domain";
-import { Folder, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
+import {
+  BookOpen,
+  Bug,
+  FileSearch,
+  FlaskConical,
+  Folder,
+  GitBranch,
+  Network,
+  ShieldCheck,
+  X,
+} from "../ui/icons";
 import {
   Suspense,
   useCallback,
@@ -325,7 +335,7 @@ export interface DraftThreadWorkspaceProps {
 
 /**
  * Ready-made first prompts for a Code thread. Four, because they stand on one
- * row of plain chips under the composer. Each is a complete instruction the
+ * row of chips under the composer, each led by its mark as Chat's are. Each is a complete instruction the
  * agent can act on in any repository, so choosing one is a real start rather
  * than a label to finish; the chip's description is the instruction itself,
  * so nobody has to choose one to find out what it asks.
@@ -334,24 +344,28 @@ const CODE_SUGGESTIONS: ReadonlyArray<CodeComposerSuggestion> = [
   {
     id: "fix-failing-test",
     label: "Fix a failing test",
+    icon: Bug,
     prompt:
       "Run the test suite, find the failing test, and fix the root cause without weakening the test.",
   },
   {
     id: "add-tests",
     label: "Add missing tests",
+    icon: FlaskConical,
     prompt:
       "Find the least-tested module that matters most and add focused tests for its observable behavior.",
   },
   {
     id: "explain-codebase",
     label: "Explain this codebase",
+    icon: BookOpen,
     prompt:
       "Explain how this repository is organised: entry points, main modules, how data flows, and how to run it.",
   },
   {
     id: "review-changes",
     label: "Review my changes",
+    icon: FileSearch,
     prompt:
       "Review the uncommitted changes on this branch for bugs, missing tests, and unclear code, and list what to fix.",
   },
