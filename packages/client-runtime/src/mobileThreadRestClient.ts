@@ -14,10 +14,10 @@ import {
 /**
  * What the phone may do to a thread's place in the list, through the same
  * commands a desktop row menu sends: snooze it until a time, wake it, put it
- * away or reopen it, and pin or unpin a Code thread (the phone pins Code
- * threads only; a Chat or Work thread is pinned from the computer, and the
- * phone lists it as pinned). It may also rename, archive or restore a thread, and mark a
- * Code thread done. A Work thread's Done needs its delivery target, which a
+ * away or reopen it, and pin or unpin it, each through its own mode's command
+ * (a host older than the Chat and Work pin refuses those, and its sentence
+ * shows). It may also rename, archive or restore a thread, and mark a Code
+ * thread done. A Work thread's Done needs its delivery target, which a
  * row does not carry, so it is refused here and left to Settle. The host checks
  * authority and the thread's version.
  */
@@ -51,7 +51,7 @@ function commandKind(
   action: MobileThreadRestAction,
   mode: MobileInboxRow["mode"],
 ): string | undefined {
-  if (action.kind === "pin") return mode === "code" ? "pin-code-thread" : undefined;
+  if (action.kind === "pin") return `pin-${mode}-thread`;
   if (action.kind === "auto-settle") return `set-${mode}-thread-auto-settle`;
   if (action.kind === "mark-done") return mode === "code" ? "mark-code-thread-done" : undefined;
   if (action.kind === "rename") return `rename-${mode}-thread`;
@@ -77,10 +77,7 @@ export async function setMobileThreadRest(input: {
   if (kind === undefined) {
     return {
       status: "refused",
-      message:
-        input.action.kind === "pin"
-          ? "Only a Code thread can be pinned from the phone."
-          : "Only a Code thread can be marked done from the phone. Settle this one instead.",
+      message: "Only a Code thread can be marked done from the phone. Settle this one instead.",
     };
   }
   return postThreadCommand(input.transport, input.row, {

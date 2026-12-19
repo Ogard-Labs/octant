@@ -75,7 +75,7 @@ const action = (offered: ThreadRowAction): ThreadRowActionOffer => ({
 
 /**
  * What a thread row offers on the phone, in the desktop row menu's order:
- * Snooze or Wake, Settle or Un-settle, (Code only) Pin and Mark done, Never
+ * Snooze or Wake, Settle or Un-settle, Pin or Unpin, (Code only) Mark done, Never
  * settle automatically (or back to the default), Rename, Mark as read or
  * unread, and Archive last under More. A session that may only watch is offered
  * the read marks alone, which change nothing on the computer.
@@ -114,14 +114,14 @@ export function threadRowActions(
   return [
     snoozeOffer(row, shelf, lifecycle, awaitingInput, now),
     settleOffer(shelf, lifecycle, row.live === "working", awaitingInput),
+    action({
+      id: "pin",
+      label: row.pinned === true ? "Unpin" : "Pin",
+      icon: row.pinned === true ? "pin" : "pin-outline",
+      run: { kind: "pin", pinned: row.pinned !== true },
+    }),
     ...(row.mode === "code"
       ? [
-          action({
-            id: "pin",
-            label: row.pinned === true ? "Unpin" : "Pin",
-            icon: row.pinned === true ? "pin" : "pin-outline",
-            run: { kind: "pin", pinned: row.pinned !== true },
-          }),
           action({
             id: "mark-done",
             label: "Mark done",

@@ -44,17 +44,36 @@ describe("changing a thread's place in the list from the phone", () => {
     expect(result).toEqual({ status: "refused", message: "Snoozing is paused." });
   });
 
-  it("refuses to pin a Chat or Work thread without asking the host, as the phone pins Code threads only", async () => {
-    const { transport, sent } = recordingTransport(() => new Response("{}"));
-    const result = await setMobileThreadRest({
+  it("pins a Chat and a Work thread through their own commands, and shows an older host's refusal in its words", async () => {
+    const { transport, sent } = recordingTransport(
+      () =>
+        new Response(JSON.stringify({ message: "This computer does not know that command." }), {
+          status: 400,
+        }),
+    );
+    const chat = await setMobileThreadRest({
       transport,
       row: { mode: "chat", threadId, version: 1 },
       action: { kind: "pin", pinned: true },
     });
-    expect(sent).toEqual([]);
-    expect(result).toEqual({
+    await setMobileThreadRest({
+      transport,
+      row: { mode: "work", threadId, version: 2 },
+      action: { kind: "pin", pinned: false },
+    });
+    expect(sent).toEqual([
+      {
+        path: "/api/chat/commands",
+        body: { kind: "pin-chat-thread", pinned: true, threadId, expectedVersion: 1 },
+      },
+      {
+        path: "/api/work/threads/commands",
+        body: { kind: "pin-work-thread", pinned: false, threadId, expectedVersion: 2 },
+      },
+    ]);
+    expect(chat).toEqual({
       status: "refused",
-      message: "Only a Code thread can be pinned from the phone.",
+      message: "This computer does not know that command.",
     });
   });
 
