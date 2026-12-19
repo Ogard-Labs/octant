@@ -185,10 +185,23 @@
   margin-bottom: var(--oct-space-3);
 }
 
-.zen-thread-picker__results {
+/* The list scrolls under the sheet's head and fades where the sheet cuts it,
+   over room kept below the last row, so a row cut at the edge reads as more
+   below and the last one ends clear of the fade. */
+.zen-thread-picker {
+  overflow: hidden;
+}
+
+.zen-thread-picker > .zen-thread-picker__results {
   display: grid;
+  min-height: 0;
+  flex-shrink: 1;
+  align-content: start;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-3);
+  padding-block-end: var(--oct-space-6);
+  overflow-y: auto;
+  mask-image: linear-gradient(#000 calc(100% - var(--oct-space-6)), transparent);
 }
 
 .zen-thread-picker__entry {
@@ -197,9 +210,8 @@
   justify-content: space-between;
   gap: var(--oct-space-6);
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-fg-soft);
+  background: var(--oct-fill-3);
 }
 
 /* Navigator's panel draws to the card's edges, as it does in its dialog, and

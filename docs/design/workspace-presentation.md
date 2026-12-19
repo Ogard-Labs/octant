@@ -2058,10 +2058,14 @@ beside their terminals, a browser, a canvas and notes. No other surface mixes
 modes; a split tree holds one. The account menu, the command palette and
 Settings › Keybindings name it the Zen desk, and an empty space asks for
 threads to put side by side, on an opaque dark card rather than frost, so it
-reads over any picture. The card, the dock and the spaces pill are night
-chrome in both themes: the desk's ground is a night photo whichever theme the
-app wears, and in light a white card and pale frosted keys were the brightest
-things on it. That empty desk's sentence names **Threads** and **Add**, so
+reads over any picture. The card, the dock, the spaces pill and the Threads
+sheet are night chrome in both themes: the desk's ground is a night photo
+whichever theme the app wears, and in light a white card, pale frosted keys and
+a pale sheet were the brightest things on it. Night chrome draws the focus edge
+in its own light ink, where the theme's dark edge vanished on the dark pill.
+The Threads sheet names each thread's model in words, with the id in its
+tooltip, and its list scrolls under the sheet's head and fades where the sheet
+cuts it. That empty desk's sentence names **Threads** and **Add**, so
 those two carry their names on the Navigator bar, and so does **Exit Zen**,
 because the way out should never be a glyph to decode; the other three
 controls stay glyphs with tooltips. Its calm ground, pictures and timer are how the
