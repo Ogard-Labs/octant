@@ -77,7 +77,6 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
 import { CanvasToolRail } from "./CanvasToolRail";
@@ -2635,42 +2634,39 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {kindTools}
       <span className="canvas-workspace-tab__spacer" />
+      {/* Comments and Share show their words, so they carry no tooltip that
+          repeats them; a held Share says why in its own title. */}
       {commentsAvailable && !foldsTools ? (
-        <OctantTooltip label="Comments" side="bottom">
-          <OctantButton
-            aria-expanded={commentsOpen}
-            aria-label={
-              openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
-            }
-            onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
-            type="button"
-            variant={commentsOpen ? "secondary" : "ghost"}
-          >
-            <MessageSquare aria-hidden="true" size={16} />
-            <span className="canvas-workspace-tab__tool-word">Comments</span>
-            {openThreads.length === 0 ? null : (
-              <span className="canvas-workspace-tab__count">{openThreads.length}</span>
-            )}
-          </OctantButton>
-        </OctantTooltip>
+        <OctantButton
+          aria-expanded={commentsOpen}
+          aria-label={
+            openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
+          }
+          onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
+          type="button"
+          variant={commentsOpen ? "secondary" : "ghost"}
+        >
+          <MessageSquare aria-hidden="true" size={16} />
+          <span className="canvas-workspace-tab__tool-word">Comments</span>
+          {openThreads.length === 0 ? null : (
+            <span className="canvas-workspace-tab__count">{openThreads.length}</span>
+          )}
+        </OctantButton>
       ) : null}
       {shareItem === undefined || foldsTools ? null : (
-        // A held Share says why in its own title, so only the ready one has the chip.
-        <OctantTooltip disabled={shareItem.description !== undefined} label="Share" side="bottom">
-          <OctantButton
-            disabled={shareItem.disabled === true}
-            onClick={() => {
-              setExportTargetId(undefined);
-              setDialog("share");
-            }}
-            title={shareItem.description}
-            type="button"
-            variant="ghost"
-          >
-            <Share2 aria-hidden="true" size={16} />
-            <span className="canvas-workspace-tab__tool-word">Share</span>
-          </OctantButton>
-        </OctantTooltip>
+        <OctantButton
+          disabled={shareItem.disabled === true}
+          onClick={() => {
+            setExportTargetId(undefined);
+            setDialog("share");
+          }}
+          title={shareItem.description}
+          type="button"
+          variant="ghost"
+        >
+          <Share2 aria-hidden="true" size={16} />
+          <span className="canvas-workspace-tab__tool-word">Share</span>
+        </OctantButton>
       )}
       {overflowItems.length === 0 && tabActions.length === 0 ? null : (
         <OctantMenu

@@ -1810,7 +1810,9 @@ beside the thread rather than in a tab. A Chat Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open
 artifact has one bar under the dock's tabs: its name, version and **All
 artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
-second bar of tools above or below it. The bar has one layout at every
+second bar of tools above or below it. Comments and Share show their words and
+carry no tooltip (a "Comments" chip under the word "Comments" said it twice);
+a held Share says why in its title. The bar has one layout at every
 width: the name, its version right after it on the first row, and the tools
 at the row's end where they fit, else whole on a second row inside the same
 bar. The name leaves the version its room, so it is shortened only where it is
