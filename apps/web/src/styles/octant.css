@@ -632,12 +632,15 @@ svg :focus-visible {
 }
 
 /* A container that takes focus only to hold the keyboard shows no edge of its
-   own; the item inside it that the user is on shows one. A text field shows
+   own; the item inside it that the user is on shows one. A menu's row is lit
+   by the fill alone, as under the pointer: the keys and the pointer move one
+   highlight, and a ring on the keyboard's row drew one row two ways. A text field shows
    its caret and its own edge stepped up instead (the input edge in
    components.css), however focus arrived: New to-do opened by keys drew the
    2px edge round its field while New plan, opened by the pointer, only
    stepped its edge, two focus looks for one field. */
 .oct-field:is(input, textarea):focus-visible,
+.oct-menu-option:focus-visible,
 .octant-menu__positioner:focus-visible,
 .octant-dialog__popup:focus-visible,
 .octant-sheet__popup:focus-visible,
@@ -2724,16 +2727,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .palette-item[aria-selected="true"] {
   background: var(--oct-fg-soft);
   color: var(--oct-fg);
-}
-.palette-foot {
-  display: flex;
-  gap: var(--oct-space-4);
-  padding: var(--oct-space-2) var(--oct-space-4);
-  border-top: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
 }
 
 /* ══════════════════════════════════════════════════════════════════════

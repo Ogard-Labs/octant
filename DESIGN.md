@@ -1148,7 +1148,9 @@ stepped up (ink 30% under the pointer, the input edge by keyboard, the same
 weight). _Why:_ a dialog opened by keys drew a 2px edge round its first field
 while the same dialog opened by the pointer only stepped the field's edge, two
 focus looks for one field. A container that only holds the keyboard (menu, dialog,
-listbox, preview card) shows no edge; its item does. The composer frame draws
+listbox, preview card) shows no edge; its item does, except a menu's row, which
+the keys light with the hover fill alone, as the pointer does: they move one
+highlight, and a 2px edge on the keyboard's row drew the same current row two ways. The composer frame draws
 no edge. Focusing the prompt strengthens the writing surface's own inset line. Recipes paint no ring or halo; feature CSS never suppresses, recolours
 or doubles it; `--octant-focus-ring` is never the indicator.
 
@@ -2019,7 +2021,8 @@ is costly to render mounts only while open.
   drawn off as well as on; its line wraps at the width the other rows set and
   never widens the menu. An item or action marked `destructive` draws its
   label and icon in the danger ink (see Menus).
-- **States.** Highlighted row `--octant-float-hover`; a chosen radio carries a
+- **States.** Highlighted row `--octant-float-hover`, from the keys as from the
+  pointer, with no focus edge; a chosen radio carries a
   check, never a fill; disabled 0.75. Glass: dense float.
 - **Accessibility.** Opens on the current choice. A pick closes the menu and
   returns focus to the trigger. If an action opens a dialog, the dialog keeps
