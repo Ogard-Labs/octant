@@ -104,6 +104,41 @@ describe.each(placements)("a converted tool placed %s", (placement) => {
     expect(onKey).toHaveBeenCalledWith("home");
   });
 
+  it("hands up the device's state alone while no device is chosen, not the tab's name again", () => {
+    const items = hosted(
+      placement,
+      <DeviceToolbar
+        controls={{
+          device: false,
+          hardware: false,
+          back: true,
+          screenshot: false,
+          typeText: false,
+          openUrl: false,
+          recordScreen: false,
+          recording: false,
+          rotate: false,
+          volume: false,
+          switchDevice: false,
+          stopLiveView: false,
+          shutdown: false,
+        }}
+        devices={[]}
+        dot="idle"
+        label="Android emulator"
+        onKey={() => {}}
+        onMenu={() => {}}
+        onScreenshot={() => {}}
+        state="Not set up"
+        title="Android emulator"
+        wide
+      />,
+    );
+    expect(items()).toEqual([
+      expect.objectContaining({ id: "state", text: "Not set up", dot: "idle" }),
+    ]);
+  });
+
   it("keeps the Side Chat's own row for what it is about", () => {
     hosted(placement, <SideChatPanel renderSidecar={() => null} sourceTitle="Fix the build" />);
     expect(screen.getByText("About Fix the build")).toBeInTheDocument();
@@ -270,6 +305,27 @@ describe("a desktop's controls under the fold", () => {
     maximumExpiresAt: "2026-10-27T16:00:00.000Z",
     idleMinutes: 15,
     updatedAt: "2026-10-27T12:00:05.000Z",
+  });
+
+  it("hands up the desktop's state alone while none is chosen, not the tab's name again", () => {
+    const items = hosted(
+      "side",
+      <DesktopToolbar
+        describe={() => "This host"}
+        leases={[]}
+        now={() => Date.parse("2026-10-27T12:05:00.000Z")}
+        onExtend={() => {}}
+        onRelease={() => {}}
+        onSelect={() => {}}
+        pending={undefined}
+        selected={undefined}
+        state={{ kind: "loading" }}
+        title="Desktop"
+      />,
+    );
+    expect(items()).toEqual([
+      expect.objectContaining({ id: "state", text: "Checking", dot: "idle", cue: true }),
+    ]);
   });
 
   it("keeps Extend and Release reachable in the More menu once the bar has folded them", async () => {
