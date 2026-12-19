@@ -312,7 +312,11 @@ so it cannot cover the submenu arrows, and while a notice shows, which
 stands over everything at the window's top and would cover the card. The card
 names the thread's model as the composer does ("Atlas Large"), after its
 provider's glyph, never the provider's name and the rest of the model's
-("Atlas · Large"). On hover or keyboard focus, the first action on a Snoozed row
+("Atlas · Large"); a provider with no drawn logo takes the outline chip mark,
+the line style of the card's other facts, since its letters in a 16px disc
+read as a 7px "A". Under its row, in a narrow window, the card puts its age on
+a line of its own under the title, which beside the age had 141px and wrapped
+to four lines. On hover or keyboard focus, the first action on a Snoozed row
 is **Wake** with the same ringing bell used in the menus. Keep **Settle**
 beside it and leave Pin or Unpin in the menus.
 When desktop actions appear, the trailing wake label yields
