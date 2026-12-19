@@ -562,7 +562,9 @@ of three host-drawn pieces:
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
-  its slot.
+  its slot. A pinned thread's line keeps its age whole and cuts the facts
+  before it, so the chip beside a narrow row cuts a branch rather than
+  reading "22m" as "2…".
 - **Figures** show up to four facts, two to a row in a narrow tile. At 44rem
   of tile width, four counts fit on one row. Placeholder bars hold the space
   for pending figures.

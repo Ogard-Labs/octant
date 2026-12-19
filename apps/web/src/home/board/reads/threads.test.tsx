@@ -427,8 +427,11 @@ describe("Pinned threads on Home", () => {
     const tile = await findWidget("Pinned threads");
 
     expect(within(tile).getByText("Waiting")).toBeVisible();
-    // The age is the thread's own last change, as the sidebar reads it.
-    expect(within(tile).getByText("Octant · main · 1m")).toBeVisible();
+    // The age is the thread's own last change, as the sidebar reads it, and
+    // stands apart so the chip beside it cuts the branch before the age.
+    const meta = tile.querySelector(".home-tile__row-meta");
+    expect(meta?.textContent).toBe("Octant · main · 1m");
+    expect(meta?.querySelector(".home-tile__row-meta-age")?.textContent).toBe(" · 1m");
     await user.click(within(tile).getByRole("button", { name: /Keep the list position/ }));
     expect(onOpenCard).toHaveBeenCalledExactlyOnceWith(boardCard);
   });

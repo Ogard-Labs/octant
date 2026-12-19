@@ -177,6 +177,23 @@
   line-height: var(--oct-line-meta);
 }
 
+/* A row whose chip narrows its line keeps its age whole and cuts the facts
+   before it (HomeTile). */
+.home-tile__row-meta:has(> .home-tile__row-meta-age) {
+  display: flex;
+}
+
+.home-tile__row-meta-lead {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.home-tile__row-meta-age {
+  flex: none;
+  white-space: pre;
+}
+
 .home-board__grid .home-tile__text {
   gap: 0;
 }
@@ -250,6 +267,7 @@
   .home-tile[data-size="small"]
   .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
   .home-tile__row-meta {
+  display: block;
   white-space: normal;
 }
 

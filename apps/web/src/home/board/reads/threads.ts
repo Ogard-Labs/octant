@@ -202,6 +202,7 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
             ...rest,
             id: `pinned:${entry.threadId}`,
             meta: [...row.meta.slice(0, 2), age],
+            wholeAge: true,
             ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
           };
         }
