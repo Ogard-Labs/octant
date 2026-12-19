@@ -30,6 +30,8 @@ well it responds:
 | Dashboards and charts  | 13 chart types plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks.                      | Cells of one dashboard cannot be filtered together, and a reading cannot be drilled into. A chart's look comes only from the workspace theme or a design system.                                                                                         |
 | Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, and Mermaid-subset import.                                                                                                | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                                                                        |
 | Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                               | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                                                           |
+| Whiteboards            | Diagram boards with deterministic layouts.                                                                                                                                                                                                           | No freeform board for sticky notes, shapes, and loose ideas.                                                                                                                                                                                             |
+| Motion                 | Generated video from video models.                                                                                                                                                                                                                   | No animation an agent writes, revises, and exports to video.                                                                                                                                                                                             |
 | Media and the rest     | Images (generated, Project, captured, kept), generated video, maps, plans with a Gantt view, code excerpts, diffs, and choice blocks.                                                                                                                | An image cannot say what must stay in frame when a layout crops it. Code is not coloured.                                                                                                                                                                |
 
 ## Principles every phase keeps
@@ -310,6 +312,49 @@ and listed to the person, as today. Libraries without an open source licence
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 before it is built.
 
+## Creating and editing with agents
+
+A person should be able to start a document, sheet, or presentation as quickly
+as in an office suite, edit it by hand, and hand any part of it to an agent at
+any moment.
+
+- **Quick starts.** **New document**, **New sheet**, and **New presentation**
+  open a blank, editable artifact in the chosen look at once. The Create Canvas
+  chooser and the Artifacts library header both offer them, beside the recipes
+  and your templates.
+- **Composer commands.** Octant's own `/` list gains `/doc`, `/sheet`, `/deck`,
+  and `/design`. Each opens the thread's newest artifact of that kind beside
+  the conversation, or, with words after it (`/deck launch review for the
+  board`), asks the thread's agent to make one. These are ordinary turns under
+  the thread's authority.
+- **Ask about a selection.** Selected text, cells, a slide, or layers offer
+  quick actions (rewrite, shorten, expand, translate, explain this formula,
+  chart this range, visualize this point) and a free prompt. They reuse the
+  element-scoped context selections that already work in Chat, Work, and Code,
+  and they widen from one element to several.
+- **Suggestions.** An agent's edit to a document, sheet, or deck can arrive as
+  suggestions instead of a new version: each change is marked in place, and the
+  person accepts or rejects it change by change or all at once. Accepted
+  changes are journaled as one version with the `agent-turn` stamp, and
+  rejected ones are never written. Suggestions are view state on the host until
+  accepted. No share or export carries them. A setting on the Canvas chooses
+  between suggestions and direct edits. Direct edits stay the default, so
+  today's behaviour is unchanged.
+- **Address comments.** **Ask agent to address comments** sends every open
+  comment of an artifact in one turn, as the existing send-to-agent does for
+  one. The agent replies to each with what it changed, and the person resolves
+  them. A comment may also anchor to several blocks, frames, or layers at once.
+- **Imports.** **Import…** opens a Word document, a Markdown file, or a
+  PowerPoint file as a new Canvas, beside the HTML and spreadsheet imports that
+  exist. Word and Markdown become typed blocks (headings, text, tables, images).
+  PowerPoint becomes a deck with one picture per slide plus each slide's text and
+  notes, ready for an agent to rebuild in the slide kit. The imports reuse the
+  bounded reader the XLSX import already has (size, inflation, entry, and
+  external-reference caps), carry the outside-content mark, and fetch nothing.
+- **Copy out.** **Copy as PNG** puts a frame, slide, chart, or diagram on the
+  clipboard, and **Copy data** puts a chart's or table's readings on the
+  clipboard as a Markdown table.
+
 ## Documents
 
 - **A structured editor in `rich-text` blocks.** ProseMirror (MIT) replaces
@@ -339,6 +384,10 @@ before it is built.
   mono face. Exports keep plain text with the language named.
 - **Reading view.** A long document can be read at a wider measure and larger
   type. This is view state and changes nothing stored.
+- **Inline references.** Text may mention an artifact, a Project file, or a
+  thread as a chip, typed with `@` in the editor. A chip is a link in a form the
+  host checks against what the reader may open, drawn as plain text where the
+  reader may not. It travels as its name in shares and exports.
 
 _Rationale:_ ProseMirror was chosen over Lexical because the stored form is
 Markdown and must survive a round trip unchanged. ProseMirror's strict document
@@ -373,6 +422,17 @@ that Octant does not need.
   scale, with the value still written in the cell.
 - **Styled XLSX.** The XLSX export writes the faces, fills, number formats, and
   frozen panes, still with no dependency.
+- **A formula bar.** The selected cell's formula is edited in a bar with
+  function names completed as they are typed, each function's arguments shown,
+  and the cells a formula reads outlined.
+- **Named ranges, sort, and filter views.** A sheet may name a range, and
+  formulas and charts may use the name. Sorting and filtering are view state,
+  as they are for tables, and never reorder stored rows.
+- **Summaries.** A summary table groups a sheet's rows by one or two columns and
+  totals, counts, or averages the rest, recomputed by a pure function in
+  `packages/domain` whenever the sheet changes.
+- **Chart from a selection.** A selected range offers **Chart this**, which adds
+  a chart block bound to that range through the existing `sourceSheet`.
 
 _Rationale:_ the following were rejected, because each is copyleft, commercially
 licensed, or replaces the block format with its own: HyperFormula (GPLv3 or a
@@ -496,6 +556,19 @@ as a single running design, shown with Play, for a person who brings one.
 - **Looks.** Charts take the look's series palette, and the axis, grid, and
   label inks stay as [Canvas visuals](canvas-visuals.md#data-visualisation)
   sets them.
+- **Three more chart types.** A waterfall for how a total is built up and
+  broken down, a bullet chart for a reading against its target and bands, and a
+  slope chart for change between two points. Each has a pure layout in
+  `packages/domain` and a readings table, as every chart type does.
+- **Data stories.** A document may pin a chart beside its text and step the
+  chart through named states (a highlighted series, a zoomed range, a note) as
+  the reader scrolls past each paragraph. The host draws the steps from typed
+  fields, and print, exports, and shares draw every state in order.
+- **Explorables.** A visualization that needs its own interaction (a simulation,
+  a custom D3 graphic) is a running design built with the library kit. It may
+  read the Canvas's own sheets and tables through the bridge, read-only, so it
+  stays in step with the numbers. That read is a new bridge capability, and the
+  threat model is updated for it before it is built.
 
 ## Diagrams and boards
 
@@ -505,12 +578,119 @@ as a single running design, shown with Play, for a person who brings one.
   reveal its nodes and edges in order, so an architecture is explained one tier
   at a time.
 
-## Designs and prototypes
+## Design Studio for designs and prototypes
 
+Design Studio today edits static frames on an artboard with layers, an
+inspector, fonts, comments, agent presence, and restore before a turn
+([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
+Running prototypes never open there. The aim is one studio where a person
+mocks up, designs, and prototypes with agents, from a first sketch to a
+clickable app and a handoff to code.
+
+**One studio for every tier**
+
+- **Design and Run.** A running prototype opens in Studio too, with a **Design**
+  and **Run** switch. In Design its markup is edited like a static frame, with
+  its script kept but not run, in the Studio sandbox (`allow-same-origin` and
+  nothing else). Run starts it in the running tier exactly as today. No frame
+  ever has both `allow-scripts` and `allow-same-origin`.
+- **Pages.** Studio lists a Canvas's designs as pages, each with its own frames,
+  and adds a page as a new `design` block. No schema change is needed.
+- **Responsive views.** A frame can be shown at several widths side by side. A
+  style set while a width is chosen is written as a media rule for that width,
+  through the existing `set-style` layer edit.
+
+**Working with agents**
+
+- **Point, select, and prompt.** Several layers or frames, or a region drawn
+  with a lasso, can be selected and sent to the agent with a prompt. The person
+  can also draw marks (an arrow, a circle, a scribble, a short note) over a
+  frame. The marks travel with the prompt as a picture and as the anchors they
+  cover, and they are never saved into the design.
+- **Explore directions in parallel.** **Explore** asks for two to five
+  directions, each with its own short brief and its own provider and model from
+  the new-thread picker. Each runs as its own thread and writes a named
+  direction, the directions show side by side, and the person adopts copy,
+  style, layout, or all of one, per element, as directions already allow.
+- **Critique.** **Critique** asks the agent to review the rendered frames
+  against a fixed rubric (hierarchy, spacing, alignment, contrast, consistency
+  with the look, and accessibility) and leave its findings as comments anchored
+  to layers, which **Address comments** can then act on.
+- **Start from a picture or a page.** A screenshot, a sketch photo, or a
+  captured web page (a browser capture, in Work and Code) can be the starting
+  point. The agent recreates it as editable layers in the chosen look.
+
+**Building blocks**
+
+- **Components.** A design may define components: markup with named slots,
+  placed as instances that name it in a
+  `data-octant-component` attribute. Editing a component
+  updates every instance, an instance may override slot text and the styles its
+  component exposes, and an instance can be detached. The Project's design
+  system components and the frame kit's appear in an **Assets** panel, and
+  `describe` teaches agents to use them.
 - **Page sections in the kit.** The frame kit gains token-only section patterns
-  for pages: hero, feature grid, testimonial, pricing, FAQ, and footer. A
-  landing page then starts from the same rhythm a deck does.
+  for pages: hero, feature grid, testimonial, pricing, FAQ, and footer, so a
+  landing page starts from the same rhythm a deck does.
+- **Icons and images in place.** An **Assets** panel inserts icons from the
+  icon set the app already bundles as inline SVG, which a static frame may hold.
+  A selected image layer offers **Generate image…** through the thread's image
+  generator, and the result is stored as a design asset, as generated images
+  already are.
+- **Size presets.** Frame presets gain print and social sizes (A4 and Letter
+  pages, a square post, a link card, a vertical story) beside the device sizes.
+
+**Prototyping**
+
+- **Interactions without code.** A **Prototype** tab connects a layer to a
+  frame by dragging. In a static design this writes a fragment link. In a flow
+  it adds a transition, an overlay, or a step with the flow block's existing
+  overlay, validation, and loading patterns. Play runs it.
+- **React prototypes.** An agent may write a running design as React
+  components in JSX, because that is what agents write best. The host turns the
+  JSX into plain script with a pinned transform (Sucrase, MIT) when it serves the
+  page, and React (MIT) comes from the library kit. The running tier, its
+  policy, and its containment are unchanged.
+- **Preview on a phone.** **Open on phone** sends the prototype to a paired
+  phone, or shows a QR code that the phone app reads, using the installed QR
+  library. The phone already opens a design page by single-use ticket in its
+  sandboxed web view.
+- **Record a walkthrough.** Play and Run can be recorded to a video file in the
+  host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
+  the library check, so a prototype can be shown where it cannot run.
+
+**Handing off**
+
+- **Build in Code.** **Build in Code** starts a Code thread in the Canvas's
+  Project with the design, its look or design system, and the chosen frames
+  attached, so an agent implements it in the Project's own stack under Code's
+  ordinary authority.
+- **Export.** Selected frames export as one PDF or as PNGs, and **Copy as PNG**
+  copies one frame. HTML export and **Save mockups as TSX** stay as they are.
 - **Brand on running designs** and the **library kit**, as above.
+
+_Rationale:_ every studio capability is either an edit the host already knows
+how to journal (layer edits, directions, comments, flows) or a running page
+under today's containment. Nothing here gives a frame new authority except the
+read-only data bridge for explorables, which waits for its threat model update.
+
+## New artifact kinds
+
+- **Whiteboards.** A freeform board for working ideas out with agents: sticky
+  notes, text, shapes, connectors, images, and named sections on an infinite
+  canvas, with the same zoom, pan, comments, and move journaling the diagram
+  boards have. An agent can add, cluster, and label notes, and turn a section
+  into a diagram, a document outline, or a deck. A new `whiteboard` block,
+  behind its own Canvas schema version, holds the notes as typed data, so every
+  export and share can draw it.
+- **Motion.** A short animation (an explainer, a product teaser, an animated
+  chart) is a running design with a timeline, built with the animation library
+  in the kit, and exported to video by the same recording path as a prototype
+  walkthrough. It sits in the library as a video artifact, with its source kept
+  so an agent can revise it.
+- **Data apps.** A prototype that reads the Canvas's own sheets through the
+  read-only bridge, so a small calculator, planner, or explorer works on the
+  person's real numbers without leaving the document.
 
 ## Media and the rest
 
@@ -528,17 +708,21 @@ either draws the feature or draws the named fallback. The share viewer is the
 authenticated viewer of a shared snapshot. The public link is drawn by the
 public share service without script ([Public links](#public-links)).
 
-| Feature                       | Canvas and Present   | Phone                                         | Share viewer                                  | Public link                       | HTML export                 | PDF and PNG | Word, Excel, PowerPoint              |
-| ----------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | ----------- | ------------------------------------ |
-| Looks and dark scheme         | Yes                  | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes         | Word and Excel styles; PPTX pictures |
-| Slide kit and typed slides    | Yes                  | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes         | PPTX pictures                        |
-| Builds and transitions        | Yes                  | Final state                                   | Builds; no transition                         | Final state                       | Final state                 | Final state | Final state                          |
-| Interactive slides            | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still       | Still                                |
-| Editor engine                 | Yes                  | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged   | Unchanged                            |
-| Figures and footnotes         | Yes                  | Phase decides: notes after the block at least | Yes                                           | Yes                               | Yes                         | Yes         | Word footnotes and captions          |
-| Sheet validation and look     | Yes                  | Values and tones                              | Values and tones                              | Values and tones                  | Values and tones            | Yes         | Excel validation and styles          |
-| Dashboard filters, drill      | Yes                  | No                                            | Starts unfiltered                             | Unfiltered                        | Unfiltered                  | Unfiltered  | Unfiltered                           |
-| Generated looks and templates | Yes                  | Their artifacts, as above                     | As above                                      | As above                          | As above                    | As above    | As above                             |
+| Feature                             | Canvas and Present   | Phone                                         | Share viewer                                  | Public link                       | HTML export                 | PDF and PNG                 | Word, Excel, PowerPoint              |
+| ----------------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | --------------------------- | ------------------------------------ |
+| Looks and dark scheme               | Yes                  | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes                         | Word and Excel styles; PPTX pictures |
+| Slide kit and typed slides          | Yes                  | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes                         | PPTX pictures                        |
+| Builds and transitions              | Yes                  | Final state                                   | Builds; no transition                         | Final state                       | Final state                 | Final state                 | Final state                          |
+| Interactive slides                  | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still                       | Still                                |
+| Editor engine                       | Yes                  | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged                   | Unchanged                            |
+| Figures and footnotes               | Yes                  | Phase decides: notes after the block at least | Yes                                           | Yes                               | Yes                         | Yes                         | Word footnotes and captions          |
+| Sheet validation and look           | Yes                  | Values and tones                              | Values and tones                              | Values and tones                  | Values and tones            | Yes                         | Excel validation and styles          |
+| Dashboard filters, drill            | Yes                  | No                                            | Starts unfiltered                             | Unfiltered                        | Unfiltered                  | Unfiltered                  | Unfiltered                           |
+| Suggestions                         | Yes, until accepted  | Accepted result only                          | Accepted result only                          | Accepted result only              | Accepted result only        | Accepted result only        | Accepted result only                 |
+| Whiteboards                         | Yes                  | Yes                                           | Yes                                           | Yes, drawn without script         | Yes                         | Yes                         | No                                   |
+| Studio components and interactions  | Yes                  | As drawn frames                               | As drawn frames                               | As drawn frames                   | Yes                         | Yes                         | PPTX pictures                        |
+| React prototypes, motion, data apps | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still; motion also as video | Still                                |
+| Generated looks and templates       | Yes                  | Their artifacts, as above                     | As above                                      | As above                          | As above                    | As above                    | As above                             |
 
 ## Rejected
 
@@ -585,6 +769,21 @@ that changes what people can do links a user guide PR.
    including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
    spike.
+10. **Creating and editing with agents.** Quick starts, composer commands,
+    actions on a selection, suggestions, addressing comments, comments on
+    several parts, imports, Copy as PNG, and Copy data. No new dependency.
+11. **Design Studio, first part.** Design and Run, pages, responsive views,
+    point and prompt with marks, parallel directions, critique, starting from a
+    picture or page, page sections, icons and generated images in place, size
+    presets, interactions without code, phone preview, Build in Code, and
+    selected-frame export. No new dependency.
+12. **Design Studio, second part.** Components and instances, and React
+    prototypes with their pinned transform.
+13. **Whiteboards, more charts, data stories, and sheet tools.** The
+    `whiteboard` block, waterfall, bullet, and slope charts, data stories, the
+    formula bar, named ranges, summaries, and chart from a selection.
+14. **Motion, recording, explorables, and data apps,** after the threat model
+    update for the read-only data bridge.
 
 ## Decisions
 
@@ -598,6 +797,10 @@ Maintainer decisions, 2026-12-19:
    exports to PDF.
 5. Interactive slides may run on public links after Run, and public links draw
    looks and decks.
+6. The six presets and their working names are approved.
+7. Octant should let a person make documents, sheets, presentations, and
+   visualizations as an office suite does, and work in Design Studio with
+   agents from mockup to prototype.
 
 ## Open questions
 
@@ -605,3 +808,9 @@ Maintainer decisions, 2026-12-19:
    phase 1.
 2. Should templates and saved looks travel to other computers through artifact
    replica sync, or stay on the host?
+3. Should reviewers on a public link be able to comment, with their comments
+   coming back to the host? That would bring anonymous input into the host, so
+   it needs its own rule for identity, limits, and abuse.
+4. Should a design-tool file be importable through a connector plugin? That
+   needs a network connection and credentials, which the plugin boundary would
+   have to govern.
