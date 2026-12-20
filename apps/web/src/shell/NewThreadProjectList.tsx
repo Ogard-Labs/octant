@@ -187,7 +187,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
           activeDescendantId={active >= 0 && rows.length > 0 ? optionId(active) : undefined}
           aria-label="Search Projects"
           autoComplete="off"
-          controlsId={RESULTS_ID}
+          controlsId={rows.length > 0 ? RESULTS_ID : undefined}
           expanded={rows.length > 0}
           onChange={(event) => {
             setQuery(event.target.value);

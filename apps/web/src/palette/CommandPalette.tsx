@@ -217,7 +217,7 @@ export function CommandPalette() {
               activeDescendantId={active >= 0 ? optionId(active) : undefined}
               aria-label="Search commands"
               autoComplete="off"
-              controlsId={RESULTS_ID}
+              controlsId={results.length > 0 ? RESULTS_ID : undefined}
               expanded={results.length > 0}
               onChange={(event) => {
                 activeCommandIdRef.current = undefined;

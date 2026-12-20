@@ -536,7 +536,10 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             Cancel
           </OctantButton>
           <OctantButton
-            {...(createHeld === undefined ? {} : { "aria-describedby": "create-project-reason" })}
+            // Only while the reason is drawn: it is not while a folder is chosen.
+            {...(createHeld === undefined || submitting || choosing
+              ? {}
+              : { "aria-describedby": "create-project-reason" })}
             disabled={submitting || choosing || createHeld !== undefined}
             type="submit"
           >
