@@ -1661,7 +1661,9 @@ it fits. A temporary view offers Back and leaves decisions, drafts and
 running tools intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
 
 The Environment header keeps Pin and Close in view above the scrolling
-groups. Section headings, 32px rows and inset rules share 20px edges.
+groups. Beside a thread, unpinned it is a card clear of the pane's edges and
+as tall as its content; pinned it is a full-height column on the pane line.
+Section headings, 32px rows and inset rules share 20px edges.
 A 16px glyph leads each row. Secondary details end on the trailing edge.
 Menus have a chevron. Tool shortcuts use the selected tool's icon accent.
 See [Environment](docs/design/workspace-presentation.md#environment-tool)

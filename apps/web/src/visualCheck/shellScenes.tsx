@@ -5,7 +5,7 @@ import {
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { HostConnectionNotice } from "../host/HostConnectionNotice";
 import { QuitHint } from "../shell/windowNotice";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
@@ -139,6 +139,11 @@ interface ShellWindow {
   readonly panelHidden?: boolean;
   /** The thread's side panel toggle asked for the panel beside Environment's card alone. */
   readonly panelAsked?: boolean;
+  /**
+   * Environment is pinned to the thread: a column flush against the pane, on
+   * the pane's line, instead of a card standing clear of it.
+   */
+  readonly environmentPinned?: boolean;
   /** The pane shows the open Project's own page instead of the thread. */
   readonly projectPage?: boolean;
   /**
@@ -356,6 +361,19 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     panelAsked: true,
   },
   {
+    // The same window as `shell-open-no-rail` with Environment pinned: the
+    // column runs the pane's height against the thread, its leading line and
+    // the line under its header both the pane's, where the unpinned card
+    // stands clear of the pane's top, trailing edge and foot.
+    id: "shell-environment-pinned",
+    iconRail: "hidden",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: true,
+    environmentPinned: true,
+  },
+  {
     // An outage takes precedence over an update, with Environment open.
     id: "shell-notices-stack",
     iconRail: "always",
@@ -563,12 +581,28 @@ function TerminalTool() {
   );
 }
 
+/**
+ * Environment's pin is one choice for the window, kept on the device: written
+ * before the card reads it, so each picture shows the state it names.
+ */
+function useEnvironmentPin(pinned: boolean) {
+  useState(() => {
+    try {
+      globalThis.localStorage.setItem("octant:environment-pinned", pinned ? "true" : "false");
+    } catch {
+      // A page with storage blocked draws the card unpinned.
+    }
+    return pinned;
+  });
+}
+
 function ShellWindowScene(props: {
   readonly window: ShellWindow;
   readonly theme: ThemeSettings;
   readonly thread: ReactNode;
 }) {
   const { desktop, iconRail, sidebarHidden } = props.window;
+  useEnvironmentPin(props.window.environmentPinned === true);
   const reader = props.window.reader === true;
   const projectPage = props.window.projectPage === true;
   const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;

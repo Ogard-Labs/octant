@@ -1175,9 +1175,17 @@ panel's does.
    not be seen.
 
 The Environment region keeps **Pin Environment to thread** and **Close
-Environment** above one scrolling body. Pin and Unpin preserve the current
-layout and store the choice locally, including while the inspector borrows
-a pane. Close dismisses the inspector without changing that choice.
+Environment** above one scrolling body. Pin and Unpin keep the thread's
+width and store the choice locally, including while the inspector borrows
+a pane. Beside the thread the pin says how the inspector stands in its
+track. Unpinned it is a card on the pane: 8px clear of the pane's top and
+trailing edge and 12px of its foot, with the card's corner and hairline,
+and only as tall as what it holds. Pinned it is a column of the pane:
+flush and full height, on the pane line against the thread, with the same
+line under its header. The card's 8px comes out of its own width, never the
+thread's. Why: both stood full height in the same track, so the pin moved
+one hairline and read as doing nothing. Close dismisses the inspector
+without changing that choice.
 A draft's controls stay inside the draft column, even when the header shows
 only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.

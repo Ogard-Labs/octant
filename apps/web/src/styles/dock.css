@@ -142,6 +142,19 @@
   }
 }
 
+/* Unpinned beside the thread it is a card on the pane: clear of the pane's
+   top, trailing edge and foot, and only as tall as what it holds. Pinned,
+   below, it is a column of the pane. Both keep the pane's own track, so
+   nothing arrives behind either. Drawn full height in that track whatever the
+   pin said, the two differed by one hairline and read as the same panel. The
+   trailing inset comes out of the card's width (FloatingEnvironment), not out
+   of the thread's. */
+.floating-environment[data-placement="column"]:not([data-pinned="true"]) {
+  align-self: start;
+  max-height: calc(100% - var(--oct-space-2) - var(--oct-space-3));
+  margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
+}
+
 html[data-octant-increased-contrast="true"] .floating-environment {
   outline-color: var(--octant-border-strong);
 }
@@ -159,6 +172,21 @@ html[data-octant-increased-contrast="true"] .floating-environment {
     box-shadow: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  /* A column stands against the thread on a line, as the side panel does, and
+     its header's line is the same one: a border, so forced colours keeps it. */
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"] {
+    border-inline-start: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  }
+
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"]
+    > .floating-environment__controls {
+    border-bottom-color: var(--octant-pane-line, var(--oct-hairline));
   }
 }
 
