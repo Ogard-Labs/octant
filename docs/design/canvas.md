@@ -699,17 +699,19 @@ and no authority: the thread runs under its own ordinary authority.
   **Keep** names the saved answer and its option, never a Canvas or a
   version, and the host keeps exactly the pinned Canvas at the pinned
   version, through the person's own library route from their window, as
-  **Save this look** and **Save as template…** do. An agent that later points
-  the option at another Canvas, or reworks the Canvas it named, changes
-  nothing the person keeps. Sending or saving the same choice again keeps the
-  pin; choosing the option anew, after another, pins anew. Pointing an option
-  at another Canvas changes the question, so a saved answer to it reads as
-  stale and is asked again, and an answer drawn before the change is refused
-  rather than pinning a Canvas the person never saw. Where nothing was
-  pinned, the option is no longer chosen, or the pinned version can no longer
-  be read, the host refuses and asks the person to choose again, and never
-  keeps the Canvas as it is now. The message after a keep names the look or
-  template kept by its own name.
+  **Save this look** and **Save as template…** do. Nothing an agent does
+  later changes what a keep keeps. Reworking the Canvas it named leaves the
+  pin as it was. Pointing the option at another Canvas never moves the pin
+  either: it changes the question, so the saved answer reads as stale and the
+  form offers nothing to keep until the person chooses again, and an answer
+  drawn before the change is refused rather than pinning a Canvas the person
+  never saw. A **Keep** already on screen still keeps exactly its pin.
+  Sending or saving the same choice again keeps the pin; choosing the option
+  anew, after another, pins anew. Where nothing was pinned, the option is no
+  longer chosen, or the pinned version can no longer be read, the host
+  refuses and asks the person to choose again, and never keeps the Canvas as
+  it is now. The message after a keep names the look or template kept by its
+  own name.
 - **Only the person saves.** The agent asks the person to save from the
   **Look** panel, the More menu, or the choice it offered. The Canvas tool
   refuses any operation that would save, keep, or store a look or template,
@@ -1624,7 +1626,8 @@ conflict on the journal instead of both winning. A set names the Canvas, the
 block, the question, the `questionFingerprint` the window saw (a digest of the
 question's canonical definition: id, prompt, selection, option ids and labels,
 selection limits, `allowCustom`, `allowNote`, and, only when the block names
-candidates for the question, each one's option, Canvas, and kind of keep), the
+candidates for the question, each one's option, Canvas, and kind of keep, in a
+fixed order, so reordering them alone changes nothing), the
 selected option ids and, written by the host, their labels as the person saw
 them (so an option an agent later rewords is never shown as the person's words),
 an optional written answer or note, an `acceptedRecommendation` flag, and the
@@ -1633,8 +1636,8 @@ chosen option a candidate of the block stands for, that Canvas, its version as
 the host admits the answer, the option's label, and `look` or `template`. Only a
 Canvas of the form's own thread is pinned, and a request never carries a pin. An
 option the saved answer to the same reading of the question already chose keeps
-its pin, so the same answer arriving again, from a retried send or a second
-save, moves nothing.
+its pin, so the same answer arriving again, from a retried send, a second save,
+or another computer, moves nothing.
 A pure `applyCanvasChoiceAnswerEvent` reducer rebuilds the answers on restart
 and on replay, and a pure `admitCanvasChoiceAnswer` policy decides each write.
 
@@ -1655,7 +1658,9 @@ The host admits a write only when:
 
 The route is `/api/canvas/choice-answers-revise`. It carries the expected
 answer sequence and a list of changes, applied together or not at all (one
-pick is a list of one; accepting recommendations is a list of many). A stale
+pick is a list of one; accepting recommendations is a list of many). Each
+change is decided against the answers as they stood before the list, so a list
+that names one question twice is refused as `malformed-request`. A stale
 sequence is refused and the window retries once against the new sequence: the
 later write to the same question wins, and a write to a different question
 never conflicts with it.
