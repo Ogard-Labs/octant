@@ -1,3 +1,10 @@
+// An image's focus point, in steps of 5%, as the custom properties its
+// `object-position` reads: the share admits no style attribute.
+const FOCUS_RULES = Array.from({ length: 21 }, (_, index) => {
+  const at = String(index * 5);
+  return `.focus-x-${at} { --focus-x: ${at}%; }\n.focus-y-${at} { --focus-y: ${at}%; }`;
+}).join("\n");
+
 /** The one first-party stylesheet the viewer loads: no font service, no import, no image. */
 export const VIEWER_CSS = `
 :root {
@@ -126,6 +133,53 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .design-frame-switcher { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.75rem; }
 .run-link { display: inline-block; padding: 0.4rem 0.9rem; border: 1px solid var(--accent); border-radius: 6px; text-decoration: none; }
 .run-link[aria-current="page"] { background: var(--accent); color: var(--bg); font-weight: 600; }
+.image img[class*="aspect-"] { width: 100%; object-fit: cover; object-position: var(--focus-x, 50%) var(--focus-y, 50%); }
+.image img.aspect-16-9 { aspect-ratio: 16 / 9; }
+.image img.aspect-4-3 { aspect-ratio: 4 / 3; }
+.image img.aspect-3-2 { aspect-ratio: 3 / 2; }
+.image img.aspect-1-1 { aspect-ratio: 1 / 1; }
+.image img.aspect-4-5 { aspect-ratio: 4 / 5; }
+.image img.aspect-9-16 { aspect-ratio: 9 / 16; }
+${FOCUS_RULES}
+.deck-contents ol { columns: 2 14rem; margin: 0 0 1rem; }
+.deck-stage { display: grid; gap: 1.5rem; }
+.deck-slide { scroll-margin-top: 1rem; }
+.deck-slide__canvas { position: relative; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.deck-slide__picture { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; scale: tan(atan2(100cqw, 1920px)); }
+.deck-slide__sheet { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; scale: tan(atan2(100cqw, 1920px)); display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 24px; padding: 72px 96px; font-size: 36px; line-height: 1.35; overflow: hidden; }
+.deck-slide__sheet .note { font-size: 26px; }
+.deck-slide__header, .deck-slide__footer { margin: 0; color: var(--muted); font-size: 26px; }
+.deck-slide__footer { display: flex; justify-content: space-between; gap: 24px; grid-row: 5; }
+.deck-slide__title { margin: 0; font-size: 72px; line-height: 1.1; grid-row: 2; }
+.deck-slide__body { min-height: 0; overflow: hidden; grid-row: 3; }
+.deck-slide__body h2, .deck-slide__body h3 { margin-top: 0; font-size: 44px; }
+.deck-slide__body table { font-size: 30px; }
+.deck-slide__takeaway { margin: 0; font-size: 40px; font-weight: 600; color: var(--accent); grid-row: 4; }
+.deck-layout-split { grid-template-columns: 2fr 3fr; column-gap: 72px; }
+.deck-layout-split .deck-slide__header, .deck-layout-split .deck-slide__footer { grid-column: 1 / -1; }
+.deck-layout-split .deck-slide__title { grid-column: 1; grid-row: 2 / 4; align-self: center; }
+.deck-layout-split .deck-slide__takeaway { grid-column: 1; grid-row: 4; }
+.deck-layout-split .deck-slide__body { grid-column: 2; grid-row: 2 / 5; align-self: center; }
+.deck-layout-big-number .deck-slide__body { align-self: center; }
+.deck-layout-big-number .metric dd, .deck-layout-big-number .metric-value { font-size: 240px; line-height: 1; font-weight: 700; }
+.deck-layout-big-number .metric dt { font-size: 44px; }
+.deck-layout-full-bleed { color: var(--fg); }
+.deck-layout-full-bleed .deck-slide__body { position: absolute; inset: 0; z-index: 0; }
+.deck-layout-full-bleed .deck-slide__body .image { margin: 0; height: 100%; }
+.deck-layout-full-bleed .deck-slide__body img { width: 100%; height: 100%; max-width: none; border-radius: 0; object-fit: cover; object-position: var(--focus-x, 50%) var(--focus-y, 50%); }
+.deck-layout-full-bleed .deck-slide__body figcaption { display: none; }
+.deck-layout-full-bleed > :not(.deck-slide__body) { position: relative; z-index: 1; justify-self: start; padding: 12px 24px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.deck-nav { display: none; justify-content: space-between; align-items: center; margin-top: 0.75rem; }
+.deck-stage:has(.deck-slide:target) .deck-slide:not(:target) { display: none; }
+.deck-slide:target .deck-nav { display: flex; }
+@supports not (scale: tan(atan2(1px, 1px))) {
+  .deck-slide__canvas { aspect-ratio: auto; }
+  .deck-slide__picture { position: static; width: 100%; height: auto; aspect-ratio: 16 / 9; scale: none; }
+  .deck-slide__sheet { position: static; width: auto; height: auto; padding: 1rem; font-size: 1rem; scale: none; }
+  .deck-slide__title { font-size: 1.5rem; }
+  .deck-slide__takeaway { font-size: 1.125rem; }
+  .deck-layout-big-number .metric dd, .deck-layout-big-number .metric-value { font-size: 3rem; }
+}
 .error { color: var(--error); }
 input, select, textarea, button { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 button { cursor: pointer; background: var(--surface); }
@@ -137,7 +191,8 @@ button { cursor: pointer; background: var(--surface); }
 }
 @media print {
   body { background: #fff; color: #000; }
-  .report, .design-frame-switcher { display: none; }
+  .report, .design-frame-switcher, .deck-nav, .deck-contents { display: none; }
+  .deck-stage .deck-slide { display: block; break-inside: avoid; break-after: page; }
   a { color: inherit; text-decoration: underline; }
 }
 `;

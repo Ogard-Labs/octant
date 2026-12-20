@@ -1994,3 +1994,122 @@ describe("design frame pages", () => {
     expect(html).not.toContain("openstreetmap.org");
   });
 });
+
+describe("shared decks", () => {
+  const metric = (blockId: string, value: number) => ({
+    blockId,
+    schemaVersion: 36,
+    kind: "metric",
+    label: "Annual revenue",
+    value,
+  });
+  const slides = {
+    blockId: "slides",
+    schemaVersion: 36,
+    kind: "design",
+    title: "Slides",
+    size: "slide",
+    frames: [
+      {
+        frameId: "intro",
+        title: "Intro",
+        html: '<section class="oct-slide"><h1>Q4</h1></section>',
+      },
+      {
+        frameId: "close",
+        title: "Close",
+        html: '<section class="oct-slide"><h1>Thanks</h1></section>',
+      },
+    ],
+  };
+  const deck = {
+    blockId: "review",
+    schemaVersion: 36,
+    kind: "deck",
+    title: "Quarter in review",
+    header: "Platform review",
+    footer: "Octant",
+    slides: [
+      { slideId: "s1", blockId: "slides", frameId: "intro" },
+      {
+        slideId: "s2",
+        blockId: "arr",
+        title: "Revenue doubled",
+        takeaway: "Twelve million a year.",
+        layout: "big-number",
+      },
+      { slideId: "s3", blockId: "slides", frameId: "close" },
+    ],
+  };
+
+  test("draws a deck without script: every slide in order, each opened alone by its link", async () => {
+    start();
+    const created = await create(createBody([slides, metric("arr", 12), deck]));
+    const html = await (await fetch(created.url)).text();
+    expect(html.toLowerCase()).not.toContain("<script");
+    // The list names each slide and links to it; the stage draws them in order.
+    expect(html).toContain('<a href="#review--s1">Intro</a>');
+    expect(html).toContain('<a href="#review--s2">Revenue doubled</a>');
+    expect(html).toContain('<a class="run-link" href="#review--s1">Present</a>');
+    const order = ["review--s1", "review--s2", "review--s3"].map((id) =>
+      html.indexOf(`<section class="deck-slide" id="${id}"`),
+    );
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    // A design slide is its frame, drawn at 1920 by 1080 in an empty sandbox.
+    expect(html).toMatch(
+      /<iframe class="deck-slide__picture" title="Slides — Intro" src="[^"]+" sandbox="" referrerpolicy="no-referrer" width="1920" height="1080">/,
+    );
+    // A typed slide is its block in its layout, with the deck's header and footer.
+    expect(html).toContain('class="deck-slide__sheet deck-layout-big-number"');
+    expect(html).toContain('<p class="deck-slide__header">Platform review</p>');
+    expect(html).toContain('<h3 class="deck-slide__title">Revenue doubled</h3>');
+    expect(html).toContain('<p class="deck-slide__takeaway">Twelve million a year.</p>');
+    expect(html).toContain("<span>Octant</span><span>2 / 3</span>");
+    // Each slide links to its neighbours and back to the list.
+    expect(html).toContain('<a rel="prev" href="#review--s1">Previous</a>');
+    expect(html).toContain('<a rel="next" href="#review--s3">Next</a>');
+    expect(html).toContain('<a href="#review">All slides</a>');
+    const css = await (await fetch(`${service?.publicUrl}/static/viewer.css`)).text();
+    expect(css).toContain(
+      ".deck-stage:has(.deck-slide:target) .deck-slide:not(:target) { display: none; }",
+    );
+    // A public link moves between slides without motion.
+    expect(css).not.toContain("animation");
+  });
+
+  test("frames an image at its focus and aspect from the viewer's own stylesheet", async () => {
+    start();
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const sha256 = createHash("sha256").update(pixel).digest("hex");
+    const image = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: pixel.byteLength,
+      sha256,
+      data: pixel.toString("base64"),
+    };
+    const body = createBody([
+      {
+        blockId: "hero",
+        schemaVersion: 36,
+        kind: "image",
+        alt: "A team at a whiteboard",
+        imageRef: "image-1",
+        focus: { x: 32, y: 61 },
+        aspect: "16:9",
+      },
+    ]);
+    const created = await create({ ...body, document: { ...body.document, images: [image] } });
+    const html = await (await fetch(created.url)).text();
+    expect(html).toMatch(
+      /<img src="[^"]+" alt="A team at a whiteboard" class="focus-x-30 focus-y-60 aspect-16-9">/,
+    );
+    const css = await (await fetch(`${service?.publicUrl}/static/viewer.css`)).text();
+    expect(css).toContain(".focus-x-30 { --focus-x: 30%; }");
+    expect(css).toContain(".image img.aspect-16-9 { aspect-ratio: 16 / 9; }");
+  });
+});

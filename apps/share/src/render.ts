@@ -314,6 +314,142 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
   )}?run=${encodeURIComponent(id)}#${e(id)}">Run prototype</a></p><p class="note">Prototypes run script. Run it only if you trust the person who shared this link.</p>`;
 }
 
+/**
+ * An image's framing as classes the viewer's own stylesheet draws: the share's
+ * `style-src 'self'` admits no style attribute, so a focus point is rounded to
+ * the nearest 5% and an aspect names its class.
+ */
+function imageFraming(block: Extract<Block, { readonly kind: "image" }>): string {
+  const classes: string[] = [];
+  if (block.focus !== undefined) {
+    const step = (value: number) => String(Math.round(value / 5) * 5);
+    classes.push(`focus-x-${step(block.focus.x)}`, `focus-y-${step(block.focus.y)}`);
+  }
+  if (block.aspect !== undefined) classes.push(`aspect-${block.aspect.replace(":", "-")}`);
+  return classes.length === 0 ? "" : ` class="${classes.join(" ")}"`;
+}
+
+type DeckBlock = Extract<Block, { readonly kind: "deck" }>;
+type DeckSlide = DeckBlock["slides"][number];
+
+/** The layout a typed slide is drawn in: its own, else the one its kind suits. */
+function slideLayout(slide: DeckSlide, kind: Block["kind"]): string {
+  if (slide.layout !== undefined) return slide.layout;
+  if (kind === "metric") return "big-number";
+  if (kind === "image") return "full-bleed";
+  return "headline";
+}
+
+function slideAnchor(deckBlock: DeckBlock, slide: DeckSlide): string {
+  return `${String(deckBlock.blockId)}--${String(slide.slideId)}`;
+}
+
+/**
+ * One slide: a design frame drawn as its 1920 by 1080 picture, or a typed
+ * block in its layout with the deck's header, the slide's title, the block,
+ * its takeaway, and the deck's footer with the slide's position. The slide is
+ * laid out at 1920 by 1080 and scaled as one picture by the stylesheet.
+ */
+function deckSlide(
+  deckBlock: DeckBlock,
+  slide: DeckSlide,
+  block: Block,
+  position: number,
+  count: number,
+  ctx: RenderContext,
+): string {
+  const label = `${String(position)} / ${String(count)}`;
+  if (block.kind === "design") {
+    const frame =
+      block.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
+      block.frames[0];
+    const title = frame === undefined ? block.title : `${block.title} — ${frame.title}`;
+    // A running design never draws in a share's deck: its slide reads as its title.
+    const picture =
+      block.runsScript === true || frame === undefined
+        ? `<div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
+            title,
+          )}</h3><p class="note">This slide is a prototype that runs script. It is shown in the Canvas in Octant.</p></div>`
+        : `<iframe class="deck-slide__picture" title="${e(title)}" src="${e(
+            ctx.frameAddress(String(block.blockId), "static", String(frame.frameId)),
+          )}" sandbox="" referrerpolicy="no-referrer" width="1920" height="1080"></iframe>`;
+    return `<div class="deck-slide__canvas">${picture}</div>`;
+  }
+  const layout = slideLayout(slide, block.kind);
+  const header =
+    deckBlock.header === undefined
+      ? ""
+      : `<p class="deck-slide__header">${e(deckBlock.header)}</p>`;
+  const title =
+    slide.title === undefined ? "" : `<h3 class="deck-slide__title">${e(slide.title)}</h3>`;
+  const takeaway =
+    slide.takeaway === undefined ? "" : `<p class="deck-slide__takeaway">${e(slide.takeaway)}</p>`;
+  const footer = `<p class="deck-slide__footer"><span>${
+    deckBlock.footer === undefined ? "" : e(deckBlock.footer)
+  }</span><span>${label}</span></p>`;
+  return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-${e(
+    layout,
+  )}">${header}${title}<div class="deck-slide__body">${blockBody(block, ctx)}</div>${takeaway}${footer}</div></div>`;
+}
+
+/**
+ * A deck without script. Every slide is listed in order, each drawn at 16:9,
+ * so the page reads as the deck and prints as it. A slide's link opens it
+ * alone: the fragment targets it, and the stylesheet then shows only that
+ * slide, with links to the one before and after it and back to the list.
+ */
+function deck(
+  deckBlock: DeckBlock,
+  placedSlides: ReadonlyArray<Block>,
+  ctx: RenderContext,
+): string {
+  const byId = new Map(placedSlides.map((block) => [String(block.blockId), block]));
+  const slides = deckBlock.slides.flatMap((slide) => {
+    const block = byId.get(String(slide.blockId));
+    return block === undefined ? [] : [{ slide, block }];
+  });
+  const count = slides.length;
+  const deckId = String(deckBlock.blockId);
+  const nameOf = (slide: DeckSlide, block: Block, position: number) =>
+    slide.title ??
+    (block.kind === "design"
+      ? (block.frames.find((entry) => String(entry.frameId) === String(slide.frameId))?.title ??
+        block.title)
+      : `Slide ${String(position)}`);
+  const contents = `<nav class="deck-contents" aria-label="Slides"><ol>${slides
+    .map(
+      ({ slide, block }, index) =>
+        `<li><a href="#${e(slideAnchor(deckBlock, slide))}">${e(nameOf(slide, block, index + 1))}</a></li>`,
+    )
+    .join("")}</ol></nav>`;
+  const drawn = slides
+    .map(({ slide, block }, index) => {
+      const position = index + 1;
+      const previous = slides[index - 1];
+      const next = slides[index + 1];
+      const link = (target: { readonly slide: DeckSlide } | undefined, text: string, rel: string) =>
+        target === undefined
+          ? `<span class="deck-nav__spacer"></span>`
+          : `<a rel="${rel}" href="#${e(slideAnchor(deckBlock, target.slide))}">${text}</a>`;
+      return `<section class="deck-slide" id="${e(slideAnchor(deckBlock, slide))}" aria-label="${e(
+        `Slide ${String(position)} of ${String(count)}: ${nameOf(slide, block, position)}`,
+      )}">${deckSlide(deckBlock, slide, block, position, count, ctx)}<nav class="deck-nav" aria-label="Slide ${String(
+        position,
+      )}">${link(previous, "Previous", "prev")}<a href="#${e(deckId)}">All slides</a>${link(
+        next,
+        "Next",
+        "next",
+      )}</nav></section>`;
+    })
+    .join("");
+  const first = slides[0];
+  const present =
+    first === undefined
+      ? ""
+      : `<p><a class="run-link" href="#${e(slideAnchor(deckBlock, first.slide))}">Present</a></p>`;
+  return `${heading(2, deckBlock.title)}${present}${contents}<div class="deck-stage">${drawn}</div>`;
+}
+
 function blockBody(block: Block, ctx: RenderContext): string {
   switch (block.kind) {
     case "heading":
@@ -776,7 +912,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
       }
       return `<figure class="image"><img src="${e(address)}" alt="${e(
         block.alt,
-      )}">${block.caption === undefined ? "" : `<figcaption>${e(block.caption)}</figcaption>`}</figure>`;
+      )}"${imageFraming(block)}>${block.caption === undefined ? "" : `<figcaption>${e(block.caption)}</figcaption>`}</figure>`;
     }
     case "video":
       // Video bytes stay on the host; a shared copy renders its description.
@@ -876,14 +1012,7 @@ function placed(item: CanvasPlacedReadingItem<Block>, ctx: RenderContext): strin
         .join("")}</div>`,
     );
   }
-  if (item.kind === "deck") {
-    return section(
-      item.deck,
-      `${heading(2, item.deck.title)}${item.slides
-        .map((slide) => section(slide, blockBody(slide, ctx)))
-        .join("")}`,
-    );
-  }
+  if (item.kind === "deck") return section(item.deck, deck(item.deck, item.slides, ctx));
   return section(
     item.flow,
     `${heading(2, item.flow.title)}${item.screens
