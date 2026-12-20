@@ -2000,15 +2000,17 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 /* One control height for single-line inputs only. A textarea wearing the same
    class was being squeezed to one line, which is why multi-line instructions
    arrived as a clipped strip: it has rows to honour, so only its minimum joins
-   the rhythm. */
+   the rhythm. The height is named here too: a Settings dialog stands outside
+   the page that declares it, and a select there fell back to its own 31px
+   beside 28px fields. */
 .settings-view__select,
 .settings-view__text-input:not([type="color"], textarea) {
-  height: var(--oct-settings-control-height);
-  min-height: var(--oct-settings-control-height);
+  height: var(--oct-settings-control-height, 28px);
+  min-height: var(--oct-settings-control-height, 28px);
 }
 
 textarea.settings-view__text-input {
-  min-height: calc(var(--oct-settings-control-height) * 2);
+  min-height: calc(var(--oct-settings-control-height, 28px) * 2);
   padding-block: 8px;
   line-height: 1.5;
   resize: vertical;
