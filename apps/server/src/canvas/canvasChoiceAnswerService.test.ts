@@ -277,7 +277,7 @@ describe("what a person's answer pins", () => {
         kind: "set",
         blockId: "pick-look",
         questionId: "look",
-        questionFingerprint: canvasChoiceQuestionFingerprint(look),
+        questionFingerprint: canvasChoiceQuestionFingerprint(look, choice),
         selectedOptionIds: [optionId],
       },
     ]);
@@ -381,7 +381,7 @@ describe("what a person's answer pins", () => {
           answer: {
             blockId: "pick-look",
             questionId: "look",
-            questionFingerprint: canvasChoiceQuestionFingerprint(look),
+            questionFingerprint: canvasChoiceQuestionFingerprint(look, choice),
             selectedOptionIds: ["calm"],
             keeps: [
               {

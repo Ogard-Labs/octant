@@ -701,7 +701,10 @@ and no authority: the thread runs under its own ordinary authority.
   version, through the person's own library route from their window, as
   **Save this look** and **Save as template…** do. An agent that later points
   the option at another Canvas, or reworks the Canvas it named, changes
-  nothing the person keeps; changing the answer pins anew. Where nothing was
+  nothing the person keeps; changing the answer pins anew. Pointing an option
+  at another Canvas changes the question, so a saved answer to it reads as
+  stale and is asked again, and an answer drawn before the change is refused
+  rather than pinning a Canvas the person never saw. Where nothing was
   pinned, the option is no longer chosen, or the pinned version can no longer
   be read, the host refuses and asks the person to choose again, and never
   keeps the Canvas as it is now. The message after a keep names the look or
@@ -1619,14 +1622,15 @@ aggregate version is the Canvas's answer sequence, so concurrent writes
 conflict on the journal instead of both winning. A set names the Canvas, the
 block, the question, the `questionFingerprint` the window saw (a digest of the
 question's canonical definition: id, prompt, selection, option ids and labels,
-selection limits, `allowCustom`, `allowNote`), the selected option ids and,
-written by the host, their labels as the person saw them (so an option an agent
-later rewords is never shown as the person's words), an optional written answer
-or note, an `acceptedRecommendation` flag, and the time. From Canvas schema
-version 36 the host also writes `keeps`: for each chosen option a candidate of
-the block stands for, that Canvas, its version as the host admits the answer,
-the option's label, and `look` or `template`. Only a Canvas of the form's own
-thread is pinned, and a request never carries a pin.
+selection limits, `allowCustom`, `allowNote`, and, only when the block names
+candidates for the question, each one's option, Canvas, and kind of keep), the
+selected option ids and, written by the host, their labels as the person saw
+them (so an option an agent later rewords is never shown as the person's words),
+an optional written answer or note, an `acceptedRecommendation` flag, and the
+time. From Canvas schema version 36 the host also writes `keeps`: for each
+chosen option a candidate of the block stands for, that Canvas, its version as
+the host admits the answer, the option's label, and `look` or `template`. Only a
+Canvas of the form's own thread is pinned, and a request never carries a pin.
 A pure `applyCanvasChoiceAnswerEvent` reducer rebuilds the answers on restart
 and on replay, and a pure `admitCanvasChoiceAnswer` policy decides each write.
 

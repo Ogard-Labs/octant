@@ -15,12 +15,31 @@ type Timestamp = CanvasChoiceAnswer["answeredAt"];
 /**
  * A short digest of what a question asks and offers: its id, prompt, kind of
  * selection, option ids and labels, selection limits, and whether it takes a
- * written answer or a note. An answer is kept only while the question it was
- * made against reads the same, so an agent's reworded or re-optioned question
- * is asked again rather than inheriting an answer to a different one. (A
- * 53-bit string hash: it detects a change, it does not defend against one.)
+ * written answer or a note. When the block names candidates for the question,
+ * it also covers each one's option, Canvas, and kind of keep, so an option
+ * pointed at another Canvas is asked again rather than pinning a Canvas the
+ * person never saw. A question no candidate names reads as it always has. An
+ * answer is kept only while the question it was made against reads the same,
+ * so an agent's reworded or re-optioned question is asked again rather than
+ * inheriting an answer to a different one. (A 53-bit string hash: it detects
+ * a change, it does not defend against one.)
  */
-export function canvasChoiceQuestionFingerprint(question: ChoiceQuestion): string {
+export function canvasChoiceQuestionFingerprint(
+  question: ChoiceQuestion,
+  block?: {
+    readonly candidates?:
+      | ReadonlyArray<{
+          readonly questionId: string;
+          readonly optionId: string;
+          readonly canvasId: string;
+          readonly keep: string;
+        }>
+      | undefined;
+  },
+): string {
+  const candidates = (block?.candidates ?? [])
+    .filter((candidate) => candidate.questionId === question.id)
+    .map((candidate) => [candidate.optionId, candidate.canvasId, candidate.keep]);
   const text = JSON.stringify([
     question.id,
     question.prompt,
@@ -30,6 +49,7 @@ export function canvasChoiceQuestionFingerprint(question: ChoiceQuestion): strin
     question.maxSelections ?? null,
     question.allowCustom ?? null,
     question.allowNote ?? null,
+    ...(candidates.length === 0 ? [] : [candidates]),
   ]);
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
@@ -134,7 +154,7 @@ export function admitCanvasChoiceAnswersRevision(
       return reject("unknown-question", "That question is no longer in the Canvas.");
     }
     const sequence = state.sequence + index + 1;
-    if (change.questionFingerprint !== canvasChoiceQuestionFingerprint(question)) {
+    if (change.questionFingerprint !== canvasChoiceQuestionFingerprint(question, block)) {
       return reject("question-changed", "This question changed; reload to answer it again.");
     }
     if (change.kind === "clear") {
@@ -151,7 +171,7 @@ export function admitCanvasChoiceAnswersRevision(
       });
       continue;
     }
-    if (change.questionFingerprint !== canvasChoiceQuestionFingerprint(question)) {
+    if (change.questionFingerprint !== canvasChoiceQuestionFingerprint(question, block)) {
       return reject("question-changed", "This question changed; reload to answer it again.");
     }
     if (!questionAnswerIsAllowed(question, change)) {
@@ -262,12 +282,12 @@ export interface CanvasChoiceFormState {
 
 /** Read a form's saved answers against its questions as they now read. */
 export function canvasChoiceFormState(
-  block: Pick<CanvasChoiceBlock, "blockId" | "questions">,
+  block: Pick<CanvasChoiceBlock, "blockId" | "questions" | "candidates">,
   answers: ReadonlyArray<CanvasChoiceAnswer>,
 ): CanvasChoiceFormState {
   const questions = block.questions.map((question): CanvasChoiceQuestionState => {
     const saved = answers.find((entry) => sameQuestion(entry, String(block.blockId), question.id));
-    const current = saved?.questionFingerprint === canvasChoiceQuestionFingerprint(question);
+    const current = saved?.questionFingerprint === canvasChoiceQuestionFingerprint(question, block);
     const answer = current ? saved : undefined;
     return {
       question,

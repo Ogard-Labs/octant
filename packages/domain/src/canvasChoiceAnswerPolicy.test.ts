@@ -15,6 +15,7 @@ import {
   canvasChoiceFormState,
   canvasChoiceQuestionFingerprint,
   canvasChoiceRecommendedSelection,
+  type CanvasChoiceAnswerState,
 } from "./canvasChoiceAnswerPolicy";
 
 const canvasId = "11111111-1111-4111-8111-111111111111";
@@ -262,19 +263,32 @@ describe("what a chosen option stands for", () => {
   }) as CanvasChoiceBlock;
   const [look] = looks.questions;
   if (look === undefined) throw new Error("fixture");
-  const choose = (optionId: string, pinned: (id: string) => string | undefined) =>
+  const lookFingerprint = canvasChoiceQuestionFingerprint(look, looks);
+  // The same block after the agent points Calm at the Bold specimen.
+  const repointed = decodeCanvasBlock({
+    ...looks,
+    candidates: [{ questionId: "look", optionId: "calm", canvasId: bold, keep: "look" }],
+  }) as CanvasChoiceBlock;
+  const choose = (
+    optionId: string,
+    pinned: (id: string) => string | undefined,
+    state: CanvasChoiceAnswerState = EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+  ) =>
     admitCanvasChoiceAnswersRevision(
-      revise([
-        {
-          kind: "set",
-          blockId: "pick-look",
-          questionId: "look",
-          questionFingerprint: canvasChoiceQuestionFingerprint(look),
-          selectedOptionIds: [optionId],
-        },
-      ]),
+      revise(
+        [
+          {
+            kind: "set",
+            blockId: "pick-look",
+            questionId: "look",
+            questionFingerprint: lookFingerprint,
+            selectedOptionIds: [optionId],
+          },
+        ],
+        state.sequence,
+      ),
       { blocks: [looks] },
-      EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+      state,
       person,
       at,
       (id) => {
@@ -282,6 +296,13 @@ describe("what a chosen option stands for", () => {
         return versionId === undefined ? undefined : decodeCanvasVersionId(versionId);
       },
     );
+  const after = (
+    admission: ReturnType<typeof admitCanvasChoiceAnswersRevision>,
+    state: CanvasChoiceAnswerState = EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+  ) => {
+    if (admission.kind !== "accepted") throw new Error(admission.message);
+    return admission.events.reduce(applyCanvasChoiceAnswerEvent, state);
+  };
 
   it("pins each chosen option's Canvas at the version it stands at as the answer is admitted", () => {
     const admitted = choose("calm", (id) => (id === String(calm) ? calmVersion : undefined));
@@ -306,7 +327,7 @@ describe("what a chosen option stands for", () => {
           kind: "set",
           blockId: "pick-look",
           questionId: "look",
-          questionFingerprint: canvasChoiceQuestionFingerprint(look),
+          questionFingerprint: lookFingerprint,
           selectedOptionIds: ["calm"],
         },
       ]),
@@ -328,7 +349,7 @@ describe("what a chosen option stands for", () => {
             kind: "set",
             blockId: "pick-look",
             questionId: "look",
-            questionFingerprint: canvasChoiceQuestionFingerprint(look),
+            questionFingerprint: lookFingerprint,
             selectedOptionIds: ["calm"],
             keeps: [
               {
@@ -349,6 +370,45 @@ describe("what a chosen option stands for", () => {
     ).toMatchObject({ kind: "rejected", code: "malformed-request" });
   });
 
+  it("reads a question with the candidates that name it, and every other question as it always read", () => {
+    // Fixed values from before candidates: an answer saved to a question no
+    // candidate names stays current.
+    expect(canvasChoiceQuestionFingerprint(who)).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(who, block)).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(who, looks)).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(look)).toBe("1hmiz0sx670");
+    expect(canvasChoiceQuestionFingerprint(look, { candidates: [] })).toBe("1hmiz0sx670");
+    expect(lookFingerprint).not.toBe("1hmiz0sx670");
+    expect(canvasChoiceQuestionFingerprint(look, repointed)).not.toBe(lookFingerprint);
+  });
+
+  it("refuses an answer drawn before an option was pointed at another Canvas, and reads a saved one as stale", () => {
+    const stale = admitCanvasChoiceAnswersRevision(
+      revise([
+        {
+          kind: "set",
+          blockId: "pick-look",
+          questionId: "look",
+          questionFingerprint: lookFingerprint,
+          selectedOptionIds: ["calm"],
+        },
+      ]),
+      { blocks: [repointed] },
+      EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+      person,
+      at,
+      () => calmVersion,
+    );
+    expect(stale).toMatchObject({ kind: "rejected", code: "question-changed" });
+    const saved = after(choose("calm", () => calmVersion));
+    const form = canvasChoiceFormState(repointed, saved.answers);
+    expect(form.questions[0]?.answer).toBeUndefined();
+    expect(form.questions[0]?.stale?.questionId).toBe("look");
+    expect(canvasChoiceFormState(looks, saved.answers).questions[0]?.answer?.questionId).toBe(
+      "look",
+    );
+  });
+
   it("carries an answer to another computer without what this host pinned", () => {
     const event = decodeCanvasChoiceAnswerEvent({
       kind: "set",
@@ -358,7 +418,7 @@ describe("what a chosen option stands for", () => {
         answer: {
           blockId: "pick-look",
           questionId: "look",
-          questionFingerprint: canvasChoiceQuestionFingerprint(look),
+          questionFingerprint: lookFingerprint,
           selectedOptionIds: ["calm"],
           keeps: [
             {

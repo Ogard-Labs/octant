@@ -5056,7 +5056,7 @@ describe("keeping what a person chose", () => {
             kind: "set",
             blockId: "pick-look",
             questionId: "look",
-            questionFingerprint: canvasChoiceQuestionFingerprint(look),
+            questionFingerprint: canvasChoiceQuestionFingerprint(look, pick),
             selectedOptionIds: [optionId],
           },
         ],

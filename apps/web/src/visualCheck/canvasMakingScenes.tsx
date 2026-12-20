@@ -154,10 +154,13 @@ const CHOICE_DOCUMENT = decodeCanvasDefinition({
   ],
 });
 
-const [CHOICE_QUESTION] = CHOICE_DOCUMENT.blocks.flatMap((block) =>
-  block.kind === "choice" ? block.questions : [],
+const [CHOICE_BLOCK] = CHOICE_DOCUMENT.blocks.flatMap((block) =>
+  block.kind === "choice" ? [block] : [],
 );
-if (CHOICE_QUESTION === undefined) throw new Error("The scene's choice has no question.");
+const CHOICE_QUESTION = CHOICE_BLOCK?.questions[0];
+if (CHOICE_BLOCK === undefined || CHOICE_QUESTION === undefined) {
+  throw new Error("The scene's choice has no question.");
+}
 
 /** The version of the Calm specimen the host pinned when the person chose it. */
 const CALM_VERSION_ID = "00000000-0000-4000-8000-0000000000c2";
@@ -171,7 +174,7 @@ const CHOSEN_CALM = decodeCanvasChoiceAnswersOutcome({
     {
       blockId: "pick-look",
       questionId: "look",
-      questionFingerprint: canvasChoiceQuestionFingerprint(CHOICE_QUESTION),
+      questionFingerprint: canvasChoiceQuestionFingerprint(CHOICE_QUESTION, CHOICE_BLOCK),
       selectedOptionIds: ["calm"],
       selectedLabels: ["Calm"],
       keeps: [

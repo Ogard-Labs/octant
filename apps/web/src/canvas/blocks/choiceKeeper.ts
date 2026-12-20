@@ -70,7 +70,7 @@ export function canvasChoiceKeeper(port: {
                       kind: "set",
                       blockId: block.blockId,
                       questionId: question.id,
-                      questionFingerprint: canvasChoiceQuestionFingerprint(question),
+                      questionFingerprint: canvasChoiceQuestionFingerprint(question, block),
                       selectedOptionIds: answer.selectedOptionIds,
                     },
                   ];

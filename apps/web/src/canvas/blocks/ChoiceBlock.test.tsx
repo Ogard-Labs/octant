@@ -288,7 +288,7 @@ describe("a choice whose options stand for looks and templates", () => {
   }) as CanvasChoiceBlock;
   const [question] = looks.questions;
   if (question === undefined) throw new Error("No question.");
-  const current = canvasChoiceQuestionFingerprint(question);
+  const current = canvasChoiceQuestionFingerprint(question, looks);
   const calmPins = [
     { optionId: "calm", label: "Calm", canvasId: calmId, versionId: calmVersion, keep: "look" },
     {
@@ -330,7 +330,7 @@ describe("a choice whose options stand for looks and templates", () => {
     label: "Calm",
   });
 
-  it("offers what the host pinned on this block's answers, never what the options name now", () => {
+  it("offers what the host pinned on this block's answers, and nothing once an option points elsewhere", () => {
     const outcome = savedAnswers([
       { optionId: "calm", keeps: calmPins },
       { blockId: "other", optionId: "bold", keeps: [calmPins[0]] },
@@ -340,10 +340,9 @@ describe("a choice whose options stand for looks and templates", () => {
       calmOffer("look"),
       calmOffer("template"),
     ]);
-    expect(canvasChoiceKeepOffers(repointed, outcome.answers)).toEqual([
-      calmOffer("look"),
-      calmOffer("template"),
-    ]);
+    // Pointing Calm at another Canvas changes the question, so the answer is
+    // asked again rather than offering what the person chose before.
+    expect(canvasChoiceKeepOffers(repointed, outcome.answers)).toEqual([]);
     const unpinned = savedAnswers([{ optionId: "calm" }]);
     if (unpinned.kind !== "ready") throw new Error("Not ready.");
     expect(canvasChoiceKeepOffers(looks, unpinned.answers)).toEqual([]);
@@ -477,7 +476,7 @@ describe("a choice whose options stand for looks and templates", () => {
     expect(screen.getByRole("button", { name: "Keep this look" })).toBeEnabled();
   });
 
-  it("offers from the saved answers' pins after a remount and a re-point, for questions as they read now", async () => {
+  it("offers from the saved answers' pins after a remount, for questions as they read now", async () => {
     const keep = vi.fn(async () => ({ status: "kept" as const, message: "Kept." }));
     const answers = (outcome: CanvasChoiceAnswersOutcome) => ({
       canvasId: formId,
@@ -503,11 +502,11 @@ describe("a choice whose options stand for looks and templates", () => {
     );
     first.unmount();
 
-    // Remounted, with the block's Calm now pointing at the Bold specimen.
+    // Remounted, the offers come back from the saved answer's pins.
     const user = userEvent.setup();
     const second = render(
       <ChoiceBlock
-        block={repointed}
+        block={looks}
         runtime={{
           kind: "read-only",
           reason: "Answer from a window on the host.",
@@ -524,15 +523,15 @@ describe("a choice whose options stand for looks and templates", () => {
     expect(keep).toHaveBeenCalledWith(calmOffer("look"));
     second.unmount();
 
+    // With Calm now pointing at the Bold specimen, the question reads as
+    // changed and nothing is offered.
     render(
       <ChoiceBlock
-        block={looks}
+        block={repointed}
         runtime={{
           kind: "read-only",
           reason: "Answer from a window on the host.",
-          answers: answers(
-            savedAnswers([{ optionId: "calm", fingerprint: "an older question", keeps: calmPins }]),
-          ),
+          answers: answers(pinned),
           keep: { keep },
         }}
       />,
