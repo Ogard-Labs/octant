@@ -3496,14 +3496,26 @@ a shared control.
 **Visual check.** The `visual-check.yml` workflow draws the key screens in a
 pinned Chromium (the one that matches `playwright-core`, not the runner's Chrome)
 and compares each picture with its baseline in `apps/web/visual-baselines`. It
-draws on a pull request that touches `apps/web`, the theme package, the theme
-contract, this file, the visual workflow or its selector. TypeScript unit tests
-under `src/` alone do not trigger drawing. Tailwind excludes `*.test.ts` and
-`*.test.tsx` from the renderer's CSS inputs. The visual runner, scenes, fixtures
-and baselines still do. The `design change` label and an uncertain merge diff
-also trigger drawing. The required `Visual check` accepts a skip only when the
+draws on a pull request or a push to main that touches `apps/web`, the theme
+package, the theme contract, this file, the visual workflow or its selector.
+TypeScript unit tests under `src/` alone do not trigger drawing. Tailwind
+excludes `*.test.ts` and `*.test.tsx` from the renderer's CSS inputs. The visual
+runner, scenes, fixtures and baselines still trigger drawing. If only known
+baseline PNGs change, the [selector](scripts/ci-visual-scope.ts) uses the scene
+list to run every shard that compares one of those pictures. Another input,
+an unknown picture, an uncertain diff or the `design change` label selects
+all ten shards. The required `Visual check` accepts a skip only when the
 selector explicitly omits drawing, including in the merge queue where the PR
-already compared the change. The scenes (`apps/web/visual-check.html`, source in
+already compared the change.
+
+The same workflow runs the paired Canvas check separately on pull requests
+that touch the remote or Canvas renderer, the Canvas client or the workflow
+and its selectors. It checks public links at desktop and narrow widths in
+Chrome and keeps the `paired-canvas-rendered` artifact for 14 days. This job
+is independent of the required screen comparison. Manual runs can select
+the screens (default), paired Canvas or both.
+
+The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are New thread, its command and model menus, the Code side panel, the
 Appearance and Usage Settings pages, full-window Settings on its Sidebar page
 (the sheet's size and the thread rows editor on the page), the Agents, Artifacts and Automations
@@ -3559,8 +3571,8 @@ numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of
 its pixels differ by more than 24 in any channel (6 for the ground scenes,
 whose faint ASCII field would vanish inside 24), or its size changes. The run
-then uploads `visual-check-1` through `visual-check-10` artifacts (ten
-parallel shards, reported as one `Visual check`) with the actual, baseline and diff
+then uploads a `visual-check-<shard>` artifact for each affected shard (up
+to ten parallel shards, reported as one `Visual check`) with the actual, baseline and diff
 pictures (differences in red). Comparison and baseline update artifacts
 expire after 14 days. The check does not cover the packaged app, the native
 material itself, other screens, or anything that moves.

@@ -266,11 +266,12 @@ beforeAll(async () => {
   await Promise.all([
     import("./app/ReaderPagesContainer"),
     import("./app/SettingsContainer"),
+    import("./onboarding/FirstRunOnboarding"),
     import("./shell/SettingsView"),
     import("./shell/ThreadSearchOverlay"),
     import("./work/WorkThreadWorkspace"),
   ]);
-  // Five cold chunks on a busy runner can near the 10 s hook default.
+  // Cold chunks on a busy runner can near the 10 s hook default.
 }, 30_000);
 
 afterEach(() => {

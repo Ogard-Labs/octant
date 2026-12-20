@@ -562,7 +562,11 @@ holds. The steps stood open as a page of text, with the checks' buttons and
 "Not checked" loose under them. **Pair with another computer** is the shared
 add form, the code field with **Pair** beside it at the row's end; making a code from a terminal (`octant pair`) waits
 behind the row's More, since a command in the row's sentence read as running
-text. A row's action is the Settings secondary button and a destructive one the
+text. After **Pair**, the computer name, key fingerprint and actions use the
+full width of the row below the instructions. The comparison code appears
+there while approval is pending.
+
+A row's action is the Settings secondary button and a destructive one the
 destructive button; the solid one is kept for **Approve** where a request waits
 and for **Enable listener…** while the listener is off, so the page never shows
 two. The listener's Hostname, Port and Certificate (and the two PEM fields for

@@ -140,6 +140,9 @@ describe("package-headless-deb and container Dockerfile invariants", () => {
 
       const extracted = join(dir, "extract");
       execFileSync("dpkg-deb", ["-x", deb.debPath, extracted]);
+      const unit = readFileSync(join(extracted, "usr/lib/systemd/user/octant.service"), "utf8");
+      expect(unit).toContain("KillMode=mixed");
+      expect(unit).toContain("Restart=on-failure");
       const rec = JSON.parse(
         readFileSync(join(extracted, "opt/octant-headless/installation.json"), "utf8"),
       );
