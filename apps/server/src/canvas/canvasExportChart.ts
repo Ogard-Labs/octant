@@ -80,6 +80,9 @@ export const EXPORT_MUTED = token("text-muted", "#6e6e72");
 export const EXPORT_SECONDARY = token("text-secondary", "#58585c");
 const AXIS = token("border-strong", "#bdbdbb");
 const GRID = token("border", "#e0e0de");
+/** The axis and grid inks, which a look's stylesheet redraws in its own lines. */
+export const EXPORT_AXIS = AXIS;
+export const EXPORT_GRID = GRID;
 /** A reference line's tone and the bars it flags, as the light scheme's text roles. */
 const TONE_INK: Readonly<Record<CanvasStatusTone, string>> = {
   neutral: EXPORT_SECONDARY,

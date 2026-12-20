@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_MAX_DESIGN_FONTS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasDefinition,
   decodeCanvasVersion,
@@ -9,7 +10,11 @@ import {
   admitCanvasDesignSystemApply,
   canvasDesignSystemProperties,
   canvasDesignSystemSeries,
+  canvasDesignWearingLook,
+  canvasLookFrameTheme,
 } from "./canvasDesignSystemPolicy";
+import { referencedBundledDesignFonts } from "./canvasDesignLayerPolicy";
+import { canvasLookDesignSystem } from "./canvasLooks";
 
 const ids = {
   canvas: "11111111-1111-4111-8111-111111111111",
@@ -122,6 +127,128 @@ describe("a Canvas's design system", () => {
     expect(
       canvasDesignSystemSeries({ "color-primary": "#111111", "color-chart-1": "#222222" })[0],
     ).toBe("#222222");
+  });
+
+  it("gives typed blocks every role of a look, on the look's own scheme", () => {
+    const properties = new Map(
+      canvasDesignSystemProperties({
+        brand: {
+          "color-scheme": "dark",
+          "color-background": "#101014",
+          "color-text": "#f4f4f5",
+          "color-primary": "#7dd3fc",
+          "color-chart-1": "#f97316",
+          "color-warning": "#facc15",
+          "font-heading": "Fraunces, serif",
+          "font-body": "Geist, sans-serif",
+        },
+      }),
+    );
+    expect(properties.get("color-scheme")).toBe("dark");
+    expect(properties.get("--oct-bg")).toBe("#101014");
+    expect(properties.get("--octant-workspace")).toBe("#101014");
+    expect(properties.get("--oct-fg")).toBe("#f4f4f5");
+    expect(properties.get("--oct-series-1")).toBe("#f97316");
+    expect(properties.get("--oct-accent")).toBe("#7dd3fc");
+    expect(properties.get("--octant-warning-text")).toBe("#facc15");
+    expect(properties.get("--oct-font-heading")).toBe("Fraunces, serif");
+    expect(properties.get("--oct-font-body")).toBe("Geist, sans-serif");
+    // What the app derives from its own ink is restated from the look's.
+    expect(properties.get("--oct-fill-2")).toContain("color-mix");
+    expect(properties.get("--oct-chart-grid")).toContain("#101014");
+    // The app's shared controls read these at the root, so a look restates them.
+    expect(properties.get("--foreground")).toBe("#f4f4f5");
+    expect(properties.get("--background")).toBe("#101014");
+    expect(properties.get("--input")).toBe(properties.get("--oct-border"));
+    // A role the look leaves out comes from its scheme's base.
+    expect(properties.get("--oct-surface")).toBe("#1c1c21");
+    for (const [, value] of properties) expect(value).not.toMatch(/[;{}<>]/);
+  });
+
+  it("draws a workspace-themed design in the look, and leaves other design systems to the window", () => {
+    const theme = canvasLookFrameTheme({
+      brand: { "color-scheme": "dark", "color-background": "#101014", "font-heading": "Fraunces" },
+    });
+    expect(theme?.scheme).toBe("dark");
+    const tokens = new Map(theme?.tokens);
+    expect(tokens.get("--oct-bg")).toBe("#101014");
+    expect(tokens.get("--oct-font-heading")).toBe("Fraunces");
+    // Only frame tokens are handed over, never the app's own roles.
+    expect(tokens.has("--octant-workspace")).toBe(false);
+    expect(canvasLookFrameTheme(acme)).toBeUndefined();
+    expect(canvasLookFrameTheme(undefined)).toBeUndefined();
+  });
+
+  it("names the look's faces for a workspace-themed design drawn in it", () => {
+    const frameTheme = canvasLookFrameTheme(canvasLookDesignSystem("editorial", "light"));
+    const themed = { theme: "workspace", frames: [{ html: "<p>Hi</p>" }] };
+    expect(referencedBundledDesignFonts(themed)).not.toContain("Fraunces");
+    const faces = referencedBundledDesignFonts({ ...themed, frameTheme });
+    expect(faces).toContain("Fraunces");
+    expect(faces).toContain("Plus Jakarta Sans");
+    // A design in its own brand keeps its own faces, whatever the Canvas wears.
+    expect(
+      referencedBundledDesignFonts({
+        theme: "brand",
+        brand: { "font-body": "Georgia" },
+        frameTheme,
+      }),
+    ).toEqual([]);
+  });
+
+  it("lets a look's stacks name the faces it declares, in typed blocks and themed designs", () => {
+    const look = {
+      brand: {
+        "color-scheme": "light",
+        "font-heading": "'Source Serif 4', Georgia, serif",
+        "font-body": "Inter Tight, system-ui, sans-serif",
+      },
+      fonts: [
+        { family: "Source Serif 4", source: { kind: "google-font" as const } },
+        {
+          family: "Inter Tight",
+          source: { kind: "project-file" as const, path: "fonts/inter-tight.woff2" },
+        },
+      ],
+    };
+    const properties = new Map(canvasDesignSystemProperties(look));
+    expect(properties.get("--oct-font-heading")).toBe("'Source Serif 4', Georgia, serif");
+    expect(properties.get("--oct-font-body")).toBe("Inter Tight, system-ui, sans-serif");
+    const frame = new Map(canvasLookFrameTheme(look)?.tokens);
+    expect(frame.get("--oct-font-heading")).toBe("'Source Serif 4', Georgia, serif");
+    // Undeclared, the same stacks fall back to the base faces.
+    const bare = new Map(canvasDesignSystemProperties({ brand: look.brand }));
+    expect(bare.get("--oct-font-heading") ?? "").not.toContain("Source Serif 4");
+    expect(bare.get("--oct-font-body")).not.toContain("Inter Tight");
+  });
+
+  it("hands a look's faces to the brand designs it dresses, replacing the last look's", () => {
+    const font = (family: string) => ({ family, source: { kind: "google-font" as const } });
+    const cover = version().definition.blocks.find((block) => block.blockId === "cover");
+    if (cover?.kind !== "design") throw new Error("no cover");
+    const own = { ...cover, fonts: [font("Caveat")] };
+    const first = canvasDesignWearingLook(own, {
+      brand: { "color-scheme": "light", "font-heading": "'Lora', serif" },
+      fonts: [font("Lora")],
+    });
+    expect(first.fonts?.map((entry) => entry.family)).toEqual(["Caveat", "Lora"]);
+    const second = canvasDesignWearingLook(
+      first,
+      { brand: { "color-scheme": "dark" }, fonts: [font("Manrope")] },
+      { fonts: [font("Lora")] },
+    );
+    expect(second.fonts?.map((entry) => entry.family)).toEqual(["Caveat", "Manrope"]);
+    expect(second.brand).toEqual({ "color-scheme": "dark" });
+    // A design in its own palette keeps its own faces.
+    const mine = version().definition.blocks.find((block) => block.blockId === "own");
+    expect(canvasDesignWearingLook(mine!, { brand: {}, fonts: [font("Lora")] })).toBe(mine);
+    // The design never holds more faces than a design may declare.
+    const many = Array.from({ length: CANVAS_MAX_DESIGN_FONTS + 3 }, (_, index) =>
+      font(`Face ${String(index)}`),
+    );
+    expect(
+      canvasDesignWearingLook(own, { brand: { "color-scheme": "light" }, fonts: many }).fonts,
+    ).toHaveLength(CANVAS_MAX_DESIGN_FONTS);
   });
 
   it("writes no property a value could escape from", () => {

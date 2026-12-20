@@ -109,6 +109,19 @@
   then this local desktop app last (with **Later** deferring only this local
   app). One host's failure never stops another, and a failed or waiting remote
   update holds automatic local relaunch so the person can review and retry.
+  - **Browser serving host.** In an authenticated browser window, General ›
+    Updates shows the running version, policy, history and available actions
+    for the computer serving the page. Opening Settings reads its status
+    without checking a release feed. The fleet check lists that computer once
+    with its providers and uses the host's update channel and authority.
+    Pinned and externally managed installations show why they are skipped.
+    A plan with no steps reports all computers current only when their checks
+    confirm it. Before starting, recheck the serving host’s prepared request
+    against the reviewed version and channel. A missing or changed offer needs
+    a fresh review, including on retry.
+    In a directly paired browser, Computer settings › Updates loads that host’s
+    controls on demand only for a writable session acting as the host’s person.
+    Restricted and read-only sessions get no update controls.
   - **One update per verified computer.** Combine SSH and paired entries
     only by a proven host identity. A changed private route keeps the
     same computer. Reusing an address grants no update rights. Keep an
@@ -194,12 +207,15 @@ also grants Apple's browser passkey entitlement
 alone carries that too. The runtime manifest then names the group
 (`octantPasskeyKeychainGroup`) and, with the entitlement, says
 `octantSystemPasskeys: true`; a profile that authorizes neither leaves both
-out and prints that passkeys are off. The system passkey sheet's module
-(`electron-webauthn`, MIT) ships with its Apple Silicon native addon
-(`objc-js`, MIT) unpacked from the archive and signed as a nested payload
-with the shared entitlements. Its macOS package is patched
-(`patches/electron-webauthn-macos-1.4.0.patch`) to drop a line that printed
-each new credential to standard output.
+out and prints that passkeys are off. The system passkey sheet's module (`electron-webauthn`, MIT) ships with its
+Apple Silicon native addon (`objc-js`, MIT) unpacked from the archive and
+signed as a nested payload with the shared entitlements. Its macOS package is
+patched (`patches/electron-webauthn-macos-1.4.0.patch`) to drop a line that
+printed each new credential to standard output and to forward
+`allowedCredentials` on hardware security-key assertion requests. Direct FIDO2
+USB HID passkeys on macOS use `Contents/Resources/native/octant-fido-helper`
+(built from `apps/desktop/native/fido-helper/OctantFidoHelper.swift` against
+`IOKit`, signed with the hardened runtime and none of Octant's entitlements).
 
 GitHub's latest release carries the public download link,
 `https://github.com/Ogard-Labs/octant/releases/latest/download/Octant-darwin-arm64.dmg`.

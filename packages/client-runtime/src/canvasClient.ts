@@ -60,6 +60,7 @@ import {
   type PublishedSnapshotRunRequest,
 } from "@octant/contracts";
 import { DesignSystemList } from "@octant/contracts/design-systems";
+import { CanvasLibraryResult, type CanvasLibraryCommand } from "@octant/contracts/canvas-library";
 import type {
   ConnectorAppRunOutcome,
   ConnectorAppRunRequest,
@@ -73,6 +74,7 @@ import {
   CanvasExportFolderResult,
   CanvasExportFolderView,
 } from "@octant/contracts/canvas-export-folder";
+import { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
 import {
   type CanvasNetworkAccessCommand,
   CanvasNetworkAccessResult,
@@ -121,6 +123,15 @@ export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
   history(canvasId: CanvasId): Promise<CanvasHistoryOutcome>;
+  /**
+   * The faces a Canvas version's look declares, resolved by the host for this
+   * reader now, so its typed blocks draw in them. A host without the route
+   * omits it, and each stack falls back to the faces after them.
+   */
+  lookFonts?(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: string;
+  }): Promise<CanvasLookFontsOutcome>;
   /**
    * One design's declared images, resolved by the host for this reader now.
    * Asked again on every draw; a host without the route omits it and designs
@@ -279,6 +290,10 @@ export interface CanvasClient {
   listDesignSystems?(canvasId: string): Promise<DesignSystemList>;
   /** Switch the design system the Canvas follows; the host reads the file itself. */
   applyDesignSystem?(body: unknown): Promise<CanvasDiagramLayoutReviseResult>;
+  /** The person's own looks and templates on this host. */
+  library?(): Promise<CanvasLibraryResult>;
+  /** Save, import, or remove a look or a template; the host reads a saved Canvas itself. */
+  changeLibrary?(command: CanvasLibraryCommand): Promise<CanvasLibraryResult>;
   /**
    * The folder a Canvas exports to, and the host identity and browse mode a
    * person chooses one with. A host without the route offers no folder
@@ -372,6 +387,17 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasGetOutcome),
+      );
+    },
+    async lookFonts(input) {
+      const url = new URL("/api/canvas/look-fonts", options.baseUrl);
+      url.searchParams.set("canvasId", String(input.canvasId));
+      url.searchParams.set("versionId", input.versionId);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers, cache: "no-store" },
+        decodeHostAnswer(CanvasLookFontsOutcome),
       );
     },
     async designAssets(input) {
@@ -700,6 +726,26 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    library() {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/library", options.baseUrl).toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasLibraryResult),
+      );
+    },
+    changeLibrary(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/library", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
+        },
+        decodeHostAnswer(CanvasLibraryResult),
       );
     },
     refresh(body, signal) {

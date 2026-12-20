@@ -26,6 +26,7 @@ async function installInPage() {
     readonly args: ReadonlyArray<{
       readonly register: (request: unknown) => Promise<unknown>;
       readonly signIn: (request: unknown) => Promise<unknown>;
+      readonly cancel: (requestId?: number) => void;
     }>;
   };
   const browserCreate = vi.fn(
@@ -50,13 +51,15 @@ describe("passkey bridge preload", () => {
   it("leaves conditional requests and non-passkey credentials to the browser and reaches only the two passkey calls", async () => {
     const { credentials, browserCreate, browserGet, calls } = await installInPage();
 
-    // The bridge reaches exactly the two passkey channels.
-    expect(Object.keys(calls ?? {}).sort()).toEqual(["register", "signIn"]);
+    // The bridge reaches only the passkey channels (register, signIn, cancel).
+    expect(Object.keys(calls ?? {}).sort()).toEqual(["cancel", "register", "signIn"]);
     await calls?.register({});
     await calls?.signIn({});
+    calls?.cancel();
     expect(electron.invoke.mock.calls.map(([channel]) => channel)).toEqual([
       BROWSER_PASSKEY_CHANNELS.register,
       BROWSER_PASSKEY_CHANNELS.signIn,
+      BROWSER_PASSKEY_CHANNELS.cancel,
     ]);
     electron.invoke.mockClear();
 
@@ -94,6 +97,7 @@ describe("passkey bridge preload", () => {
     };
     expect(electron.invoke).toHaveBeenCalledWith(BROWSER_PASSKEY_CHANNELS.signIn, {
       publicKey: { challenge: new Uint8Array([7, 8]) },
+      requestId: 1,
     });
     expect(credential).toBeInstanceOf(FakePublicKeyCredential);
     expect(credential.response).toBeInstanceOf(FakeAssertionResponse);
@@ -108,7 +112,7 @@ describe("passkey bridge preload", () => {
       name: "NotSupportedError",
     });
 
-    // The page's abort signal ends its wait.
+    // The page's abort signal ends its wait and signals cancel for that requestId.
     const controller = new AbortController();
     electron.invoke.mockReturnValueOnce(new Promise(() => {}));
     const aborted = credentials.get({
@@ -117,6 +121,8 @@ describe("passkey bridge preload", () => {
     } as never);
     controller.abort();
     await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+    expect(electron.invoke).toHaveBeenLastCalledWith(BROWSER_PASSKEY_CHANNELS.cancel, 3);
+    // A pre-aborted signal rejects immediately without cancelling an unrelated in-flight ceremony.
     const already = new AbortController();
     already.abort();
     electron.invoke.mockClear();
@@ -124,6 +130,16 @@ describe("passkey bridge preload", () => {
       credentials.get({ publicKey: { challenge }, signal: already.signal } as never),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(electron.invoke).not.toHaveBeenCalled();
+
+    // `fallback-to-browser` delegates cleanly back to Chromium's native call.
+    electron.invoke.mockResolvedValueOnce({ status: "fallback-to-browser" });
+    expect(await credentials.get({ publicKey: { challenge } } as never)).toEqual({
+      browser: "get",
+    });
+    electron.invoke.mockResolvedValueOnce({ status: "fallback-to-browser" });
+    expect(await credentials.create({ publicKey: { challenge } } as never)).toEqual({
+      browser: "create",
+    });
   });
 
   it("gives a credential's extension results to the page and to its JSON form", async () => {

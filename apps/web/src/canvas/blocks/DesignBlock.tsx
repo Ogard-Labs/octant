@@ -3,6 +3,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -51,6 +52,8 @@ import {
   type DesignFrameThemeValues,
 } from "./designDocument";
 import { installFrameFonts } from "./designFrameFonts";
+import { CanvasLookContext } from "../canvasLookContext";
+import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import {
   readDesignBridgeMessage,
   readDesignBridgePayload,
@@ -1908,11 +1911,15 @@ export function FullscreenButton({
  * the frame in the new theme. Undefined when no frame here is themed.
  */
 function useWorkspaceFrameTheme(enabled: boolean): DesignFrameThemeValues | undefined {
+  // Inside a Canvas wearing a look, a themed frame draws in the look.
+  const look = useContext(CanvasLookContext);
+  const lookTheme = useMemo(() => canvasLookFrameTheme(look), [look]);
+  const followsWindow = enabled && lookTheme === undefined;
   const [theme, setTheme] = useState<DesignFrameThemeValues | undefined>(() =>
-    enabled ? readWorkspaceFrameTheme(document.documentElement) : undefined,
+    followsWindow ? readWorkspaceFrameTheme(document.documentElement) : undefined,
   );
   useEffect(() => {
-    if (!enabled) {
+    if (!followsWindow) {
       setTheme(undefined);
       return;
     }
@@ -1941,8 +1948,8 @@ function useWorkspaceFrameTheme(enabled: boolean): DesignFrameThemeValues | unde
       observer.disconnect();
       systemDark?.removeEventListener("change", read);
     };
-  }, [enabled]);
-  return theme;
+  }, [followsWindow]);
+  return enabled && lookTheme !== undefined ? lookTheme : theme;
 }
 
 /**

@@ -6,6 +6,7 @@ import type {
   CanvasThreadReferenceCard,
 } from "@octant/contracts/canvas-cards";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CreateCanvasDraft,
@@ -15,6 +16,7 @@ import {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasHtmlImport } from "./CanvasHtmlImport";
+import { useCanvasGenerator } from "./canvasGeneratorContext";
 
 export interface CanvasCreatePanelProps {
   readonly client: CanvasClient;
@@ -36,11 +38,15 @@ export interface CanvasCreatePanelProps {
 export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   const [denial, setDenial] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<ReadonlyArray<CanvasDocumentRecipe>>([]);
+  const [libraryTemplates, setLibraryTemplates] = useState<
+    ReadonlyArray<CanvasLibraryTemplateSummary>
+  >([]);
   // Import HTML… is a quiet button at the start of the create form's footer;
   // pressed, the import form takes the create form's place until it is
   // cancelled, so the dialog holds one form at a time.
   const [importing, setImporting] = useState(false);
   const createdCard = useRef<CanvasThreadReferenceCard | null>(null);
+  const generator = useCanvasGenerator();
   const panelRef = useRef<HTMLElement>(null);
   const client = props.client;
   const create = client.create;
@@ -68,11 +74,43 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     };
   }, [client]);
 
+  // The person's own templates join the chooser when the host keeps a
+  // library and lends it to this window; otherwise none are offered.
+  useEffect(() => {
+    if (client.library === undefined) return;
+    let current = true;
+    client.library().then(
+      (result) => {
+        if (current && result.kind === "canvas-library") {
+          setLibraryTemplates(result.library.templates);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [client]);
+
+  const changeLibrary = client.changeLibrary;
+  const removeLibraryTemplate =
+    changeLibrary === undefined
+      ? undefined
+      : async (template: CanvasLibraryTemplateSummary) => {
+          setDenial(null);
+          const result = await changeLibrary({
+            kind: "remove-template",
+            templateId: template.templateId,
+          }).catch(() => undefined);
+          if (result?.kind === "canvas-library") setLibraryTemplates(result.library.templates);
+          else setDenial(result?.message ?? "The template could not be removed. Try again.");
+        };
+
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (panel === null || importing) return;
     return fitTemplateFrame(panel);
-  }, [recipes, importing]);
+  }, [recipes, libraryTemplates, importing]);
 
   if (create === undefined && importHtml === undefined) return null;
 
@@ -88,23 +126,45 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
       {create === undefined || importing ? null : (
         <CreateCanvasDraft
           context={props.context}
+          libraryTemplates={libraryTemplates}
           recipes={recipes}
+          {...(removeLibraryTemplate === undefined
+            ? {}
+            : { onRemoveLibraryTemplate: removeLibraryTemplate })}
           {...(props.onAskAgentToFill === undefined
             ? {}
             : { onAskAgentToFill: props.onAskAgentToFill })}
           {...(props.onCancel === undefined ? {} : { onCancel: props.onCancel })}
-          {...(importHtml === undefined
+          {...(importHtml === undefined && generator === undefined
             ? {}
             : {
                 leadingAction: (
-                  <OctantButton
-                    data-testid="canvas-import-html-open"
-                    onClick={() => setImporting(true)}
-                    type="button"
-                    variant="ghost"
-                  >
-                    Import HTML…
-                  </OctantButton>
+                  <>
+                    {importHtml === undefined ? null : (
+                      <OctantButton
+                        data-testid="canvas-import-html-open"
+                        onClick={() => setImporting(true)}
+                        type="button"
+                        variant="ghost"
+                      >
+                        Import HTML…
+                      </OctantButton>
+                    )}
+                    {generator === undefined ? null : (
+                      <OctantButton
+                        onClick={() => {
+                          // The generator starts a thread of its own, so this
+                          // dialog steps aside for it.
+                          props.onCancel?.();
+                          generator.open("deck");
+                        }}
+                        type="button"
+                        variant="ghost"
+                      >
+                        New template…
+                      </OctantButton>
+                    )}
+                  </>
                 ),
               })}
           onCreate={async (request) => {

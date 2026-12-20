@@ -21,9 +21,9 @@ import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-netwo
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
-  DESIGN_FRAME_KIT,
   defaultWorkspaceFrameTheme,
-  designBrandDeclarations,
+  designBrandStyleTags,
+  designDeclaredFamilies,
   renderWorkspaceThemeStyleTags,
   type DesignFrameThemeValues,
 } from "@octant/domain";
@@ -682,11 +682,7 @@ export function renderCanvasDesignExportFrames(
   // A brand draws from its own tokens, so an export needs no window's theme.
   const branded = chosen === "brand" && block.brand !== undefined;
   const themeStyles = branded
-    ? [
-        `<style>:root { color-scheme: light; ${designBrandDeclarations(block.brand ?? {})} }`,
-        "html { background: var(--oct-bg); }</style>",
-        `<style>${DESIGN_FRAME_KIT}</style>`,
-      ].join("")
+    ? designBrandStyleTags(block.brand ?? {}, designDeclaredFamilies(block.fonts))
     : themed && theme !== undefined
       ? renderWorkspaceThemeStyleTags(theme, {
           transparentRoot: false,

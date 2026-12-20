@@ -17,6 +17,7 @@ import { CANVAS_EXPORT_BODY_MAX_BYTES } from "@octant/contracts/canvas-export";
 import { contrastRatio } from "@octant/theme/color";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
+import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { drawCanvasExportMindmap } from "./canvasExportDiagrams";
 import {
   renderArtifactDocument,
@@ -1752,6 +1753,30 @@ describe("a Canvas that follows a design system", () => {
     expect(plain.body).not.toContain("#1a73e8");
     expect(branded.body).toContain('fill="#1a73e8"');
     expect(branded.body).toContain("#0b8043");
+    // A design system that is not a look leaves the page in the default theme.
+    expect(branded.body).not.toContain("print-color-adjust:exact");
+  });
+
+  it("writes a look's ground, faces, and inks into an HTML export, and keeps it in print", () => {
+    const blocks = chartExampleBlocks()
+      .filter((block) => block.series.length > 1)
+      .slice(0, 1);
+    const worn = renderArtifactHtml({
+      ...definition(blocks),
+      designSystem: canvasLookDesignSystem("stage", "dark"),
+    });
+    if (worn.kind !== "rendered") throw new Error("not rendered");
+    const brand = canvasLookDesignSystem("stage", "dark")?.brand ?? {};
+    expect(worn.body).toContain(":root{color-scheme:dark}");
+    expect(worn.body).toContain(`body{background:${brand["color-background"]}`);
+    expect(worn.body).toContain(`font-family:${brand["font-heading"]}`);
+    expect(worn.body).toContain(`fill="${brand["color-chart-1"]}"`);
+    expect(worn.body).toMatch(/svg \[fill="#[0-9a-f]{6}"\]\{fill:#f5f3ff\}/i);
+    expect(worn.body).toContain("print-color-adjust:exact");
+    // The look comes after the print rules, so a printed page keeps its ground.
+    expect(worn.body.lastIndexOf("@media print")).toBeGreaterThan(
+      worn.body.indexOf("body{background:#fff"),
+    );
   });
 
   it("exports a map block as an offline SVG projection and disclosed stop/route tables without secrets or remote tile URLs", () => {

@@ -240,6 +240,12 @@ export function createCanvasPreviewService(
             if (faces.length > 0) designFonts.set(String(block.blockId), faces);
           }
         }
+        // The faces the look declares, for the typed blocks drawn in it.
+        const declaredLookFonts = definition.designSystem?.fonts ?? [];
+        const lookFonts =
+          resolveDesignFonts === undefined || declaredLookFonts.length === 0
+            ? []
+            : await resolveDesignFonts({ fonts: declaredLookFonts }, definition.provenance);
         const warnings = canvasPreviewWarnings({
           definition,
           width,
@@ -270,6 +276,7 @@ export function createCanvasPreviewService(
           width,
           theme: request.theme,
           placement: presentation === "inline" ? "thread" : "document",
+          ...(lookFonts.length === 0 ? {} : { lookFonts }),
           designAssets: [...previewBlockIds].map((blockId) => {
             const resolvedFonts = designFonts.get(blockId);
             return {

@@ -275,6 +275,8 @@ function DeckPlayer(props: {
     >
       <div
         className="canvas-deck-player__body"
+        // A look's style names its scheme; the mark sets the look's faces.
+        data-look={props.designSystemStyle?.colorScheme}
         ref={fullscreen.ref}
         style={props.designSystemStyle}
       >

@@ -40,6 +40,7 @@ import {
   DESKTOP_PRELOAD_FILENAME,
   BROWSER_EDITABLE_PRELOAD_FILENAME,
   BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
+  BROWSER_FIDO_PROMPT_PRELOAD_FILENAME,
   CANVAS_PROTOTYPE_HOST_RUNTIME_FILENAME,
   NIGHTLY_CLIENT_RUNTIME_FILENAME,
   TERMINAL_LAUNCHER_RUNTIME_FILENAME,
@@ -55,6 +56,7 @@ import {
 import { buildSandboxScope } from "./build-sandbox-scope";
 import { buildCodeFileHelper } from "./build-code-file-helper";
 import { buildDeviceHelper } from "./build-device-helper";
+import { buildFidoHelper } from "./build-fido-helper";
 import { buildSpeechHelper } from "./build-speech-helper";
 import { buildBrowserTextInput } from "./build-browser-text-input";
 import { buildWindowGlass } from "./build-window-glass";
@@ -294,10 +296,12 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   `apps/desktop/dist/${DESKTOP_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${BROWSER_EDITABLE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME}`,
+  `apps/desktop/dist/${BROWSER_FIDO_PROMPT_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CODE_APPROVAL_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CANVAS_PROTOTYPE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${EXTENSION_BRIDGE_PRELOAD_FILENAME}`,
   "apps/desktop/node_modules/effect/package.json",
+  "apps/desktop/node_modules/tldts/package.json",
   "apps/desktop/resources/icon.icns",
   "apps/desktop/resources/icon.png",
   "apps/desktop/resources/menuBarTemplate.png",
@@ -441,6 +445,7 @@ export const REQUIRED_DARWIN_HELPER_FILES = [
   "Octant.app/Contents/Resources/native/octant-sandbox-scope",
   "Octant.app/Contents/Resources/native/octant-device-helper",
   "Octant.app/Contents/Resources/native/octant-speech-helper",
+  "Octant.app/Contents/Resources/native/octant-fido-helper",
   "Octant.app/Contents/Resources/native/octant-desktop-peer-status.node",
   "Octant.app/Contents/Resources/native/octant-browser-text-input.node",
   "Octant.app/Contents/Resources/native/octant-window-glass.node",
@@ -506,6 +511,7 @@ export const PACKAGED_EXECUTABLE_FILES = [
   "native/octant-sandbox-scope",
   "native/octant-device-helper",
   "native/octant-speech-helper",
+  "native/octant-fido-helper",
   "native/cua-driver",
   "app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
   DARWIN_LANGUAGE_SERVER_BINARY,
@@ -626,6 +632,7 @@ export const PACKAGED_ARM64_FILES = [
   "native/octant-sandbox-scope",
   "native/octant-device-helper",
   "native/octant-speech-helper",
+  "native/octant-fido-helper",
   "native/cua-driver",
   "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
@@ -655,6 +662,7 @@ export const FORBIDDEN_PACKAGED_FILES = [
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-sandbox-scope",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-device-helper",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-speech-helper",
+  "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-fido-helper",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-desktop-peer-status.node",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-browser-text-input.node",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-window-glass.node",
@@ -666,6 +674,7 @@ export const FORBIDDEN_LINUX_HELPER_PATTERNS = [
   /(?:^|\/)octant-sandbox-scope$/,
   /(?:^|\/)octant-device-helper$/,
   /(?:^|\/)octant-speech-helper$/,
+  /(?:^|\/)octant-fido-helper$/,
   /(?:^|\/)octant-desktop-peer-status\.node$/,
   /(?:^|\/)octant-browser-text-input\.node$/,
   /(?:^|\/)octant-window-glass\.node$/,
@@ -697,6 +706,7 @@ const ALLOWED_DARWIN_NATIVE_PAYLOADS = new Set([
   "Octant.app/Contents/Resources/native/octant-sandbox-scope",
   "Octant.app/Contents/Resources/native/octant-device-helper",
   "Octant.app/Contents/Resources/native/octant-speech-helper",
+  "Octant.app/Contents/Resources/native/octant-fido-helper",
   "Octant.app/Contents/Resources/native/octant-desktop-peer-status.node",
   "Octant.app/Contents/Resources/native/octant-browser-text-input.node",
   "Octant.app/Contents/Resources/native/octant-window-glass.node",
@@ -1259,6 +1269,7 @@ const SANDBOXED_PRELOAD_PATHS = new Set(
     DESKTOP_PRELOAD_FILENAME,
     BROWSER_EDITABLE_PRELOAD_FILENAME,
     BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
+    BROWSER_FIDO_PROMPT_PRELOAD_FILENAME,
     CODE_APPROVAL_PRELOAD_FILENAME,
     CANVAS_PROTOTYPE_PRELOAD_FILENAME,
     EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -1360,7 +1371,12 @@ export async function stageDesktopRuntime(
     destinationNodeModules: resolve(stageRoot, "apps/server/node_modules"),
     target,
   });
-  await stageExternalRuntimePackages(repositoryRoot, stageRoot, ["effect"], "desktop");
+  await stageExternalRuntimePackages(
+    repositoryRoot,
+    stageRoot,
+    DESKTOP_RUNTIME_PACKAGES,
+    "desktop",
+  );
   if (target.platform === "darwin")
     await stageExternalRuntimePackages(
       repositoryRoot,
@@ -1368,8 +1384,9 @@ export async function stageDesktopRuntime(
       ["@trycua/cua-driver", "@trycua/cua-driver-darwin-arm64"],
       "desktop",
     );
-  // System passkeys: the native sheet module, loaded by dynamic import only
-  // for a ceremony, and the public-suffix list its relying party check uses.
+  // macOS system passkeys: the native sheet module, loaded by dynamic import
+  // only for a ceremony. The public-suffix list (`tldts`) is staged on every
+  // desktop platform via DESKTOP_RUNTIME_PACKAGES for FIDO RP ID checks.
   if (target.platform === "darwin")
     await stageExternalRuntimePackages(
       repositoryRoot,
@@ -1389,13 +1406,16 @@ export async function stageDesktopRuntime(
 
   validatePackagedPayload(await collectPayloadEntries(stageRoot), target, identity);
   await validatePackagedRuntimeImports(stageRoot);
-  await validatePackagedRuntimeImports(stageRoot, ["effect"], "apps/desktop");
+  await validatePackagedRuntimeImports(stageRoot, DESKTOP_RUNTIME_PACKAGES, "apps/desktop");
   if (target.platform === "darwin")
     await validatePackagedRuntimeImports(stageRoot, SYSTEM_PASSKEY_PACKAGES, "apps/desktop");
 }
 
-/** Desktop dependencies the system passkey ceremony loads at run time. */
-export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn", "tldts"] as const;
+/** Desktop dependencies staged into `apps/desktop/node_modules` on every platform. */
+export const DESKTOP_RUNTIME_PACKAGES = ["effect", "tldts"] as const;
+
+/** macOS-only native desktop dependencies the system passkey sheet loads at run time. */
+export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn"] as const;
 
 // The check loads native modules that were rebuilt moments earlier, and macOS
 // holds the first load of newly written native code before any of it runs. On a
@@ -1700,6 +1720,10 @@ async function packageDarwinDesktop(
     (await buildSpeechHelper(undefined, join(nativeResources, "octant-speech-helper"))) !== "built"
   )
     throw new Error("Packaging Octant for macOS needs an Xcode with the macOS 26 SDK installed.");
+  await buildFidoHelper(
+    resolve(repositoryRoot, "apps/desktop/native/fido-helper/OctantFidoHelper.swift"),
+    join(nativeResources, "octant-fido-helper"),
+  );
   for (const relativePath of PACKAGED_EXECUTABLE_FILES) {
     await access(join(finalApp, packagedNativePath(`Contents/Resources/${relativePath}`)), 1);
   }

@@ -246,10 +246,15 @@ import {
   passkeyPlatformOptions,
 } from "./browserPasskeyCeremony";
 import {
-  serveSystemPasskeys,
   browserPageView,
+  serveFidoPasskeys,
+  serveSystemPasskeys,
   systemPasskeyCeremonies,
 } from "./browserSystemPasskeys";
+import { createFidoPasskeyCeremonies, type FidoPasskeyCeremonies } from "./browserFidoPasskeys";
+import { createElectronFidoPromptOpener } from "./browserFidoPrompt";
+import { createMacosFidoHidTransport } from "./fidoHidMacos";
+import { createLinuxFidoHidTransport } from "./fidoHidLinux";
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
 import { createBrowserProfileStore } from "./browserProfileStore";
 import {
@@ -404,7 +409,9 @@ import {
   CODE_FILE_HELPER_FILENAME,
   SANDBOX_SCOPE_FILENAME,
   SPEECH_HELPER_FILENAME,
+  FIDO_HELPER_FILENAME,
   BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
+  BROWSER_FIDO_PROMPT_PRELOAD_FILENAME,
   CODE_APPROVAL_PRELOAD_FILENAME,
   DESKTOP_PRELOAD_FILENAME,
   EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -1702,6 +1709,7 @@ let computerUseService: ComputerUseDesktopService | undefined;
 let managedToolService: ManagedToolService | undefined;
 let browserSurfaceHost: ReturnTypeOfBrowserSurfaceHost | undefined;
 let browserSystemPasskeyCeremonies: ReturnType<typeof systemPasskeyCeremonies> | undefined;
+let browserFidoPasskeyCeremonies: FidoPasskeyCeremonies | undefined;
 // Stores, native sessions and their owner survive a backend restart together.
 let browserProfileStore: ReturnType<typeof createBrowserProfileStore> | undefined;
 let browserExtensionPopupHost: ReturnType<typeof createExtensionPopupHost> | undefined;
@@ -2378,14 +2386,41 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
   });
   desktopHostLaunch = launch;
   try {
+    const passkeyKeychainGroup = passkeyPlatformOptions(packagedRuntimeManifest, process.platform)
+      ?.touchID.keychainAccessGroup;
+    const fidoPasskeyCeremonies = (): FidoPasskeyCeremonies => {
+      browserFidoPasskeyCeremonies ??= createFidoPasskeyCeremonies({
+        transport:
+          process.platform === "darwin"
+            ? createMacosFidoHidTransport({
+                helperPath: resolveDesktopNativeHelperPath(
+                  {
+                    packaged: app.isPackaged,
+                    resourcesPath: process.resourcesPath,
+                    moduleUrl: import.meta.url,
+                  },
+                  FIDO_HELPER_FILENAME,
+                ),
+              })
+            : createLinuxFidoHidTransport(),
+        openPrompt: createElectronFidoPromptOpener(
+          resolve(dirname(fileURLToPath(import.meta.url)), BROWSER_FIDO_PROMPT_PRELOAD_FILENAME),
+        ),
+        platform: process.platform,
+        touchIdFallbackAvailable:
+          process.platform === "darwin" && passkeyKeychainGroup !== undefined,
+      });
+      return browserFidoPasskeyCeremonies;
+    };
     browserSurfaceHost ??= createBrowserSurfaceHost({
       ...(browserDownloadRoot === undefined ? {} : { downloadRoot: browserDownloadRoot }),
       personDownloadsFolder: app.getPath("downloads"),
       isOwnerWindowAvailable: (windowId) =>
         desktopWindows.hasWindowId(windowId) || nightlyWindowLeases?.hasWindow(windowId) === true,
       isEmbeddedOwner: (windowId) => nightlyWindowLeases?.hasWindow(windowId) === true,
-      // macOS only: elsewhere Chromium hands passkeys to the system itself.
-      ...(process.platform === "darwin" ? { guardPasskeySession: guardBrowserPasskeys } : {}),
+      // Register on every platform so roaming FIDO2 discoverable accounts
+      // never cancel silently on Linux or Windows either.
+      guardPasskeySession: guardBrowserPasskeys,
       clipboard: { writeText: (text) => clipboard.writeText(text) },
       createView: (options) => {
         const stored = storedBrowserProfileOfPartitionFolder(
@@ -2401,17 +2436,29 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
             options.owner.kind !== "execution" &&
             nightlyWindowLeases?.hasWindow(options.owner.windowId) === true,
         });
-        if (pageView.kind === "offscreen" || options.owner.kind === "execution")
-          return createOffscreenBrowserSurface(options);
+        if (pageView.kind === "offscreen" || options.owner.kind === "execution") {
+          const surface = createOffscreenBrowserSurface(options, {
+            fidoPasskeys: pageView.kind === "offscreen" && pageView.fidoPasskeys,
+          });
+          if (pageView.kind === "offscreen" && pageView.fidoPasskeys) {
+            const stopFido = serveFidoPasskeys(surface.nativeWebContents, {
+              parentWindowOf: () => undefined,
+              isVisible: () =>
+                browserSurfaceHost?.isPasskeyPageVisible(surface.nativeWebContents.id) === true,
+              ceremonies: fidoPasskeyCeremonies(),
+            });
+            surface.nativeWebContents.once("destroyed", stopFido);
+          }
+          return surface;
+        }
         const windowId = options.owner.windowId;
-        // A Stable window's page in an entitled macOS build: its top frame
-        // (subframes run no preload) gets the bridge to the system sheet.
-        const systemPasskeys = pageView.systemPasskeys;
+        const passkeyMode = pageView.passkeys;
+        const attachPasskeyPreload = passkeyMode === "system" || passkeyMode === "fido";
         const view = new WebContentsView({
           webPreferences: {
             partition: options.partition,
             ...options.webPreferences,
-            ...(systemPasskeys
+            ...(attachPasskeyPreload
               ? {
                   preload: resolve(
                     dirname(fileURLToPath(import.meta.url)),
@@ -2421,7 +2468,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
               : {}),
           },
         });
-        if (systemPasskeys) {
+        if (passkeyMode === "system") {
           const stopServing = serveSystemPasskeys(view.webContents, {
             windowOf: () =>
               desktopWindows
@@ -2431,14 +2478,24 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
             ceremonies: (browserSystemPasskeyCeremonies ??= systemPasskeyCeremonies()),
           });
           view.webContents.once("destroyed", stopServing);
+        } else if (passkeyMode === "fido") {
+          const stopFido = serveFidoPasskeys(view.webContents, {
+            parentWindowOf: () => {
+              const win = desktopWindows
+                .active()
+                .find((context) => context.windowId === windowId)?.window;
+              return win?.isVisible() === true ? win : undefined;
+            },
+            isVisible: () => browserSurfaceHost?.isPasskeyPageVisible(view.webContents.id) === true,
+            ceremonies: fidoPasskeyCeremonies(),
+          });
+          view.webContents.once("destroyed", stopFido);
         }
         return view as unknown as BrowserSurfaceViewPort;
       },
       openRecordingEncoder: openBrowserRecordingEncoder,
     });
     const surfaceHost = browserSurfaceHost;
-    const passkeyKeychainGroup = passkeyPlatformOptions(packagedRuntimeManifest, process.platform)
-      ?.touchID.keychainAccessGroup;
     const profileStore = (browserProfileStore ??= createBrowserProfileStore({
       partitionsDirectory: browserProfilesDirectory(),
       sessionFor: (partition) => session.fromPartition(partition),

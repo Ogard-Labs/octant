@@ -46,7 +46,7 @@ import { ArtifactLibraryService } from "../canvas/artifactLibraryService";
 import { copyClaudePageToCanvas } from "../canvas/claudePageCanvasCopy";
 import { createCanvasRouteHandler, resolveCanvasActiveContext } from "../canvasRoutes";
 import { CanvasEventStore } from "../canvas/canvasEventStore";
-import { markCanvasReader } from "../canvas/canvasOutsideContentMark";
+import { canvasOutsideContentWriters, markCanvasReader } from "../canvas/canvasOutsideContentMark";
 import { CanvasVersionImageStore } from "../canvas/canvasVersionImages";
 import type { CanvasProjectionEntry } from "../canvas/canvasProjection";
 import { CanvasService, type CanvasServiceDependencies } from "../canvas/canvasService";
@@ -87,7 +87,11 @@ import {
   resolveCanvasDesignAssets,
   resolveCanvasShareImages,
 } from "../canvas/canvasDesignAssets";
-import { createCanvasFontCatalogService } from "../canvas/canvasFontCatalogService";
+import { CanvasLibraryService } from "../canvas/canvasLibraryService";
+import {
+  createCanvasFontCatalogService,
+  type CanvasDesignFontResolutionTarget,
+} from "../canvas/canvasFontCatalogService";
 import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
@@ -696,6 +700,15 @@ export function wireCanvas(deps: CanvasDependencies) {
     clock: () => new Date().toISOString() as never,
   });
 
+  // The person's own looks and templates, kept on this computer. Only the
+  // person's routes change it; no agent tool reaches it.
+  const canvasLibrary = new CanvasLibraryService({
+    journal: persistence.journal,
+    uuid: randomUUID,
+    actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+    clock: () => new Date().toISOString() as never,
+  });
+
   const canvasService = new CanvasService(
     {
       projection: persistence.canvasProjection,
@@ -727,6 +740,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       // offers an agent: in-tree, plus those admitted skills contribute.
       documentRecipes: () =>
         offeredCanvasDocumentRecipes(extensionApiService.snapshot().skills ?? []),
+      libraryTemplate: (templateId) => canvasLibrary.template(templateId),
       refreshSource: createCanvasRefreshSourceResolver({
         clock: () => new Date().toISOString() as never,
         artifactState: (projectId, opaqueRef) => {
@@ -1034,8 +1048,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     cacheDir: join(persistence.dataDirectory, "canvas-map-tiles"),
   });
   const resolveDesignFonts = (
-    block: Pick<CanvasDesignBlock, "fonts"> &
-      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
   ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasAgentToolPort: CanvasAgentToolPort = {
@@ -1594,6 +1607,9 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasFontCatalog,
     canvasMapTileService,
     resolveDesignFonts,
+    canvasLibrary,
+    canvasCarriesOutsideContent: (canvasId) =>
+      canvasOutsideContentWriters(persistence.journal, canvasId).length > 0,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },
     ...(options.desktopBridgeSecret === undefined
       ? {}

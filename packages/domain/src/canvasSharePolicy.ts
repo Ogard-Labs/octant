@@ -1,5 +1,6 @@
 import { trimTrailingUrlPunctuation } from "./trimTrailing";
 import { designBrandTokenRefusal, withDrawnDesignAssetAddresses } from "./canvasDesignFrameKit";
+import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
 import {
   CANVAS_SHARE_IMAGES_MAX_BYTES,
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
@@ -15,6 +16,7 @@ import {
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
 import {
+  canvasBrandScheme,
   canvasImageBlockAssets,
   canvasTableRowCells,
   type CanvasBarListRow,
@@ -343,7 +345,19 @@ function sharedDesign(
   block: Extract<CanvasBlock, { readonly kind: "design" }>,
   images: SharedImages,
 ): CanvasStaticExportBlock {
-  const { assets: declared, fonts: _fonts, ...design } = block;
+  // A share carries no declared face, so a brand that names one falls back
+  // to the faces after it in each stack, as a reader without it would see.
+  const { assets: declared, fonts, ...unfaced } = block;
+  const design =
+    unfaced.brand === undefined || fonts === undefined
+      ? unfaced
+      : {
+          ...unfaced,
+          brand: canvasBrandWithoutFaces(
+            unfaced.brand,
+            fonts.map((font) => font.family),
+          ),
+        };
   // The images a frame shows leave with it, as the host resolved them; one
   // the host could not resolve draws as a placeholder.
   const shown = designAssetsShown(block);
@@ -725,6 +739,7 @@ export function buildCanvasStaticExportDocument(input: {
     reject("malformed-request", "Canvas export timestamp is invalid.");
   }
   const exportedAt = exportedAtRaw as UtcTimestamp;
+  const look = sharedLook(definition.designSystem);
 
   return {
     schemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
@@ -741,8 +756,34 @@ export function buildCanvasStaticExportDocument(input: {
     sourceManifest: redactSources(definition),
     blocks,
     ...(images.images.length === 0 ? {} : { images: images.images }),
+    ...(look === undefined ? {} : { look }),
     threatModelId: "canvas-share-static-export-v1",
   };
+}
+
+/**
+ * The look a share carries: the Canvas design system's brand when it names its
+ * scheme, so it is a complete look. A design system that lends only chart
+ * colours and an accent is not carried, as before looks. The same rule that
+ * admitted each token to the Canvas is applied again as it leaves.
+ */
+function sharedLook(
+  designSystem: CanvasDefinition["designSystem"],
+): Readonly<Record<string, string>> | undefined {
+  if (designSystem === undefined || canvasBrandScheme(designSystem.brand) === undefined) {
+    return undefined;
+  }
+  // The share serves the bundled faces only; a face the look declares stays
+  // on this host, and its stacks fall back to the faces after it.
+  const brand = canvasBrandWithoutFaces(
+    designSystem.brand,
+    (designSystem.fonts ?? []).map((font) => font.family),
+  );
+  for (const [name, value] of Object.entries(brand)) {
+    const refusal = designBrandTokenRefusal(name, value);
+    if (refusal !== undefined) reject("unsafe-payload", `The Canvas look ${refusal}.`);
+  }
+  return brand;
 }
 
 /**
@@ -753,7 +794,7 @@ export function buildCanvasStaticExportDocument(input: {
  * markup leaves as written; without it a design refuses the whole payload.
  */
 export function buildCanvasPublicShareDocument(input: {
-  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions">;
+  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions" | "designSystem">;
   readonly publishedAt: UtcTimestamp | string;
   readonly markupAcknowledged: boolean;
   /** The generated images the host resolved for this version; absent, none leave. */
@@ -774,9 +815,10 @@ export function buildCanvasPublicShareDocument(input: {
   const blocks = activeBlocks.map((block) =>
     sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
   );
+  const look = sharedLook(definition.designSystem);
   try {
     return decodeCanvasPublicShareDocument(
-      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images),
+      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images, look),
     );
   } catch {
     return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
@@ -788,6 +830,7 @@ function publicShareFields(
   blocks: readonly CanvasStaticExportBlock[],
   publishedAt: string,
   images: readonly CanvasShareImage[],
+  look?: Readonly<Record<string, string>>,
 ) {
   const summary = publicShareSummary(blocks);
   return {
@@ -799,6 +842,7 @@ function publicShareFields(
     publishedAt,
     blocks,
     ...(images.length === 0 ? {} : { images }),
+    ...(look === undefined ? {} : { look }),
   };
 }
 

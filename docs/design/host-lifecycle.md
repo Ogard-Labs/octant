@@ -1084,6 +1084,11 @@ SSH upkeep, rollback, repair, policy writes, and uninstall:
   Secret Service availability (`ready`, `locked`, `absent`, `unavailable`). The
   CLI never invokes `sudo` itself and never opens a network listener or pairing
   from `--yes` alone.
+- Service start and restart use a 30-second polling window for cold startup.
+  Success requires an authenticated owner and diagnostics from the same
+  instance showing a current store with integrity OK. An explicit unauthorized
+  or incompatible control response ends polling immediately. This also applies
+  to the service start performed by `octant up` on Linux.
 
 ### Authoritative host update management and automatic policy
 
@@ -1157,6 +1162,18 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   unprivileged user namespaces are blocked by the container runtime, confined
   sandboxes stay closed and Octant never requests `--privileged` or falls back
   to unconfined execution.
+- **Container ownership.** Separate containers can see the same journal and
+  owner receipt while each sees only its own PID namespace and control socket.
+  To prevent two writers, the image entrypoint takes a nonblocking exclusive
+  Linux `flock` on the mounted data directory before launching `server run`
+  or `web`, which can start a host of its own.
+  Contention exits with code 75 before the CLI can recover the existing
+  receipt. Other lock failures also prevent startup. The foreground supervisor
+  holds the descriptor across child restarts and receives SIGTERM directly.
+  Exit releases the lock, including after a forced stop. Control commands
+  still use the authenticated socket. Use a volume that supports shared
+  advisory locks and stop the old container before replacement. Older images
+  and custom entrypoints may not participate in the lock.
 - **Compatibility recovery:** When a host's work wire version is older than a
   client's, clients probe `capabilities` (only after verifying identity, pin,
   revocation, and Full authorization) and recover the host through the narrow
@@ -1172,3 +1189,9 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   storing private keys in plaintext files), and uses exit codes
   `0` (ok), `1` (failed/refused/incompatible), `2` (usage/target/confirmation),
   `3` (partial fleet failure), and `4` (unauthorized/revoked).
+  For `octant host check`, `octant host update` and a live local
+  `octant update`, the CLI polls the same request once a second for up to
+  15 minutes while the host downloads and verifies the release. The
+  `--wait` option governs the subsequent work drain. A preparation timeout
+  reports the last state and leaves installation unrequested. Resuming with
+  `--request-id` only reads status, even if the host has no record of the ID.

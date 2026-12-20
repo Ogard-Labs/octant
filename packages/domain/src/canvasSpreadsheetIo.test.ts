@@ -83,6 +83,44 @@ describe("canvasSpreadsheetIo", () => {
     expect(spreadsheetCellDisplayValue(totalCell)).toBe(150);
   });
 
+  it("styles the header row in a look's faces, band, and rule, and still imports", () => {
+    const plain = new TextDecoder().decode(buildCanvasSpreadsheetXlsx(sampleSpreadsheet()));
+    expect(plain).not.toContain("xl/styles.xml");
+    expect(plain).not.toContain(' s="1"');
+
+    const xlsx = buildCanvasSpreadsheetXlsx(sampleSpreadsheet(), undefined, {
+      headingFont: "Fraunces",
+      bodyFont: "Plus Jakarta Sans",
+      heading: "1F1A14",
+      text: "1F1A14",
+      rule: "DDD3C4",
+      band: "F3EDE3",
+    });
+    const text = new TextDecoder().decode(xlsx);
+    expect(text).toContain('<Override PartName="/xl/styles.xml"');
+    expect(text).toContain(
+      'Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"',
+    );
+    expect(text).toContain(
+      '<font><sz val="11"/><color rgb="FF1F1A14"/><name val="Plus Jakarta Sans"/></font>',
+    );
+    expect(text).toContain(
+      '<font><b/><sz val="11"/><color rgb="FF1F1A14"/><name val="Fraunces"/></font>',
+    );
+    expect(text).toContain('<fgColor rgb="FFF3EDE3"/>');
+    expect(text).toContain('<bottom style="thin"><color rgb="FFDDD3C4"/></bottom>');
+    expect(text).toContain('<c r="A1" s="1" t="inlineStr">');
+
+    const parsed = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "reimported", title: "Budget" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.columns.map((column) => column.label)).toEqual([
+      "Item",
+      "Amount",
+    ]);
+    expect(spreadsheetCellDisplayValue(parsed.block.sheets[0]?.rows[2]?.cells[1])).toBe(150);
+  });
+
   it("degrades unsupported Excel functions to cached values with a structured warning and rejects XXE XML", () => {
     const fixedDate = new Date("2026-01-01T00:00:00.000Z");
     const workbookWithUnsupported = buildSupportBundleZip(

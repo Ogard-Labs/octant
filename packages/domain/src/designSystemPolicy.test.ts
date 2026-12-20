@@ -59,7 +59,7 @@ describe("a Project's DESIGN.md", () => {
         name: "Acme",
         colors: { primary: "#1a73e8", onPrimary: "#fff", background: "oklch(98% 0 0)" },
         typography: {
-          body: "Geist, Inter, system-ui, sans-serif",
+          body: "Brand Grotesk, Inter, system-ui, sans-serif",
           heading: { fontFamily: "Georgia" },
         },
         rounded: { card: 12 },
@@ -82,11 +82,20 @@ describe("a Project's DESIGN.md", () => {
     });
     expect(reading.tokens.find((token) => token.token === "font-body")).toMatchObject({
       status: "adjusted",
-      value: "Geist, Inter, system-ui, sans-serif",
+      value: "Brand Grotesk, Inter, system-ui, sans-serif",
       carriedValue: "Inter, system-ui, sans-serif",
     });
     expect(reading.ignoredKeys).toEqual(["motion"]);
     expect(reading.components?.[0]).toMatchObject({ id: "button", name: "Button" });
+    // A face Octant bundles is kept as written.
+    expect(
+      readDesignSystem({
+        frontMatter: { typography: { body: "Geist, system-ui, sans-serif" } },
+        hasFrontMatter: true,
+        body: "",
+        fallbackName: "Project",
+      }).brand,
+    ).toEqual({ "font-body": "Geist, system-ui, sans-serif" });
     // Every carried token is one the frame stylesheet writes.
     const declarations = designBrandDeclarations(reading.brand);
     for (const name of Object.keys(reading.brand)) {

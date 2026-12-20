@@ -902,79 +902,106 @@ work without it, and takes no extension-support package:
 
 ## Passkeys
 
-On macOS a site may ask for a passkey on any Browser page, whoever drives the
-page: the person, an agent or a paired device. Every ceremony waits for the
-person at a prompt macOS owns, and that prompt is the person's consent: the
-Touch ID or login-password prompt for Octant's Keychain group, and the system
-passkey sheet for the system's passkeys, where the person confirms with Touch
-ID, the login password, a security key or a phone, as in any browser on the
-Mac.
-Octant adds no card and no ask, at every guardrail level, Strict on or off, in
-every mode, and checks nothing about who drives the page (maintainer
-decisions, 2026-12-07). The passkey never leaves macOS. No passkey, credential
-id, user handle, account name or site is journaled, logged, exported, synced
-or shown to an agent, so the
-[hard line](../architecture.md#overview-and-principles) that credentials reach
-a provider only through the credential broker is unchanged. The rules below
-that refuse a request (only the focused page's top frame, one ceremony at a
-time, ES256 only for the system sheet, the allow list enforced, a relying
-party that is no public suffix, the size bounds on a request) are the
-browser's and the WebAuthn standard's own rules, carried over because the
-system sheet sits outside Chromium; none adds an Octant limit.
+A site may ask for a passkey or FIDO hardware security key on any desktop
+Browser page, whoever drives the page: the person, an agent or a paired device.
+Every ceremony waits for the person's direct consent — the macOS Touch ID or
+system passkey prompt, Windows's native security-key prompt, or Octant's native
+FIDO security-key sheet (touching the physical key, entering its PIN, and
+choosing an account when several match).
+Octant adds no approval card and no separate ask, at every guardrail level,
+Strict on or off, in every mode, and checks nothing about who drives the page
+(maintainer decisions, 2026-12-07). Neither a passkey nor a security-key PIN
+leaves the host or authenticator. No passkey, PIN, credential id, user handle,
+account name or site is journaled, logged, exported, synced or shown to an
+agent, so the [hard line](../architecture.md#overview-and-principles) that
+credentials reach a provider only through the credential broker is unchanged.
+The rules below that refuse a request (only the page's current top frame, one
+ceremony at a time, the allow list enforced, a relying party that matches the
+origin and is no public suffix, the size bounds on a request) are the browser's
+and the WebAuthn standard's own rules, carried over because the bridge sits
+outside Chromium; none adds an Octant limit.
 
-- **Octant's Keychain group.** A signed Stable build whose provisioning
+- **FIDO2 / CTAP2 / U2F hardware security keys (macOS and Linux).** On macOS
+  (whenever Apple's browser passkey entitlement is not present — including
+  unentitled Stable, Nightly, local development builds, and Nightly-shown
+  pages) and on Linux, a human-owned Browser page's top frame routes
+  non-conditional WebAuthn requests through Octant's native FIDO2 engine over
+  USB HID (`0xF1D0` / `0x01`): `octant-fido-helper` (`IOHIDManager` scoped
+  strictly to the FIDO usage page without seizing or Input Monitoring) on
+  macOS, and `/dev/hidraw*` filtered by HID report descriptor on Linux (where
+  missing udev access is reported honestly). Octant speaks CTAPHID, CTAP 2.0
+  and 2.1 (ClientPIN Protocol 1 and 2, initial PIN setup, biometric UV,
+  discoverable multi-account selection, `allowCredentials` batching, ES256 /
+  EdDSA / RS256 public key export, and `CTAPHID_CANCEL` on cancel, abort,
+  navigation or timeout) plus CTAP1/U2F fallback (including `appid`). A
+  sandboxed modal sheet (or standalone dialog for a Nightly-shown page) guides
+  key insertion, PIN entry, touch confirmation and account selection while the
+  page is focused or currently visible as the active Browser tab, admitting
+  `https` and loopback `http` (`localhost`, `127.0.0.1`, `[::1]`). When
+  Octant's Touch ID Keychain group is also configured on macOS, requests asking
+  for `authenticatorAttachment: "platform"` fall back directly to Chromium's
+  Touch ID, and the FIDO sheet offers a **Use Touch ID** fallback.
+- **Octant's Keychain group (macOS).** A signed Stable build whose provisioning
   profile is issued to Stable's App ID and team and authorizes Octant's
   Keychain group serves passkeys with Touch ID,
-  kept in that group on this Mac and not synced. Each Browser profile's
-  session, and each Private page's, gets the account choice: one matching
-  passkey is used at once and the macOS prompt follows; several show a native
-  choice at the page's window, or standing alone for an unattended or
+  kept in that group on this Mac and not synced. Every Browser partition's
+  session on every platform gets the `select-webauthn-account` listener: one
+  matching passkey is used at once and the OS prompt follows; several show a
+  native choice at the page's window, or standing alone for an unattended or
   Nightly-shown page; dismissing it cancels. Private, unattended and
   Nightly-shown pages are served the same way.
-- **The system's passkeys.** When the profile also grants Apple's browser
-  passkey entitlement, the top page of a Stable window sends its passkey
-  requests to the system passkey sheet, which offers the person's synced
-  passkeys. Desktop admits such a request only from the page's current top
-  frame, on `https` or on `http` at `localhost` or `127.0.0.1`, one
-  ceremony at a time per page, while the page is focused in a window that
-  still exists; otherwise the page gets `NotAllowedError`. Registration offers
-  the P-256 (ES256) algorithm only, a relying party that is a public suffix
-  (an unlisted top-level name such as `internal` included) is refused, a
-  sign-in must use a credential the page allowed, and a result is discarded
-  if the page navigated meanwhile. A request whose user handle is outside 1
-  to 64 bytes, or whose credential id is over 1,023 bytes, gets `TypeError`
-  as in the browser; a challenge over 64 KiB or a credential list over 1,000
-  entries, far above what sites send, is refused the same way.
-  `http://[::1]` keeps Octant's group: the sheet's module does not read that
-  host as a loopback address. The wait ends at the page's own
-  timeout, at most one hour (ten minutes when it names none), plus five
-  seconds. Conditional (autofill) requests and conditional registrations stay
-  with Chromium, so a page cannot open the sheet unprompted. When the page
-  aborts a request, the page's promise rejects at once but the system sheet
-  stays until the person closes it, and a new request from that page is
-  refused meanwhile; the bridge has only the two calls, register and sign in.
+- **The system's passkeys (entitled macOS Stable).** When the profile also
+  grants Apple's browser passkey entitlement, the top page of a Stable window
+  sends its passkey requests to the system passkey sheet, which offers the
+  person's synced passkeys and hardware security keys (including
+  `allowCredentials` for non-discoverable security-key logins). Desktop admits
+  such a request only from the page's current top frame, on `https` or on
+  `http` at `localhost` or `127.0.0.1`, one ceremony at a time per page, while
+  the page is focused in a window that still exists; otherwise the page gets
+  `NotAllowedError`. Registration offers the P-256 (ES256) algorithm only, a
+  relying party that is a public suffix (an unlisted top-level name such as
+  `internal` included) is refused, a sign-in must use a credential the page
+  allowed, and a result is discarded if the page navigated meanwhile. A request
+  whose user handle is outside 1 to 64 bytes, or whose credential id is over
+  1,023 bytes, gets `TypeError` as in the browser; a challenge over 64 KiB or a
+  credential list over 1,000 entries, far above what sites send, is refused the
+  same way. `http://[::1]` keeps Octant's group on entitled builds: the sheet's
+  module does not read that host as a loopback address. The wait ends at the
+  page's own timeout, at most one hour (ten minutes when it names none), plus
+  five seconds. Conditional (autofill) requests and conditional registrations
+  stay with Chromium, so a page cannot open any prompt unprompted. When the
+  page aborts a system-sheet request, the page's promise rejects at once but
+  the system sheet stays until the person closes it, and a new request from
+  that page is refused meanwhile; aborting a direct FIDO2 request cancels the
+  security key (`CTAPHID_CANCEL`) and closes Octant's sheet immediately. The
+  bridge exposes only `register`, `signIn` and `cancel`.
+- **Windows.** On Windows, Chromium delegates WebAuthn directly to Windows's
+  native `webauthn.dll` (Windows Hello and USB/NFC/BLE FIDO2 security keys with
+  PIN, touch and account UI), and Octant installs no preload bridge.
 - **Limits.** Octant's own window and other contents outside a Browser page,
-  such as Canvas frames and extension popups, get no account choice, so a
-  discoverable sign-in there is cancelled. Cross-origin frames and
-  Nightly-shown pages use Octant's group only. In an entitled build a top page
-  no longer offers a passkey made earlier in Octant's group for that site. A
-  passkey made on a Private page may not outlive the page. Signing out of a
-  stored profile (`scope: "all"`) or purging its Project clears only that
+  such as Canvas frames and extension popups, get no bridge and no account
+  choice, so a discoverable sign-in there is cancelled. Unattended execution
+  pages get no interactive passkey sheet. Cross-origin frames keep Chromium's
+  own path (and Octant's group where configured). In an entitled macOS build a
+  top page no longer offers a passkey made earlier in Octant's group for that
+  site. A passkey made on a Private page may not outlive the page. Signing out
+  of a stored profile (`scope: "all"`) or purging its Project clears only that
   profile's partition auth cache, partition WebAuthn `metadata_secret`, and
-  Octant-owned Keychain cleanup hook (never sibling profiles or system
-  passkeys), reporting `unavailable` or `partial-failure` honestly if platform
-  cleanup cannot complete. The prompt for a
-  Nightly-shown page names Octant, the Stable app that serves it. The headless
-  Browser serves no passkey.
+  Octant-owned Keychain cleanup hook (never sibling profiles, hardware keys, or
+  system passkeys), reporting `unavailable` or `partial-failure` honestly if
+  platform cleanup cannot complete. The prompt for a Nightly-shown page names
+  Octant, the Stable app that serves it. The headless Browser serves no
+  passkey.
 - **The sheet's module.** Its macOS package prints each new credential to
-  standard output; the repository patches that line out, and a test fails
-  if an upgrade brings it back.
-- **macOS only.** On Windows Chromium hands passkeys to the system's own
-  sheet and Octant installs nothing; Linux serves none.
-- An unsigned package, a development run and a build without the profile
-  serve no platform passkey. Turning passkeys on in a release waits for the
-  maintainer's provisioning profile, entitlement, and live checks.
-  Signing is in [Release engineering](release-engineering.md#stable-artifacts-and-signed-feeds).
+  standard output and omitted `allowedCredentials` on security-key assertion
+  requests; the repository patches both, and a test fails if an upgrade drops
+  either fix.
+- An unsigned package, a development run and a build without a provisioning
+  profile still serve FIDO2/U2F hardware security keys on macOS and Linux, and
+  serve no macOS Keychain/system platform passkey. Turning macOS platform
+  passkeys on in a release waits for the maintainer's provisioning profile,
+  entitlement, and live checks. Signing is in
+  [Release engineering](release-engineering.md#stable-artifacts-and-signed-feeds).
 
 ## Refusals
 

@@ -40,6 +40,7 @@ import {
   CANVAS_OUTSIDE_CONTENT_CARRIED,
   canvasOutsideContentWriters,
   importedPageWriter,
+  markedTemplateWriter,
   movedCanvasWriter,
   isReplicaWriter,
   canvasVersionWriters,
@@ -101,6 +102,11 @@ export interface AppendCanvasCreateInput {
    * where it came from. Its record of that commits with the version.
    */
   readonly movedWithOutsideContent?: true;
+  /**
+   * The Canvas was made from a template saved from a Canvas that carried
+   * outside content. Its record of that commits with the version.
+   */
+  readonly fromMarkedTemplate?: true;
   /**
    * Who the journal names for the create, when not the store's own actor: a
    * device the host's own person paired, which acts as that person while the
@@ -226,6 +232,7 @@ export class CanvasEventStore {
         [
           ...(input.importedPage === true ? [importedPageWriter(version.versionId)] : []),
           ...(input.movedWithOutsideContent === true ? [movedCanvasWriter(version.versionId)] : []),
+          ...(input.fromMarkedTemplate === true ? [markedTemplateWriter(version.versionId)] : []),
         ],
       );
     } catch (error) {

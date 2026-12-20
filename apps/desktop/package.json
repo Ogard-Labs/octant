@@ -7,7 +7,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "build": "bun ../../scripts/run-verification.ts run build:steps",
-    "build:steps": "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts",
+    "build:steps": "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts && bun ../../scripts/build-fido-helper.ts",
     "start": "electron dist/entry.mjs",
     "test": "bun ../../scripts/run-verification.ts run vitest run",
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"

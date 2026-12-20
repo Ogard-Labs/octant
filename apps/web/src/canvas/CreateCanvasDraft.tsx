@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts/canvas-cards";
 import type { CanvasSourceManifest } from "@octant/contracts/canvas";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -19,7 +20,11 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGr
 import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
-import { BLANK_START as BLANK, groupCanvasStartOptions } from "./canvasRecipeGroups";
+import {
+  BLANK_START as BLANK,
+  groupCanvasStartOptions,
+  libraryStartValue,
+} from "./canvasRecipeGroups";
 import { Check } from "../ui/icons";
 
 export interface CanvasCreationContext {
@@ -46,6 +51,10 @@ export interface CreateCanvasDraftProps {
   readonly onSettled?: (receipt: CanvasCreateReceipt) => void;
   /** The recipes this host offers. Absent or empty, the draft starts blank only. */
   readonly recipes?: ReadonlyArray<CanvasDocumentRecipe>;
+  /** The templates the person kept in their library on this host. */
+  readonly libraryTemplates?: ReadonlyArray<CanvasLibraryTemplateSummary>;
+  /** Takes one of the person's templates out of their library. */
+  readonly onRemoveLibraryTemplate?: (template: CanvasLibraryTemplateSummary) => Promise<void>;
   /**
    * Present only when a thread is attached whose agent can be asked. The ask
    * is an ordinary message on that thread, so the agent fills the Canvas with
@@ -63,6 +72,8 @@ export function CreateCanvasDraft({
   onCreate,
   onSettled,
   recipes = [],
+  libraryTemplates = [],
+  onRemoveLibraryTemplate,
   onAskAgentToFill,
   onCancel,
   leadingAction,
@@ -78,6 +89,9 @@ export function CreateCanvasDraft({
   const [receipt, setReceipt] = useState<CanvasCreateReceipt | null>(null);
   const [fillOutcome, setFillOutcome] = useState<"asked" | "not-asked" | null>(null);
   const recipe = recipes.find((candidate) => String(candidate.id) === startFrom);
+  const libraryTemplate = libraryTemplates.find(
+    (candidate) => libraryStartValue(String(candidate.templateId)) === startFrom,
+  );
   const willAskAgent = recipe !== undefined && onAskAgentToFill !== undefined && askAgent;
 
   const handleSubmit = useCallback(async () => {
@@ -90,17 +104,28 @@ export function CreateCanvasDraft({
         schemaVersion: 1,
         kind: "canvas-create",
         requestId: crypto.randomUUID(),
-        intent: recipe !== undefined ? "template" : prompt ? "prompt" : "blank",
+        // A Canvas from one of the person's templates starts blank and takes
+        // the template's blocks and look; the host reads them from its library.
+        intent:
+          recipe !== undefined
+            ? "template"
+            : libraryTemplate !== undefined
+              ? "blank"
+              : prompt
+                ? "prompt"
+                : "blank",
         hostId: context.hostId,
         mode: context.mode,
         workspace: context.workspace,
         originThreadId: context.originThreadId,
-        title: title.trim() || recipe?.title || "Untitled canvas",
+        title: title.trim() || recipe?.title || libraryTemplate?.title || "Untitled canvas",
         sourceManifest: context.sourceManifest,
         requestedAuthority: context.requestedAuthority,
       };
       if (recipe !== undefined) request.templateId = String(recipe.id);
-      else if (prompt) request.prompt = prompt;
+      else if (libraryTemplate !== undefined) {
+        request.libraryTemplateId = String(libraryTemplate.templateId);
+      } else if (prompt) request.prompt = prompt;
       const result = await onCreate(request as CanvasCreateRequest);
       if (!result) {
         setDenial("Canvas creation was denied.");
@@ -122,7 +147,18 @@ export function CreateCanvasDraft({
     } finally {
       setBusy(false);
     }
-  }, [context, title, prompt, recipe, notes, willAskAgent, onAskAgentToFill, onCreate, onSettled]);
+  }, [
+    context,
+    title,
+    prompt,
+    recipe,
+    libraryTemplate,
+    notes,
+    willAskAgent,
+    onAskAgentToFill,
+    onCreate,
+    onSettled,
+  ]);
 
   if (receipt) {
     return (
@@ -150,8 +186,13 @@ export function CreateCanvasDraft({
         if (!busy) void handleSubmit();
       }}
     >
-      {recipes.length === 0 ? null : (
-        <StartFromChooser onChange={setStartFrom} recipes={recipes} value={startFrom} />
+      {recipes.length === 0 && libraryTemplates.length === 0 ? null : (
+        <StartFromChooser
+          libraryTemplates={libraryTemplates}
+          onChange={setStartFrom}
+          recipes={recipes}
+          value={startFrom}
+        />
       )}
       <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
         Title
@@ -159,14 +200,34 @@ export function CreateCanvasDraft({
       <OctantInput
         data-testid="title-input"
         id={`${fieldId}-title`}
-        placeholder={recipe?.title ?? "Untitled canvas"}
+        placeholder={recipe?.title ?? libraryTemplate?.title ?? "Untitled canvas"}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       {/* What follows Title changes with the choice; the dialog holds room for
           the tallest, so choosing a template does not resize it. */}
       <div className="canvas-create__details">
-        {recipe === undefined ? (
+        {libraryTemplate !== undefined ? (
+          <>
+            <p className="canvas-start-from__note">{libraryTemplateNote(libraryTemplate)}</p>
+            {onRemoveLibraryTemplate === undefined ? null : (
+              <span>
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => {
+                    setStartFrom(BLANK);
+                    void onRemoveLibraryTemplate(libraryTemplate);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Remove from your templates
+                </OctantButton>
+              </span>
+            )}
+          </>
+        ) : recipe === undefined ? (
           <>
             <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
               What should it cover?
@@ -248,6 +309,7 @@ export function CreateCanvasDraft({
  */
 function StartFromChooser(props: {
   readonly recipes: ReadonlyArray<CanvasDocumentRecipe>;
+  readonly libraryTemplates: ReadonlyArray<CanvasLibraryTemplateSummary>;
   readonly value: string;
   readonly onChange: (value: string) => void;
 }) {
@@ -256,14 +318,21 @@ function StartFromChooser(props: {
   // Under about 640px the groups become a row above the list, and the arrow
   // keys that move along them follow.
   const narrow = useMediaQueryMatches("(max-width: 640px)");
-  const groups = groupCanvasStartOptions([
-    { value: BLANK, title: "Blank", description: "An empty Canvas with its title." },
-    ...props.recipes.map((recipe) => ({
-      value: String(recipe.id),
-      title: recipe.title,
-      description: recipe.summary ?? recipe.whenToUse,
+  const groups = groupCanvasStartOptions(
+    [
+      { value: BLANK, title: "Blank", description: "An empty Canvas with its title." },
+      ...props.recipes.map((recipe) => ({
+        value: String(recipe.id),
+        title: recipe.title,
+        description: recipe.summary ?? recipe.whenToUse,
+      })),
+    ],
+    props.libraryTemplates.map((template) => ({
+      value: libraryStartValue(String(template.templateId)),
+      title: template.title,
+      description: `${blockCount(template.blockCount)}${template.lookName === undefined ? "" : `, in ${template.lookName}`}`,
     })),
-  ]);
+  );
   const shown =
     groups.find((group) => group.options.some((option) => option.value === props.value)) ??
     groups[0];
@@ -345,4 +414,22 @@ function StartFromChooser(props: {
       </OctantTabs>
     </div>
   );
+}
+
+function blockCount(count: number): string {
+  return count === 1 ? "1 block" : `${String(count)} blocks`;
+}
+
+/** What a Canvas from one of the person's templates opens with. */
+function libraryTemplateNote(template: CanvasLibraryTemplateSummary): string {
+  const look = template.lookName === undefined ? "" : `, in ${template.lookName}`;
+  const leftOut =
+    template.omitted.length === 0
+      ? ""
+      : " A note marks each picture, file, or source it left behind with the Canvas it came from.";
+  const outside =
+    template.outsideContent === true
+      ? " Like that Canvas, it is marked as holding outside content."
+      : "";
+  return `Opens with the template's ${blockCount(template.blockCount)}${look}.${leftOut}${outside}`;
 }

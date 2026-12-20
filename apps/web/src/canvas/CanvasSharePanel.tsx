@@ -47,6 +47,8 @@ import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
 import { FlowBoard } from "./blocks/FlowBoard";
 import { DeckBlock } from "./blocks/DeckBlock";
+import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
+import { CanvasLookContext } from "./canvasLookContext";
 
 /**
  * Canvas sharing.
@@ -477,6 +479,13 @@ function SharedSnapshotView(props: {
 }) {
   const { designRun } = props;
   const designAssets = useMemo(() => sharedImageRuntime(props.document), [props.document]);
+  // A snapshot that carries a look is drawn in it, as the audience sees it.
+  const look = useMemo(
+    () =>
+      props.document.look === undefined ? undefined : { name: "Look", brand: props.document.look },
+    [props.document.look],
+  );
+  const lookStyle = canvasDesignSystemStyle(look);
   // A shared tab or column draws its children in place through the same
   // reading order as the live document, so a dashboard in a pane is the same
   // grid, and a placed block is never drawn a second time.
@@ -540,20 +549,27 @@ function SharedSnapshotView(props: {
       <p className="canvas-share__note">
         This is the read-only snapshot the audience sees — not the live canvas.
       </p>
-      <article className="canvas-share__snapshot-document" aria-label={props.document.title}>
-        <h5 className="canvas-share__snapshot-document-title">{props.document.title}</h5>
-        {canvasReadingOrder(props.document.blocks).map((item) =>
-          item.kind === "group" ? (
-            <CanvasLayoutGroup
-              block={item.group as CanvasLayoutGroupBlock}
-              key={item.group.blockId}
-              renderSection={(index) => (item.sections[index] ?? []).map(placed)}
-            />
-          ) : (
-            placed(item)
-          ),
-        )}
-      </article>
+      <CanvasLookContext.Provider value={look}>
+        <article
+          className="canvas-share__snapshot-document"
+          aria-label={props.document.title}
+          data-look={canvasLookScheme(look)}
+          style={lookStyle}
+        >
+          <h5 className="canvas-share__snapshot-document-title">{props.document.title}</h5>
+          {canvasReadingOrder(props.document.blocks).map((item) =>
+            item.kind === "group" ? (
+              <CanvasLayoutGroup
+                block={item.group as CanvasLayoutGroupBlock}
+                key={item.group.blockId}
+                renderSection={(index) => (item.sections[index] ?? []).map(placed)}
+              />
+            ) : (
+              placed(item)
+            ),
+          )}
+        </article>
+      </CanvasLookContext.Provider>
     </section>
   );
 }

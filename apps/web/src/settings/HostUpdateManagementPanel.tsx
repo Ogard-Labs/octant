@@ -1,5 +1,7 @@
 import {
+  createHostUpdateClient,
   HostUpdateClientError,
+  type HostUpdateClientOptions,
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import type { AggregateId } from "@octant/contracts";
@@ -12,12 +14,13 @@ import {
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
 import { channelNameForRing, ringForChannelName, type HeadlessChannelName } from "@octant/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsDisclosure } from "./primitives";
+import "./app-update-settings.css";
 
 const MODE_LABELS: Readonly<Record<HostUpdatePolicyMode, string>> = {
   manual: "Manual only",
@@ -61,6 +64,15 @@ export interface HostUpdateManagementPanelProps {
   readonly client: HostUpdateClient;
   readonly readOnlyReason?: string;
   readonly pollIntervalMs?: number;
+}
+
+export function RemoteHostUpdates({ port }: { readonly port: HostUpdateClientOptions }) {
+  const client = useMemo(() => createHostUpdateClient(port), [port]);
+  return (
+    <div className="setgroup">
+      <HostUpdateManagementPanel client={client} hostLabel="The computer serving this page" />
+    </div>
+  );
 }
 
 export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps) {
@@ -362,8 +374,8 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     status?.state === "update-available" ? status.toVersion : snapshot.availableVersion;
   const summaryParts = [
     `Octant ${snapshot.runningVersion}`,
-    activeChannel,
-    `managed by ${caps.owner}`,
+    CHANNEL_OPTIONS.find((option) => option.value === activeChannel)?.label ?? activeChannel,
+    caps.owner === "self-managed" ? "self-managed" : `managed by ${caps.owner}`,
     snapshot.workInFlightCount > 0 ? `${snapshot.workInFlightCount} active` : "idle",
     ...(snapshot.pendingApprovalCount > 0
       ? [`${snapshot.pendingApprovalCount} waiting for approval`]

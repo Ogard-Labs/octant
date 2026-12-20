@@ -19,6 +19,7 @@ import {
   TICKET_ID,
 } from "../../../../packages/client-runtime/src/remoteConnectionFixtures";
 import { continuationLink } from "../continuity/continuationLink";
+import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
@@ -129,6 +130,9 @@ function answerProduct(
   return (input: ProductRequest): Response => {
     seen.push(input);
     const { method, path, body } = input;
+    if (method === "POST" && path === "/api/host-control/update") {
+      return Response.json(makeSnapshot());
+    }
     // The feed is refused so the test counts how many streams a browser asks for.
     if (method === "GET" && path === "/api/machine/changes") {
       return Response.json({ category: "unauthorized" }, { status: 403 });
@@ -740,6 +744,7 @@ describe("RemoteShellView", () => {
       const settings = await screen.findByRole("region", { name: "Computer settings" });
       expect(within(settings).getByRole("button", { name: "Providers" })).toBeInTheDocument();
       expect(within(settings).queryByRole("button", { name: "Paired devices" })).toBeNull();
+      expect(within(settings).queryByRole("button", { name: "Updates" })).toBeNull();
       expect(within(settings).queryByRole("button", { name: "Extensions" })).toBeNull();
     } finally {
       page.unmount();
@@ -1446,6 +1451,33 @@ describe("RemoteShellView", () => {
     expect(screen.queryByText(/Open Octant on this computer/)).toBeNull();
   });
 
+  it("loads updates over the paired session on demand and removes them when access changes to read-only", async () => {
+    const user = userEvent.setup();
+    const seen: ProductRequest[] = [];
+    const updates = () => seen.filter((request) => request.path === "/api/host-control/update");
+    let level: "read-only" | "full" = "full";
+    const { bridge } = await readyBridge(seen, false, true, false, false, () => level);
+    const view = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
+    try {
+      const settings = await screen.findByRole("region", { name: "Computer settings" });
+      const button = await within(settings).findByRole("button", { name: "Updates" });
+      expect(updates()).toEqual([]);
+      await user.click(button);
+      expect(
+        await within(settings).findByRole("combobox", { name: "Automatic updates" }),
+      ).toBeVisible();
+      expect(updates()).toMatchObject([{ method: "POST", body: { action: "inspect" } }]);
+      expect(updates()[0]?.headers.get("x-octant-window-capability")).toBeNull();
+      level = "read-only";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await waitFor(() => expect(button).not.toBeInTheDocument());
+      expect(screen.queryByRole("combobox", { name: "Automatic updates" })).toBeNull();
+    } finally {
+      view.unmount();
+      bridge.disconnect();
+    }
+  });
+
   it("offers a browser the host's own person paired the host's permission lists, over the session", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
@@ -1476,6 +1508,8 @@ describe("RemoteShellView", () => {
       const view = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
       await screen.findByRole("note", { name: "Only on that computer" });
       expect(screen.queryByRole("button", { name: "Permissions" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Updates" })).toBeNull();
+      expect(seen.map((request) => request.path)).not.toContain("/api/host-control/update");
       expect(seen.map((request) => request.path)).not.toContain("/api/protected-files");
       view.unmount();
     }

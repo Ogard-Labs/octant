@@ -32,6 +32,11 @@ import {
 import { CanvasProjection } from "./canvasProjection";
 import { CANVAS_TOOL_NAME, createCanvasAgentTools } from "./canvasAgentTools";
 import { CanvasService } from "./canvasService";
+import {
+  canvasOutsideContentWriters,
+  registerCanvasOutsideContentEvents,
+} from "./canvasOutsideContentMark";
+import { canvasLookDesignSystem } from "@octant/domain";
 import { createCanvasRefreshSourceResolver } from "./canvasRefreshSourceResolver";
 
 const directories: Array<string> = [];
@@ -212,12 +217,15 @@ function createService(
   parameterAuthorized?: import("./canvasService").CanvasServiceDependencies["parameterAuthorized"],
   resolveSkillContribution?: import("./canvasService").CanvasServiceDependencies["resolveSkillContribution"],
   threadMayOwnCanvas?: import("./canvasService").CanvasServiceDependencies["threadMayOwnCanvas"],
+  libraryTemplate?: import("./canvasService").CanvasServiceDependencies["libraryTemplate"],
 ) {
   const projection = new CanvasProjection();
-  const registry = new EventRegistry()
-    .register(CANVAS_CREATED, 1, CanvasCreated)
-    .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
-    .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded);
+  const registry = registerCanvasOutsideContentEvents(
+    new EventRegistry()
+      .register(CANVAS_CREATED, 1, CanvasCreated)
+      .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
+      .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded),
+  );
   const projections = new ProjectionRegistry()
     .register(new AggregateHeadsProjection())
     .register(projection);
@@ -249,6 +257,7 @@ function createService(
       ...(parameterAuthorized === undefined ? {} : { parameterAuthorized }),
       ...(resolveSkillContribution === undefined ? {} : { resolveSkillContribution }),
       ...(threadMayOwnCanvas === undefined ? {} : { threadMayOwnCanvas }),
+      ...(libraryTemplate === undefined ? {} : { libraryTemplate }),
     },
   );
   eventStore.appendCreate({ canvasId, version: initialVersion, occurredAt: now as never });
@@ -695,6 +704,66 @@ describe("CanvasService", () => {
     expect(service.documentRecipes().map((recipe) => String(recipe.id))).toContain(
       "architecture-review",
     );
+  });
+
+  it("opens a Canvas made from a saved template with its blocks and look, carrying its outside-content mark", () => {
+    const look = canvasLookDesignSystem("quiet", "dark");
+    const template = {
+      templateId: "12121212-1212-4212-8212-121212121212" as never,
+      title: "Launch starter",
+      savedAt: now as never,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blocks: [
+        {
+          blockId: "title" as never,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "heading" as const,
+          level: 1 as const,
+          text: "Launch",
+        },
+      ],
+      designSystem: look,
+      outsideContent: true as const,
+      omitted: [],
+    };
+    const { service, projection, journal } = createService(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (templateId) => (templateId === String(template.templateId) ? template : undefined),
+    );
+    const { prompt: _prompt, ...base } = createRequest();
+    const result = service.create(
+      { ...base, intent: "blank", libraryTemplateId: template.templateId, title: "Q3 launch" },
+      { mode: "chat", projectId: ids.project },
+      { id: ids.project, type: "chat", lifecycle: "active" },
+    );
+    if (result.kind !== "accepted") throw new Error(result.message);
+    const made = projection.getById(result.receipt.canvasId)?.currentVersion;
+    expect(made?.definition.title).toBe("Q3 launch");
+    expect(made?.definition.blocks).toEqual(template.blocks);
+    expect(made?.definition.designSystem).toEqual(look);
+    // The template came from a Canvas that carried outside content, so every
+    // reader of this one is marked too.
+    expect(canvasOutsideContentWriters(journal, String(result.receipt.canvasId))).toEqual([
+      `marked-template:${String(made?.versionId)}`,
+    ]);
+    expect(
+      service.create(
+        {
+          ...base,
+          intent: "blank",
+          libraryTemplateId: "34343434-3434-4434-8434-343434343434",
+        },
+        { mode: "chat", projectId: ids.project },
+        { id: ids.project, type: "chat", lifecycle: "active" },
+      ),
+    ).toMatchObject({ kind: "denied", denialCode: "invalid-template" });
   });
 
   it("refuses to start a Canvas from a recipe this host does not offer", () => {

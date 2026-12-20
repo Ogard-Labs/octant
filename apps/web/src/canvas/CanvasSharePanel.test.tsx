@@ -4,7 +4,12 @@ import type {
   CanvasShareResult,
   CanvasShareSnapshotRequest,
 } from "@octant/contracts/canvas-share-snapshot";
-import { commitsByHourExample, hottestFilesExample, repositoryMapExample } from "@octant/domain";
+import {
+  canvasLookDesignSystem,
+  commitsByHourExample,
+  hottestFilesExample,
+  repositoryMapExample,
+} from "@octant/domain";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -293,6 +298,40 @@ describe("CanvasSharePanel", () => {
         runDesign: { blockId: "cart" },
       }),
     );
+  });
+
+  it("draws a snapshot that carries a look in it, its themed designs too", async () => {
+    const look = canvasLookDesignSystem("editorial", "dark")?.brand;
+    const shared = {
+      ...exportDocument(),
+      schemaVersion: 22,
+      look,
+      blocks: [
+        { blockId: "intro", schemaVersion: 35, kind: "heading", level: 2, text: "Plan" },
+        {
+          blockId: "spec",
+          schemaVersion: 35,
+          kind: "design",
+          title: "Spec",
+          size: "document",
+          frames: [{ frameId: "spec", title: "Spec", html: "<article><h1>Ranking</h1></article>" }],
+        },
+      ],
+    };
+    renderPanel({
+      overview: overview({ snapshots: [activeSnapshot()] }),
+      onOpen: vi.fn(
+        async () => ({ kind: "allowed", document: shared, event: { eventId: "x" } }) as never,
+      ),
+    });
+
+    fireEvent.click(screen.getByTestId(`canvas-share-open-${snapshotId}`));
+    const view = await screen.findByTestId("canvas-share-snapshot-view");
+    const article = within(view).getByRole("article", { name: "Quarterly summary snapshot" });
+    expect(article).toHaveAttribute("data-look", "dark");
+    expect(article.style.getPropertyValue("--oct-bg")).toBe("#17130f");
+    const frame = within(view).getByTitle<HTMLIFrameElement>("Spec, document");
+    expect(frame.srcdoc).toContain("#17130f");
   });
 
   describe("on the desktop", () => {

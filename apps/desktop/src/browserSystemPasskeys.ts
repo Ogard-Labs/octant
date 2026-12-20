@@ -40,9 +40,9 @@ export type SystemPasskeyAdmission =
 
 /**
  * `https`, or `http` on `localhost` or `127.0.0.1`. `http://[::1]` is left
- * out: the system sheet module reads its host as `[::1]`, which `net.isIP`
- * does not count as an address, so it treats the page as an insecure
- * context and refuses. Such a page keeps Octant's own Keychain group.
+ * out for the macOS system sheet: `electron-webauthn` reads its host as `[::1]`,
+ * which `net.isIP` does not count as an address, so it treats the page as an
+ * insecure context and refuses.
  */
 export function trustworthyPasskeyOrigin(origin: string): boolean {
   let url: URL;
@@ -54,6 +54,17 @@ export function trustworthyPasskeyOrigin(origin: string): boolean {
   if (url.origin !== origin) return false;
   if (url.protocol === "https:") return true;
   return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+}
+
+/** Direct FIDO2 ceremonies admit all W3C trustworthy origins, `http://[::1]` included. */
+export function trustworthyFidoOrigin(origin: string): boolean {
+  if (trustworthyPasskeyOrigin(origin)) return true;
+  try {
+    const url = new URL(origin);
+    return url.origin === origin && url.protocol === "http:" && url.hostname === "[::1]";
+  } catch {
+    return false;
+  }
 }
 
 export function systemPasskeyRequestAdmits(input: {
@@ -233,11 +244,148 @@ export function serveSystemPasskeys<TFrame extends SystemPasskeyFrame>(
 
   contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.register, serve("register"));
   contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.signIn, serve("signIn"));
+  contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.cancel, () => false);
   return () => {
     contents.removeListener("did-start-navigation", navigated);
     if (contents.isDestroyed()) return;
     contents.ipc.removeHandler(BROWSER_PASSKEY_CHANNELS.register);
     contents.ipc.removeHandler(BROWSER_PASSKEY_CHANNELS.signIn);
+    contents.ipc.removeHandler(BROWSER_PASSKEY_CHANNELS.cancel);
+  };
+}
+
+/**
+ * Serves direct FIDO2/CTAP2/U2F hardware security-key ceremonies for one
+ * Browser page. Unlike the system sheet, cancelling via `AbortSignal`,
+ * navigating away, closing the page, or hitting the deadline immediately aborts
+ * the in-flight HID ceremony and sends `CTAPHID_CANCEL` so the key stops
+ * blinking right away.
+ *
+ * Admits calls while the page is focused OR currently visible as the active
+ * Browser tab, so agent-driven sign-in clicks on a visible page still prompt
+ * the person at their security key.
+ */
+export function serveFidoPasskeys<TFrame extends SystemPasskeyFrame, TWindow = unknown>(
+  contents: SystemPasskeyContentsPort<TFrame>,
+  ports: {
+    readonly parentWindowOf: () => TWindow | undefined;
+    readonly isVisible: () => boolean;
+    readonly ceremonies: {
+      readonly register: (
+        publicKey: unknown,
+        context: {
+          readonly origin: string;
+          readonly parentWindow: TWindow | undefined;
+          readonly signal: AbortSignal;
+        },
+      ) => Promise<BrowserPasskeyAnswer>;
+      readonly signIn: (
+        publicKey: unknown,
+        context: {
+          readonly origin: string;
+          readonly parentWindow: TWindow | undefined;
+          readonly signal: AbortSignal;
+        },
+      ) => Promise<BrowserPasskeyAnswer>;
+    };
+  },
+): () => void {
+  let activeCeremony:
+    | { readonly requestId: number | undefined; readonly controller: AbortController }
+    | undefined;
+  let navigations = 0;
+
+  const cancelActive = (requestId?: unknown) => {
+    if (activeCeremony === undefined) return;
+    if (
+      requestId !== undefined &&
+      activeCeremony.requestId !== undefined &&
+      requestId !== activeCeremony.requestId
+    ) {
+      return;
+    }
+    activeCeremony.controller.abort();
+  };
+
+  const navigated = (details: {
+    readonly isMainFrame: boolean;
+    readonly isSameDocument: boolean;
+  }): void => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      navigations += 1;
+      cancelActive();
+    }
+  };
+  contents.on("did-start-navigation", navigated);
+
+  const serve =
+    (ceremony: "register" | "signIn") =>
+    async (event: { readonly senderFrame: TFrame | null }, request: unknown) => {
+      const frame = event.senderFrame;
+      const origin = frame?.origin ?? "";
+      const focusedOrVisible =
+        !contents.isDestroyed() && (contents.isFocused() || ports.isVisible());
+      if (
+        !sameFrame(frame, contents.mainFrame) ||
+        !trustworthyFidoOrigin(origin) ||
+        activeCeremony !== undefined ||
+        !focusedOrVisible
+      ) {
+        return refused("NotAllowedError");
+      }
+      if (!passkeyRequestWithinBounds(request)) return refused("TypeError");
+
+      const publicKey = isRecord(request) ? request.publicKey : undefined;
+      const rawRequestId = isRecord(request) ? request.requestId : undefined;
+      const requestId =
+        typeof rawRequestId === "number" && Number.isInteger(rawRequestId)
+          ? rawRequestId
+          : undefined;
+      const controller = new AbortController();
+      const current = { requestId, controller };
+      activeCeremony = current;
+      const started = navigations;
+      const timer = setTimeout(
+        () => controller.abort(),
+        systemPasskeyDeadlineMs(isRecord(publicKey) ? publicKey.timeout : undefined),
+      );
+
+      try {
+        const answer = await ports.ceremonies[ceremony](publicKey, {
+          origin,
+          parentWindow: contents.isDestroyed() ? undefined : ports.parentWindowOf(),
+          signal: controller.signal,
+        });
+        if (answer.status === "fallback-to-browser") return answer;
+        const samePage =
+          !contents.isDestroyed() &&
+          navigations === started &&
+          sameFrame(contents.mainFrame, frame) &&
+          contents.mainFrame.origin === origin;
+        return samePage ? answer : refused("NotAllowedError");
+      } catch {
+        return refused("NotAllowedError");
+      } finally {
+        clearTimeout(timer);
+        if (activeCeremony === current) activeCeremony = undefined;
+      }
+    };
+
+  contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.register, serve("register"));
+  contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.signIn, serve("signIn"));
+  contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.cancel, (event, requestId) => {
+    if (!sameFrame(event.senderFrame, contents.mainFrame)) return false;
+    cancelActive(requestId);
+    return true;
+  });
+
+  return () => {
+    cancelActive();
+    contents.removeListener("did-start-navigation", navigated);
+    if (contents.isDestroyed()) return;
+    contents.ipc.removeHandler(BROWSER_PASSKEY_CHANNELS.register);
+    contents.ipc.removeHandler(BROWSER_PASSKEY_CHANNELS.signIn);
+    contents.ipc.removeHandler(BROWSER_PASSKEY_CHANNELS.cancel);
   };
 }
 
@@ -251,15 +399,27 @@ export function systemPasskeysOn(manifest: unknown, platform: NodeJS.Platform): 
   );
 }
 
+/** Whether Octant's direct USB HID FIDO2/U2F passkey bridge runs on this platform. */
+export function fidoPasskeysSupported(platform: NodeJS.Platform): boolean {
+  return platform === "darwin" || platform === "linux";
+}
+
+export type BrowserPasskeyMode = "system" | "fido" | "browser";
+
 export type BrowserPageView =
-  | { readonly kind: "offscreen" }
-  | { readonly kind: "window"; readonly systemPasskeys: boolean };
+  | { readonly kind: "offscreen"; readonly fidoPasskeys: boolean }
+  | {
+      readonly kind: "window";
+      readonly systemPasskeys: boolean;
+      readonly passkeys: BrowserPasskeyMode;
+    };
 
 /**
- * How a new Browser page is built. Unattended pages and pages shown in a
- * Nightly window are offscreen, with no preload and so no bridge: they have
- * no visible Stable window for the sheet. A Stable window's own page is a
- * view, and gets the bridge only in an entitled macOS build.
+ * How a new Browser page is built. Unattended execution pages are offscreen
+ * with no interactive passkey bridge. Nightly-shown pages are offscreen and
+ * carry the direct FIDO2 bridge on macOS and Linux. Window pages use the
+ * system sheet in an entitled macOS build, the direct FIDO2 bridge on
+ * unentitled macOS and Linux, and Chromium's native WinWebAuthn on Windows.
  */
 export function browserPageView(input: {
   readonly manifest: unknown;
@@ -267,8 +427,17 @@ export function browserPageView(input: {
   readonly owner: "window" | "execution";
   readonly shownInNightly: boolean;
 }): BrowserPageView {
-  if (input.owner === "execution" || input.shownInNightly) return { kind: "offscreen" };
-  return { kind: "window", systemPasskeys: systemPasskeysOn(input.manifest, input.platform) };
+  if (input.owner === "execution") return { kind: "offscreen", fidoPasskeys: false };
+  if (input.shownInNightly) {
+    return { kind: "offscreen", fidoPasskeys: fidoPasskeysSupported(input.platform) };
+  }
+  const systemPasskeys = systemPasskeysOn(input.manifest, input.platform);
+  const passkeys: BrowserPasskeyMode = systemPasskeys
+    ? "system"
+    : fidoPasskeysSupported(input.platform)
+      ? "fido"
+      : "browser";
+  return { kind: "window", systemPasskeys, passkeys };
 }
 
 /** The parts of `electron-webauthn` the ceremonies call. */
@@ -327,9 +496,9 @@ function base64Url(value: unknown): string | undefined {
 }
 
 /**
- * The macOS ceremonies. `electron-webauthn` and `tldts` are loaded only when
- * a ceremony runs: neither is shipped off macOS, and the native addon stays
- * out of the process until a page asks.
+ * The macOS ceremonies. `electron-webauthn` is loaded only when a ceremony
+ * runs: the native addon is shipped only on macOS and stays out of the
+ * process until a page asks (`tldts` is staged on every desktop platform).
  */
 export function systemPasskeyCeremonies(
   load: () => Promise<{

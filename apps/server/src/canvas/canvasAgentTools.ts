@@ -80,12 +80,30 @@ import {
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
+  CANVAS_LOOK_IDS,
+  CANVAS_LOOKS,
+  canvasLookChoiceOf,
+  canvasLookDesignSystem,
   type CanvasDesignLayerOp,
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
+import { CanvasDesignSystem } from "@octant/contracts/canvas";
+import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
+import {
+  canvasLibraryLookFindings,
+  canvasLibraryLookRefusal,
+} from "@octant/domain/canvas-library-policy";
+import {
+  CANVAS_SAVE_REFUSAL,
+  canvasLookAuthoringGuide,
+  canvasTemplateAuthoringGuide,
+} from "./canvasAuthoringGuides";
 
 export const CANVAS_TOOL_NAME = "octant_canvas";
+
+const LOOK_GUIDE =
+  'To give a Canvas a finished look, pass look: { look, scheme } on create, choosing from looks by what the work is for and light or dark; revise with look to change it. Every typed block then draws in the look, and a design with "theme": "brand" takes it as its brand. Leave look out to follow the Project\'s design system or the workspace theme. To make a look of your own, describe with guide "look".';
 
 /**
  * Said back with every inline result. Agents read the guidance once and still
@@ -158,6 +176,11 @@ export const canvasDefinitionSchema = {
       description:
         "For describe: up to three block kinds whose schemas to return, with guidance and examples for the kinds that have them. Omit to list every kind, the recipes, and a create example.",
     },
+    guide: {
+      type: "string",
+      enum: ["look", "template"],
+      description: "For describe: how to make a look or a template.",
+    },
     title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new Canvas." },
     canvasId: {
       type: "string",
@@ -212,6 +235,10 @@ export const canvasDefinitionSchema = {
       maxItems: MAX_BLOCK_EDITS,
       items: { type: "object" },
       description: "For revise: [{op, blockId?, afterBlockId?, block?}].",
+    },
+    look: {
+      type: "object",
+      description: "For create or revise: { look, scheme } from describe, or { name, brand }.",
     },
     presentation: {
       type: "string",
@@ -885,6 +912,13 @@ interface CanvasAuthoringInput {
     readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
   }>;
   readonly presentation?: CanvasPresentation;
+  /**
+   * The look the Canvas wears from this version on: a preset, or the agent's
+   * own look, which passed the library's checks when it was read.
+   */
+  readonly look?: CanvasDesignSystem;
+  /** A revise that changes the look alone and keeps the blocks as they stand. */
+  readonly lookOnly?: true;
 }
 
 function parseMockupEdits(
@@ -1191,6 +1225,7 @@ type CanvasToolInput =
   | {
       readonly operation: "describe";
       readonly blockKinds?: ReadonlyArray<string>;
+      readonly guide?: "look" | "template";
     }
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
@@ -1333,6 +1368,16 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   const operation = record["operation"];
   if (operation === "describe") {
     const requested = record["blockKinds"];
+    const guide = record["guide"];
+    if (guide !== undefined) {
+      if (guide !== "look" && guide !== "template") {
+        return { error: "A describe guide is look or template." };
+      }
+      if (requested !== undefined) {
+        return { error: "Describe a guide or block kinds, not both in one call." };
+      }
+      return { operation, guide };
+    }
     if (requested === undefined) return { operation };
     if (
       !Array.isArray(requested) ||
@@ -1395,6 +1440,11 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
       ...(previewWidth === undefined ? {} : { width: previewWidth }),
       ...(theme === undefined ? {} : { theme }),
     };
+  }
+  // Keeping a look or a template is the person's act; say so plainly, so
+  // the agent asks them rather than reporting a save that never happened.
+  if (typeof operation === "string" && /^(?:save|keep|store)/i.test(operation)) {
+    return { error: CANVAS_SAVE_REFUSAL };
   }
   if (operation !== "create" && operation !== "revise") {
     return {
@@ -1462,8 +1512,20 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     blockEdits !== undefined ||
     spreadsheetEdits !== undefined ||
     mockupEdits !== undefined;
-  const blocks: unknown = hasPatchEdits ? [] : record["blocks"];
-  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits)) {
+  let look: CanvasDesignSystem | undefined;
+  if (record["look"] !== undefined) {
+    const read = readToolLook(record["look"]);
+    if ("error" in read) return read;
+    look = read.designSystem;
+  }
+  // A revise may change the look alone; the host keeps the blocks as they stand.
+  const lookOnly =
+    operation === "revise" &&
+    look !== undefined &&
+    !hasPatchEdits &&
+    record["blocks"] === undefined;
+  const blocks: unknown = hasPatchEdits || lookOnly ? [] : record["blocks"];
+  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !lookOnly)) {
     return { error: "A Canvas needs at least one block." };
   }
   if (blocks.length > MAX_AUTHORED_BLOCKS) {
@@ -1518,6 +1580,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   return {
     operation,
     blocks: decoded,
+    ...(look === undefined ? {} : { look }),
+    ...(lookOnly ? { lookOnly: true as const } : {}),
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
     ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
@@ -1529,6 +1593,39 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     ...(typeof expectedSequence === "number" ? { expectedSequence } : {}),
     ...(typeof prompt === "string" ? { prompt } : {}),
   };
+}
+
+const LOOK_SHAPE = `A look is { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }, or your own { name, brand, fonts? } naming every look token (describe with guide "look").`;
+const decodeToolLook = Schema.decodeUnknownSync(CanvasDesignSystem);
+
+/**
+ * The look an agent names: one of Octant's, or its own name and brand, which
+ * must pass the same checks a look the person keeps passes. The agent's own
+ * look carries no source, since no file or preset is behind it.
+ */
+function readToolLook(
+  value: unknown,
+): { readonly designSystem: CanvasDesignSystem } | { readonly error: string } {
+  const preset = canvasLookChoiceOf(value);
+  if (preset !== undefined) {
+    const designSystem = canvasLookDesignSystem(preset.look, preset.scheme);
+    return designSystem === undefined ? { error: LOOK_SHAPE } : { designSystem };
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { error: LOOK_SHAPE };
+  }
+  const { name, brand, fonts, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return { error: LOOK_SHAPE };
+  let designSystem: CanvasDesignSystem;
+  try {
+    designSystem = decodeToolLook({ name, brand, ...(fonts === undefined ? {} : { fonts }) });
+  } catch {
+    return { error: LOOK_SHAPE };
+  }
+  const refusal = canvasLibraryLookRefusal(canvasLibraryLookFindings(designSystem));
+  return refusal === undefined
+    ? { designSystem }
+    : { error: `${refusal} Change those tokens and send the look again.` };
 }
 
 /**
@@ -1736,6 +1833,12 @@ function canvasToolSet(options: {
       if ("error" in kept) return { result: { error: kept.error }, isError: true };
       let input = parseInput(kept.inputJson);
       if ("error" in input) return { result: { error: input.error }, isError: true };
+      if (input.operation === "describe" && input.guide !== undefined) {
+        return {
+          result:
+            input.guide === "look" ? canvasLookAuthoringGuide() : canvasTemplateAuthoringGuide(),
+        };
+      }
       if (input.operation === "describe") {
         let projectBrand: CanvasProjectBrand | undefined;
         try {
@@ -1762,6 +1865,13 @@ function canvasToolSet(options: {
               recipes: listedDocumentRecipes(
                 options.port.documentRecipes?.() ?? inTreeCanvasDocumentRecipes(),
               ),
+              looks: CANVAS_LOOKS.map((look) => ({
+                look: look.id,
+                name: look.name,
+                character: look.character,
+                madeFor: look.madeFor,
+              })),
+              lookGuide: LOOK_GUIDE,
               example: {
                 operation: "create",
                 title: "Report",
@@ -1924,7 +2034,8 @@ function canvasToolSet(options: {
         (input.designEdits !== undefined ||
           input.blockEdits !== undefined ||
           input.spreadsheetEdits !== undefined ||
-          input.mockupEdits !== undefined)
+          input.mockupEdits !== undefined ||
+          input.lookOnly === true)
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
@@ -1957,7 +2068,9 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
-        if (input.designEdits !== undefined) {
+        if (input.lookOnly === true) {
+          input = { ...input, blocks: current.version.definition.blocks };
+        } else if (input.designEdits !== undefined) {
           const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
           if ("error" in edited) return { result: { error: edited.error }, isError: true };
           input = { ...input, blocks: edited.blocks };
@@ -2040,21 +2153,30 @@ function canvasToolSet(options: {
         } catch {
           projectBrand = undefined;
         }
+        // A look the agent names wins: it chose one for this Canvas.
         const designSystem =
-          projectBrand?.source === "design-system"
-            ? {
-                name: projectBrand.name.slice(0, 128) || "Design system",
-                source: projectBrand.path.slice(0, 1024),
-                brand: projectBrand.brand,
-              }
-            : undefined;
+          input.look !== undefined
+            ? input.look
+            : projectBrand?.source === "design-system"
+              ? {
+                  name: projectBrand.name.slice(0, 128) || "Design system",
+                  source: projectBrand.path.slice(0, 1024),
+                  brand: projectBrand.brand,
+                }
+              : undefined;
+        // A design the agent puts in the brand theme wears the look it named,
+        // and the faces the look declares.
+        const blocks =
+          input.look === undefined || designSystem === undefined
+            ? input.blocks
+            : input.blocks.map((block) => canvasDesignWearingLook(block, designSystem));
         const result =
           designSystem !== undefined
             ? options.port.canvas.create(
                 request,
                 target.context,
                 target.project,
-                input.blocks,
+                blocks,
                 options.author,
                 placed.presentation,
                 designSystem,
@@ -2124,15 +2246,25 @@ function canvasToolSet(options: {
         turnId: (agentTurnId ??= options.port.uuid()),
       };
       const result =
-        placed.presentation === undefined
-          ? options.port.canvas.revise(revision, target.context, target.project, input.blocks)
-          : options.port.canvas.revise(
+        input.look !== undefined
+          ? options.port.canvas.revise(
               revision,
               target.context,
               target.project,
               input.blocks,
               placed.presentation,
-            );
+              undefined,
+              input.look,
+            )
+          : placed.presentation === undefined
+            ? options.port.canvas.revise(revision, target.context, target.project, input.blocks)
+            : options.port.canvas.revise(
+                revision,
+                target.context,
+                target.project,
+                input.blocks,
+                placed.presentation,
+              );
       if (result.kind !== "accepted") {
         return { result: { error: result.message }, isError: true };
       }

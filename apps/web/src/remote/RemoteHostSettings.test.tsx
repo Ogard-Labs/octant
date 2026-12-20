@@ -13,7 +13,7 @@ import {
   decodeReplicaSyncStatusView,
 } from "@octant/contracts/replica-entry";
 import { defaultShellSettings } from "@octant/domain";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RemoteHostSettings } from "./RemoteHostSettings";
@@ -352,11 +352,11 @@ describe("RemoteHostSettings", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Permissions" }));
-    const downloadsSwitch = await screen.findByRole(
-      "switch",
-      { name: "Let agents download files" },
-      { timeout: 5_000 },
-    );
+    // The shared Settings chunk can take longer to load on a cold test worker.
+    await act(() => vi.dynamicImportSettled());
+    const downloadsSwitch = await screen.findByRole("switch", {
+      name: "Let agents download files",
+    });
     expect(downloadsSwitch).toHaveAttribute("aria-checked", "false");
     await user.click(downloadsSwitch);
     // Direct toggle with no extra confirmation modal.

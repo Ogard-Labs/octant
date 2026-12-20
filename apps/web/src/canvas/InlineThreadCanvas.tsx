@@ -29,6 +29,7 @@ import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { useCanvasLookFaces } from "./useCanvasLookFaces";
 
 const SHOWN_AS_CARD_KEY = "octant.canvas.shown-as-card.v1";
 const EXPANDED_KEY = "octant.canvas.expanded.v1";
@@ -365,6 +366,12 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         (block) => block.kind === "design" && block.runsScript === true,
       ),
   });
+  useCanvasLookFaces(
+    client,
+    card.canvasId,
+    loadedVersionId,
+    loaded.kind === "ready" ? loaded.definition.designSystem : undefined,
+  );
   const designAssetRuntime = useMemo<DesignAssetRuntime | undefined>(() => {
     const designAssets = client.designAssets;
     if (designAssets === undefined || loadedVersionId === undefined) return undefined;

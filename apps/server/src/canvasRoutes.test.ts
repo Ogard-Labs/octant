@@ -30,6 +30,7 @@ import {
 import { EventActor, ReplayCursor } from "@octant/contracts/events";
 import {
   canvasChoiceQuestionFingerprint,
+  canvasLookDesignSystem,
   defaultShellSettings,
   defaultWindowWorkspace,
 } from "@octant/domain";
@@ -58,6 +59,7 @@ import {
 import { liveWorkFilesystem } from "./work/workFilesystemPort";
 import { CanvasProjection } from "./canvas/canvasProjection";
 import { CanvasService } from "./canvas/canvasService";
+import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canvasLibraryService";
 import { CanvasDesignRunTickets } from "./canvas/canvasDesignPage";
 import { CanvasShareEventStore, registerCanvasShareEvents } from "./canvas/canvasShareEventStore";
 import {
@@ -165,6 +167,8 @@ function createRevisionRoute(
     readonly resolveShareImages?: CanvasRouteDependencies["resolveShareImages"];
     readonly shareImages?: CanvasRouteDependencies["shareImages"];
     readonly canvasMapTileService?: CanvasRouteDependencies["canvasMapTileService"];
+    /** Give the route the person's library, on the route's own journal. */
+    readonly library?: true;
   } = {},
 ) {
   const canvasProjectId = options.threadOwned === true ? null : projectId;
@@ -222,18 +226,20 @@ function createRevisionRoute(
   directories.push(directory);
   const connection = openSqlite(join(directory, "events.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
-  const registry = registerCanvasOutsideContentEvents(
-    registerCanvasExportEvents(
-      registerCanvasNetworkAccessEvents(
-        registerCanvasExportFolderEvents(
-          registerCanvasChoiceAnswerEvents(
-            registerCanvasCommentEvents(
-              registerCanvasShareEvents(
-                registerCanvasPublicShareEvents(new EventRegistry())
-                  .register(CANVAS_CREATED, 1, CanvasCreated)
-                  .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
-                  .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded)
-                  .register(CANVAS_ACTION_RECEIPT_RECORDED, 1, CanvasActionReceiptRecorded),
+  const registry = registerCanvasLibraryEvents(
+    registerCanvasOutsideContentEvents(
+      registerCanvasExportEvents(
+        registerCanvasNetworkAccessEvents(
+          registerCanvasExportFolderEvents(
+            registerCanvasChoiceAnswerEvents(
+              registerCanvasCommentEvents(
+                registerCanvasShareEvents(
+                  registerCanvasPublicShareEvents(new EventRegistry())
+                    .register(CANVAS_CREATED, 1, CanvasCreated)
+                    .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
+                    .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded)
+                    .register(CANVAS_ACTION_RECEIPT_RECORDED, 1, CanvasActionReceiptRecorded),
+                ),
               ),
             ),
           ),
@@ -454,6 +460,17 @@ function createRevisionRoute(
     ...(options.canvasMapTileService === undefined
       ? {}
       : { canvasMapTileService: options.canvasMapTileService }),
+    ...(options.library === true
+      ? {
+          canvasLibrary: new CanvasLibraryService({
+            journal,
+            uuid: () => `e1e1e1e1-e1e1-4e1e-8e1e-${(counter += 1).toString(16).padStart(12, "0")}`,
+            clock: () => later as never,
+            actor,
+          }),
+          canvasCarriesOutsideContent: () => false,
+        }
+      : {}),
     canvasShareService,
     canvasPublicShareService: new CanvasPublicShareService({
       journal,
@@ -1528,6 +1545,126 @@ describe("canvas routes", () => {
     expect(resolveDesignAssets).not.toHaveBeenCalled();
   });
 
+  it("serves the faces a Canvas's look declares to a window that may read it, and nothing to another Project", async () => {
+    const projection = new CanvasProjection();
+    seedProjection(projection);
+    const current = projection.getById(canvasId)?.currentVersion;
+    if (current === undefined) throw new Error("expected a seeded Canvas");
+    const versionId = "33333333-3333-4333-8333-333333333333";
+    const fonts = [
+      { family: "Source Serif 4", source: { kind: "google-font" as const } },
+      {
+        family: "House Sans",
+        source: { kind: "project-file" as const, path: "fonts/house.woff2" },
+      },
+    ];
+    projection.applyVersionAppended({
+      canvasId,
+      version: {
+        ...current,
+        versionId: versionId as never,
+        sequence: 2,
+        definition: {
+          ...current.definition,
+          designSystem: {
+            name: "House",
+            brand: { "color-scheme": "light", "font-heading": "'Source Serif 4', serif" },
+            fonts,
+          },
+        },
+      },
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability: windowCapability, now: 0 });
+    const canvasService = new CanvasService(
+      {
+        projection,
+        eventStore: {
+          appendVersion: () => {
+            throw new Error("not used");
+          },
+        } as never,
+        uuid: () => "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        clock: () => later as never,
+      },
+      {
+        authorize: () => true,
+        resolveWorkspace: () => ({ kind: "chat-virtual", projectId: null }),
+      },
+    );
+    const face = {
+      family: "Source Serif 4",
+      status: "resolved" as const,
+      weight: "400",
+      style: "normal" as const,
+      mediaType: "font/woff2" as const,
+      data: "d09GMgABAAAAAA==",
+    };
+    const resolveDesignFonts = vi.fn(async () => [face]);
+    let active = projectId;
+    const route = createCanvasRouteHandler({
+      canvasProjection: projection,
+      canvasService,
+      windowAuthorityStore: store,
+      resolveDesignFonts,
+      projects: {
+        bootstrap: async () => ({
+          active: [
+            {
+              id: projectId,
+              name: "Chat Project",
+              type: "chat",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            },
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      activeContextResolver: async () => ({ mode: "chat", projectId: active }),
+      now: () => 1,
+    });
+    const ask = async (query: string, headers: Record<string, string> = {}) => {
+      const response = await route(
+        new Request(`http://127.0.0.1/api/canvas/look-fonts?${query}`, {
+          method: "GET",
+          headers: { "x-octant-window-capability": windowCapability, ...headers },
+        }),
+      );
+      return { status: response?.status, body: JSON.parse((await response?.text()) ?? "{}") };
+    };
+    const query = `canvasId=${String(canvasId)}&versionId=${versionId}`;
+
+    expect(await ask(query)).toEqual({
+      status: 200,
+      body: { kind: "ready", canvasId: String(canvasId), versionId, resolvedFonts: [face] },
+    });
+    expect(resolveDesignFonts).toHaveBeenCalledWith(
+      { fonts },
+      expect.objectContaining({ mode: "chat", projectId, threadId }),
+    );
+    // A request that names more than the version is refused.
+    expect((await ask(`${query}&blockId=cover`)).status).toBe(400);
+    expect((await ask(`canvasId=${String(canvasId)}`)).status).toBe(400);
+    // Without a window's capability the route answers nothing.
+    const anonymous = await route(
+      new Request(`http://127.0.0.1/api/canvas/look-fonts?${query}`, { method: "GET" }),
+    );
+    expect(anonymous?.status).toBe(401);
+
+    // A window looking at another Project is told nothing and resolves nothing.
+    resolveDesignFonts.mockClear();
+    active = otherProjectId;
+    expect((await ask(query)).body).toEqual({ kind: "unauthorized", canvasId: String(canvasId) });
+    expect(resolveDesignFonts).not.toHaveBeenCalled();
+  });
+
   it("bounds combined design-assets image and font JSON payload below the 8 MiB remote gateway cap", async () => {
     const projection = new CanvasProjection();
     seedProjection(projection);
@@ -2324,6 +2461,35 @@ describe("canvas routes", () => {
     expect((await run(asked)).body).toEqual({ kind: "unauthorized", canvasId: String(canvasId) });
     active = { mode: "work", projectId };
     expect((await run(asked)).body.kind).not.toBe("ready");
+
+    // A Canvas wearing a look runs its themed prototype in the look, not in
+    // the theme of the device that asked.
+    active = { mode: "chat", projectId };
+    const lookVersionId = "34343434-3434-4434-8434-343434343434";
+    projection.applyVersionAppended({
+      canvasId,
+      version: {
+        ...current,
+        versionId: lookVersionId as never,
+        sequence: 3,
+        definition: {
+          ...current.definition,
+          blocks: [inlineVisual],
+          designSystem: canvasLookDesignSystem("editorial", "dark"),
+        },
+      },
+    });
+    const worn = await run({
+      canvasId: String(canvasId),
+      versionId: lookVersionId,
+      blockId: "inline-visual",
+      frameTheme: { scheme: "light", tokens: [["--oct-bg", "#ffffff"]] },
+    });
+    expect(worn.status).toBe(200);
+    const wornHtml = await (await load(worn.body.page as string)).text();
+    expect(wornHtml).toContain("color-scheme: dark;");
+    expect(wornHtml).toContain("--oct-bg: #17130f;");
+    expect(wornHtml).not.toContain("--oct-bg: #ffffff;");
   });
 
   it("revises an authorized canvas and lists opaque version history", async () => {
@@ -2484,6 +2650,112 @@ describe("canvas routes", () => {
     );
     expect(JSON.parse(await off!.text())).toMatchObject({ kind: "accepted", sequence: 3 });
     expect((await read()).version.definition).not.toHaveProperty("designSystem");
+
+    // A look needs no file: the host holds its tokens, and the Canvas keeps a copy.
+    const look = await apply(
+      command({
+        versionId: "66666666-6666-4666-8666-666666666666",
+        expectedSequence: 3,
+        designSystem: { look: "editorial", scheme: "dark" },
+      }),
+    );
+    expect(JSON.parse(await look!.text())).toMatchObject({ kind: "accepted", sequence: 4 });
+    const worn = (await read()).version.definition;
+    expect(worn.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+    expect(worn.designSystem).toMatchObject({
+      name: "Editorial",
+      source: "octant-look:editorial",
+      brand: { "color-scheme": "dark", "font-heading": "Fraunces, Georgia, serif" },
+    });
+    expect(resolveDesignSystem).toHaveBeenCalledTimes(2);
+    const unknown = await apply(
+      command({
+        versionId: "77777777-7777-4777-8777-777777777777",
+        expectedSequence: 4,
+        designSystem: { look: "neon", scheme: "dark" },
+      }),
+    );
+    expect(JSON.parse(await unknown!.text())).toMatchObject({ kind: "denied" });
+  });
+
+  it("keeps the person's looks and templates, and dresses a Canvas in a saved look", async () => {
+    const route = createRevisionRoute(new CanvasProjection(), { library: true });
+    const send = (path: string, body?: unknown, capability: string | null = windowCapability) =>
+      route(
+        new Request(`http://127.0.0.1/api/canvas/${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: {
+            ...(body === undefined ? {} : { "content-type": "application/json" }),
+            ...(capability === null ? {} : { "x-octant-window-capability": capability }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+    const json = async (response: Response | undefined) => JSON.parse(await response!.text());
+    const apply = (designSystem: unknown, sequence: number, versionId: string) =>
+      send("design-system-apply", {
+        kind: "canvas-design-system-apply",
+        canvasId,
+        versionId,
+        actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+        expectedSequence: sequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: now,
+        designSystem,
+      });
+
+    expect((await send("library", undefined, null))?.status).toBe(401);
+    expect(await json(await send("library"))).toEqual({
+      kind: "canvas-library",
+      library: { looks: [], templates: [] },
+    });
+    expect(await json(await send("library", { kind: "save-look", canvasId }))).toMatchObject({
+      kind: "canvas-library-refused",
+      reason: "not-a-look",
+    });
+    expect(await json(await send("library", { kind: "save-look" }))).toMatchObject({
+      reason: "malformed",
+    });
+
+    await apply({ look: "editorial", scheme: "dark" }, 1, "44444444-4444-4444-8444-444444444444");
+    const saved = await json(await send("library", { kind: "save-look", canvasId, name: "Night" }));
+    expect(saved.library.looks).toHaveLength(1);
+    const lookId = saved.library.looks[0].lookId;
+    expect(saved.library.looks[0].designSystem).toMatchObject({
+      name: "Night",
+      brand: { "color-scheme": "dark" },
+    });
+
+    // Back to none, then the saved look by its id: the host reads its tokens.
+    await apply(null, 2, "55555555-5555-4555-8555-555555555555");
+    expect(
+      await json(await apply({ savedLook: lookId }, 3, "66666666-6666-4666-8666-666666666666")),
+    ).toMatchObject({ kind: "accepted", sequence: 4 });
+    const worn = await json(await send(`get?canvasId=${String(canvasId)}`));
+    expect(worn.version.definition.designSystem).toMatchObject({
+      name: "Night",
+      source: `octant-library:${String(lookId)}`,
+      brand: { "color-scheme": "dark" },
+    });
+    expect(
+      await json(
+        await apply(
+          { savedLook: "99999999-9999-4999-8999-999999999999" },
+          4,
+          "77777777-7777-4777-8777-777777777777",
+        ),
+      ),
+    ).toMatchObject({ kind: "denied", message: "That look is no longer in your library." });
+
+    const template = await json(
+      await send("library", { kind: "save-template", canvasId, title: "Quarterly starter" }),
+    );
+    expect(template).toMatchObject({ kind: "canvas-library", omitted: [] });
+    expect(template.library.templates[0]).toMatchObject({
+      title: "Quarterly starter",
+      blockCount: 2,
+      lookName: "Night",
+    });
   });
 
   it("journals a proposed deck for the host window and refuses it without a window, on a stale head, or with too little to present", async () => {

@@ -108,6 +108,12 @@ export const SANDBOX_SCOPE_SIGNING_PATH = "Contents/Resources/native/octant-sand
  */
 export const SPEECH_HELPER_SIGNING_PATH = "Contents/Resources/native/octant-speech-helper";
 
+/**
+ * The FIDO USB HID helper. It takes none of Octant's entitlements: it compiles
+ * no JavaScript and opens only USB HID devices matching FIDO usage page 0xF1D0.
+ */
+export const FIDO_HELPER_SIGNING_PATH = "Contents/Resources/native/octant-fido-helper";
+
 // Thin 64-bit Mach-O and universal (fat, 32- and 64-bit offset) binaries, in
 // either byte order.
 const MACH_O_MAGIC = new Set([
@@ -703,6 +709,7 @@ async function signAndNotarizeBundle(
     BUNDLED_LANGUAGE_SERVER_SIGNING_PATH,
     SANDBOX_SCOPE_SIGNING_PATH,
     SPEECH_HELPER_SIGNING_PATH,
+    FIDO_HELPER_SIGNING_PATH,
   ]) {
     await input.run(
       createCodesignArgv({

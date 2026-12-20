@@ -780,8 +780,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(21);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(34);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(22);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(35);
     const { assets: _assets, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {
@@ -1468,6 +1468,58 @@ describe("a public link's payload", () => {
       markupAcknowledged: false,
     });
     expect(payload.blocks).toEqual([map]);
+  });
+
+  it("carries the Canvas's look when its design system names a scheme, and only then", () => {
+    const look = {
+      "color-scheme": "dark",
+      "color-background": "#101014",
+      "color-primary": "#7dd3fc",
+      "font-heading": "Fraunces, serif",
+    };
+    const definition = atVersion([]).definition;
+    const withLook = buildCanvasPublicShareDocument({
+      definition: { ...definition, designSystem: { name: "Stage", brand: look } },
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(withLook.look).toEqual(look);
+    const withoutScheme = buildCanvasPublicShareDocument({
+      definition: {
+        ...definition,
+        designSystem: { name: "Brand", brand: { "color-primary": "#7dd3fc" } },
+      },
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(withoutScheme.look).toBeUndefined();
+    // A face the look declares stays on the host; its stacks fall back.
+    const declared = buildCanvasPublicShareDocument({
+      definition: {
+        ...definition,
+        designSystem: {
+          name: "Stage",
+          brand: { ...look, "font-body": "'Source Serif 4', Georgia, serif" },
+          fonts: [{ family: "Source Serif 4", source: { kind: "google-font" } }],
+        },
+      },
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(declared.look?.["font-body"]).toBe("Georgia, serif");
+    expect(() =>
+      buildCanvasPublicShareDocument({
+        definition: {
+          ...definition,
+          designSystem: {
+            name: "Stage",
+            brand: { ...look, "color-primary": "url(https://example.test/x)" },
+          },
+        },
+        publishedAt,
+        markupAcknowledged: false,
+      }),
+    ).toThrow();
   });
 });
 

@@ -58,6 +58,8 @@ import {
   CanvasSpreadsheetCurrencyCode,
   CanvasSpreadsheetErrorCode,
   CanvasDesignBrand,
+  canvasBrandScheme,
+  canvasBrandUsesLookFields,
   CanvasDesignFrame,
   CanvasDesignFrameId,
   CanvasDesignMarkup,
@@ -200,9 +202,13 @@ export const CANVAS_SHARE_DESIGN_STUDIO_SCHEMA_VERSION = 20;
 // Version 21 carries the geographic map block: markers, routes, and bounds
 // drawn offline with deterministic Web Mercator projection (no remote tile fetches).
 export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
-export const CANVAS_SHARE_SCHEMA_VERSION = 21 as const;
+// Version 22 accompanies Canvas schema version 35: a share carries the
+// Canvas's look (its design system's brand, when that names its scheme) as
+// `look`, and a design's brand may name its scheme and the bundled faces.
+export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
+export const CANVAS_SHARE_SCHEMA_VERSION = 22 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 34 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 35 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -224,6 +230,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   18,
   19,
   20,
+  21,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1448,6 +1455,8 @@ export const CanvasStaticExportDocument = Schema.Struct({
   images: Schema.optional(
     Schema.Array(CanvasShareImageEntry).check(Schema.isMaxLength(CANVAS_SHARE_MAX_IMAGES)),
   ),
+  /** The Canvas's look, from share version 22. */
+  look: Schema.optional(CanvasDesignBrand),
   threatModelId: Schema.Literals([
     "canvas-share-static-export-v1",
     "canvas-share-authenticated-snapshot-v1",
@@ -1464,6 +1473,10 @@ export const CanvasStaticExportDocument = Schema.Struct({
     Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
       message:
         "A share's images must each be named by a block, match their length, and fit the image budget.",
+    }),
+    Schema.makeFilter((document) => canvasShareLookIsAdmitted(document, document.schemaVersion), {
+      message:
+        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
     }), // Same version gate as the live definition: mockup blocks are declared by
     // share version 2, which accompanies Canvas schema version 3. A v1
     // document carrying one is refused at decode, not partially rendered.
@@ -1570,6 +1583,28 @@ export const CanvasStaticExportDocument = Schema.Struct({
     ),
   );
 export type CanvasStaticExportDocument = typeof CanvasStaticExportDocument.Type;
+
+/**
+ * Whether a share's look and its designs' brands fit its share version: a
+ * look must name its scheme (a design system that names none is not carried),
+ * and a look, or a design brand using the look fields, needs share version 22.
+ */
+export function canvasShareLookIsAdmitted(
+  document: {
+    readonly look?: Readonly<Record<string, string>> | undefined;
+    readonly blocks: ReadonlyArray<CanvasStaticExportBlock>;
+  },
+  shareSchemaVersion: number,
+): boolean {
+  if (document.look !== undefined && canvasBrandScheme(document.look) === undefined) return false;
+  if (shareSchemaVersion >= CANVAS_SHARE_LOOKS_SCHEMA_VERSION) return true;
+  return (
+    document.look === undefined &&
+    !document.blocks.some(
+      (block) => block.kind === "design" && canvasBrandUsesLookFields(block.brand),
+    )
+  );
+}
 
 /** Whether a shared block uses a kind or field introduced at share version 3. */
 function exportBlockUsesVisuals(block: CanvasStaticExportBlock): boolean {

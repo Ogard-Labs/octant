@@ -185,6 +185,25 @@ function makeSources(overrides: Partial<FleetUpdateSources> = {}): {
 }
 
 describe("FleetUpdateDialog", () => {
+  it("does not claim that an unchecked computer is up to date", async () => {
+    render(
+      <FleetUpdateDialog
+        open
+        onClose={vi.fn()}
+        sources={{
+          localApp: { displayName: "Browser", state: undefined },
+          servingHostUpdateClient: {
+            inspect: vi.fn().mockRejectedValue(new Error("Offline")),
+            update: vi.fn(),
+          },
+        }}
+      />,
+    );
+    await screen.findByRole("list", { name: "Connected computers" });
+    expect(screen.queryByText("Everything reachable is up to date.")).toBeNull();
+    expect(screen.getByText("Skipped")).toBeVisible();
+  });
+
   it("lists connected machines, over-SSH headless servers, provider CLIs, and skip reasons without ever skipping for headless", async () => {
     const { sources } = makeSources();
     render(<FleetUpdateDialog onClose={vi.fn()} open sources={sources} />);

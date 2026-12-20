@@ -12,6 +12,7 @@ import { createElement, useState } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { describe, expect, it, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
+import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { HostPlatformContext } from "../platform";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
@@ -681,6 +682,61 @@ describe("SettingsView", () => {
     );
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "General" })).not.toBeInTheDocument();
+  });
+
+  it("manages the serving computer through the browser window and confirms its fleet update once", async () => {
+    const requests: Array<{ action: string; requestId?: string }> = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+      expect(String(url)).toBe("http://127.0.0.1:4100/api/host-control/update");
+      expect(new Headers(init?.headers).get("x-octant-window-capability")).toBe(
+        "window-capability",
+      );
+      const request = JSON.parse(String(init?.body));
+      requests.push(request);
+      if (request.action === "inspect") {
+        const snapshot = makeSnapshot();
+        return Response.json({ ...snapshot, policy: { ...snapshot.policy, ring: "candidate" } });
+      }
+      return Response.json({
+        requestId: request.requestId,
+        hostKind: "headless",
+        ring: "candidate",
+        state: request.action === "start" ? "updated" : "update-available",
+        fromVersion: "0.2.0",
+        toVersion: "0.3.0",
+      });
+    });
+    renderSettings({
+      hostUpdatePort: {
+        baseUrl: "http://127.0.0.1:4100",
+        windowCapability: "window-capability",
+        fetch,
+      },
+    });
+    expect(await screen.findByText(/Octant 0\.2\.0 · Preview · self-managed/)).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Automatic updates" })).toBeVisible();
+    expect(requests.map((r) => r.action)).toEqual(["inspect"]);
+    fireEvent.click(screen.getByRole("button", { name: "Update all computers…" }));
+    const list = await screen.findByRole("list", { name: "Connected computers" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByText("Octant 0.2.0 → 0.3.0")).toBeVisible();
+    const prepare = requests.find((r) => r.action === "prepare");
+    expect(prepare).toMatchObject({
+      expectedCurrentVersion: "0.2.0",
+      ring: "candidate",
+      requestId: expect.any(String),
+    });
+    expect(requests.some((r) => r.action === "start")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Update 1 computer" }));
+    await waitFor(() =>
+      expect(requests.filter((r) => r.action === "start")).toEqual([
+        expect.objectContaining({
+          requestId: prepare?.requestId,
+          expectedCurrentVersion: "0.2.0",
+          ring: "candidate",
+        }),
+      ]),
+    );
   });
 
   it("holds the profile on General and what Octant tells you on Notifications", () => {

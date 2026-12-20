@@ -1,9 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AccessibilityInfo, useColorScheme } from "react-native";
+import {
+  AccessibilityInfo,
+  View,
+  useColorScheme,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { buildGlassMaterials, materialsForScheme, type GlassMaterialRecipe } from "./materials";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
 import type { AccentStylePreference, SurfaceStylePreference } from "./themeTypes";
+import { canvasLookThemeSettings } from "./lookTheme";
 import { colorsForScheme, type GlassMaterial, type ThemeColors, type ThemeScheme } from "./tokens";
 
 export type { ColorSchemePreference } from "./resolveThemeScheme";
@@ -82,6 +89,51 @@ export function PairedPalette(props: {
     return { ...local, accentStyle, colors, materials: buildGlassMaterials(colors, local.scheme) };
   }, [local, props.settings]);
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
+}
+
+/**
+ * Draws a Canvas's own blocks in its look: the look's scheme and palette
+ * whatever the phone's, on the look's ground. A Canvas without a look draws
+ * in the phone's theme, as before.
+ */
+export function CanvasLookPalette(props: {
+  readonly brand: Readonly<Record<string, string>> | undefined;
+  readonly style?: StyleProp<ViewStyle>;
+  /** Added to `style` when a look paints the ground. */
+  readonly lookStyle?: StyleProp<ViewStyle>;
+  readonly testID?: string;
+  readonly children: ReactNode;
+}) {
+  const local = useTheme();
+  const look = useMemo(() => canvasLookThemeSettings(props.brand), [props.brand]);
+  const value = useMemo<ThemeContextValue | undefined>(() => {
+    if (look === undefined) return undefined;
+    const colors = colorsForScheme(look.scheme, "colour", look.settings);
+    return {
+      ...local,
+      scheme: look.scheme,
+      accentStyle: "colour",
+      colors,
+      materials: buildGlassMaterials(colors, look.scheme),
+    };
+  }, [local, look]);
+  if (value === undefined) {
+    return (
+      <View style={props.style} testID={props.testID}>
+        {props.children}
+      </View>
+    );
+  }
+  return (
+    <ThemeContext.Provider value={value}>
+      <View
+        style={[props.style, props.lookStyle, { backgroundColor: value.colors.canvas }]}
+        testID={props.testID}
+      >
+        {props.children}
+      </View>
+    </ThemeContext.Provider>
+  );
 }
 
 export function useTheme(): ThemeContextValue {
