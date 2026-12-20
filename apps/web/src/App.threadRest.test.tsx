@@ -243,13 +243,13 @@ describe("thread rest from the sidebar", () => {
     // New thread asks for a Project first.
     await act(() => vi.dynamicImportSettled());
     const list = await screen.findByRole("dialog", { name: "Start a thread in" });
-    await userEvent.click(within(list).getAllByRole("option")[0] as HTMLElement);
+    await userEvent.click(within(list).getByRole("option", { name: /Octant/ }));
     await act(() => vi.dynamicImportSettled());
     await screen.findByRole("region", { name: "New Code thread" });
     await userEvent.keyboard("{Control>}k{/Control}");
     await screen.findByRole("combobox", { name: "Search commands" });
 
-    expect(screen.getByRole("option", { name: /^New Code thread/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /^New thread/ })).toBeVisible();
     expect(screen.queryByRole("option", { name: /^Snooze · / })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /^Settle/ })).not.toBeInTheDocument();
   });
