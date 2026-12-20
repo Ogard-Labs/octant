@@ -291,6 +291,12 @@ interface CanvasBudgetInspection {
   readonly payloadBytes: number;
 }
 
+/**
+ * Walks a payload for anything that is not plain JSON and measures it. Depth
+ * is how deeply objects and arrays nest; a value sits at its container's depth,
+ * so a sheet's formula cell, an object in a row's cells, is as deep as any
+ * other container the limit admits.
+ */
 function inspectSafeValue(
   value: unknown,
   depth = 0,
@@ -299,17 +305,14 @@ function inspectSafeValue(
 ): CanvasBudgetInspection {
   try {
     if (value === null || typeof value === "boolean") {
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "string") {
       result.textBytes += encoder.encode(value).byteLength;
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "number") {
       if (!Number.isFinite(value)) reject("unsafe-payload", "Canvas numbers must be finite.");
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (
@@ -362,8 +365,8 @@ function payloadBytes(value: unknown): number {
   }
 }
 
-function inspectCanvasPayload(value: unknown): CanvasBudgetInspection {
-  const inspection = inspectSafeValue(value);
+function inspectCanvasPayload(value: unknown, depth = 0): CanvasBudgetInspection {
+  const inspection = inspectSafeValue(value, depth);
   return { ...inspection, payloadBytes: payloadBytes(value) };
 }
 
@@ -3163,7 +3166,11 @@ export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage 
 }
 
 export function validateCanvasVersion(input: unknown): CanvasVersion {
-  const rawInspection = inspectCanvasPayload(input);
+  // The envelope holds the definition one level in, so it is measured with
+  // the definition at depth 0: a definition the policy admits alone is
+  // admitted in its version, and a sheet's cells are not refused for the
+  // envelope around them.
+  const rawInspection = inspectCanvasPayload(input, -1);
   if (
     rawInspection.maxDepth > CANVAS_MAX_DEPTH ||
     rawInspection.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES

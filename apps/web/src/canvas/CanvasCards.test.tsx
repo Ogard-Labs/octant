@@ -393,7 +393,7 @@ describe("Start a Canvas from a recipe", () => {
       within(groups)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Documents", "Engineering", "From skills"]);
+    ).toEqual(["Documents", "Engineering", "Slides and data", "From skills"]);
     const blank = screen.getByRole("radio", { name: "Blank" });
     expect(blank).toHaveAttribute("aria-checked", "true");
     expect(blank).toHaveAccessibleDescription("An empty Canvas with its title.");
@@ -423,6 +423,36 @@ describe("Start a Canvas from a recipe", () => {
       "aria-checked",
       "true",
     );
+  });
+
+  it("opens a quick start as the host's own template, named for its kind until titled", async () => {
+    const user = userEvent.setup();
+    const client = recipeClient();
+    client.recipes.mockResolvedValue({ recipes: [] });
+    render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
+
+    // The quick starts are offered even where the host offers no recipe.
+    await user.click(await screen.findByRole("tab", { name: "Slides and data" }));
+    expect(screen.getByRole("radio", { name: "New presentation" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await user.click(screen.getByRole("radio", { name: "New sheet" }));
+    expect(screen.getByRole("radio", { name: "New sheet" })).toHaveAccessibleDescription(
+      "An empty grid for numbers and formulas.",
+    );
+    expect(screen.queryByTestId("prompt-input")).toBeNull();
+    expect(screen.getByTestId("title-input")).toHaveAttribute("placeholder", "Untitled sheet");
+    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+
+    await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
+    const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(request).toMatchObject({
+      intent: "template",
+      templateId: "quick-start-sheet",
+      title: "Untitled sheet",
+    });
+    expect(request).not.toHaveProperty("prompt");
   });
 
   it("starts the recipe's skeleton without asking anyone when no thread is attached", async () => {

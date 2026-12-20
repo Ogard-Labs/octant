@@ -143,7 +143,15 @@ on the right the open group's recipes as rows, each a check slot, the name and
 its one-line summary in at most two lines; a row is as tall as its text,
 with the same air above and under it, so a summary that wraps never touches
 the next name. Blank is
-the first row of Documents and the default. Choosing a group chooses its first
+the first row of Documents and the default, and **New document** follows it;
+Slides and data opens with **New presentation** and **New sheet**. These quick
+starts are offered on every host, recipes or none. The window names one by a
+template id the host keeps for itself and the host builds its blocks, so it
+opens at once, ready to edit by hand: a document is its title over a line to
+write over, a sheet an empty grid of six columns and twenty rows named for the
+Canvas, and a presentation a `slide`-size design in the workspace theme with a
+title slide and a content slide. A recipe a skill offers under one of those ids
+is never reached. Choosing a group chooses its first
 recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one
 radio group, and then to Title. Both panes stand in one hairline frame, the
@@ -794,7 +802,12 @@ and total, banded rows, and data bars. The host's policy, not the decode,
 refuses them in a document that declares an earlier version
 (`spreadsheet-tools-version-refused`), as it refuses a range rule with no
 bound or a minimum above its maximum: every Canvas contract loads with the
-window, and the window's start-up has a fixed budget.
+window, and the window's start-up has a fixed budget. The policy's depth
+limit of eight counts how deeply objects and arrays nest, not the values in
+them, and a version is measured with its definition at the top. A sheet's
+cells, a formula cell among them, sit at that limit, so a sheet the policy
+admits alone is admitted in the version that journals it; counting values,
+and the envelope, refused every sheet with a cell.
 
 - **Functions.** A formula may call 35 functions the host evaluates itself
   and 101 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
@@ -1921,7 +1934,68 @@ answers stays host-window only.
 - _Agent-visible answers on every read._ Answers are the person's; only the
   owning thread reads them.
 
-### Verification
+### Document import
+
+A person can bring a Word document (`.docx`), a Markdown file (`.md`), or a
+PowerPoint file (`.pptx`) into a new Canvas. **Import document…** sits beside
+**Import HTML…** in the Create Canvas form's footer, and the form it opens
+takes a file and an optional title. Importing always makes a new Canvas
+(maintainer decision, 2026-12-19); editing an Office file as a file, and
+sending a Canvas to a drive, are out of scope.
+
+- **Authority.** `POST /api/canvas/import-document`
+  (`@octant/contracts/canvas-document-import`, kept out of the window's
+  start-up) carries the scope a create carries and is authorized exactly as
+  the HTML import is, before the file is read: the window's context and
+  Project check, the create policy, a paired device that acts as the host's
+  person by its named Project, and the create path that writes the Canvas.
+- **A bounded reader.** Word and PowerPoint files are read by one OOXML
+  reader (`canvasOoxmlArchive`, domain) that takes the host's inflate as an
+  argument and keeps only XML parts. It refuses, before anything is read, a
+  file past its size (Word 10 MB, PowerPoint 20 MB), more parts than it reads
+  (512 and 2,048), more than it unpacks to (32 MB and 64 MB, checked while
+  inflating, so a small file that inflates past the bound stops there), a part
+  over 64 KiB packed more than a hundredfold, a DOCTYPE or entity declaration,
+  and a relationship that leaves the file other than a hyperlink, such as a
+  linked picture or template. It follows no reference and fetches nothing. A
+  Markdown file is at most 1 MB and is parsed as the Canvas's own text is.
+  Refusals are discriminated: `too-large`, `unreadable`, `external-reference`,
+  `unsafe-xml`, and `empty`; a create the window may not make is `denied`.
+- **Shape.** Every format becomes the same parts and then typed blocks:
+  headings as `heading` blocks, text as `rich-text` Markdown (bold, italic,
+  lists by level, and links to the web or mail; a link elsewhere keeps its
+  text), tables as `table` blocks of text columns (a blank header cell reads
+  as its column's number), Markdown code as `code-excerpt` blocks, rules as
+  dividers, and a PowerPoint slide as a level-two heading "Slide N: title"
+  with its text as a list by indent level, its tables, and its speaker notes
+  as an info callout titled "Speaker notes", in the deck's own slide order.
+  Raw HTML and pictures are taken out and counted (a Markdown picture keeps
+  its description as text). A passage past a block's length or a table past
+  its bounds is cut and the import goes on; at 128 blocks or the Canvas's text
+  budget it stops. The window says what was left out: pictures, pieces of
+  HTML, and the part past what one Canvas holds.
+- **Outside content and title.** The Canvas carries the outside-content mark
+  from its first version, as an imported page does
+  (`imported-page:<versionId>`). Its title is what the person typed or the
+  file's name, never the document's own title or first heading.
+
+Rationale: pictures of slides and imported images were left out rather than
+drawn or stored, because Octant has no renderer for a slide and an import
+stores no file; a deck imported as text is ready for an agent to rebuild in
+the slide kit. Reading Word and PowerPoint as text through one bounded reader
+keeps the untrusted surface to XML text and the limits in one place.
+
+## Copying out
+
+A table's toolbar and a chart's **View chart data** offer **Copy data**,
+which puts the readings on the clipboard as a Markdown table. A chart drawn as
+one picture also offers **Copy as PNG**, which draws it at twice its size on
+the Canvas's ground and puts the picture on the clipboard; small multiples
+copy as data only.
+Both say "Copied" in a polite status, or that the window offers no clipboard.
+Nothing leaves the computer: the clipboard is the person's own.
+
+## Verification
 
 Focused tests hold the contract (the version-29 gate, section placement, a
 40-question block, the share's version 17), the pure policy (admission, the
@@ -2099,6 +2173,20 @@ person's own edit made after the send and before the agent ran. A comment reads
 "Addressed in vN" once an agent-authored version after the one it was sent
 against exists; a person's own layout edit does not answer it, and only that
 agent version closes the request in the tool as well. A send stays on this computer and is not carried by artifact sync.
+**Ask agent to address comments** sends every open comment that is not
+already with the agent in one turn, by the same queue and under the same
+authority as a single send, with the whole Canvas as the context selection.
+It is offered beside the filters when two or more such comments are open (one
+comment has its own **Send to agent**) and wherever **Send to agent** is. The
+prompt numbers each comment with its anchor, the way a single send names it,
+and its replies, asks for a change to each anchored part alone, and asks the
+agent to answer with one line per comment saying what it changed or why it
+left it; the agent has no comment-writing tool, so its answer in the thread is
+its reply, and the person resolves each comment. After the turn is on its way
+the renderer marks each comment sent in turn, each mark on the sequence the
+one before it returned; a refused mark stops the rest and is said, and the
+turn's ids come from every comment's own send key, so a retry is the same
+turn.
 A table row is either a list of cells or `{ id, cells }`; the id is the
 author's, unique within the table (the domain policy refuses a repeat as
 `duplicate-table-row-id`), and arrives with Canvas schema version 13. A `row`

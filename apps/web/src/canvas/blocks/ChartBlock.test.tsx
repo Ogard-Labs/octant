@@ -15,6 +15,13 @@ const spoken: Record<string, string> = {
   "bar-line": "bar and line",
 };
 
+/** A chart's legend buttons, without the copy actions every chart carries. */
+function legendButtons(root: HTMLElement): ReadonlyArray<HTMLElement> {
+  return within(root)
+    .queryAllByRole("button")
+    .filter((button) => !/^Copy /.test(button.textContent ?? ""));
+}
+
 describe("chart marks", () => {
   it.each(chartExampleBlocks())(
     "draws a $chartType chart with a legend and a data table",
@@ -30,9 +37,7 @@ describe("chart marks", () => {
       // A funnel is one series, and a lone line or bar is named by the Canvas
       // around it, so neither carries a legend.
       const lone = ["line", "bar"].includes(block.chartType) && block.series.length === 1;
-      expect(screen.queryAllByRole("button").length > 0).toBe(
-        block.chartType !== "funnel" && !lone,
-      );
+      expect(legendButtons(document.body).length > 0).toBe(block.chartType !== "funnel" && !lone);
       const summary = screen.getByText("View chart data");
       expect(summary.tagName).toBe("SUMMARY");
       await user.click(summary);
@@ -98,7 +103,7 @@ describe("chart marks", () => {
 
     const figure = document.querySelector(".canvas-block__chart--pie");
     if (figure === null) throw new Error("Pie chart was not drawn.");
-    expect(within(figure as HTMLElement).getAllByRole("button")).toHaveLength(24);
+    expect(legendButtons(figure as HTMLElement)).toHaveLength(24);
     expect(figure.querySelectorAll("svg [data-slice]")).toHaveLength(30);
     expect(within(figure as HTMLElement).getAllByRole("row")).toHaveLength(31);
   });

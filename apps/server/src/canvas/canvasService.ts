@@ -8,7 +8,19 @@ import {
 import type { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
 import type { CanvasLibraryTemplate } from "@octant/contracts/canvas-library";
 import { canvasRecipeStarterBlocks } from "@octant/domain/canvas-recipe-starter";
+import { canvasQuickStart, canvasQuickStartBlocks } from "@octant/domain/canvas-quick-starts";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";
+import {
+  decodeCanvasDocumentImportRequest,
+  decodeCanvasDocumentImportResult,
+  type CanvasDocumentImportRequest,
+  type CanvasDocumentImportResult,
+} from "@octant/contracts/canvas-document-import";
+import { canvasImportBlocks } from "@octant/domain/canvas-document-import";
+import { readCanvasMarkdownImport } from "@octant/domain/canvas-markdown-import";
+import type { OoxmlInflateRaw } from "@octant/domain/canvas-ooxml-archive";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
+import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import {
   decodeCanvasActionCancelRequest,
   decodeCanvasActionRequest,
@@ -1311,6 +1323,77 @@ export class CanvasService {
     });
   }
 
+  /**
+   * A Word document, Markdown file, or PowerPoint file a person brings into a
+   * new Canvas. Checked as a create is before the file is read; the file is
+   * read within its format's bounds, follows no reference, and loads nothing.
+   * The title is what the person typed or the file's name, never the file's
+   * own, and the Canvas carries outside content from its first version.
+   */
+  importDocument(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+    /** A device the host's own person paired, which the journal names; absent, the person here. */
+    deviceActor?: EventActor,
+  ): CanvasDocumentImportResult {
+    let request: CanvasDocumentImportRequest;
+    try {
+      request = decodeCanvasDocumentImportRequest(requestInput);
+    } catch {
+      return {
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "Canvas import request is malformed.",
+      };
+    }
+    const title =
+      request.title ?? fileTitle(request.fileName, DOCUMENT_FILE_EXTENSION) ?? "Imported document";
+    const create = {
+      schemaVersion: request.schemaVersion,
+      kind: "canvas-create",
+      requestId: request.requestId,
+      intent: "blank",
+      hostId: request.hostId,
+      mode: request.mode,
+      workspace: request.workspace,
+      originThreadId: request.originThreadId,
+      title,
+      sourceManifest: [],
+      requestedAuthority: request.requestedAuthority,
+    };
+    try {
+      authorizeCanvasCreateRequest({ request: create, activeContext: context });
+    } catch (error) {
+      if (error instanceof CanvasCardsPolicyRejected) {
+        return { kind: "denied", denialCode: error.denialCode, message: error.message };
+      }
+      return {
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "Canvas import request is malformed.",
+      };
+    }
+    const read = readImportedDocument(request);
+    if (!read.ok) return { kind: "refused", reason: read.reason, message: read.message };
+    const imported = canvasImportBlocks(read.parts, read.found);
+    if (imported.blocks.length === 0) {
+      return { kind: "refused", reason: "empty", message: "This file holds nothing to import." };
+    }
+    const opened = this.#open(create, context, project, {
+      blocks: imported.blocks,
+      importedPage: true,
+      ...(deviceActor === undefined ? {} : { deviceActor }),
+    });
+    if (opened.kind === "denied") return opened;
+    return decodeCanvasDocumentImportResult({
+      kind: "imported",
+      receipt: opened.receipt,
+      card: opened.card,
+      leftOut: imported.leftOut,
+    });
+  }
+
   #open(
     requestInput: unknown,
     context: CanvasAuthorizationContext,
@@ -1377,7 +1460,15 @@ export class CanvasService {
     // cannot name a recipe from a skill that is no longer enabled. An author
     // who wrote blocks keeps them: the recipe was only their starting shape.
     let starter = blocks;
-    if (request.intent === "template" && starter === undefined) {
+    // A quick start (a blank document, sheet, or presentation) is named by a
+    // template id the host keeps for itself, and the host builds its blocks.
+    const quickStart =
+      request.intent === "template" && starter === undefined
+        ? canvasQuickStart(String(request.templateId))
+        : undefined;
+    if (quickStart !== undefined) {
+      starter = canvasQuickStartBlocks(quickStart.kind, request.title);
+    } else if (request.intent === "template" && starter === undefined) {
       const recipe = this.#documentRecipes().find(
         (candidate) => String(candidate.id) === String(request.templateId),
       );
@@ -2336,11 +2427,49 @@ function sameCanvasSource(
 }
 
 /** A file's name without its folder or HTML extension, as a Canvas title. */
-function fileTitle(fileName: string | undefined): string | undefined {
+function fileTitle(fileName: string | undefined, extension = /\.html?$/i): string | undefined {
   if (fileName === undefined) return undefined;
   const base = fileName.slice(Math.max(fileName.lastIndexOf("/"), fileName.lastIndexOf("\\")) + 1);
-  const stem = base.replace(/\.html?$/i, "").trim();
+  const stem = base.replace(extension, "").trim();
   return stem.length === 0 ? undefined : stem;
+}
+
+const DOCUMENT_FILE_EXTENSION = /\.(?:md|markdown|docx|pptx)$/i;
+
+/** A deflate stream inflated on the host, stopping at the reader's bound. */
+const inflateImportedPart: OoxmlInflateRaw = (compressed, maxOutputLength) => {
+  try {
+    return { ok: true, bytes: new Uint8Array(inflateRawSync(compressed, { maxOutputLength })) };
+  } catch (error) {
+    return {
+      ok: false,
+      // Past `maxOutputLength` node raises a RangeError; a broken stream, a zlib error.
+      reason: error instanceof RangeError ? "too-large" : "unreadable",
+    };
+  }
+};
+
+/** Office files travel as base64; anything else in the text is not one. */
+function base64Bytes(content: string): Uint8Array | undefined {
+  const compact = content.replace(/\s+/g, "");
+  if (compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact)) return undefined;
+  return new Uint8Array(Buffer.from(compact, "base64"));
+}
+
+type ReadImportedDocument =
+  | ReturnType<typeof readCanvasWordImport>
+  | ReturnType<typeof readCanvasMarkdownImport>;
+
+function readImportedDocument(request: CanvasDocumentImportRequest): ReadImportedDocument {
+  if (request.format === "markdown") return readCanvasMarkdownImport(request.content);
+  const bytes = base64Bytes(request.content);
+  const label = request.format === "word" ? "Word document" : "PowerPoint file";
+  if (bytes === undefined) {
+    return { ok: false, reason: "unreadable", message: `This ${label} could not be read.` };
+  }
+  return request.format === "word"
+    ? readCanvasWordImport(bytes, inflateImportedPart)
+    : readCanvasPowerPointImport(bytes, inflateImportedPart);
 }
 
 /**

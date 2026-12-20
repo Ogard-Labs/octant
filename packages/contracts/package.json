@@ -94,6 +94,7 @@
     "./canvas-actions": "./src/canvasActions.ts",
     "./canvasContext": "./src/canvasContext.ts",
     "./canvas-cards": "./src/canvasCards.ts",
+    "./canvas-document-import": "./src/canvasDocumentImport.ts",
     "./canvas-inventory": "./src/canvasInventory.ts",
     "./canvas-revision": "./src/canvasRevision.ts",
     "./canvas-refresh": "./src/canvasRefresh.ts",

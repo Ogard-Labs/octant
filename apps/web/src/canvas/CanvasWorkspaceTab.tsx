@@ -97,6 +97,8 @@ import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueu
 import {
   canvasCommentAgentPrompt,
   canvasCommentAttemptKey,
+  canvasCommentsAgentPrompt,
+  canvasCommentsAttemptKey,
   enqueueCanvasCommentTurn,
 } from "./canvasCommentAgentTurn";
 import type {
@@ -1870,6 +1872,41 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             ? ({ status: "sent", canvasSequence: expectedSequence } as const)
             : sent;
         };
+  // Every open comment in one turn, with the whole Canvas as its context.
+  const onAddressComments =
+    onSendToAgent === undefined ||
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined
+      ? undefined
+      : async (
+          threads: ReadonlyArray<{
+            readonly thread: CanvasCommentThread;
+            readonly anchorLabel: string;
+          }>,
+        ) => {
+          const sent = await enqueueCanvasCommentTurn(queueClient, {
+            mode: reviseBase.mode,
+            threadId: String(reviseBase.originThreadId),
+            prompt: canvasCommentsAgentPrompt({
+              definition,
+              canvasId: String(props.tab.canvasId),
+              sequence: expectedSequence,
+              threads,
+            }),
+            attemptKey: canvasCommentsAttemptKey(threads.map(({ thread }) => thread.comment)),
+            canvasSelection: {
+              canvasId: props.tab.canvasId,
+              versionId: selectedVersionId,
+              sequence: expectedSequence,
+              displayName: definition.title,
+              scope: "whole-canvas" as const,
+            },
+          });
+          return sent.status === "sent"
+            ? ({ status: "sent", canvasSequence: expectedSequence } as const)
+            : sent;
+        };
   // A choice is answered from the head, in the Canvas's own thread, as the
   // person's ordinary message: the same queue a composer send uses, so it runs
   // now on an idle thread or waits behind a running turn, under that thread's
@@ -3123,6 +3160,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               }}
               onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
               {...(onSendToAgent === undefined ? {} : { onSendToAgent })}
+              {...(onAddressComments === undefined ? {} : { onAddressComments })}
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
               {...(focusedPart === undefined ? {} : { focusedPart })}

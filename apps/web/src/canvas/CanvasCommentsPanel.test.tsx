@@ -464,6 +464,78 @@ describe("CanvasCommentsPanel", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("asks the agent to address every open comment in one turn, then marks each sent in order", async () => {
+    const user = userEvent.setup();
+    const second: CanvasCommentThread = {
+      comment: {
+        ...existing.comment,
+        commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" as never,
+        body: "Name the queue.",
+      },
+      replies: [],
+    };
+    let sequence = 2;
+    const send = vi.fn<(command: CanvasCommentCommand) => Promise<CanvasCommentCommandResult>>(
+      async () => {
+        sequence += 1;
+        return { kind: "accepted", canvasId, sequence };
+      },
+    );
+    const onAddressComments = vi.fn(async () => ({
+      status: "sent" as const,
+      canvasSequence: 7,
+    }));
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        load={async () => ready([existing, second], 2)}
+        onAddressComments={onAddressComments}
+        onSendToAgent={async () => ({ status: "sent", canvasSequence: 7 })}
+        send={send}
+      />,
+    );
+    await screen.findByRole("list", { name: "Comment threads" });
+    await user.click(screen.getByRole("button", { name: "Ask agent to address comments" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(onAddressComments).toHaveBeenCalledWith([
+      { thread: existing, anchorLabel: "Board · Report" },
+      { thread: second, anchorLabel: "Board · Report" },
+    ]);
+    expect(send.mock.calls.map(([command]) => command)).toEqual([
+      expect.objectContaining({
+        kind: "canvas-comment-send-to-agent",
+        commentId,
+        canvasSequence: 7,
+        expectedSequence: 2,
+      }),
+      expect.objectContaining({
+        kind: "canvas-comment-send-to-agent",
+        commentId: second.comment.commentId,
+        canvasSequence: 7,
+        expectedSequence: 3,
+      }),
+    ]);
+  });
+
+  it("leaves one open comment to its own Send to agent", async () => {
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        load={async () => ready([existing], 1)}
+        onAddressComments={vi.fn()}
+        onSendToAgent={async () => ({ status: "sent", canvasSequence: 1 })}
+        send={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: /to the agent/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask agent to address comments" })).toBeNull();
+  });
+
   it("explains a comment that lost the race and reloads instead of pretending it landed", async () => {
     const user = userEvent.setup();
     const load = vi.fn(async () => ready([existing], 1));

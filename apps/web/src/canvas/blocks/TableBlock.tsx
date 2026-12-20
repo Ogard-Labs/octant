@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts/canvas";
 import { CHART_SEQUENTIAL_STEPS, chartScaleRoleId, chartScaleStep } from "@octant/theme";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { CopyDataButton } from "./CanvasCopyButtons";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
@@ -601,6 +602,7 @@ export function TableBlock({
             })}
           </ul>
         </OctantCollapsible>
+        <CopyDataButton source={() => grid.current} />
       </div>
       <div
         aria-label="Table data"

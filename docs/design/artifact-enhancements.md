@@ -2,7 +2,8 @@
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 3, the generator and library, 4, finished documents, 5, the document editor,
-6, sheets, and 7, dashboards, are built; nothing else here is.** [Canvas](canvas.md),
+6, sheets, and 7, dashboards, are built, and so is part of 10: quick starts,
+imports, addressing comments, and copying out; nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -235,10 +236,11 @@ A person should be able to start a document, sheet, or presentation as quickly
 as in an office suite, edit it by hand, and hand any part of it to an agent at
 any moment.
 
-- **Quick starts.** **New document**, **New sheet**, and **New presentation**
-  open a blank, editable artifact in the chosen look at once. The Create Canvas
-  chooser and the Artifacts library header both offer them, beside the recipes
-  and your templates.
+- **Quick starts (built in the Create Canvas chooser).** **New document**,
+  **New sheet**, and **New presentation** open a blank, editable artifact at
+  once, in the workspace theme, and a look chosen afterwards restyles it. The
+  Create Canvas chooser offers them beside the recipes and your templates; the
+  Artifacts library header does not yet.
 - **Composer commands.** Octant's own `/` list gains `/doc`, `/sheet`, `/deck`,
   and `/design`. Each opens the thread's newest artifact of that kind beside
   the conversation, or, with words after it
@@ -257,20 +259,24 @@ any moment.
   accepted. No share or export carries them. A setting on the Canvas chooses
   between suggestions and direct edits. Direct edits stay the default, so
   today's behaviour is unchanged.
-- **Address comments.** **Ask agent to address comments** sends every open
-  comment of an artifact in one turn, as the existing send-to-agent does for
-  one. The agent replies to each with what it changed, and the person resolves
-  them. A comment may also anchor to several blocks, frames, or layers at once.
-- **Imports.** **Import…** opens a Word document, a Markdown file, or a
-  PowerPoint file as a new Canvas, beside the HTML and spreadsheet imports that
-  exist. Word and Markdown become typed blocks (headings, text, tables, images).
-  PowerPoint becomes a deck with one picture per slide plus each slide's text and
-  notes, ready for an agent to rebuild in the slide kit. The imports reuse the
-  bounded reader the XLSX import already has (size, inflation, entry, and
-  external-reference caps), carry the outside-content mark, and fetch nothing.
-- **Copy out.** **Copy as PNG** puts a frame, slide, chart, or diagram on the
-  clipboard, and **Copy data** puts a chart's or table's readings on the
-  clipboard as a Markdown table.
+- **Address comments (built).** **Ask agent to address comments** sends every
+  open comment of an artifact in one turn, as the existing send-to-agent does
+  for one. The agent answers in the thread with a line per comment saying what
+  it changed, and the person resolves them. A comment anchored to several
+  blocks, frames, or layers at once remains.
+- **Imports (built).** **Import document…** opens a Word document, a Markdown
+  file, or a PowerPoint file as a new Canvas, beside the HTML and spreadsheet
+  imports that exist. Word and Markdown become typed blocks (headings, text,
+  tables, and code). PowerPoint becomes a heading per slide with the slide's
+  text, tables, and notes, ready for an agent to rebuild in the slide kit. A
+  bounded OOXML reader caps size, inflation, and parts, refuses external
+  references and XML declarations, and keeps the imports' text only; they carry
+  the outside-content mark and fetch nothing. Pictures are counted and left
+  out, so a picture per slide and imported images remain.
+- **Copy out (built for tables and charts).** **Copy as PNG** puts a chart on
+  the clipboard, and **Copy data** puts a chart's or table's readings on the
+  clipboard as a Markdown table. Copy as PNG for a frame, slide, or diagram
+  remains.
 
 ## Documents
 
@@ -723,9 +729,14 @@ that changes what people can do links a user guide PR.
    including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
    spike.
-10. **Creating and editing with agents.** Quick starts, composer commands,
-    actions on a selection, suggestions, addressing comments, comments on
-    several parts, imports, Copy as PNG, and Copy data. No new dependency.
+10. **Creating and editing with agents (in part).** Quick starts in the Create
+    Canvas chooser, Word, Markdown, and PowerPoint imports into a new Canvas,
+    addressing every open comment in one turn, and Copy data and Copy as PNG
+    for tables and charts are built, with no Canvas schema change. The Markdown
+    import reads with the parser the editor already uses, now a direct
+    dependency of the domain. Quick starts in the Artifacts library header,
+    composer commands, actions on a selection, suggestions, comments on several
+    parts, and Copy as PNG for frames, slides, and diagrams remain.
 11. **Design Studio, first part.** Design and Run, pages, responsive views,
     point and prompt with marks, parallel directions, critique, starting from a
     picture or page, page sections, icons and generated images in place, size

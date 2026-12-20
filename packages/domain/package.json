@@ -91,6 +91,7 @@
     "./canvas-refresh-policy": "./src/canvasRefreshPolicy.ts",
     "./canvas-skill-policy": "./src/canvasSkillPolicy.ts",
     "./canvas-recipe-starter": "./src/canvasRecipeStarter.ts",
+    "./canvas-quick-starts": "./src/canvasQuickStarts.ts",
     "./canvas-share-policy": "./src/canvasSharePolicy.ts",
     "./canvas-export-folder-policy": "./src/canvasExportFolderPolicy.ts",
     "./cache-backoff-policy": "./src/cacheBackoffPolicy.ts",
@@ -110,6 +111,11 @@
     "./design-system-policy": "./src/designSystemPolicy.ts",
     "./canvas-design-system-policy": "./src/canvasDesignSystemPolicy.ts",
     "./canvas-looks": "./src/canvasLooks.ts",
+    "./canvas-document-import": "./src/canvasDocumentImport.ts",
+    "./canvas-markdown-import": "./src/canvasMarkdownImport.ts",
+    "./canvas-ooxml-archive": "./src/canvasOoxmlArchive.ts",
+    "./canvas-powerpoint-import": "./src/canvasPowerPointImport.ts",
+    "./canvas-word-import": "./src/canvasWordImport.ts",
     "./canvas-library-policy": "./src/canvasLibraryPolicy.ts",
     "./work-research-policy": "./src/workResearchPolicy.ts",
     "./event-policy": "./src/eventPolicy.ts",
@@ -201,7 +207,10 @@
   "dependencies": {
     "@formulajs/formulajs": "4.6.1",
     "@octant/contracts": "workspace:*",
-    "@octant/theme": "workspace:*"
+    "@octant/theme": "workspace:*",
+    "mdast-util-to-markdown": "2.1.2",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0"
   },
   "devDependencies": {
     "tsdown": "0.22.5",

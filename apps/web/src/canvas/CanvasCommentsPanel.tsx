@@ -84,6 +84,16 @@ export interface CanvasCommentsPanelProps {
     | { readonly status: "sent"; readonly canvasSequence: number }
     | { readonly status: "refused"; readonly message: string }
   >;
+  /**
+   * Hands every open comment not already with the agent to it in one turn.
+   * Present only where Send to agent is; resolves as that does.
+   */
+  readonly onAddressComments?: (
+    threads: ReadonlyArray<{ readonly thread: CanvasCommentThread; readonly anchorLabel: string }>,
+  ) => Promise<
+    | { readonly status: "sent"; readonly canvasSequence: number }
+    | { readonly status: "refused"; readonly message: string }
+  >;
   /** The Canvas's versions, from which a sent comment reads whether a revision answered it. */
   readonly history?: ReadonlyArray<CanvasVersionHistoryEntry>;
   /** Current version on screen, recorded on new comments for context replay. */
@@ -462,6 +472,55 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
     );
   };
 
+  // Every open comment goes in one turn, then each is marked sent, one after
+  // another on the sequence the mark before it returned.
+  const addressComments = async (threads: ReadonlyArray<CanvasCommentThread>) => {
+    const send = props.onAddressComments;
+    if (send === undefined || outcome?.kind !== "ready" || threads.length === 0) return;
+    setWorking(true);
+    setMessage(undefined);
+    let sent: Awaited<ReturnType<typeof send>>;
+    try {
+      sent = await send(
+        threads.map((thread) => ({
+          thread,
+          anchorLabel: anchorLabel(thread.comment.anchor, choices),
+        })),
+      );
+    } catch {
+      sent = { status: "refused", message: "The comments could not reach the thread." };
+    }
+    if (sent.status === "refused") {
+      setWorking(false);
+      setMessage(sent.message);
+      return;
+    }
+    let expectedSequence = outcome.sequence;
+    try {
+      for (const thread of threads) {
+        const result = await props.send({
+          kind: "canvas-comment-send-to-agent",
+          canvasId: props.canvasId,
+          commentId: thread.comment.commentId,
+          sentBy: props.author,
+          canvasSequence: sent.canvasSequence,
+          expectedSequence,
+          issuedAt: now(),
+        });
+        if (result.kind !== "accepted") {
+          setMessage(result.message);
+          break;
+        }
+        expectedSequence = result.sequence;
+      }
+    } catch {
+      setMessage("The comments could not reach this computer.");
+    } finally {
+      setWorking(false);
+      await reload();
+    }
+  };
+
   if (outcome === undefined) return null;
   if (outcome.kind === "unauthorized") return null;
   if (outcome.kind === "unavailable") {
@@ -473,6 +532,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   }
 
   const focusedLabel = choices.find((choice) => choice.id === focusedChoiceId)?.label;
+  const toAddress = outcome.threads.filter(
+    (thread) =>
+      thread.comment.resolvedAt === undefined &&
+      canvasCommentAgentState(thread.comment, props.history ?? []).kind !== "sent",
+  );
   const visible = outcome.threads.filter((thread) => {
     const resolved = thread.comment.resolvedAt !== undefined;
     if (filter === "open" && resolved) return false;
@@ -506,6 +570,19 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           </OctantButton>
         ))}
       </div>
+      {props.onAddressComments === undefined || toAddress.length < 2 ? null : (
+        <div className="canvas-comments__thread-actions">
+          <OctantButton
+            disabled={working}
+            onClick={() => void addressComments(toAddress)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Ask agent to address comments
+          </OctantButton>
+        </div>
+      )}
       {props.focusedBlockId === undefined ? null : (
         <p className="canvas-comments__scope">
           <span>On {focusedLabel ?? OUTDATED_ANCHOR_LABEL}</span>

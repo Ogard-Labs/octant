@@ -41,6 +41,7 @@ import {
 } from "@octant/domain/canvas-chart-small-multiples";
 import { FlowChart, FlowTable, StageTable, isFlowChart, sankeyNodeId } from "./FlowCharts";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { CopyDataButton, CopyPictureButton } from "./CanvasCopyButtons";
 
 const PLOT_WIDTH = 320;
 const PLOT_HEIGHT = 168;
@@ -1470,9 +1471,27 @@ function ChartLegend({
 }
 
 function ChartData({ block }: { readonly block: CanvasChartBlock }) {
+  const readings = useRef<HTMLDivElement>(null);
+  // The picture the chart is: one drawing; small multiples are several, so
+  // they copy as data only.
+  const picture = () => {
+    const pictures = readings.current?.closest("figure")?.querySelectorAll("svg[role='img']");
+    const only = pictures?.length === 1 ? pictures[0] : undefined;
+    return only instanceof SVGSVGElement ? only : null;
+  };
   return (
     <OctantCollapsible className="canvas-block__chart-data" summary="View chart data">
-      <div aria-label="Chart data" className="canvas-block__chart-table" role="region" tabIndex={0}>
+      <div className="canvas-block__chart-copy">
+        <CopyDataButton source={() => readings.current} />
+        {canvasChartDrawsSmallMultiples(block) ? null : <CopyPictureButton picture={picture} />}
+      </div>
+      <div
+        aria-label="Chart data"
+        className="canvas-block__chart-table"
+        ref={readings}
+        role="region"
+        tabIndex={0}
+      >
         {block.chartType === "pie" || block.chartType === "donut" ? (
           <SliceTable block={block} />
         ) : block.chartType === "funnel" ? (

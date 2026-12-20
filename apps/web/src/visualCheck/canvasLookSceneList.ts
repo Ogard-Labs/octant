@@ -12,6 +12,10 @@ export const CANVAS_DOCUMENT_EDITOR_SCENE = "canvas-document-editor";
 export const CANVAS_SHEET_TOOLS_SCENE = "canvas-sheet-tools";
 /** A dashboard with its filters, a chart drawn from its sheet, and small multiples. */
 export const CANVAS_DASHBOARD_TOOLS_SCENE = "canvas-dashboard-tools";
+/** New Canvas with its quick starts beside Blank, and Import document… in its footer. */
+export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
+/** The Import document form before a file is chosen. */
+export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -27,4 +31,6 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_DOCUMENT_EDITOR_SCENE },
   { id: CANVAS_SHEET_TOOLS_SCENE },
   { id: CANVAS_DASHBOARD_TOOLS_SCENE },
+  { id: CANVAS_CREATE_STARTS_SCENE },
+  { id: CANVAS_DOCUMENT_IMPORT_SCENE },
 ];

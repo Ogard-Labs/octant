@@ -8,6 +8,11 @@ import {
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
+import type { HostId } from "@octant/contracts/host";
+import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
+import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
+import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
 import { chatProvenance } from "../canvas/test-fixtures";
@@ -18,6 +23,8 @@ import {
   CANVAS_LOOK_PLANS_SCENE,
   CANVAS_SHEET_TOOLS_SCENE,
   CANVAS_DASHBOARD_TOOLS_SCENE,
+  CANVAS_CREATE_STARTS_SCENE,
+  CANVAS_DOCUMENT_IMPORT_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -414,6 +421,63 @@ const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
+/** Where the create scenes stand: a Chat thread with no Project. */
+const CREATE_CONTEXT: CanvasCreationContext = {
+  hostId: "local" as HostId,
+  mode: "chat",
+  workspace: { kind: "chat-virtual", projectId: null },
+  originThreadId: "11111111-1111-4111-8111-111111111111" as CanvasOriginThreadId,
+  requestedAuthority: {
+    filesystem: false,
+    shell: false,
+    git: false,
+    network: false,
+    tools: true,
+    subagents: false,
+    executionPolicy: "plan",
+    permissionPersistence: "current-session",
+  },
+  sourceManifest: [],
+};
+
+/**
+ * New Canvas on a host that offers no recipes: Blank and New document under
+ * Documents, the quick starts of Slides and data a tab away, and Import
+ * document… at the start of the footer.
+ */
+function CreateStartsScene() {
+  return (
+    <section aria-label="Create Canvas" className="canvas-create-panel">
+      <CreateCanvasDraft
+        context={CREATE_CONTEXT}
+        leadingAction={
+          <OctantButton size="sm" type="button" variant="ghost">
+            Import document…
+          </OctantButton>
+        }
+        onCancel={() => undefined}
+        onCreate={async () => null}
+      />
+    </section>
+  );
+}
+
+function DocumentImportScene() {
+  return (
+    <section aria-label="Create Canvas" className="canvas-create-panel">
+      <CanvasDocumentImport
+        context={CREATE_CONTEXT}
+        onClose={() => undefined}
+        onImport={async () => ({
+          kind: "refused",
+          reason: "empty",
+          message: "This file holds nothing to import.",
+        })}
+      />
+    </section>
+  );
+}
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -479,6 +543,16 @@ export const CANVAS_LOOK_RENDERERS = [
       await drawn('.canvas-view[data-look="dark"] .canvas-chart__multiples svg')();
       await facesLoaded();
     },
+  },
+  {
+    id: CANVAS_CREATE_STARTS_SCENE,
+    render: () => <CreateStartsScene />,
+    settled: drawn(".canvas-start-from__option"),
+  },
+  {
+    id: CANVAS_DOCUMENT_IMPORT_SCENE,
+    render: () => <DocumentImportScene />,
+    settled: drawn('[data-testid="canvas-import-document-form"]'),
   },
   {
     id: CANVAS_LOOK_PLANS_SCENE,

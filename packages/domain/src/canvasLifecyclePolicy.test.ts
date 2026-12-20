@@ -78,6 +78,32 @@ describe("Canvas lifecycle policy", () => {
     expect(() => assertCanvasCreate(canvasId, version())).not.toThrow();
   });
 
+  it("accepts a create whose sheet holds values and formula cells inside the version", () => {
+    const sheet = {
+      blockId: "sheet-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [{ id: "amount", label: "Amount", type: "number" }],
+          rows: [
+            { id: "r1", cells: [120] },
+            { id: "r2", cells: [{ formula: "=A1*2" }] },
+          ],
+        },
+      ],
+    };
+    expect(() =>
+      assertCanvasCreate(
+        canvasId,
+        version({ definition: { ...definition, blocks: [...definition.blocks, sheet] } }),
+      ),
+    ).not.toThrow();
+  });
+
   it("rejects a create whose first version is not sequence 1", () => {
     expect(() => assertCanvasCreate(canvasId, version({ sequence: 2 }))).toThrowError(
       CanvasLifecyclePolicyRejected,
