@@ -6,6 +6,7 @@ import {
   type ChatAttachmentDiscard,
   type ChatAttachmentUpload,
   type ChatClient,
+  type ChatRouteCommand,
 } from "@octant/client-runtime/chat-client";
 import type {
   ChatBootstrap,
@@ -79,6 +80,7 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 /** The first wait after a failed catch-up, before the delay starts doubling. */
 const MIN_RECONNECT_BACKOFF_MS = 100;
 const CHAT_UNAVAILABLE = "Octant Chat service is unavailable.";
+const TOOLS_OFF_REFUSAL = "This action is unavailable with Tools off.";
 const MAX_RECENT_CHAT_THREADS = 8;
 
 interface CachedChatThread {
@@ -401,6 +403,9 @@ export function useChatController(options: ChatControllerOptions) {
   const streamAbort = useRef<AbortController | undefined>(undefined);
   const streamOpenRef = useRef(false);
   const pendingSubmissionIds = useRef(new Map<string, ChatSubmissionId>());
+  const pendingToolsOff = useRef(
+    new Map<ChatThreadId, { readonly revision: number; readonly submissionId: ChatSubmissionId }>(),
+  );
   const bootstrapped = useRef(false);
   const composerDraftRef = useRef(composerDraft);
   // Why a ref and not the error line: `execute` deliberately says nothing on
@@ -708,6 +713,14 @@ export function useChatController(options: ChatControllerOptions) {
     [flushReplyBeat],
   );
 
+  const acceptToolsOffDraft = useCallback((threadId: ChatThreadId, id: ChatSubmissionId) => {
+    const pending = pendingToolsOff.current.get(threadId);
+    if (pending?.submissionId !== id) return;
+    pendingToolsOff.current.delete(threadId);
+    const draft = composerDraftRef.current;
+    if (draft.revisionFor(threadId) === pending.revision) draft.clearFor(threadId);
+  }, []);
+
   const applyAuthoritativeView = useCallback(
     (view: ChatThreadView, markRead: boolean) => {
       cancelReplyBeat();
@@ -715,11 +728,24 @@ export function useChatController(options: ChatControllerOptions) {
       recordFollowUp(view.thread.id, view.followUp?.state === "open");
       recordUpdatedAt(view.thread.id, view.thread.updatedAt);
       activeViewRef.current = view;
+      // The journal can confirm a send whose HTTP answer never arrived.
+      const pending = pendingToolsOff.current.get(view.thread.id);
+      if (pending && view.turns.some((turn) => turn.submissionId === pending.submissionId)) {
+        acceptToolsOffDraft(view.thread.id, pending.submissionId);
+      }
       rememberRecentChatThread(client, view, transcriptWindowRef.current);
       setActiveView(view);
       if (markRead) readCursorStore.markDeferred(view.thread.id, view.lastSequence);
     },
-    [cancelReplyBeat, client, readCursorStore, recordFollowUp, recordSequence, recordUpdatedAt],
+    [
+      acceptToolsOffDraft,
+      cancelReplyBeat,
+      client,
+      readCursorStore,
+      recordFollowUp,
+      recordSequence,
+      recordUpdatedAt,
+    ],
   );
 
   const applyWindowState = useCallback(
@@ -1219,6 +1245,7 @@ export function useChatController(options: ChatControllerOptions) {
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
           ...(thread.pinned === true ? { pinned: true } : {}),
+          ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
           ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
           ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
           ...(subagentsByThread.get(String(thread.id)) === undefined
@@ -1267,9 +1294,21 @@ export function useChatController(options: ChatControllerOptions) {
   const sequenceByThreadRef = useRef(sequenceByThread);
   sequenceByThreadRef.current = sequenceByThread;
 
+  // A sidebar command can target another thread, or arrive before its view.
+  // The host checks the stored choice even for threads absent from both reads.
+  const assertOrdinaryChat = useCallback((threadId: ChatThreadId) => {
+    const thread = activeViewRef.current?.thread;
+    if (
+      (thread?.id === threadId && thread.toolsOff === true) ||
+      navigationRef.current.some((row) => row.threadId === threadId && row.toolsOff === true)
+    ) {
+      throw new ChatClientFailure({ category: "unauthorized", message: TOOLS_OFF_REFUSAL });
+    }
+  }, []);
+
   const execute = useCallback(
     async (
-      command: ChatCommand,
+      command: ChatRouteCommand,
       options?: { readonly silent?: boolean },
     ): Promise<ChatCommandResult | undefined> => {
       const silent = options?.silent === true;
@@ -1281,6 +1320,13 @@ export function useChatController(options: ChatControllerOptions) {
       lastExecuteError.current = undefined;
       if (command.kind === "update-chat-settings") setSettingsMessage(undefined);
       try {
+        if (
+          "threadId" in command &&
+          command.threadId !== undefined &&
+          command.kind !== "send-tools-off-chat-turn"
+        ) {
+          assertOrdinaryChat(command.threadId);
+        }
         const result = await client.execute(command);
         if (!mounted.current) return undefined;
         if (
@@ -1406,6 +1452,7 @@ export function useChatController(options: ChatControllerOptions) {
     [
       activateThread,
       applyAuthoritativeView,
+      assertOrdinaryChat,
       client,
       loadBootstrap,
       recordFollowUp,
@@ -1436,6 +1483,7 @@ export function useChatController(options: ChatControllerOptions) {
       setErrorMessage(undefined);
       setToolCatalogHandoffRequired(false);
       try {
+        assertOrdinaryChat(input.threadId);
         const attachment = await client.upload(input);
         if (!mounted.current) return attachment;
         const currentThreadId = activeThreadIdRef.current;
@@ -1455,7 +1503,7 @@ export function useChatController(options: ChatControllerOptions) {
         throw error;
       }
     },
-    [client, refreshTail],
+    [assertOrdinaryChat, client, refreshTail],
   );
 
   // Reads the open thread's newest turns again: a message that left its queue
@@ -1508,6 +1556,7 @@ export function useChatController(options: ChatControllerOptions) {
       setErrorMessage(undefined);
       setToolCatalogHandoffRequired(false);
       try {
+        assertOrdinaryChat(input.threadId);
         const attachment = await client.discard(input);
         if (!mounted.current) return attachment;
         const currentThreadId = activeThreadIdRef.current;
@@ -1527,7 +1576,7 @@ export function useChatController(options: ChatControllerOptions) {
         throw error;
       }
     },
-    [client, refreshTail],
+    [assertOrdinaryChat, client, refreshTail],
   );
 
   /**
@@ -1846,7 +1895,9 @@ export function useChatController(options: ChatControllerOptions) {
       if (listed === undefined) {
         return { status: "refused", message: "This thread is no longer in the list." };
       }
+      if (listed.toolsOff) return { status: "refused", message: TOOLS_OFF_REFUSAL };
       const current = await client.thread(threadId).catch(() => undefined);
+      if (current?.thread.toolsOff) return { status: "refused", message: TOOLS_OFF_REFUSAL };
       // Read before the command: the row carries no unread mark, and this
       // window has heard of everything the host held. The command is sent at
       // the version just read, so the host accepts it only if nothing else
@@ -1954,6 +2005,7 @@ export function useChatController(options: ChatControllerOptions) {
       if (current === undefined) {
         return { status: "refused", message: "This thread could not be read." };
       }
+      if (current.thread.toolsOff) return { status: "refused", message: TOOLS_OFF_REFUSAL };
       const key = String(threadId);
       const read = readStateOf({
         threadId: key,
@@ -2046,6 +2098,53 @@ export function useChatController(options: ChatControllerOptions) {
       ? transcriptWindow
       : undefined;
 
+  // A dropped response may follow a committed turn. Only a person can send
+  // again, and the same draft then names the original submission on the host.
+  const sendToolsOffTurn = useCallback(async (): Promise<boolean> => {
+    const thread = visibleActiveView?.thread;
+    if (
+      thread?.toolsOff !== true ||
+      thread.id !== activeThreadIdRef.current ||
+      client.toolsOffReadOnly === true
+    ) {
+      return false;
+    }
+    const draft = composerDraftRef.current;
+    const prompt = draft.readFor(thread.id)?.text.trim();
+    if (!prompt) return false;
+    const revision = draft.revisionFor(thread.id);
+    const pending = pendingToolsOff.current.get(thread.id);
+    const submissionId =
+      pending?.revision === revision
+        ? pending.submissionId
+        : decodeChatSubmissionId(globalThis.crypto.randomUUID());
+    pendingToolsOff.current.set(thread.id, { revision, submissionId });
+    jumpToLatest();
+    const result = await execute(
+      {
+        kind: "send-tools-off-chat-turn",
+        threadId: thread.id,
+        expectedVersion: thread.version,
+        submissionId,
+        prompt,
+      },
+      { silent: true },
+    );
+    if (
+      result?.kind !== "turn-created" ||
+      result.turn.threadId !== thread.id ||
+      result.turn.submissionId !== submissionId
+    ) {
+      const shown = activeViewRef.current;
+      return (
+        shown?.thread.id === thread.id &&
+        shown.turns.some((turn) => turn.submissionId === submissionId)
+      );
+    }
+    acceptToolsOffDraft(thread.id, submissionId);
+    return true;
+  }, [acceptToolsOffDraft, client, execute, jumpToLatest, visibleActiveView]);
+
   // Declared after `jumpToLatest`, which it calls and lists.
   const sendTurn = useCallback(
     async (
@@ -2086,6 +2185,7 @@ export function useChatController(options: ChatControllerOptions) {
     ): Promise<boolean> => {
       if (
         activeView === undefined ||
+        activeView.thread.toolsOff === true ||
         String(activeView.thread.id) !== String(options.activeThreadId ?? "")
       ) {
         return false;
@@ -2235,6 +2335,7 @@ export function useChatController(options: ChatControllerOptions) {
     refreshOpenThread,
     reportError,
     retry,
+    sendToolsOffTurn: client.toolsOffReadOnly ? undefined : sendToolsOffTurn,
     sendTurn,
     sendBackTurn,
     settingsMessage,

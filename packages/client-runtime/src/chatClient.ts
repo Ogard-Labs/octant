@@ -2,7 +2,7 @@ import { sendWithTypedClaim } from "./typedClaim";
 import {
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeChatCitedFileRequest,
-  decodeChatCommand,
+  decodeChatRouteCommand,
   decodeChatThreadWindowRequest,
   MAX_CHAT_NDJSON_LINE_BYTES,
   ChatArchivedThreads,
@@ -11,7 +11,6 @@ import {
   ChatCitedFileResultEnvelope,
   type ChatCitedFileResult,
   ChatNavigation,
-  type ChatCommand,
   ChatCommandResult,
   type ChatEventFrame,
   ChatFailure,
@@ -47,7 +46,12 @@ export interface ChatClientOptions {
   readonly windowCapability: string;
 }
 
+/** Only the authenticated window route also accepts the two Tools off commands. */
+export type ChatRouteCommand = ReturnType<typeof decodeChatRouteCommand>;
+
 export interface ChatClient {
+  /** A paired reader uses this transport without a local window capability. */
+  readonly toolsOffReadOnly?: true;
   bootstrap(): Promise<ChatBootstrap>;
   navigation(signal?: AbortSignal): Promise<ChatNavigation>;
   /**
@@ -74,7 +78,7 @@ export interface ChatClient {
     request: ChatThreadWindowRequest,
     signal?: AbortSignal,
   ): Promise<ChatThreadWindow>;
-  execute(command: ChatCommand): Promise<ChatCommandResult>;
+  execute(command: ChatRouteCommand): Promise<ChatCommandResult>;
   upload(input: ChatAttachmentUpload): Promise<ChatAttachment>;
   discard(input: ChatAttachmentDiscard): Promise<ChatAttachment>;
   /**
@@ -116,7 +120,9 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
   const fetch = bindFetchPort(options.fetch);
   const headers = { "x-octant-window-capability": options.windowCapability };
   const questionHeaders = { ...headers, accept: HARNESS_QUESTION_FILES_MEDIA_TYPE };
+  const toolsOffReadOnly = options.windowCapability.length === 0;
   return {
+    ...(toolsOffReadOnly ? { toolsOffReadOnly: true } : {}),
     bootstrap() {
       return request(
         fetch,
@@ -202,11 +208,21 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       return readResponse(response, decodeHostAnswer(ChatThreadWindow));
     },
     async execute(command) {
-      let validated: ChatCommand;
+      let validated: ChatRouteCommand;
       try {
-        validated = decodeChatCommand(command);
+        validated = decodeChatRouteCommand(command);
       } catch {
         throw invalidCommand();
+      }
+      if (
+        toolsOffReadOnly &&
+        (validated.kind === "create-tools-off-chat-thread" ||
+          validated.kind === "send-tools-off-chat-turn")
+      ) {
+        throw new ChatClientFailure({
+          category: "unauthorized",
+          message: "Tools off requires a live local window.",
+        });
       }
       return sendWithTypedClaim(
         validated,

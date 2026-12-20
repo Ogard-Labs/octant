@@ -482,6 +482,16 @@ describe("buildSidebarNavigation", () => {
     ]);
   });
 
+  it("carries Tools off only on rows the host restricted", () => {
+    const row = { title: "Planning", readSequence: 0 };
+    const [restricted, ordinary] = buildChatThreadNavigation([
+      { ...row, threadId: "first", toolsOff: true },
+      { ...row, threadId: "second" },
+    ]);
+    expect(restricted?.toolsOff).toBe(true);
+    expect(ordinary).not.toHaveProperty("toolsOff");
+  });
+
   it("keeps session-local unread separate from durable follow-up on thread rows", () => {
     expect(
       buildChatThreadNavigation([

@@ -4231,7 +4231,7 @@ function threadBrowserReveal(
   };
 }
 
-function ChatThreadWorkspace(props: {
+interface ChatThreadWorkspaceProps {
   readonly threadMove?: ThreadMoveEnvironment;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   readonly agentRunClient?: AgentRunClient;
@@ -4284,12 +4284,9 @@ function ChatThreadWorkspace(props: {
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
   readonly automationClient?: AutomationClient;
   readonly onOpenRoutine?: (automationId: string) => void;
-}) {
-  const transfer = usePersonalMove(
-    String(props.threadId),
-    props.threadMove?.isThisComputer ? props.projectServerUrl : undefined,
-    props.projectWindowCapability,
-  );
+}
+
+function ChatThreadWorkspace(props: ChatThreadWorkspaceProps) {
   const controller = useChatController({
     // The App-level controller already refreshes navigation from the Machine
     // change feed; a second timer here only repeated its reads once a second.
@@ -4298,6 +4295,32 @@ function ChatThreadWorkspace(props: {
     client: props.chatClient,
     readCursorStore: props.chatReadCursorStore,
   });
+  // Wait for the host's thread before mounting the environment, personal
+  // moves or the browser preview. A Tools off conversation uses none of them.
+  if (controller.activeView === undefined || controller.activeView.thread.toolsOff === true) {
+    return (
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+        <ChatWorkspace
+          controller={controller}
+          {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+          {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}
+          {...(props.onTurnRevealed === undefined ? {} : { onTurnRevealed: props.onTurnRevealed })}
+        />
+      </Suspense>
+    );
+  }
+  return <OrdinaryChatThreadWorkspace {...props} controller={controller} />;
+}
+
+function OrdinaryChatThreadWorkspace(
+  props: ChatThreadWorkspaceProps & { readonly controller: ChatController },
+) {
+  const { controller } = props;
+  const transfer = usePersonalMove(
+    String(props.threadId),
+    props.threadMove?.isThisComputer ? props.projectServerUrl : undefined,
+    props.projectWindowCapability,
+  );
   const createProject = props.onCreateProject;
   const providerOrder = props.providerController.defaults?.providerOrder ?? [];
   const providerGroups = useMemo(

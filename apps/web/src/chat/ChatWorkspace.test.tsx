@@ -26,6 +26,7 @@ import {
 } from "@octant/contracts/chat";
 import type { SideChatSidecar } from "@octant/contracts";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
+import type { ChatRouteCommand } from "@octant/client-runtime/chat-client";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -573,7 +574,7 @@ describe("Chat usage-limit strip", () => {
 
   it("sends Resume now, Resume at reset and Snooze until reset through the host's commands", async () => {
     const user = userEvent.setup();
-    const execute = vi.fn(async (_command: ChatCommand) => undefined);
+    const execute = vi.fn(async (_command: ChatRouteCommand) => undefined);
     render(
       <ChatWorkspace
         messageQueueClient={queueTestHost()}
@@ -1352,6 +1353,131 @@ describe("Chat host queue", () => {
     expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeDisabled();
     expect(screen.getByLabelText("Message")).toHaveValue("Keep this");
     expect(screen.getByText(/message queue is unavailable.*draft/i)).toBeVisible();
+  });
+});
+
+describe("Tools off conversations", () => {
+  const restricted = { toolsOff: true, restartContinuationOff: true };
+  const restrictedController = (overrides: Partial<ChatController>) =>
+    controllerFixture(
+      { pendingDraftCaret: 0, setPendingDraftCaret: vi.fn(), ...overrides },
+      restricted,
+    );
+
+  it("opens plain text history and the fixed model without mounting ordinary integrations", async () => {
+    const base = viewWithQuotableReplies();
+    const text = "![image](https://example.org/image) **literal**";
+    const view = decodeChatThreadView({
+      ...base,
+      thread: { ...base.thread, ...restricted },
+      contents: base.contents.map((content) =>
+        content.body === "First quote excerpt." ? { ...content, body: text } : content,
+      ),
+    });
+    const queue = queueTestHost();
+    const hostPrompt = vi.fn(() => null);
+    const loadEarlier = vi.fn(async () => undefined);
+    const controller = restrictedController({
+      activeView: view,
+      loadEarlier,
+      sendToolsOffTurn: vi.fn(async () => true),
+      transcriptWindow: {
+        threadKey: threadId,
+        windowed: true,
+        hasEarlier: true,
+        offerEarlier: true,
+        earlier: "idle",
+        supersededTurnCount: 0,
+        shownRun: 0,
+      },
+    });
+    const props = { hostPrompt, messageQueueClient: queue, providerSnapshot: providerSnapshot() };
+    const { rerender, container } = render(
+      <ChatWorkspace {...props} controller={{ ...controller, activeView: undefined }} />,
+    );
+    expect(screen.getByText("Loading conversation")).toBeVisible();
+    rerender(<ChatWorkspace {...props} controller={controller} />);
+    expect(await screen.findByText("First question.")).toBeVisible();
+    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.getByText("Second quote excerpt.")).toBeVisible();
+    expect(screen.getByText("Tools off")).toBeVisible();
+    expect(screen.getByText("model-a")).toBeVisible();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(container.querySelector("a, img, input[type=file]")).toBeNull();
+    expect(hostPrompt).not.toHaveBeenCalled();
+    expect(queue.read).not.toHaveBeenCalled();
+    expect(queue.execute).not.toHaveBeenCalled();
+    const composer = screen.getByRole("region", { name: "Chat composer" });
+    expect(within(composer).getAllByRole("button")).toHaveLength(1);
+    const input = within(composer).getByRole("textbox", { name: "Message" });
+    pasteImages(input, [new File(["test"], "picture.png", { type: "image/png" })]);
+    fireEvent.drop(input, { dataTransfer: { files: [new File(["test"], "note.txt")] } });
+    expect(controller.upload).not.toHaveBeenCalled();
+    expect(controller.setPendingDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Load earlier messages" }));
+    expect(loadEarlier).toHaveBeenCalledOnce();
+    expect(controller.execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps the draft after uncertain delivery and reloads without resending", async () => {
+    const sendToolsOffTurn = vi.fn(async () => false);
+    const controller = restrictedController({
+      sendToolsOffTurn,
+      lastExecuteError: { current: "Response lost." },
+    });
+    render(<ChatWorkspace controller={controller} />);
+    const input = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(sendToolsOffTurn).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Response lost.");
+    expect(input).toHaveValue("Ship this plan");
+    fireEvent.click(screen.getByRole("button", { name: "Reload conversation" }));
+    expect(controller.retry).toHaveBeenCalledOnce();
+    expect(sendToolsOffTurn).toHaveBeenCalledOnce();
+    expect(controller.sendTurn).not.toHaveBeenCalled();
+    expect(controller.execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps the history and Tools off visible to readers without offering a send", () => {
+    const failed = viewWithFailedAttempt();
+    const activeView = decodeChatThreadView({
+      ...failed,
+      thread: { ...failed.thread, ...restricted },
+    });
+    const controller = restrictedController({ activeView, sendToolsOffTurn: undefined });
+    const { rerender } = render(<ChatWorkspace controller={controller} />);
+    expect(screen.getByText("No reply was received.")).toBeVisible();
+    expect(screen.getByText("Tools off")).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    rerender(
+      <ChatWorkspace
+        readOnly
+        controller={{ ...controller, sendToolsOffTurn: vi.fn(async () => true) }}
+      />,
+    );
+    expect(screen.getByText("Ship the transcript first.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+    expect(controller.execute).not.toHaveBeenCalled();
+  });
+
+  it("copies a failed message back for editing without starting another attempt", () => {
+    const failed = viewWithFailedAttempt();
+    const controller = restrictedController({
+      activeView: decodeChatThreadView({
+        ...failed,
+        thread: { ...failed.thread, ...restricted },
+      }),
+      pendingDraft: "",
+      sendToolsOffTurn: vi.fn(async () => true),
+    });
+    render(<ChatWorkspace controller={controller} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy to draft" }));
+    const prompt = "Ship the transcript first.";
+    expect(controller.setPendingDraft).toHaveBeenCalledWith(prompt, prompt.length);
+    expect(controller.sendToolsOffTurn).not.toHaveBeenCalled();
+    expect(controller.execute).not.toHaveBeenCalled();
   });
 });
 
@@ -3008,12 +3134,12 @@ describe("ChatWorkspace", () => {
 
   it("applies a second option change made before the first command's thread arrives", async () => {
     const user = userEvent.setup();
-    const commands: ChatCommand[] = [];
+    const commands: ChatRouteCommand[] = [];
     let releaseFirst: () => void = () => undefined;
     const firstSettles = new Promise<void>((resolve) => {
       releaseFirst = resolve;
     });
-    const execute = vi.fn(async (command: ChatCommand) => {
+    const execute = vi.fn(async (command: ChatRouteCommand) => {
       commands.push(command);
       const issued = commands.length;
       if (issued === 1) await firstSettles;
@@ -3103,12 +3229,12 @@ describe("ChatWorkspace", () => {
 
   it("drops an option change made against the model a queued switch has already left", async () => {
     const user = userEvent.setup();
-    const commands: ChatCommand[] = [];
+    const commands: ChatRouteCommand[] = [];
     let releaseSwitch: () => void = () => undefined;
     const switchSettles = new Promise<void>((resolve) => {
       releaseSwitch = resolve;
     });
-    const execute = vi.fn(async (command: ChatCommand) => {
+    const execute = vi.fn(async (command: ChatRouteCommand) => {
       commands.push(command);
       await switchSettles;
       return {
@@ -4624,7 +4750,7 @@ describe("ChatWorkspace", () => {
   it("sends fork and rewind commands against the version the user is looking at and returns the message to the composer", async () => {
     const user = userEvent.setup();
     const setPendingDraft = vi.fn();
-    const execute = vi.fn(async (command: ChatCommand) =>
+    const execute = vi.fn(async (command: ChatRouteCommand) =>
       command.kind === "rewind-chat-thread"
         ? ({
             kind: "thread-rewound",
@@ -4776,12 +4902,12 @@ describe("ChatWorkspace", () => {
     },
   ])("$what on the version an option change already in flight reached", async (scenario) => {
     const user = userEvent.setup();
-    const commands: ChatCommand[] = [];
+    const commands: ChatRouteCommand[] = [];
     let releaseChange: () => void = () => undefined;
     const changeSettles = new Promise<void>((resolve) => {
       releaseChange = resolve;
     });
-    const execute = vi.fn(async (command: ChatCommand) => {
+    const execute = vi.fn(async (command: ChatRouteCommand) => {
       commands.push(command);
       if (command.kind === "change-chat-provider") await changeSettles;
       return {

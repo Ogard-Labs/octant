@@ -2,12 +2,15 @@ import { appendComposerQuote } from "../composer/composerQuote";
 import { observeResultQuoteSend, sentResultQuotes } from "../composer/resultQuoteDraft";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import {
+  decodeChatAttachmentId,
   decodeChatBootstrap,
   decodeChatNavigation,
   decodeChatCommandResult,
   decodeChatEventFrame,
   decodeChatThreadId,
   decodeChatThreadView,
+  decodeChatTurn,
+  type ChatSubmissionId,
 } from "@octant/contracts/chat";
 import type { ChatEventFrame, ChatThreadId, ChatThreadView } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -124,7 +127,145 @@ function seenHostReadCursorStore() {
   return store;
 }
 
+function toolsOffTurn(submissionId: ChatSubmissionId) {
+  return decodeChatTurn({
+    id: "00000000-0000-4000-8000-000000000901",
+    threadId,
+    submissionId,
+    sequence: 1,
+    userMessageRef: {
+      contentId: "00000000-0000-4000-8000-000000000902",
+      digest: "a".repeat(64),
+      byteLength: 5,
+    },
+    attachmentIds: [],
+    attempts: [],
+    createdAt: now,
+  });
+}
+
 describe("useChatController", () => {
+  it("opens a Tools off draft and only permits a deliberate text send to that thread", async () => {
+    const view = decodeChatThreadView({
+      ...threadView(1),
+      thread: { ...threadView(1).thread, toolsOff: true, restartContinuationOff: true },
+    });
+    const { thread } = view;
+    const store = createComposerThreadDraftStore(memoryDraftStorage());
+    store.write("chat", threadId, { text: "  Hello  ", caretIndex: 5, stagedDropped: false });
+    const execute = vi.fn<ChatClient["execute"]>(async (command) => {
+      if (command.kind === "create-tools-off-chat-thread") {
+        return { kind: "thread-created", thread };
+      }
+      if (command.kind !== "send-tools-off-chat-turn") throw new Error("Unexpected command");
+      return { kind: "turn-created", turn: toolsOffTurn(command.submissionId) };
+    });
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: [thread] })),
+      thread: vi.fn(async () => view),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    const { result } = renderHook(() =>
+      useChatController({
+        activeThreadId: threadId,
+        client,
+        draftStore: store,
+        navigationRefreshMs: 0,
+      }),
+    );
+    await waitFor(() => expect(result.current.activeView).toEqual(view));
+    expect(result.current.navigation[0]?.toolsOff).toBe(true);
+    expect(result.current.pendingDraft).toBe("  Hello  ");
+    await act(async () => {
+      expect(await result.current.sendTurn("ordinary")).toBe(false);
+      expect((await result.current.archiveThread(threadId)).status).toBe("refused");
+      await result.current.execute({
+        kind: "change-chat-research",
+        threadId,
+        expectedVersion: thread.version,
+        researchEnabled: true,
+        researchRouting: "automatic",
+      });
+      await expect(
+        result.current.upload({
+          threadId,
+          attachmentId: decodeChatAttachmentId("00000000-0000-4000-8000-000000000904"),
+          bytes: new Uint8Array([1]),
+          displayName: "note.txt",
+          mediaType: "text/plain",
+        }),
+      ).rejects.toThrow("Tools off");
+    });
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    await act(async () => {
+      const created = await result.current.execute({
+        kind: "create-tools-off-chat-thread",
+        toolsOff: true,
+        providerInstanceId: thread.providerInstanceId,
+        modelId: thread.modelId,
+        title: thread.title,
+      });
+      expect(created).toEqual({ kind: "thread-created", thread });
+    });
+
+    execute.mockRejectedValueOnce(new Error("Response lost."));
+    await act(async () => expect(await result.current.sendToolsOffTurn?.()).toBe(false));
+    const sent = execute.mock.calls[1]?.[0];
+    expect(sent).toEqual({
+      kind: "send-tools-off-chat-turn",
+      threadId,
+      prompt: "Hello",
+      expectedVersion: thread.version,
+      submissionId: expect.any(String),
+    });
+    expect(result.current.pendingDraft).toBe("  Hello  ");
+    expect(result.current.lastExecuteError.current).toBe("Response lost.");
+    act(() => void result.current.retry());
+    await waitFor(() => expect(client.thread).toHaveBeenCalledTimes(2));
+    expect(execute).toHaveBeenCalledTimes(2);
+    await act(async () => expect(await result.current.sendToolsOffTurn?.()).toBe(true));
+    expect(execute.mock.calls[2]?.[0]).toEqual(sent);
+    expect(result.current.pendingDraft).toBe("");
+  });
+
+  it.each([false, true])(
+    "reconciles a lost Tools off response on reload, keeping a later edit (%s)",
+    async (edit) => {
+      const base = threadView(1);
+      const thread = { ...base.thread, toolsOff: true, restartContinuationOff: true } as const;
+      let view = { ...base, thread };
+      const client = createMockClient({
+        bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: [thread] })),
+        thread: vi.fn(async () => view),
+        subscribe: vi.fn(async function* () {}),
+        execute: vi.fn<ChatClient["execute"]>(async (command) => {
+          if (command.kind !== "send-tools-off-chat-turn") throw new Error("Unexpected command");
+          view = { ...view, turns: [toolsOffTurn(command.submissionId)] };
+          throw new Error("Response lost.");
+        }),
+      });
+      const draftStore = createComposerThreadDraftStore(memoryDraftStorage());
+      const { result } = renderHook(() =>
+        useChatController({
+          activeThreadId: threadId,
+          client,
+          draftStore,
+          navigationRefreshMs: 0,
+        }),
+      );
+      await waitFor(() => expect(result.current.activeView?.thread.toolsOff).toBe(true));
+      act(() => result.current.setPendingDraft("Hello"));
+      await act(async () => expect(await result.current.sendToolsOffTurn?.()).toBe(false));
+      if (edit) act(() => result.current.setPendingDraft("Next"));
+      act(() => void result.current.retry());
+      await waitFor(() => expect(result.current.activeView?.turns).toHaveLength(1));
+      expect(result.current.pendingDraft).toBe(edit ? "Next" : "");
+      expect(client.execute).toHaveBeenCalledOnce();
+    },
+  );
+
   it("shares read cursors without sharing active views across controllers", async () => {
     const readCursorStore = createChatReadCursorStore();
     const client = createMockClient({

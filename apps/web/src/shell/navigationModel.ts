@@ -94,6 +94,7 @@ export function sameLiveTurn(a: LiveTurnFacts | undefined, b: LiveTurnFacts | un
 }
 
 export interface ChatThreadNavigationSource {
+  readonly toolsOff?: true;
   readonly executing?: boolean;
   /**
    * The agent's own approval, or a question the turn asked, waits on the
@@ -173,6 +174,9 @@ export interface ThreadCheckoutChip {
 }
 
 export interface ChatThreadNavigationItem {
+  /** The owning mode when rows from different lists are shown together. */
+  readonly mode?: OctantMode;
+  readonly toolsOff?: true;
   /** Absent leaves the row's dot idle rather than inventing a state. */
   readonly activity?: ThreadRowActivity;
   /**
@@ -398,6 +402,7 @@ export function buildChatThreadNavigation(
   threads: ReadonlyArray<ChatThreadNavigationSource>,
 ): ReadonlyArray<ChatThreadNavigationItem> {
   return threads.map((thread) => ({
+    ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.awaitingInput === true
       ? { activity: "attention" as const, awaitingKind: thread.awaitingKind ?? "approval" }
       : thread.executing === true

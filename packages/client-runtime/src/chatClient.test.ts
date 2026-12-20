@@ -1,3 +1,4 @@
+import { decodeChatRouteCommand } from "@octant/contracts/chat";
 import { describe, expect, it, vi } from "vitest";
 import { ChatClientFailure, createChatClient, MAX_CHAT_NDJSON_LINE_BYTES } from "./chatClient";
 import { createRequestCoordinator } from "./requestCoordinator";
@@ -8,6 +9,50 @@ const threadId = "00000000-0000-4000-8000-000000000802";
 const now = "2026-07-19T12:00:00.000Z";
 
 describe("chat client", () => {
+  it("posts exact Tools off commands from a local window without downgrading a refusal", async () => {
+    const create = decodeChatRouteCommand({
+      kind: "create-tools-off-chat-thread",
+      toolsOff: true,
+      title: "Planning",
+      providerInstanceId: "10000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+    });
+    const send = decodeChatRouteCommand({
+      kind: "send-tools-off-chat-turn",
+      threadId,
+      expectedVersion: 1,
+      submissionId: "00000000-0000-4000-8000-000000000803",
+      prompt: "Hello",
+    });
+    const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      Response.json({ category: "invalid", message: "Unknown command." }, { status: 400 }),
+    );
+    const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
+    const paired = createChatClient({ baseUrl, fetch, windowCapability: "" });
+    expect(paired.toolsOffReadOnly).toBe(true);
+    for (const command of [create, send]) {
+      await expect(paired.execute(command)).rejects.toMatchObject({ category: "unauthorized" });
+      await expect(client.execute(command)).rejects.toThrow("Unknown command.");
+      expect(fetch).toHaveBeenLastCalledWith(
+        `${baseUrl}/api/chat/commands`,
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({ "x-octant-window-capability": capability }),
+        }),
+      );
+      expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual(command);
+    }
+    if (create.kind !== "create-tools-off-chat-thread" || send.kind !== "send-tools-off-chat-turn")
+      throw new Error("Expected Tools off commands.");
+    const withProject = { ...create, projectId: threadId };
+    const withFiles = { ...send, attachmentIds: [] };
+    const withClaim = { ...send, typedByPerson: true as const };
+    for (const invalid of [withProject, withFiles, withClaim]) {
+      await expect(client.execute(invalid)).rejects.toThrow("Chat command is invalid.");
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("sends a Chat answer with files through the scoped route and keeps plain replies on commands", async () => {
     const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
       Response.json({ category: "stale", message: "No longer pending." }, { status: 409 }),
