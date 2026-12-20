@@ -58,6 +58,14 @@ function without(set: ReadonlySet<string>, entry: string): ReadonlySet<string> {
   return next;
 }
 
+/** The map without one key; the same object when it never held it. */
+function withoutKey<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> {
+  if (!map.has(key)) return map;
+  const next = new Map(map);
+  next.delete(key);
+  return next;
+}
+
 /**
  * Keeps the backup-excluded Agent Activity widget snapshot, per-computer Live Activities (iOS), and ongoing
  * notifications (Android) synchronized with the app's live session and
@@ -357,11 +365,14 @@ export function useLiveStatusSync(input: {
       refusedRef.current.delete(hostId);
       liveStatusStarts.set(hostId, undefined);
       setNamesTold((current) => without(current, hostId));
+      setSendsByHost((current) => withoutKey(current, hostId));
+      setDeliveryByHost((current) => withoutKey(current, hostId));
     };
 
     // Clear any unauthorized or removed computer from Live Activities and
-    // widgets, and forget what this phone told it, whoever drew its card: a
-    // computer paired again is then registered with at once.
+    // widgets, and forget what this phone told it and what it answered,
+    // whoever drew its card: a computer paired again is asked afresh and
+    // registered with at once, and until it answers the phone draws no card.
     const tracked = new Set([
       ...activeLiveHosts.current.keys(),
       ...lastSyncedLiveRegRef.current.keys(),
@@ -370,6 +381,8 @@ export function useLiveStatusSync(input: {
       ...clearedRef.current.keys(),
       ...refusedRef.current.keys(),
       ...namesTold,
+      ...sendsByHost.keys(),
+      ...deliveryByHost.keys(),
     ]);
     for (const hostId of tracked) {
       if (activeHostIds.has(hostId)) continue;

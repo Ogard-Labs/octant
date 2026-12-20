@@ -569,6 +569,28 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
   });
 
+  it("draws no card for a computer paired again until it answers anew, whatever it answered before", async () => {
+    const computer = connection({ push: CAN_SEND, delivery: "updates" });
+    const iphone = phone("ios", { startToken: "start-token-1" });
+
+    const { show } = await open(iphone.permission, computer);
+    // It could only update the card, so the phone drew one.
+    expect(iphone.updateLiveStatus).toHaveBeenCalled();
+
+    await show({ ...computer, hosts: [] });
+    iphone.updateLiveStatus.mockClear();
+    const paired = connection({ push: CAN_SEND, delivery: "starts", holds: true });
+    await show(paired);
+
+    expect(paired.registrations).toHaveLength(1);
+    expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
+
+    paired.answer();
+    await settle();
+    expect(liveStatusStarts.get(hostId)).toBe("starts");
+    expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
+  });
+
   it("keeps the card of a computer in reach when names are hidden: the computer redraws it without them", async () => {
     const preferences = createLiveStatusPreferencesStore(memoryStorage());
     await preferences.set(hostId, { threadTitles: true });
