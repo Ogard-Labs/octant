@@ -1,7 +1,8 @@
 # Proposal: clean, beautiful, interactive artifacts
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
-and 3, the generator and library, are built; nothing else here is.** [Canvas](canvas.md),
+2, decks and the kit, and 3, the generator and library, are built; nothing
+else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -116,7 +117,10 @@ The library stays on the host. Still to come:
 ### Public links
 
 The public share service runs no script on its pages, so it draws looks and
-decks by its own rule, at a new share version, once the service is deployed:
+decks by its own rule, at a new share version, once the service is deployed.
+Looks were built in phase 1 and decks in phase 2
+([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety));
+interactive slides remain for phase 9:
 
 - **Looks.** A public share carries the Canvas's look tokens, never a Project
   font file. The service checks them with the same token rule and writes them
@@ -193,13 +197,23 @@ to fix and never refusals:
 `describe` shows one finished example per recipe in a look, and the
 visual check draws every recipe in every preset and scheme.
 
+The deck and diagram checks were built in phase 2
+([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view)):
+a slide over 60 words, a diagram slide past 12 nodes or 2 crossings, and, in
+a design slide's frame, small text, text in the margins or over a picture
+without a scrim, and a header or footer that moves or changes. Contrast over
+an image is read as text over a picture without a scrim; the existing contrast
+check still measures the frame's text. A diagram anywhere past 30 nodes or 6
+crossings is named. The other kinds' checks remain.
+
 ### Motion and interactivity tiers
 
 An artifact uses the lowest tier that delivers the result, as designs already
 do:
 
 1. **Static, with CSS.** Entrances on builds and transitions between slides,
-   drawn with keyframes over the motion tokens. No script runs.
+   drawn with keyframes over the motion tokens. No script runs. Built in
+   phase 2.
 2. **Typed interaction.** The host draws it: readings on hover, sorting,
    filtering, drilling into a reading, and step reveals. Interaction state is
    view state and journals nothing.
@@ -351,6 +365,22 @@ commercial licence), Handsontable and AG Grid Enterprise (commercial), and full
 office suites.
 
 ## Presentations
+
+**Built in phase 2:** deck craft in `describe`, the slide kit and the kit's
+page sections, typed slides in layouts with a title and takeaway (the diagram
+family, image, math, map, plan, and rich-text included), builds with
+entrances, transitions, the presenter view, Propose a deck's layouts, and
+decks on the public link
+([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view),
+[Canvas visuals: Design frame kit](canvas-visuals.md#design-frame-kit)). Where
+it differs from the plan below: shares, the authenticated share viewer
+included, draw every slide finished with no transition, because a share
+carries no builds; the presenter view also runs in a browser, as a pop-up the
+presenter moves to the other display; and a typed slide's sheet is laid out at
+half the slide's pixels in the app's type scale. Still to come: interactive
+slides (phase 9), the PowerPoint export and the deck PDF at one 16:9 page per
+slide (phase 8), builds in the share viewer, and decks on the phone, which
+draws them as before.
 
 A deck already presents design frames, mockup variants, and data blocks
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). A beautiful deck also needs the
@@ -605,6 +635,10 @@ read-only data bridge for explorables, which waits for its threat model update.
 
 ## Media and the rest
 
+Image focus and the video poster were built in phase 2
+([Canvas: Image block](canvas.md#image-block)); a video's poster moment
+stays on the host with its bytes.
+
 - **Image focus.** An image block may name the point that must stay in frame
   and its preferred aspect, so a slide layout or a card crops it with
   `object-position` instead of cutting off what matters.
@@ -659,11 +693,12 @@ that changes what people can do links a user guide PR.
    chart colours in frames. The six presets, the **Look** menu, the typography ladder,
    looks for maps, plans, math, and diagram tones, looks on the public link, and
    contrast and visual checks across every preset. No new dependency.
-2. **Decks and the kit.** Deck craft in `describe`, the slide kit, the kit's
-   page sections, typed slides in layouts (diagrams included), builds with
-   entrances (diagram nodes and edges included), transitions, presenter view,
-   image focus, video posters, decks on the public link, and deck and diagram
-   checks. No new dependency.
+2. **Decks and the kit (built).** Deck craft in `describe`, the slide kit, the
+   kit's page sections, typed slides in layouts (diagrams included), builds
+   with entrances (diagram nodes and edges included), transitions, presenter
+   view, image focus, video posters, decks on the public link, and deck and
+   diagram checks. No new dependency. Builds in the share viewer and decks on
+   the phone remain ([Presentations](#presentations)).
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider
    picker, and the authoring guides. No new dependency. Skill-contributed looks

@@ -185,7 +185,11 @@ uses:
   A face the look declares, a cached Google face or a Project file, is not
   carried: its family leaves the look's stacks, and a brand design's declared
   families leave its brand, so each stack falls back to the faces after it.
-  A design system without a scheme is not carried, as before.
+  A design system without a scheme is not carried, as before;
+- a deck's slides as the Canvas draws them at share version 23: each slide's
+  title, takeaway, and layout and the deck's header and footer, and an
+  image's focus and aspect. A slide's builds, the deck's transition, a
+  video's poster moment, and the presenter's notes never leave.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
@@ -377,6 +381,18 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   do, and a static frame that draws a brand adds only that path to `font-src`.
 - Typed blocks are drawn by the service as escaped HTML, using the domain's
   number format and reading order. Text is never interpreted as markup.
+- **Decks** are drawn without script. A deck lists its slides as links and
+  draws them in order on a stage, each slide a fragment (`#<deck>--<slide>`)
+  with Previous, All slides, and Next links; **Present** links to the first
+  slide, and the stylesheet shows only the slide the address names
+  (`:target`), scaled from 1920 by 1080 to the page's width. A design slide is
+  its frame in a static `sandbox=""` frame; a running design slide shows a
+  note in its place until interactive slides arrive. A typed slide is its
+  block in its layout with the deck's header and footer and its position.
+  Every slide is drawn finished and there is no motion between slides. An
+  image crops about its focus at its aspect, written as the viewer's own
+  classes rather than a style attribute, so `style-src 'self'` holds. When
+  printed, every slide prints on its own page.
 - A design's frames are drawn only from the user-content origin, in an
   `iframe` whose `sandbox` never holds both `allow-same-origin` and
   `allow-scripts`. A static design is `sandbox=""` under the static frame

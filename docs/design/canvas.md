@@ -332,7 +332,12 @@ a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 `title`, and `badge`, and at version 34 (share version 21) the `map` block
 (see [Map block](#map-block)), and at version 35 (share version 22) a brand
 that names its `color-scheme` or one of Octant's bundled faces (see
-[Looks](#looks)), so a document that declares an earlier version and
+[Looks](#looks)), and at version 36 (share version 23) a slide's `title`,
+`takeaway`, `layout`, and `builds`, a deck's `transition`, `header`, and
+`footer`, the slide kinds decks learned then, an image's `focus` and `aspect`,
+and a video's `posterAt` (see
+[Slides in a layout](#slides-in-a-layout-builds-and-the-presenter-view) and
+[Image block](#image-block)), so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
@@ -1142,8 +1147,9 @@ as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`; a
 design that runs script is refused, exactly as a flow's screen refuses one —
 a deck presents finished screens, and a running frame keeps its own Run), a
 mockup's screen (named by `variantId` when the mockup declares variants),
-or a chart, table, metric, progress, or status block, each with optional
-presenter notes of at most 2,000 characters. A dashboard is not a slide: it
+or a chart, table, metric, progress, or status block (from version 36 also
+the blocks [below](#slides-in-a-layout-builds-and-the-presenter-view)), each
+with optional presenter notes of at most 2,000 characters. A dashboard is not a slide: it
 places blocks of its own, and a deck shows those numbers as slides instead.
 The slide list names the frame or variant each slide shows beside its block's
 title. A slide references rather than copies, so a block keeps its one
@@ -1170,8 +1176,9 @@ and HTML export read the deck's title and then each shown block, and the
 artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
-The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks. A name shows once: a
+The deck lists its slides as thumbnails with their notes — each naming the
+frame or variant it shows, or the slide's own title — and **Present** walks
+the set across blocks. A name shows once: a
 deck or design whose title is the Canvas's name, or that name less its last
 word ("Launch review" in "Launch review deck"), leaves its own title out of
 its header and keeps its count and actions under the Canvas's title; the
@@ -1185,9 +1192,9 @@ Present is the plain icon and label in both places, as a flow's Play is: a
 grey fill on the opened deck and none on the card read as two actions.
 Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
-window: a bar with the title, the slide count, previous, next, fullscreen and
-Stop presenting, then a stage holding the largest 16:9 slide the window
-allows. A mockup slide draws the variant the deck names and a design slide its
+window: a bar with the title, the slide count (and the build reached, on a
+slide with builds), Presenter view, previous, next, fullscreen and Stop
+presenting, then a stage holding the largest 16:9 slide the window allows. A mockup slide draws the variant the deck names and a design slide its
 named frame, each scaled to fill the slide; Escape leaves. It opened as a
 420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered
@@ -1205,11 +1212,102 @@ design the deck does not place keeps its own full-size sheets after the
 deck's slides, so presenting one Canvas drops no screens it holds beside it.
 A Canvas with no deck keeps today's picture behaviour. A share carries the
 deck whole at share version 14 except its
-notes, which a shared deck walks without; the `data-deck` recipe starts from
+notes, which a shared deck walks without; from share version 23 it carries
+each slide's title, takeaway, and layout and the deck's header and footer, and
+never its builds or transition, so a share draws each slide finished; the `data-deck` recipe starts from
 the document's own numbers. Share versions 12 (flow), 13 (mockup library), and
 14 (deck) each need the share kit synced and the public share service deployed
 before a desktop release publishes them, as
 [Canvas public links](canvas-public-links.md#the-service) requires.
+
+### Slides in a layout, builds, and the presenter view
+
+From Canvas schema version 36 a deck looks designed on every slide. An older
+runtime refuses a deck or image that uses any field below, and the version is
+one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
+
+- **Any block is a slide.** Beside the kinds above, a slide may show the
+  diagram family (`diagram`, `sequence`, `state`, `er`, `swimlane`,
+  `mindmap`), an `image`, `math`, a `map`, a `plan`, or `rich-text`.
+- **A typed slide in its layout.** A slide may carry a `title` (at most 120
+  characters) that states its takeaway, a `takeaway` line (at most 240), and a
+  `layout`: `headline` (the title over the block, the takeaway under it),
+  `split` (the title and takeaway beside the block), `full-bleed` (the block
+  fills the slide, the words on a scrim of the slide's ground, a picture
+  cropped about its focus), or `big-number` (a metric's value as large as the
+  type scale goes, with its label). Left out, a metric takes `big-number`, an
+  image `full-bleed`, and every other typed block `headline`. A design slide
+  lays itself out with the [slide kit](canvas-visuals.md#design-frame-kit)
+  and takes a `title` only, as its name in the list: a layout or takeaway on
+  it, or `big-number` on anything but a metric, is refused
+  `deck-slide-layout-refused`.
+- **The deck's frame.** A deck may carry a `header` and a `footer` (each at
+  most 80 characters), drawn on every typed slide with the slide's position
+  ("3 / 12"). A design slide is given the position as its page's
+  `--oct-slide-label` token, which the kit's `oct-slide__count` reads, so its
+  footer counts without script.
+- **Drawn once, everywhere.** Every slide is drawn at 1920 by 1080 and scaled
+  as one picture: in the deck's list, which shows each slide as a 240 px
+  thumbnail with its number, name, and the start of its notes; on Present's
+  stage; in the presenter's next-slide view; and on the audience display. A
+  typed slide's sheet is laid out at half that size in the app's type scale
+  and drawn at twice it: its title at the `3xl` step reads about 72 px of the
+  1920, and the block inside is drawn narrower than the body and scaled up to
+  fill it, at most one and a half times, so a chart's 12 px labels read about
+  36 px.
+- **Builds.** A slide may list up to 12 builds, each an `anchor` and an
+  optional `entrance` (`appear`, the default, `fade`, `rise`, `scale`, or
+  `wipe`). An anchor is a `data-octant-id` in the design slide's frame, a node
+  or group of a diagram (its edges follow when both ends are shown), a
+  participant or message of a sequence, a state or transition, an entity or
+  relationship, a lane or step, a mind map's node (its branch follows it), a
+  series of a bar, line, or area chart, or a keyed table row. An anchor the
+  slide does not draw is refused `deck-build-anchor-missing`, the same anchor
+  twice `duplicate-deck-build`. Present steps through a slide's builds before
+  it moves on (the bar reads "Build 2 of 3"), and Previous takes a build back,
+  then shows the slide before as it was left, finished. On a typed slide the
+  host marks each built element still hidden, arriving, or shown. On a design
+  slide it writes the build rules after the author's stylesheet and sets the
+  step on the page's root (`data-octant-step`), so the frame still runs
+  nothing; a design slide with builds is drawn `allow-same-origin` for that,
+  never with `allow-scripts`. The thumbnails, exports, and shares draw every
+  slide finished.
+- **Transitions.** A deck may cross its slides with `transition` `none` (the
+  default), `fade`, or `push` (in the direction Present moved). A build step
+  never transitions.
+- **Motion and Reduce motion.** An entrance and a transition each run once
+  over `--oct-motion-panel` on the standard curves
+  ([DESIGN.md: Motion](../../DESIGN.md#motion)). Under Reduce motion, in
+  Octant's settings or the system's, a build shows at once and a slide
+  replaces the last; the setting reaches a design slide's page as
+  `data-octant-reduced-motion`.
+- **Presenter view.** Present's **Presenter view** sends the slides to an
+  audience window and keeps the presenter's own: the current slide, an
+  elapsed clock, the next slide, and the slide's notes. The audience window is
+  a blank page of the app's own (`about:blank`, named
+  `octant-present-audience`) that the player draws into; it loads nothing and
+  holds no script of its own, takes the same keys, and closes with Present. On
+  desktop it opens full screen on a display the app is not on, or as a window
+  when there is one display; the desktop app opens no other window from a
+  page, and the audience window navigates nowhere and opens nothing. In a
+  browser it is a pop-up the presenter moves to the other display; when the
+  browser refuses it, Present says so and keeps the Notes panel.
+- **Craft and checks.** `describe` with guide `deck` returns the deck craft
+  (a story arc, one idea a slide, a title that states the takeaway, a layout
+  chosen for the content, numbers that say what they mean, builds only to
+  pace a reveal, detail in notes), the slide kit, the builds, and a finished
+  example the host admits. `preview` warns, and never refuses, when a slide
+  asks more than 60 words of its reader (`deck-slide-wordy`; notes never
+  count), when a diagram slide holds more than 12 nodes or 2 crossing lines
+  (`deck-diagram-dense`), and, measured in a design slide's frame, when text
+  falls under 32 px (24 px in a header, footer, or caption;
+  `slide-text-small`), runs into the 96 px side or 72 px top and bottom
+  margins (`slide-text-outside-margins`), or sits over a picture without a
+  scrim (`slide-text-over-picture`), and when the deck's design slides do not
+  share one header or footer in one place (`deck-frame-inconsistent`; a title
+  or section slide sets its own). Any diagram with more than 30 nodes or 6
+  crossing lines is named `diagram-dense`.
+- **Propose a deck** gives each typed slide the layout its kind suits.
 
 ## Shares
 
@@ -2085,6 +2183,15 @@ so a replayed version keeps it and a reader is asked again each time the block
 is drawn. The image is named on the block rather than in the source manifest
 because a manifest entry names a Project, and a Canvas its Chat thread owns
 has none.
+
+**Framing** (Canvas version 36). An image may name its `focus`, the point
+that must stay in frame as `x` and `y` percentages of the picture, and its
+preferred `aspect` (`16:9`, `4:3`, `3:2`, `1:1`, `4:5`, or `9:16`). The block
+then draws at that aspect, cropped about the focus with `object-position`,
+and a full-bleed slide, a share, and a public link crop it the same way. A
+`video` block may name `posterAt`, the second (at most 3,600) its poster frame
+is taken from, which its first frame shows until it plays; a share leaves the
+moment behind with the video bytes it names.
 
 **Kept copies** (maintainer decision, 2026-12-03). An agent writes a
 screenshot as `file`, a path inside its thread's folder or checkout. When it
