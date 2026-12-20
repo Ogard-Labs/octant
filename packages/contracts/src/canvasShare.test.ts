@@ -758,6 +758,9 @@ describe("Canvas share contracts", () => {
         /^(?:orientation|scale|unit|referenceLines|valueLabels)(?:$|\[|\.)/.test(path)) ||
       (kind === "metric" && path === "target") ||
       (kind === "video" && path === "generatedVideoJobId") ||
+      // An option that stands for a look or a template names a Canvas of
+      // this host, so a shared choice leaves without that link.
+      (kind === "choice" && /^candidates(?:$|\[|\.)/.test(path)) ||
       // Spreadsheet-bound charts resolve to inline static series before sharing.
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
       // Interactive flow state-machine metadata degrades to static links in shares.

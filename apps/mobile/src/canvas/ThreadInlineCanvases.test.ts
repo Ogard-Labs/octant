@@ -137,7 +137,7 @@ function makeAnswer(block: CanvasChoiceBlock, optionId: string, note?: string): 
   return {
     blockId: block.blockId,
     questionId: question.id,
-    questionFingerprint: canvasChoiceQuestionFingerprint(question),
+    questionFingerprint: canvasChoiceQuestionFingerprint(question, block),
     selectedOptionIds: [optionId],
     selectedLabels: question.options.filter((o) => o.id === optionId).map((o) => o.label),
     ...(note === undefined ? {} : { note }),

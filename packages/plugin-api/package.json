@@ -11,6 +11,7 @@
     "./forge": "./src/forge.ts",
     "./computer-use": "./src/computerUse.ts",
     "./canvas-export": "./src/canvasExport.ts",
+    "./canvas-skill": "./src/canvasSkill.ts",
     "./replica-store": "./src/replicaStore.ts",
     "./cloud-machine-target": "./src/cloudMachineTarget.ts",
     "./cloud-machine-package": "./src/cloudMachinePackage.ts",

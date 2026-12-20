@@ -76,7 +76,7 @@ import {
   type ReplicaReconcileOutcome,
 } from "@octant/domain/replica-entry-policy";
 import { replicaInGoodStanding } from "@octant/domain/replica-membership-policy";
-import { artifactKindForBlocks } from "@octant/domain";
+import { artifactKindForBlocks, canvasChoiceAnswerWithoutKeeps } from "@octant/domain";
 import {
   MAX_ARTIFACT_BACKFILL_VERSIONS,
   type ArtifactPublicationPreview,
@@ -1557,7 +1557,7 @@ export function replicaChoiceAnswerEntryFor(
 
 function choiceAnswerChangeOf(event: CanvasChoiceAnswerEvent): ReplicaChoiceAnswerChange {
   if (event.kind === "set") {
-    return { kind: "set", answer: event.event.answer };
+    return { kind: "set", answer: canvasChoiceAnswerWithoutKeeps(event.event.answer) };
   }
   return {
     kind: "clear",

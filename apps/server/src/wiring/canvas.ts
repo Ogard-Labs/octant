@@ -95,8 +95,10 @@ import {
 import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
+  CanvasSkillLeftOutReporter,
   createCanvasSkillContributionLookup,
   offeredCanvasDocumentRecipes,
+  offeredCanvasSkillLooksAndTemplates,
 } from "../canvas/canvasSkillContributionLoader";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { isProtectedSecretPath } from "../process/secretGuard";
@@ -708,6 +710,16 @@ export function wireCanvas(deps: CanvasDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString() as never,
   });
+  // What trusted, enabled skills offer beside it, read again each time. A
+  // look or template a skill listed and the host left out is logged once,
+  // by who and why, never by what it holds.
+  const skillLeftOut = new CanvasSkillLeftOutReporter((entry) =>
+    console.warn("[canvas skills] A look or template a skill offers was left out.", entry),
+  );
+  const canvasSkillOffers = () =>
+    skillLeftOut.offers(
+      offeredCanvasSkillLooksAndTemplates(extensionApiService.snapshot().skills ?? []),
+    );
 
   const canvasService = new CanvasService(
     {
@@ -740,7 +752,13 @@ export function wireCanvas(deps: CanvasDependencies) {
       // offers an agent: in-tree, plus those admitted skills contribute.
       documentRecipes: () =>
         offeredCanvasDocumentRecipes(extensionApiService.snapshot().skills ?? []),
-      libraryTemplate: (templateId) => canvasLibrary.template(templateId),
+      // The person's own template first; then one a trusted, enabled skill
+      // offers, read again from the skills so a skill turned off offers none.
+      libraryTemplate: (templateId) =>
+        canvasLibrary.template(templateId) ??
+        canvasSkillOffers().templates.find(
+          (offer) => String(offer.summary.templateId) === templateId,
+        )?.template,
       refreshSource: createCanvasRefreshSourceResolver({
         clock: () => new Date().toISOString() as never,
         artifactState: (projectId, opaqueRef) => {
@@ -1608,6 +1626,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasMapTileService,
     resolveDesignFonts,
     canvasLibrary,
+    canvasSkillOffers,
     canvasCarriesOutsideContent: (canvasId) =>
       canvasOutsideContentWriters(persistence.journal, canvasId).length > 0,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },

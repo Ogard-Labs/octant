@@ -644,7 +644,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     choice: {
       use: "A question or quick-reply action the person answers in the Canvas or inline in the thread.",
       detail:
-        "A choice block asks the person to decide from inside the Canvas: a prompt and any number of questions, shaped like the ask-user questionnaire (each with an id, a prompt, selection single or multiple, one to twenty options with an id, a label, and an optional description and recommended flag, optional minSelections and maxSelections, and allowCustom false to withhold a written answer). It holds no answer. A compact choice (at most 4 questions, no sections, at most 8 options per question) can also be shown and answered inline in the thread when presentation is inline — a single-question choice renders as a compact horizontal quick-reply bar beside Send, and nothing reaches you until they press Send. For a long list or more than four questions, give the block sections (each an id, a title, an optional intro, and the questionIds it places, every question in exactly one) and let a question take a note from the person (allowNote false withholds it); a block with sections or allowNote needs Canvas schema version 29 and stays in the sidebar, where answers save as the person goes and they can accept every recommendation you flagged. When they press Send, their answers arrive as their own next message in this thread, naming the Canvas, the block id, and their chosen labels, written answer, and note, so wait for it rather than assuming one. For a long sidebar form the message may only count the answers; call read on the Canvas to get them in choiceAnswers (a question marked stale was reworded after it was answered, so ask it again). An optional question is one with minSelections 0. A share, a public link, and an export show the questions without a way to answer.",
+        "A choice block asks the person to decide from inside the Canvas: a prompt and any number of questions, shaped like the ask-user questionnaire (each with an id, a prompt, selection single or multiple, one to twenty options with an id, a label, and an optional description and recommended flag, optional minSelections and maxSelections, and allowCustom false to withhold a written answer). It holds no answer. A compact choice (at most 4 questions, no sections, at most 8 options per question) can also be shown and answered inline in the thread when presentation is inline — a single-question choice renders as a compact horizontal quick-reply bar beside Send, and nothing reaches you until they press Send. For a long list or more than four questions, give the block sections (each an id, a title, an optional intro, and the questionIds it places, every question in exactly one) and let a question take a note from the person (allowNote false withholds it); a block with sections or allowNote needs Canvas schema version 29 and stays in the sidebar, where answers save as the person goes and they can accept every recommendation you flagged. When they press Send, their answers arrive as their own next message in this thread, naming the Canvas, the block id, and their chosen labels, written answer, and note, so wait for it rather than assuming one. For a long sidebar form the message may only count the answers; call read on the Canvas to get them in choiceAnswers (a question marked stale was modified after it was answered, so ask it again). An optional question is one with minSelections 0. To offer looks or templates you made, give the block candidates (Canvas schema version 36): each { questionId, optionId, canvasId, keep } names one option, a Canvas this thread made, and keep look or template; once the person chooses that option, the form offers to keep it, and only they can (describe with guide look or template). A share, a public link, and an export show the questions without a way to answer.",
     },
     flow: {
       use: "An app or site's screens connected by their transitions, on a board.",
@@ -1356,6 +1356,50 @@ async function keepNamedImageFiles(
   return { inputJson: JSON.stringify(record) };
 }
 
+/**
+ * A choice block may name the Canvas behind an option as a look or a
+ * template the person can keep. Each must be a Canvas this thread made and
+ * can read, so an agent never offers the person a Canvas from elsewhere; the
+ * person's window still reads it under its own authority when they keep it.
+ */
+function choiceCandidateRefusal(
+  inputJson: string,
+  madeHere: (canvasId: string) => boolean,
+): string | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(inputJson);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const record = raw as Record<string, unknown>;
+  const edits = Array.isArray(record["blockEdits"]) ? record["blockEdits"] : [];
+  const written = [
+    ...(Array.isArray(record["blocks"]) ? record["blocks"] : []),
+    ...edits.map((edit: unknown) =>
+      typeof edit === "object" && edit !== null
+        ? (edit as Record<string, unknown>)["block"]
+        : undefined,
+    ),
+  ];
+  for (const block of written) {
+    if (typeof block !== "object" || block === null) continue;
+    const fields = block as Record<string, unknown>;
+    if (fields["kind"] !== "choice" || !Array.isArray(fields["candidates"])) continue;
+    for (const candidate of fields["candidates"] as ReadonlyArray<unknown>) {
+      const named =
+        typeof candidate === "object" && candidate !== null
+          ? (candidate as Record<string, unknown>)["canvasId"]
+          : undefined;
+      if (typeof named !== "string" || !madeHere(named)) {
+        return `Choice block ${String(fields["blockId"])}: each candidate must name a Canvas this thread made.`;
+      }
+    }
+  }
+  return undefined;
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1918,6 +1962,22 @@ function canvasToolSet(options: {
           result: { error: "This run cannot be recorded as a Canvas author." },
           isError: true,
         };
+      }
+      if (input.operation === "create" || input.operation === "revise") {
+        const refusal = choiceCandidateRefusal(kept.inputJson, (named) => {
+          let canvasId;
+          try {
+            canvasId = decodeCanvasId(named);
+          } catch {
+            return false;
+          }
+          const outcome = options.port.canvas.get(canvasId, target.context, target.project);
+          return (
+            outcome.kind === "ready" &&
+            String(outcome.version.definition.provenance.threadId) === options.originThreadId
+          );
+        });
+        if (refusal !== undefined) return { result: { error: refusal }, isError: true };
       }
 
       if (input.operation === "list") {

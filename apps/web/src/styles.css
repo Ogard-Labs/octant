@@ -3741,10 +3741,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   margin-bottom: var(--oct-space-2);
 }
 
+/* A list that scrolls clips what stands past its sides, so the 8px an option
+   reaches past each edge would only scroll the list sideways. */
 .model-picker__listbox {
   display: grid;
   gap: 0;
   max-height: 28rem;
+  overflow-x: hidden;
   overflow-y: auto;
   outline: none;
 }
