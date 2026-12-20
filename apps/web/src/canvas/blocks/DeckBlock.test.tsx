@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -368,6 +368,22 @@ describe("deck builds and transitions", () => {
     expect(within(player).getByText("Build 1 of 1")).toBeInTheDocument();
   });
 
+  it("keeps the slide being left as the node that was shown while the transition runs", async () => {
+    const user = userEvent.setup();
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
+    await user.keyboard(" ");
+    const shown = player.querySelector("[data-layer='shown']");
+    expect(shown).not.toBeNull();
+    await user.keyboard(" ");
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
+    // The same element, not a new one drawn again from the slide.
+    expect(player.querySelector("[data-layer='leaving']")).toBe(shown);
+  });
+
   it("crosses slides in the deck's transition, and cuts under Reduce motion", async () => {
     const user = userEvent.setup();
     const { unmount } = render(
@@ -445,6 +461,39 @@ describe("deck presenter view", () => {
     // Turning it off closes the audience's window.
     await user.click(within(player).getByRole("button", { name: "Presenter view" }));
     expect(audience.close).toHaveBeenCalled();
+  });
+
+  it("leaves the arrows to a field in the audience's window, though it is another window's element", async () => {
+    const user = userEvent.setup();
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const page = frame.contentDocument;
+    const view = frame.contentWindow as (Window & typeof globalThis) | null;
+    if (page === null || view === null) throw new Error("expected the frame's window");
+    const audience = { ...audienceWindow(), document: page };
+    vi.spyOn(window, "open").mockReturnValue(audience as unknown as Window);
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    const field = page.createElement("input");
+    page.body.append(field);
+    // The field's element is not this window's `Element`.
+    expect(field instanceof Element).toBe(false);
+    const press = (target: EventTarget) =>
+      act(() => {
+        target.dispatchEvent(
+          new view.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+        );
+      });
+    press(field);
+    expect(within(player).getByText("Build 0 of 1")).toBeInTheDocument();
+    // Pressed on the audience's page itself, the key still moves the deck.
+    press(page.body);
+    expect(within(player).getByText("Build 1 of 1")).toBeInTheDocument();
+    frame.remove();
   });
 
   it("says so when the audience's window cannot open", async () => {

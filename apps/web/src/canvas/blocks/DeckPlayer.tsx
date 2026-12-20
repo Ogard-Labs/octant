@@ -87,15 +87,7 @@ export function DeckPlayer(props: {
   // also reads arrow keys, and ArrowRight left the count at "1 / 2".
   const onKey = useCallback(
     (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        (event.target instanceof Element &&
-          event.target.closest(
-            "input, textarea, select, [contenteditable='true'], [role='slider'], [role='tablist'], [role='tab'], [role='grid']",
-          ) !== null)
-      ) {
-        return;
-      }
+      if (event.defaultPrevented || readsArrows(event.target)) return;
       const by =
         event.key === "ArrowRight" || event.key === "PageDown" || event.key === " "
           ? 1
@@ -308,6 +300,21 @@ export function DeckPlayer(props: {
   );
 }
 
+/** The controls that read arrow keys themselves, and keep them while Present is open. */
+const ARROW_CONTROLS =
+  "input, textarea, select, [contenteditable='true'], [role='slider'], [role='tablist'], [role='tab'], [role='grid']";
+
+/**
+ * Whether a key was pressed in a control that reads arrows itself. Read by
+ * its shape rather than `instanceof Element`: a key pressed in the audience's
+ * window comes from that window's realm, whose elements are not this one's.
+ */
+function readsArrows(target: EventTarget | null): boolean {
+  if (target === null || !("closest" in target)) return false;
+  const { closest } = target;
+  return typeof closest === "function" && closest.call(target, ARROW_CONTROLS) !== null;
+}
+
 /** How long a transition between slides takes; the build entrances share the panel's duration. */
 const TRANSITION_MS = 300;
 
@@ -349,8 +356,17 @@ function TransitionStage(props: {
       data-transition={leaving === undefined ? undefined : props.transition}
       style={{ width: props.width, height: (props.width * 9) / 16 }}
     >
+      {/* Each layer is keyed by its slide, so the slide being left is the
+          node that was shown, kept mounted: a design slide's page is not
+          written again as it goes. */}
       {leaving === undefined ? null : (
-        <div aria-hidden="true" className="canvas-deck-player__layer" data-layer="leaving" inert>
+        <div
+          aria-hidden="true"
+          className="canvas-deck-player__layer"
+          data-layer="leaving"
+          inert
+          key={leaving.index}
+        >
           {props.render(leaving)}
         </div>
       )}
