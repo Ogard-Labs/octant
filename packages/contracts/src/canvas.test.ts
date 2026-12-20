@@ -57,6 +57,8 @@ import {
   CANVAS_PRESENTATION_SCHEMA_VERSION,
   CANVAS_LOOKS_SCHEMA_VERSION,
   CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
+  CANVAS_INLINE_REFERENCE_HREF,
+  CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -2387,7 +2389,29 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(36);
-    expect(CANVAS_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_INLINE_REFERENCES_SCHEMA_VERSION).toBe(37);
+    expect(CANVAS_SCHEMA_VERSION).toBe(37);
+  });
+
+  it("recognises an inline reference to a Canvas or a thread, and nothing else", () => {
+    const id = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+    expect(CANVAS_INLINE_REFERENCE_HREF.exec(`octant:canvas/${id}`)?.slice(1)).toEqual([
+      "canvas",
+      id,
+    ]);
+    expect(CANVAS_INLINE_REFERENCE_HREF.exec(`octant:thread/${id}`)?.slice(1)).toEqual([
+      "thread",
+      id,
+    ]);
+    for (const href of [
+      `octant:file/${id}`,
+      `octant:canvas/${id.toUpperCase()}`,
+      `octant:canvas/${id}/extra`,
+      "octant:canvas/not-an-id",
+      `https://example.com/octant:canvas/${id}`,
+    ]) {
+      expect(CANVAS_INLINE_REFERENCE_HREF.test(href)).toBe(false);
+    }
   });
 
   describe("finished documents at version 36", () => {

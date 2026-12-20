@@ -335,7 +335,11 @@ that names its `color-scheme` or one of Octant's bundled faces (see
 [Looks](#looks)), and at version 36 (share version 23) a document's
 `document` setup and a block's `figure` (see
 [Finished documents](#finished-documents)), so a document that declares an
-earlier version and carries one is refused as a declared future version. A share keeps share
+earlier version and carries one is refused as a declared future version.
+Version 37 lets text name a Canvas or a thread inline (see
+[The document editor and inline references](#the-document-editor-and-inline-references));
+it adds no field, and a share writes each reference as its name, so shares
+stay at version 23 with blocks up to Canvas version 36. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
 deterministic vector projection with stops and routes tables and no remote tile
@@ -718,6 +722,63 @@ exports, and the public link number and resolve the same way.
   `document: {}` clears the setup. `describe` with `guide: "document"`
   returns the craft, the shape, and a worked example, so the first prompt
   grows only by the field and the guide's name (114 bytes).
+
+## The document editor and inline references
+
+Text in a `rich-text` block is edited in a document editor built on
+ProseMirror (MIT), not as Markdown in a text box. The stored form is still
+safe Markdown, so the journal, version comparison, `blockEdits`, the phone,
+and every export are unchanged.
+
+- **Reading and writing.** The editor reads a block's Markdown through the
+  syntax tree the reader draws (`remark-parse` with `remark-gfm`) and writes it
+  back with `mdast-util-to-markdown` and the GitHub extensions. Its schema maps
+  one to one onto that tree: paragraphs, headings, quotes, lists, tasks, code
+  with its language, rules, hard breaks, tables with their alignment,
+  footnotes, images by name, links, strong, emphasis, strikethrough, and code.
+  What it does not edit, such as raw HTML or a reference definition, it keeps
+  as the Markdown it was written as. A top-level block the person did not
+  change is written back exactly, with the blank lines before it; a changed one
+  is written in the editor's forms (`-` bullets, `*` emphasis, fenced code).
+  When the kept text would read back as a different document, the whole block
+  is written in those forms instead. The editor never adds HTML: typed angle
+  brackets are escaped, and a result holding HTML the text did not hold is
+  refused with a notice. Empty text is not saved. Acceptance: every Markdown
+  fixture, and every text in the examples, survives a round trip unchanged
+  (`apps/web/src/canvas/editor/richTextMarkdown.test.ts`).
+- **Editing.** Double-clicking text opens the editor with a formatting bar:
+  bold, italic, strikethrough, code, a link (`http` or `https` only), heading
+  and subheading, lists, a task list, a quote, a code block, a table in the
+  text with row and column tools, undo, redo, **Markdown**, and **Done**. The
+  common shortcuts and Markdown's own shorthand (`#`, `-`, `1.`, `>`, ```` ``` ````,
+  `[ ]`, `**`, `*`, `~~`, and backticks) work as typed. Escape, Mod-Enter,
+  Done, or leaving the block finishes. **Markdown** shows the block's Markdown
+  in a text box, which is also what stands in while the editor's code loads
+  or if it cannot. A change made elsewhere while the editor is open, such as
+  an agent's revision or an undo, opens it again on the new text.
+- **Inserting a block.** `/` opens a menu of the text's own forms and of typed
+  blocks: a callout or a table is added as a block after the text, never as
+  markup inside it. A table starts with two text columns and an empty row,
+  and a callout with a placeholder; nothing is made up. A chart, an image,
+  and a chart from a selection need their data and are not offered.
+- **Inline references.** From Canvas schema version 37, text may name another
+  Canvas or a thread inline, as a link to `octant:canvas/<canvasId>` or
+  `octant:thread/<threadId>`. `@` in the editor offers the Canvases of the
+  Canvas's own Project, as the host lists them, and the threads this window
+  lists. A reader draws a reference only where it may open what it names: a
+  Canvas through the same host read that opens it, a thread through the
+  window's own lists, drawn as the thread's reference with its card. Anywhere
+  else, including a reader the host refuses, it is the name alone. A share, a
+  public link, the phone, and every export write the name alone, so no id
+  leaves. From version 37 the policy refuses any other `octant:` address in
+  text (`malformed-inline-reference`): an autolink, a reference definition,
+  or a link naming anything else. Like a cross-reference this is a rule about
+  text, checked from its version on rather than as a decode floor, so an
+  earlier document keeps its links as written. A Project file cannot be named
+  yet: the host's file surface answers for a thread's own root, and a Canvas
+  is read outside any thread.
+- **The agent.** `describe` with `guide: "document"` teaches the link form;
+  the first prompt does not grow.
 
 ## Preview and placement in the thread
 
@@ -3204,6 +3265,16 @@ keeps an import from adding an unmarked channel to an agent's context.
   scenes.
 - Preview: `apps/server/src/canvas/canvasPreviewService.test.ts`,
   `canvasPreviewWarnings.test.ts`, and `canvasPreviewBrowser.smoke.ts`.
+- The document editor: the Markdown round trip and the HTML refusal in
+  `apps/web/src/canvas/editor/richTextMarkdown.test.ts`; the bar, the `/` and
+  `@` menus, and the Markdown view in `RichTextEditor.test.tsx` and
+  `apps/web/src/canvas/blocks/TextBlocks.test.tsx`. Inline references: the
+  link form in `packages/contracts/src/canvas.test.ts`; names in plain prose,
+  captions, and notes in `canvasDocumentPolicy.test.ts`; the version-37
+  refusal in `canvasPolicy.test.ts`; names in a share and in Word in
+  `canvasSharePolicy.test.ts` and `canvasDocxExport.test.ts`; and how the
+  reader checks and draws them in
+  `apps/web/src/canvas/references/InlineReferenceLink.test.tsx`.
 - Finished documents: numbering, references, footnotes, the contents, the
   checks, and the page in `packages/domain/src/canvasDocumentPolicy.test.ts`;
   the version-36 gate in `packages/contracts/src/canvas.test.ts` and the
@@ -3278,7 +3349,8 @@ and `octant_canvas` keep their existing names for continuity.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
   blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable
   task checkboxes) in the transcript's prose recipe, so a Canvas made from a
-  conversation keeps its lists, tables and heading scale, with direct inline editing, a collapsible heading outline
+  conversation keeps its lists, tables and heading scale, edited in the document editor
+  ([The document editor](#the-document-editor-and-inline-references)), a collapsible heading outline
   for multi-section documents, targeted agent `blockEdits`, selectable-text
   `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
   A `callout` block wears the frame kit's callout: an even hairline on all

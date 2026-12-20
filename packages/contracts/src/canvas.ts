@@ -18,6 +18,7 @@ import { CanvasActionBlock } from "./canvasActionBlock";
 
 export * from "./canvasBrand";
 export * from "./canvasIdentity";
+export * from "./canvasInlineReference";
 import { CanvasDesignBrand, canvasBrandUsesLookFields } from "./canvasBrand";
 import { ChatThreadId } from "./chat";
 import { CodeThreadId } from "./code";
@@ -345,6 +346,14 @@ export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
 // links to a block by `#block-<blockId>` must name a block of the document
 // from this version on.
 export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 36;
+// Version 37 lets a document's prose name a Canvas or a thread inline, as a
+// Markdown link to `octant:canvas/<canvasId>` or `octant:thread/<threadId>`.
+// A reader draws the reference where it may open what it names and the name
+// alone where it may not; a share and every export carry the name alone. From
+// this version on an `octant:` link must take one of those two forms. Like a
+// cross-reference, this is a rule about text, so it is the policy's to check
+// from this version on, not a decode floor an earlier document could fail.
+export const CANVAS_INLINE_REFERENCES_SCHEMA_VERSION = 37;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;

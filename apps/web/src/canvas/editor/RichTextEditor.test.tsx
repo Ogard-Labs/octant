@@ -1,0 +1,78 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { installProseMirrorDom } from "./proseMirrorDom.test-support";
+import { RichTextEditor, type RichTextEditorProps } from "./RichTextEditor";
+
+beforeAll(installProseMirrorDom);
+
+const ID = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+
+function setup(text: string, extra: Partial<RichTextEditorProps> = {}) {
+  const onChange = vi.fn();
+  const onDone = vi.fn();
+  render(
+    <RichTextEditor label="Edit text" onChange={onChange} onDone={onDone} text={text} {...extra} />,
+  );
+  return { onChange, onDone, content: screen.getByRole("textbox", { name: "Edit text" }) };
+}
+
+describe("RichTextEditor", () => {
+  it("shows the text with real formatting and a formatting bar", () => {
+    const { content } = setup("Some **bold** and *italic*.\n\n- one\n- two");
+    expect(within(content).getByText("bold").tagName).toBe("STRONG");
+    expect(within(content).getByText("italic").tagName).toBe("EM");
+    expect(content.querySelectorAll("li")).toHaveLength(2);
+    const bar = screen.getByRole("toolbar", { name: "Formatting" });
+    for (const name of ["Bold", "Italic", "Strikethrough", "Code", "Bulleted list", "Done"]) {
+      expect(within(bar).getByRole("button", { name })).toBeVisible();
+    }
+  });
+
+  it("turns a line into a heading and writes Markdown, never HTML", async () => {
+    const { onChange } = setup("Plain line.");
+    fireEvent.click(screen.getByRole("button", { name: "Heading" }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("## Plain line."));
+  });
+
+  it("adds a table in the text, and offers its row and column tools", async () => {
+    const { onChange } = setup("Before.");
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(screen.getByRole("toolbar", { name: "Table" })).toBeVisible();
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.lastCall?.[0]).toMatch(/^Before\.\n\n\|.*\|\n\|[\s:|-]+\|/u);
+  });
+
+  it("finishes on Escape and offers the Markdown itself", () => {
+    const onEditSource = vi.fn();
+    const { content, onDone } = setup("Text.", { onEditSource });
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    expect(onEditSource).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(content, { key: "Escape" });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a typed block after the text from the / menu, never markup inside it", async () => {
+    const onInsertBlock = vi.fn();
+    const { onChange } = setup("Intro.\n\n/", { onInsertBlock });
+    // Any step in the editor reads what was typed before the caret.
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    const menu = await screen.findByRole("listbox", { name: "Insert" });
+    fireEvent.click(within(menu).getByRole("option", { name: /Callout/ }));
+    expect(onInsertBlock).toHaveBeenCalledWith("callout");
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("Intro."));
+  });
+
+  it("names a Canvas the host lists with @, as a link to it", async () => {
+    const searchReferences = vi.fn(async () => [
+      { href: `octant:canvas/${ID}`, title: "Q3 plan", meta: "Canvas" },
+    ]);
+    const { onChange } = setup("See @q3", { searchReferences });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    const menu = await screen.findByRole("listbox", { name: "Canvases and threads you can name" });
+    expect(searchReferences).toHaveBeenCalledWith("q3");
+    fireEvent.click(await within(menu).findByRole("option", { name: /Q3 plan/ }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(`See [Q3 plan](octant:canvas/${ID})`),
+    );
+  });
+});

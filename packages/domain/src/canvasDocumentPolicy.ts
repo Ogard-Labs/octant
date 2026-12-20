@@ -1,4 +1,5 @@
 import {
+  CANVAS_INLINE_REFERENCE_HREF,
   canvasTableRowCells,
   type CanvasBlock,
   type CanvasDefinition,
@@ -215,6 +216,88 @@ export function canvasUnknownCrossReferences(
   return unknown;
 }
 
+// ── Inline references ──────────────────────────────────────────────────────
+
+/** A Canvas or a thread that text names inline. */
+export interface CanvasInlineReference {
+  readonly kind: "canvas" | "thread";
+  readonly id: string;
+}
+
+/** What an `octant:` link names, or `undefined` when it takes neither form. */
+export function canvasInlineReference(href: string): CanvasInlineReference | undefined {
+  const match = CANVAS_INLINE_REFERENCE_HREF.exec(href);
+  if (match === null) return undefined;
+  return { kind: match[1] === "thread" ? "thread" : "canvas", id: match[2] ?? "" };
+}
+
+/** The `octant:` address that names a Canvas or a thread. */
+export function canvasInlineReferenceHref(reference: CanvasInlineReference): string {
+  return `octant:${reference.kind}/${reference.id}`;
+}
+
+const INLINE_REFERENCE_LINK = /\[([^\]\n]*)\]\(\s*(octant:[^\s)]*)(?:\s+"[^"\n]*")?\s*\)/giu;
+// Every place Markdown reads a link's address: an inline link, an angle
+// autolink, and a reference definition.
+const OCTANT_ADDRESS = /(?:\]\(\s*<?|<|^ {0,3}\[(?!\^)[^\]\n]+\]:\s*<?)octant:/gimu;
+
+/**
+ * The text with each inline link to a Canvas or a thread written as its name
+ * alone, as a share and every export carry it: what it names is the host's to
+ * check, and a reader elsewhere may open none of it.
+ */
+export function canvasPlainInlineReferences(text: string): string {
+  if (!/octant:/iu.test(text)) return text;
+  const masked = maskCode(text);
+  let out = "";
+  let cursor = 0;
+  for (const match of masked.matchAll(INLINE_REFERENCE_LINK)) {
+    if (canvasInlineReference(match[2] ?? "") === undefined) continue;
+    out +=
+      text.slice(cursor, match.index) +
+      text.slice(match.index + 1, match.index + 1 + (match[1] ?? "").length);
+    cursor = match.index + match[0].length;
+  }
+  return out + text.slice(cursor);
+}
+
+/**
+ * The `octant:` addresses text writes, outside code, that are not an inline
+ * link to a Canvas or a thread in the form `[name](octant:canvas/<id>)`: an
+ * autolink, a reference definition, or an address naming anything else.
+ */
+export function canvasMalformedInlineReferences(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<{ readonly blockId: string; readonly href: string }> {
+  const malformed: Array<{ readonly blockId: string; readonly href: string }> = [];
+  for (const block of blocks) {
+    const prose = canvasBlockProse(block);
+    if (prose === undefined || !/octant:/iu.test(prose)) continue;
+    let masked = maskCode(prose);
+    for (const match of masked.matchAll(INLINE_REFERENCE_LINK)) {
+      const href = match[2] ?? "";
+      if (canvasInlineReference(href) === undefined) {
+        malformed.push({ blockId: String(block.blockId), href });
+        continue;
+      }
+      masked =
+        masked.slice(0, match.index) +
+        " ".repeat(match[0].length) +
+        masked.slice(match.index + match[0].length);
+    }
+    for (const match of masked.matchAll(OCTANT_ADDRESS)) {
+      const start = match.index + match[0].length - "octant:".length;
+      const href = /^octant:[^\s)>]*/iu.exec(masked.slice(start))?.[0] ?? "octant:";
+      if (
+        !malformed.some((entry) => entry.blockId === String(block.blockId) && entry.href === href)
+      ) {
+        malformed.push({ blockId: String(block.blockId), href });
+      }
+    }
+  }
+  return malformed;
+}
+
 // ── Footnotes ──────────────────────────────────────────────────────────────
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^([^\]\s]{1,64})\]:[ \t]?(.*)$/;
@@ -388,8 +471,8 @@ export function canvasResolvedProse(
 
 /**
  * A prose block's text as plain reading for a surface that does not draw
- * Markdown links: a reference is its number or its words, and a footnote call
- * is `[n]`.
+ * Markdown links: a reference is its number or its words, a footnote call is
+ * `[n]`, and a Canvas or a thread named inline is its name.
  */
 export function canvasPlainProse(
   blockId: string,
@@ -401,7 +484,19 @@ export function canvasPlainProse(
     prose.footnotes.numbers.get(blockId),
     (number) => `[${String(number)}]`,
   );
-  return canvasResolveCrossReferences(withNotes, prose.figures, (label) => label);
+  return canvasPlainInlineReferences(
+    canvasResolveCrossReferences(withNotes, prose.figures, (label) => label),
+  );
+}
+
+/**
+ * A caption's or a note's text as plain reading: a reference is its number or
+ * its words, and a Canvas or a thread named inline is its name.
+ */
+export function canvasPlainReading(text: string, prose: CanvasDocumentProse): string {
+  return canvasPlainInlineReferences(
+    canvasResolveCrossReferences(text, prose.figures, (label) => label),
+  );
 }
 
 // ── Contents ───────────────────────────────────────────────────────────────

@@ -291,7 +291,8 @@ describe("Canvas share policy", () => {
       blockId: "intro",
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "rich-text",
-      text: "Signups grew ([the chart](#block-growth)).[^fx]\n\n[^fx]: At constant rates.",
+      // A Canvas and a thread named inline leave as their names alone.
+      text: "Signups grew ([the chart](#block-growth)), as [the plan](octant:canvas/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b) set out.[^fx]\n\n[^fx]: At constant rates, per [the review](octant:thread/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b).",
     } as const;
     const receipt = exportStaticDocument({
       request,
@@ -319,14 +320,14 @@ describe("Canvas share policy", () => {
       status: { label: "Draft", tone: "info" },
       contents: true,
       figures: [{ blockId: "growth", label: "Figure 1", caption: "Signups by quarter" }],
-      notes: [{ number: 1, text: "At constant rates." }],
+      notes: [{ number: 1, text: "At constant rates, per the review." }],
     });
     const { figure: _figure, ...plainChart } = chart;
     expect(receipt.document.blocks).toEqual([
       {
         ...text,
         schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
-        text: "Signups grew (Figure 1).[1]",
+        text: "Signups grew (Figure 1), as the plan set out.[1]",
       },
       { ...plainChart, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION },
     ]);
@@ -1521,7 +1522,9 @@ describe("a public link's payload", () => {
       publishedAt,
       markupAcknowledged: false,
     });
-    expect(payload.blocks).toEqual([map]);
+    expect(payload.blocks).toEqual([
+      { ...map, schemaVersion: Math.min(map.schemaVersion, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION) },
+    ]);
   });
 
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {

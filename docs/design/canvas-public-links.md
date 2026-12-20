@@ -193,7 +193,11 @@ uses:
   text is. A block leaves without its own `figure`, and a prose block's
   references and footnote calls leave written out ("Figure 2", "[1]"), so the
   service draws them without reading either. The page setup stays behind: the
-  public link is drawn for the screen.
+  public link is drawn for the screen;
+- a Canvas or a thread the text names inline, as its name alone
+  ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
+  No `octant:` address or id leaves, and a block of Canvas version 37 leaves
+  as version 36, so the share version stays 23.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

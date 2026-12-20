@@ -90,6 +90,7 @@
     "./canvas": "./src/canvas.ts",
     "./connector-apps": "./src/connectorApps.ts",
     "./canvas-identity": "./src/canvasIdentity.ts",
+    "./canvas-inline-reference": "./src/canvasInlineReference.ts",
     "./canvas-actions": "./src/canvasActions.ts",
     "./canvasContext": "./src/canvasContext.ts",
     "./canvas-cards": "./src/canvasCards.ts",

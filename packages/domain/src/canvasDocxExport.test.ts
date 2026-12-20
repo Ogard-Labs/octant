@@ -230,4 +230,22 @@ describe("buildCanvasDocx", () => {
     expect(text).not.toContain("word/footnotes.xml");
     expect(text).not.toContain("word/header1.xml");
   });
+
+  it("writes a Canvas or a thread named inline as its name", () => {
+    const id = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+    const text = new TextDecoder().decode(
+      buildCanvasDocx(
+        sampleDocument([
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "rich-text",
+            blockId: "p1",
+            text: `As [the plan](octant:canvas/${id}) and [the review](octant:thread/${id}) say.`,
+          },
+        ]),
+      ),
+    );
+    expect(text).toContain("As the plan and the review say.");
+    expect(text).not.toContain("octant:");
+  });
 });

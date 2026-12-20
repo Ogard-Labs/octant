@@ -10,6 +10,8 @@ import {
   canvasDocumentProse,
   canvasDocumentShowsContents,
   canvasPageSizeMm,
+  canvasPlainInlineReferences,
+  canvasPlainReading,
   canvasRenderFootnoteReferences,
   canvasResolveCrossReferences,
   type CanvasDocumentProse,
@@ -236,8 +238,9 @@ function renderRichTextLines(text: string, links: DocxLinkRef[]): ReadonlyArray<
 
 /**
  * A prose block's text as Word reads it: footnote definitions taken out (they
- * become Word footnotes), each call marked for its run, and each reference to
- * a numbered block written as its number.
+ * become Word footnotes), each call marked for its run, each reference to a
+ * numbered block written as its number, and a Canvas or a thread named inline
+ * written as its name.
  */
 function wordProse(blockId: string, text: string, prose: CanvasDocumentProse): string {
   const withNotes = canvasRenderFootnoteReferences(
@@ -245,7 +248,9 @@ function wordProse(blockId: string, text: string, prose: CanvasDocumentProse): s
     prose.footnotes.numbers.get(blockId),
     footnoteCall,
   );
-  return canvasResolveCrossReferences(withNotes, prose.figures, (label) => label);
+  return canvasPlainInlineReferences(
+    canvasResolveCrossReferences(withNotes, prose.figures, (label) => label),
+  );
 }
 
 /**
@@ -261,7 +266,7 @@ function captionXml(
   const figure = prose.figures.get(String(block.blockId));
   if (figure === undefined) return [];
   const sequence = figure.numbering === "table" ? "Table" : "Figure";
-  const caption = canvasResolveCrossReferences(figure.caption, prose.figures, (label) => label);
+  const caption = canvasPlainReading(figure.caption, prose);
   return [
     `<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr><w:r><w:t xml:space="preserve">${sequence} </w:t></w:r><w:fldSimple w:instr=" SEQ ${sequence} \\* ARABIC "><w:r><w:t>${String(figure.number)}</w:t></w:r></w:fldSimple><w:r><w:t xml:space="preserve">. </w:t></w:r>${renderInlineRuns(caption, links)}</w:p>`,
   ];
@@ -513,7 +518,7 @@ function footnotesXml(
     .map(
       (note) =>
         `<w:footnote w:id="${String(note.number)}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>${renderInlineRuns(
-          canvasResolveCrossReferences(note.text, prose.figures, (label) => label),
+          canvasPlainReading(note.text, prose),
           links,
         )}</w:p></w:footnote>`,
     );
@@ -576,7 +581,7 @@ export function buildCanvasDocx(
     for (const note of uncited) {
       bodyNodes.push(
         paragraphXml(
-          `${String(note.number)}. ${canvasResolveCrossReferences(note.text, prose.figures, (label) => label)}`,
+          `${String(note.number)}. ${canvasPlainReading(note.text, prose)}`,
           links,
           "FootnoteText",
         ),

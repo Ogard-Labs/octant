@@ -848,6 +848,12 @@ interface size.
   document content, drawn in the look, not an interface chip. In print a cover sets
   the header on a first page of its own, the title at `--oct-text-2xl`
   ([Canvas](docs/design/canvas.md#finished-documents)).
+- **The document editor** keeps the reader's prose recipe, so editing text
+  and reading it set the same lines. Its formatting bar is a row of small icon
+  buttons on the surface colour with a hairline, sticky over the text; the `/`
+  and `@` menus are the composer's typeahead float under the caret. A
+  Canvas or a thread named in text is an inline reference
+  ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).
 - A title is never the size and weight of the text it heads. A fact in a list
   is its name in muted ink and its value in primary ink.
 

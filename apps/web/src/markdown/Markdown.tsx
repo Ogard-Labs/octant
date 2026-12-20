@@ -1,3 +1,4 @@
+import { CANVAS_INLINE_REFERENCE_HREF } from "@octant/contracts/canvas-inline-reference";
 import { parseConnectedGithubPullRequestUrl } from "@octant/domain";
 import {
   PullRequestReferenceChip,
@@ -25,6 +26,7 @@ import {
 import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { LazyInlineReferenceLink } from "../canvas/references/LazyInlineReferenceLink";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { AppWindow, ExternalLink, Link } from "../ui/icons";
 import { READING_LINK_CLASS } from "../ui/InlineReference";
@@ -84,7 +86,9 @@ export interface MarkdownProps {
   /**
    * A Canvas document's prose: links to `#block-<id>` and `#footnote-<n>` are
    * kept as links within the document (a footnote call raised as a
-   * superscript) instead of being dropped as non-web addresses.
+   * superscript), and a Canvas or a thread named by an `octant:` link is
+   * checked and drawn as a reference, instead of being dropped as non-web
+   * addresses.
    */
   readonly documentFragments?: boolean;
 }
@@ -284,6 +288,10 @@ const components: Components = {
         children
       ) : isDocumentFragment(href) ? (
         <DocumentFragmentLink href={href}>{children}</DocumentFragmentLink>
+      ) : CANVAS_INLINE_REFERENCE_HREF.test(href) ? (
+        <LazyInlineReferenceLink href={href} name={collectText(children)}>
+          {children}
+        </LazyInlineReferenceLink>
       ) : isHttpUrl(href) ? (
         <MarkdownLink href={href}>{children}</MarkdownLink>
       ) : (
@@ -432,9 +440,14 @@ function isDocumentFragment(href: string): boolean {
   return DOCUMENT_FRAGMENT.test(href);
 }
 
-/** A Canvas document keeps its own fragments, and every other link as the transcript does. */
+/**
+ * A Canvas document keeps its own fragments and the Canvases and threads it
+ * names, and every other link as the transcript does.
+ */
 function documentFragmentOrHttpUrls(url: string): string {
-  return isDocumentFragment(url) ? url : onlyHttpUrls(url);
+  return isDocumentFragment(url) || CANVAS_INLINE_REFERENCE_HREF.test(url)
+    ? url
+    : onlyHttpUrls(url);
 }
 
 /**

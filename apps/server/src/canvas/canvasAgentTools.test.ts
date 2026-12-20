@@ -707,6 +707,7 @@ describe("createCanvasAgentTools", () => {
       })
     ).result as { documentGuide?: string; example?: { document?: unknown } };
     expect(guide.documentGuide).toContain("numbered figures");
+    expect(guide.documentGuide).toContain("octant:canvas/<canvasId>");
     expect(guide.example?.document).toMatchObject({ contents: true });
 
     const setup = {

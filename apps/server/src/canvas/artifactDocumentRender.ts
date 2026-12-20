@@ -53,8 +53,8 @@ import {
   canvasDocumentProse,
   canvasDocumentShowsContents,
   canvasPlainProse,
+  canvasPlainReading,
   canvasPrintPageCss,
-  canvasResolveCrossReferences,
   type CanvasDocumentProse,
 } from "@octant/domain/canvas-document-policy";
 import {
@@ -595,9 +595,7 @@ function captioned(
 ): ReadonlyArray<Piece> {
   const figure = prose.figures.get(String(block.blockId));
   if (figure === undefined) return pieces;
-  const caption = reading(
-    canvasResolveCrossReferences(figure.caption, prose.figures, (label) => label),
-  );
+  const caption = reading(canvasPlainReading(figure.caption, prose));
   const label = `${figure.label}.`;
   const line = styled(
     `**${label}** ${caption}`,

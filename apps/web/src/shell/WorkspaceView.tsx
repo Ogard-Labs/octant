@@ -100,6 +100,7 @@ import type { ImageGenerationClient } from "@octant/client-runtime/image-generat
 import type { CanvasInventoryEntry, ImageGenerationProfileView } from "@octant/contracts";
 import type { CanvasDesignBrand, CanvasId } from "@octant/contracts/canvas";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import type { CanvasOpenRequest } from "../canvas/references/useCanvasInlineReferences";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import type {
   CanvasContextSelection,
@@ -806,6 +807,8 @@ export interface WorkspaceViewProps {
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly onOpenCanvas?: (entry: CanvasInventoryEntry) => void;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
+  /** Opens a Canvas a document names, in a tab. */
+  readonly onOpenCanvasTab?: (request: CanvasOpenRequest) => void;
   /** Opens the dock's Canvas tool on this Canvas, beside the thread that wrote it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
   readonly onCanvasReferencesObserved?: (
@@ -3293,6 +3296,7 @@ function renderNonCodeTab(
           {...(props.onStartPlanTask === undefined
             ? {}
             : { onStartPlanTask: props.onStartPlanTask })}
+          {...(props.onOpenCanvasTab === undefined ? {} : { onOpenCanvas: props.onOpenCanvasTab })}
         />
       </Suspense>
     );

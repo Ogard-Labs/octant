@@ -4,7 +4,7 @@ import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
 import {
   canvasDocumentProse,
   canvasPlainProse,
-  canvasResolveCrossReferences,
+  canvasPlainReading,
   type CanvasDocumentProse,
 } from "./canvasDocumentPolicy";
 import {
@@ -728,8 +728,9 @@ function activeShareBlocks(
 /**
  * The blocks a share draws, each as the document reads it: a figure's caption
  * leaves the block for the share's document part, and prose has its
- * references written as their numbers ("Figure 2") and its footnote calls as
- * `[n]`, its notes drawn at the end. Prose that held only footnotes is left
+ * references written as their numbers ("Figure 2"), its footnote calls as
+ * `[n]`, and each Canvas or thread it names inline as the name alone, its
+ * notes drawn at the end. Prose that held only footnotes is left
  * out, as it draws nothing.
  */
 function documentShareBlocks(
@@ -766,11 +767,11 @@ function sharedDocumentSetup(
   const figures = [...prose.figures.values()].map((figure) => ({
     blockId: decodeCanvasBlockId(figure.blockId),
     label: figure.label,
-    caption: canvasResolveCrossReferences(figure.caption, prose.figures, (label) => label),
+    caption: canvasPlainReading(figure.caption, prose),
   }));
   const notes = prose.footnotes.notes.map((note) => ({
     number: note.number,
-    text: canvasResolveCrossReferences(note.text, prose.figures, (label) => label),
+    text: canvasPlainReading(note.text, prose),
   }));
   const shared: CanvasShareDocumentSetup = {
     ...(setup?.subtitle === undefined ? {} : { subtitle: setup.subtitle }),

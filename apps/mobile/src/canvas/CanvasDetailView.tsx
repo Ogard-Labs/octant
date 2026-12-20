@@ -45,7 +45,7 @@ import { decodeCanvasTagCommand } from "@octant/contracts/canvas-tags";
 import {
   canvasDocumentProse,
   canvasPlainProse,
-  canvasResolveCrossReferences,
+  canvasPlainReading,
   type CanvasDocumentProse,
 } from "@octant/domain/canvas-document-policy";
 import { CanvasLookPalette, radii, space, typography, useTheme } from "../../design-system";
@@ -956,11 +956,7 @@ function CanvasBlockSummary(props: CanvasBlockSummaryProps) {
   const figure = props.prose?.figures.get(String(props.block.blockId));
   const body = <CanvasBlockBody {...props} />;
   if (figure === undefined || props.prose === undefined) return body;
-  const caption = canvasResolveCrossReferences(
-    figure.caption,
-    props.prose.figures,
-    (label) => label,
-  );
+  const caption = canvasPlainReading(figure.caption, props.prose);
   return (
     <View style={styles.figure}>
       {body}

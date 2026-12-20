@@ -1,8 +1,14 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import { canvasResolvedProse } from "@octant/domain/canvas-document-policy";
 import { createElement, useContext, useEffect, useRef, useState } from "react";
+import { lazyOr } from "../../lib/lazyOr";
 import { Markdown } from "../../markdown/Markdown";
 import { CanvasDocumentProseContext } from "../canvasDocumentProseContext";
+import type {
+  RichTextBlockInsert,
+  RichTextEditorProps,
+  RichTextReferenceOption,
+} from "../editor/RichTextEditor";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { isSafeLinkHref } from "../canvasRuntime";
@@ -26,7 +32,48 @@ export interface CanvasDocumentEditRuntime {
   readonly errorMessage?: string;
   readonly statusMessage?: string;
   readonly onDiscardReload?: () => void;
+  /** Adds a typed block after this one: what `/` in the text editor inserts. */
+  readonly onInsertBlockAfter?: (blockId: string, kind: RichTextBlockInsert) => void;
+  /** What `@` in the text editor may name, as the host lists it for this window. */
+  readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
 }
+
+/**
+ * The Markdown itself, in a text box: how a person edits when they ask for the
+ * source, and what stands in while the editor loads or if it cannot.
+ */
+function MarkdownSourceEditor(props: RichTextEditorProps & { readonly standIn?: boolean }) {
+  const [draft, setDraft] = useState(props.text);
+  return (
+    <OctantTextarea
+      aria-label={props.label}
+      // Standing in while the editor loads, it neither takes focus nor ends
+      // the edit when focus moves on to the editor.
+      autoFocus={props.standIn !== true}
+      className="canvas-block__rich-text-input"
+      {...(props.standIn === true ? {} : { onBlur: props.onDone })}
+      onChange={(event) => {
+        const next = event.target.value;
+        setDraft(next);
+        if (next.trim().length === 0) return;
+        props.onChange(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" || ((event.metaKey || event.ctrlKey) && event.key === "Enter")) {
+          props.onDone();
+        }
+      }}
+      rows={Math.max(3, Math.min(14, draft.split("\n").length + 1))}
+      value={draft}
+    />
+  );
+}
+
+/** The document editor and its styles load when a person first edits text. */
+const LazyRichTextEditor = lazyOr<RichTextEditorProps>(
+  async () => (await import("../editor/RichTextEditor")).RichTextEditor,
+  (props) => <MarkdownSourceEditor {...props} standIn />,
+);
 
 const headingLevel = (level: number): 1 | 2 | 3 | 4 | 5 | 6 => {
   if (level >= 1 && level <= 6) return level as 1 | 2 | 3 | 4 | 5 | 6;
@@ -89,6 +136,11 @@ export function TextBlocks({
       : "";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(blockText);
+  // Text is edited in the document editor unless the person asks for the
+  // Markdown; a change from elsewhere while it is open starts it again on the
+  // new text.
+  const [source, setSource] = useState(false);
+  const [editorGeneration, setEditorGeneration] = useState(0);
   const prose = useContext(CanvasDocumentProseContext);
   // What the reader sees: references written as their numbers and footnote
   // calls raised, the notes themselves drawn at the end of the document. The
@@ -112,6 +164,7 @@ export function TextBlocks({
     if (blockText !== lastCommittedTextRef.current) {
       lastCommittedTextRef.current = blockText;
       setDraft(blockText);
+      setEditorGeneration((generation) => generation + 1);
     }
   }, [block.blockId, blockText]);
 
@@ -125,6 +178,7 @@ export function TextBlocks({
     lastCommittedTextRef.current = blockText;
     setDraft(blockText);
     setEditing(false);
+    setSource(false);
   };
 
   switch (block.kind) {
@@ -166,34 +220,32 @@ export function TextBlocks({
     }
     case "rich-text": {
       if (editing && editRuntime !== undefined) {
+        const blockId = String(block.blockId);
+        const insertAfter = editRuntime.onInsertBlockAfter;
+        const editorProps: RichTextEditorProps = {
+          text: lastCommittedTextRef.current,
+          label: `Edit text block ${blockId}`,
+          onChange: (next) => {
+            setDraft(next);
+            lastCommittedTextRef.current = next;
+            editRuntime.onUpdateBlock({ ...block, text: next }, `rich-text:${blockId}`);
+          },
+          onDone: finishEditing,
+          ...(source ? {} : { onEditSource: () => setSource(true) }),
+          ...(insertAfter === undefined
+            ? {}
+            : { onInsertBlock: (kind: RichTextBlockInsert) => insertAfter(blockId, kind) }),
+          ...(editRuntime.searchReferences === undefined
+            ? {}
+            : { searchReferences: editRuntime.searchReferences }),
+        };
         return (
           <div className="canvas-block__rich-text-editor">
-            <OctantTextarea
-              aria-label={`Edit text block ${String(block.blockId)}`}
-              autoFocus
-              className="canvas-block__rich-text-input"
-              onBlur={finishEditing}
-              onChange={(event) => {
-                const next = event.target.value;
-                setDraft(next);
-                if (next.trim().length === 0) return;
-                lastCommittedTextRef.current = next;
-                editRuntime.onUpdateBlock(
-                  { ...block, text: next },
-                  `rich-text:${String(block.blockId)}`,
-                );
-              }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Escape" ||
-                  ((event.metaKey || event.ctrlKey) && event.key === "Enter")
-                ) {
-                  finishEditing();
-                }
-              }}
-              rows={Math.max(3, Math.min(14, draft.split("\n").length + 1))}
-              value={draft}
-            />
+            {source ? (
+              <MarkdownSourceEditor key={`source-${String(editorGeneration)}`} {...editorProps} />
+            ) : (
+              <LazyRichTextEditor key={`editor-${String(editorGeneration)}`} {...editorProps} />
+            )}
           </div>
         );
       }

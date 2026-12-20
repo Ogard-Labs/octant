@@ -9,8 +9,10 @@ import {
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { CanvasDocument } from "../canvas/CanvasDocument";
+import { RichTextEditor } from "../canvas/editor/RichTextEditor";
 import { chatProvenance } from "../canvas/test-fixtures";
 import {
+  CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
   CANVAS_LOOK_PLANS_SCENE,
@@ -265,6 +267,36 @@ const FINISHED_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
+/** Text in the document editor: every form it edits, and a Canvas named inline. */
+const EDITOR_TEXT = [
+  "## Rollout",
+  "Ship **behind a flag**, watch *errors*, and drop ~~the old path~~ with `cleanup()`. The plan is in [Q3 plan](octant:canvas/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b).",
+  "- Enable for staff\n- Enable for everyone",
+  "- [x] Write the migration\n- [ ] Remove the flag",
+  "> Keep the old path until the numbers hold.",
+  "| Stage | Share |\n| :---- | ----: |\n| Staff | 2% |\n| Everyone | 100% |",
+].join("\n\n");
+
+function DocumentEditorScene() {
+  return (
+    <div aria-label="Document editor" className="visual-check__looks" role="group">
+      <div className="visual-check__look">
+        <div className="canvas-view">
+          <div className="canvas-block__rich-text-editor">
+            <RichTextEditor
+              label="Edit text"
+              onChange={() => undefined}
+              onDone={() => undefined}
+              onEditSource={() => undefined}
+              text={EDITOR_TEXT}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -309,6 +341,11 @@ export const CANVAS_LOOK_RENDERERS = [
       await drawn('.canvas-view[data-look="dark"] .canvas-view__notes')();
       await facesLoaded();
     },
+  },
+  {
+    id: CANVAS_DOCUMENT_EDITOR_SCENE,
+    render: () => <DocumentEditorScene />,
+    settled: drawn(".rich-text-editor__content table"),
   },
   {
     id: CANVAS_LOOK_PLANS_SCENE,

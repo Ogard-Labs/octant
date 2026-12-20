@@ -4799,3 +4799,44 @@ describe("map block validation", () => {
     );
   });
 });
+
+describe("inline references in a document's text", () => {
+  const canvasId = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+
+  it("admits a Canvas or a thread named inline, and an octant: address inside code", () => {
+    const definition = validateCanvasDefinition(
+      withBlocks([
+        richText(
+          "intro",
+          `See [the plan](octant:canvas/${canvasId}) and [the review](octant:thread/${canvasId}); \`<octant:anything>\` is code. Octant: the app.`,
+        ),
+      ]),
+    );
+    expect(definition.blocks).toHaveLength(1);
+  });
+
+  it("refuses any other octant: address, wherever Markdown reads one", () => {
+    for (const text of [
+      `See [a file](octant:file/${canvasId}).`,
+      "See [the plan](octant:canvas/not-an-id).",
+      `See <octant:canvas/${canvasId}>.`,
+      `See [the plan][p].\n\n[p]: octant:canvas/${canvasId}`,
+    ]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([richText("intro", text)])),
+        "malformed-inline-reference",
+      );
+    }
+  });
+
+  it("leaves an earlier document's octant: links as they were written", () => {
+    const definition = validateCanvasDefinition({
+      ...baseDefinition,
+      schemaVersion: 36,
+      blocks: [
+        { ...richText("intro", `See [a file](octant:file/${canvasId}).`), schemaVersion: 36 },
+      ],
+    });
+    expect(definition.blocks).toHaveLength(1);
+  });
+});

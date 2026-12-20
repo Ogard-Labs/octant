@@ -1,0 +1,592 @@
+import { setBlockType, toggleMark } from "prosemirror-commands";
+import { dropCursor } from "prosemirror-dropcursor";
+import { gapCursor } from "prosemirror-gapcursor";
+import { history, redo, undo, undoDepth, redoDepth } from "prosemirror-history";
+import { EditorState, type Command } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type ReactNode,
+} from "react";
+import { Code, Link, List, ListChecks, Quote, Redo2, SquareCode, Undo2 } from "../../ui/icons";
+import { Bold, Italic, ListOrdered, Strikethrough, TableIcon } from "../../ui/icons/editorIcons";
+import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantListbox, OctantListboxOption } from "../../ui/base/OctantListbox";
+import { isSafeLinkHref } from "../canvasRuntime";
+import {
+  addColumnAfter,
+  addRowAfter,
+  blockActive,
+  deleteColumn,
+  deleteRow,
+  insertTable,
+  inList,
+  markActive,
+  removeLink,
+  richTextInputRules,
+  richTextKeymaps,
+  selectionAtEnd,
+  setLink,
+  toggleCodeBlock,
+  toggleHeading,
+  toggleList,
+  wrapInQuote,
+} from "./richTextCommands";
+import { readRichText, writeRichText, type RichTextSource } from "./richTextMarkdown";
+import { richTextSchema as schema } from "./richTextSchema";
+import "./richTextEditor.css";
+
+/** A typed block the `/` menu adds after the text, never markup inside it. */
+export type RichTextBlockInsert = "callout" | "table";
+
+/** Something text may mention: its address in the document, and how the menu names it. */
+export interface RichTextReferenceOption {
+  readonly href: string;
+  readonly title: string;
+  readonly meta: string;
+}
+
+export interface RichTextEditorProps {
+  /** The block's stored Markdown. */
+  readonly text: string;
+  readonly label: string;
+  /** The Markdown after an edit, written a moment after typing pauses. */
+  readonly onChange: (text: string) => void;
+  /** The person is done: Escape, Mod-Enter, Done, or focus leaving the editor. */
+  readonly onDone: () => void;
+  /** Edit the Markdown itself instead. */
+  readonly onEditSource?: () => void;
+  readonly onInsertBlock?: (kind: RichTextBlockInsert) => void;
+  /** What `@` may mention, as the host lists it for this window. */
+  readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+}
+
+const TABLE_TOOLS: ReadonlyArray<{ readonly label: string; readonly command: Command }> = [
+  { label: "Add row", command: addRowAfter },
+  { label: "Add column", command: addColumnAfter },
+  { label: "Delete row", command: deleteRow },
+  { label: "Delete column", command: deleteColumn },
+];
+
+/** How long typing pauses before the edit is written. */
+const WRITE_DELAY_MS = 250;
+
+interface MenuItem {
+  readonly id: string;
+  readonly label: string;
+  readonly meta?: string;
+  readonly run: (view: EditorView) => void;
+}
+
+interface OpenMenu {
+  readonly kind: "slash" | "mention";
+  /** Where the `/` or `@` that opened it stands. */
+  readonly from: number;
+  readonly query: string;
+}
+
+const SLASH = /^\/([A-Za-z ]{0,24})$/;
+const MENTION = /(?:^|\s)@([^\s@]{0,40})$/;
+
+function openMenuAt(state: EditorState, mentions: boolean): OpenMenu | undefined {
+  const { $from, empty } = state.selection;
+  if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code === true) return undefined;
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc");
+  const slash = SLASH.exec(before);
+  if (slash !== null) {
+    return { kind: "slash", from: $from.pos - slash[0].length, query: slash[1] ?? "" };
+  }
+  if (!mentions) return undefined;
+  const mention = MENTION.exec(before);
+  if (mention === null) return undefined;
+  const query = mention[1] ?? "";
+  return { kind: "mention", from: $from.pos - query.length - 1, query };
+}
+
+/** The menu stands under the `/` or `@` that opened it, inside the editor. */
+function menuPlace(
+  view: EditorView | undefined,
+  root: HTMLElement | null,
+  from: number,
+): { readonly top: number; readonly left: number } | undefined {
+  if (view === undefined || root === null) return undefined;
+  try {
+    const caret = view.coordsAtPos(from);
+    const box = root.getBoundingClientRect();
+    return { top: caret.bottom - box.top + 4, left: Math.max(0, caret.left - box.left) };
+  } catch {
+    return undefined;
+  }
+}
+
+function runAfterTrigger(view: EditorView, menu: OpenMenu, command: Command): void {
+  const { state } = view;
+  view.dispatch(state.tr.delete(menu.from, state.selection.from));
+  command(view.state, view.dispatch, view);
+  view.focus();
+}
+
+export function RichTextEditor(props: RichTextEditorProps) {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | undefined>(undefined);
+  const sourceRef = useRef<RichTextSource>(readRichText(props.text));
+  const writtenRef = useRef(props.text);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const [state, setState] = useState<EditorState | undefined>(undefined);
+  const [menu, setMenu] = useState<OpenMenu | undefined>(undefined);
+  const [menuIndex, setMenuIndex] = useState(0);
+  const [mentionItems, setMentionItems] = useState<ReadonlyArray<MenuItem>>([]);
+  const [linkDraft, setLinkDraft] = useState<string | undefined>(undefined);
+  const [notice, setNotice] = useState<string | undefined>(undefined);
+  const menuId = useId();
+  const menuRef = useRef<{ items: ReadonlyArray<MenuItem>; index: number; open?: OpenMenu }>({
+    items: [],
+    index: 0,
+  });
+
+  const write = useCallback(() => {
+    if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+    timerRef.current = undefined;
+    const view = viewRef.current;
+    if (view === undefined) return;
+    const result = writeRichText(sourceRef.current, view.state.doc);
+    if (result.kind === "refused") {
+      setNotice("This change would add HTML, which a document does not keep. Undo it to save.");
+      return;
+    }
+    if (result.kind === "empty") {
+      setNotice("Empty text is not saved. Write something, or delete the block.");
+      return;
+    }
+    setNotice(undefined);
+    if (result.text === writtenRef.current) return;
+    writtenRef.current = result.text;
+    propsRef.current.onChange(result.text);
+  }, []);
+
+  const finish = useCallback(() => {
+    write();
+    propsRef.current.onDone();
+  }, [write]);
+
+  const slashItems = useCallback((): ReadonlyArray<MenuItem> => {
+    const command = (id: string, label: string, run: Command, meta?: string): MenuItem => ({
+      id,
+      label,
+      ...(meta === undefined ? {} : { meta }),
+      run: (view) => {
+        const open = menuRef.current.open;
+        if (open !== undefined) runAfterTrigger(view, open, run);
+      },
+    });
+    const items: MenuItem[] = [
+      command("paragraph", "Text", setBlockType(schema.nodes.paragraph)),
+      command("h2", "Heading", toggleHeading(2)),
+      command("h3", "Subheading", toggleHeading(3)),
+      command("bullet", "Bulleted list", toggleList(schema.nodes.bullet_list)),
+      command("ordered", "Numbered list", toggleList(schema.nodes.ordered_list)),
+      command("task", "Task list", toggleList(schema.nodes.bullet_list, true)),
+      command("quote", "Quote", wrapInQuote),
+      command("code", "Code", toggleCodeBlock()),
+      command("table", "Table in the text", insertTable),
+    ];
+    const insert = propsRef.current.onInsertBlock;
+    if (insert !== undefined) {
+      const block = (kind: RichTextBlockInsert, label: string): MenuItem =>
+        command(
+          `block-${kind}`,
+          label,
+          (state, dispatch) => {
+            if (dispatch !== undefined) insert(kind);
+            return true;
+          },
+          "A block after this text",
+        );
+      items.push(block("callout", "Callout"), block("table", "Table"));
+    }
+    return items;
+  }, []);
+
+  const visibleItems: ReadonlyArray<MenuItem> =
+    menu === undefined
+      ? []
+      : menu.kind === "slash"
+        ? slashItems().filter((item) =>
+            item.label.toLowerCase().includes(menu.query.trim().toLowerCase()),
+          )
+        : mentionItems;
+  menuRef.current = {
+    items: visibleItems,
+    index: Math.min(menuIndex, Math.max(0, visibleItems.length - 1)),
+    ...(menu === undefined ? {} : { open: menu }),
+  };
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (mount === null) return undefined;
+    const doc = sourceRef.current.doc;
+    const view: EditorView = new EditorView(mount, {
+      state: EditorState.create({
+        doc,
+        selection: selectionAtEnd(doc),
+        plugins: [
+          history(),
+          ...richTextKeymaps(),
+          richTextInputRules(),
+          dropCursor({ class: "rich-text-editor__drop" }),
+          gapCursor(),
+        ],
+      }),
+      attributes: {
+        class: "rich-text-editor__content chat-rich-text",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": propsRef.current.label,
+        "aria-controls": menuId,
+      },
+      handleKeyDown: (_view, event) => {
+        const current = menuRef.current;
+        if (current.open !== undefined && current.items.length > 0) {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            setMenuIndex((index) => (index + step + current.items.length) % current.items.length);
+            return true;
+          }
+          if (event.key === "Enter" || event.key === "Tab") {
+            current.items[current.index]?.run(view);
+            setMenu(undefined);
+            return true;
+          }
+        }
+        if (event.key === "Escape") {
+          if (current.open !== undefined) setMenu(undefined);
+          else finish();
+          return true;
+        }
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          finish();
+          return true;
+        }
+        return false;
+      },
+      dispatchTransaction: (tr) => {
+        const next = view.state.apply(tr);
+        view.updateState(next);
+        setState(next);
+        const opened = openMenuAt(next, propsRef.current.searchReferences !== undefined);
+        setMenu((previous) => {
+          if (opened === undefined) return undefined;
+          if (previous?.kind !== opened.kind || previous.query !== opened.query) setMenuIndex(0);
+          return opened;
+        });
+        if (tr.docChanged) {
+          if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(write, WRITE_DELAY_MS);
+        }
+      },
+    });
+    viewRef.current = view;
+    setState(view.state);
+    view.focus();
+    return () => {
+      write();
+      view.destroy();
+      viewRef.current = undefined;
+    };
+  }, [finish, menuId, write]);
+
+  // The mention list follows the query, as the host answers it.
+  const mentionQuery = menu?.kind === "mention" ? menu.query : undefined;
+  useEffect(() => {
+    const search = propsRef.current.searchReferences;
+    if (mentionQuery === undefined || search === undefined) {
+      setMentionItems([]);
+      return undefined;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      void search(mentionQuery).then(
+        (options) => {
+          if (!current) return;
+          setMentionItems(
+            options.map((option) => ({
+              id: option.href,
+              label: option.title,
+              meta: option.meta,
+              run: (view) => {
+                const open = menuRef.current.open;
+                if (open === undefined) return;
+                const link = schema.marks.link.create({ href: option.href, title: null });
+                const tr = view.state.tr.replaceWith(
+                  open.from,
+                  view.state.selection.from,
+                  schema.text(option.title, [link]),
+                );
+                tr.insertText(" ").removeStoredMark(schema.marks.link);
+                view.dispatch(tr);
+                view.focus();
+              },
+            })),
+          );
+        },
+        () => {
+          if (current) setMentionItems([]);
+        },
+      );
+    }, 120);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [mentionQuery]);
+
+  const run = (command: Command) => {
+    const view = viewRef.current;
+    if (view === undefined) return;
+    command(view.state, view.dispatch, view);
+    view.focus();
+  };
+
+  const applyLink = () => {
+    const href = linkDraft?.trim() ?? "";
+    setLinkDraft(undefined);
+    if (href === "") {
+      run(removeLink);
+      return;
+    }
+    if (!isSafeLinkHref(href)) {
+      setNotice("A link goes to an http or https address.");
+      return;
+    }
+    run(setLink(href));
+  };
+
+  const onBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && rootRef.current?.contains(next) === true) return;
+    finish();
+  };
+
+  const tool = (label: string, icon: ReactNode, command: Command, pressed?: boolean): ReactNode => (
+    <OctantIconButton
+      aria-pressed={pressed}
+      disabled={state === undefined || !command(state)}
+      key={label}
+      label={label}
+      onClick={() => run(command)}
+      onMouseDown={(event) => event.preventDefault()}
+      size="icon-sm"
+    >
+      {icon}
+    </OctantIconButton>
+  );
+
+  const inTable =
+    state !== undefined &&
+    state.selection.$from.depth > 2 &&
+    state.selection.$from.node(state.selection.$from.depth).type === schema.nodes.table_cell;
+  const activeIndex = menuRef.current.index;
+
+  return (
+    <div className="rich-text-editor" onBlur={onBlur} ref={rootRef}>
+      <div aria-label="Formatting" className="rich-text-editor__toolbar" role="toolbar">
+        {tool(
+          "Bold",
+          <Bold aria-hidden="true" size={16} />,
+          toggleMark(schema.marks.strong),
+          state !== undefined && markActive(state, schema.marks.strong),
+        )}
+        {tool(
+          "Italic",
+          <Italic aria-hidden="true" size={16} />,
+          toggleMark(schema.marks.em),
+          state !== undefined && markActive(state, schema.marks.em),
+        )}
+        {tool(
+          "Strikethrough",
+          <Strikethrough aria-hidden="true" size={16} />,
+          toggleMark(schema.marks.strike),
+          state !== undefined && markActive(state, schema.marks.strike),
+        )}
+        {tool(
+          "Code",
+          <Code aria-hidden="true" size={16} />,
+          toggleMark(schema.marks.code),
+          state !== undefined && markActive(state, schema.marks.code),
+        )}
+        <OctantIconButton
+          aria-pressed={linkDraft !== undefined}
+          disabled={state === undefined || state.selection.empty}
+          label="Link"
+          onClick={() => setLinkDraft((draft) => (draft === undefined ? "https://" : undefined))}
+          onMouseDown={(event) => event.preventDefault()}
+          size="icon-sm"
+        >
+          <Link aria-hidden="true" size={16} />
+        </OctantIconButton>
+        <span aria-hidden="true" className="rich-text-editor__rule" />
+        {[2, 3].map((level) => (
+          <OctantButton
+            aria-pressed={
+              state !== undefined && blockActive(state, schema.nodes.heading, { level })
+            }
+            key={level}
+            onClick={() => run(toggleHeading(level))}
+            onMouseDown={(event) => event.preventDefault()}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {level === 2 ? "Heading" : "Subheading"}
+          </OctantButton>
+        ))}
+        {tool(
+          "Bulleted list",
+          <List aria-hidden="true" size={16} />,
+          toggleList(schema.nodes.bullet_list),
+          state !== undefined && inList(state, schema.nodes.bullet_list),
+        )}
+        {tool(
+          "Numbered list",
+          <ListOrdered aria-hidden="true" size={16} />,
+          toggleList(schema.nodes.ordered_list),
+          state !== undefined && inList(state, schema.nodes.ordered_list),
+        )}
+        {tool(
+          "Task",
+          <ListChecks aria-hidden="true" size={16} />,
+          toggleList(schema.nodes.bullet_list, true),
+        )}
+        {tool("Quote", <Quote aria-hidden="true" size={16} />, wrapInQuote)}
+        {tool(
+          "Code block",
+          <SquareCode aria-hidden="true" size={16} />,
+          toggleCodeBlock(),
+          state !== undefined && blockActive(state, schema.nodes.code_block),
+        )}
+        {tool("Table", <TableIcon aria-hidden="true" size={16} />, insertTable)}
+        <span aria-hidden="true" className="rich-text-editor__rule" />
+        {tool("Undo", <Undo2 aria-hidden="true" size={16} />, (s, d) =>
+          undoDepth(s) > 0 ? undo(s, d) : false,
+        )}
+        {tool("Redo", <Redo2 aria-hidden="true" size={16} />, (s, d) =>
+          redoDepth(s) > 0 ? redo(s, d) : false,
+        )}
+        <span className="rich-text-editor__spacer" />
+        {props.onEditSource === undefined ? null : (
+          <OctantButton
+            onClick={() => {
+              write();
+              props.onEditSource?.();
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Markdown
+          </OctantButton>
+        )}
+        <OctantButton onClick={finish} size="sm" type="button" variant="secondary">
+          Done
+        </OctantButton>
+      </div>
+      {linkDraft === undefined ? null : (
+        <form
+          className="rich-text-editor__link"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyLink();
+          }}
+        >
+          <OctantInput
+            aria-label="Link address"
+            autoFocus
+            onChange={(event) => setLinkDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setLinkDraft(undefined);
+                viewRef.current?.focus();
+              }
+            }}
+            type="url"
+            value={linkDraft}
+          />
+          <OctantButton size="sm" type="submit" variant="secondary">
+            Apply
+          </OctantButton>
+        </form>
+      )}
+      {inTable ? (
+        <div aria-label="Table" className="rich-text-editor__table-tools" role="toolbar">
+          {TABLE_TOOLS.map((entry) => (
+            <OctantButton
+              disabled={state === undefined || !entry.command(state)}
+              key={entry.label}
+              onClick={() => run(entry.command)}
+              onMouseDown={(event) => event.preventDefault()}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {entry.label}
+            </OctantButton>
+          ))}
+        </div>
+      ) : null}
+      <div className="rich-text-editor__surface" ref={mountRef} />
+      {menu === undefined || visibleItems.length === 0 ? null : (
+        <div
+          className="thread-mention__typeahead rich-text-editor__menu"
+          style={menuPlace(viewRef.current, rootRef.current, menu.from)}
+        >
+          <OctantListbox
+            activeDescendantId={`${menuId}-${String(activeIndex)}`}
+            aria-label={menu.kind === "slash" ? "Insert" : "Canvases and threads you can name"}
+            as="ul"
+            className="thread-mention__list"
+            id={menuId}
+          >
+            {visibleItems.map((item, index) => (
+              <li className="thread-mention__option" key={item.id} role="presentation">
+                <OctantListboxOption
+                  id={`${menuId}-${String(index)}`}
+                  onClick={() => {
+                    const view = viewRef.current;
+                    if (view !== undefined) item.run(view);
+                    setMenu(undefined);
+                  }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setMenuIndex(index)}
+                  selected={index === activeIndex}
+                  size="sm"
+                  variant={index === activeIndex ? "secondary" : "ghost"}
+                >
+                  <span className="rich-text-editor__menu-label">{item.label}</span>
+                  {item.meta === undefined ? null : (
+                    <span className="thread-mention__meta">{item.meta}</span>
+                  )}
+                </OctantListboxOption>
+              </li>
+            ))}
+          </OctantListbox>
+        </div>
+      )}
+      {notice === undefined ? null : (
+        <p className="rich-text-editor__notice" role="status">
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}

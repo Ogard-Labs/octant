@@ -14,8 +14,13 @@ import {
   canvasDocumentProse,
   canvasDocumentShowsContents,
   canvasFigureNumbers,
+  canvasInlineReference,
+  canvasInlineReferenceHref,
+  canvasMalformedInlineReferences,
   canvasPageContentWidthPx,
+  canvasPlainInlineReferences,
   canvasPlainProse,
+  canvasPlainReading,
   canvasPrintPageCss,
   canvasPseudocodeRuns,
   canvasResolvedProse,
@@ -325,5 +330,68 @@ describe("code", () => {
     expect(runs.map((run) => run.text).join("")).toBe(
       'if total > 10 then\n  return "done" // finished',
     );
+  });
+});
+
+describe("inline references", () => {
+  const id = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+
+  it("reads what an octant: link names, and writes the link back", () => {
+    expect(canvasInlineReference(`octant:canvas/${id}`)).toEqual({ kind: "canvas", id });
+    expect(canvasInlineReference(`octant:thread/${id}`)).toEqual({ kind: "thread", id });
+    expect(canvasInlineReference(`octant:file/${id}`)).toBeUndefined();
+    expect(canvasInlineReferenceHref({ kind: "thread", id })).toBe(`octant:thread/${id}`);
+  });
+
+  it("writes each reference as its name alone, and leaves code and other links", () => {
+    const text = [
+      `See [the **plan**](octant:canvas/${id}) and [the review](octant:thread/${id} "Review").`,
+      `\`[kept](octant:canvas/${id})\` and [the site](https://example.com).`,
+    ].join("\n");
+    expect(canvasPlainInlineReferences(text)).toBe(
+      [
+        "See the **plan** and the review.",
+        `\`[kept](octant:canvas/${id})\` and [the site](https://example.com).`,
+      ].join("\n"),
+    );
+  });
+
+  it("finds every octant: address that is not a Canvas or a thread named inline", () => {
+    const document = documentOf([
+      {
+        blockId: "a",
+        schemaVersion: v,
+        kind: "rich-text",
+        text: `[ok](octant:canvas/${id}) [bad](octant:file/x) <octant:thread/${id}>\n\n[^n]: octant: a note`,
+      },
+      {
+        blockId: "b",
+        schemaVersion: v,
+        kind: "callout",
+        tone: "info",
+        text: `[d]: <octant:canvas/${id}>`,
+      },
+    ]);
+    expect(canvasMalformedInlineReferences(document.blocks)).toEqual([
+      { blockId: "a", href: "octant:file/x" },
+      { blockId: "a", href: `octant:thread/${id}` },
+      { blockId: "b", href: `octant:canvas/${id}` },
+    ]);
+  });
+
+  it("writes references as names in plain prose, captions, and notes", () => {
+    const document = documentOf([
+      {
+        blockId: "a",
+        schemaVersion: v,
+        kind: "rich-text",
+        text: `As [the plan](octant:canvas/${id}) says.[^1]\n\n[^1]: See [the review](octant:thread/${id}).`,
+      },
+    ]);
+    const prose = canvasDocumentProse(document.blocks);
+    expect(canvasPlainProse("a", "As [the plan](octant:canvas/" + id + ") says.", prose)).toBe(
+      "As the plan says.",
+    );
+    expect(canvasPlainReading(prose.footnotes.notes[0]?.text ?? "", prose)).toBe("See the review.");
   });
 });
