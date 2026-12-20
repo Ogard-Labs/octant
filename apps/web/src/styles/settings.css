@@ -1205,12 +1205,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   font-weight: var(--oct-weight-medium);
 }
 
-.settings-search-results__empty {
-  margin: 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-type-meta);
-}
-
 .settings-view__content {
   container: settings-content / inline-size;
   min-width: 0;
