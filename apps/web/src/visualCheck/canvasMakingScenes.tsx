@@ -159,6 +159,9 @@ const [CHOICE_QUESTION] = CHOICE_DOCUMENT.blocks.flatMap((block) =>
 );
 if (CHOICE_QUESTION === undefined) throw new Error("The scene's choice has no question.");
 
+/** The version of the Calm specimen the host pinned when the person chose it. */
+const CALM_VERSION_ID = "00000000-0000-4000-8000-0000000000c2";
+
 /** The person's saved answer: Calm, chosen against the question as it reads now. */
 const CHOSEN_CALM = decodeCanvasChoiceAnswersOutcome({
   kind: "ready",
@@ -171,6 +174,22 @@ const CHOSEN_CALM = decodeCanvasChoiceAnswersOutcome({
       questionFingerprint: canvasChoiceQuestionFingerprint(CHOICE_QUESTION),
       selectedOptionIds: ["calm"],
       selectedLabels: ["Calm"],
+      keeps: [
+        {
+          optionId: "calm",
+          label: "Calm",
+          canvasId: CALM_ID,
+          versionId: CALM_VERSION_ID,
+          keep: "look",
+        },
+        {
+          optionId: "calm",
+          label: "Calm",
+          canvasId: CALM_ID,
+          versionId: CALM_VERSION_ID,
+          keep: "template",
+        },
+      ],
       author: decodeCanvasActor({
         kind: "local-user",
         actorId: "00000000-0000-4000-8000-000000000002",
@@ -191,7 +210,7 @@ function ChoiceKeepScene() {
             canvasId: CANVAS_ID,
             load: async () => CHOSEN_CALM,
           },
-          keep: async () => ({ status: "kept", message: "Calm is in your looks now." }),
+          keep: { keep: async () => ({ status: "kept", message: "Calm is in your looks now." }) },
         }}
         definition={CHOICE_DOCUMENT}
       />

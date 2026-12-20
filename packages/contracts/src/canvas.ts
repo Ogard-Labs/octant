@@ -3433,8 +3433,8 @@ export const CANVAS_MAX_CHOICE_CANDIDATES = 20;
  * An option that stands for a look or a template an agent made in another
  * Canvas. Once the person chooses that option, the form offers to keep the
  * look that Canvas wears, or the Canvas as a template. The agent only names
- * the Canvas: keeping is the person's own act, from their window, and the
- * host reads the Canvas under that window's authority when they do.
+ * the Canvas: the host pins it, at its version then, with the person's
+ * answer, and keeping is the person's own act, from their window.
  */
 export const CanvasChoiceCandidate = Schema.Struct({
   questionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),

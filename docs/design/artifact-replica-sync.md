@@ -46,7 +46,9 @@ text fails the share filter.
 A `canvas-choice-answer` entry carries one change to a Canvas decision form's
 saved answers — a saved answer (`set`, with the question fingerprint, chosen
 option ids and labels, optional written answer or note, recommendation flag,
-author, and time) or a `clear` (with author and time) — with the artifact
+author, and time, never the `keeps` the admitting host pinned, which name
+versions on that computer and are dropped on the way out and on the way in) or
+a `clear` (with author and time) — with the artifact
 origin, a content hash over the canonical change, and `after`: for each other
 computer, the newest choice-answer entry on that Canvas its writer held when
 the change was made. It reuses the comment entry's ordering and admission rules

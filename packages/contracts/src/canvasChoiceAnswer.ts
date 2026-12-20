@@ -1,7 +1,8 @@
 import { Schema } from "effect";
 import { CanvasCommentContext } from "./canvasBoard";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CanvasActor, CanvasBlockId, CanvasId } from "./canvasIdentity";
+import { CanvasActor, CanvasBlockId, CanvasId, CanvasVersionId } from "./canvasIdentity";
+import { CANVAS_MAX_CHOICE_CANDIDATES } from "./canvas";
 import { UtcTimestamp } from "./events";
 import {
   MAX_CANVAS_CHOICE_NOTE_LENGTH,
@@ -43,6 +44,23 @@ const answerFields = {
   reviewContext: Schema.optional(CanvasCommentContext),
 };
 
+/**
+ * What one chosen option stood for when the host admitted the answer: the
+ * Canvas the choice block's candidate named, at its version then, with the
+ * option's label as the person saw it. Keeping it keeps that version and no
+ * other, so an agent that later points the option at another Canvas, or
+ * reworks the one it named, never changes what the person keeps. The host
+ * writes it; a request never carries one, and it stays on this computer.
+ */
+export const CanvasChoiceAnswerKeep = Schema.Struct({
+  optionId: OptionId,
+  label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  keep: Schema.Literals(["look", "template"]),
+});
+export type CanvasChoiceAnswerKeep = typeof CanvasChoiceAnswerKeep.Type;
+
 /** One saved answer, as stored and as the form reads it back. */
 export const CanvasChoiceAnswer = Schema.Struct({
   ...answerFields,
@@ -55,6 +73,10 @@ export const CanvasChoiceAnswer = Schema.Struct({
     Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))).check(
       Schema.isMaxLength(MAX_QUESTION_OPTIONS),
     ),
+  ),
+  /** What the chosen options stood for, pinned by the host; see {@link CanvasChoiceAnswerKeep}. */
+  keeps: Schema.optional(
+    Schema.Array(CanvasChoiceAnswerKeep).check(Schema.isMaxLength(CANVAS_MAX_CHOICE_CANDIDATES)),
   ),
   author: CanvasActor,
   answeredAt: UtcTimestamp,

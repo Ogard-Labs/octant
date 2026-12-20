@@ -25,7 +25,6 @@ import { useCanvasDefinition } from "./useCanvasDefinition";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
-import { canvasChoiceKeeper } from "./blocks/ChoiceKeepOffers";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
@@ -419,6 +418,17 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   const choiceRuntime = useMemo<CanvasChoiceRuntime | undefined>(() => {
     const thread = props.thread;
     if (loaded.kind !== "ready" || thread === undefined) return undefined;
+    const change = changeLibrary;
+    const choiceKeeper =
+      change === undefined
+        ? undefined
+        : async () =>
+            (await import("./blocks/choiceKeeper")).canvasChoiceKeeper({
+              canvasId: card.canvasId,
+              change,
+              load: client.choiceAnswers,
+              revise: client.reviseChoiceAnswers,
+            });
     const { provenance } = loaded.definition;
     if (
       provenance.mode !== thread.mode ||
@@ -429,8 +439,17 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     return {
       kind: "can-send",
       threadLabel: `the ${INLINE_CHOICE_MODE_NAMES[thread.mode]} thread`,
-      // A chosen look or template is kept through the person's own library.
-      ...(changeLibrary === undefined ? {} : { keep: canvasChoiceKeeper(changeLibrary) }),
+      // A chosen look or template is kept through the person's own library;
+      // the code that keeps it loads only when the person sends or keeps.
+      ...(choiceKeeper === undefined
+        ? {}
+        : {
+            keep: {
+              keep: async (offer) => (await choiceKeeper()).keep(offer),
+              record: async (block, response) =>
+                (await choiceKeeper()).record?.(block, response) ?? [],
+            },
+          }),
       onSend: async (block, response) => {
         const key = [String(card.canvasId), String(block.blockId), JSON.stringify(response)].join(
           ":",
@@ -465,7 +484,14 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         return sent;
       },
     };
-  }, [card.canvasId, changeLibrary, loaded, props.thread]);
+  }, [
+    card.canvasId,
+    changeLibrary,
+    client.choiceAnswers,
+    client.reviseChoiceAnswers,
+    loaded,
+    props.thread,
+  ]);
   const [clipped, setClipped] = useState(false);
   const [wheelInCanvas, setWheelInCanvas] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);

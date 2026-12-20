@@ -1,5 +1,6 @@
-import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { CanvasChoiceBlock, CanvasChoiceCandidate } from "@octant/contracts/canvas";
+import type { CanvasBlockId, CanvasChoiceBlock } from "@octant/contracts/canvas";
+import type { CanvasChoiceAnswer, QuestionnaireResponse } from "@octant/contracts";
+import { canvasChoiceFormState } from "@octant/domain";
 import { useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 
@@ -9,110 +10,95 @@ export type CanvasChoiceKeepResult =
   | { readonly status: "refused"; readonly message: string };
 
 /**
- * Keeps the look a Canvas wears, or the Canvas as a template, in the
- * person's library. It is their own act from their window: the host reads the
- * Canvas under that window's authority, and an agent never reaches it.
+ * One chosen option of a saved answer that stands for a look or a template.
+ * It names the answer, never a Canvas: the host keeps the Canvas, at the
+ * version, it pinned when it admitted that answer.
  */
-export type CanvasChoiceKeep = (
-  candidate: CanvasChoiceCandidate,
-  label: string,
-) => Promise<CanvasChoiceKeepResult>;
-
-/**
- * Keeps through the person's own library: the host reads the named Canvas the
- * way the window may read it, so an agent never keeps one for them.
- */
-export function canvasChoiceKeeper(
-  change: NonNullable<CanvasClient["changeLibrary"]>,
-): CanvasChoiceKeep {
-  return async (candidate, label) => {
-    const result = await change(
-      candidate.keep === "look"
-        ? { kind: "save-look", canvasId: candidate.canvasId }
-        : { kind: "save-template", canvasId: candidate.canvasId },
-    );
-    if (result.kind === "canvas-library-refused") {
-      return { status: "refused", message: result.message };
-    }
-    // Name what was kept by its own name, the newest in the library, so an
-    // option that now stands for another Canvas never keeps under its label
-    // unseen.
-    const { looks, templates } = result.library;
-    if (candidate.keep === "look") {
-      const kept = newest(looks)?.designSystem.name ?? label;
-      return { status: "kept", message: `${kept} is in your looks now.` };
-    }
-    const kept = newest(templates)?.title ?? label;
-    const leftOut = (result.omitted ?? []).length;
-    return {
-      status: "kept",
-      message:
-        leftOut === 0
-          ? `${kept} is in your templates now.`
-          : `${kept} is in your templates now. ${leftOut === 1 ? "One picture, file, or source" : `${String(leftOut)} pictures, files, or sources`} stayed with its Canvas, each marked by a note.`,
-    };
-  };
-}
-
-function newest<T extends { readonly savedAt: string }>(kept: ReadonlyArray<T>): T | undefined {
-  return kept.reduce<T | undefined>(
-    (latest, entry) => (latest === undefined || entry.savedAt > latest.savedAt ? entry : latest),
-    undefined,
-  );
-}
-
-/** A chosen option that stands for a look or a template, with its label. */
-export interface CanvasChoiceChosenCandidate {
-  readonly candidate: CanvasChoiceCandidate;
+export interface CanvasChoiceKeepOffer {
+  readonly blockId: CanvasBlockId;
+  readonly questionId: string;
+  readonly optionId: string;
+  readonly keep: "look" | "template";
+  /** The option's label as the person saw it when they answered. */
   readonly label: string;
 }
 
 /**
- * The options the person chose that stand for a look or a template, in the
- * block's own order. An answer names options by id; a candidate whose
- * question or option is gone, or was not chosen, is not offered.
+ * Keeps what a chosen option stood for in the person's library. It is their
+ * own act from their window: the host reads the answer and the Canvas under
+ * that window's authority, and an agent never reaches it.
  */
-export function canvasChoiceChosenCandidates(
-  block: Pick<CanvasChoiceBlock, "questions" | "candidates">,
-  answers: ReadonlyArray<{
-    readonly questionId: string;
-    readonly selectedOptionIds: ReadonlyArray<string>;
-  }>,
-): ReadonlyArray<CanvasChoiceChosenCandidate> {
-  return (block.candidates ?? []).flatMap((candidate) => {
-    const chosen = answers.some(
+export interface CanvasChoiceKeep {
+  readonly keep: (offer: CanvasChoiceKeepOffer) => Promise<CanvasChoiceKeepResult>;
+  /**
+   * Records an answer sent whole as the person's saved answer, so the host
+   * pins what its chosen options stand for as they send it, and resolves to
+   * what the recorded answer offers to keep. Absent where the window records
+   * no answers; a form that saves as the person picks needs none.
+   */
+  readonly record?: (
+    block: CanvasChoiceBlock,
+    response: QuestionnaireResponse,
+  ) => Promise<ReadonlyArray<CanvasChoiceKeepOffer>>;
+}
+
+/**
+ * What this block's saved answers offer to keep, in the block's order: the
+ * keeps the host pinned on each answer made against its question as it reads
+ * now. An answer to a question an agent has since changed offers nothing, and
+ * what the block's options name now never enters into it.
+ */
+export function canvasChoiceKeepOffers(
+  block: Pick<CanvasChoiceBlock, "blockId" | "questions">,
+  answers: ReadonlyArray<CanvasChoiceAnswer>,
+): ReadonlyArray<CanvasChoiceKeepOffer> {
+  return canvasChoiceFormState(block, answers).questions.flatMap(({ answer }) =>
+    answer === undefined
+      ? []
+      : (answer.keeps ?? []).map((pinned) => ({
+          blockId: answer.blockId,
+          questionId: answer.questionId,
+          optionId: pinned.optionId,
+          keep: pinned.keep,
+          label: pinned.label,
+        })),
+  );
+}
+
+/** Whether a response chooses an option the block says stands for a look or a template. */
+export function canvasChoiceChoosesCandidate(
+  block: Pick<CanvasChoiceBlock, "candidates">,
+  response: Pick<QuestionnaireResponse, "answers">,
+): boolean {
+  return (block.candidates ?? []).some((candidate) =>
+    response.answers.some(
       (answer) =>
         answer.questionId === candidate.questionId &&
         answer.selectedOptionIds.includes(candidate.optionId),
-    );
-    if (!chosen) return [];
-    const option = block.questions
-      .find((question) => question.id === candidate.questionId)
-      ?.options.find((candidateOption) => candidateOption.id === candidate.optionId);
-    return option === undefined ? [] : [{ candidate, label: option.label }];
-  });
+    ),
+  );
 }
 
 /**
  * Under a choice whose options stand for looks or templates: once the person
- * chooses one, they can keep it from here. Nothing is kept until they press
- * Keep, and each is kept once per sitting.
+ * has answered, they can keep what they chose from here. Nothing is kept
+ * until they press Keep, and each is kept once per sitting.
  */
 export function ChoiceKeepOffers(props: {
-  readonly chosen: ReadonlyArray<CanvasChoiceChosenCandidate>;
+  readonly offers: ReadonlyArray<CanvasChoiceKeepOffer>;
   readonly keep: CanvasChoiceKeep;
 }) {
   const [pending, setPending] = useState<string | undefined>(undefined);
   const [outcomes, setOutcomes] = useState<Readonly<Record<string, CanvasChoiceKeepResult>>>({});
-  if (props.chosen.length === 0) return null;
+  if (props.offers.length === 0) return null;
 
-  async function keep(chosen: CanvasChoiceChosenCandidate, key: string): Promise<void> {
+  async function keep(offer: CanvasChoiceKeepOffer, key: string): Promise<void> {
     setPending(key);
     let result: CanvasChoiceKeepResult;
     try {
-      result = await props.keep(chosen.candidate, chosen.label);
+      result = await props.keep.keep(offer);
     } catch {
-      result = { status: "refused", message: `${chosen.label} could not be kept. Try again.` };
+      result = { status: "refused", message: `${offer.label} could not be kept. Try again.` };
     }
     setOutcomes((current) => ({ ...current, [key]: result }));
     setPending(undefined);
@@ -120,14 +106,16 @@ export function ChoiceKeepOffers(props: {
 
   return (
     <ul aria-label="Keep what you chose" className="canvas-choice__keep">
-      {props.chosen.map((chosen) => {
-        const { candidate, label } = chosen;
-        const key = `${candidate.questionId}\u0000${candidate.optionId}\u0000${candidate.keep}`;
+      {props.offers.map((offer) => {
+        const { label } = offer;
+        const key = [String(offer.blockId), offer.questionId, offer.optionId, offer.keep].join(
+          "\u0000",
+        );
         const outcome = outcomes[key];
         return (
           <li className="canvas-choice__keep-row" key={key}>
             <span className="canvas-choice__keep-label">
-              {candidate.keep === "look" ? `${label}: a look` : `${label}: a template`}
+              {offer.keep === "look" ? `${label}: a look` : `${label}: a template`}
             </span>
             {outcome?.status === "kept" ? (
               <span className="canvas-choice__sent-note" role="status">
@@ -137,12 +125,12 @@ export function ChoiceKeepOffers(props: {
               <>
                 <OctantButton
                   disabled={pending !== undefined}
-                  onClick={() => void keep(chosen, key)}
+                  onClick={() => void keep(offer, key)}
                   size="sm"
                   type="button"
                   variant="outline"
                 >
-                  {candidate.keep === "look" ? "Keep this look" : "Keep as a template"}
+                  {offer.keep === "look" ? "Keep this look" : "Keep as a template"}
                 </OctantButton>
                 {outcome === undefined ? null : (
                   <span className="canvas-choice__sent-note" role="status">

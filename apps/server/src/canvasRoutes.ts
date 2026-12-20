@@ -3199,6 +3199,47 @@ async function changeCanvasLibrary(
         deviceActor,
       );
     }
+    case "keep-chosen": {
+      // The answer is read only once its Canvas is one this reader may open,
+      // and what is kept is the Canvas the host pinned when it admitted the
+      // answer, at that version: never what the option names now.
+      const form = await resolveCanvasGet(dependencies, reader, command.canvasId);
+      if (form.kind !== "ready") {
+        return libraryRefused("unavailable", "This Canvas is not available to this window.");
+      }
+      const pinned = dependencies.canvasChoiceAnswerService?.pinnedKeep(command.canvasId, {
+        blockId: String(command.blockId),
+        questionId: command.questionId,
+        optionId: command.optionId,
+        keep: command.keep,
+      });
+      if (pinned === undefined) {
+        return libraryRefused(
+          "not-found",
+          "This choice wasn't recorded with what it stood for. Choose it again, then keep it.",
+        );
+      }
+      const read = await resolveCanvasGet(dependencies, reader, pinned.canvasId, pinned.versionId);
+      if (read.kind !== "ready") {
+        return libraryRefused(
+          "unavailable",
+          "What you chose can no longer be read as it was. Choose again, then keep it.",
+        );
+      }
+      const definition = read.version.definition;
+      if (pinned.keep === "look") {
+        return library.saveLook({ definition }, undefined, deviceActor);
+      }
+      return library.saveTemplate(
+        {
+          definition,
+          outsideContent:
+            dependencies.canvasCarriesOutsideContent?.(String(pinned.canvasId)) ?? false,
+        },
+        undefined,
+        deviceActor,
+      );
+    }
     case "import-look":
       return library.importLook(command.text, deviceActor);
     case "remove-look":

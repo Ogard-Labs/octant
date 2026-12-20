@@ -4993,6 +4993,179 @@ describe("canvas decision form answer routes", () => {
   });
 });
 
+describe("keeping what a person chose", () => {
+  const look = {
+    id: "look",
+    prompt: "Which look?",
+    selection: "single",
+    options: [
+      { id: "calm", label: "Calm" },
+      { id: "bold", label: "Bold" },
+    ],
+  } as const;
+  const elsewhere = "5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c";
+  // This Canvas is both the form and the Calm specimen, so its look is what
+  // Calm stands for.
+  const pick = {
+    blockId: "pick-look",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "choice",
+    prompt: "Which look?",
+    questions: [look],
+    candidates: [
+      { questionId: "look", optionId: "calm", canvasId: String(canvasId), keep: "look" },
+      { questionId: "look", optionId: "calm", canvasId: String(canvasId), keep: "template" },
+    ],
+  };
+  const fixture = () => {
+    const route = createRevisionRoute(new CanvasProjection(), {
+      library: true,
+      extraBlocks: [pick],
+    });
+    const send = async (path: string, body?: unknown) =>
+      JSON.parse(
+        await (await route(
+          new Request(`http://127.0.0.1/api/canvas/${path}`, {
+            method: body === undefined ? "GET" : "POST",
+            headers: {
+              ...(body === undefined ? {} : { "content-type": "application/json" }),
+              "x-octant-window-capability": windowCapability,
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          }),
+        ))!.text(),
+      );
+    const apply = (designSystem: unknown, sequence: number, versionId: string) =>
+      send("design-system-apply", {
+        kind: "canvas-design-system-apply",
+        canvasId,
+        versionId,
+        actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+        expectedSequence: sequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: now,
+        designSystem,
+      });
+    const choose = (optionId: string, expectedSequence: number) =>
+      send("choice-answers-revise", {
+        kind: "canvas-choice-answers-revise",
+        canvasId: String(canvasId),
+        expectedSequence,
+        changes: [
+          {
+            kind: "set",
+            blockId: "pick-look",
+            questionId: "look",
+            questionFingerprint: canvasChoiceQuestionFingerprint(look),
+            selectedOptionIds: [optionId],
+          },
+        ],
+      });
+    const keep = (optionId: string, kept: "look" | "template") =>
+      send("library", {
+        kind: "keep-chosen",
+        canvasId: String(canvasId),
+        blockId: "pick-look",
+        questionId: "look",
+        optionId,
+        keep: kept,
+      });
+    return { send, apply, choose, keep };
+  };
+  const night = canvasLookDesignSystem("editorial", "dark")!;
+  const day = canvasLookDesignSystem("studio", "light")!;
+
+  it("keeps the Canvas as it stood when the person answered, after the agent reworks it", async () => {
+    const { send, apply, choose, keep } = fixture();
+    expect(
+      await apply({ look: "editorial", scheme: "dark" }, 1, "44444444-4444-4444-8444-444444444444"),
+    ).toMatchObject({ kind: "accepted", sequence: 2 });
+    expect(await choose("calm", 0)).toMatchObject({ kind: "accepted", sequence: 1 });
+    const answers = await send(`choice-answers?canvasId=${String(canvasId)}`);
+    expect(answers.answers[0].keeps).toEqual([
+      {
+        optionId: "calm",
+        label: "Calm",
+        canvasId: String(canvasId),
+        versionId: "44444444-4444-4444-8444-444444444444",
+        keep: "look",
+      },
+      {
+        optionId: "calm",
+        label: "Calm",
+        canvasId: String(canvasId),
+        versionId: "44444444-4444-4444-8444-444444444444",
+        keep: "template",
+      },
+    ]);
+    // The agent reworks the specimen after the answer.
+    expect(
+      await apply({ look: "studio", scheme: "light" }, 2, "55555555-5555-4555-8555-555555555555"),
+    ).toMatchObject({ kind: "accepted", sequence: 3 });
+    const kept = await keep("calm", "look");
+    expect(kept.kind).toBe("canvas-library");
+    expect(kept.library.looks).toHaveLength(1);
+    expect(kept.library.looks[0].designSystem).toMatchObject({
+      name: night.name,
+      brand: { "color-scheme": "dark" },
+    });
+    expect(kept.library.looks[0].designSystem.name).not.toBe(day.name);
+    const template = await keep("calm", "template");
+    expect(template.library.templates[0]).toMatchObject({ lookName: night.name });
+  });
+
+  it("keeps the pinned Canvas when the agent points the option somewhere else after the answer", async () => {
+    const { send, apply, choose, keep } = fixture();
+    await apply({ look: "editorial", scheme: "dark" }, 1, "44444444-4444-4444-8444-444444444444");
+    await choose("calm", 0);
+    const head = await send(`get?canvasId=${String(canvasId)}`);
+    const repointed = head.version.definition.blocks.map((block: { readonly blockId: string }) =>
+      block.blockId === "pick-look"
+        ? {
+            ...block,
+            candidates: [
+              { questionId: "look", optionId: "calm", canvasId: elsewhere, keep: "look" },
+            ],
+          }
+        : block,
+    );
+    expect(
+      await send("document-revise", {
+        kind: "canvas-document-revise",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        canvasId: String(canvasId),
+        versionId: "66666666-6666-4666-8666-666666666666",
+        expectedSequence: 2,
+        actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+        issuedAt: now,
+        blocks: repointed,
+      }),
+    ).toMatchObject({ kind: "accepted" });
+    const kept = await keep("calm", "look");
+    expect(kept).toMatchObject({ kind: "canvas-library" });
+    expect(kept.library.looks[0].designSystem.name).toBe(night.name);
+  });
+
+  it("refuses, and asks the person to choose again, when nothing was pinned or the option is not chosen now", async () => {
+    const { choose, keep } = fixture();
+    const chooseAgain = {
+      kind: "canvas-library-refused",
+      reason: "not-found",
+      message: "This choice wasn't recorded with what it stood for. Choose it again, then keep it.",
+    };
+    expect(await keep("calm", "look")).toEqual(chooseAgain);
+    expect(await choose("bold", 0)).toMatchObject({ kind: "accepted" });
+    expect(await keep("bold", "look")).toEqual(chooseAgain);
+    expect(await keep("calm", "look")).toEqual(chooseAgain);
+    expect(await choose("calm", 1)).toMatchObject({ kind: "accepted" });
+    // Pinned, but this Canvas wore no look then: the library's own check says so.
+    expect(await keep("calm", "look")).toMatchObject({
+      kind: "canvas-library-refused",
+      reason: "not-a-look",
+    });
+  });
+});
+
 describe("canvas export folder routes", () => {
   function chooseRequest(expectedVersion: number, candidateId = exportFolderCandidateId) {
     return new Request("http://127.0.0.1/api/canvas/export-folder", {

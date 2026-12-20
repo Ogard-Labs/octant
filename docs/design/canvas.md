@@ -682,12 +682,23 @@ and no authority: the thread runs under its own ordinary authority.
   candidate that names a Canvas this thread did not make. Once the person
   sends their choice, or saves it in a decision form, the block offers **Keep
   this look** or **Keep as a template** for each chosen option, in the Canvas
-  and inline in the thread. Pressing one keeps it through the person's own
-  library route from their window, as **Save this look** and **Save as
-  template…** do; nothing is kept until they press it. A sent choice keeps
-  the Canvas each option stood for when it was sent, and a saved answer
-  offers the Canvas its option names now, so the message after a keep names
-  the look or template kept by its own name.
+  and inline in the thread. Nothing is kept until they press one.
+- **What a keep keeps is pinned with the answer.** As the host admits a
+  saved answer it pins, on the answer itself in the answer journal ([Saved
+  answers](#saved-answers)), each chosen option's candidate Canvas at the
+  version it stands at then, with the option's label. A choice sent whole,
+  inline in the thread or from a Canvas without a decision form, is recorded
+  as the person's saved answer as they send it, so it is pinned the same way.
+  **Keep** names the saved answer and its option, never a Canvas or a
+  version, and the host keeps exactly the pinned Canvas at the pinned
+  version, through the person's own library route from their window, as
+  **Save this look** and **Save as template…** do. An agent that later points
+  the option at another Canvas, or reworks the Canvas it named, changes
+  nothing the person keeps; changing the answer pins anew. Where nothing was
+  pinned, the option is no longer chosen, or the pinned version can no longer
+  be read, the host refuses and asks the person to choose again, and never
+  keeps the Canvas as it is now. The message after a keep names the look or
+  template kept by its own name.
 - **Only the person saves.** The agent asks the person to save from the
   **Look** panel, the More menu, or the choice it offered. The Canvas tool
   refuses any operation that would save, keep, or store a look or template,
@@ -1485,7 +1496,8 @@ agent](#making-a-look-or-a-template-with-an-agent)). The agent only names the
 Canvas: the Canvas tool refuses a candidate whose Canvas this thread did not
 make, and keeping is the person's own library request from their window,
 which the host checks as it checks **Save this look** or **Save as
-template…**. The answer the agent reads is unchanged. A share and a public
+template…**; what it keeps is the Canvas, at the version, the host pinned
+with the person's answer. The answer the agent reads is unchanged. A share and a public
 link drop `candidates` and the exports ignore them, and a template made from
 the Canvas drops them and lists the block among what it left out, because
 the Canvases they name stay on this host. The phone draws the question without the offer.
@@ -1500,7 +1512,11 @@ pill bar beside an explicit **Send** button (with an optional `Other…` inline
 text input when `allowCustom` is not `false`), while a 2–4 question compact
 choice draws the questionnaire card inline. Inline choices verify that the
 Canvas's `provenance.mode` and `provenance.threadId` match the open thread
-before enabling Send and never journal `canvas-choice-answers` inline; long or
+before enabling Send and journal `canvas-choice-answers` inline only for a
+choice whose chosen option stands for a look or a template, which is recorded
+as the person's saved answer as they send it so the host can pin what it stood
+for ([Making a look or a template with an
+agent](#making-a-look-or-a-template-with-an-agent)); long or
 sectioned decision forms stay read-only if expanded inline so their saved-answer
 workflow stays in the sidebar. Choosing
 edits a draft in that view only; **Send** / **Send to the Chat thread** (or Work, or
@@ -1599,7 +1615,11 @@ question's canonical definition: id, prompt, selection, option ids and labels,
 selection limits, `allowCustom`, `allowNote`), the selected option ids and,
 written by the host, their labels as the person saw them (so an option an agent
 later rewords is never shown as the person's words), an optional written answer
-or note, an `acceptedRecommendation` flag, and the time.
+or note, an `acceptedRecommendation` flag, and the time. From Canvas schema
+version 36 the host also writes `keeps`: for each chosen option a candidate of
+the block stands for, that Canvas, its version as the host admits the answer,
+the option's label, and `look` or `template`. Only a Canvas of the form's own
+thread is pinned, and a request never carries a pin.
 A pure `applyCanvasChoiceAnswerEvent` reducer rebuilds the answers on restart
 and on replay, and a pure `admitCanvasChoiceAnswer` policy decides each write.
 
@@ -1706,8 +1726,10 @@ answers, notes, and clears between that person's own computers as
 `canvas-choice-answer` entries under the share filter and the same ordering
 rules as comments ([Artifact replica sync](artifact-replica-sync.md)); an
 answer whose question fingerprint no longer matches the Canvas head is still
-carried and reads as stale, never as an answer to the revised question. Writing
-answers stays host-window only.
+carried and reads as stale, never as an answer to the revised question. An
+answer is carried without its `keeps`, which name versions on the computer that
+admitted it, so a choice is kept on another computer only once it is made
+there. Writing answers stays host-window only.
 
 ### Rejected and deferred
 

@@ -5,7 +5,7 @@ import {
   type CanvasChoiceAnswerEvent,
 } from "@octant/contracts/canvas-choice-answer";
 import type { CanvasBlock, CanvasChoiceBlock } from "@octant/contracts/canvas";
-import type { CanvasActor } from "@octant/contracts";
+import type { CanvasActor, CanvasId, CanvasVersionId } from "@octant/contracts";
 import { Schema } from "effect";
 import { questionAnswerIsAllowed } from "./questionnaire";
 
@@ -99,7 +99,10 @@ const reject = (code: CanvasChoiceAnswerDenialCode, message: string) =>
  * head version. Nothing is admitted unless every change is: the changes name a
  * choice block and question that exist there, carry the fingerprint the window
  * drew, obey the question's own rule, and arrive against the sequence the
- * window saw. The author and time are the host's, never the request's.
+ * window saw. The author and time are the host's, never the request's, and so
+ * are the keeps: for each chosen option a candidate stands for, the Canvas it
+ * names at the version `pinnedVersion` reads for it now. A candidate whose
+ * Canvas has no version to pin is left out, and keeping it is refused.
  */
 export function admitCanvasChoiceAnswersRevision(
   input: unknown,
@@ -107,6 +110,7 @@ export function admitCanvasChoiceAnswersRevision(
   state: CanvasChoiceAnswerState,
   person: CanvasActor,
   at: Timestamp,
+  pinnedVersion: (canvasId: CanvasId) => CanvasVersionId | undefined = () => undefined,
 ): CanvasChoiceAnswerAdmission {
   let command: CanvasChoiceAnswersReviseCommand;
   try {
@@ -159,6 +163,27 @@ export function admitCanvasChoiceAnswersRevision(
     if (change.acceptedRecommendation === true && change.customAnswer !== undefined) {
       return reject("invalid-answer", "A written answer is not an accepted recommendation.");
     }
+    const keeps = (block?.candidates ?? []).flatMap((candidate) => {
+      if (
+        candidate.questionId !== question.id ||
+        !change.selectedOptionIds.includes(candidate.optionId)
+      ) {
+        return [];
+      }
+      const option = question.options.find((entry) => entry.id === candidate.optionId);
+      const versionId = pinnedVersion(candidate.canvasId);
+      return option === undefined || versionId === undefined
+        ? []
+        : [
+            {
+              optionId: option.id,
+              label: option.label,
+              canvasId: candidate.canvasId,
+              versionId,
+              keep: candidate.keep,
+            },
+          ];
+    });
     events.push({
       kind: "set",
       event: {
@@ -171,6 +196,7 @@ export function admitCanvasChoiceAnswersRevision(
           selectedLabels: question.options
             .filter((option) => change.selectedOptionIds.includes(option.id))
             .map((option) => option.label),
+          ...(keeps.length === 0 ? {} : { keeps }),
           ...(change.customAnswer === undefined ? {} : { customAnswer: change.customAnswer }),
           ...(change.note === undefined ? {} : { note: change.note }),
           ...(change.acceptedRecommendation === true ? { acceptedRecommendation: true } : {}),
@@ -183,6 +209,18 @@ export function admitCanvasChoiceAnswersRevision(
     });
   }
   return { kind: "accepted", events };
+}
+
+/**
+ * A saved answer as it travels to the person's other computers: without the
+ * keeps this host pinned, which name versions on this computer. An answer
+ * taken in from another computer offers nothing to keep until it is chosen
+ * again here.
+ */
+export function canvasChoiceAnswerWithoutKeeps(answer: CanvasChoiceAnswer): CanvasChoiceAnswer {
+  if (answer.keeps === undefined) return answer;
+  const { keeps: _pinnedHere, ...rest } = answer;
+  return rest;
 }
 
 /**

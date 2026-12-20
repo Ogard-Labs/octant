@@ -146,6 +146,8 @@ export type CanvasLibraryListing = typeof CanvasLibraryListing.Type;
  * A person's change to the library. Saving reads the Canvas's newest version
  * on the host, so a window names a Canvas, never tokens or blocks; an
  * imported look is a look file's text, which the host decodes and checks.
+ * Keeping a chosen option names the saved answer, and the host keeps the
+ * Canvas, at the version, it pinned when it admitted that answer.
  */
 export const CanvasLibraryCommand = Schema.Union([
   Schema.Struct({
@@ -157,6 +159,15 @@ export const CanvasLibraryCommand = Schema.Union([
     kind: Schema.Literal("save-template"),
     canvasId: CanvasId,
     title: Schema.optional(boundedNonEmptyText(256)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("keep-chosen"),
+    /** The Canvas whose choice block the person answered. */
+    canvasId: CanvasId,
+    blockId: CanvasBlockId,
+    questionId: boundedNonEmptyText(64),
+    optionId: boundedNonEmptyText(64),
+    keep: Schema.Literals(["look", "template"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("import-look"),
