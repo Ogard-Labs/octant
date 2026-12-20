@@ -334,7 +334,9 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
 
   return (
     <section className="canvas-share" aria-label="Canvas sharing">
-      <h3 className="canvas-share__title">Share</h3>
+      <h2 className="canvas-share__title" id="canvas-share-title">
+        Share
+      </h2>
       <p className="canvas-share__description" id="canvas-share-description">
         A share is a read-only snapshot of this canvas version with credentials, file paths, and
         live sources stripped out. It stays on {computer} — nothing is uploaded, and there is no

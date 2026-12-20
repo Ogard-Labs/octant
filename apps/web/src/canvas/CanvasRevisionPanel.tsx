@@ -7,7 +7,12 @@ import type {
 import { useCallback, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+
+/** The dialog that holds the form names itself by its title. */
+export const CANVAS_REFINE_TITLE_ID = "canvas-refine-title";
 
 export interface ReviseCanvasDraftProps {
   readonly expectedSequence: number;
@@ -16,16 +21,21 @@ export interface ReviseCanvasDraftProps {
     "schemaVersion" | "kind" | "requestId" | "expectedSequence" | "prompt"
   >;
   readonly onRevise: (request: CanvasReviseRequest) => Promise<boolean>;
+  /** Closes the dialog without revising; absent, the form offers no Cancel. */
+  readonly onCancel?: () => void;
 }
 
 export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
   const [prompt, setPrompt] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  // The field's own fault: nothing to send. It goes as soon as there is.
+  const [missing, setMissing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = useCallback(async () => {
     if (prompt.trim().length === 0) {
-      setMessage("Enter a refinement prompt.");
+      setMissing(true);
+      setMessage(null);
       return;
     }
     setSubmitting(true);
@@ -58,28 +68,48 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
         void handleSubmit();
       }}
     >
-      <label className="canvas-revise-form__label" htmlFor="canvas-revise-prompt">
-        Refine canvas
-      </label>
+      {/* The title names the field, so the field carries no second label
+          that says the same two words in the body's type. */}
+      <OctantDialogHeader title="Refine canvas" titleId={CANVAS_REFINE_TITLE_ID} />
       <OctantTextarea
         id="canvas-revise-prompt"
+        aria-describedby={missing ? "canvas-revise-missing" : undefined}
+        aria-invalid={missing ? true : undefined}
         aria-label="Revision prompt"
         className="textarea"
         data-testid="canvas-revise-prompt"
         value={prompt}
-        onChange={(event) => setPrompt(event.target.value)}
+        onChange={(event) => {
+          setPrompt(event.target.value);
+          if (event.target.value.trim().length > 0) setMissing(false);
+        }}
         rows={3}
       />
-      <OctantButton
-        type="submit"
-        data-testid="canvas-revise-submit"
-        disabled={submitting}
-        size="sm"
-        variant="secondary"
+      {missing ? (
+        <OctantFieldError data-testid="canvas-revise-message" id="canvas-revise-missing">
+          Enter a refinement prompt.
+        </OctantFieldError>
+      ) : null}
+      <OctantDialogFooter
+        {...(message === null
+          ? {}
+          : {
+              leading: (
+                <span data-testid="canvas-revise-message" role="status">
+                  {message}
+                </span>
+              ),
+            })}
       >
-        Revise
-      </OctantButton>
-      {message ? <div data-testid="canvas-revise-message">{message}</div> : null}
+        {props.onCancel === undefined ? null : (
+          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+            Cancel
+          </OctantButton>
+        )}
+        <OctantButton data-testid="canvas-revise-submit" disabled={submitting} type="submit">
+          Revise
+        </OctantButton>
+      </OctantDialogFooter>
     </form>
   );
 }

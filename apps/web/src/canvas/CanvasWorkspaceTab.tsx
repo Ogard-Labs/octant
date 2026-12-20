@@ -10,8 +10,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
-import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
+import {
+  CANVAS_LOOK_DESCRIPTION_ID,
+  CANVAS_LOOK_TITLE_ID,
+  CanvasDesignSystemPanel,
+} from "./CanvasDesignSystemPanel";
+import {
+  CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID,
+  CANVAS_SAVE_TEMPLATE_TITLE_ID,
+  CanvasSaveTemplatePanel,
+} from "./CanvasSaveTemplatePanel";
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -78,6 +86,7 @@ import {
 } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -111,7 +120,11 @@ import {
   deriveCanvasRefreshRecipe,
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
-import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
+import {
+  CANVAS_REFINE_TITLE_ID,
+  CanvasVersionHistoryPanel,
+  ReviseCanvasDraft,
+} from "./CanvasRevisionPanel";
 import { useCanvasEditSession } from "./useCanvasEditSession";
 import {
   CANVAS_PREVIEW_VIEWPORT_PRESETS,
@@ -3058,10 +3071,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </div>
       <OctantDialogPresence>
         {dialog === "refine" ? (
-          <OctantDialog label="Refine canvas" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            label="Refine canvas"
+            labelledBy={CANVAS_REFINE_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {reviseBase !== null && reviseBase.mode === "chat" ? (
               <ReviseCanvasDraft
                 expectedSequence={expectedSequence}
+                onCancel={() => setDialog(undefined)}
                 requestBase={reviseBase}
                 onRevise={handleRevise}
               />
@@ -3071,14 +3090,32 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "network" ? (
-          <OctantDialog label="Canvas network" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            label="Canvas network"
+            labelledBy="canvas-network-title"
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            {/* No answers to give: the switch is the dialog, so the close mark ends it. */}
+            <OctantDialogHeader
+              onClose={() => setDialog(undefined)}
+              title="Canvas network"
+              titleId="canvas-network-title"
+            />
             <CanvasNetworkPanel network={network} />
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "design-system" ? (
-          <OctantDialog label="Look" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            className="canvas-look-dialog"
+            describedBy={CANVAS_LOOK_DESCRIPTION_ID}
+            label="Look"
+            labelledBy={CANVAS_LOOK_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {props.client === undefined || definition === undefined ? null : (
               <CanvasDesignSystemPanel
                 canvasId={props.tab.canvasId}
@@ -3086,6 +3123,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 current={definition.designSystem}
                 expectedSequence={expectedSequence}
                 hasProject={definition.provenance.projectId !== null}
+                onClose={() => setDialog(undefined)}
                 {...(canvasGenerator === undefined
                   ? {}
                   : {
@@ -3108,7 +3146,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "save-template" ? (
-          <OctantDialog label="Save as template" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            describedBy={CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID}
+            label="Save as template"
+            labelledBy={CANVAS_SAVE_TEMPLATE_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {props.client === undefined || definition === undefined ? null : (
               <CanvasSaveTemplatePanel
                 canvasId={props.tab.canvasId}
@@ -3122,7 +3166,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "refresh" ? (
-          <OctantDialog label="Refresh canvas" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            describedBy="canvas-refresh-description"
+            label="Refresh canvas"
+            labelledBy="canvas-refresh-title"
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {refreshRecipe !== undefined && refreshBase !== undefined ? (
               <CanvasRefreshPanel
                 recipe={refreshRecipe}
@@ -3139,7 +3189,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {dialog === "share" ? (
           <OctantDialog
             className="canvas-workspace-tab__share-dialog"
+            describedBy="canvas-share-description"
             label="Share canvas"
+            labelledBy="canvas-share-title"
             onClose={() => setDialog(undefined)}
             open
           >
@@ -3211,7 +3263,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {compare !== undefined ? (
-          <OctantDialog label="Compare versions" onClose={() => setCompare(undefined)} open>
+          <OctantDialog
+            label="Compare versions"
+            labelledBy="canvas-compare-title"
+            onClose={() => setCompare(undefined)}
+            open
+          >
+            <OctantDialogHeader
+              onClose={() => setCompare(undefined)}
+              title="Compare versions"
+              titleId="canvas-compare-title"
+            />
             {compare?.kind === "ready" ? (
               <CanvasVersionCompare
                 earlier={compare.earlier}

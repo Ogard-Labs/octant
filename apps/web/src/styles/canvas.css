@@ -4578,15 +4578,26 @@
   gap: var(--oct-space-2);
 }
 
-.canvas-refresh__title {
-  font-size: var(--oct-text-sm);
+/* Refresh, Share and Export name themselves in the dialog title role with
+   their sentence in the detail role under it, as every other dialog does. At
+   the body's size and weight the title was one more line of the text. */
+.canvas-refresh__title,
+.canvas-share__title,
+.canvas-export__title {
   margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.35;
 }
 
-.canvas-refresh__description {
-  font-size: var(--oct-text-xs);
+.canvas-refresh__description,
+.canvas-share__description,
+.canvas-export__description {
   margin: 0;
-  color: var(--oct-muted);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .canvas-refresh__row {
@@ -4679,12 +4690,6 @@
   gap: var(--oct-space-2);
 }
 
-.canvas-share__title {
-  font-size: var(--oct-text-sm);
-  margin: 0;
-}
-
-.canvas-share__description,
 .canvas-share__note {
   font-size: var(--oct-text-xs);
   margin: 0;
@@ -5603,12 +5608,6 @@
   }
 }
 
-.canvas-export__title {
-  font-size: var(--oct-text-sm);
-  margin: 0;
-}
-
-.canvas-export__description,
 .canvas-export__note {
   font-size: var(--oct-text-xs);
   margin: 0;
@@ -6563,14 +6562,90 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   }
 }
 
-/* The Look panel: each look on a row, with a swatch of its own colours in
-   each scheme. The swatch shows the look, not the app, so it keeps the look's
-   colours whatever theme the app is in. */
+/* The Look dialog: the title block says what the Canvas wears; Octant's
+   looks, the person's own and the Project's design systems are parts under
+   it, each after the first under its own label; Done closes it. Drawn as one
+   run of body text, the sentence at the top and the note at the foot read as
+   rows of the list between them. The parts scroll between the title and the
+   answers, which stay in view. */
+.octant-dialog__popup.canvas-look-dialog {
+  --octant-dialog-width: 480px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.canvas-design-system-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+.canvas-design-system-panel__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--oct-space-4);
+  margin: 0 -2px;
+  padding: var(--oct-space-1) 2px 2px;
+  overflow-y: auto;
+}
+
+.canvas-design-system-panel__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.canvas-design-system-panel__note,
+.canvas-design-system-panel__status {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.canvas-design-system-panel > .canvas-design-system-panel__status {
+  margin-top: var(--oct-space-3);
+}
+
+/* A Project's design systems: the file's name is the choice, its path beside it. */
+.canvas-design-system-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-design-system-panel__list > li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.canvas-design-system-panel__path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Each look on a row, with a swatch of its own colours in each scheme. The
+   swatch shows the look, not the app, so it keeps the look's colours whatever
+   theme the app is in. */
 
 .canvas-look-list {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6592,6 +6667,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 .canvas-look-list__character {
   grid-column: 1;
   font-size: var(--oct-text-xs);
+  line-height: 1.4;
   color: var(--oct-muted);
 }
 

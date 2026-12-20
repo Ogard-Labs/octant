@@ -5,8 +5,12 @@ import type { CanvasTemplateOmission } from "@octant/contracts/canvas-library";
 import { canvasTemplateContents } from "@octant/domain/canvas-library-policy";
 import { useId, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
+
+/** The dialog that holds the panel names itself by its title and its sentence. */
+export const CANVAS_SAVE_TEMPLATE_TITLE_ID = "canvas-save-template-title";
+export const CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID = "canvas-save-template-description";
 
 export interface CanvasSaveTemplatePanelProps {
   readonly client: Pick<CanvasClient, "changeLibrary">;
@@ -81,6 +85,12 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
         if (saving.kind !== "saving" && saving.kind !== "saved") void save();
       }}
     >
+      <OctantDialogHeader
+        description="A template keeps this Canvas's blocks, slide designs, and look, and stays on this computer. Its comments, versions, and thread stay here."
+        descriptionId={CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID}
+        title="Save as template"
+        titleId={CANVAS_SAVE_TEMPLATE_TITLE_ID}
+      />
       <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
         Template name
       </label>
@@ -92,10 +102,6 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
         placeholder={props.definition.title}
         value={title}
       />
-      <p className="canvas-start-from__note">
-        A template keeps this Canvas's blocks, slide designs, and look, and stays on this computer.
-        Its comments, versions, and thread stay here.
-      </p>
       {omitted.length === 0 ? null : (
         <>
           <p className="canvas-start-from__note">
