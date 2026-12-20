@@ -250,7 +250,7 @@ export interface SidebarContainerProps {
   /** Each new number puts the keyboard in the sidebar's search field. */
   readonly threadSearchFocusRequest: number;
   readonly sidebarListRequest?: {
-    readonly view: "activity" | "completed";
+    readonly view: "working" | "completed";
     readonly sequence: number;
   };
   readonly sidebarRail: boolean;

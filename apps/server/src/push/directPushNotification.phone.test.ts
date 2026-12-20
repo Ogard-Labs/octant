@@ -4,7 +4,7 @@
 // deep links, and hide/reject alerts from forgotten computers or old versions.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import {
   buildPushAlert,
   genericPushAlert,
 } from "@octant/domain/push-notification-policy";
+import { liveActivityApsOf } from "./directPushSenders";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const pushModuleRoot = join(repoRoot, "apps", "mobile", "modules", "octant-push");
@@ -473,6 +474,129 @@ describe("phone native direct v2 push parsers", () => {
         excludedAfterRemove: true,
         remainingHosts: 0,
       });
+    },
+  );
+
+  it("starts a Live Activity by the name and the one stored property the Swift activity type declares", () => {
+    const state = {
+      hostId,
+      computerLabel: "Studio Mac",
+      sequence: 1,
+      occurredAt,
+      staleAt: "2026-11-28T12:10:00.000Z" as UtcTimestamp,
+      counts: { needsYou: 0, failed: 0, working: 1, done: 0 },
+      rows: [{ threadId, mode: "code", status: "working", updatedAt: occurredAt }],
+      threadTitles: false,
+      heldSecrets: { status: "ready", values: [] },
+    } as const;
+    const aps = liveActivityApsOf(buildLiveStatusPushMessage({ ...state, event: "start" }));
+    const source = readFileSync(
+      join(pushModuleRoot, "ios", "AgentActivityAttributes.swift"),
+      "utf8",
+    );
+    // ActivityKit makes the activity from the type the push names and decodes
+    // `attributes` into its stored properties, so both are read from the source.
+    const declared = /^ {2}public struct (\w+): ActivityAttributes \{$/m.exec(source);
+    expect(declared?.[1]).toBe("AgentActivityAttributes");
+    expect(aps?.["attributes-type"]).toBe(declared?.[1]);
+    const stored = source.slice(declared?.index ?? 0).matchAll(/^ {4}public let (\w+): (\w+)$/gm);
+    expect([...stored].map((match) => `${match[1]}: ${match[2]}`)).toEqual(["hostId: String"]);
+    expect(aps?.["attributes"]).toEqual({ hostId });
+    // An update or an end makes no activity and names none.
+    for (const event of ["update", "end"] as const) {
+      const later = liveActivityApsOf(buildLiveStatusPushMessage({ ...state, event }));
+      expect(later?.["event"]).toBe(event);
+      expect(later?.["attributes-type"]).toBeUndefined();
+      expect(later?.["attributes"]).toBeUndefined();
+      expect(later?.["alert"]).toBeUndefined();
+    }
+  });
+
+  it.skipIf(!canRunSwift)(
+    "decodes the start a computer sends by push with the iOS activity's own types, shows one state in the compact Island, and keeps the followed computers",
+    () => {
+      const binary = join(scratch, "live-status-swift");
+      execFileSync(
+        "swiftc",
+        [
+          join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "ShortcutEntry.swift"),
+          join(pushModuleRoot, "ios", "AgentActivityAttributes.swift"),
+          join(pushModuleRoot, "ios", "LiveStatusHosts.swift"),
+          join(pushModuleRoot, "test", "ios", "live_status_main.swift"),
+          "-o",
+          binary,
+        ],
+        { stdio: "pipe" },
+      );
+      const start = buildLiveStatusPushMessage({
+        event: "start",
+        hostId,
+        computerLabel: "Studio Mac",
+        sequence: 9,
+        occurredAt,
+        staleAt: "2026-11-28T12:10:00.000Z" as UtcTimestamp,
+        counts: { needsYou: 1, failed: 0, working: 2, done: 1 },
+        rows: [
+          {
+            threadId: "t-work",
+            mode: "work",
+            status: "working",
+            title: "Ship release",
+            projectName: "Octant",
+            turnStartedAt: "2026-11-28T11:40:00.000Z" as UtcTimestamp,
+            turnProgress: { completed: 2, total: 5 },
+            updatedAt: occurredAt,
+          },
+          { threadId: "t-ask", mode: "code", status: "approval-needed", updatedAt: occurredAt },
+          { threadId: "t-done", mode: "chat", status: "done", updatedAt: occurredAt },
+        ],
+        threadTitles: true,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      const aps = liveActivityApsOf(start, {
+        id: "Y2hhbm5lbA==",
+        environment: "production",
+        bundleId: "app.octant.mobile",
+      });
+      const output = JSON.parse(
+        execFileSync(binary, [], { input: JSON.stringify(aps), encoding: "utf8" }).trim(),
+      ) as Record<string, unknown>;
+      expect(output).toEqual({
+        name: "AgentActivity",
+        hostId,
+        computerName: "Studio Mac",
+        summary: "1 waiting · 2 working",
+        rows: ["approval-needed t-ask", "working t-work", "done t-done"],
+        titles: ["", "Ship release", ""],
+        progress: ["", "2/5 tasks", ""],
+        timed: [false, true, false],
+        primary: `octant://hosts/${hostId}/threads/code/t-ask?focus=card`,
+        compact: "approval",
+        summaryWhenExpired: "Out of date",
+        compactWhenExpired: "stale",
+        compactStates: {
+          "one working": "working",
+          "three working": "working 3",
+          "approval before work": "approval",
+          "two questions": "input 2",
+          "approval and a failure": "approval 2",
+          "one failed": "failed",
+          "waiting with no row sent": "input",
+          "failed with no row sent": "failed 2",
+          "two done": "done 2",
+          nothing: "idle",
+        },
+        followsBeforeFirstWrite: true,
+        followed: ["home", "work"],
+        followsWork: true,
+        followsOther: false,
+        followsNoneAfterEmpty: true,
+        bounded: 256,
+      });
+      // The alert that announces a start carries the computer's name and counts only.
+      expect(aps?.["alert"]).toEqual({ title: "Studio Mac", body: "1 waiting · 2 working" });
+      expect(JSON.stringify(aps?.["alert"])).not.toContain("Ship release");
     },
   );
 

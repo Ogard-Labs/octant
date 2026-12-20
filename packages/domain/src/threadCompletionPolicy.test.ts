@@ -22,6 +22,7 @@ import {
   DEFAULT_SETTLE_AFTER_INACTIVE_DAYS,
   withThreadPin,
   withoutThreadPin,
+  threadActivityTime,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -505,5 +506,31 @@ describe("the sidebar pin on a thread record", () => {
     expect(withoutThreadPin({ ...thread, pinned: true })).toEqual(thread);
     expect("pinned" in withoutThreadPin({ ...thread, pinned: true })).toBe(false);
     expect(withoutThreadPin(thread)).toEqual(thread);
+  });
+});
+
+describe("threadActivityTime", () => {
+  it("is the update time of a thread no pin, rename or snooze has touched", () => {
+    expect(threadActivityTime({ updatedAt: now })).toBe(now);
+    expect(threadActivityTime({ updatedAt: now, quietUpdate: undefined })).toBe(now);
+  });
+
+  it("stays where it was when a pin, a rename or a snooze stamped the update time", () => {
+    const pinned = { updatedAt: now, quietUpdate: { at: now, activityAt: earlier } };
+    expect(threadActivityTime(pinned)).toBe(earlier);
+  });
+
+  it("follows the update time again once a later command has stamped a new one", () => {
+    const answered = { updatedAt: later, quietUpdate: { at: now, activityAt: earlier } };
+    expect(threadActivityTime(answered)).toBe(later);
+  });
+
+  it("keeps the first activity time through two quiet updates in a row", () => {
+    const pinned = { updatedAt: now, quietUpdate: { at: now, activityAt: earlier } };
+    const renamed = {
+      updatedAt: later,
+      quietUpdate: { at: later, activityAt: threadActivityTime(pinned) },
+    };
+    expect(threadActivityTime(renamed)).toBe(earlier);
   });
 });

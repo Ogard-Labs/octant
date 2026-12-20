@@ -222,6 +222,7 @@ import {
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
+import { quietUpdate } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
@@ -5088,13 +5089,20 @@ export class CodeService {
       }
       const requestedNext = decodeCodeThread(
         command.kind === "rename-code-thread"
-          ? { ...current, title: command.title, version: command.expectedVersion + 1, updatedAt }
+          ? {
+              ...current,
+              title: command.title,
+              ...quietUpdate(current, updatedAt),
+              version: command.expectedVersion + 1,
+              updatedAt,
+            }
           : command.kind === "pin-code-thread"
             ? // Unpinning drops the field rather than storing `false`, so a
               // never-pinned thread and an unpinned one are the same record.
               {
                 ...withoutPinned(current),
                 ...(command.pinned ? { pinned: true } : {}),
+                ...quietUpdate(current, updatedAt),
                 version: command.expectedVersion + 1,
                 updatedAt,
               }
@@ -5152,6 +5160,7 @@ export class CodeService {
                               ? { duringTurn: true }
                               : {}),
                         },
+                        ...quietUpdate(current, updatedAt),
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }

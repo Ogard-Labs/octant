@@ -1427,7 +1427,9 @@ describe("ShellSidebar", () => {
       expect(within(rail).queryByRole("button", { name })).toBeNull();
     }
     // How the list is arranged is the list's own choice, not a place to go.
-    expect(within(rail).queryByRole("button", { name: "Activity feed" })).toBeNull();
+    for (const name of ["List", "Project tree"]) {
+      expect(within(rail).queryByRole("button", { name })).toBeNull();
+    }
     // The menu-only destinations have left the account menu, so the collapsed
     // rail still reaches them through More, named on keyboard focus too.
     const more = within(rail).getByRole("button", { name: "More destinations" });
@@ -1499,7 +1501,7 @@ describe("ShellSidebar", () => {
     // The rail does not repeat what the sidebar beside it already offers.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
-    expect(within(rail).queryByRole("button", { name: "Activity feed" })).toBeNull();
+    expect(within(rail).queryByRole("button", { name: "Project tree" })).toBeNull();
     // And the sidebar does not repeat the rail's places and counts.
     expect(within(sidebar).queryByRole("button", { name: "Pull requests" })).toBeNull();
     expect(within(sidebar).queryByRole("button", { name: /^Inbox/ })).toBeNull();

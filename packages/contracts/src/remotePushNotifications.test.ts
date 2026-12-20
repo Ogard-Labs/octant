@@ -6,6 +6,8 @@ import {
   decodePushAlertV2,
   decodePushMessageV2,
   decodeRemotePushDeliveryRecordedV1,
+  decodeRemoteLiveStatusTokenReceiptV1,
+  decodeRemoteLiveStatusTokenRegistrationV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
   decodeRemotePushSummaryDeliveryRecordedV1,
   decodeRemotePushTestDeliveryRecordedV1,
@@ -19,7 +21,9 @@ import {
   decodeRemotePushViewProfilesUpdate,
   decodeRemotePushTokenReceiptV1,
   decodeRemotePushTokenRegistrationV2,
+  RemoteLiveStatusTokenReceiptV1,
 } from "./remotePushNotifications";
+import { decodeHostAnswer } from "./hostAnswer";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const preferences = {
@@ -124,6 +128,19 @@ describe("remotePushNotifications", () => {
       reason: "no-credentials",
     });
     expect(() => decodeRemotePushStatusV1({ status: "unavailable", reason: "other" })).toThrow();
+
+    // A host that sends a phone its alerts and follows no live status for it says so.
+    const alertsOnly = { status: "available", platforms: { ios: true, android: true } };
+    expect(decodeRemotePushStatusV1({ ...alertsOnly, liveStatus: false })).toEqual({
+      ...alertsOnly,
+      liveStatus: false,
+    });
+    expect(decodeRemotePushStatusV1(alertsOnly)).not.toHaveProperty("liveStatus");
+    expect(() => decodeRemotePushStatusV1({ ...alertsOnly, liveStatus: "no" })).toThrow();
+    // It is a word about a host that can send, never about one that cannot.
+    expect(() =>
+      decodeRemotePushStatusV1({ status: "unavailable", reason: "off", liveStatus: false }),
+    ).toThrow();
   });
 
   it("decodes direct v2 alerts and rejects forbidden fields such as prompts, alertId, or privateAddress", () => {
@@ -180,6 +197,64 @@ describe("remotePushNotifications", () => {
     expect(() =>
       decodeLiveStatusV1({ ...liveStatus, rows: [row, row, row, row, row, row] }),
     ).toThrow();
+  });
+
+  it("registers live status by any one address and refuses a registration with none", () => {
+    const token = "a".repeat(64);
+    for (const address of [
+      { activityToken: token },
+      { pushToStartToken: token },
+      { channelId: "octant-live-status" },
+      { activityToken: token, pushToStartToken: token, threadTitles: true },
+    ]) {
+      const registration = { version: 1 as const, platform: "ios" as const, ...address };
+      expect(decodeRemoteLiveStatusTokenRegistrationV1(registration)).toEqual(registration);
+    }
+    expect(() =>
+      decodeRemoteLiveStatusTokenRegistrationV1({ version: 1, platform: "ios" }),
+    ).toThrow();
+    expect(() =>
+      decodeRemoteLiveStatusTokenRegistrationV1({
+        version: 1,
+        platform: "ios",
+        threadTitles: true,
+      }),
+    ).toThrow();
+    // The channel is the computer's to make. A phone cannot name one to follow.
+    expect(() =>
+      decodeRemoteLiveStatusTokenRegistrationV1({
+        version: 1,
+        platform: "ios",
+        pushToStartToken: token,
+        broadcastChannel: "c2hhcmVkLWNoYW5uZWw=",
+      }),
+    ).toThrow();
+  });
+
+  it("answers a live-status registration with who starts the activity", () => {
+    const receipt = { result: "registered" as const, occurredAt: "2026-12-20T08:00:00.000Z" };
+    for (const delivery of ["starts", "updates", "none"] as const) {
+      expect(decodeRemoteLiveStatusTokenReceiptV1({ ...receipt, delivery })).toEqual({
+        ...receipt,
+        delivery,
+      });
+    }
+    // An older computer and a clear say nothing about it.
+    expect(decodeRemoteLiveStatusTokenReceiptV1(receipt)).toEqual(receipt);
+    expect(
+      decodeRemoteLiveStatusTokenReceiptV1({ ...receipt, result: "cleared" }).delivery,
+    ).toBeUndefined();
+    expect(() =>
+      decodeRemoteLiveStatusTokenReceiptV1({ ...receipt, delivery: "pushes" }),
+    ).toThrow();
+    // A phone reads the answer leniently, so a later computer's extra field
+    // does not cost it the answer, while an unknown word still refuses.
+    const read = decodeHostAnswer(RemoteLiveStatusTokenReceiptV1);
+    expect(read({ ...receipt, delivery: "starts", channels: 1 })).toEqual({
+      ...receipt,
+      delivery: "starts",
+    });
+    expect(() => read({ ...receipt, delivery: "pushes" })).toThrow();
   });
 
   it("journals registration, delivery, and push-sender changes without tokens or credentials", () => {

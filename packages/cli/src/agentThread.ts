@@ -29,6 +29,7 @@ import {
 import {
   fullAccessSandboxSupported,
   threadAccessOf,
+  threadActivityTime,
   validateQuestionnaireAnswer,
   workThreadAccessOfMode,
 } from "@octant/domain";
@@ -1227,7 +1228,7 @@ async function projectThreads(
       : decodeHostAnswer(WorkThreadBootstrap)(response.body).threads;
   return threads
     .filter((thread) => String(thread.projectId) === projectId && thread.lifecycle === "active")
-    .toSorted((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    .toSorted((a, b) => threadActivityTime(b).localeCompare(threadActivityTime(a)))
     .map((thread) => ({ id: String(thread.id), title: thread.title }));
 }
 

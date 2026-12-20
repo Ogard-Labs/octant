@@ -233,7 +233,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
         else allBucket.push(thread);
       }
 
-      // Pinned threads stay in the top Pinned section; working threads stay on the Active shelf.
+      // Pinned threads stay in the top Pinned section; working threads stay on the Working shelf.
       if (thread.pinned === true || isDockedWorkingThread(thread)) continue;
 
       if (validFolderId !== undefined) {

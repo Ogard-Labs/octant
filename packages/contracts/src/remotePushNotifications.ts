@@ -174,6 +174,12 @@ export const RemotePushStatusV1 = Schema.Union([
         android: Schema.Boolean,
       }),
     ),
+    /**
+     * False where this host sends the phone alerts and follows no live status
+     * for it, so the phone neither registers for it nor shows it as on. Absent
+     * from an older host and wherever live status is followed.
+     */
+    liveStatus: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     status: Schema.Literal("unavailable"),
@@ -462,6 +468,11 @@ export type RemotePushDeliveryListV1 = typeof RemotePushDeliveryListV1.Type;
  * Per-computer Live Activity (iOS) / ongoing notification (Android) token
  * registration (`PUT /api/remote/auth/live-status-token`). Host and device IDs
  * come strictly from the authenticated principal.
+ *
+ * `activityToken` addresses an activity the phone already started.
+ * `pushToStartToken` lets the host start one while the app is closed; a phone
+ * sends it only where it can also follow a broadcast channel, because that is
+ * the one way a push-started activity is updated and ended without the app.
  */
 export const RemoteLiveStatusTokenRegistrationV1 = Schema.Struct({
   version: Schema.Literal(1),
@@ -484,9 +495,22 @@ export type RemoteLiveStatusTokenRegistrationV1 = typeof RemoteLiveStatusTokenRe
 export const RemoteLiveStatusTokenClearV1 = Schema.Struct({});
 export type RemoteLiveStatusTokenClearV1 = typeof RemoteLiveStatusTokenClearV1.Type;
 
+/**
+ * What the host can do for this phone's live status, answered with a
+ * registration so the phone knows who starts the activity:
+ * - `starts`: the host starts it by push, follows it, and ends it. The phone
+ *   starts none of its own for this computer.
+ * - `updates`: the host updates an activity the phone starts while Octant is open.
+ * - `none`: the host cannot send to this platform now.
+ */
+export const RemoteLiveStatusDelivery = Schema.Literals(["starts", "updates", "none"]);
+export type RemoteLiveStatusDelivery = typeof RemoteLiveStatusDelivery.Type;
+
 export const RemoteLiveStatusTokenReceiptV1 = Schema.Struct({
   result: Schema.Literals(["registered", "already-registered", "cleared", "already-cleared"]),
   occurredAt: UtcTimestamp,
+  /** Absent from an older host and from a clear. */
+  delivery: Schema.optional(RemoteLiveStatusDelivery),
 });
 export type RemoteLiveStatusTokenReceiptV1 = typeof RemoteLiveStatusTokenReceiptV1.Type;
 

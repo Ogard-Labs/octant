@@ -585,17 +585,17 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("sidebar-activity-rows"),
-          label: "Activity & Status rows",
+          label: "List rows",
           scope: "app",
           keywords:
-            "sidebar activity status rows customize layout project branch worktree pull request pr issues environment host terminals subagents provider live step last updated height appearance",
+            "sidebar list threads activity status rows customize layout project branch worktree pull request pr issues environment host terminals subagents provider live step last updated height appearance",
         },
         {
           id: settingId("sidebar-projects-rows"),
-          label: "Projects rows",
+          label: "Project tree rows",
           scope: "app",
           keywords:
-            "sidebar projects rows customize layout branch worktree pull request pr issues environment host terminals subagents provider live step last updated height appearance",
+            "sidebar project tree projects rows customize layout branch worktree pull request pr issues environment host terminals subagents provider live step last updated height appearance",
         },
         {
           id: settingId("sidebar-background"),

@@ -347,10 +347,11 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     projectPage: true,
   },
   {
-    // The default three-line rows in the one flat Status list: the row that
-    // waits on the person first, then the rest by activity, a row with its
-    // pull requests, a row on another computer, and the working row in the
-    // foot. The mode switch stands after Forward in the window's own row.
+    // The default three-line rows in the one list: a pinned thread under its
+    // heading, then under theirs the row that waits on the person first and
+    // the rest by activity, a row with its pull requests, a row on another
+    // computer, and the working row in the foot. The mode switch stands after
+    // Forward in the window's own row.
     id: "shell-sidebar-rows",
     iconRail: "always",
     sidebarHidden: false,
@@ -556,7 +557,16 @@ const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
   refresh: noop,
 };
 
-function ThreadList(props: { readonly reader: boolean; readonly headings?: boolean }) {
+/** The list with one thread pinned, so the list shows where its pins stand. */
+const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
+  thread.threadId === "sidebar-idle-1" ? { ...thread, pinned: true } : thread,
+);
+
+function ThreadList(props: {
+  readonly reader: boolean;
+  readonly headings?: boolean;
+  readonly pinned?: boolean;
+}) {
   return (
     <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
       <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
@@ -585,7 +595,7 @@ function ThreadList(props: { readonly reader: boolean; readonly headings?: boole
           rowProperties={STORED_SETTINGS.sidebarRowProperties}
           showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
           statusHeadings={props.headings === true}
-          threads={SHELL_THREADS}
+          threads={props.pinned === true ? PINNED_SHELL_THREADS : SHELL_THREADS}
           unfiledLabel="No Project"
         />
       </SidebarRowPropertiesContext.Provider>
@@ -777,7 +787,11 @@ function ShellWindowScene(props: {
                   <ThreadList reader={reader || projectPage} />
                 ) : (
                   <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
-                    <ThreadList headings={props.window.sidebarRows === "headings"} reader={false} />
+                    <ThreadList
+                      headings={props.window.sidebarRows === "headings"}
+                      pinned={props.window.sidebarRows === "flat"}
+                      reader={false}
+                    />
                   </ServerCodeProjectsContext.Provider>
                 )
               }

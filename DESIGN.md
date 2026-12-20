@@ -1501,7 +1501,8 @@ and keyboard focus reveal the full view name. Search keeps the previous matches
 visible and unavailable while results update within the same scope. Clearing
 the search or changing scope removes them immediately. When they have
 no custom Project views, the scope row stays hidden in Project tree view and the
-quiet **Projects** header (**Activity** in the feed) carries the subtle `24×24` hairline-free
+quiet **Project tree** heading (**Threads** over the list, **Folders** over
+folders) carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
 directly. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add folder line up. The Work and
@@ -1550,19 +1551,19 @@ on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the head. A thread row has up to three
 groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
-defines the fields and their order. Status and Activity give the title its own line by default. Projects
+defines the fields and their order. The list gives the title its own line by default. The Project tree
 keeps the title and time together above the details. Saved custom layouts keep their chosen fields and line breaks.
 
-- **Status and Activity header** (meta ink). The 16px Project mark and name start the
-  line. The state ends it. Input, Permission and Done stand alone,
+- **The list's first line** (meta ink). The 16px Project mark and name start the
+  line. The state ends it. Input, Permission and Finished stand alone,
   with the age retained in the accessible name. Working and Waiting carry
-  elapsed time in the same ink, Limited a countdown and idle threads an age. Projects names the Project in its heading.
-- **Title**. Activity and Status use 15px medium on 21px. The selected
+  elapsed time in the same ink, Limited a countdown and idle threads an age. The Project tree names the Project in its heading.
+- **Title**. The list uses 15px medium on 21px. The selected
   title can take a second line until the person saves an explicit layout.
-  A hover or keyboard preview wraps the full title. Projects keeps a
+  A hover or keyboard preview wraps the full title. The Project tree keeps a
   compact 14px title. Use Input and Permission for known requests in every
   layout. Needs you is a group label. Waiting means a dependency.
-- **Last line** (muted ink). The feed identifies a local computer with a monitor
+- **Last line** (muted ink). The list identifies a local computer with a monitor
   and gives linked work priority over its label. Remote computers keep their names. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
   rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
@@ -1579,10 +1580,10 @@ keeps the title and time together above the details. Saved custom layouts keep t
   2026-12-07): the state's 16px mark and one word, in the state's colour and
   the medium weight, end the first line before the time, which stays in the
   muted ink at weight 400: Permission (a shield)
-  in the warning tone, Input (a question mark) in a blue-violet mix in
-  the feed, Limited and a usage limit's alert mark in the warning tone, Working and the
-  spinner in the in-progress blue; Done (a check mark) in the feed for a finished turn
-  nobody has looked at, Ready in the Project tree, in the passing colour; Waiting (a fading clock) and
+  in the warning tone, Input (a question mark) in a blue-violet mix,
+  Limited and a usage limit's alert mark in the warning tone, Working and the
+  spinner in the in-progress blue; Finished (a check mark) for a finished turn
+  nobody has looked at, in the passing colour; Waiting (a fading clock) and
   Snooze ended (a clock) in the muted ink. A thread with no state has no word,
   and the line ends in the time alone. The row draws no second mark or word
   for the state anywhere else. In a custom layout without Time and status
@@ -1595,11 +1596,11 @@ Colour is spent on the state, linked work and the Project's mark
 only; the row's other facts keep the ink roles. A Project's mark takes a hue
 derived from the Project, the same on every row and across launches, and never
 one in the amber and yellow band, which means held: a hue that falls there
-moves to the reds or greens beside it. Under Mono the mark is grey. The default feed gives the Project and machine
+moves to the reds or greens beside it. Under Mono the mark is grey. The list's default row gives the Project and machine
 13px type on 18px, keeps 2px between lines and uses 8px top and bottom
 insets (4px and tighter leading in Compact). Lines grow with the type.
 Keep a larger gap before the stack count than between a pull request and
-its related count. The **Active** shelf groups running and waiting threads
+its related count. The **Working** shelf groups running and waiting threads
 and each keeps its own state. Selected has one look across the sidebar, on a
 thread row, a destination row and the active Project's row alike (maintainer
 decision, 2026-12-07): `--oct-wash-selected` (9.5%), a faint inset rim
@@ -1610,10 +1611,11 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-Status is one flat list by default; with Settings › Sidebar › Headings in the
-thread list on, a status group's heading ("Idle 6", "Active 7") is 13px in the
+The list is one flat run by default, under a **Pinned** heading and a
+**Threads** heading when something is pinned; with Settings › Sidebar › Headings in the
+thread list on, it is grouped by status. A heading ("Idle 6", "Working 7") is 13px in the
 secondary ink with its count in the muted ink, and keeps its fold. With
-Headings off it stays one flat run whatever Projects it holds, and every row
+Headings off the unpinned rows stay one run whatever Projects they hold, and every row
 names its Project on its first line and its computer at the start of its last
 (maintainer decision, 2026-12-20): the same Project on every row is what tells a
 list of threads from a list of titles, and a row whose height depended on what

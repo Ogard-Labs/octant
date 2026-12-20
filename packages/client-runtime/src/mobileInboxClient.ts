@@ -38,6 +38,7 @@ import {
   type ThreadListRow,
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
 import { refreshChatTail } from "./chatWindowJoin";
 import { remoteRefusalCopy } from "./remoteConnection";
@@ -323,7 +324,7 @@ function chatRow(
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
-    freshness: thread.updatedAt,
+    freshness: threadActivityTime(thread),
     providerInstanceId: String(thread.providerInstanceId),
     ...restFields(thread),
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
@@ -347,7 +348,7 @@ function workRow(
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
-    freshness: thread.updatedAt,
+    freshness: threadActivityTime(thread),
     providerInstanceId: String(thread.providerInstanceId),
     projectId: String(thread.projectId),
     ...restFields(thread),
@@ -376,7 +377,7 @@ function codeRow(
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
-    freshness: thread.updatedAt,
+    freshness: threadActivityTime(thread),
     providerInstanceId: String(thread.providerInstanceId),
     projectId: String(thread.projectId),
     ...restFields(thread),
@@ -782,7 +783,7 @@ export function mobileRowsFromThreadList(
       threadId: row.threadId,
       title: row.title,
       status: row.lifecycle,
-      freshness: row.updatedAt,
+      freshness: threadActivityTime(row),
       ...restFields(row),
       ...(row.providerInstanceId === undefined
         ? {}

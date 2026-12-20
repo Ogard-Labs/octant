@@ -30,7 +30,7 @@ const NO_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
 
 /**
  * Settings › Sidebar › Thread rows: the row layout editor on the page itself,
- * for Activity & Status and for Projects, drawn as the sidebar's dialog draws
+ * for the list and for the Project tree, drawn as the sidebar's dialog draws
  * it. Two preview cards each opened the editor as a dialog over the Settings
  * sheet before, a second panel in front of the one being edited.
  */

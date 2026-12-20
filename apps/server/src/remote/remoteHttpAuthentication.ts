@@ -45,6 +45,8 @@ import {
   type OctantMode,
   type RemotePushDeliveryItemV1,
   type RemotePushTestResultV1,
+  type RemoteLiveStatusDelivery,
+  type RemotePushPlatform,
   type RemotePushStatusV1,
   decodeRemoteServerGrantRequest,
   encodeRemoteServerGrantResult,
@@ -372,6 +374,21 @@ export interface RemoteHttpAuthenticationOptions {
   readonly onLiveStatusTokenChanged?: (input: {
     readonly hostId: StableHostId;
     readonly deviceId: string;
+  }) => void;
+  /**
+   * Answers who starts a phone's live status once it has registered, and
+   * settles that on the host so the host does what it answered.
+   */
+  readonly resolveLiveStatusDelivery?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+    readonly platform: RemotePushPlatform;
+  }) => Promise<RemoteLiveStatusDelivery>;
+  /** An iPhone stopped reporting the activity it started itself; the host ends that card. */
+  readonly onLiveStatusActivityTokenDropped?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+    readonly token: string;
   }) => void;
   readonly requestRegistry?: RemoteRequestRegistryPort;
   readonly sessionRevalidation?: RemoteSessionRevalidationPort;
@@ -1233,9 +1250,16 @@ async function handlePushTokenRoute(
     requireActiveSession();
     // A delegated push sender can report availability only. These choices
     // belong to the local listener's device, never the forwarding hub.
+    // Live status is closed wherever its registration below is refused, and
+    // the phone is told so here instead of finding out by being refused.
+    const liveStatusClosed = !liveStatusOpen(options);
     const available =
       status.status === "available"
-        ? { status: status.status, platforms: status.platforms }
+        ? {
+            status: status.status,
+            platforms: status.platforms,
+            ...(liveStatusClosed ? { liveStatus: false } : {}),
+          }
         : { status: status.status, reason: status.reason };
     if (!principalActsAsHostPerson(handoff.principal) || !options.readPushViewIds) {
       return jsonResponse(200, decodeRemotePushStatusV1(available));
@@ -1394,6 +1418,11 @@ function handlePushDeliveriesRoute(
   return jsonResponse(200, decodeRemotePushDeliveryListV1({ hostId, deliveries }));
 }
 
+/** Live status is followed for every paired phone or for none: a pilot's audience closes it. */
+function liveStatusOpen(options: Pick<RemoteHttpAuthenticationOptions, "pushAudience">): boolean {
+  return options.pushAudience === undefined || options.pushAudience.mode === "on";
+}
+
 async function handleLiveStatusTokenRoute(
   handoff: RemoteClientPrincipalHandoff,
   sessionId: string,
@@ -1415,13 +1444,13 @@ async function handleLiveStatusTokenRoute(
     }
   };
   if (handoff.request.method === "PUT") {
-    if (options.pushAudience && options.pushAudience.mode !== "on")
-      throw new RemoteHttpAuthFailure(403, "invalid");
+    if (!liveStatusOpen(options)) throw new RemoteHttpAuthFailure(403, "invalid");
     const body = decodeBounded(
       decodeRemoteLiveStatusTokenRegistrationV1,
       await readJsonObject(handoff.request),
     );
     requireActiveSession();
+    const previous = store.getLiveStatus({ hostId, deviceId });
     const outcome = store.registerLiveStatus({
       hostId,
       deviceId,
@@ -1432,12 +1461,37 @@ async function handleLiveStatusTokenRoute(
       ...(body.threadTitles === undefined ? {} : { threadTitles: body.threadTitles }),
       now: occurredAt,
     });
+    // Settled before the redraw below, so the redraw already follows the answer.
+    const delivery = await options.resolveLiveStatusDelivery?.({
+      hostId,
+      deviceId,
+      platform: body.platform,
+    });
+    // The host is about to start this phone's card. One the phone started
+    // itself and no longer reports would stay beside it with nobody updating
+    // it, so that one is ended. A replaced token may be the same card.
+    if (
+      delivery === "starts" &&
+      body.activityToken === undefined &&
+      previous?.platform === "ios" &&
+      previous.activityToken !== undefined
+    ) {
+      options.onLiveStatusActivityTokenDropped?.({
+        hostId,
+        deviceId,
+        token: previous.activityToken,
+      });
+    }
     if (outcome.result === "registered") {
       options.onLiveStatusTokenChanged?.({ hostId, deviceId });
     }
     return jsonResponse(
       200,
-      decodeRemoteLiveStatusTokenReceiptV1({ result: outcome.result, occurredAt }),
+      decodeRemoteLiveStatusTokenReceiptV1({
+        result: outcome.result,
+        occurredAt,
+        ...(delivery === undefined ? {} : { delivery }),
+      }),
     );
   }
   if (handoff.request.method === "DELETE") {

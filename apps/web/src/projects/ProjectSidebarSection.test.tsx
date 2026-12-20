@@ -33,7 +33,7 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
   }
 }
 
-type Arrangement = "By status" | "Project tree" | "Activity feed";
+type Arrangement = "List" | "Project tree";
 
 // Pre-load the lazy filter menu chunk so CI transform contention cannot trip
 // findByRole's 1s default timeout on the first menu open.
@@ -1049,8 +1049,8 @@ describe("ProjectSidebarSection activity view", () => {
           />
         </SidebarThreadDragContext.Provider>,
       );
-      // Status is the arrangement the sidebar opens on.
-      await expectArrangement(userEvent.setup(), "By status", true);
+      // The list is the arrangement the sidebar opens on.
+      await expectArrangement(userEvent.setup(), "List", true);
       const row = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
 
       fireEvent.pointerDown(row, { button: 0, pointerId: 1 });
@@ -1121,38 +1121,33 @@ describe("ProjectSidebarSection activity view", () => {
     );
   }
 
-  it.each(["status", "activity"])(
-    "reveals all snoozed threads from %s without opening one",
-    async (view) => {
-      window.localStorage.clear();
-      if (view === "activity")
-        window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "on");
-      const user = userEvent.setup();
-      const select = vi.fn();
-      renderCodeStatus(
-        sidebarDrag(),
-        [
-          { threadId: "a", title: "Tomorrow", shelf: "snoozed", wakeLabel: "1d" },
-          { threadId: "b", title: "Later", shelf: "snoozed", wakeLabel: "3d" },
-        ],
-        select,
-      );
-      expect(screen.queryByText("No threads yet")).toBeNull();
-      expect(screen.getByText("All threads are snoozed")).toBeVisible();
-      const foot = screen.getByRole("group", { name: "Snoozed" });
-      const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
-      show.focus();
-      await user.keyboard("{Enter}");
-      const heading = within(foot).getByText("Snoozed").closest("summary");
-      expect(heading).toHaveFocus();
-      expect(heading?.parentElement).toHaveAttribute("open");
-      await user.keyboard("{ArrowDown}");
-      expect(screen.getByRole("button", { name: /Tomorrow/ })).toHaveFocus();
-      await user.keyboard("{End}{Home}");
-      expect(heading).toHaveFocus();
-      expect(select).not.toHaveBeenCalled();
-    },
-  );
+  it("reveals all snoozed threads from the list without opening one", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const select = vi.fn();
+    renderCodeStatus(
+      sidebarDrag(),
+      [
+        { threadId: "a", title: "Tomorrow", shelf: "snoozed", wakeLabel: "1d" },
+        { threadId: "b", title: "Later", shelf: "snoozed", wakeLabel: "3d" },
+      ],
+      select,
+    );
+    expect(screen.queryByText("No threads yet")).toBeNull();
+    expect(screen.getByText("All threads are snoozed")).toBeVisible();
+    const foot = screen.getByRole("group", { name: "Snoozed" });
+    const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
+    show.focus();
+    await user.keyboard("{Enter}");
+    const heading = within(foot).getByText("Snoozed").closest("summary");
+    expect(heading).toHaveFocus();
+    expect(heading?.parentElement).toHaveAttribute("open");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("button", { name: /Tomorrow/ })).toHaveFocus();
+    await user.keyboard("{End}{Home}");
+    expect(heading).toHaveFocus();
+    expect(select).not.toHaveBeenCalled();
+  });
 
   it("leaves a mixed set of resting threads on their shelves without a first-run prompt", () => {
     window.localStorage.clear();
@@ -1166,7 +1161,7 @@ describe("ProjectSidebarSection activity view", () => {
     expect(screen.queryByText("All threads are snoozed")).toBeNull();
   });
 
-  it("starts a pinned row's drag as leaving Pinned only under the Pinned heading, and offers a Pinned slot when nothing is pinned", () => {
+  it("starts the drag of a row under Pinned as leaving Pinned, with status headings or without, and offers a Pinned slot when nothing is pinned", () => {
     window.localStorage.clear();
     const drag = sidebarDrag();
     const pinnedAndLoose: ReadonlyArray<ChatThreadNavigationItem> = [
@@ -1201,9 +1196,9 @@ describe("ProjectSidebarSection activity view", () => {
       ).toHaveAccessibleName("Pinned");
       headed.unmount();
 
-      // In the flat list the pinned row has no group to leave: its drag is
-      // any row's, so dropping it back on the list, or ending a drag aimed at
-      // a pane over the list, does not unpin it.
+      // Without status headings Pinned is a group of its own all the same, so
+      // the row under it leaves Pinned just as it does with them, and a row
+      // under Threads starts any row's drag.
       const { container, rerender } = renderCodeStatus(drag, pinnedAndLoose);
       fireEvent.pointerDown(screen.getByRole("button", { name: /Pinned plan/ }), {
         button: 0,
@@ -1211,13 +1206,19 @@ describe("ProjectSidebarSection activity view", () => {
       });
       expect(drag.beginThreadDrag).toHaveBeenLastCalledWith(
         expect.anything(),
-        expect.objectContaining({ pinned: true }),
+        expect.objectContaining({ pinned: true, fromPinned: true }),
       );
+      expect(
+        container.querySelector('section[data-sidebar-row-drop="pinned"]'),
+      ).toHaveAccessibleName("Pinned");
+      fireEvent.pointerDown(screen.getByRole("button", { name: /Loose ends/ }), {
+        button: 0,
+        pointerId: 1,
+      });
       expect(drag.beginThreadDrag).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.not.objectContaining({ fromPinned: true }),
       );
-      expect(container.querySelector('section[data-sidebar-row-drop="pinned"]')).toBeNull();
       expect(container.querySelector('nav[data-sidebar-row-drop="list"]')).not.toBeNull();
 
       // With no pinned thread, dragging a row offers a Pinned slot to drop on.
@@ -1390,7 +1391,7 @@ describe("ProjectSidebarSection activity view", () => {
     fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: y });
   }
 
-  it("pins a Code thread dropped on Pinned and unpins one dragged out of the Pinned heading, but never one dropped on the flat list", () => {
+  it("pins a Code thread dropped on Pinned and unpins one dragged out from under the Pinned heading, with status headings or without", () => {
     window.localStorage.clear();
     const layout = layOutDropZones();
     const handlers = {
@@ -1426,8 +1427,8 @@ describe("ProjectSidebarSection activity view", () => {
       dragRowTo(screen.getByRole("button", { name: /Pinned plan/ }), 400);
       expect(handlers.onPinThread).toHaveBeenLastCalledWith("thread-pinned", false);
 
-      // With no headings a pinned row has no group to leave: dropped on the
-      // list, as a drag aimed at a pane can end, it stays pinned.
+      // Without status headings Pinned is a group all the same: a row
+      // dragged out from under it and dropped on the list is unpinned.
       handlers.onPinThread.mockClear();
       rerender(
         <DropHarness
@@ -1444,7 +1445,7 @@ describe("ProjectSidebarSection activity view", () => {
         />,
       );
       dragRowTo(screen.getByRole("button", { name: /Pinned plan/ }), 400);
-      expect(handlers.onPinThread).not.toHaveBeenCalled();
+      expect(handlers.onPinThread).toHaveBeenLastCalledWith("thread-pinned", false);
     } finally {
       layout.mockRestore();
       window.localStorage.clear();
@@ -1666,7 +1667,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("opens on Status with threads grouped under counted headings when no arrangement is stored and headings are on", async () => {
+  it("opens on the list with threads grouped under counted headings when no arrangement is stored and headings are on", async () => {
     window.localStorage.clear();
 
     try {
@@ -1706,11 +1707,11 @@ describe("ProjectSidebarSection activity view", () => {
         />,
       );
 
-      await expectArrangement(userEvent.setup(), "By status", true);
+      await expectArrangement(userEvent.setup(), "List", true);
       await expectArrangement(userEvent.setup(), "Project tree", false);
       expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
 
-      const working = screen.getByRole("region", { name: /^Active/ });
+      const working = screen.getByRole("region", { name: /^Working/ });
       expect(working).toHaveTextContent("1");
       expect(
         within(working).getByRole("button", { name: /Update AuroraDocs logos/ }),
@@ -1727,9 +1728,10 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("says Idle over the flat Status list while no thread in it has a state, and drops it once one needs you", () => {
+  it("draws no heading over the list while nothing is pinned, and heads it Pinned and Threads, each with its count, once a thread is", () => {
     window.localStorage.clear();
-    const section = (waits: boolean) => (
+    window.sessionStorage.clear();
+    const section = (pinned: boolean) => (
       <ProjectSidebarSection
         archivedProjects={[]}
         availabilityByProject={new Map()}
@@ -1747,10 +1749,207 @@ describe("ProjectSidebarSection activity view", () => {
             threadId: "thread-a",
             title: "Estimate app rebrand effort",
             updatedAt: "2026-08-13T18:00:00.000Z",
-            ...(waits ? { activity: "attention" as const, awaitingKind: "approval" as const } : {}),
+            ...(pinned ? { pinned: true } : {}),
           },
           {
             threadId: "thread-b",
+            title: "Draft release notes",
+            updatedAt: "2026-08-12T10:00:00.000Z",
+          },
+          {
+            projectId: String(chatProjectA.id),
+            threadId: "thread-c",
+            title: "Approve the migration",
+            activity: "attention",
+            awaitingKind: "approval",
+            updatedAt: "2026-08-11T09:00:00.000Z",
+          },
+        ]}
+      />
+    );
+
+    try {
+      const { rerender } = render(section(false));
+      // Nothing is pinned, so the rows are one run with nothing over them: no
+      // heading, and no caption over the rows that have no state.
+      expect(screen.queryByRole("heading", { name: /^(Pinned|Threads)/ })).not.toBeInTheDocument();
+      expect(screen.queryByText("Idle")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Draft release notes/ })).toBeVisible();
+
+      rerender(section(true));
+      // A pin heads the list, and the rows under it are headed too, so it is
+      // plain where the pins end.
+      expect(screen.getByRole("heading", { name: /^Pinned 1/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^Threads 2/ })).toBeVisible();
+      const pins = screen.getByRole("region", { name: "Pinned" });
+      expect(
+        within(pins).getByRole("button", { name: /Estimate app rebrand effort/ }),
+      ).toBeVisible();
+      expect(within(pins).queryByRole("button", { name: /Draft release notes/ })).toBeNull();
+      // What waits on the person leads the rows under Threads.
+      const rest = screen.getByRole("region", { name: "Threads" });
+      const order = [...rest.querySelectorAll("[data-thread-id]")].map((row) =>
+        row.getAttribute("data-thread-id"),
+      );
+      expect(order).toEqual(["thread-c", "thread-b"]);
+    } finally {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    }
+  });
+
+  it("folds Pinned from its heading in the list without status headings, and keeps it folded when the list mounts again", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    const pinnedSidebar = () => (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T15:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threads={[
+          {
+            projectId: String(chatProjectA.id),
+            threadId: "thread-pinned",
+            title: "Pinned plan",
+            pinned: true,
+            updatedAt: "2026-08-13T18:00:00.000Z",
+          },
+          {
+            threadId: "thread-loose",
+            title: "Loose ends",
+            updatedAt: "2026-08-12T10:00:00.000Z",
+          },
+        ]}
+      />
+    );
+
+    try {
+      const { unmount } = render(pinnedSidebar());
+      const pinned = screen.getByRole("button", { name: /^Pinned 1/ });
+      expect(pinned).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("button", { name: /Pinned plan/ })).toBeVisible();
+
+      await user.click(pinned);
+      expect(pinned).toHaveAttribute("aria-expanded", "false");
+      // Folded, the heading still says how many threads it holds.
+      expect(pinned).toHaveTextContent("1");
+      expect(screen.queryByRole("button", { name: /Pinned plan/ })).not.toBeInTheDocument();
+      // Folding Pinned leaves the rows under Threads where they were.
+      expect(screen.getByRole("button", { name: /^Threads 1/ })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(screen.getByRole("button", { name: /Loose ends/ })).toBeVisible();
+
+      unmount();
+      render(pinnedSidebar());
+      const remembered = screen.getByRole("button", { name: /^Pinned 1/ });
+      expect(remembered).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("button", { name: /Pinned plan/ })).not.toBeInTheDocument();
+
+      await user.click(remembered);
+      expect(remembered).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("button", { name: /Pinned plan/ })).toBeVisible();
+    } finally {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    }
+  });
+
+  it("shows Input and Finished on list rows and keeps permission requests distinct", () => {
+    window.localStorage.clear();
+    try {
+      render(
+        <ProjectSidebarSection
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projectViewsEnabled
+          projects={[chatProjectA]}
+          threads={[
+            {
+              threadId: "ask",
+              title: "Pick one",
+              updatedAt: "2026-08-14T14:00:00.000Z",
+              activity: "attention",
+              awaitingKind: "user-input",
+            },
+            {
+              threadId: "permit",
+              title: "Approve access",
+              activity: "attention",
+              awaitingKind: "approval",
+            },
+            {
+              threadId: "done",
+              title: "Check work",
+              unread: true,
+              updatedAt: "2026-08-14T14:00:00.000Z",
+            },
+          ]}
+        />,
+      );
+      // The quiet head names what the list holds; "List" over a list said nothing.
+      expect(screen.getByText("Threads")).toBeVisible();
+      expect(
+        within(screen.getByRole("button", { name: /Pick one/ })).getByRole("img", {
+          name: "Needs you: question",
+        }),
+      ).toBeVisible();
+      expect(
+        within(screen.getByRole("button", { name: /Approve access/ })).getByRole("img", {
+          name: "Needs you: permission",
+        }),
+      ).toBeVisible();
+      // Finished, not Done: Done is the Board's word for a thread the person confirmed.
+      expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
+      for (const name of [/Pick one/, /Check work/]) {
+        const row = screen.getByRole("button", { name });
+        expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("leaves the word Finished to the Finished heading on the rows under it, and still says it in the row's name", () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    const section = (statusHeadings: boolean) => (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        statusHeadings={statusHeadings}
+        threads={[
+          {
+            projectId: String(chatProjectA.id),
+            threadId: "done",
+            title: "Check work",
+            unread: true,
+            updatedAt: "2026-08-14T14:00:00.000Z",
+          },
+          {
+            threadId: "idle",
             title: "Draft release notes",
             updatedAt: "2026-08-12T10:00:00.000Z",
           },
@@ -1759,87 +1958,31 @@ describe("ProjectSidebarSection activity view", () => {
     );
 
     try {
-      const { rerender } = render(section(false));
-      expect(screen.getByText("Idle", { selector: "p" })).toBeVisible();
-      // A caption, not a heading the tour's Projects step could point at.
-      expect(screen.queryByRole("heading", { name: "Idle" })).not.toBeInTheDocument();
+      const { rerender } = render(section(true));
+      const finished = screen.getByRole("region", { name: "Finished" });
+      expect(within(finished).getByRole("heading", { name: /^Finished 1/ })).toBeVisible();
+      const row = within(finished).getByRole("button", { name: /Check work/ });
+      // The heading says the word once for every row under it; the row keeps its age.
+      expect(row.querySelector(".sidebar-navigation__thread-state-word")).toBeNull();
+      expect(row).not.toHaveTextContent("Finished");
+      expect(row.querySelector(".sidebar-navigation__thread-age")).not.toBeNull();
+      expect(row).toHaveAccessibleName(expect.stringContaining("Finished"));
 
-      rerender(section(true));
-      expect(screen.queryByText("Idle")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Draft release notes/ })).toBeVisible();
+      // With no heading to say it, the row says the word itself.
+      rerender(section(false));
+      expect(screen.queryByRole("heading", { name: /^Finished/ })).not.toBeInTheDocument();
+      const flat = screen.getByRole("button", { name: /Check work/ });
+      expect(flat.querySelector(".sidebar-navigation__thread-state-word")).toHaveTextContent(
+        "Finished",
+      );
+      expect(flat).toHaveAccessibleName(expect.stringContaining("Finished"));
     } finally {
       window.localStorage.clear();
+      window.sessionStorage.clear();
     }
   });
 
-  it.each(["status", "activity"] as const)(
-    "shows Input and Finished on %s rows and keeps permission requests distinct",
-    (arrangement) => {
-      window.localStorage.clear();
-      if (arrangement === "activity")
-        window.localStorage.setItem("octant.sidebar.activity-view.v1.chat", "on");
-      try {
-        render(
-          <ProjectSidebarSection
-            archivedProjects={[]}
-            availabilityByProject={new Map()}
-            onArchive={vi.fn()}
-            onMove={vi.fn()}
-            onProjectOpen={vi.fn()}
-            onReorder={vi.fn()}
-            onRestore={vi.fn()}
-            onSelectThread={vi.fn()}
-            projectViewsEnabled
-            projects={[chatProjectA]}
-            threads={[
-              {
-                threadId: "ask",
-                title: "Pick one",
-                updatedAt: "2026-08-14T14:00:00.000Z",
-                activity: "attention",
-                awaitingKind: "user-input",
-              },
-              {
-                threadId: "permit",
-                title: "Approve access",
-                activity: "attention",
-                awaitingKind: "approval",
-              },
-              {
-                threadId: "done",
-                title: "Check work",
-                unread: true,
-                updatedAt: "2026-08-14T14:00:00.000Z",
-              },
-            ]}
-          />,
-        );
-        expect(
-          screen.getByText(arrangement === "status" ? "By status" : "Activity feed"),
-        ).toBeVisible();
-        expect(
-          within(screen.getByRole("button", { name: /Pick one/ })).getByRole("img", {
-            name: "Needs you: question",
-          }),
-        ).toBeVisible();
-        expect(
-          within(screen.getByRole("button", { name: /Approve access/ })).getByRole("img", {
-            name: "Needs you: permission",
-          }),
-        ).toBeVisible();
-        // Finished, not Done: Done is the Board's word for a thread the person confirmed.
-        expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
-        for (const name of [/Pick one/, /Check work/]) {
-          const row = screen.getByRole("button", { name });
-          expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
-        }
-      } finally {
-        window.localStorage.clear();
-      }
-    },
-  );
-
-  it("keeps a counted Active group reachable from the flat Status list by keyboard", () => {
+  it("keeps a counted Working group reachable from the flat list by keyboard", () => {
     window.localStorage.clear();
     const threads = [
       {
@@ -1916,7 +2059,7 @@ describe("ProjectSidebarSection activity view", () => {
       expect(titleLines(/Approve the migration/)).toBe("one-line");
       expect(titleLines(/Draft release notes/)).toBe("one-line");
       const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
-      const shelf = screen.getByRole("button", { name: /^Active 2/ });
+      const shelf = screen.getByRole("button", { name: /^Working 2/ });
       const active = screen.getByRole("button", { name: /Update AuroraDocs logos/ });
       expect(active).toHaveTextContent("Working");
       expect(screen.getByRole("button", { name: /Check the pull request/ })).toHaveTextContent(
@@ -1938,7 +2081,7 @@ describe("ProjectSidebarSection activity view", () => {
       expect(screen.getByRole("heading", { name: /^Needs you/ })).toBeVisible();
       expect(screen.getByRole("heading", { name: /^Idle/ })).toBeVisible();
       expect(screen.getByRole("heading", { name: /^Waiting/ })).toBeVisible();
-      expect(screen.getByRole("heading", { name: /^Active 1/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^Working 1/ })).toBeVisible();
     } finally {
       window.localStorage.clear();
     }
@@ -1996,7 +2139,7 @@ describe("ProjectSidebarSection activity view", () => {
       // The thread the workspace is showing never hides behind the fold.
       expect(screen.getByRole("button", { name: /Estimate app rebrand effort/ })).toBeVisible();
       // Folding one group leaves the others open.
-      expect(screen.getByRole("button", { name: /^Active/ })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: /^Working/ })).toHaveAttribute(
         "aria-expanded",
         "true",
       );
@@ -2017,7 +2160,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("toggles a recency inbox that keeps Project attribution and attention glyphs", async () => {
+  it("switches between the Project tree and a list that keeps Project attribution and attention glyphs", async () => {
     const user = userEvent.setup();
     const onSelectThread = vi.fn();
     const now = "2026-08-14T15:00:00.000Z";
@@ -2079,33 +2222,30 @@ describe("ProjectSidebarSection activity view", () => {
 
       // The old three-button switch is gone from the toolbar; the choice lives in the filter menu.
       expect(screen.queryByRole("group", { name: "Thread list" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Activity feed" })).toBeNull();
       await expectArrangement(userEvent.setup(), "Project tree", true);
-      await expectArrangement(userEvent.setup(), "Activity feed", false);
+      await expectArrangement(userEvent.setup(), "List", false);
       expect(screen.getByRole("button", { name: "Collapse Test" })).toBeVisible();
-      expect(screen.queryByRole("heading", { name: "Priority" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Threads" })).not.toBeInTheDocument();
 
-      await chooseArrangement(user, "Activity feed");
+      await chooseArrangement(user, "List");
 
-      await expectArrangement(userEvent.setup(), "Activity feed", true);
-      expect(window.localStorage.getItem("octant.sidebar.activity-view.v1.chat")).toBe("on");
+      await expectArrangement(userEvent.setup(), "List", true);
+      expect(window.localStorage.getItem("octant.sidebar.activity-view.v1.chat")).toBe("status");
       expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Priority" })).toBeVisible();
-      expect(screen.getByRole("heading", { name: "Yesterday" })).toBeVisible();
-      expect(screen.queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
+      // Nothing is pinned, so the list is one run of rows with no heading
+      // over it, and no day stands between a row and the next.
+      const list = screen.getByRole("region", { name: "Threads" });
+      expect(within(list).queryByRole("heading")).not.toBeInTheDocument();
+      for (const day of ["Priority", "Today", "Yesterday", "Earlier"]) {
+        expect(screen.queryByRole("heading", { name: day })).not.toBeInTheDocument();
+      }
 
-      const priority = screen.getByRole("region", { name: "Priority" });
-      expect(
-        within(priority).getByRole("button", {
-          name: /Update AuroraDocs logos/,
-        }),
-      ).toBeVisible();
-      expect(
-        within(priority).getByRole("button", {
-          name: /Review sidebar activity features/,
-        }),
-      ).toBeVisible();
-      expect(within(priority).getAllByText("Test")).toHaveLength(2);
+      // The rows that wait on the person lead, newest first; the rest follow.
+      const order = [...list.querySelectorAll("[data-thread-id]")].map((row) =>
+        row.getAttribute("data-thread-id"),
+      );
+      expect(order).toEqual(["thread-today", "thread-priority", "thread-yesterday"]);
+      expect(within(list).getAllByText("Test")).toHaveLength(2);
       for (const title of ["Review sidebar activity features", "Draft the release notes"]) {
         const card = screen.getByRole("button", { name: new RegExp(`^${title},`) });
         expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
@@ -2121,21 +2261,21 @@ describe("ProjectSidebarSection activity view", () => {
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
       expect(
-        within(priority).getByRole("button", {
+        within(list).getByRole("button", {
           name: /^Update AuroraDocs logos, Test, This computer, Needs you: permission, \d+ \w+, Snooze ended, Finished, Follow-up$/,
         }),
       ).toBeVisible();
-      expect(within(priority).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);
-      // A running thread is listed once, under Active at the foot of the feed.
-      const foot = screen.getByRole("group", { name: "Active, Settled" });
+      expect(within(list).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);
+      // A running thread is listed once, under Working at the foot of the list.
+      const foot = screen.getByRole("group", { name: "Working, Settled" });
       expect(
-        within(within(foot).getByRole("region", { name: "Active" })).getByRole("button", {
+        within(within(foot).getByRole("region", { name: "Working" })).getByRole("button", {
           name: /Draft the release notes/,
         }),
       ).toBeVisible();
       expect(screen.getAllByRole("button", { name: /Draft the release notes/ })).toHaveLength(1);
       // The list scrolls beside the foot, not under it.
-      expect(priority.closest(".project-nav__list")).not.toBeNull();
+      expect(list.closest(".project-nav__list")).not.toBeNull();
       expect(foot.closest(".project-nav__list")).toBeNull();
       expect(screen.getByRole("button", { name: /Estimate app rebrand effort/ })).toHaveTextContent(
         "No Project",
@@ -2147,13 +2287,13 @@ describe("ProjectSidebarSection activity view", () => {
       await chooseArrangement(user, "Project tree");
       expect(window.localStorage.getItem("octant.sidebar.activity-view.v1.chat")).toBe("off");
       expect(screen.getByRole("button", { name: "Collapse Test" })).toBeVisible();
-      expect(screen.queryByRole("heading", { name: "Priority" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Threads" })).not.toBeInTheDocument();
     } finally {
       window.localStorage.clear();
     }
   });
 
-  it("restores an independent activity preference when the mode changes", async () => {
+  it("restores an independent arrangement when the mode changes", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     chooseProjectTree();
@@ -2183,9 +2323,9 @@ describe("ProjectSidebarSection activity view", () => {
         />,
       );
 
-      await chooseArrangement(user, "Activity feed");
-      expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
-      expect(window.localStorage.getItem("octant.sidebar.activity-view.v1.chat")).toBe("on");
+      await chooseArrangement(user, "List");
+      expect(screen.getByRole("region", { name: "Threads" })).toBeVisible();
+      expect(window.localStorage.getItem("octant.sidebar.activity-view.v1.chat")).toBe("status");
       expect(window.localStorage.getItem("octant.sidebar.activity-view.v1.code")).toBe("off");
 
       rerender(
@@ -2213,9 +2353,60 @@ describe("ProjectSidebarSection activity view", () => {
         />,
       );
 
-      await expectArrangement(userEvent.setup(), "Activity feed", false);
-      expect(screen.queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
+      await expectArrangement(userEvent.setup(), "List", false);
+      expect(screen.queryByRole("region", { name: "Threads" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Collapse Test" })).toBeVisible();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  function oneThreadSidebar() {
+    return (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threads={[
+          {
+            projectId: String(chatProjectA.id),
+            threadId: "thread-today",
+            title: "Update AuroraDocs logos",
+            updatedAt: "2026-08-14T12:00:00.000Z",
+          },
+        ]}
+      />
+    );
+  }
+
+  it("offers the list and the Project tree, and nothing else, while thread folders are off", async () => {
+    window.localStorage.clear();
+    try {
+      render(oneThreadSidebar());
+      const group = await openArrangementMenu(userEvent.setup());
+      const choices = within(group).getAllByRole("menuitemradio");
+      expect(choices).toHaveLength(2);
+      expect(choices[0]).toHaveAccessibleName("List");
+      expect(choices[1]).toHaveAccessibleName("Project tree");
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("opens on the list in a window whose stored choice was the feed that grouped rows by day", async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.chat", "on");
+    try {
+      render(oneThreadSidebar());
+      await expectArrangement(userEvent.setup(), "List", true);
+      expect(screen.getByRole("region", { name: "Threads" })).toBeVisible();
+      expect(screen.queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
     } finally {
       window.localStorage.clear();
     }
@@ -2689,7 +2880,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    await chooseArrangement(user, "Activity feed");
+    await chooseArrangement(user, "List");
     expect(screen.getByRole("button", { name: /Octant task/i })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Aurora task/i })).not.toBeInTheDocument();
   });
@@ -3171,7 +3362,7 @@ describe("ProjectSidebarSection code project views", () => {
       await user.keyboard("{ArrowRight}");
     };
 
-    // By status lists threads, not Projects: a checked "Project" there said
+    // The list holds threads, not Projects: a checked "Project" there said
     // one thing about the list while Show threads as said another.
     await openViewOptions();
     const groupBy = await screen.findByRole("menuitem", { name: "Group by" });
@@ -3779,7 +3970,7 @@ describe("ProjectSidebarSection search", () => {
     );
 
     // Choosing another view of the list is not a filter, so no count appears.
-    await chooseArrangement(user, "Activity feed");
+    await chooseArrangement(user, "Project tree");
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Thread list" })).toBeNull();
 
@@ -3791,7 +3982,7 @@ describe("ProjectSidebarSection search", () => {
     await user.click(screen.getByRole("button", { name: "Project view filters, 1 active" }));
     await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
-    await expectArrangement(user, "Activity feed", true);
+    await expectArrangement(user, "Project tree", true);
   });
 });
 
@@ -3955,13 +4146,13 @@ describe("snoozed and completed shelves", () => {
     expect(within(parked).queryByText(/Limited/)).toBeNull();
   });
 
-  it("opens the Settled shelf, or the Activity feed, when a sidebar tile asks for it", async () => {
+  it("opens the Settled shelf, or the list, when a sidebar tile asks for it", async () => {
     // The shelf scrolls itself into view a frame after it opens, and this
     // test now waits long enough for that frame; jsdom has no scrollIntoView.
     Element.prototype.scrollIntoView = vi.fn();
     window.localStorage.clear();
     chooseProjectTree();
-    const section = (listRequest?: { view: "activity" | "completed"; sequence: number }) => (
+    const section = (listRequest?: { view: "working" | "completed"; sequence: number }) => (
       <ProjectSidebarSection
         archivedProjects={[]}
         availabilityByProject={new Map()}
@@ -3990,10 +4181,11 @@ describe("snoozed and completed shelves", () => {
 
     rerender(section({ view: "completed", sequence: 1 }));
     expect(screen.getByText("Settled").closest("details")).toHaveAttribute("open");
-    await expectArrangement(userEvent.setup(), "Activity feed", false);
+    await expectArrangement(userEvent.setup(), "List", false);
 
-    rerender(section({ view: "activity", sequence: 2 }));
-    await expectArrangement(userEvent.setup(), "Activity feed", true);
+    // Working stands at the foot of the list and nowhere in the tree.
+    rerender(section({ view: "working", sequence: 2 }));
+    await expectArrangement(userEvent.setup(), "List", true);
     window.localStorage.clear();
     chooseProjectTree();
   });
@@ -4110,7 +4302,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     await screen.findByRole("heading", { name: "Thread rows" });
   }
 
-  it("names an available fork parent in activity thread details", async () => {
+  it("names an available fork parent in a list row's thread details", async () => {
     const user = userEvent.setup();
     render(
       <ProjectSidebarSection
@@ -4126,14 +4318,14 @@ describe("ProjectSidebarSection row property visibility", () => {
         ]}
       />,
     );
-    await chooseArrangement(user, "Activity feed");
+    await chooseArrangement(user, "List");
     await user.hover(screen.getByRole("button", { name: /Alternate plan/ }));
     const details = await findThreadDetails();
     expect(details).toHaveTextContent("Forked from Planning");
     expect(details).not.toHaveTextContent("no longer available");
   });
 
-  it("shows thread details and opens a colored activity pull request without selecting the thread", async () => {
+  it("shows thread details and opens a colored list pull request without selecting the thread", async () => {
     const user = userEvent.setup();
     const onOpenPullRequest = vi.fn();
     const props = sidebarProps({
@@ -4141,12 +4333,12 @@ describe("ProjectSidebarSection row property visibility", () => {
       activity: { project: true, branch: true, pullRequest: true, lastUpdated: true, status: true },
     });
     render(<ProjectSidebarSection {...props} threadActions={{ onOpenPullRequest }} />);
-    await chooseArrangement(user, "Activity feed");
+    await chooseArrangement(user, "List");
     const row = screen.getByRole("button", { name: /Planning/ });
     expect(within(row).getByText("feature/sidebar")).toBeVisible();
     // The row names the request whether or not it can also open it. It used to
     // leave the number to a separate control that never rendered once the row
-    // had a menu, so a feed with GitHub authority showed no pull requests.
+    // had a menu, so a list with GitHub authority showed no pull requests.
     expect(within(row).getByText("#12")).toBeVisible();
     await user.hover(row);
     const details = await findThreadDetails();
@@ -4159,59 +4351,38 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(props.onSelectThread).not.toHaveBeenCalled();
   });
 
-  it("folds threads older than a week behind Earlier, and keeps the open thread in view", async () => {
+  it("keeps the open thread in view when the group that holds it is folded", async () => {
     const user = userEvent.setup();
-    const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
+    window.sessionStorage.clear();
     const props = sidebarProps();
-    render(
-      <ProjectSidebarSection
-        {...props}
-        activeThreadId="thread-old-open"
-        threads={[
-          codeThread,
-          { ...codeThread, threadId: "thread-old", title: "Old spike", updatedAt: monthAgo },
-          {
-            ...codeThread,
-            threadId: "thread-old-open",
-            title: "Old but open",
-            updatedAt: monthAgo,
-          },
-        ]}
-      />,
-    );
-    await chooseArrangement(user, "Activity feed");
+    try {
+      render(
+        <ProjectSidebarSection
+          {...props}
+          activeThreadId="thread-old-open"
+          threads={[
+            codeThread,
+            { ...codeThread, threadId: "thread-old", title: "Old spike", pinned: true },
+            { ...codeThread, threadId: "thread-old-open", title: "Old but open", pinned: true },
+          ]}
+        />,
+      );
+      await chooseArrangement(user, "List");
 
-    const fold = screen.getByRole("button", { name: /^Earlier/ });
-    expect(fold).toHaveAttribute("aria-expanded", "false");
-    expect(fold).toHaveTextContent("2");
-    expect(screen.getByRole("button", { name: /Planning/ })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Old spike/ })).not.toBeInTheDocument();
-    // The thread the workspace is showing never hides behind the fold.
-    expect(screen.getByRole("button", { name: /Old but open/ })).toBeVisible();
+      const fold = screen.getByRole("button", { name: /^Pinned 2/ });
+      expect(fold).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("button", { name: /Old spike/ })).toBeVisible();
 
-    await user.click(fold);
-    expect(fold).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: /Old spike/ })).toBeVisible();
-  });
-
-  it("opens Earlier when it is the only group, so the feed is never an empty column", async () => {
-    const user = userEvent.setup();
-    const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
-    render(
-      <ProjectSidebarSection
-        {...sidebarProps()}
-        threads={[
-          { ...codeThread, threadId: "thread-old", title: "Old spike", updatedAt: monthAgo },
-        ]}
-      />,
-    );
-    await chooseArrangement(user, "Activity feed");
-
-    expect(screen.getByRole("button", { name: /^Earlier/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: /Old spike/ })).toBeVisible();
+      await user.click(fold);
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      expect(fold).toHaveTextContent("2");
+      expect(screen.getByRole("button", { name: /Planning/ })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Old spike/ })).not.toBeInTheDocument();
+      // The thread the workspace is showing never hides behind the fold.
+      expect(screen.getByRole("button", { name: /Old but open/ })).toBeVisible();
+    } finally {
+      window.sessionStorage.clear();
+    }
   });
 
   it("offers the same pin and archive row actions as Project rows", async () => {
@@ -4220,7 +4391,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     const onArchiveThread = vi.fn();
     const props = sidebarProps();
     render(<ProjectSidebarSection {...props} threadActions={{ onPinThread, onArchiveThread }} />);
-    await chooseArrangement(user, "Activity feed");
+    await chooseArrangement(user, "List");
     const pin = screen.getByRole("button", { name: "Pin thread" });
     await user.click(pin);
     expect(onPinThread).toHaveBeenCalledWith(codeThread.threadId, true);
@@ -4231,7 +4402,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("gives the title its own line between the Project and computer in Status and Activity with one Project on one computer, while keeping Projects compact", async () => {
+  it("gives the title its own line between the Project and computer in the list with one Project on one computer, while keeping the Project tree compact", async () => {
     const user = userEvent.setup();
     render(
       <HostNetworkNameContext.Provider value="Studio">
@@ -4249,20 +4420,18 @@ describe("ProjectSidebarSection row property visibility", () => {
 
     expect(treeRow.querySelector('[data-line="top"]')).toHaveTextContent("Planning");
     expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
-    for (const arrangement of ["By status", "Activity feed"] as const) {
-      await chooseArrangement(user, arrangement);
-      const row = screen.getByRole("button", { name: /Planning/ });
-      // Every listed thread is in one Project on one computer, and the row
-      // still names both.
-      expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h/);
-      expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
-      expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/Studio.*2.*#12/);
-      expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
-        "data-forge-state",
-        "open",
-      );
-      expect(within(row).queryByText("feature/sidebar")).toBeNull();
-    }
+    await chooseArrangement(user, "List");
+    const row = screen.getByRole("button", { name: /Planning/ });
+    // Every listed thread is in one Project on one computer, and the row
+    // still names both.
+    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h/);
+    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
+    expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/Studio.*2.*#12/);
+    expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
+      "data-forge-state",
+      "open",
+    );
+    expect(within(row).queryByText("feature/sidebar")).toBeNull();
   });
 
   it("edits only the active view's row layout from the sidebar customizer dialog", async () => {
@@ -4284,8 +4453,8 @@ describe("ProjectSidebarSection row property visibility", () => {
       within(screen.getByRole("button", { name: /Planning/ })).getByText("feature/sidebar"),
     ).toBeVisible();
 
-    // Changing the tree leaves Activity’s title on its own line.
-    await chooseArrangement(user, "Activity feed");
+    // Changing the tree leaves the list’s title on its own line.
+    await chooseArrangement(user, "List");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
     expect(activityCard).toHaveAccessibleName(/This computer/);
     expect(within(activityCard).getByText("This computer")).toBeVisible();

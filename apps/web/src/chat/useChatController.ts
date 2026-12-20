@@ -60,6 +60,7 @@ import {
   type ReadCursorStore,
 } from "../threads/readCursorStore";
 import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
@@ -404,6 +405,8 @@ export function useChatController(options: ChatControllerOptions) {
     () => new Map(),
   );
   const [sequenceByThread, setSequenceByThread] = useState<ReadonlyMap<string, number>>(new Map());
+  // When each thread last moved, which is what its row is ordered and aged by:
+  // a pin, a rename or a snooze stamps the update time and leaves this alone.
   const [updatedAtByThread, setUpdatedAtByThread] = useState<ReadonlyMap<string, string>>(
     new Map(),
   );
@@ -647,8 +650,9 @@ export function useChatController(options: ChatControllerOptions) {
       const next = new Map(current);
       for (const thread of threads) {
         const key = String(thread.id);
-        if (current.get(key) !== thread.updatedAt) {
-          next.set(key, thread.updatedAt);
+        const movedAt = threadActivityTime(thread);
+        if (current.get(key) !== movedAt) {
+          next.set(key, movedAt);
           changed = true;
         }
       }
@@ -742,7 +746,7 @@ export function useChatController(options: ChatControllerOptions) {
       cancelReplyBeat();
       recordSequence(view.thread.id, view.lastSequence);
       recordFollowUp(view.thread.id, view.followUp?.state === "open");
-      recordUpdatedAt(view.thread.id, view.thread.updatedAt);
+      recordUpdatedAt(view.thread.id, threadActivityTime(view.thread));
       activeViewRef.current = view;
       // The journal can confirm a send whose HTTP answer never arrived.
       const pending = pendingToolsOff.get(view.thread.id);
@@ -1258,7 +1262,7 @@ export function useChatController(options: ChatControllerOptions) {
           }).readSequence,
           threadId: String(thread.id),
           title: thread.title,
-          updatedAt: updatedAtByThread.get(String(thread.id)) ?? thread.updatedAt,
+          updatedAt: updatedAtByThread.get(String(thread.id)) ?? threadActivityTime(thread),
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
           ...(thread.pinned === true ? { pinned: true } : {}),

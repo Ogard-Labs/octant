@@ -68,9 +68,14 @@ class OctantPushModule : Module() {
       if (parsed.hostId != hostId) return@AsyncFunction false
       if (parsed.event == "end") {
         OctantMessagingService.cancelLiveStatus(context, hostId)
-      } else {
-        OctantMessagingService.postLiveStatus(context, parsed, rawPayloadJson = payloadJson)
+        return@AsyncFunction true
       }
+      // Answers whether a notification shows the state it was given.
+      val showing = OctantMessagingService.showsLiveStatus(context, hostId)
+      if (!LiveStatusNotificationParser.appMayPost(parsed, showing)) {
+        return@AsyncFunction false
+      }
+      OctantMessagingService.postLiveStatus(context, parsed, rawPayloadJson = payloadJson)
       true
     }
 

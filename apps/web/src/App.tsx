@@ -292,6 +292,7 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import {
   enforceSidebarBackgroundAccessibility,
@@ -1786,10 +1787,10 @@ function LaunchedShell(
   );
   const [sidebarFilterQuery, setSidebarFilterQuery] = useState("");
   const [sidebarListRequest, setSidebarListRequest] = useState<{
-    readonly view: "activity" | "completed";
+    readonly view: "working" | "completed";
     readonly sequence: number;
   }>();
-  const requestSidebarList = useCallback((view: "activity" | "completed") => {
+  const requestSidebarList = useCallback((view: "working" | "completed") => {
     setSidebarListRequest((current) => ({ view, sequence: (current?.sequence ?? 0) + 1 }));
   }, []);
   // Deep-link target from a content search hit; cleared when Search opens again.
@@ -2089,7 +2090,7 @@ function LaunchedShell(
   // Home asks for a list a hidden sidebar cannot show, so it expands the
   // sidebar first; an open sidebar only switches its list.
   const openSidebarList = useCallback(
-    (view: "activity" | "completed") => {
+    (view: "working" | "completed") => {
       if (presentedSidebarCollapsed) setSidebarCollapsedPersistent(false);
       requestSidebarList(view);
     },
@@ -9402,7 +9403,7 @@ function LaunchedShell(
                         ? {}
                         : { projectId: String(thread.projectId) }),
                       lifecycle: thread.lifecycle,
-                      updatedAt: thread.updatedAt,
+                      updatedAt: threadActivityTime(thread),
                     },
                   ],
                 ),
@@ -9422,7 +9423,7 @@ function LaunchedShell(
               title: thread.title,
               ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
               lifecycle: thread.lifecycle,
-              updatedAt: thread.updatedAt,
+              updatedAt: threadActivityTime(thread),
             }))
           : []),
         ...[
@@ -9448,7 +9449,7 @@ function LaunchedShell(
           // Search only distinguishes live from archived, so a running thread
           // stays listed as active rather than being hidden or mislabelled.
           lifecycle: thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
-          updatedAt: thread.updatedAt,
+          updatedAt: threadActivityTime(thread),
         })),
       ];
   const threadSearchListing = combinedThreadListing([

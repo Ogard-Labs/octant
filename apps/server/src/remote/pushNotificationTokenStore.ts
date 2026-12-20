@@ -25,6 +25,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
+  HubDirectPushEnvironment,
   REMOTE_PUSH_REGISTRATION_EVENT_NAMES,
   RemotePushPlatform,
   RemotePushPreferencesV1,
@@ -64,9 +65,24 @@ export interface PushTokenRecord {
 }
 
 /**
+ * The Apple broadcast channel this host made for one phone's Live Activity.
+ * It is a send right to that card, so it is kept like a token: in the
+ * owner-only file, never answered to a phone, never journaled or logged. The
+ * environment and bundle it was made under say where it can be deleted.
+ */
+export interface LiveStatusBroadcastChannel {
+  readonly id: string;
+  readonly environment: HubDirectPushEnvironment;
+  readonly bundleId: string;
+}
+
+/**
  * Per-computer Live Activity (iOS) / ongoing live-status (Android) token
  * registration, stored beside alert push tokens in owner-only
  * `remote/push-registrations.json` (`0600`) and deleted on revoke or sign-out.
+ *
+ * The last three fields are the host's own notes. The phone never sends them
+ * and a new registration from the phone keeps them.
  */
 export interface LiveStatusTokenRecord {
   readonly version: 1;
@@ -77,8 +93,33 @@ export interface LiveStatusTokenRecord {
   readonly pushToStartToken?: string;
   readonly channelId?: string;
   readonly threadTitles?: boolean;
+  /** The phone was told this host starts its activity, so the host keeps doing so. */
+  readonly startsByPush?: boolean;
+  readonly broadcastChannel?: LiveStatusBroadcastChannel;
+  /** When this host started the phone's activity by push; absent while none is live. */
+  readonly remoteActivityStartedAt?: string;
   readonly updatedAt: string;
 }
+
+/**
+ * A channel this host let go of, kept until its card has ended and Apple has
+ * deleted it. It carries what ending that card takes: the computer id the card
+ * was started under, and when, which says how long the card can still be on a
+ * phone.
+ */
+export interface RetiredLiveStatusChannel {
+  readonly channel: LiveStatusBroadcastChannel;
+  readonly hostId: string;
+  /** Absent when no card was on the channel as it was let go. */
+  readonly cardStartedAt?: string;
+}
+
+/**
+ * The most retired channels kept; beyond it the oldest is let go. A channel
+ * that had a card waits out that card's hours, so the list holds every card
+ * of the last eight hours and has to be longer than any day's work makes it.
+ */
+const RETIRED_CHANNEL_LIMIT = 256;
 
 export interface PushNotificationTokenStore {
   /** Called only for an authenticated device, with its id from the principal. */
@@ -142,6 +183,43 @@ export interface PushNotificationTokenStore {
     readonly deviceId: string;
   }) => LiveStatusTokenRecord | undefined;
   readonly listLiveStatusDestinations: () => ReadonlyArray<LiveStatusTokenRecord>;
+  /**
+   * Changes the host's own notes on a device's live status, or drops a token
+   * the platform refused. The phone's other choices stay as it registered
+   * them. Answers the record as it now is, or undefined when the device has
+   * no registration. A channel that is replaced or forgotten is retired.
+   */
+  readonly noteLiveStatus: (input: {
+    readonly hostId: string;
+    readonly deviceId: string;
+    readonly startsByPush?: boolean;
+    readonly broadcastChannel?: LiveStatusBroadcastChannel | null;
+    readonly remoteActivityStartedAt?: string | null;
+    readonly dropActivityToken?: true;
+    readonly dropPushToStartToken?: true;
+  }) => LiveStatusTokenRecord | undefined;
+  /**
+   * Channels whose card or registration went away, kept until Apple confirms
+   * each is deleted: a channel holds the card's last state for hours after
+   * its phone is revoked.
+   */
+  readonly listRetiredLiveStatusChannels: () => ReadonlyArray<RetiredLiveStatusChannel>;
+  /**
+   * Retires a channel no registration holds, or adds when its card started to
+   * one already retired without it. For a channel or a card that came to be
+   * while its registration went: written down here, neither is left at Apple
+   * with nothing to take it back. A channel a registration still holds is
+   * left to that registration.
+   */
+  readonly retireLiveStatusChannel: (input: RetiredLiveStatusChannel) => void;
+  readonly forgetRetiredLiveStatusChannel: (channel: LiveStatusBroadcastChannel) => void;
+  /**
+   * Tells the listener each time a channel is retired, whichever call let it
+   * go, so no way of dropping a registration leaves its card to be found
+   * later. The listener is called while the store is still writing: it
+   * schedules its work and reads the store afterwards. Answers the unsubscribe.
+   */
+  readonly onLiveStatusChannelRetired: (listener: () => void) => () => void;
 }
 
 export interface PushNotificationTokenStoreOptions {
@@ -218,6 +296,18 @@ const StoredRegistrationV2 = Schema.Struct({
   updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
 });
 
+const StoredBroadcastChannel = Schema.Struct({
+  id: Schema.NonEmptyString,
+  environment: HubDirectPushEnvironment,
+  bundleId: Schema.NonEmptyString,
+});
+
+const StoredRetiredChannel = Schema.Struct({
+  channel: StoredBroadcastChannel,
+  hostId: Schema.Trimmed.check(Schema.isNonEmpty()),
+  cardStartedAt: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
+});
+
 const StoredLiveStatusRegistrationV1 = Schema.Struct({
   version: Schema.Literal(1),
   hostId: Schema.Trimmed.check(Schema.isNonEmpty()),
@@ -227,12 +317,16 @@ const StoredLiveStatusRegistrationV1 = Schema.Struct({
   pushToStartToken: Schema.optional(Schema.NonEmptyString),
   channelId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
   threadTitles: Schema.optional(Schema.Boolean),
+  startsByPush: Schema.optional(Schema.Boolean),
+  broadcastChannel: Schema.optional(StoredBroadcastChannel),
+  remoteActivityStartedAt: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
   updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
 });
 
 const StoredRegistrationsV2 = Schema.Struct({
   registrations: Schema.Array(StoredRegistrationV2),
   liveStatusRegistrations: Schema.optional(Schema.Array(StoredLiveStatusRegistrationV1)),
+  retiredLiveStatusChannels: Schema.optional(Schema.Array(StoredRetiredChannel)),
 });
 const decodeStoredRegistrationsV2 = Schema.decodeUnknownSync(
   Schema.fromJsonString(StoredRegistrationsV2),
@@ -282,14 +376,51 @@ export function createPushNotificationTokenStore(
   const path = join(options.dataDirectory, PUSH_REGISTRATIONS_FILE);
   const clock = options.clock ?? (() => new Date().toISOString());
 
+  /**
+   * The retired list a write leaves: every channel a dropped or changed live
+   * record held joins it, with the card that was on it, so no path that lets a
+   * registration go can leave its channel standing at Apple unrecorded.
+   */
+  const retiredAfter = (
+    nextLive: ReadonlyMap<string, LiveStatusTokenRecord>,
+  ): ReadonlyArray<RetiredLiveStatusChannel> => {
+    const kept = new Set<string>();
+    for (const record of nextLive.values()) {
+      if (record.broadcastChannel !== undefined) kept.add(channelKeyOf(record.broadcastChannel));
+    }
+    const retired = retiredChannels.filter((entry) => !kept.has(channelKeyOf(entry.channel)));
+    const listed = new Set(retired.map((entry) => channelKeyOf(entry.channel)));
+    for (const record of liveStatusRecords.values()) {
+      const channel = record.broadcastChannel;
+      if (channel === undefined) continue;
+      const key = channelKeyOf(channel);
+      if (kept.has(key) || listed.has(key)) continue;
+      listed.add(key);
+      retired.push({
+        channel,
+        hostId: record.hostId,
+        ...(record.remoteActivityStartedAt === undefined
+          ? {}
+          : { cardStartedAt: record.remoteActivityStartedAt }),
+      });
+    }
+    return retired.slice(-RETIRED_CHANNEL_LIMIT);
+  };
+
+  const retiredListeners = new Set<() => void>();
+
   const write = (
     next: ReadonlyMap<string, PushTokenRecord>,
     nextLive: ReadonlyMap<string, LiveStatusTokenRecord> = liveStatusRecords,
+    nextRetired: ReadonlyArray<RetiredLiveStatusChannel> = retiredAfter(nextLive),
   ): void => {
-    if (next.size === 0 && nextLive.size === 0) {
+    if (next.size === 0 && nextLive.size === 0 && nextRetired.length === 0) {
       rmSync(path, { force: true });
+      retiredChannels = [];
       return;
     }
+    const known = new Set(retiredChannels.map((entry) => channelKeyOf(entry.channel)));
+    const grew = nextRetired.some((entry) => !known.has(channelKeyOf(entry.channel)));
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     // The host identity key creates the folder first, with the process
     // umask's mode; narrow it to the owner.
@@ -297,14 +428,21 @@ export function createPushNotificationTokenStore(
     // A plain write would reuse a staging file a crashed write left behind,
     // keeping its looser mode while the token lands in it, and would follow a
     // link there to another file. This one creates the staging file anew.
-    const serialized =
-      nextLive.size === 0
-        ? { registrations: [...next.values()] }
-        : {
-            registrations: [...next.values()],
-            liveStatusRegistrations: [...nextLive.values()],
-          };
+    const serialized = {
+      registrations: [...next.values()],
+      ...(nextLive.size === 0 ? {} : { liveStatusRegistrations: [...nextLive.values()] }),
+      ...(nextRetired.length === 0 ? {} : { retiredLiveStatusChannels: nextRetired }),
+    };
     writeOwnerOnly(path, JSON.stringify(serialized));
+    retiredChannels = [...nextRetired];
+    if (!grew) return;
+    for (const listener of retiredListeners) {
+      try {
+        listener();
+      } catch {
+        // A listener's failure never undoes or blocks the write it follows.
+      }
+    }
   };
 
   const append = (input: {
@@ -344,6 +482,7 @@ export function createPushNotificationTokenStore(
   const loaded = load(path);
   const records = loaded.records;
   const liveStatusRecords = loaded.liveStatusRecords;
+  let retiredChannels: Array<RetiredLiveStatusChannel> = [...loaded.retiredChannels];
   if (loaded.legacyV1.length > 0) {
     // Clear legacy v1 registrations as `destination-gone` on upgrade so old
     // gateway capabilities are never kept or attempted.
@@ -555,6 +694,10 @@ export function createPushNotificationTokenStore(
           : { pushToStartToken: input.pushToStartToken }),
         ...(input.channelId === undefined ? {} : { channelId: input.channelId }),
         ...(input.threadTitles === undefined ? {} : { threadTitles: input.threadTitles }),
+        // The host's own notes outlive a new registration from the same phone.
+        ...(existing === undefined || existing.platform !== input.platform
+          ? {}
+          : hostNotesOf(existing)),
         updatedAt: input.now,
       };
       if (
@@ -588,6 +731,120 @@ export function createPushNotificationTokenStore(
     listLiveStatusDestinations() {
       return [...liveStatusRecords.values()];
     },
+    noteLiveStatus(input) {
+      const key = keyOf(input.hostId, input.deviceId);
+      const existing = liveStatusRecords.get(key);
+      if (existing === undefined) return undefined;
+      const startsByPush = input.startsByPush ?? existing.startsByPush;
+      const broadcastChannel =
+        input.broadcastChannel === undefined
+          ? existing.broadcastChannel
+          : (input.broadcastChannel ?? undefined);
+      const remoteActivityStartedAt =
+        input.remoteActivityStartedAt === undefined
+          ? existing.remoteActivityStartedAt
+          : (input.remoteActivityStartedAt ?? undefined);
+      const activityToken = input.dropActivityToken === true ? undefined : existing.activityToken;
+      const pushToStartToken =
+        input.dropPushToStartToken === true ? undefined : existing.pushToStartToken;
+      if (
+        startsByPush === existing.startsByPush &&
+        sameChannel(broadcastChannel, existing.broadcastChannel) &&
+        remoteActivityStartedAt === existing.remoteActivityStartedAt &&
+        activityToken === existing.activityToken &&
+        pushToStartToken === existing.pushToStartToken
+      ) {
+        return existing;
+      }
+      const record: LiveStatusTokenRecord = {
+        version: 1,
+        hostId: existing.hostId,
+        deviceId: existing.deviceId,
+        platform: existing.platform,
+        ...(activityToken === undefined ? {} : { activityToken }),
+        ...(pushToStartToken === undefined ? {} : { pushToStartToken }),
+        ...(existing.channelId === undefined ? {} : { channelId: existing.channelId }),
+        ...(existing.threadTitles === undefined ? {} : { threadTitles: existing.threadTitles }),
+        ...(startsByPush === undefined ? {} : { startsByPush }),
+        ...(broadcastChannel === undefined ? {} : { broadcastChannel }),
+        ...(remoteActivityStartedAt === undefined ? {} : { remoteActivityStartedAt }),
+        updatedAt: existing.updatedAt,
+      };
+      const nextLive = new Map(liveStatusRecords);
+      nextLive.set(key, record);
+      write(records, nextLive);
+      liveStatusRecords.set(key, record);
+      return record;
+    },
+    listRetiredLiveStatusChannels() {
+      return [...retiredChannels];
+    },
+    retireLiveStatusChannel(input) {
+      const key = channelKeyOf(input.channel);
+      for (const record of liveStatusRecords.values()) {
+        if (record.broadcastChannel !== undefined && channelKeyOf(record.broadcastChannel) === key)
+          return;
+      }
+      const listed = retiredChannels.find((entry) => channelKeyOf(entry.channel) === key);
+      if (listed === undefined) {
+        const entry: RetiredLiveStatusChannel = {
+          channel: input.channel,
+          hostId: input.hostId,
+          ...(input.cardStartedAt === undefined ? {} : { cardStartedAt: input.cardStartedAt }),
+        };
+        write(
+          records,
+          liveStatusRecords,
+          [...retiredChannels, entry].slice(-RETIRED_CHANNEL_LIMIT),
+        );
+        return;
+      }
+      // What is on record of a card stands; only a missing start time is added.
+      if (listed.cardStartedAt !== undefined || input.cardStartedAt === undefined) return;
+      const stamped: RetiredLiveStatusChannel = { ...listed, cardStartedAt: input.cardStartedAt };
+      write(
+        records,
+        liveStatusRecords,
+        retiredChannels.map((entry) => (entry === listed ? stamped : entry)),
+      );
+    },
+    forgetRetiredLiveStatusChannel(channel) {
+      const key = channelKeyOf(channel);
+      const remaining = retiredChannels.filter((entry) => channelKeyOf(entry.channel) !== key);
+      if (remaining.length === retiredChannels.length) return;
+      write(records, liveStatusRecords, remaining);
+    },
+    onLiveStatusChannelRetired(listener) {
+      retiredListeners.add(listener);
+      return () => {
+        retiredListeners.delete(listener);
+      };
+    },
+  };
+}
+
+function channelKeyOf(channel: LiveStatusBroadcastChannel): string {
+  return `${channel.environment}\0${channel.bundleId}\0${channel.id}`;
+}
+
+function sameChannel(
+  left: LiveStatusBroadcastChannel | undefined,
+  right: LiveStatusBroadcastChannel | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return channelKeyOf(left) === channelKeyOf(right);
+}
+
+/** The fields of a live record that are the host's own, as a spread. */
+function hostNotesOf(
+  record: LiveStatusTokenRecord,
+): Pick<LiveStatusTokenRecord, "startsByPush" | "broadcastChannel" | "remoteActivityStartedAt"> {
+  return {
+    ...(record.startsByPush === undefined ? {} : { startsByPush: record.startsByPush }),
+    ...(record.broadcastChannel === undefined ? {} : { broadcastChannel: record.broadcastChannel }),
+    ...(record.remoteActivityStartedAt === undefined
+      ? {}
+      : { remoteActivityStartedAt: record.remoteActivityStartedAt }),
   };
 }
 
@@ -600,6 +857,7 @@ export function createPushNotificationTokenStore(
 function load(path: string): {
   readonly records: Map<string, PushTokenRecord>;
   readonly liveStatusRecords: Map<string, LiveStatusTokenRecord>;
+  readonly retiredChannels: ReadonlyArray<RetiredLiveStatusChannel>;
   readonly legacyV1: ReadonlyArray<{ readonly hostId: string; readonly deviceId: string }>;
 } {
   const records = new Map<string, PushTokenRecord>();
@@ -608,7 +866,7 @@ function load(path: string): {
   try {
     text = readFileSync(path, "utf8");
   } catch {
-    return { records, liveStatusRecords, legacyV1: [] };
+    return { records, liveStatusRecords, retiredChannels: [], legacyV1: [] };
   }
   try {
     const decoded = decodeStoredRegistrationsV2(text);
@@ -627,11 +885,27 @@ function load(path: string): {
           : { pushToStartToken: record.pushToStartToken }),
         ...(record.channelId === undefined ? {} : { channelId: record.channelId }),
         ...(record.threadTitles === undefined ? {} : { threadTitles: record.threadTitles }),
+        ...(record.startsByPush === undefined ? {} : { startsByPush: record.startsByPush }),
+        ...(record.broadcastChannel === undefined
+          ? {}
+          : { broadcastChannel: record.broadcastChannel }),
+        ...(record.remoteActivityStartedAt === undefined
+          ? {}
+          : { remoteActivityStartedAt: record.remoteActivityStartedAt }),
         updatedAt: record.updatedAt,
       };
       liveStatusRecords.set(keyOf(normalized.hostId, normalized.deviceId), normalized);
     }
-    return { records, liveStatusRecords, legacyV1: [] };
+    return {
+      records,
+      liveStatusRecords,
+      retiredChannels: (decoded.retiredLiveStatusChannels ?? []).map((entry) => ({
+        channel: entry.channel,
+        hostId: entry.hostId,
+        ...(entry.cardStartedAt === undefined ? {} : { cardStartedAt: entry.cardStartedAt }),
+      })),
+      legacyV1: [],
+    };
   } catch {
     // Fall through to detect legacy v1 registrations.
   }
@@ -640,10 +914,10 @@ function load(path: string): {
       hostId: entry.hostId,
       deviceId: entry.deviceId,
     }));
-    return { records, liveStatusRecords, legacyV1: legacy };
+    return { records, liveStatusRecords, retiredChannels: [], legacyV1: legacy };
   } catch {
     records.clear();
     liveStatusRecords.clear();
-    return { records, liveStatusRecords, legacyV1: [] };
+    return { records, liveStatusRecords, retiredChannels: [], legacyV1: [] };
   }
 }

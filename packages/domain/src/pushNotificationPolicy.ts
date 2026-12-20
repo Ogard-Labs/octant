@@ -784,8 +784,12 @@ export function remotePushUrgency(kind: RemotePushAlertKind): RemotePushUrgency 
  *   capped at 12 per rolling hour per activity.
  * - Normal updates (working, done): priority 5, at most once every 30 seconds.
  * - Stale deadline: 10 minutes after last update; refreshed at 8 minutes while
- *   working so active work does not go "Out of date".
+ *   anything is working or waiting, so neither goes "Out of date" on a card
+ *   nobody is updating from the app.
  * - Maximum activity duration: 7 hours 45 minutes (before Apple's 8-hour cap).
+ * - Idle end: with nothing working or waiting for 15 minutes the host ends the
+ *   activity, so a finished run does not sit on the Lock Screen for hours.
+ * - Start by push: at most one a minute and six an hour per phone.
  */
 export const LIVE_STATUS_LIMITS = {
   highPriorityMaxPerHour: 12,
@@ -794,7 +798,77 @@ export const LIVE_STATUS_LIMITS = {
   staleAfterMs: 10 * 60_000,
   workingRefreshAfterMs: 8 * 60_000,
   maxActivityDurationMs: (7 * 60 + 45) * 60_000,
+  idleEndAfterMs: 15 * 60_000,
+  startMinIntervalMs: 60_000,
+  startMaxPerHour: 6,
+  startWindowMs: 3_600_000,
 } as const;
+
+/**
+ * Whether the computer has something a person would watch: a turn running or
+ * a wait on them. A failure or a finished run alone starts nothing and keeps
+ * nothing open; the card shows them only until the idle end.
+ */
+export function liveStatusIsActive(counts: LiveStatusCountsV1): boolean {
+  return counts.working > 0 || counts.needsYou > 0;
+}
+
+/**
+ * The line a push-started activity announces itself with, and the same words
+ * the card's own summary uses: closed words and counts, never a label.
+ */
+export function liveStatusSummary(counts: LiveStatusCountsV1): string {
+  const parts: Array<string> = [];
+  if (counts.needsYou > 0 && counts.failed > 0) {
+    parts.push(`${counts.needsYou + counts.failed} need you`);
+  } else if (counts.needsYou > 0) {
+    parts.push(`${counts.needsYou} waiting`);
+  } else if (counts.failed > 0) {
+    parts.push(`${counts.failed} failed`);
+  }
+  if (counts.working > 0) parts.push(`${counts.working} working`);
+  if (parts.length === 0) return counts.done > 0 ? `${counts.done} done` : "Idle";
+  return parts.join(" · ");
+}
+
+export type LiveStatusStartAdmission =
+  | { readonly kind: "start"; readonly recentStartsAtMs: ReadonlyArray<number> }
+  | {
+      readonly kind: "defer";
+      readonly retryAfterMs: number;
+      readonly recentStartsAtMs: ReadonlyArray<number>;
+    };
+
+/**
+ * Decides whether the host may start a phone's activity by push now. Every
+ * attempt counts, accepted or not, so a refused start is not repeated in a
+ * loop against Apple's own budget.
+ */
+export function admitLiveStatusStart(input: {
+  readonly recentStartsAtMs: ReadonlyArray<number>;
+  readonly nowMs: number;
+}): LiveStatusStartAdmission {
+  const recent = input.recentStartsAtMs.filter(
+    (startedAt) => startedAt > input.nowMs - LIVE_STATUS_LIMITS.startWindowMs,
+  );
+  const last = recent.at(-1);
+  if (last !== undefined && input.nowMs - last < LIVE_STATUS_LIMITS.startMinIntervalMs) {
+    return {
+      kind: "defer",
+      retryAfterMs: LIVE_STATUS_LIMITS.startMinIntervalMs - (input.nowMs - last),
+      recentStartsAtMs: recent,
+    };
+  }
+  const oldest = recent[0];
+  if (oldest !== undefined && recent.length >= LIVE_STATUS_LIMITS.startMaxPerHour) {
+    return {
+      kind: "defer",
+      retryAfterMs: Math.max(1, oldest + LIVE_STATUS_LIMITS.startWindowMs - input.nowMs),
+      recentStartsAtMs: recent,
+    };
+  }
+  return { kind: "start", recentStartsAtMs: [...recent, input.nowMs] };
+}
 
 /**
  * Deterministic fingerprint of the user-visible live-status state (ignoring
@@ -866,9 +940,11 @@ export function admitLiveStatusUpdate(input: {
 
   const unchanged =
     input.previousFingerprint !== undefined && fingerprint === input.previousFingerprint;
+  // A wait on the person is refreshed like running work, quietly: it is an
+  // unchanged state, so it never spends the priority-10 budget.
   const isWorkingRefresh =
     unchanged &&
-    input.liveStatus.counts.working > 0 &&
+    liveStatusIsActive(input.liveStatus.counts) &&
     input.lastSentAtMs !== undefined &&
     input.nowMs - input.lastSentAtMs >= LIVE_STATUS_LIMITS.workingRefreshAfterMs;
 

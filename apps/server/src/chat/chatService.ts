@@ -227,6 +227,7 @@ import {
   withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
+import { quietUpdate } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
@@ -3457,6 +3458,7 @@ export class ChatService {
     if (command.kind === "pin-chat-thread") {
       next = {
         ...withThreadPin(current, command.pinned),
+        ...quietUpdate(current, timestamp),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -3464,6 +3466,7 @@ export class ChatService {
       next = {
         ...current,
         title: command.title,
+        ...quietUpdate(current, timestamp),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -3577,6 +3580,7 @@ export class ChatService {
           // its end wakes the thread early.
           ...(executing ? { duringTurn: true } : {}),
         },
+        ...quietUpdate(current, timestamp),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -5677,6 +5681,7 @@ export class ChatService {
         ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, thread.id)),
         origin: "usage-limit" as const,
       },
+      ...quietUpdate(thread, timestamp),
       version: (command.expectedVersion + 1) as AggregateVersion,
       updatedAt: timestamp,
     };

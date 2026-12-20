@@ -7,6 +7,10 @@
 // The ContentState JSON matches the exact APNs `content-state` shape built by
 // `apps/server/src/push/directPushSenders.ts`:
 // `{ "name": "AgentActivity", "props": { v, hostId, computerName, counts, rows, sequence, occurredAt, staleAt } }`.
+//
+// A computer that starts the activity by push names this type and sends its
+// stored properties as `attributes`, so the name `AgentActivityAttributes` and
+// the single property `hostId` are part of the wire shape.
 
 import Foundation
 
@@ -139,6 +143,39 @@ import Foundation
     var primaryURL: URL? {
       rows.first.flatMap(url(for:)) ?? URL(string: "octant://inbox")
     }
+
+    /// The one state the compact Island shows beside the Octant mark: the most
+    /// pressing wait, else running work, else finished results. Approval and
+    /// input stay apart. The count is given only when more than one thread
+    /// shares the state.
+    var compact: LiveStatusCompact {
+      if stale { return LiveStatusCompact(state: .stale, count: nil) }
+      let counts = props.counts
+      func shared(_ count: Int) -> Int? { count > 1 ? count : nil }
+      if attention > 0 {
+        let state: LiveStatusCompact.State
+        switch rows.first?.status {
+        case "approval-needed": state = .approval
+        case "needs-input": state = .input
+        case "failed": state = .failed
+        // The counts cover threads whose rows were not sent.
+        default: state = counts.needsYou > 0 ? .input : .failed
+        }
+        return LiveStatusCompact(state: state, count: shared(attention))
+      }
+      if counts.working > 0 { return LiveStatusCompact(state: .working, count: shared(counts.working)) }
+      if counts.done > 0 { return LiveStatusCompact(state: .done, count: shared(counts.done)) }
+      return LiveStatusCompact(state: .idle, count: nil)
+    }
+  }
+
+  struct LiveStatusCompact: Equatable {
+    enum State: String {
+      case stale, approval, input, failed, working, done, idle
+    }
+
+    let state: State
+    let count: Int?
   }
 
 #if canImport(ActivityKit) && os(iOS)

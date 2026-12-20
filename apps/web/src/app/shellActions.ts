@@ -290,7 +290,7 @@ export type ShellActions = {
   ) => Promise<void>;
   readonly openSettings: ShellController["openSettings"];
   readonly openSideChat: ShellController["openSideChat"];
-  readonly openSidebarList: (view: "activity" | "completed") => void;
+  readonly openSidebarList: (view: "working" | "completed") => void;
   readonly openSkillsSettings: () => void;
   readonly openSubagent: NonNullable<WorkspaceViewProps["onOpenSubagent"]>;
   /** Opens a subagent on the Agents page in the dock, where a saved review returns. */

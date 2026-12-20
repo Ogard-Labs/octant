@@ -125,6 +125,7 @@ import {
   withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
+import { quietUpdate } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
@@ -2285,6 +2286,7 @@ export class WorkThreadService {
           ? {
               ...current,
               title: command.title,
+              ...quietUpdate(current, updatedAt),
               version: command.expectedVersion + 1,
               updatedAt,
             }
@@ -2293,6 +2295,7 @@ export class WorkThreadService {
                 // A pin adds no refusal of its own: the thread was found, the
                 // window may use its Project and the version is the one sent.
                 ...withThreadPin(current, command.pinned),
+                ...quietUpdate(current, updatedAt),
                 version: command.expectedVersion + 1,
                 updatedAt,
               }
@@ -2347,6 +2350,7 @@ export class WorkThreadService {
                               ? { duringTurn: true }
                               : {}),
                         },
+                        ...quietUpdate(current, updatedAt),
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }

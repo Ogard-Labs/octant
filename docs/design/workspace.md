@@ -238,9 +238,7 @@ worker keeps these commands when **Show workers** hides its sidebar row.
 The window must have loaded the thread's navigation data to offer its
 commands. The Project conversation keeps its own Project controls. A draft,
 a page or Settings covering the workspace leaves no thread in front.
-**Mark done** stays on the row menu. In the Activity feed the
-newest group is open, so a feed whose only group is Earlier is never a blank
-column. Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
+**Mark done** stays on the row menu. Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
 chevron and the count as a right-aligned number.
 
 Projects opens its searchable directory in the main workspace. Chat and Work Projects open their overview. Active Code Projects open
@@ -525,19 +523,37 @@ The Project tree places each active thread under its listed Project or under
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
 Sidebar search draws its results in the list's place and leaves every
-group's collapse as it was. Status and the Activity feed are alternative views
-of the same threads; neither is shown as a duplicate list beneath the Project
-tree. **Status** is each mode's default until a person picks another
-arrangement, and each mode keeps its own pick (a pick made before Status
-existed is kept). By default it is one flat list with no headings, in the
-order a person acts on it: the threads waiting on the person (an approval or
-an answer) first, then the pinned threads and coordinators, then every other
-thread newest first (maintainer decision, 2026-12-07). Settings › Sidebar ›
-Headings in the thread list brings back its counted headings: **Pinned**,
+group's collapse as it was. The sidebar arranges a mode's threads in two
+ways, **List** and **Project tree**, which are alternative views of the same
+threads; the list is never shown as a duplicate beneath the Project tree.
+**Folders** stands beside them behind its own setting
+([Sidebar thread folders](#sidebar-thread-folders)). There is no third
+arrangement that groups the same rows by day (maintainer decision,
+2026-12-20). The Activity feed was one: it drew the list's rows over the
+list's foot and differed only in its headings (Pinned, Priority, Today,
+Yesterday, a weekday, Earlier, with Earlier folded). The day headings are
+what its removal gives up, and every row already shows its age. **List** is
+each mode's default until a person
+picks another arrangement, and each mode keeps its own pick. The pick is
+stored under the words it was first saved with: `status` for the list, `off`
+for the Project tree and `folders`; a stored `on`, the feed's word, reads as
+the list, so a window that had chosen the feed opens on the list. By default
+the list has no status headings. While any thread is pinned or a coordinator
+is listed, they stand first under a **Pinned** heading and the rest follows
+under a **Threads** heading, in the order a person acts on it: the threads
+waiting on the person (an approval or an answer) first, then every other
+thread newest first. With nothing pinned the list is one run of rows with no
+heading (maintainer decisions, 2026-12-07 and 2026-12-20; why the pins lead
+under a heading is in
+[Workspace presentation: Sidebar](workspace-presentation.md#sidebar)).
+Settings › Sidebar ›
+Headings in the thread list groups the list under its counted status headings: **Pinned**,
 **Needs you**, **Finished** (a finished turn nobody has looked at),
 **Waiting** (a Code thread waiting on its pull request), and **Idle**
 (everything else), newest first within each. A thread appears once, under the
-first heading that holds it.
+first heading that holds it. Newest first counts from when a thread last
+moved, which a pin, a rename and a snooze do not change
+([Thread visibility and completion](#thread-visibility-and-completion)).
 
 An archived thread of any mode leaves the sidebar, the shelves and the
 boards and is listed on the Archive page and in the thread search, where it
@@ -573,9 +589,9 @@ above rows already shown, and **Show older** asks only the mode that holds rows
 back. A tab restored on
 an archived Code thread reads that thread by id to name it.
 
-In Status and the Activity feed, **Active** (running turns, followed in flat
-Status by threads waiting on pull requests),
-**Snoozed** and **Settled** sit together at the foot of the sidebar, below the list and
+In the list, **Working** (running turns, followed in the list without status
+headings by threads waiting on pull requests),
+**Snoozed** and **Settled** sit together at the foot of the sidebar, in that order, below the list and
 the Archive. The foot stays in sight while the list above scrolls, takes at
 most 40% of the sidebar's height and scrolls inside itself beyond that, with a
 hairline above it and no ground of its own: the list scrolls above it, never
@@ -586,11 +602,10 @@ chevron and the count at the right edge. Its rows are the list's rows: plain at
 rest, washed when pointed at, and in the one selected look when open; the
 hairline alone sets the foot off from the list. A running thread is listed only
 there, with its spinner and live time; one waiting on an approval or an answer
-is not working and stays at the top of the list (under Needs you with headings
+is not working and stays in the list above, first of the rows under the pins
+(under Needs you with status headings
 on), with its Permission or Input word and how long it has waited. A pinned thread and a
-coordinator keep their place among the pins, and in the Activity feed a thread
-waiting on an approval or an answer sits under Priority whatever its read
-state. Settled rows are the compact
+coordinator keep their place under Pinned while they run. Settled rows are the compact
 shelf rows, each with how long ago it settled. With no threads above it, the
 foot alone is the sidebar's list. The Project tree keeps both shelves below
 its Project groups (maintainer request, 2026-11-24). A running thread changes
@@ -600,11 +615,11 @@ heading is a fold button (`aria-expanded`) with its count and a chevron;
 folded, it keeps the count and still shows the thread the workspace has open,
 and a search shows every match. The window remembers each mode's folded
 headings across a reload, as session storage, so other windows keep their own.
-A mode with no threads at all shows a short first-run note in Status and the
-Activity feed instead of an empty list: "No threads yet" in the secondary ink, then
+A mode with no threads at all shows a short first-run note in the list
+instead of an empty one: "No threads yet" in the secondary ink, then
 "Start one from the composer. Your threads gather here." A search or filter
 that matched nothing keeps its own message, which says nothing was deleted.
-When every listed thread is snoozed, Status and the Activity feed say **All
+When every listed thread is snoozed, the list says **All
 threads are snoozed**. If the shelf is closed, a secondary button, **Show
 2 snoozed threads** (with the actual count), expands it and focuses its
 heading. No thread opens or wakes. When Snoozed is alone at the foot, keep
@@ -612,7 +627,7 @@ its heading visible while its rows scroll. A mix of resting or working
 threads needs only the shelves, which scroll together.
 
 **Answering from a Needs-you row** (maintainer decision, 2026-11-28). A
-Needs-you row in Status or the Activity feed whose thread the window does not
+Needs-you row in the list whose thread the window does not
 show, whether or not the row shows its Status mark, carries what the thread
 asks and its answers on its hover card: the ask, then **Open thread**, **Deny**
 and **Allow once**, the approval card's own words, with the approving answer
@@ -698,7 +713,7 @@ visited from the host's report that its latest turn failed, until a later turn
 replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
-Status arrangement's **Needs you** and **Finished** headings are the
+list's **Needs you** and **Finished** status headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
 **Send and go to the next thread that needs you** in a thread's composer
@@ -766,9 +781,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   state as session storage. A worker whose coordinator is not listed (stopped
   coordinating, archived, settled) stays an ordinary row. The Project's
   designated board survey coordinator is listed among its coordinators.
-- **Status arrangement.** Coordinators are listed under **Pinned**. Workers
+- **List.** Coordinators are listed under **Pinned**, with the status
+  headings on or off. Workers
   are left out unless Show workers lists them in the sidebar, and then keep
-  their ordinary headings, with their coordinator's name as secondary text on
+  their ordinary places, with their coordinator's name as secondary text on
   the row.
 - **Board.** A coordinator is never a board card: the host's board read
   leaves it out, the board survey coordinator included. With Show workers off for the
@@ -956,13 +972,17 @@ mark, named Needs you: permission or Needs you: question; a wait on the person i
 Limited), Limited, Failed with a crossed circle, Finished with a check mark,
 Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
-the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
+the plain age; with no state the line ends in the age alone. A pin, a rename
+and a snooze move none of these ages
+([Thread visibility and completion](#thread-visibility-and-completion)). The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
 Needs you: question. A turn that ended unread is Finished wherever it is said:
 on its row, in the row's tooltip and accessible name, in its hover card and on
 its Project's page, each with the row's check mark in the row's ink, and in the
-Status heading and the filter that keep such threads (maintainer decision,
-2026-12-20). The heading and the filter said Ready for review until then, a
+status heading and the filter that keep such threads (maintainer decision,
+2026-12-20). Under the **Finished** heading the heading says it for its rows:
+a row there draws neither the word nor its mark and keeps its age, and its
+accessible name still says Finished. The heading and the filter said Ready for review until then, a
 forge's word for a pull request that left draft, so one thread read Finished
 on its row and Ready for review over it. The stored ids (`ready-for-review`
 for the heading's fold, `unread` in a saved filter) keep their names.
@@ -994,7 +1014,7 @@ cannot rank the same facts differently.
   "Limited", when it named none or the stop is a billing one, which no clock
   clears. It ranks below Needs you, because a
   question or an approval is more urgent, and above Snooze ended and Ready for
-  review. The thread stays in the active list; the Status arrangement gives
+  review. The thread stays in the active list; the list's status headings give
   it no heading of its own. The host decides which stop is current by the
   same rule as
   [the strip above the composer](thread-view.md#usage-limit-strip) (the latest
@@ -1020,9 +1040,9 @@ cannot rank the same facts differently.
   server-evaluated folder rule does not offer Failed, because the host's rule
   facts do not carry it.
 - Nothing to report is the absence of a status (`undefined`), not a word: no
-  "Idle" mark, filter value, or sort rank exists. The Status arrangement's
-  **Idle** heading only gathers the threads no heading above it holds; it is
-  not one of the words, and its headings are phrased as what the person does next rather
+  "Idle" mark, filter value, or sort rank exists. The list's
+  **Idle** status heading only gathers the threads no heading above it holds; it is
+  not one of the words, and the status headings are phrased as what the person does next rather
   than as the status labels.
 - Only facts the sidebar already carries are statuses. A blocked check is not
   inferred from silence; adding a status is a wire change that requires the
@@ -1097,9 +1117,9 @@ Settling drops the pin and any snooze.
 mode (`pinned`; absent and `false` mean the same, and unpinning drops the
 field), set and cleared by the mode's own pin command
 ([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)).
-A pinned Chat, Work or Code thread is listed under **Pinned** in Status and
-the Activity feed and among the pins of the flat list, and keeps its place
-there while it runs instead of moving to Active. A Code Project's page marks it
+A pinned Chat, Work or Code thread is listed under **Pinned** in the list,
+with the status headings on or off, and keeps its place
+there while it runs instead of moving to Working. A Code Project's page marks it
 with the Pinned tag and offers Pin and Unpin on its row, and a Work or Chat
 Project's page offers Pin and Unpin on its rows (Chat's since 2026-12-19, by
 maintainer request). A Chat Project's **Show archived threads** lists that
@@ -1124,6 +1144,24 @@ check. This lets the sidebar distinguish the last turn from the act of
 snoozing. Leave the field absent for a thread without activity. Older snoozes
 remain valid without it. The snapshot affects only the card, leaving the
 thread's update time, ordering and wake rules unchanged.
+
+**A pin, a rename and a snooze are not activity** (maintainer decision,
+2026-12-20). A thread's place in a list and the age its row shows follow when
+the thread last moved for real: a message, a turn, a wake, a move. A pin, a
+rename or a snooze neither puts the thread at the top nor resets its age, on
+every client: the desktop sidebar, the phone and the terminal client. Those
+three commands still stamp the thread's `updatedAt`, because retention counts
+a thread's window from it ([Thread data](thread-data.md#data-lifecycle)) and
+clients read it as a change mark; leaving it unstamped would purge threads
+earlier. Beside it they record `quietUpdate: { at, activityAt }` on the
+thread aggregate: `at` is the update time they stamped and `activityAt` the
+thread's activity time just before. A reader takes `activityAt` while `at`
+still equals `updatedAt`, and `updatedAt` otherwise. Any later change stamps
+a new `updatedAt` and so voids the record by itself, with no command needing
+to clear it, and two such commands in a row keep the original activity time.
+Every read that lists a thread carries the record with it
+([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)),
+and a host that predates it sends none, so its rows count from `updatedAt`.
 
 **Choosing a snooze.** Only a thread still on the Snoozed shelf offers
 **Wake**. As soon as the time passes or the thread wakes early, its menus,
@@ -1387,13 +1425,13 @@ the same Undo as the menu.
 same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Chat,
 Work or Code row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
 Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere else in the
-list, a row is unpinned, un-settled or woken (with the list's headings off a
+list, a row is unpinned, un-settled or woken (in the Project tree a
 pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never a target,
 because snoozing requires a choice in the row menu or the palette. While the
 row is over a target, that group or shelf takes the pane drop's wash and the
 dragged label leads with what letting go does ("Pin", "Unpin", "Settle",
 "Un-settle", "Wake"); a list that shows no Pinned group (the Project tree, or
-Status with nothing pinned) or no Settled shelf draws a slot for it while a row
+the list with nothing pinned) or no Settled shelf draws a slot for it while a row
 is dragged. Each drop sends the mode's ordinary command through the row menu's
 own handler, so the host decides and a refusal shows its sentence. Every drop
 has the row menu's item as its keyboard path, and the drag has no animation of
@@ -1669,7 +1707,7 @@ thread always opens beside it, so the row keeps the way back to the
 conversation.
 
 A thread row drags out of the sidebar the same way from either arrangement,
-Status or the Project tree. The row retains its original thread kind.
+the list or the Project tree. The row retains its original thread kind.
 Dropping a different kind on a pane opens the thread in its own layout,
 following the same host checks as a click.
 
@@ -2441,7 +2479,7 @@ Project, computer, or thread to learn what is running and why something is
 stuck. It is a view of the Agents page rather than a page of its own because
 Agents is already in the rail in every mode, cannot be switched off, and spans
 Projects. The Board is per mode and a plugin a person may turn off; Home's In
-progress holds five rows of one mode pair; the sidebar's Running list is one
+progress holds five rows of one mode pair; the sidebar's Working shelf is one
 mode's threads; the Inbox holds only what asks for an answer. Those all keep
 working as they do. Active work follows the sidebar's Environments filter: narrowed to
 some computers, it reads, lists and names only those (maintainer decision,
@@ -2500,7 +2538,8 @@ is a presentation switch only: the Work and Code board views, the sidebar
 Board row, and every other way to open them (the Running tile and cards on the
 start screen, back and forward, keyboard and
 command palette) are gone, and a board that is open closes. Running tiles and
-cards lead to the Activity list instead, as they do in Chat. Nothing is
+cards open the sidebar's list instead, whose foot holds the running threads
+under **Working**, as they do in Chat. Nothing is
 deleted, and the host keeps deriving the board data and status policy
 ([`threadBoardPolicy`](../../packages/domain/src/threadBoardPolicy.ts)) because the
 thread rows, the dock overview, the planner board read, the sibling-thread
@@ -3598,7 +3637,7 @@ requests, new history or outside content can need additional reads.
 The sidebar's thread list draws only the rows in view and six either side
 (maintainer decision, 2026-12-14). With 6,000 threads it had mounted 1,400 to
 2,800 rows, and they reached the screen 1.3 s after first paint. A run of more
-than 40 rows, a Status group or a Project's list, is windowed on the sidebar's
+than 40 rows, one of the list's groups or a Project's list, is windowed on the sidebar's
 own scroller. The open thread, the focused row, their neighbours, the run's
 first nine rows and its last row stay mounted, so the arrow keys, Tab,
 Shift+Arrow and next and previous thread step from any of them to the row beside

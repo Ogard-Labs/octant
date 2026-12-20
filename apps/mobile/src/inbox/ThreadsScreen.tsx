@@ -36,9 +36,10 @@ import { ThreadList } from "./ThreadList";
 import { filterThreads, type MobileThreadFilter } from "./threadFilters";
 import {
   arrangeMobileThreads,
+  drawsGroupHeading,
   flattenThreadGroups,
   MOBILE_THREAD_ARRANGEMENTS,
-  offersSettleAll,
+  THREAD_SHELVES,
   threadRowKey,
   type ThreadListItem,
   type MobileThreadArrangement,
@@ -59,9 +60,6 @@ export const THREAD_MODE_OPTIONS: ReadonlyArray<{
   { id: "code", label: "Code" },
   { id: "coordinators", label: "Coordinators" },
 ];
-
-// Below the list, and the person's to fold.
-const SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
@@ -136,6 +134,7 @@ export function ThreadsScreen(props: {
     keep({ collectionId: id, saved: undefined, project: "all", search: "" });
     setViewsOpen(false);
   }
+  // The list's row details keep `activity`, the key the computers saved them under.
   const hiddenDetails = useMemo(
     () =>
       new Map(
@@ -207,19 +206,17 @@ export function ThreadsScreen(props: {
     const items = flattenThreadGroups(
       groups.map((group, index) => ({
         id: group.id,
-        // A row's own state says what Status puts first; a Project's or a
-        // day's name is nowhere else. A first group that offers Settle all
-        // keeps its heading, which is where the action is drawn.
-        label:
-          index === 0 &&
-          !SHELVES.has(group.id) &&
-          props.arrangement === "status" &&
-          !offersSettleAll(group.id, group.rows.length)
-            ? undefined
-            : formatScreenshotSafeLabel(group.label),
+        label: drawsGroupHeading({
+          index,
+          id: group.id,
+          count: group.rows.length,
+          arrangement: props.arrangement,
+        })
+          ? formatScreenshotSafeLabel(group.label)
+          : undefined,
         rows: group.rows,
         folded: folded.has(group.id),
-        foldable: SHELVES.has(group.id),
+        foldable: THREAD_SHELVES.has(group.id),
       })),
       props.selectedKey,
       olderSettled,

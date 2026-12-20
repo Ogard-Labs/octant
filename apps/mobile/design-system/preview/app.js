@@ -2496,9 +2496,8 @@ const MENUS = {
     Object.values(MODES).map((m) => m.label),
   ),
   arrange: [
-    { label: "Status", icon: "circle-dot" },
+    { label: "List", icon: "rows-3" },
     { label: "Projects", icon: "folder" },
-    { label: "Activity", icon: "history" },
   ],
   prcomputers: [{ label: "All computers", on: true }, { label: "Studio Mac" }, { label: "Devbox" }],
   prrepos: [
@@ -2704,7 +2703,7 @@ const SELECT_KEYS = [
 
 function onMenuPick(key, label, anchor) {
   if (SELECT_KEYS.includes(key)) relabel(anchor, label);
-  if (key === "arrange") toast(`Sorted by ${label.toLowerCase()}`);
+  if (key === "arrange") toast(`Arrange: ${label}`);
   if (key === "review")
     toast(
       label === "Approve"
