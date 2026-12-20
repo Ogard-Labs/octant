@@ -316,6 +316,12 @@ deployable by anyone with `bun apps/share/src/main.ts` or Docker (see its README
 CI builds the image on relevant pull requests and in the merge queue. Only
 a push to `main` can publish `ghcr.io/ogard-labs/octant-share` with the
 commit SHA and `latest` tags. A rerun for an older head skips publication.
+The [CI build context](../../scripts/share-image-context.sh) contains the
+service, contracts, domain, theme, dependency manifests and build inputs.
+Each current main push compares those inputs and the publication rules with
+the fingerprint on the published `latest` index. A match skips building and
+publishing. Missing evidence triggers a build. This catches a missed release
+even if the next push changes only documentation.
 
 Settings › Permissions › Public links includes a
 Compose setup guide for the two HTTPS origins, the operator token and abuse

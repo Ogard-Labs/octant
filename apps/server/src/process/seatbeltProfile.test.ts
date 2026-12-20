@@ -1408,6 +1408,8 @@ describe("shared Seatbelt profile builder", () => {
     const boundRoot = join(root, "project");
     const temporaryDirectory = join(root, "tmp");
     const sandboxPath = join(root, "sandbox-exec");
+    // A system utility can be a symlink, which legitimately needs two literals.
+    const executable = realpathSync(process.execPath);
     mkdirSync(boundRoot);
     mkdirSync(temporaryDirectory);
     writeFileSync(sandboxPath, "#!/bin/sh\n", { mode: 0o700 });
@@ -1418,7 +1420,7 @@ describe("shared Seatbelt profile builder", () => {
       homeDirectory: root,
       usersDirectory: root,
     }).prepare({
-      executable: "/usr/bin/true",
+      executable,
       args: [],
       boundRoot,
       temporaryDirectory,
@@ -1427,7 +1429,7 @@ describe("shared Seatbelt profile builder", () => {
     });
 
     const execRules = launch.args[1]!.split("\n").filter((line) => line.includes("process-exec"));
-    expect(execRules).toEqual([seatbeltExecRule("/usr/bin/true")]);
+    expect(execRules).toEqual([seatbeltExecRule(executable)]);
   });
 
   it("grants a terminal launch its pseudo-terminal and shell-state ancestor metadata on macOS", () => {

@@ -1,33 +1,103 @@
-name: Computer use driver pin
+name: Maintenance
 
-# The app updates its computer-use driver by itself only within one wire
-# contract; a release on a newer contract needs a new Octant with the matching
-# SDK. In November 2026 the pin sat on 0.38.0 while upstream moved to 0.62.1 on
-# a newer contract, and every in-app update was refused. This job moves the
-# pin weekly on one branch and one draft pull request; a person runs the live
-# Computer use check and marks it ready, which starts CI. The job rebuilds the
-# branch from main only when upstream moved past what the branch pins, never
-# over a commit a person pushed there, and never under a pull request a person
-# marked ready, since that marks a live check of the head it would replace.
-#
-# Opening the pull request needs the repository setting "Allow GitHub Actions
-# to create and approve pull requests". Without it the branch is still pushed
-# and the job says where to open the pull request by hand.
 on:
   schedule:
-    # Mondays 07:00 UTC.
+    # Mondays, UTC. Each job handles only its own schedule.
+    - cron: "17 3 * * 1"
+    - cron: "0 6 * * 1"
     - cron: "0 7 * * 1"
   workflow_dispatch:
+    inputs:
+      task:
+        description: Maintenance task
+        required: true
+        type: choice
+        options:
+          - scale-evidence
+          - connector-catalog
+          - computer-use-driver
 
 permissions:
   contents: read
 
-concurrency:
-  group: computer-use-driver-pin
-  cancel-in-progress: false
-
 jobs:
-  pin:
+  # Reports how long each host read takes over the seeded 6,000-thread store, and
+  # how long a first start of that store takes. Nothing here gates a pull request:
+  # wall time differs between runners. The gates are the byte, statement and plan
+  # budgets in scripts/scale-budget.json, checked by `bun run test` in apps/server.
+  scale-evidence:
+    name: Time host reads and a first start on the seeded store
+    if: github.event.schedule == '17 3 * * 1' || inputs.task == 'scale-evidence'
+    concurrency:
+      group: scale-evidence
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Time the host reads
+        env:
+          OCTANT_SCALE_BENCHMARK: "1"
+          OCTANT_SCALE_BENCHMARK_OUT: ${{ runner.temp }}/scale
+        run: bun run --cwd apps/server test:evidence src/scale/threadLists.benchmark.test.ts
+      - name: Time the first start of the seeded store
+        run: |
+          set -o pipefail
+          bun run --cwd apps/server build
+          bun scripts/benchmark-server-start.ts 5 apps/server/dist node \
+            --data-folder "$RUNNER_TEMP/scale/data" | tee "$RUNNER_TEMP/scale/server-start.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scale-evidence
+          path: |
+            ${{ runner.temp }}/scale/scale-benchmark.json
+            ${{ runner.temp }}/scale/server-start.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # Probes every bundled connector address and docs page, so a vendor that moved
+  # or dropped its server shows up as a failed run instead of a broken Connect.
+  # It reaches the network, so it stays out of the pull request checks.
+  connector-catalog:
+    name: Connector catalog probe
+    if: github.event.schedule == '0 6 * * 1' || inputs.task == 'connector-catalog'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run connectors:probe
+
+  # The app updates its computer-use driver by itself only within one wire
+  # contract; a release on a newer contract needs a new Octant with the matching
+  # SDK. In November 2026 the pin sat on 0.38.0 while upstream moved to 0.62.1 on
+  # a newer contract, and every in-app update was refused. This job moves the
+  # pin weekly on one branch and one draft pull request; a person runs the live
+  # Computer use check and marks it ready, which starts CI. The job rebuilds the
+  # branch from main only when upstream moved past what the branch pins, never
+  # over a commit a person pushed there, and never under a pull request a person
+  # marked ready, since that marks a live check of the head it would replace.
+  #
+  # Opening the pull request needs the repository setting "Allow GitHub Actions
+  # to create and approve pull requests". Without it the branch is still pushed
+  # and the job says where to open the pull request by hand.
+  computer-use-driver:
+    name: Computer use driver pin
+    if: github.event.schedule == '0 7 * * 1' || inputs.task == 'computer-use-driver'
+    concurrency:
+      group: computer-use-driver-pin
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
