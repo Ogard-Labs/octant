@@ -9,6 +9,17 @@ import {
 } from "@octant/contracts/canvas";
 import { layoutCanvasHorizontalBars } from "@octant/domain/canvas-chart-readings";
 import {
+  CANVAS_DECK_DIAGRAM_MAX_CROSSINGS,
+  CANVAS_DECK_DIAGRAM_MAX_NODES,
+  CANVAS_DECK_SLIDE_WORD_BUDGET,
+  CANVAS_DIAGRAM_MAX_CROSSINGS,
+  CANVAS_DIAGRAM_READABLE_NODES,
+  canvasDeckSlideBlocks,
+  canvasDeckSlideWords,
+  canvasDiagramCrossings,
+} from "@octant/domain/canvas-deck-kit";
+import { layoutCanvasDiagram } from "@octant/domain/canvas-diagram-layout";
+import {
   canvasDashboardCellWidth,
   canvasReadingOrder,
 } from "@octant/domain/canvas-dashboard-layout";
@@ -132,6 +143,63 @@ export type CanvasPreviewWarning =
       readonly blockId: string;
       readonly screenId: string;
       readonly label: string;
+    }
+  | {
+      /** A slide asking its reader to read more than a slide holds; notes never count. */
+      readonly kind: "deck-slide-wordy";
+      readonly blockId: string;
+      readonly slideId: string;
+      readonly words: number;
+      readonly budget: number;
+    }
+  | {
+      /** A diagram slide with more nodes or crossing lines than a slide carries. */
+      readonly kind: "deck-diagram-dense";
+      readonly blockId: string;
+      readonly slideId: string;
+      readonly nodes: number;
+      readonly crossings: number;
+    }
+  | {
+      /** A diagram with more nodes or crossing lines than its drawn size keeps readable. */
+      readonly kind: "diagram-dense";
+      readonly blockId: string;
+      readonly nodes: number;
+      readonly crossings: number;
+    }
+  | {
+      /** The smallest text on a slide frame, below the slide's floor for it. */
+      readonly kind: "slide-text-small";
+      readonly blockId: string;
+      readonly frameId: string;
+      readonly text: string;
+      readonly fontPx: number;
+      readonly minimumPx: number;
+    }
+  | {
+      /** Text on a slide frame that runs into the safe margins. */
+      readonly kind: "slide-text-outside-margins";
+      readonly blockId: string;
+      readonly frameId: string;
+      readonly text: string;
+    }
+  | {
+      /** Text on a slide frame set over a picture with no scrim behind it. */
+      readonly kind: "slide-text-over-picture";
+      readonly blockId: string;
+      readonly frameId: string;
+      readonly text: string;
+    }
+  | {
+      /**
+       * A deck whose design slides do not share one header or footer: the
+       * slides named draw it elsewhere, differently, or not at all. Title
+       * and section slides are left out, as they set their own frame.
+       */
+      readonly kind: "deck-frame-inconsistent";
+      readonly blockId: string;
+      readonly part: "header" | "footer";
+      readonly slideIds: ReadonlyArray<string>;
     };
 
 /**
@@ -141,6 +209,7 @@ export type CanvasPreviewWarning =
  */
 export function canvasPreviewDesignWarnings(
   designs: ReadonlyArray<CanvasPreviewDesignReading>,
+  blocks: ReadonlyArray<CanvasBlock> = [],
 ): ReadonlyArray<CanvasPreviewWarning> {
   const warnings: CanvasPreviewWarning[] = [];
   for (const design of designs) {
@@ -156,8 +225,148 @@ export function canvasPreviewDesignWarnings(
     for (const frame of design.contrast) {
       warnings.push({ kind: "design-contrast-below-target", blockId: design.blockId, ...frame });
     }
+    for (const slide of design.slides ?? []) {
+      const { blockId } = design;
+      const { frameId } = slide;
+      if (slide.small !== undefined) {
+        warnings.push({ kind: "slide-text-small", blockId, frameId, ...slide.small });
+      }
+      if (slide.outside !== undefined) {
+        warnings.push({
+          kind: "slide-text-outside-margins",
+          blockId,
+          frameId,
+          text: slide.outside,
+        });
+      }
+      if (slide.unscrimmed !== undefined) {
+        warnings.push({
+          kind: "slide-text-over-picture",
+          blockId,
+          frameId,
+          text: slide.unscrimmed,
+        });
+      }
+    }
+  }
+  warnings.push(...deckFrameWarnings(designs, blocks));
+  return warnings;
+}
+
+/** How far a header or footer may move between slides before it reads as a jump. */
+const DECK_FRAME_TOLERANCE_PX = 4;
+
+/**
+ * A deck's design slides should share one header and one footer: the same
+ * words in the same place. The first slide that is not a title or section
+ * slide sets them, and every later one that differs is named.
+ */
+function deckFrameWarnings(
+  designs: ReadonlyArray<CanvasPreviewDesignReading>,
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasPreviewWarning> {
+  const readings = new Map<string, NonNullable<CanvasPreviewDesignReading["slides"]>[number]>();
+  for (const design of designs) {
+    for (const slide of design.slides ?? [])
+      readings.set(`${design.blockId}\n${slide.frameId}`, slide);
+  }
+  if (readings.size === 0) return [];
+  const warnings: CanvasPreviewWarning[] = [];
+  for (const deck of blocks) {
+    if (deck.kind !== "deck") continue;
+    const shown = canvasDeckSlideBlocks(deck, blocks).flatMap(({ slide, block }) => {
+      if (block.kind !== "design" || slide.frameId === undefined) return [];
+      const reading = readings.get(`${String(block.blockId)}\n${String(slide.frameId)}`);
+      return reading === undefined || reading.opening
+        ? []
+        : [{ slideId: String(slide.slideId), reading }];
+    });
+    for (const part of ["header", "footer"] as const) {
+      const reference = shown[0]?.reading[part];
+      const differing = shown.slice(1).flatMap(({ slideId, reading }) => {
+        const own = reading[part];
+        if (reference === undefined) return own === undefined ? [] : [slideId];
+        const same =
+          own !== undefined &&
+          own.text === reference.text &&
+          Math.abs(own.x - reference.x) <= DECK_FRAME_TOLERANCE_PX &&
+          Math.abs(own.y - reference.y) <= DECK_FRAME_TOLERANCE_PX &&
+          Math.abs(own.width - reference.width) <= DECK_FRAME_TOLERANCE_PX &&
+          Math.abs(own.height - reference.height) <= DECK_FRAME_TOLERANCE_PX;
+        return same ? [] : [slideId];
+      });
+      if (differing.length > 0) {
+        warnings.push({
+          kind: "deck-frame-inconsistent",
+          blockId: String(deck.blockId),
+          part,
+          slideIds: differing,
+        });
+      }
+    }
   }
   return warnings;
+}
+
+/**
+ * What a deck's slides ask of their reader, from the document alone: a slide
+ * past the word budget, and a diagram with more nodes or crossings than a
+ * slide carries.
+ */
+function deckWarnings(
+  deck: Extract<CanvasBlock, { readonly kind: "deck" }>,
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasPreviewWarning> {
+  const warnings: CanvasPreviewWarning[] = [];
+  const blockId = String(deck.blockId);
+  for (const { slide, block } of canvasDeckSlideBlocks(deck, blocks)) {
+    const slideId = String(slide.slideId);
+    const words = canvasDeckSlideWords(slide, block);
+    if (words > CANVAS_DECK_SLIDE_WORD_BUDGET) {
+      warnings.push({
+        kind: "deck-slide-wordy",
+        blockId,
+        slideId,
+        words,
+        budget: CANVAS_DECK_SLIDE_WORD_BUDGET,
+      });
+    }
+    if (block.kind === "diagram") {
+      const { nodes, crossings } = diagramDensity(block);
+      if (nodes > CANVAS_DECK_DIAGRAM_MAX_NODES || crossings > CANVAS_DECK_DIAGRAM_MAX_CROSSINGS) {
+        warnings.push({ kind: "deck-diagram-dense", blockId, slideId, nodes, crossings });
+      }
+    }
+  }
+  return warnings;
+}
+
+/** A diagram's node count, and how many of its laid-out edges cross. */
+function diagramDensity(block: Extract<CanvasBlock, { readonly kind: "diagram" }>): {
+  readonly nodes: number;
+  readonly crossings: number;
+} {
+  const layout = layoutCanvasDiagram(block);
+  const ends = new Map(block.edges.map((edge) => [String(edge.edgeId), edge]));
+  const crossings = canvasDiagramCrossings(
+    layout.edges.flatMap((route) => {
+      const edge = ends.get(route.edgeId);
+      return edge === undefined
+        ? []
+        : [{ source: String(edge.source), target: String(edge.target), points: route.points }];
+    }),
+  );
+  return { nodes: block.nodes.length, crossings };
+}
+
+/** A diagram in the document with more than its drawn size keeps readable. */
+function diagramWarnings(
+  block: Extract<CanvasBlock, { readonly kind: "diagram" }>,
+): ReadonlyArray<CanvasPreviewWarning> {
+  const { nodes, crossings } = diagramDensity(block);
+  return nodes > CANVAS_DIAGRAM_READABLE_NODES || crossings > CANVAS_DIAGRAM_MAX_CROSSINGS
+    ? [{ kind: "diagram-dense", blockId: String(block.blockId), nodes, crossings }]
+    : [];
 }
 
 /**
@@ -261,6 +470,10 @@ function blockWarnings(
       return generatedImageWarnings(block, input);
     case "flow":
       return flowWarnings(block, input.definition.blocks);
+    case "deck":
+      return deckWarnings(block, input.definition.blocks);
+    case "diagram":
+      return diagramWarnings(block);
     default:
       return [];
   }

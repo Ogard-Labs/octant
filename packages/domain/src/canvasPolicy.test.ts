@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_DECK_KIT_SCHEMA_VERSION,
   CANVAS_DECK_SCHEMA_VERSION,
   CANVAS_FLOW_ANNOTATIONS_SCHEMA_VERSION,
   CANVAS_FLOW_SCHEMA_VERSION,
@@ -4346,7 +4347,8 @@ describe("deck slides", () => {
             {
               blockId: "note",
               schemaVersion: CANVAS_SCHEMA_VERSION,
-              kind: "rich-text",
+              kind: "heading",
+              level: 2,
               text: "Hi",
             },
             chart,
@@ -4431,6 +4433,238 @@ describe("deck slides", () => {
         ]),
       ),
     ).not.toThrow();
+  });
+
+  const diagram = {
+    blockId: "system",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "diagram" as const,
+    nodes: [
+      { nodeId: "web", label: "Web" },
+      { nodeId: "api", label: "API" },
+      { nodeId: "db", label: "Database" },
+    ],
+    edges: [
+      { edgeId: "web-api", source: "web", target: "api" },
+      { edgeId: "api-db", source: "api", target: "db" },
+    ],
+    groups: [{ groupId: "data", label: "Data", nodeIds: ["db"] }],
+  };
+  const metric = {
+    blockId: "arr",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "metric" as const,
+    label: "ARR",
+    value: 12,
+  };
+  const slideDesign = {
+    blockId: "slides",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Slides",
+    size: "slide" as const,
+    frames: [
+      {
+        frameId: "intro",
+        title: "Intro",
+        html: '<section class="oct-slide"><h1 data-octant-id="headline">Intro</h1><p data-octant-id="point">One idea</p></section>',
+      },
+    ],
+  };
+
+  it("shows a diagram, rich text, and a metric as slides in a layout with a title and takeaway", () => {
+    expect(() =>
+      validateCanvasDefinition(
+        withBlocks([
+          diagram,
+          metric,
+          {
+            blockId: "why",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "rich-text",
+            text: "Why now",
+          },
+          {
+            ...deck([
+              {
+                slideId: "a",
+                blockId: "system",
+                title: "Three tiers carry every request",
+                takeaway: "The database is the only stateful tier.",
+                layout: "split",
+                builds: [
+                  { anchor: "web" },
+                  { anchor: "api", entrance: "fade" },
+                  { anchor: "data" },
+                ],
+              },
+              {
+                slideId: "b",
+                blockId: "arr",
+                title: "Revenue doubled",
+                layout: "big-number",
+                takeaway: "Twelve million in annual revenue.",
+              },
+              { slideId: "c", blockId: "why", layout: "headline" },
+            ]),
+            transition: "push",
+            header: "Platform review",
+            footer: "Octant",
+          },
+        ]),
+      ),
+    ).not.toThrow();
+  });
+
+  it("refuses a layout or a takeaway on a design slide and a big number that is not a metric", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            slideDesign,
+            metric,
+            deck([
+              { slideId: "a", blockId: "slides", frameId: "intro", layout: "split" },
+              { slideId: "b", blockId: "arr" },
+            ]),
+          ]),
+        ),
+      "deck-slide-layout-refused",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            slideDesign,
+            metric,
+            deck([
+              { slideId: "a", blockId: "slides", frameId: "intro", takeaway: "Say it here" },
+              { slideId: "b", blockId: "arr" },
+            ]),
+          ]),
+        ),
+      "deck-slide-layout-refused",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            diagram,
+            metric,
+            deck([
+              { slideId: "a", blockId: "system", layout: "big-number" },
+              { slideId: "b", blockId: "arr" },
+            ]),
+          ]),
+        ),
+      "deck-slide-layout-refused",
+    );
+  });
+
+  it("builds only what the slide draws, each anchor once", () => {
+    expect(() =>
+      validateCanvasDefinition(
+        withBlocks([
+          slideDesign,
+          chart,
+          deck([
+            {
+              slideId: "a",
+              blockId: "slides",
+              frameId: "intro",
+              builds: [{ anchor: "headline" }, { anchor: "point", entrance: "rise" }],
+            },
+            { slideId: "b", blockId: "signups", builds: [{ anchor: "s", entrance: "wipe" }] },
+          ]),
+        ]),
+      ),
+    ).not.toThrow();
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            slideDesign,
+            chart,
+            deck([
+              { slideId: "a", blockId: "slides", frameId: "intro", builds: [{ anchor: "gone" }] },
+              { slideId: "b", blockId: "signups" },
+            ]),
+          ]),
+        ),
+      "deck-build-anchor-missing",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            diagram,
+            chart,
+            deck([
+              { slideId: "a", blockId: "system", builds: [{ anchor: "web" }, { anchor: "web" }] },
+              { slideId: "b", blockId: "signups" },
+            ]),
+          ]),
+        ),
+      "duplicate-deck-build",
+    );
+    // A metric draws one figure: it has nothing to reveal step by step.
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            metric,
+            chart,
+            deck([
+              { slideId: "a", blockId: "arr", builds: [{ anchor: "arr" }] },
+              { slideId: "b", blockId: "signups" },
+            ]),
+          ]),
+        ),
+      "deck-build-anchor-missing",
+    );
+  });
+
+  it("refuses the deck kit's fields in a document that declares the version before them", () => {
+    const earlier = CANVAS_DECK_KIT_SCHEMA_VERSION - 1;
+    const atEarlier = (block: Record<string, unknown>) => ({ ...block, schemaVersion: earlier });
+    for (const blocks of [
+      [
+        atEarlier(chart),
+        atEarlier(metric),
+        atEarlier(
+          deck([
+            { slideId: "a", blockId: "signups" },
+            { slideId: "b", blockId: "arr", title: "Up" },
+          ]),
+        ),
+      ],
+      [
+        atEarlier(chart),
+        atEarlier(metric),
+        atEarlier({
+          ...deck([
+            { slideId: "a", blockId: "signups" },
+            { slideId: "b", blockId: "arr" },
+          ]),
+          transition: "fade",
+        }),
+      ],
+      [
+        atEarlier(diagram),
+        atEarlier(chart),
+        atEarlier(
+          deck([
+            { slideId: "a", blockId: "system" },
+            { slideId: "b", blockId: "signups" },
+          ]),
+        ),
+      ],
+    ]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition({ ...baseDefinition, schemaVersion: earlier, blocks }),
+        "unsupported-schema-version",
+      );
+    }
   });
 
   it("refuses a deck in a document that declares the version before it", () => {

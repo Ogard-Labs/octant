@@ -15,6 +15,8 @@ import {
   CanvasStaticExportBlock,
   canvasShareImagesAreConsistent,
   canvasShareLookIsAdmitted,
+  canvasShareDeckKitIsAdmitted,
+  CANVAS_SHARE_DECK_KIT_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -158,6 +160,10 @@ export const CanvasPublicShareDocument = Schema.Struct({
       message:
         "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
     },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareDeckKitIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_DECK_KIT_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:
