@@ -2258,9 +2258,9 @@ function ActivityThreadList(props: {
    */
   readonly headings?: boolean;
 }) {
-  // Every headed group folds. "Idle" alone held sixteen threads under "Ready for
-  // review 1" and left no way to put them aside; the window remembers each
-  // fold, so a reload or a switch back from the tree keeps it.
+  // Every headed group folds. "Idle" alone held sixteen threads under a
+  // "Finished" group of one and left no way to put them aside; the window
+  // remembers each fold, so a reload or a switch back from the tree keeps it.
   const mode = props.mode ?? "chat";
   const [foldedStatusGroups, setFoldedStatusGroups] = useState(() => readFoldedStatusGroups(mode));
   useEffect(() => setFoldedStatusGroups(readFoldedStatusGroups(mode)), [mode]);
