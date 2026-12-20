@@ -4796,10 +4796,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* Every composer, on a start screen or under a thread, in Chat, Work, and
    Code, has this one prompt: the same insets and the transcript's own type,
    so a message reads the same in the box as in the bubble it becomes. The
-   empty prompt is one line everywhere and grows as the person types: one line
-   and 12px above and under it is the 44px box. At two lines a start screen's
-   box was a card with a field's worth of empty room, and under a thread the
-   50px box held 6px more above the words than under them. */
+   empty prompt keeps room for two lines everywhere (its 4px and 8px insets
+   counted in) and grows past them as the person types: one line read as a
+   field too small to write in. */
 .composer-input {
   /* The prompt's line in whole pixels (to the nearest even one), so the box and
      the 28px controls centred in it land on whole pixels at any transcript
@@ -4811,7 +4810,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   );
   display: block;
   width: 100%;
-  min-height: calc(var(--oct-composer-line) + var(--oct-space-2));
+  min-height: calc(2 * var(--oct-composer-line) + var(--oct-space-3));
   max-height: 180px;
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
   border: 0;

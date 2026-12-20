@@ -2706,8 +2706,11 @@ narrowest pane's width.
   box on a message
   ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
   and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium).
-  When a follow-up suggestion is shown, its first line stands on the prompt's
-  first line in the placeholder ink, led by the 16px suggestion mark (sparkles, in the muted ink)
+  The empty prompt keeps room for two of those lines (44px at Medium) and grows
+  past them as the person writes, to its present maximum (maintainer decision,
+  2026-12-20: one line read as a field too small to write in). When a follow-up
+  suggestion is shown, its first line stands on the prompt's first line in the
+  placeholder ink, led by the 16px suggestion mark (sparkles, in the muted ink)
   and cut at its end; 8px after its last word the hint says what the key does,
   "1/3" when there are several, the `Tab` cap and "to accept" in the detail
   role, and a click on the hint takes the suggestion as Tab does. Below 320px
