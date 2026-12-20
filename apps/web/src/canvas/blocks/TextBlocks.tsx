@@ -1,7 +1,7 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import { canvasResolvedProse } from "@octant/domain/canvas-document-policy";
 import { createElement, useContext, useEffect, useRef, useState } from "react";
-import { lazyOr } from "../../lib/lazyOr";
+import { lazyCanvasPart } from "../lazyCanvasPart";
 import { Markdown } from "../../markdown/Markdown";
 import { CanvasDocumentProseContext } from "../canvasDocumentProseContext";
 import type {
@@ -72,7 +72,7 @@ function MarkdownSourceEditor(props: RichTextEditorProps & { readonly standIn?: 
 }
 
 /** The document editor and its styles load when a person first edits text. */
-const LazyRichTextEditor = lazyOr<RichTextEditorProps>(
+const LazyRichTextEditor = lazyCanvasPart<RichTextEditorProps>(
   async () => (await import("../editor/RichTextEditor")).RichTextEditor,
   (props) => <MarkdownSourceEditor {...props} standIn />,
 );

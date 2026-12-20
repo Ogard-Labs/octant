@@ -3295,7 +3295,7 @@ function renderNonCodeTab(
           {...(props.onStartPlanTask === undefined
             ? {}
             : { onStartPlanTask: props.onStartPlanTask })}
-          {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
+          onOpenCanvas={props.onOpenCanvas}
         />
       </Suspense>
     );

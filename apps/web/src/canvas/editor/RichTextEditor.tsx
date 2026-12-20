@@ -13,8 +13,15 @@ import {
   type FocusEvent as ReactFocusEvent,
   type ReactNode,
 } from "react";
-import { Code, Link, List, ListChecks, Quote, Redo2, SquareCode, Undo2 } from "../../ui/icons";
-import { Bold, Italic, ListOrdered, Strikethrough, TableIcon } from "../../ui/icons/editorIcons";
+import { Code, Link, List, ListChecks, Quote, Redo2, Undo2 } from "../../ui/icons";
+import {
+  Bold,
+  CodeBlockIcon,
+  Italic,
+  ListOrdered,
+  Strikethrough,
+  TableIcon,
+} from "../../ui/icons/editorIcons";
 import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption } from "../../ui/base/OctantListbox";
@@ -466,7 +473,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         {tool("Quote", <Quote aria-hidden="true" size={16} />, wrapInQuote)}
         {tool(
           "Code block",
-          <SquareCode aria-hidden="true" size={16} />,
+          <CodeBlockIcon aria-hidden="true" size={16} />,
           toggleCodeBlock(),
           state !== undefined && blockActive(state, schema.nodes.code_block),
         )}

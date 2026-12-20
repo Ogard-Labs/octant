@@ -246,7 +246,7 @@ export interface CanvasWorkspaceTabProps {
     readonly prompt: string;
   }) => void;
   /** Opens a Canvas the document names, once the host has said this window may. */
-  readonly onOpenCanvas?: (request: CanvasOpenRequest) => void;
+  readonly onOpenCanvas?: ((request: CanvasOpenRequest) => void) | undefined;
 }
 
 /** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
