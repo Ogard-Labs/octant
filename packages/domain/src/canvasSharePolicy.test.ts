@@ -1514,7 +1514,13 @@ describe("a public link's payload", () => {
       publishedAt,
       markupAcknowledged: false,
     });
-    expect(payload.blocks).toEqual([map]);
+    // A share names a block at most at the newest version it carries.
+    expect(payload.blocks).toEqual([
+      {
+        ...map,
+        schemaVersion: Math.min(CANVAS_SCHEMA_VERSION, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION),
+      },
+    ]);
   });
 
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {
