@@ -116,6 +116,7 @@ jobs:
           bun run --cwd apps/server test --
           src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
           src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
+          src/network/providerRuntimeNetwork.hostile.test.ts
           src/projectHooks/projectHookRunner.process.test.ts
           src/environment/personalCodeMoves.integration.test.ts
           src/scriptedWorkflows/scriptedWorkflowWorker.process.test.ts
@@ -664,10 +665,10 @@ jobs:
       #   on macOS vs `getent` on Linux:
       #     outsideDriverProcess.escape, desktopDaemonPort.
       # - Seatbelt escape probes (darwin-gated on Linux shards): Seatbelt write,
-      #   Keychain, home and egress denials, session escape cleanup, hostile
-      #   proxy-only egress, secret guard, and confined credential commands:
-      #     seatbeltProfile, sessionEscapeProcess,
-      #     secretGuard, providerRuntimeNetwork.hostile,
+      #   Keychain, home and egress denials, session escape cleanup, secret guard
+      #   and confined credential commands. The wrapped runtime proxy runs in
+      #   the native contract on both platforms:
+      #     seatbeltProfile, sessionEscapeProcess, secretGuard,
       #     confinedCommandCredentialProcess.
       - name: macOS server, language-service and Seatbelt escape probes
         if: fromJSON(needs.scope.outputs.macos).server
@@ -689,7 +690,6 @@ jobs:
           src/process/seatbeltProfile.test.ts
           src/process/sessionEscapeProcess.test.ts
           src/process/secretGuard.test.ts
-          src/network/providerRuntimeNetwork.hostile.test.ts
           src/secretStores/confinedCommandCredentialProcess.test.ts
 
   desktop-linux:

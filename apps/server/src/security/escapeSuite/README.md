@@ -16,19 +16,22 @@ Canonical design: `docs/security/security-architecture-threat-model.md` §§ Esc
 Each probe skips itself where its sandbox is absent, so the CI job that has the
 sandbox lists the file explicitly. A probe named in no job does not run in CI.
 
-| Probe                                                                                        | Sandbox                               | Runs in                                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process/seatbeltProfile.test.ts` (writes outside the root, Keychain and home reads, egress) | Seatbelt                              | `ci.yml` › Desktop and scripts (macOS) › macOS server, language-service and Seatbelt escape probes                                                                           |
-| `process/sessionEscapeProcess.test.ts` (a child that starts its own session)                 | Seatbelt                              | same step                                                                                                                                                                    |
-| `process/secretGuard.test.ts`, `secretStores/confinedCommandCredentialProcess.test.ts`       | Seatbelt                              | same step                                                                                                                                                                    |
-| `network/providerRuntimeNetwork.hostile.test.ts` (a wrapped runtime reaches only its proxy)  | Seatbelt; Bubblewrap where `bwrap` is | same step on macOS                                                                                                                                                           |
-| `providers/outsideDriverProcess.escape.test.ts`                                              | Seatbelt                              | `ci.yml` › Desktop and scripts (macOS)                                                                                                                                       |
-| `process/linuxConfinement.test.ts` › a provider runtime under Bubblewrap (credential reads)  | Bubblewrap                            | `ci.yml` › Desktop Linux client trust, with `OCTANT_REQUIRE_LINUX_ISOLATION=1` so a missing `bwrap` fails                                                                    |
-| `scripts/smoke-packaged-work-confinement.ts` (App Sandbox, XPC broker, selected folder)      | App Sandbox                           | `packaged-work-confinement.yml` on changes to the gate or its tests outside the queue, or `bun run smoke:packaged-work-confinement` on an arm64 Mac that allows UI scripting |
+| Probe                                                                                        | Sandbox                 | Runs in                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `process/seatbeltProfile.test.ts` (writes outside the root, Keychain and home reads, egress) | Seatbelt                | `ci.yml` › Desktop and scripts (macOS) › macOS server, language-service and Seatbelt escape probes                                                                           |
+| `process/sessionEscapeProcess.test.ts` (a child that starts its own session)                 | Seatbelt                | same step                                                                                                                                                                    |
+| `process/secretGuard.test.ts`, `secretStores/confinedCommandCredentialProcess.test.ts`       | Seatbelt                | same step                                                                                                                                                                    |
+| `network/providerRuntimeNetwork.hostile.test.ts` (a wrapped runtime reaches only its proxy)  | Seatbelt and Bubblewrap | `ci.yml` › Sandbox native contract on macOS and Linux, with `OCTANT_REQUIRE_LINUX_ISOLATION=1`                                                                               |
+| `providers/outsideDriverProcess.escape.test.ts`                                              | Seatbelt                | `ci.yml` › Desktop and scripts (macOS)                                                                                                                                       |
+| `process/linuxConfinement.test.ts` › a provider runtime under Bubblewrap (credential reads)  | Bubblewrap              | `ci.yml` › Desktop Linux client trust, with `OCTANT_REQUIRE_LINUX_ISOLATION=1` so a missing `bwrap` fails                                                                    |
+| `scripts/smoke-packaged-work-confinement.ts` (App Sandbox, XPC broker, selected folder)      | App Sandbox             | `packaged-work-confinement.yml` on changes to the gate or its tests outside the queue, or `bun run smoke:packaged-work-confinement` on an arm64 Mac that allows UI scripting |
 
 The other host-Bubblewrap cases in `process/linuxConfinement.test.ts` skip
-wherever `bwrap` is not installed; only the client-trust job installs it and
-relaxes Ubuntu's user-namespace restriction for it.
+wherever `bwrap` is not installed. The native contract and Linux client trust
+jobs both install it and enable user namespaces on their temporary runners.
+The Strict proxy test needs a nested user namespace as well. Outside the
+required job it skips only that variant when an independent Bubblewrap
+probe confirms the host denies nesting.
 
 ## S1 mapping (`toolCallPolicy`)
 
