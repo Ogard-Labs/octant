@@ -27,7 +27,9 @@ function ControlledDialog(props: {
   );
 }
 
-function ControlledPage(props: { readonly previewThreads?: ReadonlyArray<SidebarRowPreviewThread> }) {
+function ControlledPage(props: {
+  readonly previewThreads?: ReadonlyArray<SidebarRowPreviewThread>;
+}) {
   const [layouts, setLayouts] = useState<SidebarRowLayouts>(DEFAULT_SIDEBAR_ROW_LAYOUTS);
   return (
     <SidebarRowLayoutEditor
