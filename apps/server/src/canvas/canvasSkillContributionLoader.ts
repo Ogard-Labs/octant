@@ -180,17 +180,31 @@ export interface CanvasSkillLeftOutReport {
 }
 
 /**
- * Hand each look or template the offers leave out to `report` once, by its
+ * Hands each look or template the offers leave out to `report` once, by its
  * skill, kind, place in the skill's list, id, and reason. The offers are read
  * again for every listing, so without this one bad entry would be reported on
- * each. What the entry holds, and what the host could not read in it, is never
+ * each. It remembers only what the latest offers left out, so an entry is
+ * reported when it first appears and again if it returns after it was gone,
+ * and the memory never outgrows one listing however often a skill changes.
+ * What the entry holds, and what the host could not read in it, is never
  * reported: that is the skill's text.
  */
-export function canvasSkillLeftOutReporter(
-  report: (entry: CanvasSkillLeftOutReport) => void,
-): (offers: CanvasSkillOffers) => CanvasSkillOffers {
-  const reported = new Set<string>();
-  return (offers) => {
+export class CanvasSkillLeftOutReporter {
+  readonly #report: (entry: CanvasSkillLeftOutReport) => void;
+  #reported: ReadonlySet<string> = new Set();
+
+  constructor(report: (entry: CanvasSkillLeftOutReport) => void) {
+    this.#report = report;
+  }
+
+  /** How many left-out entries it remembers: those the latest offers left out. */
+  get remembered(): number {
+    return this.#reported.size;
+  }
+
+  /** Reports what these offers leave out that the previous ones did not, and hands them back. */
+  offers(offers: CanvasSkillOffers): CanvasSkillOffers {
+    const current = new Set<string>();
     const kinds = [
       ["look", offers.leftOut?.looks ?? []],
       ["template", offers.leftOut?.templates ?? []],
@@ -205,13 +219,14 @@ export function canvasSkillLeftOutReporter(
           reason: entry.reason,
         };
         const key = JSON.stringify(line);
-        if (reported.has(key)) continue;
-        reported.add(key);
-        report(line);
+        if (current.has(key)) continue;
+        current.add(key);
+        if (!this.#reported.has(key)) this.#report(line);
       }
     }
+    this.#reported = current;
     return offers;
-  };
+  }
 }
 
 /**

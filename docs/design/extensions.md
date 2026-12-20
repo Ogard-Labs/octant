@@ -596,7 +596,8 @@ may start from ([Canvas: Your looks and templates](canvas.md#your-looks-and-temp
   (`unreadable`, `duplicate`, `reserved`, `failed-checks`, or `over-limit`),
   so one bad entry does not withhold the rest. The server logs each entry it
   leaves out once, by its skill, kind, place in the list, id, and reason,
-  never what the entry holds.
+  never what the entry holds. It remembers only what the latest listing left
+  out, so an edited skill's entries are logged anew and the old ones forgotten.
 - **Nothing is kept for the skill.** Offered looks and templates are never
   journaled. The host re-reads them for each library listing under ids
   derived from the skill and the entry's own id, so turning the skill off,

@@ -95,7 +95,7 @@ import {
 import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
-  canvasSkillLeftOutReporter,
+  CanvasSkillLeftOutReporter,
   createCanvasSkillContributionLookup,
   offeredCanvasDocumentRecipes,
   offeredCanvasSkillLooksAndTemplates,
@@ -713,11 +713,11 @@ export function wireCanvas(deps: CanvasDependencies) {
   // What trusted, enabled skills offer beside it, read again each time. A
   // look or template a skill listed and the host left out is logged once,
   // by who and why, never by what it holds.
-  const reportSkillLeftOut = canvasSkillLeftOutReporter((entry) =>
+  const skillLeftOut = new CanvasSkillLeftOutReporter((entry) =>
     console.warn("[canvas skills] A look or template a skill offers was left out.", entry),
   );
   const canvasSkillOffers = () =>
-    reportSkillLeftOut(
+    skillLeftOut.offers(
       offeredCanvasSkillLooksAndTemplates(extensionApiService.snapshot().skills ?? []),
     );
 

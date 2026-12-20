@@ -9,8 +9,8 @@ import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { canvasLookDesignSystem } from "@octant/domain";
 import { createCanvasSkillContributionResolver } from "./canvasSkillContributionResolver";
 import {
+  CanvasSkillLeftOutReporter,
   canvasSkillItemId,
-  canvasSkillLeftOutReporter,
   canvasSkillTrustFactsFromRecord,
   createCanvasSkillContributionLookup,
   offeredCanvasDocumentRecipes,
@@ -524,7 +524,7 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
 
   it("reports each entry it leaves out once, by skill and reason, never by what it holds", () => {
     const reports: CanvasSkillLeftOutReport[] = [];
-    const reportOnce = canvasSkillLeftOutReporter((entry) => reports.push(entry));
+    const reporter = new CanvasSkillLeftOutReporter((entry) => reports.push(entry));
     const typo = {
       ...harbour,
       id: "typo",
@@ -539,18 +539,72 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
       }),
     ];
     const offers = offeredCanvasSkillLooksAndTemplates(skills);
-    expect(reportOnce(offers)).toBe(offers);
+    expect(reporter.offers(offers)).toBe(offers);
     // The offers are read again for each listing; nothing is reported twice.
-    reportOnce(offeredCanvasSkillLooksAndTemplates(skills));
+    reporter.offers(offeredCanvasSkillLooksAndTemplates(skills));
     expect(reports).toEqual([
       { skill: qualifiedId, kind: "look", index: 0, reason: "unreadable" },
       { skill: qualifiedId, kind: "look", index: 2, id: "harbour", reason: "duplicate" },
       { skill: qualifiedId, kind: "template", index: 0, reason: "unreadable" },
     ]);
+    expect(reporter.remembered).toBe(3);
     const logged = JSON.stringify(reports);
     expect(logged).not.toContain("colour-primary");
     expect(logged).not.toContain("#0f0f0f");
     expect(logged).not.toContain(brief.title);
+  });
+
+  it("remembers only what the latest offers leave out, however often a skill is edited", () => {
+    const reports: CanvasSkillLeftOutReport[] = [];
+    const reporter = new CanvasSkillLeftOutReporter((entry) => reports.push(entry));
+    const typo = {
+      ...harbour,
+      id: "typo",
+      brand: { ...harbour.brand, "colour-primary": "#0f0f0f" },
+    };
+    // Each edit of the skill is a new digest, so a new skill to report by.
+    const editionId = (edition: number) =>
+      `agents-skills-directory:project:review:sha256:${String(edition).repeat(64)}`;
+    const listing = (edition: number) =>
+      offeredCanvasSkillLooksAndTemplates([
+        record({
+          skill: {
+            ...record().skill,
+            qualifiedId: editionId(edition) as StandaloneSkillRecord["skill"]["qualifiedId"],
+            digest:
+              `sha256:${String(edition).repeat(64)}` as StandaloneSkillRecord["skill"]["digest"],
+          },
+          canvasContribution: offering({
+            qualifiedId: editionId(edition),
+            digest: `sha256:${String(edition).repeat(64)}`,
+            looks: [typo, harbour],
+          }),
+        }),
+      ]);
+    const editions = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    for (const edition of editions) {
+      expect(listing(edition).leftOut?.looks, String(edition)).toHaveLength(1);
+      reporter.offers(listing(edition));
+      reporter.offers(listing(edition));
+      expect(reporter.remembered, String(edition)).toBe(1);
+    }
+    expect(reports.map((entry) => entry.skill)).toEqual(editions.map(editionId));
+    // An entry that returns after it was gone is new again; a skill that
+    // leaves nothing out leaves nothing remembered.
+    reporter.offers(listing(1));
+    expect(reports.at(-1)).toEqual({
+      skill: editionId(1),
+      kind: "look",
+      index: 0,
+      reason: "unreadable",
+    });
+    reporter.offers(
+      offeredCanvasSkillLooksAndTemplates([
+        record({ canvasContribution: offering({ looks: [harbour] }) }),
+      ]),
+    );
+    expect(reporter.remembered).toBe(0);
+    expect(reports).toHaveLength(editions.length + 1);
   });
 
   it("takes eight looks from one skill, and reads no more than thirty-two of its entries", () => {
