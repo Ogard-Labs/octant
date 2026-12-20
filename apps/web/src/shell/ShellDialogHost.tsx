@@ -38,7 +38,6 @@ import type {
   ThreadSearchContentHit,
   ThreadSearchHit,
   ThreadSearchProject,
-  ThreadSearchScope,
   ThreadSearchThread,
 } from "./threadSearchViewModel";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -84,9 +83,6 @@ export interface ShellDialogHostProps {
   readonly searchContentHits?: ReadonlyArray<ThreadSearchContentHit>;
   readonly searchContentListing?: ThreadSearchListingStatus;
   readonly searchContentTruncated?: boolean;
-  /** The modes Search reads, and how the overlay's filter changes them. */
-  readonly searchScope?: ThreadSearchScope;
-  readonly onSearchScopeChange?: (scope: ThreadSearchScope) => void;
   readonly onSearchQueryChange: (query: string) => void;
   readonly onCloseSearch: () => void;
   readonly onNewSearchThread?: () => void;
@@ -174,7 +170,6 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           <Suspense fallback={null}>
             <ThreadSearchOverlay
               initialQuery={props.searchQuery}
-              mode={props.mode}
               threads={props.searchThreads}
               projects={props.searchProjects}
               unfiledLabel="No Project"
@@ -190,10 +185,6 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               {...(props.searchContentTruncated === undefined
                 ? {}
                 : { contentTruncated: props.searchContentTruncated })}
-              {...(props.searchScope === undefined ? {} : { scope: props.searchScope })}
-              {...(props.onSearchScopeChange === undefined
-                ? {}
-                : { onScopeChange: props.onSearchScopeChange })}
               onClose={props.onCloseSearch}
               {...(props.onNewSearchThread === undefined
                 ? {}
