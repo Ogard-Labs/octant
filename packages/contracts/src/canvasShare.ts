@@ -72,6 +72,8 @@ import {
   CanvasDesignMarkup,
   CanvasDesignSize,
   CanvasDesignTheme,
+  CANVAS_DESIGN_KIT_LIBRARIES,
+  CanvasDesignKitLibrary,
   CanvasDiagramLayoutKind,
   canvasChoiceUsesDecisionForm,
   canvasFlowUsesAnnotations,
@@ -221,9 +223,15 @@ export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
 // moment stays too, with the video bytes it names.
 export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
 export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `A slide's title, takeaway, or layout, a deck's header or footer, a slide showing a diagram, image, math, map, plan, or rich text, and an image's focus or aspect require Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 23 as const;
+// Version 24 accompanies Canvas schema version 37: a shared running design
+// carries its brand, which a running frame on the share is drawn in, and the
+// kit libraries it names. The public share service does not hold the kit, so
+// it says such a design cannot run there rather than running it without.
+export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
+export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `A running design's brand or kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 24 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 36 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 37 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -247,6 +255,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   20,
   21,
   22,
+  23,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1172,6 +1181,13 @@ export const CanvasStaticExportBlock = Schema.Union([
     theme: Schema.optional(CanvasDesignTheme),
     brand: Schema.optional(CanvasDesignBrand),
     runsScript: Schema.optional(Schema.Literal(true)),
+    /** From share version 24, the kit libraries a running design names. */
+    libraries: Schema.optional(
+      Schema.Array(CanvasDesignKitLibrary).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(CANVAS_DESIGN_KIT_LIBRARIES.length),
+      ),
+    ),
     styles: Schema.optional(CanvasDesignMarkup),
     frames: Schema.Array(CanvasDesignFrame).check(
       Schema.isMinLength(1),
@@ -1617,7 +1633,26 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareDeckKitIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_DECK_KIT_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareRunningKitIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_RUNNING_KIT_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a running design's brand or libraries need share version 24. */
+export function canvasShareRunningKitIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION ||
+    !blocks.some(
+      (block) =>
+        block.kind === "design" &&
+        (block.libraries !== undefined || (block.runsScript === true && block.brand !== undefined)),
+    )
+  );
+}
 
 /** Whether a share's blocks fit its version: the deck kit needs share version 23. */
 export function canvasShareDeckKitIsAdmitted(

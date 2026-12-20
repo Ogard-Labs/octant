@@ -3677,7 +3677,7 @@ describe("design fields and nested diagram groups", () => {
     }
   });
 
-  it("refuses a brand without the brand theme, the brand theme without a brand, and a running brand", () => {
+  it("refuses a brand without the brand theme and the brand theme without a brand", () => {
     expectPolicyCode(
       () => validateCanvasDefinition(withBlocks([branded({ theme: "none" })])),
       "design-brand-refused",
@@ -3686,9 +3686,48 @@ describe("design fields and nested diagram groups", () => {
       () => validateCanvasDefinition(withBlocks([{ ...onboardingFlowExample, theme: "brand" }])),
       "design-brand-refused",
     );
+  });
+
+  it("admits a brand on a running design from version 37 and refuses it earlier", () => {
+    const running = withBlocks([branded({ runsScript: true })]) as Record<string, unknown>;
+    expect(() => validateCanvasDefinition(running)).not.toThrow();
     expectPolicyCode(
-      () => validateCanvasDefinition(withBlocks([branded({ runsScript: true })])),
-      "design-run-refused",
+      () => validateCanvasDefinition({ ...running, schemaVersion: 36 }),
+      "unsupported-schema-version",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([branded({ runsScript: true, brand: { "color-primary": "red; }" } })]),
+        ),
+      "design-brand-refused",
+    );
+  });
+
+  it("admits kit libraries on a running design only, each once, from version 37", () => {
+    const running = (libraries: ReadonlyArray<string>) => ({
+      ...onboardingFlowExample,
+      runsScript: true,
+      libraries,
+    });
+    expect(() =>
+      validateCanvasDefinition(withBlocks([running(["three", "d3", "anime"])])),
+    ).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([{ ...onboardingFlowExample, libraries: ["d3"] }])),
+      "design-library-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([running(["d3", "d3"])])),
+      "design-library-refused",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition({
+          ...(withBlocks([running(["three"])]) as Record<string, unknown>),
+          schemaVersion: 36,
+        }),
+      "unsupported-schema-version",
     );
   });
 

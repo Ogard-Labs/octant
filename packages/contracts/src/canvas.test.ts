@@ -57,6 +57,7 @@ import {
   CANVAS_PRESENTATION_SCHEMA_VERSION,
   CANVAS_LOOKS_SCHEMA_VERSION,
   CANVAS_DECK_KIT_SCHEMA_VERSION,
+  CANVAS_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -2388,7 +2389,45 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_DECK_KIT_SCHEMA_VERSION).toBe(36);
-    expect(CANVAS_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_RUNNING_KIT_SCHEMA_VERSION).toBe(37);
+    expect(CANVAS_SCHEMA_VERSION).toBe(37);
+  });
+
+  it("gates a running design's brand and kit libraries at version 37", () => {
+    const running = {
+      blockId: "scene",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Scene",
+      size: "desktop",
+      runsScript: true,
+      frames: [{ frameId: "start", title: "Start", html: "<canvas></canvas>" }],
+    };
+    const document = (block: Record<string, unknown>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: [{ ...block, schemaVersion }],
+    });
+    for (const block of [
+      { ...running, libraries: ["three", "d3", "anime"] },
+      { ...running, theme: "brand", brand: { "color-primary": "#1a73e8" } },
+    ]) {
+      expect(decodeCanvasDefinition(document(block, 37)).blocks[0]).toMatchObject(block);
+      expect(() => decodeCanvasDefinition(document(block, 36))).toThrow(
+        "A running design's brand or kit libraries require Canvas schema version 37.",
+      );
+    }
+    expect(() => decodeCanvasDefinition(document({ ...running, libraries: [] }, 37))).toThrow();
+    expect(() =>
+      decodeCanvasDefinition(document({ ...running, libraries: ["jquery"] }, 37)),
+    ).toThrow();
+    // A static design with a brand keeps its earlier floor.
+    const { runsScript: _runsScript, ...still } = running;
+    expect(() =>
+      decodeCanvasDefinition(
+        document({ ...still, theme: "brand", brand: { "color-primary": "#1a73e8" } }, 36),
+      ),
+    ).not.toThrow();
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {

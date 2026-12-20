@@ -344,6 +344,10 @@ export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
 // of kinds a slide may show; an image block's focus and aspect; and a video
 // block's poster moment.
 export const CANVAS_DECK_KIT_SCHEMA_VERSION = 36;
+// Version 37 lets a running design wear its own brand, which the host writes
+// into the page it serves, and name the libraries of the offline kit, which
+// the host writes in ahead of its script.
+export const CANVAS_RUNNING_KIT_SCHEMA_VERSION = 37;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -2919,6 +2923,15 @@ export const CanvasDesignFont = Schema.Struct({
 });
 export type CanvasDesignFont = typeof CanvasDesignFont.Type;
 
+/**
+ * The libraries of the offline kit a running design may name, in the order
+ * the host writes them into its page: three.js (`THREE`), D3 (`d3`), and
+ * anime.js (`anime`), each a global its script reads.
+ */
+export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime"] as const;
+export const CanvasDesignKitLibrary = Schema.Literals(CANVAS_DESIGN_KIT_LIBRARIES);
+export type CanvasDesignKitLibrary = typeof CanvasDesignKitLibrary.Type;
+
 export const CanvasDesignBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("design"),
@@ -2927,6 +2940,13 @@ export const CanvasDesignBlock = Schema.Struct({
   theme: Schema.optional(CanvasDesignTheme),
   brand: Schema.optional(CanvasDesignBrand),
   runsScript: Schema.optional(Schema.Literal(true)),
+  /** The kit libraries a running design's script uses, from version 37. */
+  libraries: Schema.optional(
+    Schema.Array(CanvasDesignKitLibrary).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_DESIGN_KIT_LIBRARIES.length),
+    ),
+  ),
   styles: Schema.optional(CanvasDesignMarkup),
   assets: Schema.optional(
     Schema.Array(CanvasDesignAsset).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS)),
@@ -4507,7 +4527,19 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some((block) => canvasBlockUsesDeckKit(block, definition.blocks)),
     requirement: `A deck's transition, header, or footer, a slide's title, takeaway, layout, or builds, a slide showing a diagram, image, math, map, plan, or rich text, an image's focus or aspect, and a video's poster moment require Canvas schema version ${String(CANVAS_DECK_KIT_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_RUNNING_KIT_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesRunningKit),
+    requirement: `A running design's brand or kit libraries require Canvas schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a design uses what schema version 37 introduced: a brand while it runs script, or kit libraries. */
+export function canvasDesignUsesRunningKit(block: Record<string, unknown>): boolean {
+  if (block.kind !== "design") return false;
+  if (block.libraries !== undefined) return true;
+  return block.runsScript === true && block.brand !== undefined;
+}
 
 /** Whether a document's design system or any design's brand uses the look fields of schema version 35. */
 export function canvasUsesLookFields(definition: CanvasVersionGateInput): boolean {

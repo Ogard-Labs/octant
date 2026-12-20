@@ -75,6 +75,16 @@ export default defineConfig([
         from: "../../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
         to: "dist/canvas-fonts",
       },
+      // The offline library kit's files, read beside the server and matched
+      // to their pins (`CANVAS_LIBRARY_KIT`) before a running page names them.
+      { from: "../../node_modules/three/build/three.core.js", to: "dist/canvas-kit" },
+      { from: "../../node_modules/three/build/three.module.js", to: "dist/canvas-kit" },
+      { from: "../../node_modules/d3/dist/d3.min.js", to: "dist/canvas-kit" },
+      { from: "../../node_modules/animejs/dist/bundles/anime.umd.min.js", to: "dist/canvas-kit" },
+      // Each library's licence travels with its copy.
+      { from: "../../node_modules/three/LICENSE", to: "dist/canvas-kit/licenses/three" },
+      { from: "../../node_modules/d3/LICENSE", to: "dist/canvas-kit/licenses/d3" },
+      { from: "../../node_modules/animejs/LICENSE.md", to: "dist/canvas-kit/licenses/animejs" },
     ],
   },
   // These entry points are copied by content hash into private host storage.

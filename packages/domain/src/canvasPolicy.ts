@@ -219,6 +219,7 @@ export type CanvasPolicyRejectionCode =
   | "diagram-group-nesting-cycle"
   | "diagram-group-depth-exceeded"
   | "design-brand-refused"
+  | "design-library-refused"
   | "flow-screens-budget-exceeded"
   | "flow-edges-budget-exceeded"
   | "duplicate-flow-screen"
@@ -1240,8 +1241,8 @@ function validatePlacedOnce(definition: CanvasDefinition): void {
  * A brand is chosen with `theme: "brand"` and holds only values that may be
  * written into a frame's stylesheet. Either half without the other would draw
  * as something the author did not write, so each is refused alone. A running
- * design is served as the author's own page, which the reader's renderer does
- * not write tokens into, so it cannot take a brand.
+ * design takes its brand too: the host writes the same checked tokens into
+ * the page it serves, ahead of the author's stylesheet.
  */
 function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
   if (block.brand === undefined) {
@@ -1259,12 +1260,6 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
       `Canvas design ${block.blockId} declares brand tokens; choose theme "brand" to draw with them.`,
     );
   }
-  if (block.runsScript === true) {
-    reject(
-      "design-run-refused",
-      `Canvas design ${block.blockId} runs script and is drawn as its own page; leave out its brand and style it in the design.`,
-    );
-  }
   // A brand may name a face the design declares, which travels with it.
   const declared = designDeclaredFamilies(block.fonts);
   for (const [name, value] of Object.entries(block.brand)) {
@@ -1272,6 +1267,27 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
     if (refusal !== undefined) {
       reject("design-brand-refused", `Canvas design ${block.blockId} brand ${refusal}.`);
     }
+  }
+}
+
+/**
+ * The kit libraries are written into a page only ahead of its own script, so
+ * a design that runs none has nothing to give them, and each is written once.
+ */
+function validateDesignLibraries(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
+  const libraries = block.libraries ?? [];
+  if (libraries.length === 0) return;
+  if (block.runsScript !== true) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} names kit libraries but runs no script; set runsScript to use them.`,
+    );
+  }
+  if (new Set(libraries).size !== libraries.length) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} names a kit library twice; name each once.`,
+    );
   }
 }
 
@@ -1344,6 +1360,7 @@ function validateDesign(
     );
   }
   validateDesignBrand(block);
+  validateDesignLibraries(block);
   const assetIds = new Set<string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);

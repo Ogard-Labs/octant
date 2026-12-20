@@ -8,6 +8,7 @@ import {
   CANVAS_SHARE_FRAMES_SCHEMA_VERSION,
   CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
   CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+  CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
@@ -792,6 +793,40 @@ describe("Canvas share contracts", () => {
     expect(missing).toEqual([]);
   });
 
+  it("carries a running design's brand and kit libraries from share version 24", () => {
+    const prototype = {
+      blockId: "scene",
+      schemaVersion: 18,
+      kind: "design",
+      title: "Scene",
+      size: "desktop",
+      runsScript: true,
+      theme: "brand",
+      brand: { "color-primary": "#1a73e8" },
+      libraries: ["three", "anime"],
+      frames: [{ frameId: "start", title: "Start", html: "<canvas></canvas>" }],
+    };
+    expect(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION).toBe(24);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
+      blocks: [prototype],
+    });
+    expect(shared.blocks).toEqual([prototype]);
+    const { libraries: _libraries, ...branded } = prototype;
+    const { theme: _theme, brand: _brand, ...kitted } = prototype;
+    for (const block of [branded, kitted]) {
+      expect(() =>
+        decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [block] }),
+      ).toThrow("A running design's brand or kit libraries require Canvas share version 24.");
+    }
+    // A static design's brand keeps its earlier floor.
+    const { runsScript: _runsScript, ...still } = branded;
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [still] }),
+    ).not.toThrow();
+  });
+
   it("carries a design's frames from share version 10 and refuses them under an earlier one", () => {
     const design = {
       blockId: "spec",
@@ -1175,7 +1210,7 @@ describe("Canvas share contracts", () => {
       "font-body": "Geist, sans-serif",
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(23);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(24);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

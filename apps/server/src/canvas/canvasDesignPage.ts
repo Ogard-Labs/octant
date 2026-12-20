@@ -28,6 +28,7 @@ import {
   type DesignFrameThemeValues,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
+import { loadCanvasLibraryKit } from "./canvasLibraryKit";
 
 /**
  * The page a running design is served as, and the tickets that open it.
@@ -559,7 +560,12 @@ function renderDesignFontFaceStyles(
  * The page for one running design. Declared images the host resolved are
  * written in as `data:` images, and any other is a placeholder, so the page
  * requests nothing, unless it is handed a `networkBase`: then its script may
- * ask the host to fetch through that path.
+ * ask the host to fetch through that path. A design in its brand gets the
+ * brand's checked tokens and the frame kit ahead of its own stylesheet, as a
+ * static brand frame does. The kit libraries it names are written in after
+ * the bridge and before its markup, each matched to its pin; when one cannot
+ * be, the page says so in place of the design, whose script never runs
+ * without the library it was written for.
  */
 export function renderCanvasDesignPage(
   block: CanvasDesignBlock,
@@ -596,18 +602,23 @@ export function renderCanvasDesignPage(
       return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
     })
     .join("");
+  const kit = loadCanvasLibraryKit(block.libraries);
+  if (kit.status === "refused") return canvasLibraryKitRefusalPage(kit.library, kit.reason);
   const pageThemeStyles =
     block.theme === "workspace"
       ? renderWorkspaceThemeStyleTags(frameTheme ?? defaultWorkspaceFrameTheme("dark"), {
           transparentRoot: isDocument,
           inlineVisualGutter: isDocument && String(block.blockId) === "inline-visual",
         })
-      : `<style>${UNTHEMED_PAGE}</style>`;
+      : block.theme === "brand" && block.brand !== undefined
+        ? designBrandStyleTags(block.brand, designDeclaredFamilies(block.fonts))
+        : `<style>${UNTHEMED_PAGE}</style>`;
   const beforeFonts = [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
     `<script>${BRIDGE_SCRIPT}</script>`,
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
+    ...kit.scripts.map((script) => `<script>${script}</script>`),
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     pageThemeStyles,
@@ -696,6 +707,9 @@ export function renderCanvasDesignExportFrames(
   const viewportOf = (frame?: CanvasDesignBlock["frames"][number]) =>
     frame?.customSize ?? defaultViewport;
   const running = block.runsScript === true;
+  // An exported page has no host to read the kit from later, so it carries the
+  // libraries it names, as the served page does.
+  const kit = running ? loadCanvasLibraryKit(block.libraries) : undefined;
   const page = (
     frames: CanvasDesignBlock["frames"],
     startFrameId: string,
@@ -715,6 +729,7 @@ export function renderCanvasDesignExportFrames(
       '<html><head><meta charset="utf-8">',
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
       `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
+      ...(kit?.status === "ready" ? kit.scripts.map((script) => `<script>${script}</script>`) : []),
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,
       ...(fontStyles.length === 0 ? [] : [fontStyles]),
@@ -732,7 +747,10 @@ export function renderCanvasDesignExportFrames(
         sandbox: "allow-scripts",
         width: firstViewport?.width,
         height: firstViewport?.height ?? EXPORT_DOCUMENT_HEIGHT,
-        page: page(block.frames, first, firstViewport),
+        page:
+          kit?.status === "refused"
+            ? canvasLibraryKitRefusalPage(kit.library, kit.reason, false)
+            : page(block.frames, first, firstViewport),
       },
     ];
   }
@@ -766,6 +784,31 @@ const EXPORT_DOCUMENT_HEIGHT = 640;
  */
 function withOwnAddress(html: string): string {
   return html.replace(/([\s/"'](?:xlink:)?href\s*=\s*["']?\s*)#/gi, "$1about:srcdoc#");
+}
+
+/**
+ * The page a running design gets in place of its own when a kit library it
+ * names cannot be written: a line saying why. A served page also carries the
+ * bridge and reports the line as its error, so the frame lists it and is not
+ * taken for one that stopped responding; an exported one runs nothing.
+ */
+export function canvasLibraryKitRefusalPage(
+  library: string,
+  reason: string,
+  served = true,
+): string {
+  const message = `This prototype uses ${library} from Octant's library kit, which could not be written in. ${reason}`;
+  const inScript = JSON.stringify(message).replace(/[<>&\u2028\u2029]/g, (character) => {
+    return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
+  });
+  return [
+    "<!doctype html>",
+    '<html><head><meta charset="utf-8"><title>Prototype not available</title>',
+    ...(served
+      ? [`<script>${BRIDGE_SCRIPT}</script>`, `<script>throw new Error(${inScript});</script>`]
+      : []),
+    `</head><body><p>${message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p></body></html>`,
+  ].join("");
 }
 
 /** The page a refused or spent ticket gets: a line of text that runs nothing. */
