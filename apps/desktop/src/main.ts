@@ -285,6 +285,7 @@ import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from
 import {
   createRendererNavigationPolicy,
   installRendererNavigationGuards,
+  presentAudienceWindowOptions,
   type RendererNavigationWebContentsPort,
 } from "./rendererNavigationPolicy";
 import {
@@ -6284,18 +6285,48 @@ function canvasPrototypeOwnerContents(window: BrowserWindow): CanvasPrototypeOwn
 
 function rendererNavigationWebContents(window: BrowserWindow): RendererNavigationWebContentsPort {
   return {
+    ...guardedWebContents(window.webContents),
+    // Present's audience window goes on the display the app is not on.
+    presentAudience: {
+      windowOptions: () =>
+        presentAudienceWindowOptions(
+          screen.getAllDisplays(),
+          window.isDestroyed() ? undefined : screen.getDisplayMatching(window.getBounds()).id,
+        ),
+      onChildWindow: (listener) => {
+        window.webContents.on("did-create-window", (child) => {
+          listener(guardedWebContents(child.webContents));
+        });
+      },
+    },
+  };
+}
+
+function guardedWebContents(
+  contents: WebContents,
+): Omit<RendererNavigationWebContentsPort, "presentAudience"> {
+  return {
     on: (event, listener) => {
       if (event === "will-navigate") {
-        window.webContents.on("will-navigate", (nativeEvent) => {
+        contents.on("will-navigate", (nativeEvent) => {
           listener(nativeEvent, { url: nativeEvent.url });
         });
       } else {
-        window.webContents.on("will-redirect", (nativeEvent) => {
+        contents.on("will-redirect", (nativeEvent) => {
           listener(nativeEvent, { url: nativeEvent.url });
         });
       }
     },
-    setWindowOpenHandler: (handler) => window.webContents.setWindowOpenHandler(handler),
+    setWindowOpenHandler: (handler) =>
+      contents.setWindowOpenHandler((details) => {
+        const decision = handler({ url: details.url, frameName: details.frameName });
+        return decision.action === "allow"
+          ? {
+              action: "allow",
+              overrideBrowserWindowOptions: { ...decision.overrideBrowserWindowOptions },
+            }
+          : { action: "deny" };
+      }),
   };
 }
 

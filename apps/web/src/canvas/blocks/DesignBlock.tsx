@@ -988,12 +988,22 @@ export function DesignFrameView({
   scale,
   assetRuntime,
   sandboxOverride,
+  hostStyles,
+  rootAttributes,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frameId: string;
   readonly scale: number;
   readonly assetRuntime?: DesignAssetRuntime;
   readonly sandboxOverride?: "" | "allow-same-origin";
+  /** Rules the host writes after the author's, such as a slide's builds. */
+  readonly hostStyles?: string;
+  /**
+   * Attributes the host sets on the page's root without reloading it, such
+   * as the build step Present has reached. Reaching the page needs it to be
+   * same-origin, which a static frame may be: it runs no script.
+   */
+  readonly rootAttributes?: Readonly<Record<string, string | undefined>>;
 }) {
   const size = block.size === "document" ? "desktop" : block.size;
   const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
@@ -1011,6 +1021,8 @@ export function DesignFrameView({
       frame={{ theme, assetUrls, ...(resolvedFonts === undefined ? {} : { resolvedFonts }) }}
       title={`${frame.title}, design screen`}
       {...(sandboxOverride === undefined ? {} : { sandboxOverride })}
+      {...(hostStyles === undefined ? {} : { hostStyles })}
+      {...(rootAttributes === undefined ? {} : { rootAttributes })}
     />
   );
 }
@@ -1028,6 +1040,8 @@ function FrameView({
   still = false,
   beneath = false,
   sandboxOverride,
+  hostStyles,
+  rootAttributes,
 }: {
   readonly block: CanvasDesignBlock;
   readonly size: CanvasDesignDeviceSize;
@@ -1049,6 +1063,8 @@ function FrameView({
   readonly beneath?: boolean;
   /** Widens the sandbox for a surface that reads the page (a flow's Play follows the frame's own anchors). */
   readonly sandboxOverride?: "" | "allow-same-origin";
+  readonly hostStyles?: string;
+  readonly rootAttributes?: Readonly<Record<string, string | undefined>>;
 }) {
   const displayedFrame =
     displayedFrameId !== undefined
@@ -1073,11 +1089,35 @@ function FrameView({
         ...(frameKey === undefined ? {} : { frameIds: frameKey.split("\n") }),
         ...(startFrameId === undefined ? {} : { startFrameId }),
         ...(theme === undefined ? {} : { theme }),
+        ...(hostStyles === undefined ? {} : { hostStyles }),
         assetUrls,
       }),
-    [assetUrls, block, frameKey, startFrameId, theme],
+    [assetUrls, block, frameKey, hostStyles, startFrameId, theme],
   );
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  // Keyed by value, so a parent's new object of the same attributes does not
+  // touch the page.
+  const rootKey =
+    rootAttributes === undefined
+      ? undefined
+      : JSON.stringify(rootAttributes, (_name, value: unknown) => value ?? null);
+  const applyRootAttributes = useCallback(() => {
+    if (rootKey === undefined) return;
+    let root: HTMLElement | undefined;
+    try {
+      root = iframeRef.current?.contentDocument?.documentElement ?? undefined;
+    } catch {
+      return;
+    }
+    if (root === undefined) return;
+    for (const [name, value] of Object.entries(
+      JSON.parse(rootKey) as Record<string, string | null>,
+    )) {
+      if (value === null) root.removeAttribute(name);
+      else root.setAttribute(name, value);
+    }
+  }, [rootKey]);
+  useEffect(applyRootAttributes, [applyRootAttributes]);
   const navCleanupRef = useRef<(() => void) | undefined>(undefined);
   const sandbox = sandboxOverride ?? designFrameSandbox(block);
   const installsFonts = sandbox === "allow-same-origin";
@@ -1165,8 +1205,9 @@ function FrameView({
         beneath ? "canvas-design__page canvas-design__page--beneath" : "canvas-design__page"
       }
       onLoad={
-        installsFonts || onActiveFrameChange !== undefined
+        installsFonts || onActiveFrameChange !== undefined || rootKey !== undefined
           ? (event) => {
+              applyRootAttributes();
               if (installsFonts) installFrameFonts(event.currentTarget, resolvedFonts);
               if (onActiveFrameChange !== undefined) {
                 attachNavigationListener(event.currentTarget);

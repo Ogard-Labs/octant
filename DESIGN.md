@@ -1118,6 +1118,14 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
   row or a control, no decorative entrance on content and no sound. `ui:check`
   refuses the spring anywhere else, and refuses a reading of it that is not
   behind both Reduce motion switches (maintainer decision, 2026-11-28).
+- **Present is the one place content enters**, and only as a deck's author
+  chose: a slide's builds (`appear`, `fade`, `rise`, `scale`, `wipe`) and the
+  deck's transition between slides (`fade` or `push`, in the direction
+  Present moved). Each runs once per step over `--oct-motion-panel` on the
+  standard curves, never the spring. The document's thumbnails and an export
+  draw each slide finished; a public link's deck keeps the transition but no
+  builds. Both Reduce motion switches cut them: a build shows at once and a
+  slide replaces the last.
 - **Pointer answers are instant.** Hover, focus and press change a fill, ink,
   border, shadow or underline in the same frame, with no `transition`: a
   fill that fades in over 150 to 200ms reads as a web page (seen 2026-11-16).

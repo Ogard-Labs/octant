@@ -4,6 +4,7 @@
  * a stylesheet.
  */
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -152,6 +153,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...WORKFLOW_SHEET_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
+  // A deck's slides in its layouts, and Present open on one.
+  ...CANVAS_DECK_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },

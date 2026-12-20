@@ -406,6 +406,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
             key={group.groupId}
             className="canvas-block__diagram-group"
             data-depth={group.depth}
+            data-group-id={group.groupId}
             data-tone={group.tone}
           >
             <rect x={group.x} y={group.y} width={group.width} height={group.height} rx={8} />
@@ -415,7 +416,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
           </g>
         ))}
         {layout.edges.map((edge) => (
-          <g key={edge.edgeId}>
+          <g data-edge-id={edge.edgeId} key={edge.edgeId}>
             <polyline
               className="canvas-block__diagram-edge"
               data-style={edge.style}

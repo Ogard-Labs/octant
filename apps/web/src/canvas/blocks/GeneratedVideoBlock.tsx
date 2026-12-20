@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CanvasVideoBlock } from "@octant/contracts/canvas";
 import type { CanvasVideoTicketStart } from "@octant/client-runtime/canvas-client";
+import { videoAtMoment } from "./videoMoment";
 
 export interface CanvasVideoRuntime {
   readonly ticket: (blockId: string) => Promise<CanvasVideoTicketStart>;
@@ -21,7 +22,8 @@ export function GeneratedVideoBlock({
   block,
   runtime,
 }: {
-  readonly block: Pick<CanvasVideoBlock, "blockId" | "alt" | "caption">;
+  readonly block: Pick<CanvasVideoBlock, "blockId" | "alt" | "caption"> &
+    Partial<Pick<CanvasVideoBlock, "posterAt">>;
   readonly runtime: CanvasVideoRuntime | undefined;
 }) {
   const [state, setState] = useState<PlaybackState>(
@@ -63,7 +65,8 @@ export function GeneratedVideoBlock({
           className="canvas-block__video-player"
           controls
           preload="metadata"
-          src={state.url}
+          // A poster moment opens the player on that frame rather than the first.
+          src={block.posterAt === undefined ? state.url : videoAtMoment(state.url, block.posterAt)}
         />
       ) : (
         <div role="img" aria-label={block.alt} className="canvas-block__image-frame">

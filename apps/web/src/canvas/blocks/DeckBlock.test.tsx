@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { DeckBlock } from "./DeckBlock";
 import { canvasFixture } from "../test-fixtures";
@@ -204,5 +204,178 @@ describe("deck slide variants", () => {
     const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
     // The presented tree is the Empty variant's own nodes.
     expect(within(player).getByRole("tree", { name: "Empty: Search" })).toBeInTheDocument();
+  });
+});
+
+const dressedDeck = decodeCanvasBlock({
+  ...base,
+  blockId: "deck",
+  kind: "deck",
+  title: "Launch deck",
+  transition: "fade",
+  footer: "Octant",
+  slides: [
+    {
+      slideId: "a",
+      blockId: "signups",
+      title: "Signups doubled",
+      takeaway: "Search drove it.",
+      notes: "Pause on the jump.",
+      builds: [{ anchor: "s", entrance: "rise" }],
+    },
+    { slideId: "b", blockId: "screen" },
+  ],
+});
+
+describe("deck slides in their layout", () => {
+  it("draws a typed slide with its title, takeaway, footer, and count, finished, as a thumbnail", () => {
+    const { container } = render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    const thumb = container.querySelector(".canvas-deck__thumb");
+    expect(thumb).toHaveAttribute("aria-hidden", "true");
+    const sheet = thumb?.querySelector(".canvas-deck-slide__sheet");
+    expect(sheet).toHaveAttribute("data-layout", "headline");
+    expect(sheet?.querySelector("h2")).toHaveTextContent("Signups doubled");
+    expect(sheet?.querySelector(".canvas-deck-slide__takeaway")).toHaveTextContent(
+      "Search drove it.",
+    );
+    expect(sheet?.querySelector(".canvas-deck-slide__footer")).toHaveTextContent("Octant");
+    // The count is drawn from its label, so the slide's number reads once.
+    expect(sheet?.querySelector(".canvas-deck-slide__count")).toHaveAttribute(
+      "data-label",
+      "1 / 2",
+    );
+    // A thumbnail shows every build at once.
+    expect(thumb?.querySelector("[data-series-id='s']")).not.toBeNull();
+    expect(thumb?.querySelector("[data-build-state]")).toBeNull();
+    // The list names the slide by its own title.
+    expect(screen.getByText("Signups doubled", { selector: ".canvas-deck__label" })).toBeVisible();
+  });
+});
+
+describe("deck builds and transitions", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.octantReducedMotion;
+  });
+
+  const shownSeries = (player: HTMLElement) =>
+    player.querySelector("[data-layer='shown'] [data-series-id='s']");
+
+  it("steps through a slide's builds before the next slide, and back", async () => {
+    const user = userEvent.setup();
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    expect(within(player).getByText("Build 0 of 1")).toBeInTheDocument();
+    expect(shownSeries(player)).toHaveAttribute("data-build-state", "hidden");
+    await user.click(within(player).getByRole("button", { name: "Next slide" }));
+    // The build arrives in its entrance; the slide stays.
+    expect(within(player).getByText("1 / 2")).toBeInTheDocument();
+    expect(within(player).getByText("Build 1 of 1")).toBeInTheDocument();
+    expect(shownSeries(player)).toHaveAttribute("data-build-state", "entering");
+    expect(shownSeries(player)).toHaveAttribute("data-build-entrance", "rise");
+    await user.click(within(player).getByRole("button", { name: "Next slide" }));
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
+    expect(within(player).queryByText(/^Build /)).toBeNull();
+    // Previous shows the slide before as it was left: finished.
+    await user.click(within(player).getByRole("button", { name: "Previous slide" }));
+    expect(within(player).getByText("1 / 2")).toBeInTheDocument();
+    expect(within(player).getByText("Build 1 of 1")).toBeInTheDocument();
+  });
+
+  it("crosses slides in the deck's transition, and cuts under Reduce motion", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    let player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    await user.keyboard(" ");
+    await user.keyboard(" ");
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
+    const layers = player.querySelector(".canvas-deck-player__layers");
+    expect(layers).toHaveAttribute("data-transition", "fade");
+    expect(layers).toHaveAttribute("data-direction", "forward");
+    // The slide being left is a picture only.
+    expect(layers?.querySelector("[data-layer='leaving']")).toHaveAttribute("aria-hidden", "true");
+    unmount();
+
+    document.documentElement.dataset.octantReducedMotion = "true";
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    await user.keyboard(" ");
+    await user.keyboard(" ");
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
+    expect(player.querySelector("[data-layer='leaving']")).toBeNull();
+    expect(player.querySelector(".canvas-deck-player__layers")).not.toHaveAttribute(
+      "data-transition",
+    );
+  });
+});
+
+describe("deck presenter view", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function audienceWindow() {
+    const page = document.implementation.createHTMLDocument("audience");
+    return {
+      document: page,
+      innerWidth: 1280,
+      innerHeight: 720,
+      closed: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      close: vi.fn(),
+    };
+  }
+
+  it("puts the slide in the audience's window and keeps the next slide, notes, and clock", async () => {
+    const user = userEvent.setup();
+    const audience = audienceWindow();
+    const open = vi.spyOn(window, "open").mockReturnValue(audience as unknown as Window);
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    expect(open).toHaveBeenCalledWith("", "octant-present-audience", expect.any(String));
+    expect(within(player).getByRole("button", { name: "Presenter view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // The audience sees the slide alone, in the window the player drew into.
+    // Read as text: the audience's page has no window of its own here.
+    const shown = audience.document.querySelector(".canvas-deck-audience .canvas-deck-slide");
+    expect(shown?.querySelector("h2")?.textContent).toBe("Signups doubled");
+    const presenter = within(player).getByRole("complementary", { name: "Presenter" });
+    expect(within(presenter).getByText("Pause on the jump.")).toBeInTheDocument();
+    expect(within(presenter).getByText("Elapsed")).toBeInTheDocument();
+    expect(within(presenter).getByRole("region", { name: "Next slide" })).toBeInTheDocument();
+    // Turning it off closes the audience's window.
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    expect(audience.close).toHaveBeenCalled();
+  });
+
+  it("says so when the audience's window cannot open", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "open").mockReturnValue(null);
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    expect(within(player).getByRole("status")).toHaveTextContent(
+      "The audience window could not open.",
+    );
   });
 });

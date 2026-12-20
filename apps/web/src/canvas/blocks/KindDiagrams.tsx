@@ -558,6 +558,8 @@ export function MindmapDiagram({ block }: { readonly block: CanvasMindmapBlock }
           <path
             className="canvas-block__diagram-edge"
             d={route(edge.points)}
+            // A branch is named by the topic it reaches, so it arrives with it.
+            data-edge-id={edge.childId}
             fill="none"
             key={`${edge.parentId}/${edge.childId}`}
           />

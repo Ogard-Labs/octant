@@ -307,6 +307,12 @@ export function designDocument(
     readonly theme?: DesignFrameThemeValues;
     /** Where each declared asset is drawn from, from `designAssetUrls`. */
     readonly assetUrls?: ReadonlyMap<string, string>;
+    /**
+     * Rules the host writes after the author's: a slide's builds and its
+     * position (`canvasDeckBuildStyles`, `canvasDeckSlideLabelStyle`). They
+     * are made from tokens the host checked, never from frame markup.
+     */
+    readonly hostStyles?: string;
   } = {},
 ): string {
   const isDocument = block.size === "document";
@@ -338,6 +344,9 @@ export function designDocument(
     // The host refuses a stylesheet that closes its element; this keeps that
     // true for a document that reached the renderer some other way.
     `<style>${withAssets(block.styles ?? "", options.assetUrls).replace(/<\/style/gi, "<\\/style")}</style>`,
+    options.hostStyles === undefined || options.hostStyles === ""
+      ? ""
+      : `<style>${options.hostStyles.replace(/<\/style/gi, "<\\/style")}</style>`,
     `</head><body>${frames}</body></html>`,
   ].join("");
 }

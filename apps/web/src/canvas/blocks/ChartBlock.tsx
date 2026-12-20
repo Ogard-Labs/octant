@@ -501,7 +501,12 @@ function CartesianChart({
             const emphasized = item.series.points.some((point) => point.emphasis === true);
             if (barLike) {
               return (
-                <g className={mark} data-series={series} key={item.series.seriesId}>
+                <g
+                  className={mark}
+                  data-series={series}
+                  data-series-id={item.series.seriesId}
+                  key={item.series.seriesId}
+                >
                   {coords.map((coord, index) => (
                     <rect
                       className="canvas-block__chart-mark canvas-chart__bar"
@@ -531,6 +536,7 @@ function CartesianChart({
               <g
                 className={seriesClass(item.index)}
                 data-series={series}
+                data-series-id={item.series.seriesId}
                 key={item.series.seriesId}
               >
                 {washed &&
@@ -743,6 +749,7 @@ function HorizontalBarChart({
                 data-active={hover === bar.categoryIndex ? "true" : undefined}
                 data-muted={bar.muted ? "true" : undefined}
                 data-series={String(bar.seriesIndex % 6)}
+                data-series-id={bar.seriesId}
                 data-tone={bar.flag === undefined ? undefined : (bar.flag.tone ?? "neutral")}
                 height={bar.height}
                 key={`${bar.seriesId}:${String(bar.categoryIndex)}`}
