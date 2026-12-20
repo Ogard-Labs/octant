@@ -461,7 +461,10 @@ describe("Project command contracts", () => {
       expect(() => decodeProjectCommand({ ...command, ...change })).toThrow();
     }
     for (const project of [workProject, codeProject]) {
-      const created = { kind: "scratch-project-created", project: { ...project, origin: "scratch" } };
+      const created = {
+        kind: "scratch-project-created",
+        project: { ...project, origin: "scratch" },
+      };
       const promoted = { kind: "scratch-project-promoted", project };
       expect(decodeProjectCommandResult(created)).toEqual(created);
       expect(decodeProjectCommandResult(promoted)).toEqual(promoted);

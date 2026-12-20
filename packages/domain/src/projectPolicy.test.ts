@@ -1776,7 +1776,9 @@ describe("Turning a scratch Project into a Project", () => {
     const promoted = promoteScratchProject(scratch, "  App  ", updatedAt);
     expect(promoted).toEqual({ ...kept, name: "App", version: 2, updatedAt });
     expect(promoted.bindingHistory).toBe(scratch.bindingHistory);
-    expect(() => promoteScratchProject(promoted, "Again", updatedAt)).toThrow(ProjectPolicyRejected);
+    expect(() => promoteScratchProject(promoted, "Again", updatedAt)).toThrow(
+      ProjectPolicyRejected,
+    );
   });
 
   it("keeps the folder, its binding history and every setting, and drops only the scratch mark", () => {

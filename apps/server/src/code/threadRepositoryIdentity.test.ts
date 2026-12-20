@@ -80,8 +80,8 @@ describe("thread repository identity", () => {
     const first = await observeThreadRepository({ ...input, canonicalRoot: a });
     const second = await observeThreadRepository({ ...input, canonicalRoot: b });
     expect(observe.mock.calls).toEqual([
-      [a, signal],
-      [b, signal],
+      [a, signal, "selected-root"],
+      [b, signal, "selected-root"],
     ]);
     assert.ok(first && second);
     for (const identity of [first, second]) {
@@ -134,9 +134,7 @@ describe("thread repository identity", () => {
     const observe = vi.fn(repository.observe);
     const input = { ...binding, repository: { observe }, signal };
     for (const canonicalRoot of [parent, child, alias, linked, redirected, missing, `${root}/.`]) {
-      await expect(
-        observeThreadRepository({ ...input, canonicalRoot }),
-      ).resolves.toBeUndefined();
+      await expect(observeThreadRepository({ ...input, canonicalRoot })).resolves.toBeUndefined();
     }
     await writeFile(join(root, ".git", "commondir"), join(parent, ".git"));
     await expect(
@@ -172,6 +170,15 @@ describe("thread repository identity", () => {
       await expect(
         observeThreadRepository({ ...input, repository: { observe } }),
       ).resolves.toBeUndefined();
+      const probe = vi.fn(repository.observe);
+      await expect(
+        observeThreadRepository({
+          ...input,
+          repository: { observe: probe },
+          expected: original,
+        }),
+      ).resolves.toBeUndefined();
+      expect(probe).not.toHaveBeenCalled();
       const replaced = await observeThreadRepository(input);
       assert.ok(replaced);
       expect(threadRepositoryIdentityMatches(original, replaced)).toBe(false);
@@ -227,7 +234,7 @@ describe("thread repository identity", () => {
     await expect(
       observeThreadRepository({ ...input, signal: controller.signal }),
     ).resolves.toBeUndefined();
-    expect(observe).toHaveBeenCalledWith(canonicalRoot, controller.signal);
+    expect(observe).toHaveBeenCalledWith(canonicalRoot, controller.signal, "selected-root");
     observe.mockRejectedValueOnce(new Error("observation failed"));
     await expect(observeThreadRepository({ ...input, signal })).resolves.toBeUndefined();
   });

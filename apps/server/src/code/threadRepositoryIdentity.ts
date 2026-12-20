@@ -7,11 +7,12 @@ import {
   type CodeCheckoutHead,
   type CodeCheckoutId,
   type CodeRepositoryId,
+  type CodeSelectedRepository,
   type ProjectId,
 } from "@octant/contracts";
 import { sameHostPath } from "./hostPaths";
 import type { ManagedWorktreeRepositoryPort } from "./managedWorktreeService";
-import { deriveExistingWorktreeCheckoutId } from "./repositoryIdentity";
+import { deriveExistingWorktreeCheckoutId, opaqueRepositoryId } from "./repositoryIdentity";
 
 export interface ThreadRepositoryIdentity {
   readonly canonicalRoot: string;
@@ -25,10 +26,17 @@ export interface ThreadRepositoryIdentity {
 // Git can walk up from a plain folder or follow a .git file to another checkout.
 // Require the ordinary local layout before asking Git, then verify that neither
 // the folder nor the directories behind its repository id changed during the read.
-async function ordinaryWorktree(root: string) {
+async function ordinaryWorktree(root: string, expected?: CodeSelectedRepository) {
   if ((await realpath(root)) !== root) return undefined;
   const folder = await lstat(root, { bigint: true });
   if (!folder.isDirectory()) return undefined;
+  if (
+    expected !== undefined &&
+    (expected.canonicalRoot !== root ||
+      expected.device !== String(folder.dev) ||
+      expected.inode !== String(folder.ino))
+  )
+    return undefined;
   const marker = join(root, ".git");
   const common = await lstat(marker, { bigint: true });
   if (!common.isDirectory()) return undefined;
@@ -45,7 +53,12 @@ async function ordinaryWorktree(root: string) {
   if (pointer !== undefined || !objects.isDirectory() || !refs.isDirectory() || !head.isFile()) {
     return undefined;
   }
-  return { folder, common, objects };
+  const repositoryId = opaqueRepositoryId(
+    { device: String(common.dev), inode: String(common.ino) },
+    { device: String(objects.dev), inode: String(objects.ino) },
+  );
+  if (expected !== undefined && expected.repositoryId !== repositoryId) return undefined;
+  return { folder, repositoryId };
 }
 
 /** Observe only the exact canonical folder the caller has already approved. */
@@ -53,6 +66,7 @@ export async function observeThreadRepository(input: {
   readonly projectId: ProjectId;
   readonly bindingRevisionId: BindingRevisionId;
   readonly canonicalRoot: string;
+  readonly expected?: CodeSelectedRepository;
   readonly repository: Pick<ManagedWorktreeRepositoryPort, "observe">;
   readonly signal: AbortSignal;
 }): Promise<ThreadRepositoryIdentity | undefined> {
@@ -60,13 +74,21 @@ export async function observeThreadRepository(input: {
   try {
     signal.throwIfAborted();
     if (resolve(canonicalRoot) !== canonicalRoot) return undefined;
-    const before = await ordinaryWorktree(canonicalRoot);
+    const before = await ordinaryWorktree(canonicalRoot, input.expected);
     if (before === undefined) return undefined;
+    const checkoutId = deriveExistingWorktreeCheckoutId({
+      projectId,
+      bindingRevisionId,
+      repositoryId: before.repositoryId,
+      canonicalRoot,
+    });
+    if (input.expected !== undefined && checkoutId !== input.expected.checkoutId) return undefined;
     signal.throwIfAborted();
-    const observation = await repository.observe(canonicalRoot, signal);
+    const observation = await repository.observe(canonicalRoot, signal, "selected-root");
     signal.throwIfAborted();
     if (
       observation.status !== "available" ||
+      observation.repositoryId !== before.repositoryId ||
       observation.repositoryRoot !== canonicalRoot ||
       observation.commonDirectory !== join(canonicalRoot, ".git") ||
       observation.objectDirectory !== join(canonicalRoot, ".git", "objects")
@@ -93,16 +115,13 @@ export async function observeThreadRepository(input: {
           })
         : undefined;
     if (head === undefined) return undefined;
-    const after = await ordinaryWorktree(canonicalRoot);
+    const after = await ordinaryWorktree(canonicalRoot, input.expected);
     signal.throwIfAborted();
     if (
       after === undefined ||
       before.folder.dev !== after.folder.dev ||
       before.folder.ino !== after.folder.ino ||
-      before.common.dev !== after.common.dev ||
-      before.common.ino !== after.common.ino ||
-      before.objects.dev !== after.objects.dev ||
-      before.objects.ino !== after.objects.ino
+      before.repositoryId !== after.repositoryId
     ) {
       return undefined;
     }
@@ -111,12 +130,7 @@ export async function observeThreadRepository(input: {
       canonicalRoot,
       device: String(after.folder.dev),
       inode: String(after.folder.ino),
-      checkoutId: deriveExistingWorktreeCheckoutId({
-        projectId,
-        bindingRevisionId,
-        repositoryId,
-        canonicalRoot,
-      }),
+      checkoutId,
       repositoryId,
       head,
     };

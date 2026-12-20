@@ -160,7 +160,7 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
         },
         decodeHostAnswer(ProjectCommandResult),
       );
-      if (result.kind !== "scratch-project-created") {
+      if (result.kind !== "scratch-project-created" || result.project.type !== "work") {
         throw unavailable("Project service returned an invalid response.");
       }
       return {
@@ -185,7 +185,7 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
         },
         decodeHostAnswer(ProjectCommandResult),
       );
-      if (result.kind !== "scratch-project-promoted") {
+      if (result.kind !== "scratch-project-promoted" || result.project.type !== "work") {
         throw unavailable("Project service returned an invalid response.");
       }
       return result.project;

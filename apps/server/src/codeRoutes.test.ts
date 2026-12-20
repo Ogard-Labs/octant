@@ -588,6 +588,57 @@ describe("Code routes", () => {
     expect(executeOperation).toHaveBeenCalledOnce();
   });
 
+  it("limits repository selection to the owner and keeps the paired device's request lifetime", async () => {
+    const execute = vi.fn(async (..._args: Parameters<CodeRouteService["execute"]>) => ({
+      kind: "thread-repositories",
+    }));
+    const route = routeFixture({ execute });
+    const deviceId = "00000000-0000-4000-8000-000000000940";
+    const controller = new AbortController();
+    const fromDevice = (
+      admittedBy: "host-person" | "hub-roster",
+      accessLevel: "full" | "read-only",
+      origin = "https://octant.invalid",
+    ) => {
+      const remote = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "read-code-thread-repositories",
+          threadId,
+          expectedVersion: 1,
+        }),
+      });
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin,
+          admittedBy,
+          accessLevel,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000941" as never,
+        }),
+        scopeId: deviceId as never,
+        abortSignal: controller.signal,
+      });
+      return remote;
+    };
+    expect((await route(fromDevice("hub-roster", "full")))?.status).toBe(403);
+    expect((await route(fromDevice("host-person", "read-only")))?.status).toBe(403);
+    expect((await route(fromDevice("host-person", "full", AGENT_ACCESS_ORIGIN)))?.status).toBe(403);
+    expect(execute).not.toHaveBeenCalled();
+    expect((await route(fromDevice("host-person", "full")))?.status).toBe(200);
+    const invocation = execute.mock.calls[0];
+    expect(invocation?.[3]?.actor).toMatchObject({ kind: "remote-device", deviceId });
+    expect(invocation?.[3]?.ownerAdmissionCurrent?.()).toBe(true);
+    controller.abort();
+    expect(invocation?.[3]?.ownerAdmissionCurrent?.()).toBe(false);
+    expect(invocation?.[2]?.aborted).toBe(true);
+  });
+
   it("lets a device the host's own person paired raise a thread and the default to Full access, and an agent grant's session only what its own guard admitted", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -144,6 +144,43 @@ function gitOpId(value: string): CodeGitOperationId {
 }
 
 describe("project repository discovery", () => {
+  it("does not attach nested repositories or use them to bypass Git-required settings in a private folder", async () => {
+    const parent = await makeTempDir("octant-private-folder-");
+    const root = join(parent, "scratch");
+    await initCommitRepo(join(root, "unselected"));
+    const project = decodeProject({ ...makeCodeProject(root), origin: "scratch" });
+    const ports = createManagedWorktreeNodePorts();
+    const observe = vi.spyOn(ports.repository, "observe");
+    let requireGit = false;
+    const observer = createExistingWorktreeCodeCheckoutObservation({
+      projects: {
+        bootstrap: async () => ({
+          active: [makeCodeProjectSummary(project)],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      readProject: () => project,
+      repository: ports.repository,
+      clock: () => "2026-11-28T10:00:00.000Z",
+      requireGitRepository: () => requireGit,
+    });
+    const prepared = await observer.observe(IDS.window, IDS.project);
+    expect(prepared.checkout.kind).toBe("plain-folder");
+    expect(prepared.linkedCheckouts).toBeUndefined();
+    requireGit = true;
+    await expect(observer.observe(IDS.window, IDS.project)).rejects.toThrow(
+      /not a Git repository/i,
+    );
+    requireGit = false;
+    const elsewhere = join(parent, "elsewhere");
+    await rename(root, elsewhere);
+    await symlink(elsewhere, root, "junction");
+    await expect(observer.observe(IDS.window, IDS.project)).rejects.toThrow(/private folder/i);
+    expect(observe.mock.calls.map(([candidate]) => candidate)).toEqual([root, root]);
+  });
+
   it("discovers repositories one to two levels down while skipping hidden, dependency, symlink, linked worktree, and deeper folders", async () => {
     const fakeHome = await makeTempDir("octant-discovery-home-");
     const workspace = join(fakeHome, "workspace");

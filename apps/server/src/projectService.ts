@@ -131,6 +131,11 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
+interface ProjectExecutionOptions {
+  readonly actsAsHostPerson?: boolean;
+  readonly admissionCurrent?: () => boolean;
+}
+
 export interface ProjectServiceApi {
   readonly bootstrap: (authenticatedWindowId: WindowId) => Promise<ProjectBootstrap>;
   readonly search: (query: string) => Promise<ReadonlyArray<ProjectSummary>>;
@@ -144,7 +149,7 @@ export interface ProjectServiceApi {
     authenticatedWindowId: WindowId,
     command: unknown,
     actor?: EventActor,
-    options?: { readonly actsAsHostPerson?: boolean },
+    options?: ProjectExecutionOptions,
   ) => Promise<ProjectCommandResult>;
   readonly memory: (projectId: unknown) => Promise<ProjectMemoryView>;
   readonly executeMemory: (command: unknown, actor?: EventActor) => Promise<MemoryCommandResult>;
@@ -691,7 +696,7 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     actor?: EventActor,
-    options?: { readonly actsAsHostPerson?: boolean },
+    options?: ProjectExecutionOptions,
   ): Promise<ProjectCommandResult> {
     try {
       return await this.#executeProject(authenticatedWindowId, input, actor, options);
@@ -704,7 +709,7 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     eventActor?: EventActor,
-    options?: { readonly actsAsHostPerson?: boolean },
+    options?: ProjectExecutionOptions,
   ): Promise<ProjectCommandResult> {
     let command: ReturnType<typeof decodeProjectCommand>;
     try {
@@ -746,6 +751,14 @@ export class ProjectService implements ProjectServiceApi {
       const scratchActorPermitted =
         eventActor?.kind === "local-user" ||
         (eventActor?.kind === "remote-device" && options?.actsAsHostPerson === true);
+      const checkAdmission = () => {
+        if (options?.admissionCurrent?.() === false)
+          throw new ProjectServiceError({
+            category: "unauthorized",
+            message: "The request for this private folder expired.",
+          });
+      };
+      checkAdmission();
       if (
         (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
         (isRoutineHostScope(authenticatedWindowId) || !scratchActorPermitted)
@@ -868,6 +881,7 @@ export class ProjectService implements ProjectServiceApi {
               "Scratch folders would sit inside a Git repository, which Strict does not allow.",
           });
         }
+        checkAdmission();
         this.#assertExpectedVersion(this.#persistence.readProject(command.projectId), 0);
         this.#assertPlainFolderAllowed(type);
         const made = await this.#scratchFolders.make(prepared.root, {
@@ -877,6 +891,7 @@ export class ProjectService implements ProjectServiceApi {
         if (made.status === "refused") {
           throw new ProjectServiceError({ category: "unavailable", message: made.message });
         }
+        checkAdmission();
         let binding;
         try {
           binding = await this.#roots.validate(type, made.path);
@@ -892,6 +907,7 @@ export class ProjectService implements ProjectServiceApi {
             message: "The thread's folder is not available.",
           });
         }
+        checkAdmission();
         this.#assertExpectedVersion(this.#persistence.readProject(command.projectId), 0);
         this.#assertPlainFolderAllowed(type);
         const sameLane = this.#persistence
@@ -1033,11 +1049,13 @@ export class ProjectService implements ProjectServiceApi {
                 message: "The Project's folder is not available.",
               });
             }
+            checkAdmission();
             this.#assertExpectedVersion(this.#persistence.readProject(project.id), current.version);
             this.#assertModeEnabled(project.type);
           }
           if (command.initializeGit === true) {
             const initialized = await this.#initializeGitRepository(root);
+            checkAdmission();
             if (initialized.status === "failed") {
               throw new ProjectServiceError({
                 category: "unavailable",

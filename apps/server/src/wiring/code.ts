@@ -1,4 +1,5 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { codeProjectHasThreadHistory } from "../persistence/codeProjection";
 import { hasThreadRecord } from "../code/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
@@ -55,7 +56,7 @@ export { deriveExistingWorktreeCheckoutId, plainFolderCheckoutIdentity };
 import { createHash, randomUUID } from "node:crypto";
 import { CODE_HOME_DELIVERY_OBSERVED } from "@octant/contracts/code-home-activity";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { lstat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -91,6 +92,7 @@ import { Effect } from "effect";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { CodeContentStore } from "../code/codeContentStore";
+import { observeThreadRepository } from "../code/threadRepositoryIdentity";
 import { CodeAttachmentStore } from "../code/codeAttachmentStore";
 import { CodeFileService } from "../code/codeFileService";
 import { CodeFileListingService } from "../code/codeFileListingService";
@@ -584,11 +586,30 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
       const root = project.binding.canonicalRoot;
       const extraFolders = projectExtraFolderRoots(project);
       const signal = new AbortController().signal;
+      const privateFolder = project.origin === "scratch";
+      const checkPrivateFolder = async () => {
+        const info = await lstat(root, { bigint: true });
+        if (!info.isDirectory() || (await realpath(root)) !== root)
+          throw new Error("The private folder is unavailable.");
+        return info;
+      };
+      const before = privateFolder ? await checkPrivateFolder() : undefined;
       const observation = await options.repository.observe(root, signal);
+      if (before !== undefined) {
+        const after = await checkPrivateFolder();
+        if (
+          before.dev !== after.dev ||
+          before.ino !== after.ino ||
+          observation.status !== "unavailable" ||
+          observation.reason !== "not-repository"
+        )
+          throw new Error("The private folder changed. Choose No project again.");
+      }
       const discoverLinked = async (
         excludeRepositoryId?: string,
         excludeCanonicalRoot?: string,
       ): Promise<ReadonlyArray<CodePreparedLinkedCheckout>> => {
+        if (project.origin === "scratch") return [];
         const discovered = await discoverProjectRepositories(
           {
             projectId,
@@ -1141,7 +1162,9 @@ export function wireCode(deps: CodeDependencies) {
               persistence
                 .readProjects()
                 .flatMap((project) =>
-                  project.type === "code" && project.lifecycle === "active"
+                  project.type === "code" &&
+                  project.origin !== "scratch" &&
+                  project.lifecycle === "active"
                     ? [project.binding.canonicalRoot]
                     : [],
                 ),
@@ -1316,7 +1339,12 @@ export function wireCode(deps: CodeDependencies) {
           .filter((thread) => thread.lifecycle !== "archived");
         return persistence
           .readProjects({ type: "code", lifecycle: "active" })
-          .filter((project) => project.type === "code" && !isServerCodeProject(project.id))
+          .filter(
+            (project) =>
+              project.type === "code" &&
+              project.origin !== "scratch" &&
+              !isServerCodeProject(project.id),
+          )
           .flatMap((project) => {
             if (project.type !== "code") return [];
             const projectThreads = threads.filter(
@@ -1445,7 +1473,7 @@ export function wireCode(deps: CodeDependencies) {
       env: process.env,
       discoveryPorts: providerFolderDiscoveryPorts,
       readProviderInstances: () => persistence.readProviderInstances(),
-      readActiveCodeProjects: () => persistence.readProjects({ type: "code", lifecycle: "active" }),
+      readCodeProjects: () => persistence.readProjects({ type: "code" }),
       isHostStrict: resolveHostStrict,
       requireGitRepository: () =>
         persistence.readCodeSettings()?.settings.requireGitRepository ?? false,
@@ -1469,6 +1497,7 @@ export function wireCode(deps: CodeDependencies) {
       if (
         summary?.type !== "code" ||
         project?.type !== "code" ||
+        project.origin === "scratch" ||
         project.lifecycle !== "active" ||
         revision === undefined ||
         summary.binding.canonicalRoot !== project.binding.canonicalRoot ||
@@ -1699,6 +1728,22 @@ export function wireCode(deps: CodeDependencies) {
             canAccessProject: canAccessCodeProject,
           },
           checkouts,
+          hasThreadHistory: (id) => codeProjectHasThreadHistory(persistence.connection, id),
+          threadRepositories: {
+            receipts: bindingReceiptStore,
+            homeDirectory: homedir(),
+            latest: (key) => persistence.journal.latestAggregateEvent(key),
+            canAccess: canAccessCodeProject,
+            observe: (thread, canonicalRoot, signal, expected) =>
+              observeThreadRepository({
+                projectId: thread.projectId,
+                bindingRevisionId: thread.bindingRevisionId,
+                repository,
+                canonicalRoot,
+                signal,
+                ...(expected === undefined ? {} : { expected }),
+              }),
+          },
           resolveThreadExtraFolders,
           // A file in a Project's extra folder is named by absolute path and
           // opens, reads, saves and lists under the folder as its own root.
@@ -2252,7 +2297,9 @@ export function wireCode(deps: CodeDependencies) {
         persistence
           .readProjects({ type: "code", lifecycle: "active" })
           .flatMap((project) =>
-            project.type === "code" && !isServerCodeProject(project.id)
+            project.type === "code" &&
+            project.origin !== "scratch" &&
+            !isServerCodeProject(project.id)
               ? [project.binding.canonicalRoot]
               : [],
           ),
@@ -2338,6 +2385,7 @@ export function wireCode(deps: CodeDependencies) {
         const projects = persistence
           .readProjects({ lifecycle: "active" })
           .filter((project) => project.type === "code")
+          .filter((project) => project.origin !== "scratch")
           .map((project) => ({
             projectId: project.id,
             enabled: project.pullRequestBackgroundRefresh === "enabled",
@@ -2396,11 +2444,13 @@ export function wireCode(deps: CodeDependencies) {
         projects: () =>
           persistence
             .readProjects({ type: "code", lifecycle: "active" })
+            .filter((project) => project.type === "code" && project.origin !== "scratch")
             .map(({ id, name, version }) => ({ id, name, version })),
         current: (id, version) => {
           const project = persistence.readProject(id);
           return (
             project?.type === "code" &&
+            project.origin !== "scratch" &&
             project.lifecycle === "active" &&
             project.version === version
           );

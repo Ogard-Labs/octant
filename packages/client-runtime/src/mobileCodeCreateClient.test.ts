@@ -55,6 +55,7 @@ describe("mobile Code creation", () => {
     expect(
       listMobileCodeProjects([
         codeProject,
+        { ...codeProject, id: "20000000-0000-4000-8000-000000000003", origin: "scratch" },
         { ...codeProject, id: "20000000-0000-4000-8000-000000000002", lifecycle: "archived" },
       ] as never),
     ).toEqual([{ projectId, name: "Octant", root: "/repos/octant", version: 1 }]);

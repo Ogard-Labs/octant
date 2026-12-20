@@ -315,19 +315,35 @@ describe("a thread started with No project", () => {
     const prepare = vi.spyOn(scratchFolders, "prepare");
     const codeSettings = { requireGitRepository: true };
     const fixture = fixtureService({ scratchFolders, codeSettings, projects: [codeProject()] });
-    await expect(fixture.service.executeProject(windowId, createCode(), person)).rejects.toMatchObject(
-      { failure: { category: "unsupported" } },
-    );
+    await expect(
+      fixture.service.executeProject(windowId, createCode(), person),
+    ).rejects.toMatchObject({ failure: { category: "unsupported" } });
     codeSettings.requireGitRepository = false;
     await expect(fixture.service.executeProject(windowId, createCode())).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
     await expect(
-      fixture.service.executeProject(windowId, { ...createCode(workId), expectedVersion: 1 }, person),
+      fixture.service.executeProject(
+        windowId,
+        { ...createCode(workId), expectedVersion: 1 },
+        person,
+      ),
     ).rejects.toMatchObject({ failure: { category: "conflict" } });
     expect(prepare).not.toHaveBeenCalled();
     expect(fixture.append).not.toHaveBeenCalled();
     expect(readdirSync(base)).toEqual([]);
+  });
+
+  it("rechecks the owner after preparation before creating a private folder", async () => {
+    const scratchFolders = port();
+    const make = vi.spyOn(scratchFolders, "make");
+    const fixture = fixtureService({ scratchFolders });
+    const admissionCurrent = vi.fn(() => false).mockReturnValueOnce(true);
+    await expect(
+      fixture.service.executeProject(windowId, createCode(), person, { admissionCurrent }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(make).not.toHaveBeenCalled();
+    expect(fixture.append).not.toHaveBeenCalled();
   });
 
   it("never gives Code an enclosing Git checkout, even with Work Strict off", async () => {
@@ -353,7 +369,10 @@ describe("a thread started with No project", () => {
     const fixture = fixtureService({ scratchFolders: port(), receipts, nowMs: 1 });
     await fixture.service.executeProject(windowId, createCode(), person);
     const add = { kind: "add-project-extra-folder", receiptId };
-    const share = { kind: "change-project-cross-project-thread-reads", crossProjectThreadReads: "enabled" };
+    const share = {
+      kind: "change-project-cross-project-thread-reads",
+      crossProjectThreadReads: "enabled",
+    };
     for (const command of [
       add,
       { kind: "relink-project", receiptId },
@@ -384,10 +403,18 @@ describe("a thread started with No project", () => {
       person,
     );
     await expect(
-      fixture.service.executeProject(windowId, { ...add, projectId: scratchId, expectedVersion: 2 }, person),
+      fixture.service.executeProject(
+        windowId,
+        { ...add, projectId: scratchId, expectedVersion: 2 },
+        person,
+      ),
     ).resolves.toMatchObject({ kind: "project-extra-folder-added" });
     await expect(
-      fixture.service.executeProject(windowId, { ...share, projectId: scratchId, expectedVersion: 3 }, person),
+      fixture.service.executeProject(
+        windowId,
+        { ...share, projectId: scratchId, expectedVersion: 3 },
+        person,
+      ),
     ).resolves.toMatchObject({ project: { crossProjectThreadReads: "enabled" } });
   });
 
@@ -447,7 +474,11 @@ describe("a thread started with No project", () => {
   it("gives two threads with the same title on the same day two folders, even when their ids start alike", async () => {
     const fixture = fixtureService({ scratchFolders: port() });
     await fixture.service.executeProject(windowId, create(scratchId), person);
-    const second = await fixture.service.executeProject(windowId, createCode(otherScratchId), person);
+    const second = await fixture.service.executeProject(
+      windowId,
+      createCode(otherScratchId),
+      person,
+    );
     expect(second).toMatchObject({
       project: {
         type: "code",

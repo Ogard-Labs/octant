@@ -420,6 +420,27 @@ describe("ProjectClient", () => {
       project: { id: projectId, type: "work", origin: "scratch", name: "Plan the trip" },
       warning: "This thread's folder is inside a Git repository on this computer.",
     });
+    const code = { ...scratchProject, type: "code", codeAccessPersistence: "current-session" };
+    fetch.mockImplementation(async () =>
+      Response.json({ kind: "scratch-project-created", project: code }),
+    );
+    await expect(
+      client.executeProject({
+        kind: "create-scratch-project",
+        projectType: "code",
+        projectId,
+        expectedVersion: 0 as never,
+        hostId: "local" as never,
+        title: "Plan the trip",
+      }),
+    ).resolves.toMatchObject({ project: { type: "code", origin: "scratch" } });
+    await expect(
+      client.createScratchProject?.({
+        projectId,
+        hostId: "local" as never,
+        title: "Plan the trip",
+      }),
+    ).rejects.toThrow("invalid response");
   });
 
   it("promotes a scratch project with optional git initialization and surfaces host refusals", async () => {
@@ -500,6 +521,19 @@ describe("ProjectClient", () => {
       name: "Trip",
       initializeGit: true,
     });
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        kind: "scratch-project-promoted",
+        project: { ...promotedProject, type: "code", codeAccessPersistence: "current-session" },
+      }),
+    );
+    await expect(
+      client.promoteScratchProject?.({
+        projectId,
+        expectedVersion: 1 as never,
+        name: "Trip",
+      }),
+    ).rejects.toThrow("invalid response");
 
     await expect(
       client.promoteScratchProject?.({

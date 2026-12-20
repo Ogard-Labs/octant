@@ -203,6 +203,27 @@ stay read-only.
 
 ## Repository identity
 
+An owner can select repositories for one active plain-folder thread through
+the host. Each selection spends a Code folder picker receipt for the current
+window or owner-paired device. The host checks the current thread and selection
+versions, binding, checkout, Strict setting and folder policy. The Project's
+extra folders and the thread's linked checkouts count toward their respective
+limits. A private folder belongs to its first thread even after archival.
+Preparing that folder never discovers nested repositories for the thread.
+
+Selection permits the owner to inspect the exact repository identity and
+current HEAD. Only ordinary local Git roots qualify. A shared parent, a
+workspace file and other worktrees confer no authority. The host compares
+the canonical folder's device and inode, repository identity and checkout
+identity on inspection. A replaced or inaccessible selection has no current
+HEAD. Removing a selection never opens its folder.
+
+Selection alone grants no file, terminal, Git operation, provider or delegate
+access. Those surfaces need a separate grant with live cancellation and
+session invalidation. A repository selection never changes Project folders
+or the thread's linked checkouts. This keeps a sibling or a reusable provider
+session from silently gaining access.
+
 A repository is identified by an opaque digest of its canonical Git common
 directory, never by a path. File, terminal, test, and Git operations are
 server-owned services; panes are their clients. Managed worktrees (single-repo,

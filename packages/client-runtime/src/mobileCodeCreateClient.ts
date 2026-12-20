@@ -140,7 +140,7 @@ export function listMobileCodeProjects(
   return projects
     .filter(
       (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
-        project.type === "code" && project.lifecycle === "active",
+        project.type === "code" && project.lifecycle === "active" && project.origin !== "scratch",
     )
     .map((project) => ({
       projectId: String(project.id),

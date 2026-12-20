@@ -807,7 +807,7 @@ describe("Project routes", () => {
         windowId,
         command,
         { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
-        { actsAsHostPerson: true },
+        { actsAsHostPerson: true, admissionCurrent: expect.any(Function) },
       );
     }
 

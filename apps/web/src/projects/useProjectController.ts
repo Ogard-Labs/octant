@@ -1000,7 +1000,7 @@ export function useProjectController(options: ProjectControllerOptions) {
           hostId,
           title: normalizedTitle,
         });
-        if (result.kind !== "scratch-project-created") {
+        if (result.kind !== "scratch-project-created" || result.project.type !== "work") {
           return { status: "refused", message: PROJECT_UNAVAILABLE };
         }
         project = result.project;
@@ -1059,7 +1059,7 @@ export function useProjectController(options: ProjectControllerOptions) {
           name: normalizedName,
           ...(initializeGit ? { initializeGit: true as const } : {}),
         });
-        if (result.kind !== "scratch-project-promoted") {
+        if (result.kind !== "scratch-project-promoted" || result.project.type !== "work") {
           return { status: "refused", message: PROJECT_UNAVAILABLE };
         }
         promoted = result.project;

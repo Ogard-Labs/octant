@@ -65,7 +65,9 @@ import {
   readCodePlannerProposals,
 } from "../persistence/codeProjection";
 import { projectReportsReader } from "./projectReports";
-import { lstat } from "node:fs/promises";
+import { lstat, rename } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import {
   mkdirSync,
   mkdtempSync,
@@ -85,6 +87,10 @@ import {
 import { withCodeBoard, withCodeOperationRuntime } from "../wiring/codeRuntime";
 import { createCodeRouteHandler } from "../codeRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { BindingReceiptStore } from "../bindingReceiptStore";
+import { selectedThreadRepositories } from "./threadRepositorySelections";
+import { observeThreadRepository } from "./threadRepositoryIdentity";
+import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
 import { pathIsProjectConfined } from "../wiring/providers";
 import { CodeFileListingService } from "./codeFileListingService";
 import { withProjectExtraFolders } from "./codeProjectFolderRoot";
@@ -1470,6 +1476,283 @@ describe("CodeService reads", () => {
     expect(readCodeFileReferencesByContentId).toHaveBeenCalledTimes(2);
     expect(fixture.persistence.readCodeThreads).not.toHaveBeenCalled();
     expect(fixture.persistence.readCodeFileReferences).not.toHaveBeenCalled();
+  });
+});
+
+describe("private thread folders and repository selections", () => {
+  const scratch = {
+    ...(approvalGatedProject as object),
+    origin: "scratch",
+  } as Project;
+  const plain = decodeCodeCheckoutIdentity({
+    ...checkout,
+    kind: "plain-folder",
+    head: { kind: "none" },
+  });
+  const owner = {
+    actor: eventEnvelope(1, "unused", {}).actor,
+    ownerAdmissionCurrent: () => true,
+  };
+  const read = {
+    kind: "read-code-thread-repositories",
+    threadId: ids.thread,
+    expectedVersion: 1,
+  };
+  const receipt = (store: BindingReceiptStore, canonicalRoot: string) =>
+    store.issue({
+      windowId: ids.window,
+      projectType: "code",
+      canonicalBinding: { canonicalRoot },
+      now: Date.parse(now),
+    }).receiptId;
+  const select = (store: BindingReceiptStore, path: string, version: number) => ({
+    ...read,
+    kind: "select-code-thread-repository",
+    receiptId: receipt(store, path),
+    expectedSelectionVersion: version,
+  });
+  it("requires a live owner and reserves the folder even after its first thread is archived", async () => {
+    const fixture = serviceFixture({
+      threads: [],
+      project: scratch,
+      checkout: plain,
+      observedCheckout: plain,
+    });
+    const prepare = { kind: "prepare-code-project-checkout", projectId: ids.project };
+    const create = { kind: "create-code-thread", thread: thread() };
+    for (const command of [prepare, create]) {
+      await expect(fixture.service.execute(ids.window, command)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+    }
+    expect(fixture.checkouts.observe).not.toHaveBeenCalled();
+    const store = new WindowAuthorityStore();
+    const capability = "A".repeat(43);
+    store.register({ windowId: ids.window, capability, now: 0 });
+    const route = createCodeRouteHandler({
+      service: withCodeBoard(
+        withCodeOperationRuntime(fixture.service, {} as never),
+        vi.fn() as never,
+      ),
+      windowAuthorityStore: store,
+      now: () => 1,
+    });
+    const post = (command: unknown) =>
+      route(
+        new Request("http://127.0.0.1/api/code/commands", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+          body: JSON.stringify(command),
+        }),
+      );
+    expect(await (await post(prepare))?.json()).toMatchObject({ kind: "checkout-prepared" });
+    expect(await (await post(create))?.json()).toMatchObject({ kind: "thread-created" });
+    fixture.persistence.readCodeThreads.mockReturnValue([thread({ lifecycle: "archived" })]);
+    await expect(
+      fixture.service.execute(ids.window, create, undefined, owner),
+    ).rejects.toMatchObject({
+      failure: { category: "conflict" },
+    });
+  });
+
+  it("rejects a private thread when the Project is promoted during checkout preparation", async () => {
+    const fixture = serviceFixture({
+      threads: [],
+      project: scratch,
+      checkout: plain,
+      observedCheckout: plain,
+    });
+    fixture.checkouts.observe.mockImplementationOnce(async () => {
+      fixture.persistence.readProject.mockReturnValue(approvalGatedProject);
+      return { bindingRevisionId: ids.binding, checkout: plain };
+    });
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { kind: "create-code-thread", thread: thread() },
+        undefined,
+        owner,
+      ),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("replays the owner's exact selections twice across restart without widening the thread or probing on removal", async () => {
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "octant-repo-selection-")));
+    const receipts = new BindingReceiptStore();
+    const git = promisify(execFile);
+    const { repository } = createManagedWorktreeNodePorts();
+    const probe = vi.spyOn(repository, "observe");
+    const observe = vi.fn<NonNullable<CodeServiceOptions["threadRepositories"]>["observe"]>(
+      (target, canonicalRoot, signal, expected) =>
+        observeThreadRepository({
+          projectId: target.projectId,
+          bindingRevisionId: target.bindingRevisionId,
+          repository,
+          canonicalRoot,
+          signal,
+          ...(expected === undefined ? {} : { expected }),
+        }),
+    );
+    const open = () => {
+      const connection = openSqlite(join(directory, "journal.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registry = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registry.events,
+        projections: registry.projections,
+        clock: () => now,
+      });
+      const latest = journal.latestAggregateEvent.bind(journal);
+      const fixture = serviceFixture({
+        project: scratch,
+        checkout: plain,
+        uuid: randomUUID,
+        threadRepositories: {
+          receipts,
+          observe,
+          homeDirectory: "/home/me",
+          latest,
+          canAccess: () => true,
+        },
+      });
+      Object.assign(fixture.persistence, { journal });
+      const execute = (command: unknown) =>
+        fixture.service.execute(ids.window, command, undefined, owner);
+      return { connection, execute, journal, latest };
+    };
+    let host = open();
+    try {
+      const one = join(directory, "work", "one");
+      const two = join(directory, "elsewhere", "two");
+      const unselected = join(directory, "work", "three");
+      for (const path of [one, two, unselected]) {
+        await git("git", ["init", "-b", "main", path]);
+        await git("git", [
+          "-C",
+          path,
+          "-c",
+          "user.name=Octant Test",
+          "-c",
+          "user.email=test@octant.local",
+          "commit",
+          "--allow-empty",
+          "-m",
+          "initial",
+        ]);
+      }
+      const first = select(receipts, one, 0);
+      await expect(host.execute(first)).resolves.toMatchObject({ selectionVersion: 1 });
+      await expect(host.execute({ ...first, expectedSelectionVersion: 1 })).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      const second = select(receipts, two, 0);
+      await expect(host.execute(second)).rejects.toMatchObject({ failure: { category: "stale" } });
+      await expect(host.execute({ ...second, expectedSelectionVersion: 1 })).resolves.toMatchObject(
+        {
+          selectionVersion: 2,
+        },
+      );
+      expect(observe).toHaveBeenCalledTimes(2);
+      host.connection.close();
+      host = open();
+      const sequence = host.journal.headSequence();
+      for (let index = 0; index < 2; index++) {
+        expect(
+          selectedThreadRepositories(thread(), host.latest).repositories.map(
+            (entry) => entry.canonicalRoot,
+          ),
+        ).toEqual([one, two]);
+        expect(
+          selectedThreadRepositories(thread({ id: ids.unauthorizedThread }), host.latest)
+            .repositories,
+        ).toEqual([]);
+        expect(
+          selectedThreadRepositories(
+            thread({ bindingRevisionId: decodeBindingRevisionId(randomUUID()) }),
+            host.latest,
+          ).repositories,
+        ).toEqual([]);
+      }
+      expect(host.journal.headSequence()).toBe(sequence);
+      expect(observe).toHaveBeenCalledTimes(2);
+      const fact = host.latest({
+        aggregateType: "code-thread-repositories",
+        aggregateId: ids.thread,
+      });
+      expect(fact?.actor).toEqual(owner.actor);
+      expect(fact?.payload).toMatchObject({ threadVersion: 1, primaryCheckoutId: ids.checkout });
+      expect(JSON.stringify(fact)).not.toContain(second.receiptId);
+      await rename(one, join(directory, "old"));
+      await rename(unselected, one);
+      const view = await host.execute(read);
+      if (view.kind !== "thread-repositories") throw new Error("missing selections");
+      expect(view.repositories[0]).not.toHaveProperty("head");
+      expect(view.repositories[1]?.head).toMatchObject({ kind: "branch", name: "main" });
+      expect(probe.mock.calls.map(([root]) => root)).toEqual([one, two, two]);
+      expect(JSON.stringify(view)).not.toContain("inode");
+      expect(scratch).not.toHaveProperty("extraFolders");
+      expect(host.journal.headSequence()).toBe(sequence);
+      await expect(
+        host.execute({
+          ...read,
+          kind: "remove-code-thread-repository",
+          expectedSelectionVersion: 2,
+          checkoutId: view.repositories[0]?.checkoutId,
+        }),
+      ).resolves.toMatchObject({ selectionVersion: 3 });
+      expect(observe).toHaveBeenCalledTimes(4);
+      expect(selectedThreadRepositories(thread(), host.latest).repositories).toMatchObject([
+        { canonicalRoot: two },
+      ]);
+    } finally {
+      host.connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses forged paths, stale or Done threads and loss of admission during an observation", async () => {
+    const receipts = new BindingReceiptStore();
+    let admitted = true;
+    const observe = vi.fn(async () => {
+      admitted = false;
+      return undefined;
+    });
+    const fixture = serviceFixture({
+      project: scratch,
+      checkout: plain,
+      threadRepositories: {
+        receipts,
+        observe,
+        homeDirectory: "/home/me",
+        latest: () => undefined,
+        canAccess: () => true,
+      },
+    });
+    const command = select(receipts, "/work/one", 0);
+    const execute = (input: unknown) =>
+      fixture.service.execute(ids.window, input, undefined, {
+        ...owner,
+        ownerAdmissionCurrent: () => admitted,
+      });
+    await expect(execute({ ...command, canonicalRoot: "/unselected" })).rejects.toMatchObject({
+      failure: { category: "invalid" },
+    });
+    await expect(execute({ ...command, expectedVersion: 0 })).rejects.toMatchObject({
+      failure: { category: "stale" },
+    });
+    fixture.persistence.readCodeThread
+      .mockReturnValueOnce(thread({ markedDoneAt: decodeUtcTimestamp(now) }))
+      .mockReturnValueOnce(thread({ markedDoneAt: decodeUtcTimestamp(now) }));
+    await expect(execute(command)).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    await expect(execute(select(receipts, "/home/me", 0))).rejects.toMatchObject({
+      failure: { category: "invalid" },
+    });
+    expect(observe).not.toHaveBeenCalled();
+    await expect(execute(command)).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(observe).toHaveBeenCalledOnce();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 });
 
@@ -8209,6 +8492,7 @@ function serviceFixture(
     readonly serverCheckout?: CodeServiceOptions["serverCheckout"];
     readonly readCodeFileReferencesByContentId?: CodePersistencePort["readCodeFileReferencesByContentId"];
     readonly threadStrict?: CodeServiceOptions["threadStrict"];
+    readonly threadRepositories?: CodeServiceOptions["threadRepositories"];
     readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
     readonly newThreadOfferIds?: CodeServiceOptions["newThreadOfferIds"];
     readonly workflowOwnerOfOperation?: CodeServiceOptions["workflowOwnerOfOperation"];
@@ -8345,6 +8629,10 @@ function serviceFixture(
     ...options.content,
   });
   const service = new CodeService({
+    hasThreadHistory: (id) => persistence.readCodeThreads().some((entry) => entry.projectId === id),
+    ...(options.threadRepositories === undefined
+      ? {}
+      : { threadRepositories: options.threadRepositories }),
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
     ...(options.workflowOwnerOfOperation === undefined
       ? {}
