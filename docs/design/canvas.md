@@ -684,7 +684,10 @@ and no authority: the thread runs under its own ordinary authority.
   this look** or **Keep as a template** for each chosen option, in the Canvas
   and inline in the thread. Pressing one keeps it through the person's own
   library route from their window, as **Save this look** and **Save as
-  template…** do; nothing is kept until they press it.
+  template…** do; nothing is kept until they press it. A sent choice keeps
+  the Canvas each option stood for when it was sent, and a saved answer
+  offers the Canvas its option names now, so the message after a keep names
+  the look or template kept by its own name.
 - **Only the person saves.** The agent asks the person to save from the
   **Look** panel, the More menu, or the choice it offered. The Canvas tool
   refuses any operation that would save, keep, or store a look or template,

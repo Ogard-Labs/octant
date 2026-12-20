@@ -322,6 +322,28 @@ describe("a choice whose options stand for looks and templates", () => {
     expect(screen.getByRole("button", { name: "Keep as a template" })).toBeEnabled();
   });
 
+  it("keeps the Canvas an option stood for when the person sent it, whatever a revision names later", async () => {
+    const user = userEvent.setup();
+    const keep = vi.fn(async () => ({ status: "kept" as const, message: "Kept." }));
+    const runtime = {
+      kind: "can-send" as const,
+      threadLabel: "the Chat thread",
+      onSend: async () => ({ status: "sent" as const }),
+      keep,
+    };
+    const { rerender } = render(<ChoiceBlock block={looks} runtime={runtime} />);
+    await user.click(screen.getByRole("radio", { name: /Calm/ }));
+    await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+    await screen.findByRole("list", { name: "Keep what you chose" });
+    const revised = decodeCanvasBlock({
+      ...looks,
+      candidates: [{ questionId: "look", optionId: "calm", canvasId: boldId, keep: "look" }],
+    }) as CanvasChoiceBlock;
+    rerender(<ChoiceBlock block={revised} runtime={runtime} />);
+    await user.click(screen.getByRole("button", { name: "Keep this look" }));
+    expect(keep).toHaveBeenCalledWith(looks.candidates?.[0], "Calm");
+  });
+
   it("offers it from the thread's quick reply too, and says why the library refused", async () => {
     const user = userEvent.setup();
     const keep = vi.fn(async () => ({
@@ -411,11 +433,19 @@ describe("a choice whose options stand for looks and templates", () => {
     expect(screen.queryByRole("list", { name: "Keep what you chose" })).not.toBeInTheDocument();
   });
 
-  it("keeps through the person's library and says what stayed with a template's Canvas", async () => {
+  it("keeps through the person's library and names what it kept, and what stayed behind", async () => {
+    const library = (newestLook: string) => ({
+      looks: [
+        { designSystem: { name: "Older" }, savedAt: "2026-12-01T10:00:00.000Z" },
+        { designSystem: { name: newestLook }, savedAt: "2026-12-20T10:00:00.000Z" },
+      ],
+      templates: [{ title: "Calm brief", savedAt: "2026-12-20T10:00:00.000Z" }],
+    });
+    let newestLook = "Calm";
     const change = vi.fn(async (command: { readonly kind: string }) =>
       command.kind === "save-look"
-        ? { kind: "canvas-library" }
-        : { kind: "canvas-library", omitted: [{}, {}] },
+        ? { kind: "canvas-library", library: library(newestLook) }
+        : { kind: "canvas-library", library: library(newestLook), omitted: [{}, {}] },
     );
     const keep = canvasChoiceKeeper(change as never);
     const [look, template] = looks.candidates ?? [];
@@ -425,16 +455,21 @@ describe("a choice whose options stand for looks and templates", () => {
       message: "Calm is in your looks now.",
     });
     expect(change).toHaveBeenCalledWith({ kind: "save-look", canvasId: calmId });
+    // An option that now stands for another Canvas says what was really kept.
+    newestLook = "Harbor";
+    expect(await keep(look, "Calm")).toEqual({
+      status: "kept",
+      message: "Harbor is in your looks now.",
+    });
     expect(await keep(template, "Calm")).toEqual({
       status: "kept",
       message:
-        "Calm is in your templates now. 2 pictures, files, or sources stayed with its Canvas, each marked by a note.",
+        "Calm brief is in your templates now. 2 pictures, files, or sources stayed with its Canvas, each marked by a note.",
     });
     expect(change).toHaveBeenCalledWith({ kind: "save-template", canvasId: calmId });
-    const refused = canvasChoiceKeeper((async () => ({
-      kind: "canvas-library-refused",
-      message: "No.",
-    })) as never);
+    const refused = canvasChoiceKeeper(
+      (async () => ({ kind: "canvas-library-refused", message: "No." })) as never,
+    );
     expect(await refused(look, "Calm")).toEqual({ status: "refused", message: "No." });
   });
 });

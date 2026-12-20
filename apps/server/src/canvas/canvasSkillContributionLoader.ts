@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import { CANVAS_LOOK_IDS, type CanvasDesignSystem } from "@octant/contracts/canvas";
+import { Schema } from "effect";
+import {
+  CANVAS_LOOK_IDS,
+  CanvasLibraryLookId,
+  CanvasLibraryTemplateId,
+  type CanvasDesignSystem,
+} from "@octant/contracts/canvas";
 import {
   CANVAS_CONTRIBUTED_MAX_LOOKS,
   CANVAS_CONTRIBUTED_MAX_TEMPLATES,
@@ -206,7 +212,7 @@ export function offeredCanvasSkillLooksAndTemplates(
     },
   }).map(
     (offer): CanvasContributedLook => ({
-      lookId: canvasSkillItemId(offer.contribution, "look", String(offer.item.id)) as never,
+      lookId: decodeLookId(canvasSkillItemId(offer.contribution, "look", String(offer.item.id))),
       skill: skillOf(offer.contribution),
       designSystem: offer.accepted,
     }),
@@ -239,11 +245,9 @@ export function offeredCanvasSkillLooksAndTemplates(
     const { contents } = offer.accepted;
     return {
       summary: {
-        templateId: canvasSkillItemId(
-          offer.contribution,
-          "template",
-          String(offer.item.id),
-        ) as never,
+        templateId: decodeTemplateId(
+          canvasSkillItemId(offer.contribution, "template", String(offer.item.id)),
+        ),
         skill: skillOf(offer.contribution),
         title: offer.item.title,
         ...(offer.item.summary === undefined ? {} : { summary: offer.item.summary }),
@@ -298,6 +302,9 @@ function admittedTemplateContents(
   }
   return { contents };
 }
+
+const decodeLookId = Schema.decodeUnknownSync(CanvasLibraryLookId);
+const decodeTemplateId = Schema.decodeUnknownSync(CanvasLibraryTemplateId);
 
 /**
  * The host's id for a look or template a skill offers: the same for the same

@@ -15,6 +15,7 @@ import { DecisionForm } from "./DecisionForm";
 import {
   canvasChoiceChosenCandidates,
   ChoiceKeepOffers,
+  type CanvasChoiceChosenCandidate,
   type CanvasChoiceKeep,
 } from "./ChoiceKeepOffers";
 import { useCanvasChoiceAnswers, type CanvasChoiceAnswersPort } from "./useCanvasChoiceAnswers";
@@ -112,7 +113,11 @@ function SendableChoice(props: {
   readonly runtime: Extract<CanvasChoiceRuntime, { readonly kind: "can-send" }>;
 }) {
   const { block, runtime } = props;
-  const [sent, setSent] = useState<QuestionnaireResponse | undefined>(undefined);
+  // What the person chose, with the Canvases its options stood for when they
+  // sent it, so a later revision of the block never changes what they keep.
+  const [sentChosen, setSentChosen] = useState<
+    ReadonlyArray<CanvasChoiceChosenCandidate> | undefined
+  >(undefined);
   const questionnaire = { allowComment: false, questions: block.questions };
   return (
     <div className="canvas-choice" data-state="can-send">
@@ -128,15 +133,12 @@ function SendableChoice(props: {
           if (validated.status === "invalid") return { refused: validated.message };
           const result = await runtime.onSend(block, validated.response);
           if (result.status !== "sent") return { refused: result.message };
-          setSent(validated.response);
+          setSentChosen(canvasChoiceChosenCandidates(block, validated.response.answers));
           return true;
         }}
       />
-      {sent === undefined || runtime.keep === undefined ? null : (
-        <ChoiceKeepOffers
-          chosen={canvasChoiceChosenCandidates(block, sent.answers)}
-          keep={runtime.keep}
-        />
+      {sentChosen === undefined || runtime.keep === undefined ? null : (
+        <ChoiceKeepOffers chosen={sentChosen} keep={runtime.keep} />
       )}
     </div>
   );
@@ -158,7 +160,9 @@ function InlineQuickReplyChoice(props: {
   const [customText, setCustomText] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentSummary, setSentSummary] = useState<string | undefined>(undefined);
-  const [sentResponse, setSentResponse] = useState<QuestionnaireResponse | undefined>(undefined);
+  const [sentChosen, setSentChosen] = useState<
+    ReadonlyArray<CanvasChoiceChosenCandidate> | undefined
+  >(undefined);
   const [refusedMessage, setRefusedMessage] = useState<string | undefined>(undefined);
 
   const allowCustom = question.allowCustom !== false;
@@ -230,7 +234,7 @@ function InlineQuickReplyChoice(props: {
               .map((option) => option.label)
               .join(", ");
         setSentSummary(chosenLabels || "Sent");
-        setSentResponse(validated.response);
+        setSentChosen(canvasChoiceChosenCandidates(block, validated.response.answers));
       } else {
         setRefusedMessage(result.message);
       }
@@ -325,11 +329,8 @@ function InlineQuickReplyChoice(props: {
           Sent to {runtime.threadLabel}: {sentSummary}
         </p>
       )}
-      {sentResponse === undefined || runtime.keep === undefined ? null : (
-        <ChoiceKeepOffers
-          chosen={canvasChoiceChosenCandidates(block, sentResponse.answers)}
-          keep={runtime.keep}
-        />
+      {sentChosen === undefined || runtime.keep === undefined ? null : (
+        <ChoiceKeepOffers chosen={sentChosen} keep={runtime.keep} />
       )}
       {refusedMessage === undefined ? null : (
         <OctantAlert tone="warning">{refusedMessage}</OctantAlert>

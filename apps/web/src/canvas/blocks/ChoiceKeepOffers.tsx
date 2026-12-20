@@ -34,18 +34,31 @@ export function canvasChoiceKeeper(
     if (result.kind === "canvas-library-refused") {
       return { status: "refused", message: result.message };
     }
+    // Name what was kept by its own name, the newest in the library, so an
+    // option that now stands for another Canvas never keeps under its label
+    // unseen.
+    const { looks, templates } = result.library;
     if (candidate.keep === "look") {
-      return { status: "kept", message: `${label} is in your looks now.` };
+      const kept = newest(looks)?.designSystem.name ?? label;
+      return { status: "kept", message: `${kept} is in your looks now.` };
     }
+    const kept = newest(templates)?.title ?? label;
     const leftOut = (result.omitted ?? []).length;
     return {
       status: "kept",
       message:
         leftOut === 0
-          ? `${label} is in your templates now.`
-          : `${label} is in your templates now. ${leftOut === 1 ? "One picture, file, or source" : `${String(leftOut)} pictures, files, or sources`} stayed with its Canvas, each marked by a note.`,
+          ? `${kept} is in your templates now.`
+          : `${kept} is in your templates now. ${leftOut === 1 ? "One picture, file, or source" : `${String(leftOut)} pictures, files, or sources`} stayed with its Canvas, each marked by a note.`,
     };
   };
+}
+
+function newest<T extends { readonly savedAt: string }>(kept: ReadonlyArray<T>): T | undefined {
+  return kept.reduce<T | undefined>(
+    (latest, entry) => (latest === undefined || entry.savedAt > latest.savedAt ? entry : latest),
+    undefined,
+  );
 }
 
 /** A chosen option that stands for a look or a template, with its label. */
