@@ -184,6 +184,7 @@ import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
 import {
   decodeChatAttachmentId,
+  decodeChatSubmissionId,
   decodeChatThreadId,
   decodeChatTurnId,
   type ChatAttachmentId,
@@ -594,6 +595,7 @@ import {
 } from "./projects/serverProjectEntries";
 import { providerSetupProps } from "./providers/providerSettingsViewProps";
 import { useProviderController } from "./providers/useProviderController";
+import { ToolsOffStartContext, toolsOffGroups } from "./composer/ToolsOffDraft";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
 import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContext";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
@@ -1538,6 +1540,14 @@ function LaunchedShell(
       setLinkedModels((current) => ({ ...current, [mode]: undefined }));
     };
     if (outcome === "keep") {
+      // Kept drafts predate isolated conversations. Saving these words as a
+      // normal Code prompt would silently restore them with tools available.
+      if (newTaskDrafts.readToolsOff(scope) && newTaskDrafts.read(scope).trim()) {
+        closeWorkspaceReaders();
+        setDraftError("Send or discard your Tools off draft before starting another thread.");
+        void controller.openDraftThread(mode);
+        return {status:"unavailable"};
+      }
       if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
         clear();
         return { status: "nothing" };
@@ -6260,6 +6270,11 @@ function LaunchedShell(
   const enabledProjectTypes = new Set(
     enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }),
   );
+  const textOnlyGroups = useMemo(() => toolsOffGroups(chatProviderGroups), [chatProviderGroups]);
+  const toolsOffStart = controller.settings?.chatEnabled === true &&
+    String(createHostId) === String(LOCAL_HOST_ID) && chatController.status === "ready" &&
+    chatController.sendToolsOffTurn !== undefined
+      ? {groups: textOnlyGroups, onCreate: startToolsOffThread} : undefined;
   // A started follow-up or side task normally sends its first prompt on the
   // host and passes none here; a fallback (for example when the suggesting
   // model could not carry over) passes the prompt so it waits in the composer.
@@ -11012,6 +11027,57 @@ function LaunchedShell(
     return true;
   }
 
+  async function startToolsOffThread(prompt: string, selection: ModelPickerSelection): Promise<boolean> {
+    const scope = newThreadDraftScope("code");
+    const generation = newTaskDrafts.generation(scope);
+    if (!toolsOffStart || !newTaskDrafts.readToolsOff(scope) ||
+        !resolveDraftProviderSelection(textOnlyGroups, selection) ||
+        draftProjectSelection.code !== undefined ||
+        newTaskDrafts.readImages(scope).length > 0 || newTaskDrafts.readMentionChips(scope).length > 0 ||
+        newTaskDrafts.readExtensionReceipts(scope).length > 0 || newTaskDrafts.readCreateFrom(scope)) {
+      setDraftError("Tools off needs a text-only draft and a supported model on this computer.");
+      return false;
+    }
+    if (refuseUnlessCreatableDestination({
+      action: "create-tools-off-chat-thread", onlyThisHost: true,
+      onRefuse: setDraftError,
+    }) === undefined) return false;
+    setDraftCreating(true);
+    setDraftError(undefined);
+    try {
+      const created = await chatController.execute({
+        kind:"create-tools-off-chat-thread", toolsOff:true,
+        title: prompt.length > 60 ? prompt.slice(0,57) + "…" : prompt,
+        providerInstanceId:selection.providerInstanceId, modelId:selection.modelId,
+      }, {silent:true});
+      if (created?.kind !== "thread-created" || created.thread.toolsOff !== true ||
+          created.thread.providerInstanceId !== selection.providerInstanceId ||
+          created.thread.modelId !== selection.modelId) {
+        setDraftError(chatController.lastExecuteError.current ?? "This host could not start a Tools off conversation.");
+        return false;
+      }
+      const {thread} = created;
+      if (generation === newTaskDrafts.generation(scope)) discardNewThreadDraft(newTaskDrafts,"code");
+      // After durable creation a retry belongs to this thread. Never retry
+      // through the ordinary turn, attachment or provider selection paths.
+      if (!(await openCreatedChatThread(thread.id, thread.title, prompt))) return true;
+      const submissionId = decodeChatSubmissionId(crypto.randomUUID());
+      const sent = await chatController.execute({
+        kind:"send-tools-off-chat-turn", threadId:thread.id, expectedVersion:thread.version,
+        submissionId, prompt,
+      }, {silent:true});
+      if (sent?.kind !== "turn-created" || sent.turn.threadId !== thread.id ||
+          sent.turn.submissionId !== submissionId) {
+        seedOpenedComposerDraft("chat", String(thread.id), prompt);
+        chatController.reportError(chatController.lastExecuteError.current ??
+          "Delivery could not be confirmed. Check the conversation before retrying.");
+      }
+      return true;
+    } finally {
+      setDraftCreating(false);
+    }
+  }
+
   async function handleDraftCreateCodeThread(
     input: CodeComposerSubmitInput,
     draftProjectId?: ProjectId,
@@ -13506,7 +13572,7 @@ function LaunchedShell(
               const targetProject = projectController.allProjects.find(
                 (candidate) =>
                   String(candidate.id) === String(promoteScratchRequest.projectId) &&
-                  enabledProjectTypes.has(candidate.type) && isScratchProject(candidate),
+                  candidate.lifecycle === "active" && enabledProjectTypes.has(candidate.type) && isScratchProject(candidate),
               );
               const folderPath = targetProject !== undefined && targetProject.type !== "chat"
                 ? targetProject.binding.canonicalRoot : undefined;
@@ -14101,7 +14167,8 @@ function LaunchedShell(
                                                                       <PullRequestCatalogContext.Provider
                                                                         value={pullRequestCatalog}
                                                                       >
-                                                                        <ModelToolVerificationContext.Provider
+                                                                        <ToolsOffStartContext.Provider value={toolsOffStart}>
+                                                                          <ModelToolVerificationContext.Provider
                                                                             value={
                                                                               providerController.verifyModelTools
                                                                             }
@@ -14225,6 +14292,7 @@ function LaunchedShell(
                                                                               </PlanUsageProvider>
                                                                             </HostFederationStackContext.Provider>
                                                                           </ModelToolVerificationContext.Provider>
+                                                                        </ToolsOffStartContext.Provider>
                                                                       </PullRequestCatalogContext.Provider>
                                                                     </PullRequestActionsContext.Provider>
                                                                   </MarkdownLinkActionsContext.Provider>

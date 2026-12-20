@@ -135,6 +135,7 @@ import { isScratchProject } from "../projects/scratchProject";
 import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { ToolsOffDraftComposer, useToolsOffDraft } from "../composer/ToolsOffDraft";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
@@ -983,7 +984,20 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     </OctantDialogPresence>
   );
 
+  const toolsOff = useToolsOffDraft(
+    props.mode === "code" && selectedProjectId === undefined &&
+      props.coordinator === undefined && props.todoSource === undefined &&
+      createFromSelection === undefined && props.onCreateCodeThread !== undefined,
+    props.creating === true,
+    props.selectedProviderInstanceId !== undefined && props.selectedModelId !== undefined
+      ? { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId }
+      : undefined,
+  );
   if (props.mode === "code") {
+    if (toolsOff.restricted) {
+      return <ToolsOffDraftComposer controls={toolsOff} creating={props.creating === true}
+        error={props.errorMessage} onCancel={props.onCancel} onOpenSettings={props.onOpenSettings} />;
+    }
     const coordinatorSettings =
       props.coordinator === undefined ||
       props.coordinator.onChoicesChange === undefined ||
@@ -1007,14 +1021,15 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
         ? "Set up a provider before sending. You can save a draft now."
-        : "No model is available. Review Providers & Models in Settings before sending."
+        : toolsOff.toggle ? "Choose Tools off to use a text-only model, or select a model that supports tools." : "No model is available. Review Providers & Models in Settings before sending."
       : selectedProjectId === undefined && !codeScratchFolders
         ? "Choose a Project before sending."
         : undefined;
     const composer = (
       <CodeComposerAdapter
         allowNoProject={codeScratchFolders}
-        {...(nextStep === undefined ? {} : { setupHint: nextStep })}
+        toolsOffControl={toolsOff.toggle}
+        {...(toolsOff.warning !== undefined ? {setupHint: toolsOff.warning} : nextStep === undefined ? {} : { setupHint: nextStep })}
         {...(projectAvailable && hasCodeModel ? { suggestions: CODE_SUGGESTIONS } : {})}
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }

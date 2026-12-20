@@ -230,6 +230,7 @@ export interface CodeComposerAdapterProps {
   readonly createDisabledReason?: string;
   readonly onCancelFirstTurn?: () => void;
   readonly folderControl?: ReactNode;
+  readonly toolsOffControl?: ReactNode;
   /** The working-folder fields, drawn as the "Subfolder" row of the Where panel. */
   readonly subfolderControl?: ReactNode;
   readonly subfolderName?: string;
@@ -1733,6 +1734,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             startContext={
               <ComposerStartTray
                 project={projectControl}
+                trailing={props.toolsOffControl}
                 branch={branchControl}
                 environment={
                   computers && props.draftProject !== undefined ? (
