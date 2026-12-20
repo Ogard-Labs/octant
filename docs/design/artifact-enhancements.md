@@ -1,7 +1,7 @@
 # Proposal: clean, beautiful, interactive artifacts
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
-and 3, the generator and library, are built; nothing else here is.** [Canvas](canvas.md),
+and 3, the generator and library, are fully built; nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -95,23 +95,18 @@ specified in [Canvas: Looks](canvas.md#looks),
 
 ### Look and template generator
 
-**Built in phase 3.** Your looks, look files, templates, and the generator
-dialog with its provider picker and authoring guides are specified in
-[Canvas: Your looks and templates](canvas.md#your-looks-and-templates) and
-[Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent).
-The library stays on the host. Still to come:
-
-- **Reference pictures** in the generator dialog: generated images, and
-  Project files in Work and Code.
-- **The current Project.** The generator starts a Chat thread. Starting it in
-  the current Work or Code Project, with that Project's files in reach, is
-  still to come.
-- **More ways in.** **New look…** and **New template…** in the Artifacts
-  library header, and saving from the person's answer to a choice block. Today
-  the person saves from the **Look** panel or the More menu.
-- **Skills can contribute.** A trusted, enabled skill may contribute looks and
-  templates through its existing Canvas contribution. These pass the same
-  checks and cannot replace an in-tree preset.
+**Built in phase 3.** [Canvas: Your looks and templates](canvas.md#your-looks-and-templates)
+specifies your looks, look files, templates, and the looks and templates
+skills offer.
+[Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent)
+specifies the generator dialog: its ways in (the **Look** panel, the New
+Canvas chooser, and the Artifacts header), its provider picker, Chat or the
+current Work or Code Project, reference pictures, the authoring guides, and
+keeping one the person chose in a choice block, whose `candidates` arrive
+with Canvas schema version 36 and no new share version
+([Canvas: Choice block](canvas.md#choice-block)).
+[Extensions and skills: A skill's Canvas contribution](extensions.md#a-skills-canvas-contribution)
+specifies what a skill may contribute. The library stays on the host.
 
 ### Public links
 
@@ -666,9 +661,10 @@ that changes what people can do links a user guide PR.
    checks. No new dependency.
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider
-   picker, and the authoring guides. No new dependency. Skill-contributed looks
-   and templates, reference pictures, and the other ways in remain
-   ([Look and template generator](#look-and-template-generator)).
+   picker, authoring guides, reference pictures, and the current Project, the
+   Artifacts header's ways in, keeping from a choice, and looks and templates
+   from skills ([Look and template generator](#look-and-template-generator)).
+   No new dependency.
 4. **Documents without a new dependency.** The document header, figures and
    cross-references, footnotes, coloured code, reading view, page setup, PDF
    breaks, contents, Word styles, and document checks.

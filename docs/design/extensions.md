@@ -554,3 +554,43 @@ that is not yet effective for the thread is refused and never reaches the model.
   folder a person adds in Settings (built), all under the same activation
   ladder. Discovery reads the home folder's own `.claude` only when the person
   turns that provider's folder on ([Extensions and skills](../architecture.md#extensions-and-skills)).
+
+## A skill's Canvas contribution
+
+A skill's record may carry a Canvas contribution: data in the Canvas skill
+vocabulary that `@octant/plugin-api/canvas-skill` exposes
+(`CanvasSkillContribution`), never code. It may hint how blocks are presented,
+add document recipes, and offer up to eight looks and eight templates a person
+may start from ([Canvas: Your looks and templates](canvas.md#your-looks-and-templates)).
+
+- **Admission follows the ladder.** The record carries the contribution as an
+  opaque value. The host decodes it at its own boundary each time it reads it,
+  and `@octant/plugin-host` admits it only for a skill that is installed,
+  trusted, turned on, and effective, whose identity matches the record it came
+  with (`admitCanvasSkillContribution`). A skill scoped to a Project or a
+  thread contributes nothing, because recipes, looks, and templates are offered
+  on every surface. Being discovered, or carrying a contribution, grants
+  nothing.
+- **Looks and templates pass the person's checks.** `canvasSkillLooksFromAdmitted`
+  and `canvasSkillTemplatesFromAdmitted` take each look and template of the
+  admitted skills, skip one that takes the id of one of Octant's own looks or
+  recipes, and cap the host at 32 of each. The server holds a look to the
+  checks a kept look passes (`checkCanvasLook`, every look token named, hex
+  colours, a named scheme), removes its Project faces, and refuses a look
+  named as one of Octant's own. It strips a template's blocks as a kept
+  template is stripped, checks the result as a Canvas definition at the
+  template's own schema version, and refuses a template with a recipe's
+  title. What fails is left out, so one bad entry does not withhold the rest.
+- **Nothing is kept for the skill.** Offered looks and templates are never
+  journaled. The host re-reads them for each library listing under ids
+  derived from the skill and the entry's own id, so turning the skill off,
+  distrusting it, or removing it takes them away. A Canvas that wears one, or
+  was made from one, holds its own copy. Wearing or starting from one goes
+  through the person's own library routes. An agent cannot list, wear, or
+  keep one.
+- **Where a contribution comes from.** The contribution travels on the
+  skill's record from the source that publishes it. Folder discovery reads
+  only `SKILL.md`, and a skill's digest covers only that file, so a folder
+  skill carries no contribution yet: reading another file from its folder
+  would change what a trusted skill offers without changing the digest its
+  trust was given for.
