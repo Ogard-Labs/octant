@@ -3288,9 +3288,9 @@ view. A quiet switch at the end of the card's title line changes between the
 two, and the choice is remembered on the device. Until the person chooses, the
 card shows one at a time for more than two questions, in a phone-width window,
 or when the stacked card would pass 45% of the window's height, and all at
-once otherwise. A row of step dots at the foot's start marks each question
-answered (filled) or not (a ring), the shown one drawn wider; each dot steps
-to its question, and all at once scrolls to it. Answers are kept across Back,
+once otherwise. Shown one at a time, a count at the foot's start ("2/3") says
+where the set stands, and Back and Next reach every question (maintainer
+decision, 2026-12-20: a row of step dots read as a loading sign). Answers are kept across Back,
 Next and a change of layout, and Send answers is enabled only when every
 required question is answered. Back and Next move focus to the new question's
 first option and announce "Question 2 of 3" politely. They have no keys of

@@ -3257,10 +3257,13 @@ pass or redesign leaves these rules intact. If the lock in
   regular weight. The written answer and the comment wait behind a quieter row
   (**Other…**, **Anything to add?**) that opens a field on the words' edge,
   one line growing to about three. The question line ends in a 28px segmented
-  switch of two icon segments (**One at a time**, **All at once**). The step
-  dots (6px, filled once answered, a ring while not, the shown one 14px wide)
-  stand at the foot's start, then Dismiss, Back (quiet) and Next or Send
-  answers at its end. A step does not animate, and the stacked list fades
+  switch of two icon segments (**One at a time**, **All at once**). Shown one
+  at a time, the set's position stands at the foot's start as a count ("2/3",
+  the detail role, tabular figures), then Dismiss, Back (quiet) and Next or
+  Send answers at its end; Back and Next reach every question, and All at once
+  shows them together (maintainer decision, 2026-12-20: a row of step dots
+  read as a loading sign). The count is for the eye; a screen reader hears the
+  head's "Question 2 of 3" and each step's announcement. A step does not animate, and the stacked list fades
   over 24px at the edge it continues past. Increased contrast draws the strong
   hairline round a chosen row; forced colours draw it in `Highlight`.
 - **Phone layout** (maintainer request, 2026-12-15). The mobile card keeps

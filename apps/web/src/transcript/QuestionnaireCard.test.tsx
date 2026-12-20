@@ -799,22 +799,24 @@ describe("one question at a time or all at once", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Question 1 of 3");
   });
 
-  it("marks which questions still need an answer and steps straight to one", async () => {
+  it("says where the set stands as a count and reaches every question with Back and Next", async () => {
     const user = userEvent.setup();
-    render(card());
-    const steps = screen.getByRole("group", { name: "Questions" });
-    expect(
-      within(steps).getByRole("button", { name: "Question 1 of 3, Formats, not answered" }),
-    ).toHaveAttribute("aria-current", "step");
-    await user.click(screen.getByRole("checkbox", { name: "Markdown" }));
-    expect(
-      within(steps).getByRole("button", { name: "Question 1 of 3, Formats, answered" }),
-    ).toBeVisible();
-    await user.click(
-      within(steps).getByRole("button", { name: "Question 3 of 3, Venue, not answered" }),
-    );
+    const { container } = render(card());
+    const count = () => container.querySelector(".questionnaire__count");
+    expect(screen.queryByRole("group", { name: "Questions" })).not.toBeInTheDocument();
+    expect(count()).toHaveTextContent("1/3");
+    expect(count()).toHaveAttribute("aria-hidden", "true");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(count()).toHaveTextContent("3/3");
     expect(screen.getByRole("group", { name: "Venue Where?" })).toBeVisible();
-    expect(screen.getByRole("radio", { name: "The hall" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(count()).toHaveTextContent("1/3");
+    expect(screen.getByRole("status")).toHaveTextContent("Question 1 of 3");
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+    await user.click(layoutToggle("All at once"));
+    expect(count()).toBeNull();
   });
 
   it("opens Other… into a field and closes it again when it is left empty", async () => {

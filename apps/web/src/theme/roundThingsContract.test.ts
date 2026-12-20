@@ -58,8 +58,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".filetab .dirty",
   ".chart-dot",
   ".prov-state::before",
-  // A question set's step dots: filled once answered, a ring while waiting.
-  ".questionnaire__step > span",
   ".endpoint-state__dot",
   ".thread-row-info-card__pr-checks",
   '.dock-tile__control[data-active="true"]::after',
