@@ -178,6 +178,33 @@ describe("rendering a canvas as a document", () => {
     );
   });
 
+  it("reads a page's running header and footer as every other line it writes", () => {
+    const html = renderArtifactHtml({
+      title: "Quarterly review",
+      blocks: [
+        decodeCanvasBlock({
+          blockId: "p",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "rich-text",
+          text: "Costs fell.",
+        }),
+      ],
+      document: {
+        page: {
+          size: "a4" as const,
+          header: "Draft from /Users/someone/Private/plan.md",
+          footer: "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        },
+      },
+    });
+    expect(html.kind).toBe("rendered");
+    if (html.kind !== "rendered") return;
+    expect(html.body).toContain('@top-center { content: "[redacted]";');
+    expect(html.body).toContain('@bottom-left { content: "[redacted]";');
+    expect(html.body).not.toContain("/Users/someone");
+    expect(html.body).not.toContain("ghp_");
+  });
+
   it("draws a callout as an even hairline box with a dot in its tone's ink before its first line", () => {
     const callout = decodeCanvasBlock({
       blockId: "watch",

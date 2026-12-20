@@ -19,7 +19,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import { canvasTableRowLabel } from "./blocks/TableBlock";
 import { canvasCommentAgentState } from "./canvasCommentAgentTurn";
@@ -443,68 +443,95 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
 
   // The turn goes first and the mark second: a comment is shown as sent only
   // once the thread has the message, and a refused send leaves it unmarked.
+  // A comment whose turn the thread took but whose mark this computer did not
+  // keep waits here, by the version the turn was made against, so trying
+  // again marks it and never asks the agent a second time.
+  const unmarked = useRef(new Map<string, number>());
+
   const sendToAgent = async (thread: CanvasCommentThread, anchorLabel: string) => {
     const send = props.onSendToAgent;
     if (send === undefined || outcome?.kind !== "ready") return;
-    setWorking(true);
-    setMessage(undefined);
-    let sent: Awaited<ReturnType<typeof send>>;
-    try {
-      sent = await send(thread, anchorLabel);
-    } catch {
-      sent = { status: "refused", message: "The comment could not reach the thread." };
+    const commentId = String(thread.comment.commentId);
+    let canvasSequence = unmarked.current.get(commentId);
+    if (canvasSequence === undefined) {
+      setWorking(true);
+      setMessage(undefined);
+      let sent: Awaited<ReturnType<typeof send>>;
+      try {
+        sent = await send(thread, anchorLabel);
+      } catch {
+        sent = { status: "refused", message: "The comment could not reach the thread." };
+      }
+      setWorking(false);
+      if (sent.status === "refused") {
+        setMessage(sent.message);
+        return;
+      }
+      canvasSequence = sent.canvasSequence;
+      unmarked.current.set(commentId, canvasSequence);
     }
-    setWorking(false);
-    if (sent.status === "refused") {
-      setMessage(sent.message);
-      return;
-    }
+    const madeAgainst = canvasSequence;
     await dispatch(
       (expectedSequence) => ({
         kind: "canvas-comment-send-to-agent",
         canvasId: props.canvasId,
         commentId: thread.comment.commentId,
         sentBy: props.author,
-        canvasSequence: sent.canvasSequence,
+        canvasSequence: madeAgainst,
         expectedSequence,
         issuedAt: now(),
       }),
-      () => undefined,
+      () => {
+        unmarked.current.delete(commentId);
+      },
     );
   };
 
-  // Every open comment goes in one turn, then each is marked sent, one after
-  // another on the sequence the mark before it returned.
+  // Every open comment the thread does not already hold goes in one turn,
+  // then each is marked sent, one after another on the sequence the mark
+  // before it returned. A retry after a mark failed partway sends only what
+  // the earlier turn did not carry.
   const addressComments = async (threads: ReadonlyArray<CanvasCommentThread>) => {
     const send = props.onAddressComments;
     if (send === undefined || outcome?.kind !== "ready" || threads.length === 0) return;
     setWorking(true);
     setMessage(undefined);
-    let sent: Awaited<ReturnType<typeof send>>;
-    try {
-      sent = await send(
-        threads.map((thread) => ({
-          thread,
-          anchorLabel: anchorLabel(thread.comment.anchor, choices),
-        })),
-      );
-    } catch {
-      sent = { status: "refused", message: "The comments could not reach the thread." };
-    }
-    if (sent.status === "refused") {
-      setWorking(false);
-      setMessage(sent.message);
-      return;
+    const fresh = threads.filter(
+      (thread) => !unmarked.current.has(String(thread.comment.commentId)),
+    );
+    if (fresh.length > 0) {
+      let sent: Awaited<ReturnType<typeof send>>;
+      try {
+        sent = await send(
+          fresh.map((thread) => ({
+            thread,
+            anchorLabel: anchorLabel(thread.comment.anchor, choices),
+          })),
+        );
+      } catch {
+        sent = { status: "refused", message: "The comments could not reach the thread." };
+      }
+      if (sent.status === "refused") {
+        setWorking(false);
+        setMessage(sent.message);
+        return;
+      }
+      for (const thread of fresh) {
+        unmarked.current.set(String(thread.comment.commentId), sent.canvasSequence);
+      }
     }
     let expectedSequence = outcome.sequence;
     try {
       for (const thread of threads) {
+        const commentId = String(thread.comment.commentId);
+        const canvasSequence = unmarked.current.get(commentId);
+        if (canvasSequence === undefined) continue;
         const result = await props.send({
           kind: "canvas-comment-send-to-agent",
           canvasId: props.canvasId,
           commentId: thread.comment.commentId,
           sentBy: props.author,
-          canvasSequence: sent.canvasSequence,
+          canvasSequence,
           expectedSequence,
           issuedAt: now(),
         });
@@ -512,6 +539,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           setMessage(result.message);
           break;
         }
+        unmarked.current.delete(commentId);
         expectedSequence = result.sequence;
       }
     } catch {

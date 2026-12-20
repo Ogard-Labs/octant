@@ -5,6 +5,7 @@ import {
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import {
+  canvasCrossReferences,
   canvasCssString,
   canvasDiffLanguage,
   canvasDocumentChecks,
@@ -330,6 +331,61 @@ describe("code", () => {
     expect(runs.map((run) => run.text).join("")).toBe(
       'if total > 10 then\n  return "done" // finished',
     );
+  });
+
+  it("reads quotes, escapes, numbers, and words as before, and an unpartnered quote as text", () => {
+    const code = `say 'it\\'s' then "a \\"b\\"" 1.5 x2 12ab 3.4.5 "open`;
+    const runs = canvasPseudocodeRuns(code);
+    expect(runs.filter((run) => run.kind !== "text")).toEqual([
+      { kind: "string", text: "'it\\'s'" },
+      { kind: "keyword", text: "then" },
+      { kind: "string", text: '"a \\"b\\""' },
+      { kind: "number", text: "1.5" },
+      { kind: "number", text: "3.4" },
+      { kind: "number", text: "5" },
+    ]);
+    expect(runs.map((run) => run.text).join("")).toBe(code);
+  });
+
+  it("reads a long run of escaped quotes in time that grows with its length", () => {
+    for (const quote of ['"', "'"]) {
+      const code = `${quote}${`\\${quote}`.repeat(100_000)}`;
+      const started = performance.now();
+      const runs = canvasPseudocodeRuns(code);
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(runs.map((run) => run.text).join("")).toBe(code);
+      expect(runs.some((run) => run.kind === "string")).toBe(false);
+    }
+  });
+});
+
+describe("code spans", () => {
+  it("reads a link's text as the words after its last open bracket, as Markdown does", () => {
+    expect(canvasCrossReferences("see [a [b](#block-x)")).toEqual([
+      { start: 7, end: 20, text: "b", blockId: "x" },
+    ]);
+  });
+
+  it("reads a reference outside code and never one inside a span of any length", () => {
+    const text =
+      "`[a](#block-x)` ``a`[b](#block-y)`` ``` [c](#block-z) and [d](#block-w) `[e](#block-v)`";
+    expect(canvasCrossReferences(text).map((reference) => reference.blockId)).toEqual(["z", "w"]);
+  });
+
+  it("masks long runs of backticks in time that grows with their length", () => {
+    for (const text of [
+      "`".repeat(200_000),
+      "`_".repeat(100_000),
+      `\`${"_\`".repeat(100_000)}`,
+      "[".repeat(200_000),
+      "[a".repeat(100_000),
+    ]) {
+      // Words lead, so a run of backticks is never a line's code fence, which
+      // would hold the rest of the text as code.
+      const started = performance.now();
+      expect(canvasCrossReferences(`see ${text} [x](#block-x)`)).toHaveLength(1);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
   });
 });
 

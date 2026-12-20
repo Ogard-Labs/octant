@@ -779,7 +779,10 @@ exports, and the public link number and resolve the same way.
   label ("Figure 2") wherever it is drawn, and one to an unnumbered block
   keeps its words. The app and the HTML export link it to the block; the
   phone, the public link, and Word write the label or the words as plain
-  text. Text inside code is never read as a reference.
+  text. Text inside code is never read as a reference. Each block is held to
+  the version it declares, as a diagram's roles are: a revision declares an
+  older document at the current version, and the blocks it leaves as they
+  were keep their links as written.
 - **Footnotes.** GitHub-style footnotes, a `[^label]` call and a
   `[^label]: note` definition in the same block, are numbered across the
   document in reading order by first call. The call draws as a raised number
@@ -788,6 +791,12 @@ exports, and the public link number and resolve the same way.
   `.docx`. A note no text calls is still listed after the called ones, and in
   Word under a Notes heading, so nothing the author wrote disappears. A call
   with no note stays as written and `preview` warns (`footnote-missing`).
+  From version 39 the host refuses a note with nothing to read
+  (`footnote-empty`), one longer than 4,000 characters as plain text
+  (`footnote-too-long`), and a document of more than 512 notes
+  (`footnotes-budget-exceeded`): the bounds a share carries, so a document
+  the host admits is one it can share. A block written earlier keeps its
+  notes; its share leaves out an empty note and cuts a long one to fit.
 - **Coloured code.** A code excerpt is coloured in its language, and a diff in
   the language of the file its hunk header names, by the same colouring the
   transcript uses for code fences, in the look's mono face. Pseudocode has no
@@ -843,7 +852,7 @@ and every export are unchanged.
 - **Reading and writing.** The editor reads a block's Markdown through the
   syntax tree the reader draws (`remark-parse` with `remark-gfm`) and writes it
   back with `mdast-util-to-markdown` and the GitHub extensions. Its schema maps
-  one to one onto that tree: paragraphs, headings, quotes, lists, tasks, code
+  one to one onto that tree: paragraphs, headings, quotes, lists, checklists, code
   with its language, rules, hard breaks, tables with their alignment,
   footnotes, images by name, links, strong, emphasis, strikethrough, and code.
   What it does not edit, such as raw HTML or a reference definition, it keeps
@@ -858,7 +867,7 @@ and every export are unchanged.
   (`apps/web/src/canvas/editor/richTextMarkdown.test.ts`).
 - **Editing.** Double-clicking text opens the editor with a formatting bar:
   bold, italic, strikethrough, code, a link (`http` or `https` only), heading
-  and subheading, lists, a task list, a quote, a code block, a table in the
+  and subheading, lists, a checklist, a quote, a code block, a table in the
   text with row and column tools, undo, redo, **Markdown**, and **Done**. The
   common shortcuts and Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `,
   `[ ]`, `**`, `*`, `~~`, and backticks) work as typed. Escape, Mod-Enter,
@@ -905,8 +914,8 @@ cells, a formula cell among them, sit at that limit, so a sheet the policy
 admits alone is admitted in the version that journals it; counting values,
 and the envelope, refused every sheet with a cell.
 
-- **Functions.** A formula may call 35 functions the host evaluates itself
-  and 101 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
+- **Functions.** A formula may call 36 functions the host evaluates itself
+  and 100 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
   Apache-2.0), plus nine older names for them, such as `STDEV` for
   `STDEV.S`: mathematics, statistics with conditions (`SUMIFS`, `COUNTIFS`,
   `AVERAGEIFS`, `MAXIFS`, `MINIFS`), logic and information, text, lookup,
@@ -916,16 +925,28 @@ and the envelope, refused every sheet with a cell.
   `WORKDAY`, `DATEDIF`, and `YEARFRAC` are not adopted and read `#NAME?`.
   Why: a Canvas reads the same on every computer and in every version. The
   host keeps its parser, its step and depth caps, its error values, and its
-  cycle detection; an adopted function's arguments are checked first, joined
-  or repeated text is held to 512 characters, and a factorial past 170 is
-  refused before it is computed. The library loads with a sheet, never at
-  start-up.
+  cycle detection; an adopted function's arguments are checked first, joined,
+  repeated, or substituted text is held to 512 characters (and a repeat to
+  512 copies), and a factorial past 170 is refused before it is computed.
+  `COMBIN` is the host's own because the library's overflows through
+  factorials, and `LCM` because the library's factors each value by trial
+  division, whose steps grow with the value rather than with the arguments; a
+  least common multiple at or past 2^53 is no longer exact and reads `#NUM!`.
+  The library loads with a sheet, never at start-up.
+- **Dates in arithmetic.** A date reads as its day count, as a spreadsheet's
+  serial does: one date taken from another is the days between them, and
+  whole days added to or taken from a date give a date. An imported
+  workbook's dates arrive as ISO dates, so its `=B2-A2` and `=A2+7` work out
+  as they did in the file.
 - **The grid.** A click, Shift with a click or the arrows, or a drag selects a
   range, and Mod-A the sheet. Delete clears the range; Mod-D and Mod-R fill it
   down or across from its first row or column; and the handle at its corner
   drags a fill down or across, where two or more numbers that keep one step
   continue the series and anything else repeats. Copy writes the range as
-  tab-separated text and Cut also clears it. Paste writes tab-separated text
+  tab-separated text and Cut also clears it; text another spreadsheet would
+  read as a formula (=, +, -, or @ first, not a number) leads with an
+  apostrophe, the mark for text that a CSV export also uses, and a sheet here
+  reads a typed or pasted leading apostrophe the same way. Paste writes tab-separated text
   as it reads from the range's first cell, adding rows past the last one up
   to the sheet's limit, or one value into every selected cell. A formula
   filled or pasted into a range moves its relative references as far as each
@@ -953,9 +974,12 @@ and the envelope, refused every sheet with a cell.
   column after it is a series, named as its column is. A date column draws a
   line and anything else bars. The chart has no title, because its title is
   the finding a person or the agent writes; its subtitle names what is
-  measured ("Cost by Team"). A range whose later columns hold anything but
-  numbers, currency, or percentages, or that runs past the last row, says why
-  under the sheet's actions and adds nothing.
+  measured ("Cost by Team"). A later column counts as numbers when it is
+  declared as numbers, currency, or percentages, or when every filled cell it
+  has in the range reads as a number, as a new sheet's columns do once
+  numbers are typed in. A range whose later columns hold anything else, or
+  that runs past the last row, says why under the sheet's actions and adds
+  nothing.
 - **Validation.** A column's `validation` is a `list` of up to 64 values, which
   a cell is then picked from, or a `range` a number keeps, open at either end.
   A value outside its rule is marked and keeps its text, and its cell names the
@@ -2123,12 +2147,25 @@ sending a Canvas to a drive, are out of scope.
   file past its size (Word 10 MB, PowerPoint 20 MB), more parts than it reads
   (512 and 2,048), more than it unpacks to (32 MB and 64 MB, checked while
   inflating, so a small file that inflates past the bound stops there), a part
-  over 64 KiB packed more than a hundredfold, a DOCTYPE or entity declaration,
-  and a relationship that leaves the file other than a hyperlink, such as a
+  over 16 MB unpacked, stored or deflated, a part over 64 KiB packed more than
+  a hundredfold, a DOCTYPE or entity declaration, and a relationship that
+  leaves the file other than a hyperlink (its mode in either quote), such as a
   linked picture or template. It follows no reference and fetches nothing. A
-  Markdown file is at most 1 MB and is parsed as the Canvas's own text is.
-  Refusals are discriminated: `too-large`, `unreadable`, `external-reference`,
-  `unsafe-xml`, and `empty`; a create the window may not make is `denied`.
+  character reference XML does not allow reads as U+FFFD.
+- **Linear reading.** The import runs on the host's own thread, so every
+  reader costs what its file's length costs. The OOXML parts are read through
+  one tag scanner that finds each `<` and `>` with indexOf and never returns
+  to text it has read, and an attribute reader that reads a tag once; no
+  pattern scans to the end of a part from each unclosed tag. A slide the
+  presentation lists twice is read once, and reading stops once the slides
+  hold more parts than a Canvas holds blocks. A Markdown file is at most 1 MB,
+  is parsed as the Canvas's own text is, and is refused when it nests past 32
+  levels, before its tree is walked. Why not a worker with a deadline: the
+  host's workers run a script of plain JavaScript, and these readers are
+  typed modules with their own dependencies.
+- **Refusals** are discriminated: `too-large`, `unreadable`,
+  `external-reference`, `unsafe-xml`, and `empty`; a create the window may not
+  make is `denied`.
 - **Shape.** Every format becomes the same parts and then typed blocks:
   headings as `heading` blocks, text as `rich-text` Markdown (bold, italic,
   lists by level, and links to the web or mail; a link elsewhere keeps its
@@ -2138,7 +2175,10 @@ sending a Canvas to a drive, are out of scope.
   with its text as a list by indent level, its tables, and its speaker notes
   as an info callout titled "Speaker notes", in the deck's own slide order.
   Raw HTML and pictures are taken out and counted (a Markdown picture keeps
-  its description as text). A passage past a block's length or a table past
+  its description as text). A Markdown file is read whole before it is split:
+  a reference link takes its definition's address wherever the definition
+  sits, and a footnote's definition moves into the text that first cites it,
+  because a block reads its links and notes from its own text. A passage past a block's length or a table past
   its bounds is cut and the import goes on; at 128 blocks or the Canvas's text
   budget it stops. The window says what was left out: pictures, pieces of
   HTML, and the part past what one Canvas holds.
@@ -2160,7 +2200,9 @@ which puts the readings on the clipboard as a Markdown table. A chart drawn as
 one picture also offers **Copy as PNG**, which draws it at twice its size on
 the Canvas's ground and puts the picture on the clipboard; small multiples
 copy as data only.
-Both say "Copied" in a polite status, or that the window offers no clipboard.
+Each reads "Copied" for a moment, or "Not copied" where the window offers no
+clipboard, as the app's other copy buttons do; neither keeps a live region,
+which would stay exposed beside an open dialog.
 Nothing leaves the computer: the clipboard is the person's own.
 
 ## Verification

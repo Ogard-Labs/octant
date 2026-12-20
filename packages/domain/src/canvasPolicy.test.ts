@@ -3352,6 +3352,16 @@ describe("cross-references in a finished document", () => {
     );
   });
 
+  it("refuses a footnote with nothing to read, one past the share's length, or too many", () => {
+    const note = (definitions: string) =>
+      validateCanvasDefinition(withBlocks([richText("intro", `Text[^a]\n\n${definitions}`)]));
+    expectPolicyCode(() => note("[^a]:"), "footnote-empty");
+    expectPolicyCode(() => note(`[^a]: ${"x".repeat(4_001)}`), "footnote-too-long");
+    const many = Array.from({ length: 513 }, (_, index) => `[^n${String(index)}]: Note.`);
+    expectPolicyCode(() => note(many.join("\n")), "footnotes-budget-exceeded");
+    expect(note(`[^a]: ${"x".repeat(4_000)}`).blocks).toHaveLength(1);
+  });
+
   it("leaves an earlier document's fragment links as they were written", () => {
     const older = (block: Record<string, unknown>) => ({ ...block, schemaVersion: 38 });
     const definition = validateCanvasDefinition({

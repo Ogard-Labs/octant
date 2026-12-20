@@ -142,13 +142,57 @@ function maskCode(text: string): string {
       }
       return " ".repeat(line.length);
     }
-    return line.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (span) => " ".repeat(span.length));
+    return maskCodeSpans(line);
   });
   return masked.join("\n");
 }
 
+/**
+ * A line with its code spans blanked to spaces. A run of backticks opens a
+ * span that the next run of the same length closes, and a run with no such
+ * partner is text. The runs are found in one pass and each length keeps a
+ * pointer that only moves forward, so a line of backticks costs its length.
+ */
+function maskCodeSpans(line: string): string {
+  const runs: { readonly start: number; readonly end: number }[] = [];
+  for (let at = line.indexOf("`"); at !== -1;) {
+    let end = at + 1;
+    while (line.charCodeAt(end) === 96) end += 1;
+    runs.push({ start: at, end });
+    at = line.indexOf("`", end);
+  }
+  if (runs.length < 2) return line;
+  // For each length, the runs that have it, in order, and how far its pointer has come.
+  const byLength = new Map<number, { readonly runs: number[]; next: number }>();
+  for (const [index, run] of runs.entries()) {
+    const length = run.end - run.start;
+    const same = byLength.get(length);
+    if (same === undefined) byLength.set(length, { runs: [index], next: 0 });
+    else same.runs.push(index);
+  }
+  let masked = "";
+  let cursor = 0;
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index];
+    if (run === undefined) break;
+    const same = byLength.get(run.end - run.start);
+    if (same === undefined) continue;
+    while ((same.runs[same.next] ?? Number.POSITIVE_INFINITY) <= index) same.next += 1;
+    const closer = same.runs[same.next];
+    const close = closer === undefined ? undefined : runs[closer];
+    if (closer === undefined || close === undefined) continue;
+    masked += line.slice(cursor, run.start) + " ".repeat(close.end - run.start);
+    cursor = close.end;
+    index = closer;
+  }
+  return masked + line.slice(cursor);
+}
+
+// A link's text holds no bracket, as Markdown reads it: in `[a [b](#block-x)`
+// the link is `[b]`. That also keeps the scan linear, since a run of `[`
+// never sends it back over text it has read.
 const CROSS_REFERENCE =
-  /\[([^\]\n]*)\]\(#block-([A-Za-z0-9][A-Za-z0-9._:-]{0,127})(?:\s+"[^"\n]*")?\)/g;
+  /\[([^[\]\n]*)\]\(#block-([A-Za-z0-9][A-Za-z0-9._:-]{0,127})(?:\s+"[^"\n]*")?\)/g;
 
 export interface CanvasCrossReference {
   readonly start: number;
@@ -236,7 +280,7 @@ export function canvasInlineReferenceHref(reference: CanvasInlineReference): str
   return `octant:${reference.kind}/${reference.id}`;
 }
 
-const INLINE_REFERENCE_LINK = /\[([^\]\n]*)\]\(\s*(octant:[^\s)]*)(?:\s+"[^"\n]*")?\s*\)/giu;
+const INLINE_REFERENCE_LINK = /\[([^[\]\n]*)\]\(\s*(octant:[^\s)]*)(?:\s+"[^"\n]*")?\s*\)/giu;
 // Every place Markdown reads a link's address: an inline link, an angle
 // autolink, and a reference definition.
 const OCTANT_ADDRESS = /(?:\]\(\s*<?|<|^ {0,3}\[(?!\^)[^\]\n]+\]:\s*<?)octant:/gimu;
@@ -273,32 +317,47 @@ export function canvasMalformedInlineReferences(
   for (const block of blocks) {
     const prose = canvasBlockProse(block);
     if (prose === undefined || !/octant:/iu.test(prose)) continue;
-    let masked = maskCode(prose);
-    for (const match of masked.matchAll(INLINE_REFERENCE_LINK)) {
+    const code = maskCode(prose);
+    // Each well-formed link is blanked in one pass, so many links cost the text's length.
+    let masked = "";
+    let cursor = 0;
+    for (const match of code.matchAll(INLINE_REFERENCE_LINK)) {
       const href = match[2] ?? "";
       if (canvasInlineReference(href) === undefined) {
         malformed.push({ blockId: String(block.blockId), href });
         continue;
       }
-      masked =
-        masked.slice(0, match.index) +
-        " ".repeat(match[0].length) +
-        masked.slice(match.index + match[0].length);
+      masked += code.slice(cursor, match.index) + " ".repeat(match[0].length);
+      cursor = match.index + match[0].length;
     }
+    masked += code.slice(cursor);
+    const seen = new Set(
+      malformed
+        .filter((entry) => entry.blockId === String(block.blockId))
+        .map((entry) => entry.href),
+    );
+    const address = /octant:[^\s)>]*/iuy;
     for (const match of masked.matchAll(OCTANT_ADDRESS)) {
-      const start = match.index + match[0].length - "octant:".length;
-      const href = /^octant:[^\s)>]*/iu.exec(masked.slice(start))?.[0] ?? "octant:";
-      if (
-        !malformed.some((entry) => entry.blockId === String(block.blockId) && entry.href === href)
-      ) {
-        malformed.push({ blockId: String(block.blockId), href });
-      }
+      address.lastIndex = match.index + match[0].length - "octant:".length;
+      const href = address.exec(masked)?.[0] ?? "octant:";
+      if (seen.has(href)) continue;
+      seen.add(href);
+      malformed.push({ blockId: String(block.blockId), href });
     }
   }
   return malformed;
 }
 
 // ── Footnotes ──────────────────────────────────────────────────────────────
+
+/**
+ * The most footnotes a document holds, and the longest a note reads as plain
+ * text. The write policy and the share hold notes to the same numbers, so a
+ * document the host admits is one it can share; the share contract keeps its
+ * own copy of them, and a test holds the two equal.
+ */
+export const CANVAS_DOCUMENT_MAX_FOOTNOTES = 512;
+export const CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH = 4_000;
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^([^\]\s]{1,64})\]:[ \t]?(.*)$/;
 const FOOTNOTE_REFERENCE = /\[\^([^\]\s]{1,64})\](?!:)/g;
@@ -634,7 +693,7 @@ export function canvasDocumentChecks(
           });
         }
       }
-      for (const match of maskCode(prose).matchAll(/!\[([^\]\n]*)\]\(/g)) {
+      for (const match of maskCode(prose).matchAll(/!\[([^[\]\n]*)\]\(/g)) {
         const alt = (match[1] ?? "").trim();
         if (alt.length === 0 || GENERIC_ALT.test(alt) || FILE_NAME_ALT.test(alt)) {
           checks.push({
@@ -843,44 +902,133 @@ export type CanvasPseudocodeRun =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "keyword" | "comment" | "string" | "number"; readonly text: string };
 
+function isWordCharacter(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function isDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
+
+/** Where a line ends: its newline, or the end of the code. */
+function lineEnd(code: string, from: number): number {
+  const end = code.indexOf("\n", from);
+  return end === -1 ? code.length : end;
+}
+
+/**
+ * Where a quoted string that opens at `from` closes: the next quote of its
+ * kind that no backslash escapes, before the line ends. Otherwise the
+ * position where reading it stopped, so no later quote of the same kind
+ * before that position is tried again: its string would stop there too.
+ */
+function closingQuote(
+  code: string,
+  from: number,
+): { readonly closed: boolean; readonly at: number } {
+  const quote = code[from];
+  let at = from + 1;
+  while (at < code.length) {
+    const char = code[at];
+    if (char === quote) return { closed: true, at };
+    if (char === "\n") break;
+    if (char === "\\") {
+      const next = code[at + 1];
+      if (
+        next === undefined ||
+        next === "\n" ||
+        next === "\r" ||
+        next === "\u2028" ||
+        next === "\u2029"
+      ) {
+        break;
+      }
+      at += 2;
+      continue;
+    }
+    at += 1;
+  }
+  return { closed: false, at };
+}
+
+/**
+ * A number that starts at `from`, when one does: digits after no word
+ * character, then a fraction where one follows, and no word character after.
+ * Its end, or undefined.
+ */
+function numberEnd(code: string, from: number): number | undefined {
+  if (from > 0 && isWordCharacter(code.charCodeAt(from - 1))) return undefined;
+  let end = from;
+  while (isDigit(code.charCodeAt(end))) end += 1;
+  if (code[end] === "." && isDigit(code.charCodeAt(end + 1))) {
+    let fraction = end + 1;
+    while (isDigit(code.charCodeAt(fraction))) fraction += 1;
+    if (!isWordCharacter(code.charCodeAt(fraction))) return fraction;
+  }
+  return isWordCharacter(code.charCodeAt(end)) ? undefined : end;
+}
+
 /**
  * Pseudocode in runs a reader's eye can follow: its control words, comments
  * (`//` or `#` to the end of a line), quoted strings, and numbers. It names
  * no language, so it is read by these few shapes rather than a grammar, and
- * every character is kept in order.
+ * every character is kept in order. It is read by hand in one pass: a quote
+ * that finds no partner is not read again from a later quote, so code of
+ * quotes and backslashes costs its length.
  */
 export function canvasPseudocodeRuns(code: string): ReadonlyArray<CanvasPseudocodeRun> {
   const runs: CanvasPseudocodeRun[] = [];
-  const pattern =
-    /(\/\/[^\n]*|#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)/g;
-  let cursor = 0;
   let plain = "";
-  const flush = () => {
+  const push = (kind: Exclude<CanvasPseudocodeRun["kind"], "text">, text: string) => {
     if (plain.length > 0) runs.push({ kind: "text", text: plain });
     plain = "";
+    runs.push({ kind, text });
   };
-  for (const match of code.matchAll(pattern)) {
-    plain += code.slice(cursor, match.index);
-    cursor = match.index + match[0].length;
-    const [whole, comment, quoted, number, word] = match;
-    const kind =
-      comment !== undefined
-        ? "comment"
-        : quoted !== undefined
-          ? "string"
-          : number !== undefined
-            ? "number"
-            : word !== undefined && PSEUDOCODE_KEYWORDS.has(word.toLowerCase())
-              ? "keyword"
-              : undefined;
-    if (kind === undefined) {
-      plain += whole;
+  /** For each quote, the position before which a string opening with it cannot close. */
+  const unclosedUntil = { '"': -1, "'": -1 };
+  let at = 0;
+  while (at < code.length) {
+    const char = code[at] ?? "";
+    if (char === "#" || (char === "/" && code[at + 1] === "/")) {
+      const end = lineEnd(code, at);
+      push("comment", code.slice(at, end));
+      at = end;
       continue;
     }
-    flush();
-    runs.push({ kind, text: whole });
+    if ((char === '"' || char === "'") && at >= unclosedUntil[char]) {
+      const close = closingQuote(code, at);
+      if (close.closed) {
+        push("string", code.slice(at, close.at + 1));
+        at = close.at + 1;
+        continue;
+      }
+      unclosedUntil[char] = close.at;
+    }
+    const point = code.charCodeAt(at);
+    if (isDigit(point)) {
+      const end = numberEnd(code, at);
+      if (end !== undefined) {
+        push("number", code.slice(at, end));
+        at = end;
+        continue;
+      }
+    } else if (isWordCharacter(point)) {
+      let end = at + 1;
+      while (isWordCharacter(code.charCodeAt(end))) end += 1;
+      const word = code.slice(at, end);
+      if (PSEUDOCODE_KEYWORDS.has(word.toLowerCase())) push("keyword", word);
+      else plain += word;
+      at = end;
+      continue;
+    }
+    plain += char;
+    at += 1;
   }
-  plain += code.slice(cursor);
-  flush();
+  if (plain.length > 0) runs.push({ kind: "text", text: plain });
   return runs;
 }

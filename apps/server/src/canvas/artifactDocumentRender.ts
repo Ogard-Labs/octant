@@ -563,7 +563,7 @@ function renderDocument(
           written,
           lookDocumentStyle(definition.designSystem),
           head,
-          canvasPrintPageCss(definition.document),
+          canvasPrintPageCss(readablePage(definition.document)),
         )
       : markdownDocument(title, written, head);
   return {
@@ -643,6 +643,27 @@ interface DocumentHead {
   readonly meta?: string;
   readonly status?: { readonly label: string; readonly tone: CanvasStatusTone };
   readonly cover: boolean;
+}
+
+/**
+ * The page setup with its running header and footer read as every other
+ * line the export writes, so a path or a secret in them leaves as
+ * "[redacted]", and one with nothing to read is left off the page.
+ */
+function readablePage(setup: CanvasDefinition["document"]): CanvasDefinition["document"] {
+  const page = setup?.page;
+  if (setup === undefined || page === undefined) return setup;
+  const { header, footer, ...rest } = page;
+  const top = header === undefined ? "" : reading(header);
+  const bottom = footer === undefined ? "" : reading(footer);
+  return {
+    ...setup,
+    page: {
+      ...rest,
+      ...(top.length === 0 ? {} : { header: top }),
+      ...(bottom.length === 0 ? {} : { footer: bottom }),
+    },
+  };
 }
 
 function documentHead(setup: CanvasDefinition["document"]): DocumentHead {

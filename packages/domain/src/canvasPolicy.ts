@@ -94,7 +94,12 @@ import {
 } from "./canvasDashboardLayout";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "./workConfinementPolicy";
 import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
+  canvasBlockProse,
+  canvasDocumentProse,
   canvasMalformedInlineReferences,
+  canvasPlainReading,
   canvasUnknownCrossReferences,
 } from "./canvasDocumentPolicy";
 
@@ -269,7 +274,10 @@ export type CanvasPolicyRejectionCode =
   | "dangling-map-route-marker"
   | "map-route-points-insufficient"
   | "unknown-cross-reference"
-  | "malformed-inline-reference";
+  | "malformed-inline-reference"
+  | "footnote-empty"
+  | "footnote-too-long"
+  | "footnotes-budget-exceeded";
 
 export class CanvasPolicyRejected extends Error {
   override readonly name = "CanvasPolicyRejected";
@@ -3161,25 +3169,76 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
  * From the finished-document version on, text that links to a block by
  * `#block-<blockId>` must name a block of the document, so a reference never
  * points at nothing. From the inline-reference version on, an `octant:`
- * address must be an inline link naming a Canvas or a thread. An earlier
- * document's links are left as they were written.
+ * address must be an inline link naming a Canvas or a thread. Each block is
+ * held to the version it declares, as a diagram's roles are: a revision
+ * re-declares an older document at the current version, and the blocks it
+ * leaves as they were keep their links as they were written.
  */
 function validateDocumentReferences(definition: CanvasDefinition): void {
   if (definition.schemaVersion < CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
-  const unknown = canvasUnknownCrossReferences(definition.blocks)[0];
+  const declared = new Map(
+    definition.blocks.map((block) => [String(block.blockId), block.schemaVersion]),
+  );
+  const since = (blockId: string, version: number) => (declared.get(blockId) ?? 0) >= version;
+  const unknown = canvasUnknownCrossReferences(definition.blocks).find((reference) =>
+    since(reference.blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
+  );
   if (unknown !== undefined) {
     reject(
       "unknown-cross-reference",
       `Canvas block ${unknown.blockId} links to #block-${unknown.target}, which this document does not hold.`,
     );
   }
+  validateFootnotes(definition, (blockId) =>
+    since(blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
+  );
   if (definition.schemaVersion < CANVAS_INLINE_REFERENCES_SCHEMA_VERSION) return;
-  const malformed = canvasMalformedInlineReferences(definition.blocks)[0];
+  const malformed = canvasMalformedInlineReferences(definition.blocks).find((reference) =>
+    since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION),
+  );
   if (malformed !== undefined) {
     reject(
       "malformed-inline-reference",
       `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>).`,
     );
+  }
+}
+
+/**
+ * A note the share reads as plain text must say something and stay within
+ * the share's bounds, and the document holds no more notes than the share
+ * carries. Only notes in blocks written since the finished-document version
+ * count, as their links do.
+ */
+function validateFootnotes(
+  definition: CanvasDefinition,
+  checked: (blockId: string) => boolean,
+): void {
+  if (!definition.blocks.some((block) => canvasBlockProse(block)?.includes("[^") === true)) return;
+  const prose = canvasDocumentProse(definition.blocks);
+  let held = 0;
+  for (const note of prose.footnotes.notes) {
+    if (!checked(note.blockId)) continue;
+    held += 1;
+    if (held > CANVAS_DOCUMENT_MAX_FOOTNOTES) {
+      reject(
+        "footnotes-budget-exceeded",
+        `Canvas holds more than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTES)} footnotes.`,
+      );
+    }
+    const text = canvasPlainReading(note.text, prose).trim();
+    if (text.length === 0) {
+      reject(
+        "footnote-empty",
+        `Canvas block ${note.blockId} defines footnote [^${note.label}] with nothing to read.`,
+      );
+    }
+    if (text.length > CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH) {
+      reject(
+        "footnote-too-long",
+        `Canvas block ${note.blockId} writes footnote [^${note.label}] longer than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH)} characters.`,
+      );
+    }
   }
 }
 

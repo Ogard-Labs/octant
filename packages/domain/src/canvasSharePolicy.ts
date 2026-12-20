@@ -2,6 +2,8 @@ import { trimTrailingUrlPunctuation } from "./trimTrailing";
 import { designBrandTokenRefusal, withDrawnDesignAssetAddresses } from "./canvasDesignFrameKit";
 import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
 import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
   canvasDocumentProse,
   canvasPlainProse,
   canvasPlainReading,
@@ -813,6 +815,12 @@ function documentShareBlocks(
  * each figure's number and caption, and its footnotes as plain text. Absent
  * when the Canvas carries none of them, so an older share keeps its shape.
  */
+function clippedNote(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH) return trimmed;
+  return `${trimmed.slice(0, CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH - 1).trimEnd()}…`;
+}
+
 function sharedDocumentSetup(
   definition: Pick<CanvasDefinition, "document">,
   prose: CanvasDocumentProse,
@@ -823,10 +831,16 @@ function sharedDocumentSetup(
     label: figure.label,
     caption: canvasPlainReading(figure.caption, prose),
   }));
-  const notes = prose.footnotes.notes.map((note) => ({
-    number: note.number,
-    text: canvasPlainReading(note.text, prose),
-  }));
+  // The write policy holds notes to these bounds from the finished-document
+  // version on; a block written before it is held here, so an older Canvas
+  // still shares: a note with nothing to read is left out, a long one is cut.
+  const notes = prose.footnotes.notes
+    .slice(0, CANVAS_DOCUMENT_MAX_FOOTNOTES)
+    .map((note) => ({
+      number: note.number,
+      text: clippedNote(canvasPlainReading(note.text, prose)),
+    }))
+    .filter((note) => note.text.length > 0);
   const shared: CanvasShareDocumentSetup = {
     ...(setup?.subtitle === undefined ? {} : { subtitle: setup.subtitle }),
     ...(setup?.byline === undefined ? {} : { byline: setup.byline }),

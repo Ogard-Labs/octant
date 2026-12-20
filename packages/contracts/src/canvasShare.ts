@@ -264,10 +264,18 @@ export const CanvasShareFigure = Schema.Struct({
 });
 export type CanvasShareFigure = typeof CanvasShareFigure.Type;
 
+/**
+ * The most notes a share carries and the longest one reads. The host's write
+ * policy holds a document's footnotes to the same numbers, so what it admits
+ * it can share.
+ */
+export const CANVAS_SHARE_MAX_FOOTNOTES = 512;
+export const CANVAS_SHARE_MAX_FOOTNOTE_LENGTH = 4_000;
+
 /** One footnote, numbered across the document, as plain text. */
 export const CanvasShareFootnote = Schema.Struct({
-  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 512 })),
-  text: shareSafeText(4_000),
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_SHARE_MAX_FOOTNOTES })),
+  text: shareSafeText(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH),
 });
 export type CanvasShareFootnote = typeof CanvasShareFootnote.Type;
 
@@ -284,7 +292,9 @@ export const CanvasShareDocumentSetup = Schema.Struct({
   status: Schema.optional(CanvasDocumentStatus),
   contents: Schema.optional(Schema.Literal(true)),
   figures: Schema.optional(Schema.Array(CanvasShareFigure).check(Schema.isMaxLength(128))),
-  notes: Schema.optional(Schema.Array(CanvasShareFootnote).check(Schema.isMaxLength(512))),
+  notes: Schema.optional(
+    Schema.Array(CanvasShareFootnote).check(Schema.isMaxLength(CANVAS_SHARE_MAX_FOOTNOTES)),
+  ),
 });
 export type CanvasShareDocumentSetup = typeof CanvasShareDocumentSetup.Type;
 

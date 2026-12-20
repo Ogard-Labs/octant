@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasDefinition,
   decodeCanvasId,
   decodeCanvasVersion,
 } from "@octant/contracts/canvas";
 import {
   admitCanvasRevise,
   admitCanvasVersionRestore,
+  applyAuthoredRevision,
   applyPromptRefinement,
   buildRevisionVersion,
   clampRevisionProvenance,
@@ -501,5 +504,45 @@ describe("canvasRevisionPolicy", () => {
       expect(restored.next.definition.directions).toBeUndefined();
       expect(restored.next.definition.document).toBeUndefined();
     }
+  });
+});
+
+describe("an authored revision of an older Canvas", () => {
+  const older = decodeCanvasDefinition({
+    ...definition,
+    schemaVersion: 35,
+    blocks: [
+      {
+        blockId: "intro",
+        schemaVersion: 35,
+        kind: "rich-text",
+        text: "See [above](#block-gone) and [a file](octant:file/notes).",
+      },
+    ],
+  });
+  const written = (text: string) =>
+    decodeCanvasBlock({
+      blockId: "added",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text,
+    });
+
+  it("keeps the links of the blocks it leaves as they were written", () => {
+    const revised = applyAuthoredRevision(older, [
+      ...older.blocks,
+      written("See [the introduction](#block-intro)."),
+    ]);
+    expect(revised.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+    expect(revised.blocks.map((block) => block.schemaVersion)).toEqual([35, CANVAS_SCHEMA_VERSION]);
+  });
+
+  it("holds a block written at the current version to the links it makes", () => {
+    expect(() =>
+      applyAuthoredRevision(older, [...older.blocks, written("See [below](#block-missing).")]),
+    ).toThrow(/block-missing/u);
+    expect(() =>
+      applyAuthoredRevision(older, [...older.blocks, written("See [a file](octant:file/notes).")]),
+    ).toThrow(/octant:file/u);
   });
 });

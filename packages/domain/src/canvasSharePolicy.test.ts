@@ -8,11 +8,17 @@ import { decodeCanvasComment } from "@octant/contracts/canvas-board";
 import {
   CANVAS_SHARE_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+  CANVAS_SHARE_MAX_FOOTNOTE_LENGTH,
+  CANVAS_SHARE_MAX_FOOTNOTES,
   CANVAS_SHARE_SCHEMA_VERSION,
   decodeCanvasStaticExportDocument,
   decodeCanvasStaticExportRequest,
 } from "@octant/contracts/canvas-share";
 import { describe, expect, it } from "vitest";
+import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
+} from "./canvasDocumentPolicy";
 import { barListExamples } from "./canvasBarListExamples";
 import {
   chartExamples,
@@ -331,6 +337,39 @@ describe("Canvas share policy", () => {
       },
       { ...plainChart, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION },
     ]);
+  });
+
+  it("holds a document's notes to the bounds the write policy holds them to", () => {
+    expect(CANVAS_DOCUMENT_MAX_FOOTNOTES).toBe(CANVAS_SHARE_MAX_FOOTNOTES);
+    expect(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH).toBe(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH);
+  });
+
+  it("shares an older block's notes within the share's bounds", () => {
+    // A block written before the finished-document version is not held to the
+    // note bounds when it is saved, so the share holds it instead.
+    const older = {
+      blockId: "intro",
+      schemaVersion: 38,
+      kind: "rich-text",
+      text: `One[^a] two[^b]\n\n[^a]:\n[^b]: ${"long ".repeat(1_000).trim()}`,
+    } as const;
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [older],
+        },
+      }),
+      context,
+    });
+    const notes = receipt.document.document?.notes ?? [];
+    expect(notes.map((note) => note.number)).toEqual([2]);
+    expect(notes[0]?.text).toHaveLength(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH);
+    expect(notes[0]?.text.endsWith("…")).toBe(true);
   });
 
   it("shares a funnel, a radar, and a sankey with every stage, axis, and flow", () => {
