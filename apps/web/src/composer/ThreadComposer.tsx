@@ -653,6 +653,23 @@ function ComposerSendCell(props: {
     stopAction.onStop();
     return true;
   });
+  // Send leaves while a turn runs and the prompt is empty, and Stop takes its
+  // place. A person who pressed Send had the focus on it: the focus goes back
+  // to the prompt, where the next message is typed, and not to the page.
+  const cellRef = useRef<HTMLDivElement>(null);
+  const sendHeldFocus = useRef(false);
+  const sendGone =
+    props.actions.kind === "send-or-stop" &&
+    props.actions.sending &&
+    props.actions.send.empty === true;
+  useLayoutEffect(() => {
+    if (!sendGone || !sendHeldFocus.current) return;
+    sendHeldFocus.current = false;
+    cellRef.current
+      ?.closest(".thread-composer__surface")
+      ?.querySelector<HTMLElement>(".composer-input")
+      ?.focus();
+  }, [sendGone]);
   if (props.actions.kind === "send") {
     const { send } = props.actions;
     return (
@@ -680,7 +697,7 @@ function ComposerSendCell(props: {
   // Stop steps back to a quiet control beside it.
   const stopInPlace = sending && send.empty === true;
   return (
-    <div className="composer-field__actions">
+    <div className="composer-field__actions" ref={cellRef}>
       {props.dictate}
       {sending && stop.forceStop !== undefined ? (
         <OctantButton
@@ -710,7 +727,13 @@ function ComposerSendCell(props: {
           aria-describedby={props.compactingNoteId}
           aria-label={send.ariaLabel}
           disabled={refused}
+          onBlur={() => {
+            sendHeldFocus.current = false;
+          }}
           {...(send.onSend === undefined ? {} : { onClick: send.onSend })}
+          onFocus={() => {
+            sendHeldFocus.current = true;
+          }}
           size="icon"
           type="button"
           variant="default"
