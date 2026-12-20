@@ -179,7 +179,9 @@ describe("what a template keeps", () => {
       kind: "deck",
       title: "Launch talk",
       slides: slides.map((blockId) =>
-        blockId === "photo" ? { blockId, title: "The team" } : { blockId },
+        blockId === "photo"
+          ? { slideId: blockId, blockId, title: "The team" }
+          : { slideId: blockId, blockId },
       ),
     });
     const saved = (blocks: ReadonlyArray<unknown>) => {

@@ -721,7 +721,9 @@ describe("canvas export service", () => {
     // Nor is one offered.
     const formats = service
       .offers(canvasId)
-      ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID)?.formats;
+      ?.targets.find(
+        (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
+      )?.formats;
     expect(formats).toContain("png");
     expect(formats).not.toContain("pptx");
 
