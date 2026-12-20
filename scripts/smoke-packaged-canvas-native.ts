@@ -656,13 +656,13 @@ const timer = setInterval(() => {
       (snapshot) => hasText(snapshot, "Settings") && hasText(snapshot, "Search settings"),
     );
     await leaveSettings("back-to-app-target");
-    await observeUntil("fixture-project", (snapshot) => hasText(snapshot, "Canvas fixtures"));
-    await runBoundedCommand(
-      nativeControllerPath,
-      ["click", String(ownPid), join(artifacts, "fixture-project-target.png"), "Canvas fixtures"],
-      process.env,
-      8000,
+    // By status lists the thread directly, without its Project heading.
+    const threadTitle = "Weekly signups brief";
+    await observeUntil(
+      "fixture-thread",
+      (snapshot) => !hasText(snapshot, "Search settings") && hasExactText(snapshot, threadTitle),
     );
+    await nativeInput("fixture-thread-target", "click", threadTitle, threadTitle);
     // The click leaves the pointer on the sidebar row, whose hover card opens
     // over the start of the transcript. In the hosted runner's window that card
     // was observed covering the start of the Canvas sentence this stage reads
@@ -734,19 +734,8 @@ const timer = setInterval(() => {
       8000,
     );
     await waitForSettings(false);
-    // The label focuses its associated input. Shift+Tab reaches the immediately
-    // preceding Public links switch; the journal, not the key event, proves it.
-    await runBoundedCommand(
-      nativeControllerPath,
-      [
-        "toggle-before-field",
-        String(ownPid),
-        join(artifacts, "public-links-toggle-target.png"),
-        "Service address",
-      ],
-      process.env,
-      8000,
-    );
+    // The Service address disclosure can precede the field in the tab order.
+    await nativeInput("public-links-toggle-target", "click-described", "Public links");
     await waitForSettings(true);
     await observeUntil("public-links-configured", (snapshot) =>
       hasText(snapshot, ownService.publicUrl),
@@ -763,62 +752,20 @@ const timer = setInterval(() => {
       8000,
     );
     await observeUntil("canvas-start", (snapshot) => hasText(snapshot, "Signups this week"));
-    await runBoundedCommand(
-      nativeControllerPath,
-      [
-        "focus-before-text",
-        String(ownPid),
-        join(artifacts, "canvas-open-focus-target.png"),
-        "Signups this week",
-      ],
-      process.env,
-      8000,
-    );
-    await observeUntil("canvas-open-control", (snapshot) => hasText(snapshot, "Open Canvas"));
-    await runBoundedCommand(
-      nativeControllerPath,
-      ["enter", String(ownPid), join(artifacts, "canvas-open-tab-target.png"), "Open Canvas"],
-      process.env,
-      8000,
-    );
+    await nativeInput("canvas-open-tab-target", "click-described", "Open Canvas");
     await observeUntil(
       "canvas-tab",
       (snapshot) => hasText(snapshot, "v1") && hasText(snapshot, "Signups this week"),
     );
-    // The tab's actions menu is opened by its own name. The route used to
-    // focus whatever control came before the Canvas's first text and press
-    // Enter; since the tab gained a tool rail that control is a tool, so the
-    // menu never opened.
-    await runBoundedCommand(
-      nativeControllerPath,
-      [
-        "click-described",
-        String(ownPid),
-        join(artifacts, "canvas-actions-menu-target.png"),
-        "More Canvas actions",
-      ],
-      process.env,
-      8000,
-    );
+    await nativeInput("canvas-actions-menu-target", "click-described", "More Canvas actions");
     await observeUntil("canvas-actions", (snapshot) => hasText(snapshot, "Export"));
-    await runBoundedCommand(
-      nativeControllerPath,
-      [
-        "choose-native-menu-item",
-        String(ownPid),
-        join(artifacts, "canvas-export-target.png"),
-        "Export",
-        "Export…",
-      ],
-      process.env,
-      8000,
-    );
+    await nativeInput("canvas-export-target", "click-described", "Export…");
     const exportPanel = await observeUntil(
       "canvas-export",
       (snapshot) => hasText(snapshot, "Review export") && hasText(snapshot, "Public link"),
     );
     // This is the selected trigger actually observed in the first export
-    // panel. Opening its native menu grants nothing; only the exact owned
+    // panel. Opening the picker grants nothing; only the exact owned
     // Public link card below is eligible for approval. OCR reads the trigger's
     // em dash as a hyphen at the 13px interface size ("sharehtml.org - Ready"
     // on the hosted runner), so the row is matched as the menu row below is
@@ -829,7 +776,7 @@ const timer = setInterval(() => {
     if (destinationTrigger === undefined)
       throw Error("The observed sharehtml.org destination trigger is absent.");
     await nativeInput("destination-trigger", "click", destinationTrigger.text);
-    const destinationMenu = await observeUntil("destination-native-menu", (snapshot) =>
+    const destinationMenu = await observeUntil("destination-menu", (snapshot) =>
       snapshot.texts.some((row) => /^Public link [—-] Ready$/.test(row.text)),
     );
     const publicLinkOption = destinationMenu.texts.find((row) =>
@@ -838,9 +785,9 @@ const timer = setInterval(() => {
     if (publicLinkOption === undefined) throw Error("The observed Public link menu row is absent.");
     await nativeInput(
       "destination-public-link",
-      "choose-native-menu-item",
+      "click",
       publicLinkOption.text,
-      "Public link — Ready",
+      publicLinkOption.text,
     );
     await observeUntil("destination-public-link-selected", (snapshot) =>
       hasText(snapshot, "Canvas page"),
@@ -974,13 +921,12 @@ const timer = setInterval(() => {
         `${stage}-canvas-tab`,
         (snapshot) => hasText(snapshot, "v1") && hasText(snapshot, "Signups this week"),
       );
-      // By name, as the first opening of this menu is: the control before the
-      // Canvas's first text is a tool now.
-      await nativeInput(`${stage}-open-actions`, "click-described", "More Canvas actions");
-      await observeUntil(`${stage}-actions`, (snapshot) => hasText(snapshot, "Share"));
-      await nativeInput(`${stage}-share`, "choose-native-menu-item", "Share", "Share…");
-      await observeUntil(`${stage}-share-dialog`, (snapshot) => hasExactText(snapshot, "Share"));
-      await nativeInput(`${stage}-public-links-scroll`, "scroll-bottom", "Share");
+      // Chat opens a tab with its own Share button. The dialog heading
+      // repeats that label, so scroll over the description inside the dialog.
+      await nativeInput(`${stage}-share`, "click-described", "Share");
+      const description = "read-only snapshot";
+      await observeUntil(`${stage}-share-dialog`, (snapshot) => hasText(snapshot, description));
+      await nativeInput(`${stage}-public-links-scroll`, "scroll-bottom", description);
       return await observeUntil(
         `${stage}-public-links`,
         (snapshot) => !active || (hasText(snapshot, "Copy link") && hasText(snapshot, "Revoke")),
@@ -1475,7 +1421,7 @@ const timer = setInterval(() => {
         watchdogProcessId: watchdog?.pid,
         port,
         nativeInput:
-          "WindowServer/Vision, guarded CoreGraphics events and exact owned native menu AXPress",
+          "WindowServer/Vision, named accessibility controls and guarded CoreGraphics events",
         testHead: process.env.GITHUB_SHA,
         nativeSetupSkip: true,
         nativeSettings: true,
