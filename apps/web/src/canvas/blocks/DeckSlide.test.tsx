@@ -210,7 +210,7 @@ describe("a slide drawn in the audience's window", () => {
         </div>
       );
     }
-    render(createPortal(<Measured />, page.body));
+    const { unmount } = render(createPortal(<Measured />, page.body));
     const measured = page.querySelector('[data-testid="measured"]');
     expect(observed).toEqual([measured]);
     act(() => {
@@ -220,6 +220,8 @@ describe("a slide drawn in the audience's window", () => {
       );
     });
     expect(measured?.textContent).toBe("1280x720");
+    // Unmount while the frame's document still holds the slide.
+    unmount();
     frame.remove();
   });
 });

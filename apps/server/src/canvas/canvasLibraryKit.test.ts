@@ -113,8 +113,9 @@ describe("the offline library kit on this host", () => {
       pinned.map(([, file]) => `dist/canvas-kit/${file.copy}`).sort(),
     );
     for (const [packageName, file] of pinned) {
+      // Two files may go to one folder, so a copy is matched by its source's name as well.
       const copy = copies.find(
-        ([, to]) => `${to}/${basename(file.copy)}` === `dist/canvas-kit/${file.copy}`,
+        ([from, to]) => `${to}/${basename(from)}` === `dist/canvas-kit/${file.copy}`,
       );
       expect(copy?.[0]).toBe(`../../node_modules/${packageName}/${file.path}`);
       expect(dirname(`dist/canvas-kit/${file.copy}`)).toBe(copy?.[1]);
