@@ -2133,7 +2133,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sidebar" })).toBeInTheDocument();
     const projects = within(screen.getByRole("group", { name: "Sidebar view" })).getByRole(
       "button",
-      { name: "Projects" },
+      { name: "Project tree" },
     );
     expect(projects).toHaveFocus();
     expect(projects).toHaveAttribute("aria-pressed", "true");
