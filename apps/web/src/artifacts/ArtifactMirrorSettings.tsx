@@ -77,7 +77,6 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
             aria-expanded={open}
             aria-label={open ? "Hide file mirroring settings" : "Configure file mirroring"}
             onClick={() => setOpen((currentOpen) => !currentOpen)}
-            size="sm"
             type="button"
             variant="ghost"
           >

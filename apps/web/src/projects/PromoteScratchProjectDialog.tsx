@@ -1,3 +1,4 @@
+import "../styles/project-folder-fields.css";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import { OctantAlert } from "../ui/base/OctantAlert";

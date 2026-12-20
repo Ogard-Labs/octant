@@ -24,6 +24,7 @@ import { useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
 import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -44,6 +45,8 @@ export interface CanvasExportPanelProps {
   readonly onExportFolderChosen?: () => void;
   /** Preselects a destination, such as the public link an Update starts from. */
   readonly initialTargetId?: string;
+  /** Closes the dialog without exporting; absent, the form offers no Cancel. */
+  readonly onClose?: () => void;
 }
 
 const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
@@ -304,49 +307,68 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
             void prepare();
           }}
         >
-          <OctantSelectField
-            aria-label="Destination"
-            id="canvas-export-destination"
-            onValueChange={setTargetId}
-            options={props.offers.targets.map((target) => ({
-              id: String(target.targetId),
-              label: destinationLabel(target),
-              disabled: target.status !== "ready",
-              ...(target.message === undefined ? {} : { disabledReason: target.message }),
-            }))}
-            value={targetId}
-          />
-          <ul className="canvas-export__statuses">
+          {/* Each choice under its own label, as Link expires is below: two
+              unnamed fields with a run of words between them read as one
+              block of text. */}
+          <label className="canvas-export__field">
+            <span>Destination</span>
+            <OctantSelectField
+              aria-label="Destination"
+              id="canvas-export-destination"
+              onValueChange={setTargetId}
+              options={props.offers.targets.map((target) => ({
+                id: String(target.targetId),
+                label: destinationLabel(target),
+                disabled: target.status !== "ready",
+                ...(target.message === undefined ? {} : { disabledReason: target.message }),
+              }))}
+              value={targetId}
+            />
+          </label>
+          <ul className="canvas-export__statuses canvas-export__destinations">
             {props.offers.targets.map((target) => (
               <li key={String(target.targetId)}>
-                <span>{target.label}</span>
-                <span>{STATUS_LABEL[target.status]}</span>
-                {target.message === undefined ? null : <span>{target.message}</span>}
+                <span className="canvas-export__destination-name">{target.label}</span>
+                <span className="canvas-export__destination-state">
+                  {STATUS_LABEL[target.status]}
+                </span>
+                {target.message === undefined ? null : (
+                  <span className="canvas-export__destination-reason">{target.message}</span>
+                )}
               </li>
             ))}
           </ul>
-          <OctantSelectField
-            aria-label="Format"
-            id="canvas-export-format"
-            onValueChange={(value) => {
-              const next = formats.find((item) => item === value);
-              if (next !== undefined) setFormat(next);
-            }}
-            options={(formats.length === 0 ? (["markdown", "html"] as const) : formats).map(
-              (item) => ({
-                id: item,
-                label: FORMAT_LABEL[item],
-              }),
+          <label className="canvas-export__field">
+            <span>Format</span>
+            <OctantSelectField
+              aria-label="Format"
+              id="canvas-export-format"
+              onValueChange={(value) => {
+                const next = formats.find((item) => item === value);
+                if (next !== undefined) setFormat(next);
+              }}
+              options={(formats.length === 0 ? (["markdown", "html"] as const) : formats).map(
+                (item) => ({
+                  id: item,
+                  label: FORMAT_LABEL[item],
+                }),
+              )}
+              value={chosenFormat ?? "markdown"}
+            />
+          </label>
+          <OctantDialogFooter>
+            {props.onClose === undefined ? null : (
+              <OctantButton onClick={props.onClose} type="button" variant="outline">
+                Cancel
+              </OctantButton>
             )}
-            value={chosenFormat ?? "markdown"}
-          />
-          <OctantButton
-            disabled={busy || selected?.status !== "ready" || chosenFormat === undefined}
-            type="submit"
-            variant="secondary"
-          >
-            {busy ? "Preparing…" : "Review export"}
-          </OctantButton>
+            <OctantButton
+              disabled={busy || selected?.status !== "ready" || chosenFormat === undefined}
+              type="submit"
+            >
+              {busy ? "Preparing…" : "Review export"}
+            </OctantButton>
+          </OctantDialogFooter>
         </form>
       ) : (
         // The export's ask has the family's head, question and answers, but

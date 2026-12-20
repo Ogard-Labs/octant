@@ -11,18 +11,25 @@ import {
   type OctantChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isApplePlatform, isDesktopApp } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
+import {
+  SETTINGS_REVEAL_EVENT,
+  SettingRow,
+  SettingsEmptyRow,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
 import { useKeybindings, type KeybindingController } from "./useKeybindings";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import "../settings/settings-json-block.css";
 import "./keybinding-settings.css";
 
 type KeybindingAction = (typeof OCTANT_KEYBINDING_ACTIONS)[number];
@@ -48,6 +55,8 @@ export interface KeybindingSettingsProps {
   readonly controller?: KeybindingController;
   /** A Settings search or deep link landed on the shortcuts. */
   readonly focused?: boolean;
+  /** A Settings search or deep link landed on the JSON. */
+  readonly jsonFocused?: boolean;
 }
 
 /**
@@ -86,11 +95,18 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     );
   };
 
+  // Every area keeps its section while a search runs, so the page's "On this
+  // page" row keeps its links: an area with no match is hidden, not removed,
+  // and following its link clears the search. Removing it emptied the row and
+  // left a blank band where the links had been.
   const groups = OCTANT_KEYBINDING_ACTIONS.reduce<
     Array<{ readonly area: KeybindingArea; readonly actions: Array<KeybindingAction> }>
   >((result, action) => {
-    if (!matches(action)) return result;
     const group = result.find((candidate) => candidate.area === action.area);
+    if (!matches(action)) {
+      if (group === undefined) result.push({ area: action.area, actions: [] });
+      return result;
+    }
     if (group === undefined) {
       result.push({ area: action.area, actions: [action] });
     } else {
@@ -98,6 +114,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     }
     return result;
   }, []);
+  const nothingMatches = groups.every((group) => group.actions.length === 0);
+  const jsonErrorId = useId();
 
   const recordKeyEvent = useCallback(
     (actionId: OctantKeybindingActionId, event: globalThis.KeyboardEvent) => {
@@ -184,83 +202,90 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
               value={query}
             />
           </SettingRow>
+          {nothingMatches ? (
+            <SettingsEmptyRow>
+              No shortcuts match.{" "}
+              <OctantButton onClick={() => setQuery("")} type="button" variant="link">
+                Clear search
+              </OctantButton>
+            </SettingsEmptyRow>
+          ) : null}
         </div>
       </div>
-      {groups.length === 0 ? (
-        <OctantEmpty
-          detail="Search by what the shortcut does, or by its keys."
-          layout="line"
-          title={`No shortcut matches “${query.trim()}”.`}
-        />
-      ) : null}
       {groups.map((group) => {
         const headingId = `keybinding-settings-${group.area.toLowerCase()}`;
         return (
-          <SettingsSection id={headingId} key={group.area} title={group.area}>
-            <ul className="setgroup keybinding-settings__list">
-              {group.actions.map((action) => {
-                const chord = controller.keybindings.bindings.get(action.id);
-                const bound = chord === undefined ? "Not set" : chordKeys(chord, apple);
-                const custom =
-                  chord !== undefined &&
-                  formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp());
-                const shadowed = isShadowedKeybinding(controller.keybindings, action.id);
-                const conflict = shadowed ? conflictingLabel(action) : undefined;
-                return (
-                  <li key={action.id}>
-                    <span className="keybinding-settings__action">
-                      <span>{action.label}</span>
-                    </span>
-                    <OctantButton
-                      aria-label={`Change the chord for ${action.label}`}
-                      onBlur={() => {
-                        if (recording === action.id) {
-                          setRecording(undefined);
-                          setRecordError(undefined);
-                        }
-                      }}
-                      onClick={() => {
-                        setRecordError(undefined);
-                        setRecording(recording === action.id ? undefined : action.id);
-                      }}
-                      size="sm"
-                      variant={recording === action.id ? "secondary" : "ghost"}
-                    >
-                      {recording === action.id ? (
-                        "Press a chord…"
-                      ) : chord === undefined ? (
-                        bound
-                      ) : (
-                        <OctantKbd form="cap">{bound}</OctantKbd>
-                      )}
-                    </OctantButton>
-                    {custom ? (
-                      <OctantButton
-                        aria-label={`Reset ${action.label} to its default chord`}
-                        onClick={() => controller.reset(action.id)}
-                        size="sm"
-                        variant="ghost"
-                      >
-                        Reset
-                      </OctantButton>
-                    ) : null}
-                    {recording === action.id && recordError !== undefined ? (
-                      /* ui-boundary-exception: inline-field-error */
-                      <p className="keybinding-settings__warning" role="alert">
-                        {recordError}
-                      </p>
-                    ) : null}
-                    {shadowed ? (
-                      <span className="keybinding-settings__warning" role="note">
-                        Shares {bound} with {conflict === undefined ? "another action" : conflict}{" "}
-                        and will not run.
+          <FilteredArea
+            hidden={group.actions.length === 0}
+            key={group.area}
+            onReveal={() => setQuery("")}
+          >
+            <SettingsSection id={headingId} title={group.area}>
+              <ul className="setgroup keybinding-settings__list">
+                {group.actions.map((action) => {
+                  const chord = controller.keybindings.bindings.get(action.id);
+                  const bound = chord === undefined ? "Not set" : chordKeys(chord, apple);
+                  const custom =
+                    chord !== undefined &&
+                    formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp());
+                  const shadowed = isShadowedKeybinding(controller.keybindings, action.id);
+                  const conflict = shadowed ? conflictingLabel(action) : undefined;
+                  return (
+                    <li key={action.id}>
+                      <span className="keybinding-settings__action">
+                        <span>{action.label}</span>
                       </span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </SettingsSection>
+                      <OctantButton
+                        aria-label={`Change the chord for ${action.label}`}
+                        onBlur={() => {
+                          if (recording === action.id) {
+                            setRecording(undefined);
+                            setRecordError(undefined);
+                          }
+                        }}
+                        onClick={() => {
+                          setRecordError(undefined);
+                          setRecording(recording === action.id ? undefined : action.id);
+                        }}
+                        size="sm"
+                        variant={recording === action.id ? "secondary" : "ghost"}
+                      >
+                        {recording === action.id ? (
+                          "Press a chord…"
+                        ) : chord === undefined ? (
+                          <span className="keybinding-settings__unset">{bound}</span>
+                        ) : (
+                          <OctantKbd form="cap">{bound}</OctantKbd>
+                        )}
+                      </OctantButton>
+                      {custom ? (
+                        <OctantButton
+                          aria-label={`Reset ${action.label} to its default chord`}
+                          onClick={() => controller.reset(action.id)}
+                          size="sm"
+                          variant="ghost"
+                        >
+                          Reset
+                        </OctantButton>
+                      ) : null}
+                      {recording === action.id && recordError !== undefined ? (
+                        /* ui-boundary-exception: inline-field-error */
+                        <p className="keybinding-settings__warning" role="alert">
+                          {recordError}
+                        </p>
+                      ) : null}
+                      {shadowed ? (
+                        <span className="keybinding-settings__warning" role="note">
+                          Shares {bound} with {conflict === undefined ? "another action" : conflict}{" "}
+                          and will not run.
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </SettingsSection>
+          </FilteredArea>
         );
       })}
       {controller.keybindings.rejected.map((rejection) => {
@@ -278,47 +303,61 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
           default.
         </OctantAlert>
       )}
-      <div className="settings-card-section settings-card-section--open">
+      <SettingsSection id="keybinding-settings-file" title="Keybindings file">
         <div className="setgroup">
-          <SettingsFold title="Edit keybindings JSON">
-            <label className="keybinding-settings__json">
-              Keybindings JSON
-              <OctantTextarea
-                onChange={(event) => setDraft(event.target.value)}
-                rows={8}
-                value={draft ?? controller.document}
-              />
-            </label>
-            <div className="keybinding-settings__actions">
-              <OctantButton
-                disabled={draft === undefined}
-                onClick={() => {
-                  if (draft === undefined) return;
-                  const failure = controller.saveDocument(draft);
-                  setDraftError(failure);
-                  if (failure === undefined) setDraft(undefined);
-                }}
-                size="sm"
-                variant="secondary"
+          <SettingsFold defaultOpen={props.jsonFocused === true} title="Edit keybindings JSON">
+            {/* The one JSON block of Settings, as Appearance's theme file draws
+                it: the label over a monospace field, its error line under the
+                field, and the answers ending on the content edge. */}
+            <div className="settings-json-block">
+              <SettingRow
+                focused={props.jsonFocused === true}
+                label="Keybindings JSON"
+                scope="app"
+                settingId="keybindings.json"
               >
-                Save JSON
-              </OctantButton>
-              <OctantButton
-                onClick={() => setConfirmResetAll(true)}
-                ref={resetAllRef}
-                size="sm"
-                variant="ghost"
-              >
-                Reset all to defaults
-              </OctantButton>
+                <OctantTextarea
+                  aria-describedby={draftError === undefined ? undefined : jsonErrorId}
+                  aria-invalid={draftError === undefined ? undefined : true}
+                  aria-label="Keybindings JSON"
+                  className="textarea settings-view__textarea"
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    setDraftError(undefined);
+                  }}
+                  value={draft ?? controller.document}
+                />
+                {draftError === undefined ? null : (
+                  <OctantFieldError id={jsonErrorId}>{draftError}</OctantFieldError>
+                )}
+              </SettingRow>
+              <div className="settings-view__actions">
+                <OctantButton
+                  onClick={() => setConfirmResetAll(true)}
+                  ref={resetAllRef}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Reset all to defaults
+                </OctantButton>
+                <OctantButton
+                  disabled={draft === undefined}
+                  onClick={() => {
+                    if (draft === undefined) return;
+                    const failure = controller.saveDocument(draft);
+                    setDraftError(failure);
+                    if (failure === undefined) setDraft(undefined);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Save JSON
+                </OctantButton>
+              </div>
             </div>
-            {draftError === undefined ? null : (
-              /* ui-boundary-exception: inline-field-error */
-              <p role="alert">{draftError}</p>
-            )}
           </SettingsFold>
         </div>
-      </div>
+      </SettingsSection>
       <OctantDialogPresence>
         {confirmResetAll ? (
           <OctantConfirmDialog
@@ -340,5 +379,36 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
         ) : null}
       </OctantDialogPresence>
     </>
+  );
+}
+
+/**
+ * An area the search filtered out: hidden, but still a section the page's
+ * "On this page" row links to. Following that link opens it the way it opens
+ * a folded section, by the reveal event, and the area answers by clearing the
+ * search so the link lands on the whole list.
+ */
+function FilteredArea(props: {
+  readonly hidden: boolean;
+  readonly onReveal: () => void;
+  readonly children: ReactNode;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  const { hidden, onReveal } = props;
+  useEffect(() => {
+    const area = element.current;
+    if (!hidden || area === null) return;
+    area.addEventListener(SETTINGS_REVEAL_EVENT, onReveal);
+    return () => area.removeEventListener(SETTINGS_REVEAL_EVENT, onReveal);
+  }, [hidden, onReveal]);
+  return (
+    <div
+      className="keybinding-settings__area"
+      data-settings-fold={hidden ? "closed" : undefined}
+      hidden={hidden}
+      ref={element}
+    >
+      {props.children}
+    </div>
   );
 }

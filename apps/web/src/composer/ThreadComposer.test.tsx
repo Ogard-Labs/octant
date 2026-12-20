@@ -760,6 +760,86 @@ describe("ThreadComposer", () => {
     expect(screen.queryByRole("button", { name: "Stop response" })).not.toBeInTheDocument();
   });
 
+  it("puts Stop in Send's place while a response streams and there is nothing to send", () => {
+    const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
+    const send = { ariaLabel: "Send message", disabled: true, empty: true, onSend: vi.fn() };
+    const row = (current: typeof send) => ({
+      actions: {
+        kind: "send-or-stop" as const,
+        cellClassName: "surface__actions",
+        sending: true,
+        send: current,
+        stop,
+      },
+    });
+    const { rerender } = render(
+      <ThreadComposer input={<textarea className="composer-input" />} row={row(send)} />,
+    );
+    expect(screen.getByRole("button", { name: "Stop response" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
+
+    // Something written comes back to Send, at the end, with Stop beside it.
+    rerender(
+      <ThreadComposer
+        input={<textarea className="composer-input" />}
+        row={row({ ...send, disabled: false, empty: false })}
+      />,
+    );
+    const buttons = screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"));
+    expect(buttons.slice(-2)).toEqual(["Stop response", "Send message"]);
+
+    // A written message whose Send is held for another reason keeps Send.
+    rerender(
+      <ThreadComposer
+        input={<textarea className="composer-input" />}
+        row={row({ ...send, disabled: true, empty: false })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+  });
+
+  it("returns the focus to the prompt when the Send that held it gives way to Stop", () => {
+    const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
+    const send = { ariaLabel: "Send message", disabled: false, empty: false, onSend: vi.fn() };
+    const row = (current: typeof send) => ({
+      actions: {
+        kind: "send-or-stop" as const,
+        cellClassName: "surface__actions",
+        sending: true,
+        send: current,
+        stop,
+      },
+    });
+    const input = <textarea aria-label="Message" className="composer-input" />;
+    const { rerender } = render(<ThreadComposer input={input} row={row(send)} />);
+    screen.getByRole("button", { name: "Send message" }).focus();
+
+    // The message is sent: the prompt is empty and Send leaves the box.
+    rerender(<ThreadComposer input={input} row={row({ ...send, disabled: true, empty: true })} />);
+    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  });
+
+  it("leaves the focus where it is when Send did not hold it", () => {
+    const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
+    const send = { ariaLabel: "Send message", disabled: false, empty: false, onSend: vi.fn() };
+    const row = (current: typeof send) => ({
+      actions: {
+        kind: "send-or-stop" as const,
+        cellClassName: "surface__actions",
+        sending: true,
+        send: current,
+        stop,
+      },
+    });
+    const input = <textarea aria-label="Message" className="composer-input" />;
+    const { rerender } = render(<ThreadComposer input={input} row={row(send)} />);
+    rerender(<ThreadComposer input={input} row={row({ ...send, disabled: true, empty: true })} />);
+    expect(screen.getByRole("textbox", { name: "Message" })).not.toHaveFocus();
+  });
+
   it("stops the running turn on Mod+Period through the Stop button's own handler, and not in the code editor or while stopping is refused", () => {
     const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
     const send = { ariaLabel: "Send message", onSend: vi.fn() };

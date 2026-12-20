@@ -893,7 +893,7 @@ describe("share service", () => {
       createBody([
         design({
           blockId: "proto",
-          schemaVersion: 37,
+          schemaVersion: 38,
           runsScript: true,
           theme: "brand",
           brand: { "color-primary": "#0f766e", "font-heading": "Fraunces, serif" },
@@ -914,7 +914,7 @@ describe("share service", () => {
       createBody([
         design({
           blockId: "scene",
-          schemaVersion: 37,
+          schemaVersion: 38,
           runsScript: true,
           libraries: ["three", "d3"],
         }),
@@ -2040,14 +2040,14 @@ describe("design frame pages", () => {
 describe("shared decks", () => {
   const metric = (blockId: string, value: number) => ({
     blockId,
-    schemaVersion: 36,
+    schemaVersion: 37,
     kind: "metric",
     label: "Annual revenue",
     value,
   });
   const slides = {
     blockId: "slides",
-    schemaVersion: 36,
+    schemaVersion: 37,
     kind: "design",
     title: "Slides",
     size: "slide",
@@ -2066,7 +2066,7 @@ describe("shared decks", () => {
   };
   const deck = {
     blockId: "review",
-    schemaVersion: 36,
+    schemaVersion: 37,
     kind: "deck",
     title: "Quarter in review",
     header: "Platform review",
@@ -2124,7 +2124,7 @@ describe("shared decks", () => {
     start();
     const phone = {
       blockId: "app",
-      schemaVersion: 36,
+      schemaVersion: 37,
       kind: "design",
       title: "App",
       size: "phone",
@@ -2182,7 +2182,7 @@ describe("shared decks", () => {
     const body = createBody([
       {
         blockId: "hero",
-        schemaVersion: 36,
+        schemaVersion: 37,
         kind: "image",
         alt: "A team at a whiteboard",
         imageRef: "image-1",

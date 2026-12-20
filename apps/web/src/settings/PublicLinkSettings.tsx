@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts/canvas-public-share";
 import { useCallback, useEffect, useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsAddField, SettingsFold, SettingsState } from "./primitives";
@@ -37,6 +38,8 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
   const [serviceUrl, setServiceUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  /** An address the settings can never hold, said under its field. */
+  const [addressProblem, setAddressProblem] = useState<string | undefined>(undefined);
 
   const load = useCallback(async () => {
     const read = client?.publicLinkSettings;
@@ -59,6 +62,7 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
     const write = client?.setPublicLinkSettings;
     if (write === undefined || settings === undefined) return;
     setProblem(undefined);
+    setAddressProblem(undefined);
     let command;
     try {
       command = decodeCanvasPublicLinkSettingsCommand({
@@ -69,7 +73,7 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
         expectedVersion: settings.version,
       });
     } catch {
-      setProblem(
+      setAddressProblem(
         "The service address must be an https address, or http on this computer's loopback address, with no password or fragment.",
       );
       return;
@@ -138,11 +142,23 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
         settingId="public-link-service"
       >
         {/* The address and Save address are one line at the row's end. */}
-        <SettingsAddField>
+        <SettingsAddField
+          error={
+            addressProblem === undefined ? undefined : (
+              <OctantFieldError id={`${urlId}-error`}>{addressProblem}</OctantFieldError>
+            )
+          }
+        >
           <OctantInput
+            {...(addressProblem === undefined
+              ? {}
+              : { "aria-describedby": `${urlId}-error`, "aria-invalid": true })}
             disabled={busy}
             id={urlId}
-            onChange={(event) => setServiceUrl(event.target.value)}
+            onChange={(event) => {
+              setServiceUrl(event.target.value);
+              setAddressProblem(undefined);
+            }}
             placeholder="https://share.example"
             type="url"
             value={serviceUrl}

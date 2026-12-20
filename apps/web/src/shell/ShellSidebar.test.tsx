@@ -667,7 +667,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Thread list view" })).not.toBeInTheDocument();
   });
 
-  it("draws no tiles over the list, whatever an older store says, and keeps Inbox and Board as rows with a neutral count", () => {
+  it("draws no tiles over the list, whatever an older store says, and keeps Inbox and Board as rows with the rail's dot", () => {
     // The default settings still carry the stored switch the tiles once read
     // (on), so this is the store of an install that had them.
     const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
@@ -688,8 +688,9 @@ describe("ShellSidebar", () => {
     expect(container.querySelector("[data-tile]")).toBeNull();
     const inbox = screen.getByRole("button", { name: "Inbox, 3 waiting" });
     expect(inbox).toBeVisible();
-    expect(inbox.querySelector(".count")).toHaveTextContent("3");
-    expect(inbox.querySelector(".count")).not.toHaveAttribute("data-tone");
+    // The rail's dot, not a number: the number is in the row's name.
+    expect(inbox.querySelector(".sidebar-item__dot")).not.toBeNull();
+    expect(inbox.querySelector(".count")).toBeNull();
     expect(screen.getByRole("button", { name: "Board" })).toBeVisible();
   });
 

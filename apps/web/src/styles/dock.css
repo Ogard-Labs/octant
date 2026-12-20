@@ -142,6 +142,19 @@
   }
 }
 
+/* Unpinned beside the thread it is a card on the pane: clear of the pane's
+   top, trailing edge and foot, and only as tall as what it holds. Pinned,
+   below, it is a column of the pane. Both keep the pane's own track, so
+   nothing arrives behind either. Drawn full height in that track whatever the
+   pin said, the two differed by one hairline and read as the same panel. The
+   trailing inset comes out of the card's width (FloatingEnvironment), not out
+   of the thread's. */
+.floating-environment[data-placement="column"]:not([data-pinned="true"]) {
+  align-self: start;
+  max-height: calc(100% - var(--oct-space-2) - var(--oct-space-3));
+  margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
+}
+
 html[data-octant-increased-contrast="true"] .floating-environment {
   outline-color: var(--octant-border-strong);
 }
@@ -179,6 +192,24 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding-inline: var(--oct-space-5) var(--oct-space-4);
   background: var(--workspace-tool-chrome);
   border-bottom: 1px solid var(--oct-hairline);
+}
+
+/* A pinned column stands against the thread on a line, as the side panel
+   does, and its header's line is the same one: a border, so forced colours
+   keeps it. After the header's own rule, which stays the first of its name. */
+@media (min-width: 681px) {
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"] {
+    border-inline-start: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  }
+
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"]
+    > .floating-environment__controls {
+    border-bottom-color: var(--octant-pane-line, var(--oct-hairline));
+  }
 }
 
 .floating-environment__title {
@@ -842,12 +873,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   min-width: 0;
 }
 
-/* Under a bar the row is a pane's secondary row: the bar's own text size and
-   weight, not a second, larger title. */
+/* Under a bar the row is a tool's head: every tool's title, 13px at 500 in
+   the text ink. In the grey of the sentence under it, it read as body text. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__title {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-meta);
 }
 
 .right-utility-dock__tool .side-chat__title > span {
@@ -1468,7 +1497,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   align-items: center;
   padding: 0 var(--oct-space-2);
   border: 0;
-  border-radius: var(--oct-radius-sm);
+  border-radius: calc(var(--oct-radius-sm) - 2px);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
@@ -1778,7 +1807,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .right-utility-dock__tool[data-dock-inset="true"] {
-  padding: var(--oct-space-4);
+  padding: var(--oct-space-3);
   overflow: auto;
 }
 

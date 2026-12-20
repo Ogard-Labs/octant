@@ -6,6 +6,7 @@
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
 import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
+import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -155,6 +156,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...CANVAS_LOOK_SCENES,
   // A deck's slides in its layouts, and Present open on one.
   ...CANVAS_DECK_SCENES,
+  // Getting a look or a template made, and keeping it.
+  ...CANVAS_MAKING_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
@@ -383,6 +386,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  // Environment pinned to the thread: the flush column on the pane's line,
+  // beside `shell-open-no-rail`, which draws the same window's unpinned card.
+  { id: "shell-environment-pinned", waitFor: ".environment-open-in__menu" },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
   // The sidebar's default three-line rows, flat and with headings on, at both

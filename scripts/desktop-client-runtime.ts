@@ -101,6 +101,8 @@ export function readDesktopArchive(
     if ("link" in entry) throw new Error(`Desktop archive contains a symbolic link: ${path}.`);
     if (entry.unpacked && !unpacked.has(path))
       throw new Error(`Desktop archive contains unexpected unpacked file: ${path}.`);
+    if (!entry.unpacked && unpacked.has(path))
+      throw new Error(`Desktop native file must be unpacked: ${path}.`);
     const bytes = extractFile(archive, path);
     if (stage === "signed" && entry.unpacked) {
       if (bytes.length === 0) throw new Error(`Desktop archive contains an empty file: ${path}.`);

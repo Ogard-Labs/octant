@@ -286,6 +286,45 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⌥E");
   });
 
+  it("says a search matched nothing where the rows were, offers to clear it and drops Move", async () => {
+    const user = userEvent.setup();
+    harness(hostCommands());
+
+    const search = await openPalette(user);
+    await user.keyboard("zzzz");
+
+    expect(screen.queryByRole("listbox", { name: "Command results" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^No commands match\./, { selector: "p:not([role])" })).toBeVisible();
+    expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Move");
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(screen.getByRole("option", { name: /Open Settings/ })).toBeVisible();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("↑↓Move");
+  });
+
+  it("writes what a command does on the row's second line, leaving the end to its keys", async () => {
+    const user = userEvent.setup();
+    harness([
+      {
+        id: "settings:open",
+        title: "Open Settings",
+        detail: "Every preference in one place",
+        group: "Settings",
+        action: { kind: "run", run: openSettings },
+      },
+    ]);
+
+    await openPalette(user);
+
+    const row = screen.getByRole("option", { name: /Open Settings/ });
+    const detail = row.querySelector(".command-palette__result-detail");
+    expect(detail).toHaveTextContent("Every preference in one place");
+    expect(detail?.parentElement).toHaveClass("command-palette__result-copy");
+    expect(detail?.parentElement?.firstElementChild).toHaveTextContent("Open Settings");
+  });
+
   it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {
     const user = userEvent.setup();
     harness(hostCommands());

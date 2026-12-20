@@ -161,6 +161,21 @@
   outline: none;
 }
 
+/* The field's own clear control drew the system's accent blue, the only blue
+   over the composer; the picker draws its own × in the meta ink instead, which
+   stays grey while the field, and so the label's ink, is focused. */
+.composer-model-picker__search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.composer-model-picker__clear {
+  flex: none;
+}
+
+.composer-model-picker__clear-icon {
+  color: var(--oct-meta);
+}
+
 /* The shared field's hint ink, as every other field's placeholder. */
 .composer-model-picker__search input::placeholder {
   color: var(--oct-field-hint, var(--octant-text-muted));
@@ -341,6 +356,11 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(456px, calc(100vw - 24px));
   height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
+  /* The positioner keeps itself 5px inside the window; this step past the
+     popup's end keeps the popup at least 8px from the edge it meets when it
+     opens from a side panel, as the Navigator's picker does (it touched the
+     edge). Its start stays on the trigger's. */
+  margin-inline-end: var(--oct-space-1);
   padding: 0;
   overflow: hidden;
 }
@@ -375,10 +395,18 @@
   --picker-rows: 6;
 }
 .composer-model-picker__menu--short:not(:has(> .composer-model-picker__benchmark-hint)) {
-  max-height: calc(72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px));
+  max-height: calc(
+    72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px) +
+      var(--picker-note, 0px)
+  );
   &:has(> .composer-model-picker__settings) {
     --picker-footer: max(50px, 3.5 * var(--oct-type-row-label));
   }
+}
+/* The endpoint models' note and their group's name: about 56px at the
+   default size. */
+.composer-model-picker__menu--short-with-note {
+  --picker-note: max(56px, 3.75em);
 }
 
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
@@ -395,7 +423,9 @@
 }
 
 /* The endpoint models' note breaks evenly: wrapped greedily, its second line
-   was two words. */
+   was two words. It stands 12px under the search's rule and 12px over the
+   first group's name, where it touched the rule and stood 19px over the name. */
 .composer-model-picker__runtime-note {
+  margin-block: var(--oct-space-3) 0;
   text-wrap: balance;
 }

@@ -306,7 +306,7 @@ function deck(): CanvasExportDocument {
 /** A Canvas definition holding these blocks, for a deck's picture export. */
 function deckDefinition(blocks: ReadonlyArray<unknown>): CanvasDefinition {
   return {
-    schemaVersion: 36,
+    schemaVersion: 37,
     title: "Launch plan",
     provenance: {
       mode: "work",
@@ -658,7 +658,7 @@ describe("canvas export service", () => {
       },
       {
         blockId: "deck",
-        schemaVersion: 36,
+        schemaVersion: 37,
         kind: "deck",
         title: "Launch review",
         slides: [

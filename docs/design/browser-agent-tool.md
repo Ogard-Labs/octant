@@ -575,7 +575,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
 
 ### Recurring upload manifests
 
-Settings › Browser › Recurring uploads lets a local person review a
+Settings › Browser › Automation permissions › Upload permission… lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
 approved Project folder. Main and extra folders use their current host-issued
@@ -921,7 +921,7 @@ runs, not when it was recorded.
   They are not in a thread export, the host-wide data export that embeds one,
   or replica sync: those carry a thread's and a Canvas's records, and a Project's
   Browser records (profiles, approvals) travel in none of them.
-- **The person's view.** Settings › Data & storage › Browser flows lists every
+- **The person's view.** Settings › Browser › Browser flows lists every
   Project's flows with step count and first address and deletes one after a
   confirmation, from a local window or a person-paired device (`/api/browser/flows`;
   maintainer decision, 2026-11-12; built under
@@ -1256,7 +1256,7 @@ other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
 
-Settings › Browser › Recurring downloads lets a local person review a
+Settings › Browser › Automation permissions › Download permission… lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact requesting-page HTTPS
 origin and complete allowed source-origin set. Account access remains a

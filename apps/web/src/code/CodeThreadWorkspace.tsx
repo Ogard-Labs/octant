@@ -3385,7 +3385,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 </MarkdownFileActionsContext.Provider>
                               ) : (
                                 <p className="oct-activity-line">
-                                  {!busy ? "" : waitingOnPerson ? "Needs you" : "Thinking…"}
+                                  {/* The card above the composer says the turn waits on
+                                  the person; a second line here said it again. */}
+                                  {!busy
+                                    ? ""
+                                    : waitingOnPerson
+                                      ? readOnly
+                                        ? "Needs you"
+                                        : ""
+                                      : "Thinking…"}
                                 </p>
                               )}
                               {message.assistantTruncated === true ? (
@@ -4252,8 +4260,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
                 aria-description={suggestionInput.hint}
-                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
+                suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}
                 value={draft}
@@ -4425,6 +4433,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? "Queue for the next turn"
                         : "Send into the running turn",
                   disabled: !canSend,
+                  empty: trimmed.length === 0,
                   ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),
                   onSend: () => void submitFollowUp(),
                 },

@@ -6,6 +6,7 @@ import {
   type ImageGenerationSettings,
   type ProviderInstanceId,
   type ProviderModelId,
+  type SettingsSettingId,
 } from "@octant/contracts";
 import type { ProviderDriverKind, ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { ShellSettings } from "@octant/contracts/shell";
@@ -16,7 +17,7 @@ import {
   listImageSourceEligibleInstances,
   resolveImageCustomSources,
 } from "@octant/domain";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { ProviderController } from "../providers/useProviderController";
 import { ProviderCreateForm } from "../providers/ProviderSettingsConfiguration";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
@@ -24,7 +25,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsEmptyRow, SettingsSection, useRevealedFocus } from "./primitives";
+import { settingId } from "./registry";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -39,6 +41,7 @@ export interface ImageGenerationSettingsViewProps {
   readonly providerController?: ProviderController;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly onOpenModelEndpoints?: () => void;
+  readonly focusedSetting?: SettingsSettingId | undefined;
 }
 
 function sourceKey(source: {
@@ -66,7 +69,15 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
   );
   const resolved = resolveImageCustomSources(props.settings.customSources, instances);
   const atLimit = props.settings.customSources.length >= IMAGE_GENERATION_MAX_CUSTOM_SOURCES;
+  const limitId = useId();
   const [adding, setAdding] = useState(false);
+  // A link to the custom sources lands on Add image source. With nothing to
+  // add from yet there is no such button, so it lands on the list, whose
+  // first line says what to do. One ref, held by whichever of the two is
+  // drawn: with a ref for each, the first endpoint to arrive later moved the
+  // focus a second time, away from whatever the person had gone on to.
+  const landingRef = useRef<HTMLDivElement>(null);
+  useRevealedFocus(landingRef, props.focusedSetting === settingId("custom-image-sources"));
 
   const apply = (customSources: ReadonlyArray<ImageGenerationCustomSource>) =>
     props.onSettingsChange({ imageGeneration: { ...props.settings, customSources } });
@@ -117,7 +128,12 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
             title="Custom image sources"
             description="Connect an OpenAI-compatible image API, such as Recraft, as a custom image source."
           >
-            <div className="setgroup">
+            <div
+              className="setgroup"
+              data-setting-id="custom-image-sources"
+              ref={eligible.length === 0 ? landingRef : null}
+              tabIndex={-1}
+            >
               {resolved.map((resolution, index) => {
                 const source = props.settings.customSources[index];
                 if (source === undefined) return null;
@@ -151,31 +167,36 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                   </SettingRow>
                 );
               })}
-              <SettingRow
-                description={
-                  eligible.length === 0
+              {/* Add image source stands at the group's end, as Add image
+                  provider and Add video provider do: a row named for it with
+                  an "Add…" button was a fourth way to draw an add action. */}
+              {resolved.length === 0 ? (
+                <SettingsEmptyRow>
+                  {eligible.length === 0
                     ? "Add an OpenAI-compatible custom endpoint above, then choose its model here."
-                    : atLimit
-                      ? `Up to ${IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are supported. Remove one to add another.`
-                      : resolved.length === 0
-                        ? "No custom image sources are configured."
-                        : "Another model on an OpenAI-compatible endpoint."
-                }
-                label="Add image source"
-                more="Saved profiles in Image generator choose defaults for a generation, such as the model, size, and quality."
-                scope="app"
-                settingId="custom-image-sources"
-              >
-                <OctantButton
-                  disabled={eligible.length === 0 || atLimit}
-                  onClick={() => setAdding(true)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Add…
-                </OctantButton>
-              </SettingRow>
+                    : "No custom image source yet."}
+                </SettingsEmptyRow>
+              ) : null}
+              {eligible.length === 0 ? null : (
+                <div className="image-sources__foot" ref={landingRef} tabIndex={-1}>
+                  {atLimit ? (
+                    <span className="oct-row-detail" id={`${limitId}-reason`}>
+                      Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are
+                      supported. Remove one to add another.
+                    </span>
+                  ) : null}
+                  <OctantButton
+                    {...(atLimit ? { "aria-describedby": `${limitId}-reason` } : {})}
+                    disabled={atLimit}
+                    onClick={() => setAdding(true)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Add image source
+                  </OctantButton>
+                </div>
+              )}
             </div>
             {eligible.length === 0 ? null : (
               <CustomImageSourceForm
@@ -376,7 +397,19 @@ function CustomImageSourceForm(props: {
   readonly onClose: () => void;
 }) {
   const fieldId = useId();
-  const [problem, setProblem] = useState<string | undefined>(undefined);
+  // A wrong or missing value is said under its own field, which is marked
+  // invalid until it changes.
+  const [problem, setProblem] = useState<
+    { readonly field: "label" | "provider" | "model"; readonly text: string } | undefined
+  >(undefined);
+  const invalid = (field: "label" | "model") =>
+    problem?.field === field
+      ? { "aria-describedby": `${fieldId}-${field}-error`, "aria-invalid": true as const }
+      : {};
+  const fieldError = (field: "label" | "provider" | "model") =>
+    problem?.field === field ? (
+      <OctantFieldError id={`${fieldId}-${field}-error`}>{problem.text}</OctantFieldError>
+    ) : null;
   const options = props.eligible.map((instance) => ({
     id: String(instance.id),
     label: instance.displayName,
@@ -391,19 +424,13 @@ function CustomImageSourceForm(props: {
 
   return (
     <SettingsFormDialog
-      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it."
+      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it. Saved profiles in Image generator choose defaults for a generation, such as the model, size, and quality."
       onClose={() => {
         setProblem(undefined);
         props.onClose();
       }}
       open={props.open}
-      problem={
-        problem === undefined ? undefined : (
-          <OctantFieldError className="provider-settings__field-guidance">
-            {problem}
-          </OctantFieldError>
-        )
-      }
+      reason="Add an OpenAI-compatible custom endpoint first."
       submitDisabled={!canAdd}
       submitLabel="Add image source"
       title="Add image source"
@@ -412,19 +439,22 @@ function CustomImageSourceForm(props: {
         const trimmedProviderId = resolvedProviderId.trim();
         const trimmedModelId = modelId.trim();
         if (trimmedLabel.length === 0) {
-          setProblem("Enter a label.");
+          setProblem({ field: "label", text: "Enter a label." });
           return;
         }
         if (trimmedLabel.length > MAX_LABEL_LENGTH) {
-          setProblem(`The label must be ${MAX_LABEL_LENGTH} characters or fewer.`);
+          setProblem({
+            field: "label",
+            text: `The label must be ${MAX_LABEL_LENGTH} characters or fewer.`,
+          });
           return;
         }
         if (trimmedProviderId.length === 0) {
-          setProblem("Choose a provider.");
+          setProblem({ field: "provider", text: "Choose a provider." });
           return;
         }
         if (trimmedModelId.length === 0) {
-          setProblem("Enter a model ID.");
+          setProblem({ field: "model", text: "Enter a model ID." });
           return;
         }
         const isDuplicate = props.existing.some(
@@ -433,7 +463,10 @@ function CustomImageSourceForm(props: {
             String(source.modelId) === trimmedModelId,
         );
         if (isDuplicate) {
-          setProblem("This provider and model is already a custom image source.");
+          setProblem({
+            field: "model",
+            text: "This provider and model is already a custom image source.",
+          });
           return;
         }
         setProblem(undefined);
@@ -450,41 +483,58 @@ function CustomImageSourceForm(props: {
         <OctantFieldLabel htmlFor={`${fieldId}-label`}>Label</OctantFieldLabel>
         <OctantInput
           aria-label="Image source label"
+          {...invalid("label")}
           className="window-no-drag"
           id={`${fieldId}-label`}
           maxLength={MAX_LABEL_LENGTH}
           name="label"
-          onChange={(event) => setLabel(event.currentTarget.value)}
+          onChange={(event) => {
+            setLabel(event.currentTarget.value);
+            if (problem?.field === "label") setProblem(undefined);
+          }}
           placeholder="Recraft"
           spellCheck={false}
           value={label}
         />
+        {fieldError("label")}
       </OctantField>
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
         <OctantSelectField
           aria-label="Image source provider"
+          {...(problem?.field === "provider"
+            ? { "aria-describedby": `${fieldId}-provider-error` }
+            : {})}
           className="settings-view__select window-no-drag"
           disabled={!canAdd}
           id={`${fieldId}-provider`}
           name="providerInstanceId"
-          onValueChange={setProviderInstanceId}
+          onValueChange={(value) => {
+            setProviderInstanceId(value);
+            if (problem?.field !== "label") setProblem(undefined);
+          }}
           options={canAdd ? options : [{ id: "", label: "No eligible provider" }]}
           value={resolvedProviderId}
         />
+        {fieldError("provider")}
       </OctantField>
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-model`}>Model</OctantFieldLabel>
         <OctantInput
           aria-label="Image source model"
+          {...invalid("model")}
           className="window-no-drag"
           id={`${fieldId}-model`}
           name="modelId"
-          onChange={(event) => setModelId(event.currentTarget.value)}
+          onChange={(event) => {
+            setModelId(event.currentTarget.value);
+            if (problem?.field === "model") setProblem(undefined);
+          }}
           placeholder="Any model ID the endpoint accepts"
           spellCheck={false}
           value={modelId}
         />
+        {fieldError("model")}
       </OctantField>
     </SettingsFormDialog>
   );

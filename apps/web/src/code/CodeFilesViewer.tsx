@@ -411,10 +411,11 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
                 {...(shownHost.revealAt === undefined ? {} : { revealAt: shownHost.revealAt })}
               />
             ) : active === undefined || props.view === undefined ? (
-              <p className="code-files-viewer__empty">
+              <div className="code-files-viewer__empty" role="status">
                 <File aria-hidden="true" size={16} />
-                Choose a file to open it here.
-              </p>
+                <strong>No file open</strong>
+                <span>Choose a file to open it here.</span>
+              </div>
             ) : (
               <ActiveFile
                 controller={props.controller}

@@ -222,18 +222,18 @@ export function HostResourceSettings({
     {
       key: "cpuTargetPercent",
       label: "CPU limit for new work",
-      description:
-        "With Automatic limits on, Octant starts new work only while CPU use is under this share.",
-      more: "Work already running is not capped.",
+      // One line beside its field: the long sentence left "share." alone on
+      // a second line.
+      description: "New work starts only while CPU use is under this share.",
+      more: "It applies while Automatic limits is on. Work already running is not capped.",
       min: 20,
       max: 90,
     },
     {
       key: "memoryReservePercent",
       label: "Memory reserve",
-      description:
-        "Reserves this share of available RAM where measured, with at least 1 GiB reserved.",
-      more: "On macOS, kernel memory pressure controls admission and this share bounds the hardware estimate.",
+      description: "Keeps this share of available RAM free, at least 1 GiB.",
+      more: "It applies where available RAM is measured. On macOS, kernel memory pressure controls admission and this share bounds the hardware estimate.",
       min: 10,
       max: 50,
     },
@@ -244,7 +244,7 @@ export function HostResourceSettings({
   const keepAwakeLine =
     subscribeKeepAwake !== undefined
       ? keepAwakeStatusLine(keepAwakeStatus)
-      : // No desktop app here: the host holds its own, as of the last load or Refresh load.
+      : // No desktop app here: the host holds its own, as of the last load or Refresh.
         snapshot?.keepAwake === undefined
         ? undefined
         : keepAwakeStatusLine(snapshot.keepAwake);
@@ -309,7 +309,10 @@ export function HostResourceSettings({
           settingId="resource-save"
           focused={focusedSetting === "resource-save"}
         >
+          {/* Each button says only its action; the row's label names what it
+              acts on, and the spoken name keeps the whole phrase. */}
           <OctantButton
+            aria-label="Save limits"
             variant="secondary"
             disabled={saving}
             onClick={() =>
@@ -321,7 +324,7 @@ export function HostResourceSettings({
               })
             }
           >
-            Save limits
+            Save
           </OctantButton>
         </SettingRow>
         <SettingRow
@@ -332,6 +335,7 @@ export function HostResourceSettings({
           focused={focusedSetting === "resource-pause"}
         >
           <OctantButton
+            aria-label={paused ? "Resume automatic limits" : "Pause new work"}
             variant="secondary"
             disabled={saving}
             onClick={() =>
@@ -344,7 +348,7 @@ export function HostResourceSettings({
               )
             }
           >
-            {paused ? "Resume automatic limits" : "Pause new work"}
+            {paused ? "Resume" : "Pause"}
           </OctantButton>
         </SettingRow>
         {/* One row: the title says what it does, its one line what it is
@@ -426,8 +430,12 @@ export function HostResourceSettings({
           settingId="resource-refresh"
           focused={focusedSetting === "resource-refresh"}
         >
-          <OctantButton variant="secondary" onClick={() => void refresh()}>
-            Refresh load
+          <OctantButton
+            aria-label="Refresh load"
+            variant="secondary"
+            onClick={() => void refresh()}
+          >
+            Refresh
           </OctantButton>
         </SettingRow>
       </fieldset>

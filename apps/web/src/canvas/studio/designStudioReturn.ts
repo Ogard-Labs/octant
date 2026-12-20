@@ -88,3 +88,54 @@ export function openDesignStudioThreadByName<
       thread.markedDone !== true,
   );
 }
+
+/** What opening Design Studio needs from the window, so its order is testable. */
+export interface DesignStudioOpening<Row> {
+  readonly visit: DesignStudioVisit | undefined;
+  readonly threads: ReadonlyArray<Row>;
+  /** Opens a listed thread in Work; false when it could not be opened. */
+  readonly openThread: (thread: Row) => Promise<boolean>;
+  /** The design ready in a thread that is already open. */
+  readonly readDesign: (thread: Row) => Promise<DesignStudioVisit | undefined>;
+  /** Shows a design beside its thread and remembers it. */
+  readonly showDesign: (visit: DesignStudioVisit) => void;
+  /** Makes a blank design beside a thread that is open and has none. */
+  readonly createDesign: (thread: Row) => Promise<void>;
+  /** Makes a new thread with a blank design beside it. */
+  readonly createThread: () => Promise<void>;
+}
+
+/**
+ * Returns to the remembered design, else to the newest open thread the studio
+ * named, and makes a new thread only when none of them opens. The named
+ * thread is opened before its design is read: read from Code mode, before the
+ * switch to Work, the read found no design and a second "Design Studio" thread
+ * was made. A named thread without a design gets one beside it, never a new
+ * thread.
+ */
+export async function openDesignStudio<
+  Row extends DesignStudioThreadRow & { readonly title: string },
+>(opening: DesignStudioOpening<Row>): Promise<void> {
+  const returning = designStudioVisitToReturnTo(opening.visit, opening.threads);
+  if (returning !== undefined && (await opening.openThread(returning.thread))) {
+    opening.showDesign(returning.visit);
+    return;
+  }
+  // A thread that will not open is as good as gone: the studio starts a new
+  // one, as it does with none, and never leaves the press unanswered. The
+  // remembered thread is most often the named one too, and one that has just
+  // refused is not asked a second time.
+  const named = openDesignStudioThreadByName(
+    opening.threads.filter((thread) => thread.threadId !== returning?.thread.threadId),
+  );
+  if (named === undefined || !(await opening.openThread(named))) {
+    await opening.createThread();
+    return;
+  }
+  const design = await opening.readDesign(named).catch(() => undefined);
+  if (design !== undefined) {
+    opening.showDesign(design);
+    return;
+  }
+  await opening.createDesign(named);
+}

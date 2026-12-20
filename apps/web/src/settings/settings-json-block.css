@@ -1,0 +1,69 @@
+/* The one JSON block of Settings (Appearance's Theme file, the Keybindings
+   file): a label over a monospace field that takes the whole width, its error
+   line under the field, and the answers on one quiet row beneath it. Both
+   pages import it, so the recipe keeps one name and one place. */
+.settings-json-block {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+/* The block is its label over the field, and the actions take the row's inset
+   under it: as a two-column row the field's width was a share of a column
+   sized to it, and it drew 35px wide. */
+.settings-view .settings-json-block > .setrow {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-view .settings-json-block > .setrow > .setrow-control {
+  grid-column: 1;
+  grid-row: auto;
+  justify-self: stretch;
+  margin-top: var(--oct-space-2);
+}
+
+.settings-view .settings-json-block > :not(.setrow) {
+  margin-inline: var(--oct-settings-row-inset);
+}
+
+.settings-view .settings-json-block > :last-child {
+  margin-bottom: var(--oct-space-3);
+}
+
+.settings-json-block .settings-view__textarea {
+  width: 100%;
+  min-height: 120px;
+}
+
+/* Opened, the Theme file's buttons end the group at its 16px inset. The
+   import note's status takes no room until an import fills it in. */
+.settings-view .settings-json-block > .settings-view__actions {
+  margin-bottom: var(--oct-space-4);
+}
+
+/* The JSON block inside the Settings fold stands on the fold's content
+   edge, as the fold's other rows do: the label and field from 496 to the content edge at 1200 (1440 wide),
+   and the buttons ending on that edge, the acting one last. The row's own
+   inset stacked on the fold's put the field at 536 and the buttons at 512. */
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .setfold__body
+  > .settings-json-block
+  > .setrow {
+  padding-inline: 0;
+}
+
+.settings-view .setfold__body > .settings-json-block > :not(.setrow) {
+  margin-inline: 0;
+}
+
+.settings-view .setfold__body > .settings-json-block > .settings-view__actions {
+  justify-content: flex-end;
+}
+
+/* The Theme file's four answers stand in two pairs, so a width that cannot
+   hold all four breaks them two and two, never three and one. */
+.settings-json-block__pair {
+  display: inline-flex;
+  gap: 8px;
+}

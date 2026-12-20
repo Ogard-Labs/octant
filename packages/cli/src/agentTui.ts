@@ -1066,12 +1066,12 @@ class AgentScreen {
         : thread.executing
           ? "Working"
           : thread.readyForReview
-            ? "Ready for review"
+            ? "Finished"
             : "Idle";
     this.#sidebar.content = [
       "Threads · /new",
       "",
-      ...["Needs input", "Working", "Ready for review", "Idle"].flatMap((group) => {
+      ...["Needs input", "Working", "Finished", "Idle"].flatMap((group) => {
         const threads = projectThreads.filter((thread) => groupOf(thread) === group);
         return threads.length === 0
           ? []

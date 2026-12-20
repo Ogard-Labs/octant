@@ -158,6 +158,26 @@ async function selectFirstRepository() {
 }
 
 describe("GitHubRepositoryOnboardingFlow", () => {
+  it("picks one repository with rows that select one, without checkboxes or Select visible", async () => {
+    renderOnboarding();
+
+    expect(await screen.findByText("octant/repo-1")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Select visible/ })).toBeNull();
+    expect(screen.getByRole("listbox", { name: "GitHub repositories" })).not.toHaveAttribute(
+      "aria-multiselectable",
+      "true",
+    );
+  });
+
+  it("keeps the checkboxes and Select visible for cloning several repositories", async () => {
+    renderOnboarding({ initialMode: "bulk" });
+
+    expect(await screen.findByText("octant/repo-1")).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /^Select visible/ })).toBeVisible();
+  });
+
   it("requests the clone on selection and names host, repository, visibility, destination, branch, and approvals", async () => {
     const execute = vi.fn(async (command: GithubCloneCommand) => {
       expect(command).toMatchObject({

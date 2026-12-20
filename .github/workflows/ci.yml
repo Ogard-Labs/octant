@@ -23,6 +23,44 @@ permissions:
   contents: read
 
 jobs:
+  commit-identities:
+    # Reserve the required name for the PR and the queued squash.
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Commit identities (not requested)' || 'Commit identities' }}
+    if: github.event_name != 'workflow_dispatch' && github.event.pull_request.draft != true
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      # The script imports nothing, so the one file is all the job needs.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/check-commit-identities.ts
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Refuse placeholder author, committer, and co-author addresses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          fields='{sha, author: .commit.author, committer: .commit.committer, message: .commit.message}'
+          if [ "$EVENT" = merge_group ]; then
+            # The queue holds the squash commits that will land on `main`,
+            # carrying the co-author trailers GitHub wrote, so this reads
+            # exactly what the Contributors list will count.
+            gh api --paginate "repos/$REPO/compare/$QUEUE_BASE...$QUEUE_HEAD" --jq ".commits[] | $fields"
+          else
+            gh api --paginate "repos/$REPO/pulls/$NUMBER/commits" --jq ".[] | $fields"
+          fi | bun scripts/check-commit-identities.ts
+
   # A pull request checks the merge tree against its first parent. The queue
   # and manual runs always exercise every suite.
   scope:
@@ -78,6 +116,7 @@ jobs:
           bun run --cwd apps/server test --
           src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
           src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
+          src/network/providerRuntimeNetwork.hostile.test.ts
           src/projectHooks/projectHookRunner.process.test.ts
           src/environment/personalCodeMoves.integration.test.ts
           src/scriptedWorkflows/scriptedWorkflowWorker.process.test.ts
@@ -113,7 +152,7 @@ jobs:
       - run: bun run fmt:check
       - run: bun run lint
       - name: Check test selection and the Linux verification queue
-        run: bun run --cwd scripts test ci-scope.test.ts run-verification.test.ts
+        run: bun run --cwd scripts test ci-scope.test.ts ci-native-scope.test.ts ci-visual-scope.test.ts share-image-context.test.ts run-verification.test.ts
       # A case-only path collision is invisible on this runner's
       # case-sensitive filesystem; the gate reads git, not the checkout.
       - run: bun run paths:check
@@ -321,11 +360,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: bash scripts/share-image-context.sh "$RUNNER_TEMP/share-context"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
-          context: .
-          file: apps/share/Dockerfile
+          context: ${{ runner.temp }}/share-context
+          file: ${{ runner.temp }}/share-context/apps/share/Dockerfile
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -625,10 +665,10 @@ jobs:
       #   on macOS vs `getent` on Linux:
       #     outsideDriverProcess.escape, desktopDaemonPort.
       # - Seatbelt escape probes (darwin-gated on Linux shards): Seatbelt write,
-      #   Keychain, home and egress denials, session escape cleanup, hostile
-      #   proxy-only egress, secret guard, and confined credential commands:
-      #     seatbeltProfile, sessionEscapeProcess,
-      #     secretGuard, providerRuntimeNetwork.hostile,
+      #   Keychain, home and egress denials, session escape cleanup, secret guard
+      #   and confined credential commands. The wrapped runtime proxy runs in
+      #   the native contract on both platforms:
+      #     seatbeltProfile, sessionEscapeProcess, secretGuard,
       #     confinedCommandCredentialProcess.
       - name: macOS server, language-service and Seatbelt escape probes
         if: fromJSON(needs.scope.outputs.macos).server
@@ -650,7 +690,6 @@ jobs:
           src/process/seatbeltProfile.test.ts
           src/process/sessionEscapeProcess.test.ts
           src/process/secretGuard.test.ts
-          src/network/providerRuntimeNetwork.hostile.test.ts
           src/secretStores/confinedCommandCredentialProcess.test.ts
 
   desktop-linux:

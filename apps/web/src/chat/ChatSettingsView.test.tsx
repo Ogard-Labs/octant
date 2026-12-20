@@ -33,8 +33,9 @@ describe("ChatSettingsView", () => {
     );
     expect(screen.getByRole("switch", { name: "Enable research by default" })).toBeVisible();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    // Settings keep what you change; nothing here waits behind a Save step.
-    expect(screen.queryByRole("button", { name: /Save/i })).toBeNull();
+    // Settings keep what you change; only the instructions wait for their own
+    // Save, as every instructions field does, and it rests until they change.
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
       "Automatic",
     );
@@ -57,7 +58,7 @@ describe("ChatSettingsView", () => {
       screen.getByLabelText("Instructions for new Chat threads"),
       "Be calm and precise.",
     );
-    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onUpdate).toHaveBeenLastCalledWith({
       kind: "update-chat-settings",
@@ -87,12 +88,14 @@ describe("ChatSettingsView", () => {
       />,
     );
 
-    expect(screen.getByRole("switch", { name: "Continue after restart" })).toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Continue Chat threads after restart" }),
+    ).toBeChecked();
     await user.click(screen.getByLabelText("Enable research by default"));
     expect(onUpdate).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ restartContinuation: expect.anything() }),
     );
-    await user.click(screen.getByRole("switch", { name: "Continue after restart" }));
+    await user.click(screen.getByRole("switch", { name: "Continue Chat threads after restart" }));
     expect(onUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "update-chat-settings", restartContinuation: false }),
     );

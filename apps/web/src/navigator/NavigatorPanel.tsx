@@ -384,7 +384,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
             }
             className="shell-state outline-0"
             icon={<BotSparkle aria-hidden="true" size={16} />}
-            message="Navigator uses the model you choose."
+            message="It follows your threads and tells you what is running, waiting or stuck."
             role="status"
             title="Choose a model for Navigator"
           />

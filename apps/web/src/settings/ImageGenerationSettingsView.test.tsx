@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderController } from "../providers/useProviderController";
 import { ImageGenerationSettingsView } from "./ImageGenerationSettingsView";
+import { settingId } from "./registry";
 
 const now = "2026-09-05T10:00:00.000Z";
 const compatibleId = "00000000-0000-4000-8000-00000000c001";
@@ -111,8 +112,7 @@ describe("ImageGenerationSettingsView", () => {
       />,
     );
     expect(screen.getByText(/Connect an OpenAI-compatible image API/)).toBeVisible();
-    // The note on what a saved profile chooses waits behind the add row's More.
-    expect(screen.getByText(/Saved profiles in Image generator/)).toBeInTheDocument();
+    expect(screen.getByText("No custom image source yet.")).toBeVisible();
   });
 
   it("does not count a configured image profile as needing setup", () => {
@@ -129,7 +129,7 @@ describe("ImageGenerationSettingsView", () => {
     // The image profile has no runtime observation to grade (probing one is
     // refused); the summary's one setup-needed row is the custom endpoint.
     expect(screen.getByRole("status", { name: "Provider readiness summary" })).toHaveTextContent(
-      "0 ready · 1 needs setup · 0 off",
+      "1 needs setup",
     );
   });
 
@@ -200,11 +200,17 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Add…" }));
+    await user.click(screen.getByRole("button", { name: "Add image source" }));
     const form = screen.getByRole("form", { name: "Add image source" });
+    // The note on what a saved profile chooses is in the dialog's sentence.
+    expect(within(form).getByText(/Saved profiles in Image generator/)).toBeVisible();
 
     await user.click(within(form).getByRole("button", { name: "Add image source" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a label.");
+    // Said under the label field, which is marked invalid until it changes.
+    const labelField = within(form).getByRole("textbox", { name: "Image source label" });
+    expect(labelField).toHaveAttribute("aria-invalid", "true");
+    expect(labelField).toHaveAccessibleDescription("Enter a label.");
     expect(onSettingsChange).not.toHaveBeenCalled();
 
     await user.type(within(form).getByRole("textbox", { name: "Image source label" }), "Recraft");
@@ -239,7 +245,7 @@ describe("ImageGenerationSettingsView", () => {
         settings={settings}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Add…" }));
+    await user.click(screen.getByRole("button", { name: "Add image source" }));
     const form = screen.getByRole("form", { name: "Add image source" });
     await user.type(within(form).getByRole("textbox", { name: "Image source label" }), "Again");
     await user.type(within(form).getByRole("textbox", { name: "Image source model" }), "recraftv3");
@@ -273,6 +279,69 @@ describe("ImageGenerationSettingsView", () => {
     expect(screen.getByText("Runs Recraft with recraftv3.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove Recraft" }));
     expect(onSettingsChange).toHaveBeenCalledWith({ imageGeneration: { customSources: [] } });
+  });
+
+  it("lands a link to the custom sources on Add image source", () => {
+    render(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        providerSnapshot={providerSnapshot()}
+        settings={{ customSources: [] }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Add image source" })).toHaveFocus();
+  });
+
+  it("lands the link on the list when there is nothing to add from", () => {
+    const settings: ImageGenerationSettings = {
+      customSources: [
+        {
+          providerInstanceId: "00000000-0000-4000-8000-00000000cfff" as never,
+          modelId: "recraftv3" as never,
+          label: "Stale",
+        },
+      ],
+    };
+    render(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
+  });
+
+  it("leaves the focus where it is when a source can be added later", () => {
+    const settings: ImageGenerationSettings = {
+      customSources: [
+        {
+          providerInstanceId: "00000000-0000-4000-8000-00000000cfff" as never,
+          modelId: "recraftv3" as never,
+          label: "Stale",
+        },
+      ],
+    };
+    const view = render(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
+    // An endpoint arrives while the person is still on the page.
+    view.rerender(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        providerSnapshot={providerSnapshot()}
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Add image source" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
   });
 
   it("shows an unavailable status for a source whose provider is gone", () => {

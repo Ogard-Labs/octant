@@ -408,7 +408,7 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByRole("textbox", { name: "Interface font custom stack" })).not.toBeVisible();
   });
 
-  it("keeps the font pickers on Text and opens Text from Appearance's one line about them", async () => {
+  it("keeps the font pickers on Text and opens Text from Appearance's Fonts and sizes row", async () => {
     const onOpenText = vi.fn();
     const user = userEvent.setup();
     render(<ThemeAppearanceEditor part="look" controller={controller()} onOpenText={onOpenText} />);
@@ -418,7 +418,7 @@ describe("ThemeAppearanceEditor", () => {
     expect(
       screen.queryByRole("spinbutton", { name: "Interface typography font size" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Text" }));
+    await user.click(screen.getByRole("button", { name: "Open Text" }));
     expect(onOpenText).toHaveBeenCalledOnce();
   });
 
@@ -527,6 +527,32 @@ describe("importing a theme file whose photo is not on this computer", () => {
       ),
     );
     expect(importJson).toHaveBeenCalledWith("{}", { photoIds: new Set<string>() });
+  });
+
+  it("says under the field why a pasted theme was refused, until the text changes", async () => {
+    const { fireEvent, render, screen, waitFor } = await import("@testing-library/react");
+    const importJson = vi.fn(() => ({
+      status: "refused" as const,
+      reason: "This is not valid JSON.",
+    }));
+    render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...controller(), importJson }}
+        photoLibrary={photoLibrary([])}
+      />,
+    );
+    const box = screen.getByRole("textbox", { name: "Theme JSON" });
+    fireEvent.change(box, { target: { value: "{ not a theme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Import theme JSON" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("This is not valid JSON."),
+    );
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveAccessibleDescription("This is not valid JSON.");
+    fireEvent.change(box, { target: { value: "{}" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box).not.toHaveAttribute("aria-invalid");
   });
 
   it("applies only the newest import when an older library read finishes last", async () => {

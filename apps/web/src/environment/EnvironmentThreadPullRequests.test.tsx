@@ -90,10 +90,10 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: "Pull request 1, Change 1, open, checks passed, ready to merge",
+        name: "Pull request 1, Change 1, open, checks passing, ready to merge",
       }),
     ).toBeVisible();
-    expect(screen.getByText("Checks passed")).toBeVisible();
+    expect(screen.getByText("Checks passing")).toBeVisible();
     expect(meta("Open · Ready to merge")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, draft, checks failing" }),
@@ -333,6 +333,9 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(meta("Open +2,173 \u2212296")).toBeVisible();
     expect(meta("Merged +0 \u22120")).toBeVisible();
+    // A zero side keeps the muted ink; only a count with lines in it is coloured.
+    expect(meta("Merged +0 \u22120").querySelector("[class$='__deletions']")).toBeNull();
+    expect(meta("Open +2,173 \u2212296").querySelector("[class$='__deletions']")).not.toBeNull();
     // Absent is not zero: nothing is drawn.
     expect(meta("Open")).toBeVisible();
     expect(
@@ -362,7 +365,7 @@ describe("EnvironmentThreadPullRequests", () => {
       }),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passed" }),
+      screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passing" }),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
   });
@@ -431,10 +434,10 @@ describe("EnvironmentThreadPullRequests", () => {
     const failed = screen.getByText("Checks failing");
     expect(failed.closest("button")).toBeNull();
     expect(screen.getByText("3/9")).toBeVisible();
-    expect(screen.getAllByText("Checks passed")).toHaveLength(1);
+    expect(screen.getAllByText("Checks passing")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Merge pull request #2" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Pull request 2,/ })).not.toHaveTextContent(
-      "Checks passed",
+      "Checks passing",
     );
   });
 

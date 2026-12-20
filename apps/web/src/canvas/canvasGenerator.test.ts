@@ -1,6 +1,7 @@
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import {
+  canvasGeneratorFileRefusal,
   canvasGeneratorPickerGroups,
   canvasGeneratorPrompt,
   canvasGeneratorSelection,
@@ -78,5 +79,35 @@ describe("the look and template generator", () => {
       modelId: "first",
     });
     expect(canvasGeneratorSelection([], undefined)).toBeUndefined();
+  });
+
+  it("names the references the person gave, and asks the agent to draw on them, not copy them", () => {
+    expect(canvasGeneratorPrompt("look", "Calm")).not.toContain("References:");
+    const look = canvasGeneratorPrompt("look", "Calm", {
+      pictures: 2,
+      files: ["brand/hero.png"],
+    });
+    expect(look).toContain(
+      "References: the 2 pictures attached to this message, and this picture in this Project, which you can read: `brand/hero.png`.",
+    );
+    expect(look).toContain("Take the look's colours, type, and character from them");
+    expect(look).toContain("rather than copying them into the Canvas");
+    const deck = canvasGeneratorPrompt("deck", "", { pictures: 1, files: [] });
+    expect(deck).toContain("References: the picture attached to this message.");
+    expect(deck).toContain("Take the template's layout and look from them");
+  });
+
+  it("takes as a Project reference only a picture named from inside the Project", () => {
+    expect(canvasGeneratorFileRefusal("brand/moodboard.png")).toBeUndefined();
+    expect(canvasGeneratorFileRefusal(" hero.JPEG ")).toBeUndefined();
+    expect(canvasGeneratorFileRefusal("")).toContain("Type the picture's path");
+    expect(canvasGeneratorFileRefusal("/etc/hero.png")).toContain("from the Project's folder");
+    expect(canvasGeneratorFileRefusal("~/hero.png")).toContain("from the Project's folder");
+    expect(canvasGeneratorFileRefusal("C:/hero.png")).toContain("from the Project's folder");
+    expect(canvasGeneratorFileRefusal("brand\\hero.png")).toContain("from the Project's folder");
+    expect(canvasGeneratorFileRefusal("../hero.png")).toContain("stays inside the Project");
+    expect(canvasGeneratorFileRefusal("brand//hero.png")).toContain("stays inside the Project");
+    expect(canvasGeneratorFileRefusal("notes/brief.md")).toContain("is a picture");
+    expect(canvasGeneratorFileRefusal(`${"a/".repeat(260)}x.png`)).toContain("too long");
   });
 });

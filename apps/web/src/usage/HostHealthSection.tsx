@@ -158,7 +158,12 @@ export function HostHealthSection(props: {
           >
             <div className="host-health__grid">
               {METRICS.map((metric) => (
-                <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
+                <MetricStrip
+                  key={metric.id}
+                  metric={metric}
+                  samples={samples}
+                  when={props.shortWhen ?? props.when}
+                />
               ))}
             </div>
           </SettingsFold>

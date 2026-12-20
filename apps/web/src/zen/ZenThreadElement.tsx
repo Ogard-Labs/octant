@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ZenLiveCardFrozenReason } from "@octant/domain";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
+import { readableModelId } from "../providers/providerModelLabel";
 
 /**
  * What a pinned card is doing with its thread right now.
@@ -55,7 +56,7 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
           long ago the thread moved, so repeating it here said the same thing
           twice within a few pixels; the provider instance id it replaced was a
           UUID that told the reader nothing they could act on. */}
-      <p>{entry.modelId}</p>
+      <p title={entry.modelId}>{readableModelId(entry.modelId)}</p>
       {live === undefined ? null : (
         <p className="zen-thread-element__paused" role="status">
           {pausedExplanation(live.reason)}

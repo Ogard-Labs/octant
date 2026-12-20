@@ -10,7 +10,7 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Images, Layers, Plus, Search, SquarePen } from "../ui/icons";
+import { Images, Layers, LayoutTemplate, Palette, Plus, Search, SquarePen } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -63,6 +63,10 @@ export interface ArtifactLibraryViewProps {
   readonly onOpenImageStudio?: () => void;
   /** Opens a blank Design Studio artboard beside a new thread. */
   readonly onNewDesign?: () => void;
+  /** Asks an agent to make a look; absent where the window offers no generator. */
+  readonly onNewLook?: () => void;
+  /** Asks an agent to make a template; absent where the window offers no generator. */
+  readonly onNewTemplate?: () => void;
   /** What a Claude page's card can do on this surface. */
   readonly claudePageActions?: ClaudePageActions;
   /**
@@ -122,7 +126,7 @@ const NO_TAG = "No tags";
 export function ArtifactLibraryHeader(
   props: Pick<
     ArtifactLibraryViewProps,
-    "onClose" | "onCreate" | "onOpenImageStudio" | "onNewDesign"
+    "onClose" | "onCreate" | "onOpenImageStudio" | "onNewDesign" | "onNewLook" | "onNewTemplate"
   >,
 ) {
   return (
@@ -131,7 +135,9 @@ export function ArtifactLibraryHeader(
       {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
       {...(props.onCreate === undefined &&
       props.onOpenImageStudio === undefined &&
-      props.onNewDesign === undefined
+      props.onNewDesign === undefined &&
+      props.onNewLook === undefined &&
+      props.onNewTemplate === undefined
         ? {}
         : {
             actions: (
@@ -140,7 +146,6 @@ export function ArtifactLibraryHeader(
                   <OctantButton
                     data-testid="artifact-library-new-design"
                     onClick={props.onNewDesign}
-                    size="sm"
                     title="Open a blank Design Studio artboard beside a new thread."
                     type="button"
                     variant="outline"
@@ -150,20 +155,36 @@ export function ArtifactLibraryHeader(
                   </OctantButton>
                 )}
                 {props.onOpenImageStudio === undefined ? null : (
+                  <OctantButton onClick={props.onOpenImageStudio} type="button" variant="outline">
+                    <Images aria-hidden="true" size={16} />
+                    Image generator
+                  </OctantButton>
+                )}
+                {props.onNewLook === undefined ? null : (
                   <OctantButton
-                    onClick={props.onOpenImageStudio}
-                    size="sm"
+                    onClick={props.onNewLook}
+                    title="An agent makes a look in a new thread. You save it when it is right."
                     type="button"
                     variant="outline"
                   >
-                    <Images aria-hidden="true" size={16} />
-                    Image generator
+                    <Palette aria-hidden="true" size={16} />
+                    New look…
+                  </OctantButton>
+                )}
+                {props.onNewTemplate === undefined ? null : (
+                  <OctantButton
+                    onClick={props.onNewTemplate}
+                    title="An agent makes a template in a new thread. You save it when it is right."
+                    type="button"
+                    variant="outline"
+                  >
+                    <LayoutTemplate aria-hidden="true" size={16} />
+                    New template…
                   </OctantButton>
                 )}
                 {props.onCreate === undefined ? null : (
                   <OctantButton
                     onClick={props.onCreate}
-                    size="sm"
                     title="Artifacts are made in a thread. This starts one."
                     type="button"
                     variant="default"
@@ -213,6 +234,14 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
     filters.mode,
     filters.tag,
   ].filter((choice) => choice !== undefined).length;
+  const onlySearch =
+    filters.kind === undefined &&
+    filters.projectId === undefined &&
+    filters.mode === undefined &&
+    filters.tag === undefined &&
+    filters.source === undefined &&
+    filters.claudeType === undefined &&
+    filters.account === undefined;
   const hasActiveFilters =
     filters.query.trim() !== "" ||
     filters.kind !== undefined ||
@@ -551,24 +580,40 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         </SurfaceSection>
       )}
 
+      {/* A search or filter with no match keeps the header, the search and the
+          toolbar where they stand and says so in the line where the cards
+          were, with the one way back as a link, as every no-match does. */}
       {props.busy ||
       entries.length > 0 ||
       images.length > 0 ||
       videos.length > 0 ||
       synced.length > 0 ||
-      claudePages.length > 0 ? null : (
+      claudePages.length > 0 ? null : filters.tab !== "shared" && hasActiveFilters ? (
+        <OctantEmpty
+          action={
+            <OctantButton
+              onClick={() => props.onFiltersChange({ tab: "all", query: "" })}
+              type="button"
+              variant="link"
+            >
+              {onlySearch ? "Clear search" : "Clear filters"}
+            </OctantButton>
+          }
+          layout="line"
+          title="No artifacts match."
+        />
+      ) : (
         <OctantEmpty
           layout="line"
-          {...(filters.tab === "shared" || hasActiveFilters
+          {...(filters.tab === "shared"
             ? {
                 action: (
                   <OctantButton
                     onClick={() => props.onFiltersChange({ tab: "all", query: "" })}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >
-                    {filters.tab === "shared" ? "View all artifacts" : "Clear filters"}
+                    View all artifacts
                   </OctantButton>
                 ),
               }
@@ -577,17 +622,9 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           detail={
             filters.tab === "shared"
               ? "Artifacts you share will appear here."
-              : hasActiveFilters
-                ? "Clear or adjust the active filters to see other artifacts."
-                : "Artifacts are the pages, documents and files threads make. Open or share them from here."
+              : "Artifacts are the pages, documents and files threads make. Open or share them from here."
           }
-          title={
-            filters.tab === "shared"
-              ? "Nothing is shared right now"
-              : hasActiveFilters
-                ? "No artifacts match these filters"
-                : "No artifacts yet"
-          }
+          title={filters.tab === "shared" ? "Nothing is shared right now" : "No artifacts yet"}
         />
       )}
 

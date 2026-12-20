@@ -43,4 +43,8 @@ describe("vitals history", () => {
     expect(sparklinePoints([100], 100, 59, 10)).toBe("59.0,0.0");
     expect(sparklinePoints([], 100, 59, 10)).toBe("");
   });
+
+  it("spreads a short history across the whole width instead of a stub at its end", () => {
+    expect(sparklinePoints([0, 100], 100, 240, 20)).toBe("0.0,20.0 240.0,0.0");
+  });
 });

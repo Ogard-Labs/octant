@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ChangeEvent,
 } from "react";
 import type { RemotePairingClient } from "@octant/client-runtime";
 import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
@@ -23,7 +24,8 @@ import { ArrowDown, ArrowUp } from "../ui/icons";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
@@ -201,6 +203,8 @@ export function PairedComputersSettingsSection({
   const codeId = useId();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  // What was wrong with the pasted code, under its field until it is edited.
+  const [codeProblem, setCodeProblem] = useState<string>();
   const [message, setMessage] = useState<{
     readonly kind: "success" | "error";
     readonly text: string;
@@ -272,6 +276,7 @@ export function PairedComputersSettingsSection({
     pending.current = attempt;
     setBusy(true);
     setMessage(undefined);
+    setCodeProblem(undefined);
     try {
       const outcome = await bridge.pairWithPairingCode(code);
       if (pending.current !== attempt) {
@@ -283,7 +288,7 @@ export function PairedComputersSettingsSection({
         return;
       }
       if (outcome.status === "refused") {
-        setMessage({ kind: "error", text: outcome.message });
+        setCodeProblem(outcome.message);
         return;
       }
       attempt.origin = outcome.computer.origin;
@@ -291,10 +296,7 @@ export function PairedComputersSettingsSection({
       setClaiming({ computer: outcome.computer, ticket: outcome.ticket, pin: outcome.pin });
       await refresh();
     } catch (error) {
-      setMessage({
-        kind: "error",
-        text: failureMessage(error, "Octant couldn't read that pairing code."),
-      });
+      setCodeProblem(failureMessage(error, "Octant couldn't read that pairing code."));
     } finally {
       setBusy(false);
     }
@@ -447,53 +449,68 @@ export function PairedComputersSettingsSection({
 
   const pairDisabled =
     busy || claiming !== undefined || federation === undefined || code.trim().length === 0;
+  const codeErrorId = `${codeId}-error`;
+  const codeReasonId = `${codeId}-reason`;
+  // In the picker's dialog, why Pair waits is its footer's one line.
+  const codeMissing = !busy && claiming === undefined && code.trim().length === 0;
+  const codeField = {
+    ...(codeProblem === undefined
+      ? {}
+      : { "aria-describedby": codeErrorId, "aria-invalid": true as const }),
+    autoComplete: "off",
+    id: codeId,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      setCode(event.target.value);
+      setCodeProblem(undefined);
+    },
+    placeholder: "Paste the pairing code",
+    spellCheck: false,
+    value: code,
+  };
+  // A refused code is said under the field it is about, in red, as every
+  // field's problem is; a red card under the group sat apart from it.
+  const codeError =
+    codeProblem === undefined ? null : (
+      <OctantFieldError id={codeErrorId}>{codeProblem}</OctantFieldError>
+    );
   // In a Settings row the code is one line with Pair beside it, the row's
   // title naming it; a three-line mono block was the heaviest field on the page.
   const entry = onCancel ? (
     <div className="grid gap-3">
       <OctantField>
         <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
-        <OctantInput
-          autoComplete="off"
-          id={codeId}
-          onChange={(event) => setCode(event.target.value)}
-          placeholder="Paste the pairing code"
-          spellCheck={false}
-          value={code}
-        />
+        <OctantInput {...codeField} />
+        {codeError}
       </OctantField>
-      <div className="flex justify-end gap-2">
-        <OctantButton type="button" size="sm" variant="outline" onClick={onCancel}>
+      <OctantDialogFooter
+        {...(codeMissing ? { reason: "Paste a pairing code.", reasonId: codeReasonId } : {})}
+      >
+        <OctantButton type="button" variant="outline" onClick={onCancel}>
           Cancel
         </OctantButton>
         <OctantButton
+          {...(codeMissing ? { "aria-describedby": codeReasonId } : {})}
           disabled={pairDisabled}
           onClick={() => void pair()}
-          size="sm"
           type="button"
           variant="default"
         >
           Pair
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </div>
   ) : (
     // The shared add form: the code at the controls' width with Pair beside
     // it, on one line at the row's end, so the row keeps its sentence.
-    <SettingsAddField>
+    <SettingsAddField error={codeError}>
       <OctantInput
+        {...codeField}
         aria-label="Pairing code"
-        autoComplete="off"
-        id={codeId}
-        onChange={(event) => setCode(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
           if (!pairDisabled) void pair();
         }}
-        placeholder="Paste the pairing code"
-        spellCheck={false}
-        value={code}
       />
       <OctantButton
         disabled={pairDisabled}

@@ -61,6 +61,7 @@ import {
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_TREEMAP_SCHEMA_VERSION,
@@ -2388,12 +2389,16 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
-    expect(CANVAS_DECK_KIT_SCHEMA_VERSION).toBe(36);
-    expect(CANVAS_RUNNING_KIT_SCHEMA_VERSION).toBe(37);
-    expect(CANVAS_SCHEMA_VERSION).toBe(37);
+    expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBeGreaterThan(CANVAS_LOOKS_SCHEMA_VERSION);
+    // The deck kit and the running kit follow the choice candidates, in turn,
+    // and the newest is the current version.
+    expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_DECK_KIT_SCHEMA_VERSION).toBe(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION + 1);
+    expect(CANVAS_RUNNING_KIT_SCHEMA_VERSION).toBe(CANVAS_DECK_KIT_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_RUNNING_KIT_SCHEMA_VERSION);
   });
 
-  it("gates a running design's brand and kit libraries at version 37", () => {
+  it("gates a running design's brand and kit libraries at version 38", () => {
     const running = {
       blockId: "scene",
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -2412,20 +2417,20 @@ describe("tabs and columns layout groups", () => {
       { ...running, libraries: ["three", "d3", "anime"] },
       { ...running, theme: "brand", brand: { "color-primary": "#1a73e8" } },
     ]) {
-      expect(decodeCanvasDefinition(document(block, 37)).blocks[0]).toMatchObject(block);
-      expect(() => decodeCanvasDefinition(document(block, 36))).toThrow(
-        "Running brands and kit libraries require Canvas schema version 37.",
+      expect(decodeCanvasDefinition(document(block, 38)).blocks[0]).toMatchObject(block);
+      expect(() => decodeCanvasDefinition(document(block, 37))).toThrow(
+        "Running brands and kit libraries require Canvas schema version 38.",
       );
     }
-    expect(() => decodeCanvasDefinition(document({ ...running, libraries: [] }, 37))).toThrow();
+    expect(() => decodeCanvasDefinition(document({ ...running, libraries: [] }, 38))).toThrow();
     expect(() =>
-      decodeCanvasDefinition(document({ ...running, libraries: ["jquery"] }, 37)),
+      decodeCanvasDefinition(document({ ...running, libraries: ["jquery"] }, 38)),
     ).toThrow();
     // A static design with a brand keeps its earlier floor.
     const { runsScript: _runsScript, ...still } = running;
     expect(() =>
       decodeCanvasDefinition(
-        document({ ...still, theme: "brand", brand: { "color-primary": "#1a73e8" } }, 36),
+        document({ ...still, theme: "brand", brand: { "color-primary": "#1a73e8" } }, 37),
       ),
     ).not.toThrow();
   });
@@ -3125,6 +3130,52 @@ describe("choice block", () => {
   it("refuses an answer or any field the block does not define", () => {
     expect(() => decodeCanvasBlock({ ...choice, answer: ["staged"] })).toThrow();
   });
+
+  it("names the Canvas behind an option as a look or a template from its own version", () => {
+    const candidates = [
+      {
+        questionId: "rollout",
+        optionId: "staged",
+        canvasId: "00000000-0000-4000-8000-0000000000c1",
+        keep: "look",
+      },
+      {
+        questionId: "rollout",
+        optionId: "staged",
+        canvasId: "00000000-0000-4000-8000-0000000000c1",
+        keep: "template",
+      },
+    ] as const;
+    const offered = {
+      ...choice,
+      schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+      candidates,
+    };
+    expect(
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+        blocks: [offered],
+      }).blocks,
+    ).toEqual([offered]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1,
+        blocks: [{ ...offered, schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1 }],
+      }),
+    ).toThrow(/candidates require Canvas schema version/);
+    const [look] = candidates;
+    for (const bad of [
+      [{ ...look, questionId: "nowhere" }],
+      [{ ...look, optionId: "eu" }],
+      [look, look],
+      [{ ...look, keep: "file" }],
+      [{ ...look, canvasId: "not-a-canvas" }],
+    ]) {
+      expect(() => decodeCanvasBlock({ ...offered, candidates: bad })).toThrow();
+    }
+  });
 });
 
 describe("map block at version 34", () => {
@@ -3287,7 +3338,7 @@ describe("looks at version 35", () => {
   });
 });
 
-describe("the deck kit at version 36", () => {
+describe("the deck kit at version 37", () => {
   const document = {
     schemaVersion: CANVAS_DECK_KIT_SCHEMA_VERSION,
     title: "Platform review",
@@ -3398,21 +3449,21 @@ describe("the deck kit at version 36", () => {
     ).toThrow();
   });
 
-  it("refuses the kit's fields and the new slide kinds in a document that declares version 35", () => {
-    const older = { ...document, schemaVersion: CANVAS_LOOKS_SCHEMA_VERSION };
+  it("refuses the kit's fields and the new slide kinds in a document that declares version 36", () => {
+    const older = { ...document, schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION };
     expect(() =>
       decodeCanvasDefinition({
         ...older,
-        blocks: [arr(35), deck(35, { transition: "fade" })],
+        blocks: [arr(36), deck(36, { transition: "fade" })],
       }),
-    ).toThrow(/36/);
+    ).toThrow(/37/);
     expect(() =>
       decodeCanvasDefinition({
         ...older,
         blocks: [
-          system(35),
-          arr(35),
-          deck(35, {
+          system(36),
+          arr(36),
+          deck(36, {
             slides: [
               { slideId: "a", blockId: "system" },
               { slideId: "b", blockId: "arr" },
@@ -3420,20 +3471,20 @@ describe("the deck kit at version 36", () => {
           }),
         ],
       }),
-    ).toThrow(/36/);
-    // A version 35 deck of the kinds it always showed still decodes.
-    expect(decodeCanvasDefinition({ ...older, blocks: [arr(35), deck(35)] }).schemaVersion).toBe(
-      35,
+    ).toThrow(/37/);
+    // A version 36 deck of the kinds it always showed still decodes.
+    expect(decodeCanvasDefinition({ ...older, blocks: [arr(36), deck(36)] }).schemaVersion).toBe(
+      36,
     );
   });
 
   it("says which blocks carry the kit", () => {
-    const blocks = [system(36), arr(36)] as never;
-    expect(canvasBlockUsesDeckKit(deck(36) as never, blocks)).toBe(false);
-    expect(canvasBlockUsesDeckKit(deck(36, { footer: "Octant" }) as never, blocks)).toBe(true);
+    const blocks = [system(37), arr(37)] as never;
+    expect(canvasBlockUsesDeckKit(deck(37) as never, blocks)).toBe(false);
+    expect(canvasBlockUsesDeckKit(deck(37, { footer: "Octant" }) as never, blocks)).toBe(true);
     expect(
       canvasBlockUsesDeckKit(
-        deck(36, {
+        deck(37, {
           slides: [
             { slideId: "a", blockId: "system" },
             { slideId: "b", blockId: "arr" },
@@ -3442,6 +3493,6 @@ describe("the deck kit at version 36", () => {
         blocks,
       ),
     ).toBe(true);
-    expect(canvasBlockUsesDeckKit(arr(36) as never, blocks)).toBe(false);
+    expect(canvasBlockUsesDeckKit(arr(37) as never, blocks)).toBe(false);
   });
 });

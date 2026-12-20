@@ -115,6 +115,10 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
         : references.slice(0, INITIAL_RELATED_REQUESTS)
       : [];
   const remaining = references.length - requests.length;
+  // A check tells an open tool from the others; on a list where every tool is
+  // open, a check on each row says nothing, so none is drawn.
+  const shown = [...tools, ...recentTools];
+  const marksOpen = shown.some((tool) => !(tool.open === true || tool.pressed === true));
 
   // A group replaces the current items in place. Keep the keyboard on Back,
   // then return it to the very item that opened the group.
@@ -157,7 +161,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
             on every row, so the checks line up. */}
         <Check
           aria-hidden="true"
-          className={tool.open || tool.pressed ? "oct-meta" : "oct-meta invisible"}
+          className={marksOpen && (tool.open || tool.pressed) ? "oct-meta" : "oct-meta invisible"}
           size={16}
         />
         {/* The letter ends the row as a menu's shortcut does: plain text in a
@@ -199,6 +203,12 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
   return (
     <OctantMenuRoot
       open={open}
+      // The cursor waits in the find field once the menu is up, so typed
+      // letters search: with the menu holding focus, "ter" fired the letter
+      // shortcuts and opened Review.
+      onOpenChangeComplete={(next) => {
+        if (next) search.current?.focus();
+      }}
       onOpenChange={(next, details) => {
         if (!next && details.reason === "escape-key" && (term || group)) {
           details.cancel();
@@ -232,7 +242,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
           <OctantMenuPopup
             aria-label="Add tool"
             ref={popup}
-            className="side-panel-add max-h-[min(var(--available-height),537px)] w-[290px] min-w-0"
+            className="side-panel-add max-h-(--available-height) w-[290px] min-w-0"
             onKeyDown={(event) => {
               if (event.target === search.current || event.metaKey || event.ctrlKey || event.altKey)
                 return;
@@ -255,7 +265,6 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
                 className="pointer-events-none absolute left-2 text-muted-foreground"
                 size={16}
               />
-              {/* Let the menu take initial focus so B/T/F/R/P/S still work on open. */}
               <OctantInput
                 aria-label={SEARCH}
                 aria-keyshortcuts="/"

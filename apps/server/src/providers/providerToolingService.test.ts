@@ -49,12 +49,24 @@ printf '%s' "\${ANTHROPIC_API_KEY-}\${OPENAI_API_KEY-}" > "$LOG.canary"
 printf '%s' "\${CLAUDE_CONFIG_DIR-}|\${CODEX_HOME-}" > "$LOG.dirs"
 pwd > "$LOG.cwd"
 case "$1 $2" in
-  "mcp list") if [ "${name}" = codex ]; then echo '[{"name":"files","enabled":true,"transport":{"type":"stdio","command":"node","args":["a"]}}]'; else printf 'Checking MCP server health…\\n\\nfiles: node a - ✓ Connected\\n'; fi; exit 0 ;;
-  "plugin list") echo '[{"id":"hello@market","version":"1.0.0","scope":"user","enabled":true}]'; [ "${name}" = codex ] && echo '{"installed":[{"name":"hello","marketplaceName":"market","version":"1.0.0","enabled":true}]}' ; exit 0 ;;
-  "plugin marketplace") echo '[{"name":"market","source":"github","repo":"owner/repo"}]'; exit 0 ;;
+  "mcp list")
+    echo "Could not create temporary command aliases" >&2
+    if [ "${name}" = codex ]; then echo '[{"name":"files","enabled":true,"transport":{"type":"stdio","command":"node","args":["a"]}}]'; else printf 'Checking MCP server health…\\n\\nfiles: node a - ✓ Connected\\n'; fi; exit 0 ;;
+  "plugin list")
+    if [ "${name}" = codex ]; then
+      echo '{"installed":[{"name":"hello","marketplaceName":"market","version":"1.0.0","enabled":true}]}'
+    else
+      echo '[{"id":"hello@market","version":"1.0.0","scope":"user","enabled":true}]'
+    fi; exit 0 ;;
+  "plugin marketplace")
+    if [ "${name}" = codex ]; then
+      echo '{"marketplaces":[{"name":"market","marketplaceSource":{"source":"owner/repo"}}]}'
+    else
+      echo '[{"name":"market","source":"github","repo":"owner/repo"}]'
+    fi; exit 0 ;;
 esac
 echo "ran: $*"
-echo "secret-seen: \${MCP_CLIENT_SECRET-}"
+echo "secret-seen: \${MCP_CLIENT_SECRET-}" >&2
 exit ${options.exitCode ?? 0}
 `;
   const path = join(bin, name);
@@ -244,8 +256,23 @@ describe("provider tooling service", () => {
 
     const codex = await service.list(LOCAL, CODEX_ID as never);
     expect(codex.status).toBe("listed");
+    if (codex.status !== "listed") return;
+    expect(codex.sections).toMatchObject([
+      { kind: "mcp-servers", status: "listed", entries: [{ name: "files" }] },
+      { kind: "plugins", status: "listed", entries: [{ name: "hello" }] },
+      { kind: "marketplaces", status: "listed", entries: [{ name: "market" }] },
+    ]);
     expect(readFileSync(`${log}.codex.dirs`, "utf8")).toBe(`|${codexHome}`);
     expect(readFileSync(`${log}.codex.canary`, "utf8")).toBe("");
+  });
+
+  it("recognizes an unsupported list command reported only on standard error", async () => {
+    writeFileSync(join(bin, "codex"), "#!/bin/sh\necho 'unknown command' >&2\nexit 1\n");
+    const { service } = make();
+    const result = await service.list(LOCAL, CODEX_ID as never);
+    expect(result.status).toBe("listed");
+    if (result.status !== "listed") return;
+    expect(result.sections[0]).toMatchObject({ kind: "mcp-servers", status: "no-command" });
   });
 
   it("runs a confirmed plan once with every hostile value as one argument and no shell", async () => {
@@ -527,7 +554,7 @@ describe("the provider process runner", () => {
       outputLimitBytes: 2048,
     });
     expect(result.exitCode).toBe(0);
-    expect(result.output.length).toBeLessThanOrEqual(2048);
+    expect(result.stdout.length + result.stderr.length).toBeLessThanOrEqual(2048);
   });
 
   it("reports a program that cannot start without throwing", async () => {
@@ -581,7 +608,7 @@ describe.skipIf(installedBinary("claude") === undefined || installedBinary("code
           runner: runProviderToolingProcess,
           hostEnvironment: () => ({
             PATH: process.env.PATH ?? "/usr/bin:/bin",
-            HOME: process.env.HOME ?? root,
+            HOME: root,
           }),
           homeDirectory: root,
           workingDirectory: join(root, "work"),

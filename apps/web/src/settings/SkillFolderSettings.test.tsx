@@ -51,6 +51,9 @@ describe("SkillFolderSettingsPanel", () => {
     fireEvent.change(field, { target: { value: "../skills" } });
     fireEvent.click(screen.getByRole("button", { name: "Add folder" }));
     expect(screen.getByRole("alert")).toHaveTextContent("absolute folder path");
+    // The reason is the field's own: it marks the field and describes it.
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(/absolute folder path/);
     expect(onChange).not.toHaveBeenCalled();
 
     fireEvent.change(field, { target: { value: "/Users/me/skills" } });

@@ -54,14 +54,15 @@
   font-size: var(--oct-text-detail);
 }
 
-/* The .input/.select recipes paint the filter controls; the dense filter
-   grid keeps the small control height and type size. */
+/* A filter is a field like any other on the page: the shared field's own
+   height and inset, at the size every Settings field reads at. The grid only
+   gives it its column. The older recipe classes drew these eleven at 34px
+   with a 16px inset, the one place on the page a control stood over 28px. */
 .usage-dashboard__text-input,
 .usage-dashboard__select {
   min-width: 0;
   width: 100%;
-  min-height: var(--oct-control-height-sm);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
 /* ── Totals: one row of labelled numbers, not tiles ─────────────────── */
@@ -316,6 +317,16 @@
   width: 34%;
 }
 
+/* Top consumers' kind is one short word, so its subject takes the room the
+   kind column left: a thread title was cut with space beside it. */
+.usage-dashboard__table--consumers th:first-child {
+  width: 14%;
+}
+
+.usage-dashboard__table--consumers th:nth-child(2) {
+  width: 44%;
+}
+
 .usage-dashboard__table td.usage-dashboard__subject {
   overflow: hidden;
   overflow-wrap: normal;
@@ -323,7 +334,22 @@
   white-space: nowrap;
 }
 
-.usage-dashboard__table tbody tr {
+/* The line over a row is each cell's own top edge, on separate borders. A
+   collapsed row border is painted in runs that are not snapped to the pixel
+   grid: in a row that starts between two pixels the hairline was two faint
+   pixels tall, and where the Model column ended between two pixels the runs
+   met in a darker dot. The thread table keeps the row's own border, which its
+   narrow layout draws on a block row. */
+.usage-dashboard__table:not(.usage-thread-metrics) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.usage-dashboard__table:not(.usage-thread-metrics) tbody tr > * {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.usage-thread-metrics tbody tr {
   border-top: 1px solid var(--oct-hairline);
 }
 
@@ -1102,36 +1128,22 @@ p.provider-limits__warning {
 .settings-view
   .settings-usage-stack
   :is(.usage-dashboard__table-card, .usage-thread-metrics-scroll, .usage-table-scroll) {
-  padding: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-4);
   background: var(--oct-settings-card-fill);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-/* The Threads table takes the card's 8px inset like every other table, so its
-   header line stops 8px short of the card's edges as theirs do; its cells
-   carry the other 8px to the 16px text edge. */
-.settings-view .settings-usage-stack .usage-thread-metrics tr > :first-child {
-  padding-inline-start: var(--oct-space-2);
+/* Every table's text and lines stand on the card's 16px inset, the rows'
+   edges of every other Settings group (472-1200 at 1440): the first and last
+   cells give up their own inline padding. */
+.settings-view .settings-usage-stack :is(.usage-table, .usage-dashboard__table) tr > :first-child {
+  padding-inline-start: 0;
 }
 
-.settings-view .settings-usage-stack .usage-thread-metrics tr > :last-child {
-  padding-inline-end: var(--oct-space-2);
-}
-
-@container (max-width: 52rem) {
-  .settings-view .settings-usage-stack .usage-thread-metrics tbody tr {
-    padding-inline: var(--oct-space-2);
-  }
-
-  .settings-view .settings-usage-stack .usage-thread-metrics tr > :is(:first-child, :last-child) {
-    padding-inline: 0;
-  }
-}
-
-.settings-view .settings-usage-stack .usage-dashboard__table-card > .usage-activity-chart {
-  padding-inline: var(--oct-space-2);
+.settings-view .settings-usage-stack :is(.usage-table, .usage-dashboard__table) tr > :last-child {
+  padding-inline-end: 0;
 }
 
 .settings-view .settings-usage-stack .usage-table tbody tr:last-child > * {
@@ -1158,4 +1170,25 @@ p.provider-limits__warning {
 
 .settings-view .settings-usage-stack .usage-dashboard__controls .surface-row:last-child {
   border-bottom: 0;
+}
+
+/* A Usage section's own actions (Refresh, Import suite) end on the rows'
+   control edge, 16px inside the group's edge, as every Settings control does;
+   they ended on the group's outer edge, 15px past the controls below them. */
+.settings-view .settings-usage-stack .surface-section__head > .surface-section__actions {
+  margin-inline-end: var(--oct-settings-row-inset);
+}
+
+/* Every Usage section label in Settings is a Settings section head, in the
+   primary ink as Spending's and every other page's are: Requests, Turn health
+   and Benchmarks kept the page-kit label's grey, a second heading colour on
+   one page. */
+.settings-view .settings-usage-stack .surface-section .oct-section-label,
+.settings-view .settings-usage-stack .provider-limits > .oct-section-label,
+.settings-view
+  .settings-usage-stack
+  .provider-limits
+  > .surface-section__head
+  > .oct-section-label {
+  color: var(--octant-text-primary);
 }

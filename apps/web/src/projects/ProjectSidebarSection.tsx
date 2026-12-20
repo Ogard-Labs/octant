@@ -9,11 +9,7 @@ import {
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
-import {
-  useOtherComputersListed,
-  useThreadRowEnvironment,
-  useWorkingRowLine,
-} from "./useWorkingRowLine";
+import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -76,7 +72,6 @@ import {
   projectColorMenuValue,
 } from "./ProjectTile";
 import { ProjectIcon } from "./ProjectIcon";
-import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
@@ -148,7 +143,6 @@ import {
   writeFoldedStatusGroups,
   buildSidebarStatusView,
   flattenSidebarStatusView,
-  groupSidebarThreadsByProject,
   readThreadArrangement,
   resolveThreadArrangement,
   writeThreadArrangement,
@@ -179,6 +173,7 @@ import {
 import { useMinuteClock } from "./minuteClock";
 import {
   SidebarThreadRowContent,
+  sidebarRowShowsComputer,
   sidebarThreadRowLabel,
   similarTitles,
 } from "./SidebarThreadRowContent";
@@ -390,7 +385,7 @@ export interface ProjectSidebarSectionProps {
   /** Absent when the host cannot accept a thread rename, which hides the affordance. */
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
-  readonly unfiledLabel?: "No Project" | "Unfiled" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads?: ReadonlyArray<ChatThreadNavigationItem>;
   readonly threadGroups?: Readonly<Record<ThreadGroupId, ReadonlyArray<ChatThreadNavigationItem>>>;
   readonly threadStatus?: "loading" | "ready" | "unavailable";
@@ -583,19 +578,17 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     () => everyListedThread?.filter((thread) => thread.shelf === undefined),
     [everyListedThread],
   );
-  const feedLayout = useMemo(() => {
+  // Status and Activity draw one row for every thread, shelves included,
+  // whatever else the list holds: its Project on the first line and its
+  // computer on the last, as the layout lists them. Selecting a row never
+  // changes its height: the focused thread once took a second title line,
+  // and the list under it moved by 21px on each click.
+  const feedRowLayout = useMemo(() => {
     if (arrangement !== "activity" && arrangement !== "status") return undefined;
     const layout = resolvedRowLayouts.activity;
-    if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
-    // Selecting a row never changes its height: the focused thread once took
-    // a second title line, and the list under it moved by 21px on each click.
-    const projectIds = new Set(listedThreads?.map((thread) => String(thread.projectId ?? "")));
-    return {
-      ...layout,
-      activityFeed: true,
-      ...(projectIds.size <= 1 ? { oneProject: true } : {}),
-    };
-  }, [arrangement, resolvedRowLayouts, props.rowLayouts, listedThreads]);
+    const defaultRow = props.rowLayouts === undefined || isDefaultActivityRow(layout);
+    return { ...layout, feed: true, ...(defaultRow ? { activityFeed: true } : {}) };
+  }, [arrangement, resolvedRowLayouts, props.rowLayouts]);
   const snoozedThreads = everyListedThread?.filter((thread) => thread.shelf === "snoozed") ?? [];
   const completedThreads =
     everyListedThread?.filter((thread) => thread.shelf === "completed") ?? [];
@@ -773,10 +766,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       ? []
       : groupProjectsForView(projectRows, viewGrouping, props.projectViewEnvironments);
   const statusHeadings = props.statusHeadings === true;
-  // Status as one run in the default row says each Project once, in a heading
-  // over its rows. A row layout the person saved keeps the flat run and the
-  // Project wherever that layout put it.
-  const groupByProject = feedLayout !== undefined && arrangement === "status" && !statusHeadings;
   const activity = useMemo(() => {
     if (arrangement === "projects") return { groups: [], working: [] };
     const projects = visibleProjects.map((project) => ({
@@ -785,9 +774,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     }));
     if (arrangement === "status") {
       const status = buildSidebarStatusView({ projects, unfiledLabel, threads: threads ?? [] });
-      if (statusHeadings) return status;
-      const flat = flattenSidebarStatusView(status);
-      return groupByProject ? groupSidebarThreadsByProject(flat, projects) : flat;
+      return statusHeadings ? status : flattenSidebarStatusView(status);
     }
     return buildSidebarActivityView({
       ...(props.now === undefined ? {} : { now: props.now }),
@@ -795,19 +782,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       unfiledLabel,
       threads: threads ?? [],
     });
-  }, [
-    arrangement,
-    threads,
-    props.now,
-    visibleProjects,
-    unfiledLabel,
-    statusHeadings,
-    groupByProject,
-    minute,
-  ]);
-  const projectHeadings = activity.groups.some((group) => group.project !== undefined);
+  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings, minute]);
   // Only the upper list goes flat. The pinned groups keep their counts and folds.
-  const listHeadings = arrangement !== "status" || statusHeadings || projectHeadings;
+  const listHeadings = arrangement !== "status" || statusHeadings;
   // A status list in which no row has a state says so over its rows, as the
   // headings' Idle does: "By status" over Project groups alone named one
   // thing and showed another.
@@ -1317,12 +1294,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   ) : null;
   return (
     <ThreadFoldersEnabledContext.Provider value={threadFoldersEnabled}>
-      <SidebarRowLayoutContext.Provider value={feedLayout ?? resolvedRowLayouts.projects}>
+      <SidebarRowLayoutContext.Provider value={feedRowLayout ?? resolvedRowLayouts.projects}>
         <SidebarRowPropertiesContext.Provider value={rowProperties.projects}>
           <nav
             aria-label="Projects"
             className="project-nav window-no-drag"
-            data-activity-feed={feedLayout === undefined ? undefined : "true"}
+            data-activity-feed={feedRowLayout?.activityFeed === true ? "true" : undefined}
             data-sidebar-row-drop="list"
             onKeyDown={(event) => {
               if (selection !== null) sidebarSelectionKeyDown(selection, event);
@@ -1561,11 +1538,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                     emptyActivity()
                   ) : (
                     <SidebarRowLayoutContext.Provider
-                      value={
-                        projectHeadings && feedLayout !== undefined
-                          ? { ...feedLayout, oneProject: true }
-                          : (feedLayout ?? resolvedRowLayouts.activity)
-                      }
+                      value={feedRowLayout ?? resolvedRowLayouts.activity}
                     >
                       <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
                         <ActivityThreadList
@@ -1730,7 +1703,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
               >
                 {activity.working.length === 0 ? null : (
                   <SidebarRowLayoutContext.Provider
-                    value={feedLayout ?? resolvedRowLayouts.activity}
+                    value={feedRowLayout ?? resolvedRowLayouts.activity}
                   >
                     <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
                       <ActivityThreadList
@@ -2397,12 +2370,6 @@ function ActivityThreadList(props: {
                   type="button"
                   variant="link"
                 >
-                  {group.project === undefined ? null : (
-                    <ProjectMark
-                      name={group.label}
-                      {...(group.project.id === undefined ? {} : { projectId: group.project.id })}
-                    />
-                  )}
                   <span>{group.label}</span>{" "}
                   <span className="activity-nav__fold-count">{group.threads.length}</span>
                   <ChevronRight aria-hidden="true" size={12} />
@@ -2459,7 +2426,6 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const layout = useSidebarRowLayout();
   const rowLayout = layout;
   const environment = useThreadRowEnvironment(props.thread.projectId);
-  const otherComputers = useOtherComputersListed();
   const tabs = useContext(SidebarThreadTabsContext);
   // A Status row drags into the workspace exactly as a Project tree row does.
   // Only the tree's rows offered themselves, so in Status, the arrangement the
@@ -2471,9 +2437,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsProject =
     rowLayout === undefined
       ? shows.project
-      : rowLayout.oneProject !== true &&
-        (sidebarRowLayoutHasField(rowLayout, "project-icon") ||
-          sidebarRowLayoutHasField(rowLayout, "project-name"));
+      : sidebarRowLayoutHasField(rowLayout, "project-icon") ||
+        sidebarRowLayoutHasField(rowLayout, "project-name");
   const showsBranch =
     rowLayout === undefined ? shows.branch : sidebarRowLayoutHasField(rowLayout, "branch");
   const showsPullRequest =
@@ -2491,10 +2456,11 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsStatus = rowLayout === undefined ? shows.status : true;
   const showsLiveStep =
     rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "live-step");
+  // Every Status and Activity row names its computer where the layout lists it.
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    (environment.kind === "remote" || (rowLayout.activityFeed === true && otherComputers));
+    sidebarRowShowsComputer(true, environment);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

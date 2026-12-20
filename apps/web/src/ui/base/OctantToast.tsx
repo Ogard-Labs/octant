@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type FocusEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "../icons";
 import { OctantButton, OctantIconButton } from "./OctantButton";
 
@@ -74,6 +74,24 @@ export function OctantToast({
         : tone === "danger"
           ? TriangleAlert
           : Info;
+  // One action stands at the end of the title's line, before Dismiss, as one
+  // 24px button, so it keeps its place whatever the words' length and the
+  // words keep the notice's width under it. Inline after the words, Undo read
+  // as a dotted abbreviation and moved with a thread's name. Several stand in
+  // a row under the words, where long labels have room.
+  const buttons = actions.map((entry) => (
+    <OctantButton
+      className="toast__action"
+      key={entry.label}
+      onClick={entry.onSelect}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      <span className="truncate">{entry.label}</span>
+      {entry.inPlace === true ? null : <span aria-hidden="true">↗</span>}
+    </OctantButton>
+  ));
   return (
     <div
       className="toast"
@@ -85,23 +103,8 @@ export function OctantToast({
       <Icon aria-hidden="true" className="toast__icon" size={16} />
       <div className="toast__content">
         <strong className="toast-title">{title}</strong>
-        <p>
-          {detail}
-          {actions.map((entry) => (
-            <Fragment key={entry.label}>
-              {" "}
-              <OctantButton
-                className="toast__action"
-                onClick={entry.onSelect}
-                type="button"
-                variant="link"
-              >
-                {entry.label}
-                {entry.inPlace === true ? null : <span aria-hidden="true">↗</span>}
-              </OctantButton>
-            </Fragment>
-          ))}
-        </p>
+        <p>{detail}</p>
+        {buttons.length > 1 ? <div className="toast__actions">{buttons}</div> : buttons}
       </div>
       <OctantIconButton
         className="toast__dismiss"

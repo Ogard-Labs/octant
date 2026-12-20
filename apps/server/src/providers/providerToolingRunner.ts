@@ -18,8 +18,8 @@ export interface ProviderToolingRunResult {
   readonly exitCode: number | null;
   readonly timedOut: boolean;
   readonly startFailed: boolean;
-  /** What the program printed, standard output then standard error, capped. */
-  readonly output: string;
+  readonly stdout: string;
+  readonly stderr: string;
 }
 
 export type ProviderToolingRunner = (run: ProviderToolingRun) => Promise<ProviderToolingRunResult>;
@@ -31,7 +31,7 @@ export type ProviderToolingRunner = (run: ProviderToolingRun) => Promise<Provide
 export const runProviderToolingProcess: ProviderToolingRunner = (run) =>
   new Promise((resolve) => {
     if (run.argv.some((argument) => argument.includes("\u0000")) || run.binary.includes("\u0000")) {
-      resolve({ exitCode: null, timedOut: false, startFailed: true, output: "" });
+      resolve({ exitCode: null, timedOut: false, startFailed: true, stdout: "", stderr: "" });
       return;
     }
     const detached = process.platform !== "win32";
@@ -57,7 +57,8 @@ export const runProviderToolingProcess: ProviderToolingRunner = (run) =>
         exitCode,
         timedOut,
         startFailed,
-        output: Buffer.concat([...out, ...err]).toString("utf8"),
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
       });
     };
     const stop = () => {

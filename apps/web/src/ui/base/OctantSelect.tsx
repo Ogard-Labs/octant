@@ -48,6 +48,12 @@ export interface OctantSelectFieldProps {
   readonly onValueChange?: (value: string) => void;
   readonly options: ReadonlyArray<OctantSelectOption>;
   readonly placeholder?: ReactNode;
+  /**
+   * Which edge of the trigger a list wider than it lines up with. A select at
+   * a Settings row's end passes "end", so its list keeps the controls' edge
+   * instead of standing out past it on both sides.
+   */
+  readonly popupAlign?: "start" | "center" | "end";
   readonly triggerClassName?: string;
   readonly value?: string;
   readonly variant?: "default" | "bare";
@@ -147,6 +153,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
               Add endpoint's dialog opened its list underneath, out of reach. */}
           <SelectPositioner
             alignItemWithTrigger={false}
+            {...(props.popupAlign === undefined ? {} : { align: props.popupAlign })}
             className="z-[var(--oct-z-popup)] outline-none window-no-drag"
             sideOffset={4}
           >

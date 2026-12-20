@@ -36,6 +36,22 @@ function mount(client: ThemeClient) {
 }
 
 describe("useThemeController", () => {
+  it("refuses a pasted theme that is not JSON with a reason for its field, leaving the theme alone", async () => {
+    const { client, seen } = versionedClient();
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    let outcome: ReturnType<typeof view.result.current.importJson> | undefined;
+    act(() => {
+      outcome = view.result.current.importJson("{ not a theme");
+    });
+
+    expect(outcome).toEqual({ status: "refused", reason: "This is not valid JSON." });
+    expect(view.result.current.error).toBeUndefined();
+    expect(view.result.current.draft).toEqual(DEFAULT_THEME_SETTINGS);
+    expect(seen).toEqual([]);
+  });
+
   it("updates the rendered draft before the authoritative save returns", async () => {
     let release: (() => void) | undefined;
     const client = {

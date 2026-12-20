@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { createPortal } from "react-dom";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { Minus, Plus } from "../ui/icons";
 import { openPdf, type PdfPages } from "./pdfDocument";
@@ -119,6 +120,11 @@ export default function PdfAttachmentViewer(props: {
   readonly name: string;
   readonly bytes: number | undefined;
   readonly read: () => Promise<Blob>;
+  /**
+   * Where the page count and zoom stand: the dialog footer's leading edge, so
+   * the dialog has one footer row. Absent, they stand under the pages.
+   */
+  readonly controlsHost?: HTMLElement | null;
 }) {
   const { read } = props;
   const tooLarge = props.bytes !== undefined && props.bytes > MAX_PDF_ATTACHMENT_BYTES;
@@ -210,16 +216,24 @@ export default function PdfAttachmentViewer(props: {
               />
             ))}
       </div>
-      {region && shared ? (
-        <PdfPageControls
-          region={region}
-          observers={shared.observers}
-          total={pages.pageCount}
-          shown={shown}
-        />
-      ) : null}
+      {region && shared
+        ? placeControls(
+            <PdfPageControls
+              region={region}
+              observers={shared.observers}
+              total={pages.pageCount}
+              shown={shown}
+            />,
+            props.controlsHost,
+          )
+        : null}
     </>
   );
+}
+
+function placeControls(controls: ReactElement, host: HTMLElement | null | undefined) {
+  if (host === undefined) return controls;
+  return host === null ? null : createPortal(controls, host);
 }
 
 // Scrolling a long document updates only this line. Even at 10,000 pages
@@ -296,7 +310,6 @@ function PdfPageControls({
           aria-label="Fit to width"
           title="Fit to width"
           onClick={() => resize(100)}
-          size="sm"
           variant="ghost"
           type="button"
         >

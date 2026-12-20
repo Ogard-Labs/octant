@@ -49,6 +49,11 @@ const TOKEN_ROLES: Readonly<Record<string, string>> = {
   "radius-md": "optional: card and frame corners",
 };
 
+// How an agent offers several looks or templates at once: a choice block
+// whose options each stand for one, which the person keeps from their answer.
+const CHOICE_OFFER =
+  'a choice block with one question whose options each name one, and candidates (Canvas schema version 36) that pair each option with its Canvas: { questionId, optionId, canvasId, keep: "look" or "template" }, each a Canvas this thread made. When the person chooses an option, the form offers to keep that one, and they keep it from there.';
+
 const LOOK_STEPS = [
   "1. Read the person's description for what the look is for and how it should feel. Start from the preset closest to it (presets below) rather than from nothing, and change what the description asks for.",
   `2. Write the whole brand: every token in tokens, as hex colours. A look holds at most ${String(CANVAS_MAX_DESIGN_BRAND_TOKENS)} tokens. Name faces from faces only, each stack ending in a generic family.`,
@@ -56,6 +61,7 @@ const LOOK_STEPS = [
   "4. Check it with preview, and fix what you see as well as what the host refuses: text that is hard to read, series that look alike, an accent that shouts. To change the look, revise with canvasId, expectedSequence, and look (blocks optional); the blocks and the look land as one version.",
   "5. A look names one scheme. When the person wants both, make the other as its own look on its own specimen Canvas.",
   "6. When it is right, say what you made and why, and ask the person to save it: they open the Canvas's Look panel and choose Save this look. Only they can.",
+  `7. When you made more than one, let the person choose: ${CHOICE_OFFER}`,
 ].join("\n");
 
 const LOOK_CHECKS =
@@ -103,7 +109,7 @@ const TEMPLATE_KIND_GUIDES: Readonly<Record<CanvasTemplateKind, string>> = {
 /** The guide `describe` returns for guide "template". */
 export function canvasTemplateAuthoringGuide() {
   return {
-    templateGuide: `${TEMPLATE_KEEPS}\nCreate the template as a Canvas with a look (a preset, or your own { name, brand }; describe with guide "look"), check it with preview at the width it will be read, and fix what you see. When it is right, ask the person to save it: they choose Save as template… in the Canvas's More menu. Only they can.`,
+    templateGuide: `${TEMPLATE_KEEPS}\nCreate the template as a Canvas with a look (a preset, or your own { name, brand }; describe with guide "look"), check it with preview at the width it will be read, and fix what you see. When it is right, ask the person to save it: they choose Save as template… in the Canvas's More menu. Only they can. When you made more than one, let the person choose: ${CHOICE_OFFER}`,
     kinds: CANVAS_TEMPLATE_KINDS.map((kind) => ({ kind, make: TEMPLATE_KIND_GUIDES[kind] })),
   };
 }

@@ -33,18 +33,17 @@ export function FilterMenu(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         aria-label={props.count === 0 ? label : `${label}, ${String(props.count)} active`}
-        className={octantButtonClassName({ variant: "ghost", size: "sm" })}
+        className={octantButtonClassName({ variant: "ghost", size: "default" })}
       >
         <Filter aria-hidden="true" size={16} />
         {label}
-        {/* Always drawn, so the button keeps one width whether or not a filter is on. */}
-        <span
-          aria-hidden="true"
-          className="filter-menu__count"
-          data-empty={props.count === 0 ? "true" : undefined}
-        >
-          {String(props.count)}
-        </span>
+        {/* Drawn only while a filter is on: an empty slot kept for it left the
+            word short of the edge the controls around it end on. */}
+        {props.count === 0 ? null : (
+          <span aria-hidden="true" className="filter-menu__count">
+            {String(props.count)}
+          </span>
+        )}
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">

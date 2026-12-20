@@ -134,7 +134,7 @@ export function describePullRequestChecks(
       // slice means all `denominator` counted checks passed.
       summary = `${String(truncated ? Math.max(effectivePassed, denominator) : effectivePassed)} of ${String(denominator)} passed`;
     }
-    pillLabel = "Checks passed";
+    pillLabel = "Checks passing";
     tone = "positive";
     triggerState = "success";
   } else {

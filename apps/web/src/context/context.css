@@ -193,9 +193,10 @@
 }
 
 /* The popover's heading: in the secondary ink it read as a caption, and the
-   popover had no title. */
+   popover had no title. It is the 14px of the other popovers' titles. */
 .context-window-popover__title {
   color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -374,11 +375,11 @@
 }
 
 /* Compact session is a ghost row like View usage and Turn details, on a
-   line of its own: a grey button beside a ghost link read as two styles in
-   one row. */
+   line of its own, at their 28px and with their chevron: a 24px row without
+   one under a full row with one read as two kinds of action. */
 .context-window-popover__compact {
   flex: 1 1 100%;
-  justify-content: flex-start;
+  justify-content: space-between;
   margin: 0 -8px;
   padding: 0 8px;
   font-size: var(--oct-text-xs);

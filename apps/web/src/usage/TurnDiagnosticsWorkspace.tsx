@@ -523,7 +523,11 @@ function ReportSections(props: {
 }) {
   const { report } = props;
   return (
-    <div aria-busy={props.stale === true} data-stale={props.stale === true ? "true" : undefined}>
+    <div
+      aria-busy={props.stale === true}
+      className="turn-diagnostics__report"
+      data-stale={props.stale === true ? "true" : undefined}
+    >
       <DiagnosticsDashboardView
         previous={props.previous}
         previousLabel={props.previousLabel}

@@ -8,6 +8,7 @@ import {
 } from "@octant/domain";
 import { isApplePlatform } from "../platform";
 import { useKeybindings } from "../keybindings/useKeybindings";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -148,13 +149,21 @@ export function CommandPalette() {
   });
   const active = listbox.activeIndex;
   const activeCommandIdRef = useRef<string | undefined>(undefined);
+
+  function clearSearch(): void {
+    activeCommandIdRef.current = undefined;
+    setQuery("");
+    listbox.setActiveIndex(0);
+    inputRef.current?.focus();
+  }
+
   const previousResultsRef = useRef(results);
   const lastPointerPositionRef = useRef<
     { readonly x: number; readonly y: number; readonly target: EventTarget } | undefined
   >(undefined);
   const statusMessage =
     results.length === 0
-      ? "No matching command."
+      ? "No commands match."
       : `${results.length} matching command${results.length === 1 ? "" : "s"}.`;
 
   const resetActiveIndexRef = useRef(listbox.setActiveIndex);
@@ -208,7 +217,7 @@ export function CommandPalette() {
               activeDescendantId={active >= 0 ? optionId(active) : undefined}
               aria-label="Search commands"
               autoComplete="off"
-              controlsId={RESULTS_ID}
+              controlsId={results.length > 0 ? RESULTS_ID : undefined}
               expanded={results.length > 0}
               onChange={(event) => {
                 activeCommandIdRef.current = undefined;
@@ -229,92 +238,109 @@ export function CommandPalette() {
           >
             {statusMessage}
           </p>
-          <OctantListbox
-            activeDescendantId={active >= 0 ? optionId(active) : undefined}
-            aria-label="Command results"
-            className="command-palette__results"
-            id={RESULTS_ID}
-          >
-            {results.length === 0 ? (
-              <p className="command-palette__empty">No matching command.</p>
-            ) : null}
-            {groups.map((group) => (
-              <div
-                aria-label={group.group}
-                className="command-palette__group"
-                key={group.group}
-                role="group"
-              >
-                <p aria-hidden="true" className="command-palette__group-label">
-                  {group.group}
-                </p>
-                {group.commands.map((command) => {
-                  const index = indexOfCommand.get(command.id) ?? -1;
-                  const actionId = keybindingActionForCommand(command.id);
-                  const chord =
-                    actionId === undefined ? undefined : keybindings.bindings.get(actionId);
-                  const shortcut = chord === undefined ? undefined : describeChord(chord, apple);
-                  const Icon = commandIcon(command);
-                  return (
-                    <OctantListboxOption
-                      as="div"
-                      className="command-palette__result"
-                      data-active={index === active}
-                      id={optionId(index)}
-                      key={command.id}
-                      onClick={() => run(command)}
-                      onMouseMove={(event) => {
-                        const previous = lastPointerPositionRef.current;
-                        if (
-                          previous !== undefined &&
-                          previous.x === event.clientX &&
-                          previous.y === event.clientY &&
-                          (event.clientX !== 0 ||
-                            event.clientY !== 0 ||
-                            event.currentTarget === previous.target)
-                        ) {
-                          return;
-                        }
-                        lastPointerPositionRef.current = {
-                          x: event.clientX,
-                          y: event.clientY,
-                          target: event.currentTarget,
-                        };
-                        listbox.setActiveIndex(index);
-                      }}
-                      selected={index === active}
-                    >
-                      <span aria-hidden="true" className="command-palette__result-icon">
-                        {Icon === undefined ? null : <Icon size={16} />}
-                      </span>
-                      <span className="command-palette__result-title">{command.title}</span>
-                      {command.detail === undefined ? null : (
-                        <span className="command-palette__result-detail">{command.detail}</span>
-                      )}
-                      {shortcut === undefined ? null : (
-                        <OctantKbd className="command-palette__shortcut">{shortcut}</OctantKbd>
-                      )}
-                      <span
-                        aria-hidden={index !== active}
-                        className="command-palette__result-hint"
-                        data-visible={index === active}
+          {/* The one line a search with no match draws, where the rows were;
+              outside the list, which holds options only. */}
+          {results.length === 0 ? (
+            <p className="command-palette__empty">
+              No commands match.{" "}
+              <OctantButton onClick={clearSearch} type="button" variant="link">
+                Clear search
+              </OctantButton>
+            </p>
+          ) : (
+            <OctantListbox
+              activeDescendantId={active >= 0 ? optionId(active) : undefined}
+              aria-label="Command results"
+              className="command-palette__results"
+              id={RESULTS_ID}
+            >
+              {groups.map((group) => (
+                <div
+                  aria-label={group.group}
+                  className="command-palette__group"
+                  key={group.group}
+                  role="group"
+                >
+                  <p aria-hidden="true" className="command-palette__group-label">
+                    {group.group}
+                  </p>
+                  {group.commands.map((command) => {
+                    const index = indexOfCommand.get(command.id) ?? -1;
+                    const actionId = keybindingActionForCommand(command.id);
+                    const chord =
+                      actionId === undefined ? undefined : keybindings.bindings.get(actionId);
+                    const shortcut = chord === undefined ? undefined : describeChord(chord, apple);
+                    const Icon = commandIcon(command);
+                    return (
+                      <OctantListboxOption
+                        as="div"
+                        className="command-palette__result"
+                        data-active={index === active}
+                        id={optionId(index)}
+                        key={command.id}
+                        onClick={() => run(command)}
+                        onMouseMove={(event) => {
+                          const previous = lastPointerPositionRef.current;
+                          if (
+                            previous !== undefined &&
+                            previous.x === event.clientX &&
+                            previous.y === event.clientY &&
+                            (event.clientX !== 0 ||
+                              event.clientY !== 0 ||
+                              event.currentTarget === previous.target)
+                          ) {
+                            return;
+                          }
+                          lastPointerPositionRef.current = {
+                            x: event.clientX,
+                            y: event.clientY,
+                            target: event.currentTarget,
+                          };
+                          listbox.setActiveIndex(index);
+                        }}
+                        selected={index === active}
                       >
-                        <OctantKbd>Enter</OctantKbd>
-                      </span>
-                    </OctantListboxOption>
-                  );
-                })}
-              </div>
-            ))}
-          </OctantListbox>
+                        <span aria-hidden="true" className="command-palette__result-icon">
+                          {Icon === undefined ? null : <Icon size={16} />}
+                        </span>
+                        {/* What a command does stands under its name, in grey, as a
+                          described menu row: at the row's end, beside the keys,
+                          a sentence and a category word read as a third column. */}
+                        <span className="command-palette__result-copy">
+                          <span className="command-palette__result-title">{command.title}</span>
+                          {command.detail === undefined ? null : (
+                            <span className="command-palette__result-detail">{command.detail}</span>
+                          )}
+                        </span>
+                        {shortcut === undefined ? null : (
+                          <OctantKbd className="command-palette__shortcut">{shortcut}</OctantKbd>
+                        )}
+                        <span
+                          aria-hidden={index !== active}
+                          className="command-palette__result-hint"
+                          data-visible={index === active}
+                        >
+                          <OctantKbd>Enter</OctantKbd>
+                        </span>
+                      </OctantListboxOption>
+                    );
+                  })}
+                </div>
+              ))}
+            </OctantListbox>
+          )}
           <footer className="command-palette__footer">
             {/* Keys a person can use, not where the commands come from: "Commands
                 from this computer." told a person nothing they could act on. */}
-            <span aria-hidden="true" className="command-palette__close-hint">
-              <OctantKbd>↑</OctantKbd>
-              <OctantKbd>↓</OctantKbd>
-              <span>Move</span>
-            </span>
+            {results.length === 0 ? (
+              <span />
+            ) : (
+              <span aria-hidden="true" className="command-palette__close-hint">
+                <OctantKbd>↑</OctantKbd>
+                <OctantKbd>↓</OctantKbd>
+                <span>Move</span>
+              </span>
+            )}
             <span aria-hidden="true" className="command-palette__close-hint">
               <OctantKbd>Esc</OctantKbd>
               <span>Close</span>

@@ -500,7 +500,7 @@ system border and the chosen tab a `Highlight` underline. The kit never sets a
 colour of its own, so a page written only with it matches the workspace in
 every theme.
 
-**Slides** (Canvas version 36). `section.oct-slide` is a 1920 by 1080 page
+**Slides** (Canvas version 37). `section.oct-slide` is a 1920 by 1080 page
 laid out in fixed pixels: 96 px side and 72 px top and bottom safe margins, a
 12-column grid, and rows for the header, the body, and the footer. Its type
 ramp is `--oct-slide-display` (120 px), `--oct-slide-title` (72 px),
@@ -525,7 +525,7 @@ to the `data-octant-step` it sets on the page's root; under
 `prefers-reduced-motion: reduce` or `data-octant-reduced-motion="true"` every
 entrance is an appear.
 
-**Page sections** (Canvas version 36). `oct-hero` (`__title`, `__actions`),
+**Page sections** (Canvas version 37). `oct-hero` (`__title`, `__actions`),
 `oct-button` and `oct-button--primary` (a link drawn as a control),
 `oct-features` of `oct-feature` (`__title`), `oct-testimonial` (a
 `blockquote` and its `figcaption`), `oct-pricing` of `oct-plan` (`__price`,

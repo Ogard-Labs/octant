@@ -12,15 +12,16 @@ device passes; a public App Store listing stays deferred.
 
 ## Push notifications
 
-Native Android changes also run the **Mobile (Android native modules)** workflow.
+Native Android changes run the `android-modules` job in **Mobile CI**.
 It generates the Android project from the pinned Expo template and compiles the
-device-protection, pinned-TLS and push module release Kotlin targets without
-signing, a Firebase project or an Expo account. To run that compile locally:
+device-protection, native UI, pinned-TLS, push and share module release Kotlin
+targets without signing, a Firebase project or an Expo account. To run that
+compile locally:
 
 ```sh
 node ../../node_modules/expo/bin/cli prebuild --platform android --no-install --skip-dependency-update react,react-native,expo,react-native-web
 cd android
-./gradlew --no-daemon --max-workers=2 :octant-device-protection:compileReleaseKotlin :octant-pinned-tls:compileReleaseKotlin :octant-push:compileReleaseKotlin
+./gradlew --no-daemon --max-workers=2 :octant-device-protection:compileReleaseKotlin :octant-native-ui:compileReleaseKotlin :octant-pinned-tls:compileReleaseKotlin :octant-push:compileReleaseKotlin :octant-share:compileReleaseKotlin
 ```
 
 Run these commands from `apps/mobile`. This is compilation evidence, not an
@@ -60,7 +61,7 @@ prebuild --platform ios --no-install`, `pod install` in `ios/`, then
 iphonesimulator -destination 'generic/platform=iOS Simulator'
 CODE_SIGNING_ALLOWED=NO` and, for the extension, `xcodebuild build -project
 Octant.xcodeproj -target OctantNotificationService -sdk iphonesimulator
-CODE_SIGNING_ALLOWED=NO`. The `Mobile (iOS native modules)` workflow does this.
+CODE_SIGNING_ALLOWED=NO`. The `ios-modules` job in **Mobile CI** does this.
 - The server test `apps/server/src/push/directPushNotification.phone.test.ts`
   verifies direct v2 push payloads with the Swift (on a Mac) and the Kotlin
   (where `kotlinc` and `java` exist) the phone runs.
@@ -102,7 +103,12 @@ Rebuild the native app after changing native dependencies.
 Native startup installs WebCrypto before the session code loads. Expo SDK 58
 generates the iOS 27 scene lifecycle itself. The browser mock keeps its browser-provided crypto.
 
-The **Mobile (iOS offline native acceptance)** workflow builds a Release app
+**Mobile CI** runs the affected native jobs on pull requests. To run one by
+hand, choose `android-modules`, `ios-modules` or `ios-acceptance` under
+`suite`. The default runs all three. The Simulator options apply only to
+`ios-acceptance`.
+
+The `ios-acceptance` job builds a Release app
 and exercises public offline entry, a sample reply, foreground return and reset
 on a task-owned Simulator, then repeats entry/reply with larger system text.
 Its XCTest target is added only to the generated native project. It uses no

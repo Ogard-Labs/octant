@@ -160,7 +160,7 @@ command to exactly its thread and Project rules.
   too, and never by this host's safe places or protected paths
   ([Server Projects](server-projects.md#threads)).
 
-**Servers as built.** The registry is Settings › Permissions › Servers: an
+**Servers as built.** The registry is Settings › Permissions › Your servers: an
 account list, and per Project an optional list of its own that replaces the
 account list for that Project's threads. A server is its alias, user, profile,
 the deploy commands the person described (Operate and Admin run them exactly
@@ -255,7 +255,7 @@ registered alias via `ssh -G` as well as global `Host *`), and the platform's
 1Password SSH agent socket (`~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock`
 on macOS, `~/.1password/agent.sock` on Linux) when `SSH_AUTH_SOCK` is absent or
 points to an empty launchd agent (maintainer decision, 2026-12-04); it never
-reads or names private key files. Settings › Permissions › Servers lists
+reads or names private key files. Settings › Permissions › Your servers lists
 concrete non-wildcard host aliases discovered from `~/.ssh/config` (and
 detected SSH authentication channels: 1Password SSH agent, SSH agent, or local
 public keys) so the person can whitelist hosts into the server registry first

@@ -339,15 +339,18 @@ export const CANVAS_MAP_SCHEMA_VERSION = 34;
 // system's) may name its `color-scheme` (`light` or `dark`) and name the faces
 // Octant bundles in its `font-*` tokens.
 export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
-// Version 36 adds what a finished deck needs: a slide's title, takeaway,
+// Version 36 lets a choice block name the Canvas behind an option as a look
+// or a template the person can keep once they choose it (`candidates`).
+export const CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION = 36;
+// Version 37 adds what a finished deck needs: a slide's title, takeaway,
 // layout, and builds; a deck's transition, header, and footer; the wider set
 // of kinds a slide may show; an image block's focus and aspect; and a video
 // block's poster moment.
-export const CANVAS_DECK_KIT_SCHEMA_VERSION = 36;
-// Version 37 lets a running design wear its own brand, which the host writes
+export const CANVAS_DECK_KIT_SCHEMA_VERSION = 37;
+// Version 38 lets a running design wear its own brand, which the host writes
 // into the page it serves, and name the libraries of the offline kit, which
 // the host writes in ahead of its script.
-export const CANVAS_RUNNING_KIT_SCHEMA_VERSION = 37;
+export const CANVAS_RUNNING_KIT_SCHEMA_VERSION = 38;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -2940,7 +2943,7 @@ export const CanvasDesignBlock = Schema.Struct({
   theme: Schema.optional(CanvasDesignTheme),
   brand: Schema.optional(CanvasDesignBrand),
   runsScript: Schema.optional(Schema.Literal(true)),
-  /** The kit libraries a running design's script uses, from version 37. */
+  /** The kit libraries a running design's script uses, from version 38. */
   libraries: Schema.optional(
     Schema.Array(CanvasDesignKitLibrary).check(
       Schema.isMinLength(1),
@@ -3345,7 +3348,7 @@ export function canvasFlowUsesAnnotations(block: {
 // its block's one definition, comments, and identity, and Present walks the
 // set across blocks.
 
-/** The block kinds a slide could show before schema version 36. */
+/** The block kinds a slide could show before schema version 37. */
 export const CANVAS_DECK_LEGACY_SLIDE_KINDS = [
   "design",
   "mockup",
@@ -3357,7 +3360,7 @@ export const CANVAS_DECK_LEGACY_SLIDE_KINDS = [
 ] as const;
 
 /**
- * The block kinds a slide may show. From schema version 36 a slide may also
+ * The block kinds a slide may show. From schema version 37 a slide may also
  * show the diagram family, an image, math, a map, a plan, or rich text, each
  * drawn inside a slide layout with the deck's header and footer.
  */
@@ -3428,7 +3431,7 @@ export type CanvasDeckBuild = typeof CanvasDeckBuild.Type;
 /**
  * One slide: a block the document holds, with the frames and variants named
  * where the block has them, and the presenter's own notes, which never
- * leave the host. From schema version 36 a slide may carry a title that
+ * leave the host. From schema version 37 a slide may carry a title that
  * states its takeaway, the takeaway itself, a layout, and its builds.
  */
 export const CanvasDeckSlide = Schema.Struct({
@@ -3473,7 +3476,7 @@ export const CanvasDeckBlock = Schema.Struct({
 export type CanvasDeckBlock = typeof CanvasDeckBlock.Type;
 
 /**
- * Whether a block uses a field or kind of schema version 36: a deck's
+ * Whether a block uses a field or kind of schema version 37: a deck's
  * transition, header, or footer, a slide's title, takeaway, layout, or
  * builds, or a slide showing a kind a deck could not show before; an image
  * block's focus or aspect; or a video block's poster moment. Reads loose
@@ -3573,12 +3576,62 @@ export function canvasChoiceUsesDecisionForm(block: {
   );
 }
 
+/** The most options of one choice block that may stand for a look or a template. */
+export const CANVAS_MAX_CHOICE_CANDIDATES = 20;
+
+/**
+ * An option that stands for a look or a template an agent made in another
+ * Canvas. Once the person chooses that option, the form offers to keep the
+ * look that Canvas wears, or the Canvas as a template. The agent only names
+ * the Canvas: the host pins it, at its version then, with the person's
+ * answer, and keeping is the person's own act, from their window.
+ */
+export const CanvasChoiceCandidate = Schema.Struct({
+  questionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  optionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  canvasId: CanvasId,
+  keep: Schema.Literals(["look", "template"]),
+});
+export type CanvasChoiceCandidate = typeof CanvasChoiceCandidate.Type;
+
+/**
+ * Whether every candidate names one of the block's questions and one of that
+ * question's options, and no option stands for the same kind of thing twice.
+ */
+export function canvasChoiceCandidatesNameOptions(
+  questions: ReadonlyArray<{
+    readonly id: string;
+    readonly options: ReadonlyArray<{ readonly id: string }>;
+  }>,
+  candidates: ReadonlyArray<CanvasChoiceCandidate> | undefined,
+): boolean {
+  if (candidates === undefined) return true;
+  const keys = candidates.map(
+    (candidate) => `${candidate.questionId}\u0000${candidate.optionId}\u0000${candidate.keep}`,
+  );
+  if (new Set(keys).size !== keys.length) return false;
+  return candidates.every((candidate) =>
+    questions.some(
+      (question) =>
+        question.id === candidate.questionId &&
+        question.options.some((option) => option.id === candidate.optionId),
+    ),
+  );
+}
+
 export const CanvasChoiceBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("choice"),
   prompt: boundedNonEmptyText(CANVAS_MAX_CHOICE_PROMPT_LENGTH),
   questions: CanvasChoiceQuestions,
   sections: Schema.optional(Schema.Array(CanvasChoiceSection).check(Schema.isMinLength(1))),
+  /** Options that stand for a look or a template; from Canvas schema version 36. */
+  candidates: Schema.optional(
+    Schema.Array(CanvasChoiceCandidate).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_CHOICE_CANDIDATES),
+    ),
+  ),
 })
 
   .check(
@@ -3586,6 +3639,13 @@ export const CanvasChoiceBlock = Schema.Struct({
       (block) => canvasChoiceSectionsPlaceEveryQuestion(block.questions, block.sections),
       {
         message: "A choice block's sections must place every question exactly once.",
+      },
+    ),
+    Schema.makeFilter(
+      (block) => canvasChoiceCandidatesNameOptions(block.questions, block.candidates),
+      {
+        message:
+          "A choice block's candidates must each name one of its questions and one of that question's options, once for each kind.",
       },
     ),
   );
@@ -3801,9 +3861,9 @@ export const CanvasImageBlock = Schema.Struct({
   title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_IMAGE_TITLE_LENGTH)),
   badge: Schema.optional(CanvasImageBadge),
   caption: Schema.optional(CanvasText),
-  /** What must stay in frame when a layout crops the picture, from schema version 36. */
+  /** What must stay in frame when a layout crops the picture, from schema version 37. */
   focus: Schema.optional(CanvasImageFocus),
-  /** The aspect a layout draws the picture at, from schema version 36. */
+  /** The aspect a layout draws the picture at, from schema version 37. */
   aspect: Schema.optional(CanvasImageAspect),
 })
 
@@ -3867,7 +3927,7 @@ export const CanvasVideoBlock = Schema.Struct({
   caption: Schema.optional(CanvasText),
   /**
    * The moment, in seconds from the start, the clip's poster frame is taken
-   * from, from schema version 36: the still a thumbnail, a slide, and a
+   * from, from schema version 37: the still a thumbnail, a slide, and a
    * picture export show before the clip plays.
    */
   posterAt: Schema.optional(
@@ -4522,6 +4582,12 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
   },
   {
+    since: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+    carries: (definition) =>
+      definition.blocks.some((block) => block.kind === "choice" && block.candidates !== undefined),
+    requirement: `A choice block's candidates require Canvas schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
+  },
+  {
     since: CANVAS_DECK_KIT_SCHEMA_VERSION,
     carries: (definition) =>
       definition.blocks.some((block) => canvasBlockUsesDeckKit(block, definition.blocks)),
@@ -4534,7 +4600,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
   },
 ];
 
-/** Whether a design uses what schema version 37 introduced: a brand while it runs script, or kit libraries. */
+/** Whether a design uses what schema version 38 introduced: a brand while it runs script, or kit libraries. */
 export function canvasDesignUsesRunningKit(block: Record<string, unknown>): boolean {
   if (block.kind !== "design") return false;
   if (block.libraries !== undefined) return true;

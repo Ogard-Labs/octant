@@ -47,9 +47,12 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { useSideWithRoom } from "../ui/base/popupSide";
+import { composerPopupOffset } from "../composer/composerPopupOffset";
 
-const PROVIDER_REVIEW_DETAIL = "The provider's reviewer approves each action.";
-const SHIELD_REVIEW_DETAIL = "Octant Shield approves, and asks when unsure.";
+// One line each, like the other modes' details: as sentences they wrapped
+// and left one word alone on Auto's last line.
+const PROVIDER_REVIEW_DETAIL = "The provider's own reviewer approves";
+const SHIELD_REVIEW_DETAIL = "Octant Shield approves, asks if unsure";
 
 /**
  * A description followed by a further sentence, as one line of text. The
@@ -222,12 +225,15 @@ const SANDBOX_UNSUPPORTED_DETAIL =
   "This provider can't run under Strict at Full access yet. Use Claude, Codex or an Octant Harness model.";
 
 /**
- * Where the thread's Strict value comes from (the thread, its Project,
- * Settings, or nothing set), read from the host's answer so it is never
- * guessed. While a turn runs it keeps the value it started with, which is
- * the one the switch shows; a different saved value takes over afterwards.
+ * Where the thread's Strict value comes from (the thread, its Project or
+ * Settings), read from the host's answer so it is never guessed; `null` when
+ * nothing set it, where the switch alone says off. While a turn runs it keeps
+ * the value it started with, which is the one the switch shows; a different
+ * saved value takes over afterwards.
  */
-function strictSourceLine(snapshot: SandboxRestrictionsSnapshot | undefined): string | undefined {
+function strictSourceLine(
+  snapshot: SandboxRestrictionsSnapshot | undefined,
+): string | null | undefined {
   if (snapshot?.strict === undefined) return undefined;
   if (
     snapshot.running &&
@@ -243,8 +249,9 @@ function strictSourceLine(snapshot: SandboxRestrictionsSnapshot | undefined): st
       return "From this Project";
     case "settings":
       return "From Settings";
+    // The switch already shows off; "Off by default" under it said so twice.
     case "default":
-      return "Off by default";
+      return null;
     case undefined:
       return undefined;
   }
@@ -353,10 +360,13 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
     strict: true,
     driverKind: props.driverKind,
   });
+  const strictSource = strictSourceLine(snapshot);
   const strictMenuDetail =
     hostPlatform === "win32" && strictHostRefusal === undefined
       ? STRICT_WINDOWS_CODEX_DETAIL
-      : (strictSourceLine(snapshot) ?? STRICT_MENU_DETAIL);
+      : strictSource === null
+        ? undefined
+        : (strictSource ?? STRICT_MENU_DETAIL);
   const withoutOctantSandbox = (mode: PermissionMode, detail: string | undefined) =>
     hostPlatform === "win32" && mode !== "full-access"
       ? followedBy(detail, WINDOWS_PROVIDER_APPROVALS_DETAIL)
@@ -378,6 +388,8 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
     nextMessageNote === undefined ? modeDetail : followedBy(modeDetail, nextMessageNote);
   useReportOutsideContentFullAccess(props.value === "full-access");
   const sandboxSupported = props.fullAccessSandboxSupported !== false;
+  const strictDescription =
+    strictHostRefusal ?? (sandboxSupported ? strictMenuDetail : SANDBOX_UNSUPPORTED_DETAIL);
   const shownMode: PermissionMode = autoFallsBack ? "ask-first" : props.value;
   const ModeIcon = PERMISSION_MODE_ICON[shownMode];
   const options =
@@ -427,6 +439,11 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
             align={popupMenuSide === "bottom" ? "end" : "start"}
             collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
             side={popupMenuSide}
+            // Above a thread's composer it stands 8px clear of the composer's
+            // top edge; from the button it hid the composer's top 42px.
+            sideOffset={() =>
+              popupMenuSide === "top" ? composerPopupOffset(popupTrigger.current) : 4
+            }
           >
             <OctantMenuPopup
               className="w-[332px] max-w-(--available-width)"
@@ -477,10 +494,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                 <OctantMenuGroup>
                   <OctantMenuSwitchItem
                     checked={effectiveStrict}
-                    description={
-                      strictHostRefusal ??
-                      (sandboxSupported ? strictMenuDetail : SANDBOX_UNSUPPORTED_DETAIL)
-                    }
+                    {...(strictDescription === undefined ? {} : { description: strictDescription })}
                     // Turning the sandbox on is refused where the runtime can't
                     // keep it; turning an inherited one off is always allowed,
                     // because that is what a refused turn asks the person to do.

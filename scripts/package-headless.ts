@@ -304,6 +304,7 @@ export function renderHeadlessServiceTemplate(platform: "darwin" | "linux" | "wi
       "ExecStart={{OCTANT_INSTALL_ROOT}}/current/bin/octant server run",
       "Environment=OCTANT_DATA_DIR={{OCTANT_DATA_DIR}}",
       "Environment=OCTANT_ARTIFACT_ROOT={{OCTANT_INSTALL_ROOT}}/current",
+      "KillMode=mixed",
       "Restart=on-failure",
       "RestartSec=1s",
       "",

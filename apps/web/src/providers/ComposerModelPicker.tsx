@@ -1,6 +1,7 @@
 import { useProjectModels, type ProjectPickerScope } from "./useProjectModels";
 import { useThreadControlNavigation } from "../composer/threadControlNavigation";
 import { useComposerControl } from "../composer/composerControl";
+import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import type {
   ProviderInstanceId,
@@ -14,7 +15,7 @@ import {
   pickerCatalogs,
   providerAccountAccent,
 } from "@octant/domain";
-import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star } from "../ui/icons";
+import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star, X } from "../ui/icons";
 import "./composer-model-picker.css";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
@@ -26,7 +27,7 @@ import {
 } from "./modelFavorites";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantBadge } from "../ui/base/OctantBadge";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ChatOnlyVerify } from "./ChatOnlyVerify";
 import { readableModelId } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -197,6 +198,8 @@ function effortSignalBars(level: string | undefined): 1 | 2 | 3 | 4 | undefined 
 
 export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
+  const pickerElement = useRef<HTMLDivElement>(null);
+  const composerOffset = useComposerPopupOffset(open, pickerElement);
   const bound = input.benchmarkScope;
   const projectScope: ProjectPickerScope | undefined =
     input.draftScope ??
@@ -228,6 +231,10 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   // The list whose "Show more" was pressed; any other list starts short again.
   const [expandedKey, setExpandedKey] = useState<string | undefined>(undefined);
   const searchElement = useRef<HTMLInputElement>(null);
+  const clearSearch = () => {
+    setQuery("");
+    searchElement.current?.focus();
+  };
   // The latest rows that carry a ⌘ digit and the function that chooses one; the
   // document listener below reads them so it is bound once per open.
   const shortcuts = useRef<{
@@ -1281,8 +1288,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       group.sections.reduce((count, section) => count + section.models.length, 0),
     ),
   );
-  const hasRuntimeNote =
-    harnessGroups.length > 0 || props.groups.some((group) => group.unavailableNote !== undefined);
+  const unavailableNote = props.groups.some((group) => group.unavailableNote !== undefined);
+  const hasRuntimeNote = harnessGroups.length > 0 || unavailableNote;
   let menuClass = "composer-model-picker__menu";
   if (props.groups.length === 1 && longestList === 1 && settingRows.length === 0) {
     menuClass += hasRuntimeNote
@@ -1291,18 +1298,22 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   } else if (
     longestList > 0 &&
     longestList <= FIRST_ROWS &&
-    !hasRuntimeNote &&
+    !unavailableNote &&
     props.groups.every((group) => pickerCatalogs(group).length <= 1)
   ) {
     // Two rows leave room for the rail. Each setting after the first
-    // takes another row, up to the full frame.
+    // takes another row, up to the full frame. The endpoint models' note and
+    // their group's name add their own room: given the full frame, three
+    // endpoint models stood over 120px of nothing.
     const rows = Math.max(2, longestList) + Math.max(0, settingRows.length - 1);
-    if (rows <= 6)
+    if (rows <= 6) {
       menuClass += ` composer-model-picker__menu--short composer-model-picker__menu--rows-${rows}`;
+      if (harnessGroups.length > 0) menuClass += " composer-model-picker__menu--short-with-note";
+    }
   }
 
   return (
-    <div className="composer-model-picker">
+    <div className="composer-model-picker" ref={pickerElement}>
       <OctantPopover
         align="start"
         className={menuClass}
@@ -1322,7 +1333,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         }}
         open={open}
         side={props.menuSide ?? "top"}
-        sideOffset={4}
+        // Above a thread's composer it stands 8px clear of the composer's top
+        // edge; from the button it covered the prompt.
+        sideOffset={(props.menuSide ?? "top") === "top" ? composerOffset : 4}
         title="Choose provider and model"
         trigger={
           <>
@@ -1409,6 +1422,17 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             unstyled
             value={query}
           />
+          {query === "" ? null : (
+            <OctantIconButton
+              className="composer-model-picker__clear"
+              label="Clear search"
+              onClick={clearSearch}
+              size="icon-sm"
+              type="button"
+            >
+              <X aria-hidden="true" className="composer-model-picker__clear-icon" size={16} />
+            </OctantIconButton>
+          )}
         </label>
         <OctantListbox
           aria-label="Providers"
@@ -1546,15 +1570,27 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           >
             {models.length === 0 ? (
               <p className="composer-model-picker__models-empty" role="status">
-                {searching
-                  ? "No models match the search."
-                  : recentActive
-                    ? "Models you choose appear here."
-                    : favoritesActive
-                      ? "No favorites yet. Star a model to keep it here."
-                      : filteringCatalog === undefined
-                        ? "No models reported for this provider."
-                        : `No ${filteringCatalog} models from this provider.`}
+                {searching ? (
+                  <>
+                    No models match.{" "}
+                    <OctantButton
+                      className="composer-model-picker__runtime-link"
+                      onClick={clearSearch}
+                      type="button"
+                      variant="link"
+                    >
+                      Clear search
+                    </OctantButton>
+                  </>
+                ) : recentActive ? (
+                  "Models you choose appear here."
+                ) : favoritesActive ? (
+                  "No favorites yet. Star a model to keep it here."
+                ) : filteringCatalog === undefined ? (
+                  "No models reported for this provider."
+                ) : (
+                  `No ${filteringCatalog} models from this provider.`
+                )}
               </p>
             ) : (
               shownBlocks.map((block) => {

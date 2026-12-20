@@ -215,7 +215,7 @@ export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
 // Canvas's look (its design system's brand, when that names its scheme) as
 // `look`, and a design's brand may name its scheme and the bundled faces.
 export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
-// Version 23 accompanies Canvas schema version 36: a shared deck carries each
+// Version 23 accompanies Canvas schema version 37: a shared deck carries each
 // slide's title, takeaway, and layout, the deck's header and footer, and an
 // image its focus and aspect. A slide's builds and the deck's transition stay
 // behind: a share draws each slide as its last step shows it, and a public
@@ -223,7 +223,7 @@ export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
 // moment stays too, with the video bytes it names.
 export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
 export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
-// Version 24 accompanies Canvas schema version 37: a shared running design
+// Version 24 accompanies Canvas schema version 38: a shared running design
 // carries its brand, which a running frame on the share is drawn in, and the
 // kit libraries it names. The public share service does not hold the kit, so
 // it says such a design cannot run there rather than running it without.
@@ -231,7 +231,7 @@ export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
 export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
 export const CANVAS_SHARE_SCHEMA_VERSION = 24 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 37 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 38 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,

@@ -40,8 +40,8 @@ const IGNORED_FILES_OPTIONS: ReadonlyArray<{
   readonly id: CodeWorktreeIgnoredFilesPolicy;
   readonly label: string;
 }> = [
-  { id: "keep", label: "Keep worktrees with ignored files" },
-  { id: "remove", label: "Remove ignored files (keep edits & untracked)" },
+  { id: "keep", label: "Keep them" },
+  { id: "remove", label: "Remove them" },
 ];
 
 const ADVANCED_CLEANUP_SETTINGS = new Set<string>([
@@ -1048,8 +1048,8 @@ function WorktreeSettingsControls(
                   />
                 </SettingRow>
                 <SettingRow
-                  description="Keeps uncommitted edits and untracked files, while choosing whether ignored files are kept or removed."
-                  more="Removing ignored files deletes .env and build caches such as node_modules during automatic and archive cleanup while still refusing any uncommitted edit or untracked file."
+                  description="Whether ignored files keep a worktree or go with it."
+                  more="Uncommitted edits and untracked files are always kept. Removing ignored files deletes .env and build caches such as node_modules during automatic and archive cleanup while still refusing any uncommitted edit or untracked file."
                   focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
                   label="Ignored files on automatic cleanup"
                   scope="app"
@@ -1072,10 +1072,10 @@ function WorktreeSettingsControls(
                 </SettingRow>
               </div>
             </SettingsFold>
-          </div>
-
-          {runCleanupNow === undefined ? null : (
-            <div className="setgroup">
+            {/* The check acts on the rules above, so it is the Cleanup group's
+                last row: as a group of its own under no heading it read as a
+                section that had lost its name. */}
+            {runCleanupNow === undefined ? null : (
               <SettingRow
                 description="Check all worktrees against your cleanup rules now instead of waiting for the next background pass."
                 more="Uses each Project's effective cleanup rules and updates the worktree lists below. Turn on at least one automatic cleanup rule above before running."
@@ -1087,19 +1087,18 @@ function WorktreeSettingsControls(
                 <OctantButton
                   disabled={runningCleanup || !anyAutomaticCleanup}
                   onClick={() => void triggerCleanupNow()}
-                  size="sm"
                   type="button"
                   variant="secondary"
                 >
                   {runningCleanup ? "Running…" : "Run cleanup now"}
                 </OctantButton>
               </SettingRow>
-              {cleanupNotice === undefined ? null : (
-                <div className="safe-networks__status" aria-live="polite">
-                  <p>{cleanupNotice}</p>
-                </div>
-              )}
-            </div>
+            )}
+          </div>
+          {cleanupNotice === undefined ? null : (
+            <p aria-live="polite" className="settings-section-line">
+              {cleanupNotice}
+            </p>
           )}
 
           <div className="settings-feedback-slot" aria-live="polite">

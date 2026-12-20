@@ -381,6 +381,7 @@ describe("renderHeadlessServiceTemplate", () => {
     expect(template).toContain("[Unit]");
     expect(template).toContain("[Service]");
     expect(template).toContain("{{OCTANT_INSTALL_ROOT}}/current");
+    expect(template).toContain("KillMode=mixed");
     expect(template).toContain("Restart=on-failure");
     // Only OCTANT_* environment variables appear in the template.
     for (const match of template.matchAll(/Environment=([A-Z0-9_]+)=/g)) {

@@ -3688,11 +3688,11 @@ describe("design fields and nested diagram groups", () => {
     );
   });
 
-  it("admits a brand on a running design from version 37 and refuses it earlier", () => {
+  it("admits a brand on a running design from version 38 and refuses it earlier", () => {
     const running = withBlocks([branded({ runsScript: true })]) as Record<string, unknown>;
     expect(() => validateCanvasDefinition(running)).not.toThrow();
     expectPolicyCode(
-      () => validateCanvasDefinition({ ...running, schemaVersion: 36 }),
+      () => validateCanvasDefinition({ ...running, schemaVersion: 37 }),
       "unsupported-schema-version",
     );
     expectPolicyCode(
@@ -3704,7 +3704,7 @@ describe("design fields and nested diagram groups", () => {
     );
   });
 
-  it("admits kit libraries on a running design only, each once, from version 37", () => {
+  it("admits kit libraries on a running design only, each once, from version 38", () => {
     const running = (libraries: ReadonlyArray<string>) => ({
       ...onboardingFlowExample,
       runsScript: true,
@@ -3725,7 +3725,7 @@ describe("design fields and nested diagram groups", () => {
       () =>
         validateCanvasDefinition({
           ...(withBlocks([running(["three"])]) as Record<string, unknown>),
-          schemaVersion: 36,
+          schemaVersion: 37,
         }),
       "unsupported-schema-version",
     );

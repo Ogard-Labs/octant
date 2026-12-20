@@ -13,7 +13,7 @@ export interface XcodeBuildDataSettingsProps {
 }
 
 export const XCODE_BUILD_DATA_FACT =
-  "Build folders in Xcode's DerivedData whose project is gone, or that Xcode has not opened for 30 days. Xcode rebuilds them if a project needs them again.";
+  "Xcode build folders whose project is gone or that Xcode has not opened for 30 days.";
 
 function size(entry: XcodeBuildData): string | undefined {
   if (entry.sizeBytes === undefined) return undefined;

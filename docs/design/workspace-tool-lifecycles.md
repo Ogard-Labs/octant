@@ -263,7 +263,9 @@ edge. The trailing actions are Open chat where available and one More pull
 request actions menu, which holds Open on GitHub, Copy link, Refresh, and
 Close or Reopen: four icons and Merge beside the tabs wrapped the bar onto
 three rows at 1440 wide, so the bar keeps one row at every width (under 720px
-Open chat keeps only its icon). The header groups the state, linked repository and
+Open chat keeps only its icon). Open chat and the menu are 28px, as every
+control on the page, and the menu's glyph stands on the content's trailing
+edge, the edge Merge status's card runs to. The header groups the state, linked repository and
 number, title, author, age, branches (head → base) and file and line counts.
 
 On Summary the description and Merge status begin together under the header.
@@ -311,11 +313,12 @@ Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label.
 Linked threads and compact Automatic actions switches with accessible
 explanations follow; the switches stand under a hairline with 16px above
-their heading, since they are settings and not another fact. Description,
-the comment count and Automatic actions are sibling sections and wear one
-head: 15px at the strong weight in the reading ink, with no glyph before the
-count; at three sizes, two weights and an icon on one, they read as three
-kinds of thing. A fresh read is said once, by the page header's
+their heading, since they are settings and not another fact. Merge status,
+Description, the comment count and Automatic actions are sibling sections
+and wear one head: 15px at the strong weight in the reading ink, with no
+glyph before the count; at three sizes, two weights and an icon on one, they
+read as three kinds of thing, and Merge status at 16px in the medium weight
+read as a fourth. A fresh read is said once, by the page header's
 "Updated" line; the column adds a freshness line only for a failed or missing
 read, and in the side panel, which has no such header. There
 is no Request reviewers action because the host offers no such command.
@@ -418,8 +421,13 @@ hairline between them, never boxes on a fill of their own. Every reading with a
 maximum (CPU, memory, disk space, GPU and the battery's charge) draws one thin
 meter in the same style, with its figure beside it; the rates with no maximum
 (network and disk throughput) draw a history line once they have two samples
-to join. A quiet **Updated just now** line under the last reading says how
-fresh the figures are, in the wording every list's freshness uses. Each reading is drawn
+to join, spread across the row's width with the newest sample at its right
+edge. The rate rows stand from the first draw, a dash for the figure and their
+line's 20px kept over a hairline baseline, because a rate needs two samples:
+arriving five seconds in, they pushed the rows under them 90px down, and a
+two-sample line drawn on a five-minute scale was a stub at the row's far end.
+A quiet **Updated just now** line under the last reading says how
+fresh the figures are, in the wording every list's freshness uses. Each reading other than the two rates is drawn
 only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
 samples in the window (nothing is stored), reads about every five seconds only
@@ -470,7 +478,9 @@ The frame's header keeps its size action (**Expand in thread** or
 **Collapse**) and the open action as icons; **Show as card**, **Expand in
 thread** on a card, and **Restore before this turn** wait in its **…** menu
 (More Canvas actions), because four unlabelled icons in one header read as a
-puzzle.
+puzzle. A card's or row's own icon actions are the 28px ghost icon buttons
+every card action is, each with its tooltip, and the **…** takes the 8px
+control radius.
 A design that runs script is a prototype. Wherever it is drawn, a note under its
 header says what it can still send out: on desktop that it runs with no network
 connection, and in a browser that its script can still connect to another

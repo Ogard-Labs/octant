@@ -10,9 +10,11 @@ import type { ChatThreadNavigationItem } from "../../shell/navigationModel";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { MoveProjectPicker } from "./MoveProjectPicker";
 import { MoveContentReview } from "./MoveContentReview";
+import "../../styles/project-folder-fields.css";
 import "./prepare-shutdown.css";
 
 interface PrepareShutdownProps {
@@ -250,9 +252,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       open
       popupId="prepare-shutdown-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={heading}>Prepare to shut down</h1>
-      </div>
+      <OctantDialogHeader title="Prepare to shut down" titleId={heading} />
       <p>
         {threads.length
           ? "Move threads to another computer before you turn this one off. Select the idle threads to move; you review each move before anything leaves."
@@ -305,9 +305,9 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         const groupHeading = `${heading}-${groupMode}`;
         return (
           <section aria-labelledby={groupHeading} key={groupMode}>
-            <h2 className="prepare-shutdown__group" id={groupHeading}>
+            <h3 className="prepare-shutdown__group" id={groupHeading}>
               {groupLabel}
-            </h2>
+            </h3>
             <ul className="move-thread__list" aria-busy={busy}>
               {group.map(({ thread, blocked }) => {
                 const { threadId, title } = thread;
@@ -519,14 +519,16 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           I’ll keep this computer on until the remaining moves are confirmed.
         </label>
       ) : null}
-      {threads.length && !selected.size ? (
-        <p className="prepare-shutdown__hint">
-          Nothing is selected yet. Select a thread above to choose where it goes.
-        </p>
-      ) : null}
-      <div className="project-dialog__actions">
+      {/* With nothing selected Close is the only answer: the footer's leading
+          edge says what comes first, where a held step's reason stands. */}
+      <OctantDialogFooter
+        reason={
+          threads.length && !selected.size
+            ? "Nothing is selected yet. Select a thread to choose where it goes."
+            : undefined
+        }
+      >
         <OctantButton
-          size="sm"
           variant="outline"
           disabled={busy || (pending && !acknowledged)}
           onClick={close}
@@ -536,7 +538,6 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         </OctantButton>
         {(review.length || missingDestination) && computers?.length ? (
           <OctantButton
-            size="sm"
             variant="outline"
             disabled={busy || missingDestination !== undefined}
             onClick={() => void run(review)}
@@ -545,11 +546,11 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           </OctantButton>
         ) : null}
         {confirm.length ? (
-          <OctantButton size="sm" disabled={busy} onClick={() => void run(confirm)}>
+          <OctantButton disabled={busy} onClick={() => void run(confirm)}>
             Move {confirm.length} {confirm.length === 1 ? "thread" : "threads"}
           </OctantButton>
         ) : null}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

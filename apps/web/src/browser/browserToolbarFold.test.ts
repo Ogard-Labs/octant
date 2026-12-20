@@ -36,18 +36,18 @@ describe("which trailing icons the Browser toolbar folds into More", () => {
   });
 
   it("folds from the left until the address keeps its floor", () => {
-    const folded = foldedTrailing({ rowWidth: 314, visible: all, moreHasItems: true });
+    const folded = foldedTrailing({ rowWidth: 306, visible: all, moreHasItems: true });
     expect([...folded]).toEqual(["status", "hold", "extensions"]);
     const drawn = all.filter((each) => !folded.has(each.id)).map((each) => each.width);
-    expect(addressWidth(314, [...drawn, BROWSER_BUTTON_WIDTH])).toBe(BROWSER_ADDRESS_MIN_WIDTH);
-    expect(foldedTrailing({ rowWidth: 313, visible: all, moreHasItems: true }).has("profile")).toBe(
+    expect(addressWidth(306, [...drawn, BROWSER_BUTTON_WIDTH])).toBe(BROWSER_ADDRESS_MIN_WIDTH);
+    expect(foldedTrailing({ rowWidth: 305, visible: all, moreHasItems: true }).has("profile")).toBe(
       true,
     );
   });
 
   it("counts the extensions button's count so the address still keeps its floor", () => {
     const counted = [item("extensions", BROWSER_COUNTED_BUTTON_WIDTH), item("profile")];
-    // The count makes the button 12px wider, so it folds at a width where a bare one fits.
+    // The count makes the button 16px wider, so it folds at a width where a bare one fits.
     const bare = [item("extensions"), item("profile")];
     expect(foldedTrailing({ rowWidth: 354, visible: bare, moreHasItems: true }).size).toBe(0);
     expect(

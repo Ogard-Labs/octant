@@ -86,7 +86,7 @@ this sense too.
   token, with guidance to author every design with `theme: "brand"` and those
   tokens: documents, slide decks and the deck block that presents them,
   websites, app screens, UI kits, and flow screens. From Canvas schema
-  version 37 a design that runs script takes the brand the same way, and the
+  version 38 a design that runs script takes the brand the same way, and the
   host writes it into the running page
   ([Canvas: The library kit](canvas.md#the-library-kit)). A design keeps its own copy of the tokens, so shares, public
   links, and exports draw them identically.

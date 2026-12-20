@@ -12,28 +12,22 @@
   display: flex;
 }
 
-.prepare-shutdown .project-dialog__actions {
-  flex-wrap: wrap;
-}
-
-/* With nothing selected, Close is the only button: this line says why and what to do. */
-.prepare-shutdown .prepare-shutdown__hint {
-  margin: var(--oct-space-3) 0 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-sm);
-}
-
 /* Each mode's threads stand under the mode's name, so no row repeats it. The
-   name is the 15px/600 section heading: in the 12px meta ink it read no
-   stronger than the description above it and barely parted the groups. */
+   name is a part of the dialog, the dialog's h3 (16/600, dock.css): a size
+   of its own here, it matched no other dialog's heading. */
 .prepare-shutdown .prepare-shutdown__group {
   margin: var(--oct-space-4) 0 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-tight);
 }
 
 .prepare-shutdown .prepare-shutdown__group + .move-thread__list {
   margin-top: var(--oct-space-1);
+  gap: 0;
+}
+
+/* A thread is one checkbox row at the menu row's height, as the rows of the
+   grant dialog stand: with the move dialog's 8px inset and 4px gap they
+   stood 40px apart. A row that holds a chooser or a review grows to it. */
+.prepare-shutdown .move-thread__choice {
+  min-height: var(--oct-menu-row-h);
+  padding-block: var(--oct-space-1);
 }

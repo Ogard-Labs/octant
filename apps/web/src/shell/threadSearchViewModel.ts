@@ -25,7 +25,7 @@ export interface ThreadSearchProject {
 }
 
 /** The folder word shown beside a thread. A label, never a filter. */
-export type ThreadSearchUnfiledLabel = "No Project" | "Unfiled" | "Recents";
+export type ThreadSearchUnfiledLabel = "No Project" | "Recents";
 
 export interface ThreadSearchMatchRange {
   readonly start: number;
@@ -130,7 +130,7 @@ export interface BuildThreadSearchResultsInput {
  * Title matches use only the threads the host already listed for this window.
  * The host's hits (titles, messages, and tool text, each in its own mode) join
  * the same live/archived groups with snippets and turn deep-links. Project,
- * `Recents`, and `Unfiled` remain folder words on a hit, never filters.
+ * `Recents`, and `No Project` remain folder words on a hit, never filters.
  */
 export function buildThreadSearchResults(
   input: BuildThreadSearchResultsInput,

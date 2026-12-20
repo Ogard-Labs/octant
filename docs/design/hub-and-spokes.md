@@ -627,7 +627,9 @@ the CLI. The hub depends on that:
   pasting one ([decision H14](#decisions)). Tailscale obtains that
   certificate from a public certificate authority, so the machine's tailnet
   name appears in public certificate-transparency logs; the hub says so
-  before it asks. The phone and desktop apps keep using the pinned self-made
+  before it asks, in a confirmation its switch opens, and confirming is the
+  acknowledgement (a checkbox under the switch was the one row of its kind
+  among Settings' switches). The phone and desktop apps keep using the pinned self-made
   certificate and need none of this. The listener serves the self-made
   certificate by default, to every client that sends no server name, an
   address, or any other name, and serves the Tailscale certificate only to a
@@ -1140,7 +1142,7 @@ hop still signs in to its jump host with their own agent. A configured
 `IdentityFile` cannot be cleared from the command line (OpenSSH adds it to the
 list), so it may still be tried, only after the kept key.
 
-**Who may.** In Settings › Permissions › Servers a registered server's row
+**Who may.** In Settings › Permissions › Your servers a registered server's row
 offers **Make this an Octant computer**. The host decides on its own route
 (`/api/shield/servers/member-install`): a window on this computer, or a device
 its own person paired, journaled as that device. A device the hub's roster
@@ -5169,8 +5171,12 @@ and the existing persistent private-listener workflow is preserved unchanged).
   Concurrent opens for the same server share one runtime.
 - **Forwarding & disconnect lifecycle:** Each session exposes a fixed local
   `127.0.0.1` port forwarded exclusively to `127.0.0.1:<remotePort>` over SSH
-  (`ssh -W`), tracking all spawned child processes and tearing down both tunnel
-  and temporary directory on interrupted bootstrap. On disconnect:
+  (`ssh -W`). HTTP requests and WebSocket upgrades must use the advertised
+  local address and port in a single `Host` header. The forward substitutes
+  the verified remote loopback address and port for that header. The target
+  still checks the listener address, origin and credentials. The session tracks
+  its SSH processes and removes the tunnel and temporary directory on
+  interrupted bootstrap. On disconnect:
   - Remaining attached clients keep the session connected.
   - A `pre-existing` host is **never** stopped; only the local forward closes.
   - A `temporary-ssh` runtime is **never** killed while `activeAgentCount > 0`;

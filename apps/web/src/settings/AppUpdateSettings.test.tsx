@@ -319,7 +319,12 @@ describe("AppUpdateSettings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "What's new" }));
 
-    expect(await screen.findByText("The dock keeps pins.")).toBeTruthy();
+    // The notes' first line is the release's name, under the title with the version.
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "What's new" })).toHaveAccessibleDescription(
+        "Octant 0.1.0 · The dock keeps pins.",
+      ),
+    );
     expect(host.readBundledWhatsNew).toHaveBeenCalledOnce();
     expect(host.checkForAppUpdate).not.toHaveBeenCalled();
     await waitFor(() => expect(host.acknowledgeWhatsNew).toHaveBeenCalledOnce());
@@ -330,7 +335,7 @@ describe("AppUpdateSettings", () => {
       readBundledWhatsNew: vi.fn(async () => ({
         kind: "notes" as const,
         version: "0.1.0",
-        text: "Updates are signed,\nand verified.\n\n- First change\n- Second change",
+        text: "Signed updates\n\nUpdates are signed,\nand verified.\n\n- First change,\n  wrapped too\n- Second change",
         showAfterApply: false as const,
       })),
     });
@@ -338,9 +343,13 @@ describe("AppUpdateSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "What's new" }));
 
     expect(await screen.findByText("Updates are signed, and verified.")).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "What's new" });
+    expect(dialog).toHaveAccessibleDescription("Octant 0.1.0 · Signed updates");
     expect(
-      screen.getByText((_, element) => element?.textContent === "- First change\n- Second change"),
-    ).toBeTruthy();
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["First change, wrapped too", "Second change"]);
   });
 
   it("shows an empty state when the bundled document is missing", async () => {

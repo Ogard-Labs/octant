@@ -39,7 +39,7 @@ function newestFirst(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileI
 
 /**
  * Status, with the desktop's meaning for each heading: Pinned, Needs you (an
- * approval or answer waits, or review asked for changes), Ready for review (a
+ * approval or answer waits, or review asked for changes), Finished (a
  * finished turn nobody has opened), Waiting (the host says the thread waits on
  * something it started, such as its pull request), and Idle. A review waiting
  * on the person shows in the row's own word and its pull request place, not a
@@ -58,8 +58,9 @@ function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThre
       holds: (row) => row.live === "needs-input" || row.reviewState === "changes-requested",
     },
     {
+      // The id stays: a folded heading is remembered under it.
       id: "ready-for-review",
-      label: "Ready for review",
+      label: "Finished",
       // A running thread is not finished: the host lists it under Working.
       holds: (row) => row.unread === true && row.live !== "working",
     },

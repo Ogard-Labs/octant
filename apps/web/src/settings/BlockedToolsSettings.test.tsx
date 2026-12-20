@@ -64,6 +64,11 @@ describe("BlockedToolsSettings", () => {
     await user.type(await screen.findByLabelText("Tool to block"), "apply_patch");
     await user.click(screen.getByRole("button", { name: "Block" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/as server__tool\.$/);
+    // The refusal is the field's own line.
+    expect(screen.getByLabelText("Tool to block")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Tool to block")).toHaveAccessibleDescription(
+      /as server__tool\.$/,
+    );
     expect(screen.getByLabelText("Tool to block")).toHaveValue("apply_patch");
   });
 

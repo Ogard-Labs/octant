@@ -107,7 +107,6 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
           <OctantButton
             className="artifact-table-row__action"
             onClick={() => props.onExport?.(entry)}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -119,7 +118,6 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
             aria-label={`Versions of ${entry.title}`}
             className="artifact-table-row__action"
             onClick={() => props.onSync?.(entry.canvasId)}
-            size="sm"
             type="button"
             variant="ghost"
           >

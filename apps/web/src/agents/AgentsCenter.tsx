@@ -50,6 +50,7 @@ import { useAgentRunControlCommands } from "./useAgentRunControlCommands";
 import {
   useAgentsCenterController,
   type AgentsCenterController,
+  type AgentsListQuestion,
 } from "./useAgentsCenterController";
 import { agentStatusTone, runTimeCell, startedCell, usageCell } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
@@ -219,7 +220,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
                 filter that is already on keeps its bar so it can be cleared. */}
               {controller.list.status === "ready" &&
               controller.list.items.length === 0 &&
-              !filtersAreActive(controller) ? null : (
+              narrowedBy(controller) === "everything" ? null : (
                 <AgentsCenterToolbar
                   controller={controller}
                   savingCanvas={savingCanvas}
@@ -390,15 +391,22 @@ function AgentsCenterViewToggle(props: {
   );
 }
 
-function filtersAreActive(controller: AgentsCenterController): boolean {
-  return (
+/**
+ * What narrows the rows on screen: the controls as they stand now, or else the
+ * question the rows still answer. An emptied search over an answer with no
+ * rows stays a search with no match until the whole list is back.
+ */
+function narrowedBy(controller: AgentsCenterController): AgentsListQuestion {
+  if (
     controller.statusFilter !== "all" ||
     controller.modeFilter !== "all" ||
-    controller.search.trim() !== "" ||
     controller.projectId !== undefined ||
     controller.providerInstanceId !== undefined ||
     controller.parentThreadId !== undefined
-  );
+  ) {
+    return "filters";
+  }
+  return controller.search.trim() === "" ? controller.listAnswers : "search";
 }
 
 function AgentsCenterListBody(props: {
@@ -432,47 +440,47 @@ function AgentsCenterListBody(props: {
     );
   }
   if (controller.visibleItems.length === 0) {
-    const hasActiveFilters = filtersAreActive(controller);
+    const narrowed = narrowedBy(controller);
+    // A search or filter with no match says so in one line where the rows
+    // were, with the one way back as a link, as every no-match does; the
+    // toolbar above stays where it stands.
+    if (narrowed !== "everything") {
+      return (
+        <div className="surface-page-empty">
+          <OctantEmpty
+            action={
+              <OctantButton
+                onClick={() => {
+                  controller.setStatusFilter("all");
+                  controller.setModeFilter("all");
+                  controller.setSearch("");
+                  controller.setProjectId(undefined);
+                  controller.setProviderInstanceId(undefined);
+                  controller.setParentThreadId(undefined);
+                }}
+                type="button"
+                variant="link"
+              >
+                {narrowed === "search" ? "Clear search" : "Clear filters"}
+              </OctantButton>
+            }
+            layout="line"
+            title="No agent runs match."
+          />
+        </div>
+      );
+    }
     return (
       <div className="surface-page-empty">
         <OctantEmpty
           layout="line"
-          {...(hasActiveFilters
-            ? {
-                action: (
-                  <OctantButton
-                    onClick={() => {
-                      controller.setStatusFilter("all");
-                      controller.setModeFilter("all");
-                      controller.setSearch("");
-                      controller.setProjectId(undefined);
-                      controller.setProviderInstanceId(undefined);
-                      controller.setParentThreadId(undefined);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Clear filters
-                  </OctantButton>
-                ),
-              }
-            : {})}
           detail={
-            hasActiveFilters
-              ? "Clear or adjust the active filters to see other runs."
-              : props.graph === true
-                ? "The graph draws each agent under the thread that started it."
-                : "Agents appear here when a thread hands off part of its work."
+            props.graph === true
+              ? "The graph draws each agent under the thread that started it."
+              : "Agents appear here when a thread hands off part of its work."
           }
           icon={<Bot size={20} />}
-          title={
-            hasActiveFilters
-              ? "No agent runs match these filters"
-              : props.graph === true
-                ? "No agents to draw yet"
-                : "No agent runs yet"
-          }
+          title={props.graph === true ? "No agents to draw yet" : "No agent runs yet"}
         />
       </div>
     );

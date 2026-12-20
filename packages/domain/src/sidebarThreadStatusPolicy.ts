@@ -60,7 +60,7 @@ export const SIDEBAR_THREAD_STATUS_LABEL: Readonly<Record<SidebarThreadStatus, s
   failed: "Turn failed",
   waiting: "Waiting",
   woke: "Snooze ended",
-  unread: "Ready for review",
+  unread: "Finished",
 };
 
 /**

@@ -422,7 +422,7 @@
 .native-harness-card__head h3,
 .native-harness-card h4 {
   margin: 0;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
@@ -430,6 +430,12 @@
 
 .native-harness-card__head > button {
   margin-inline-start: auto;
+}
+
+/* In the side panel the tool already stands on the panel's 12px inset: the
+   card's own 12px on top of it put Agents' head 28px in from the edge. */
+.right-utility-dock__tool .native-harness-card {
+  padding-inline: 0;
 }
 
 .native-harness-card h4 {
@@ -619,4 +625,12 @@
 .role-suggestion__line {
   display: block;
   overflow-wrap: anywhere;
+}
+
+/* Which job uses which role: its rows start at the fold's title, where Other
+   roles' rows do, and its selects take the 288px of the model choosers above
+   them, since 180px selects at the group's edge read as another table. */
+.native-harness-job > .settings-view__select,
+.native-harness-job > .contents > [data-slot="select-trigger"] {
+  width: calc(1.6 * var(--oct-settings-control));
 }

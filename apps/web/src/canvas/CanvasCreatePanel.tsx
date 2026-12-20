@@ -6,7 +6,10 @@ import type {
   CanvasThreadReferenceCard,
 } from "@octant/contracts/canvas-cards";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
-import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
+import type {
+  CanvasContributedTemplateSummary,
+  CanvasLibraryTemplateSummary,
+} from "@octant/contracts/canvas-library";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CreateCanvasDraft,
@@ -40,6 +43,9 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   const [recipes, setRecipes] = useState<ReadonlyArray<CanvasDocumentRecipe>>([]);
   const [libraryTemplates, setLibraryTemplates] = useState<
     ReadonlyArray<CanvasLibraryTemplateSummary>
+  >([]);
+  const [skillTemplates, setSkillTemplates] = useState<
+    ReadonlyArray<CanvasContributedTemplateSummary>
   >([]);
   // Import HTML… is a quiet button at the start of the create form's footer;
   // pressed, the import form takes the create form's place until it is
@@ -75,7 +81,8 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   }, [client]);
 
   // The person's own templates join the chooser when the host keeps a
-  // library and lends it to this window; otherwise none are offered.
+  // library and lends it to this window, with those trusted, enabled skills
+  // offer; otherwise none are offered.
   useEffect(() => {
     if (client.library === undefined) return;
     let current = true;
@@ -83,6 +90,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
       (result) => {
         if (current && result.kind === "canvas-library") {
           setLibraryTemplates(result.library.templates);
+          setSkillTemplates(result.library.contributed?.templates ?? []);
         }
       },
       () => undefined,
@@ -110,7 +118,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     const panel = panelRef.current;
     if (panel === null || importing) return;
     return fitTemplateFrame(panel);
-  }, [recipes, libraryTemplates, importing]);
+  }, [recipes, libraryTemplates, skillTemplates, importing]);
 
   if (create === undefined && importHtml === undefined) return null;
 
@@ -128,6 +136,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
           context={props.context}
           libraryTemplates={libraryTemplates}
           recipes={recipes}
+          skillTemplates={skillTemplates}
           {...(removeLibraryTemplate === undefined
             ? {}
             : { onRemoveLibraryTemplate: removeLibraryTemplate })}
@@ -144,7 +153,6 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
                       <OctantButton
                         data-testid="canvas-import-html-open"
                         onClick={() => setImporting(true)}
-                        size="sm"
                         type="button"
                         variant="ghost"
                       >
@@ -159,7 +167,6 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
                           props.onCancel?.();
                           generator.open("deck");
                         }}
-                        size="sm"
                         type="button"
                         variant="ghost"
                       >
@@ -264,15 +271,46 @@ function fitTemplateFrame(panel: HTMLElement): (() => void) | undefined {
       open.scrollTop += chosenBox.bottom - (openBox.bottom - edge);
     }
   };
-  fit();
+  // The open list ends in the gap above a row whose name the frame's foot
+  // would cut through, so no name shows as a sliver under the fade ("Audit
+  // report" read as its top half); the frame keeps its height, and the few
+  // pixels under the list stay empty.
+  const snap = () => {
+    for (const pane of panes) pane.style.removeProperty("max-height");
+    const open = panes.find((pane) => pane.dataset.open === "true");
+    if (open === undefined || open.scrollTop !== 0) return;
+    const openBox = open.getBoundingClientRect();
+    for (const row of Array.from(
+      open.querySelectorAll<HTMLElement>(".canvas-start-from__option"),
+    )) {
+      const rowBox = row.getBoundingClientRect();
+      const name = row.querySelector<HTMLElement>(".canvas-start-from__title");
+      if (name === null || rowBox.top >= openBox.bottom) continue;
+      if (name.getBoundingClientRect().bottom > openBox.bottom) {
+        open.style.maxHeight = `${String(Math.floor(rowBox.top - openBox.top))}px`;
+        return;
+      }
+    }
+  };
+  const settle = () => {
+    fit();
+    snap();
+  };
+  const opened = () => {
+    snap();
+    reveal();
+  };
+  settle();
   reveal();
-  const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+  const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(settle);
   for (const element of [groups, ...lists]) resized?.observe(element);
-  const opened = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(reveal);
-  opened?.observe(stack, { attributeFilter: ["data-open"], subtree: true });
+  const changed =
+    typeof MutationObserver === "undefined" ? undefined : new MutationObserver(opened);
+  changed?.observe(stack, { attributeFilter: ["data-open"], subtree: true });
   return () => {
     resized?.disconnect();
-    opened?.disconnect();
+    changed?.disconnect();
     panel.style.removeProperty("--canvas-start-frame");
+    for (const pane of panes) pane.style.removeProperty("max-height");
   };
 }

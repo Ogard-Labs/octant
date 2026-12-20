@@ -48,3 +48,25 @@
     visibility: visible;
   }
 }
+
+/* A form, so 560px: its fields stand two to a line (Name and its days, the
+   Projects and the Modes, the two levels), and the whole grant shows at a
+   desktop size. In one column at 420px it ran past the 640px cap and
+   scrolled even at 1440. The viewport clamp still narrows it. */
+.settings-form-dialog.agent-grant-dialog {
+  --octant-dialog-width: 560px;
+  width: min(var(--octant-dialog-width), calc(100vw - 2 * var(--oct-space-6)));
+}
+
+.agent-grant-form__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: start;
+  gap: var(--oct-space-3) var(--oct-space-4);
+}
+
+/* A group of checkboxes is named as a field is: its legend at the field
+   label's 15/500, so Projects and Modes no longer read a step under Name. */
+.agent-grant-form .settings-form-dialog__choices > legend {
+  font-size: var(--oct-text-sm);
+}

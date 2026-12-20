@@ -24,6 +24,11 @@ import { useComposerClearance } from "./useComposerClearance";
 
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
 
+/** Unpinned beside the thread, the card stands this far inside its track's
+ * trailing edge (dock.css): the inset comes out of the card, so the thread
+ * keeps the width the placement rules measured for it. */
+const UNPINNED_CARD_INSET = 8;
+
 const paneOf = (card: HTMLElement): Element | null => card.closest(".workspace-pane");
 
 function readEnvironmentPinned(): boolean {
@@ -220,7 +225,14 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       style={
         sheet
           ? ({ "--octant-side-sheet-clearance": `${clearance}px` } as CSSProperties)
-          : { width: placement === "column" ? inspector : "100%" }
+          : {
+              width:
+                placement === "column"
+                  ? pinnedHere
+                    ? inspector
+                    : inspector - UNPINNED_CARD_INSET
+                  : "100%",
+            }
       }
     >
       <header className="floating-environment__controls">

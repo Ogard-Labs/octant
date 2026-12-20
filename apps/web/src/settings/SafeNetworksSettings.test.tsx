@@ -167,7 +167,13 @@ describe("SafeNetworksSettings", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "A port is a number from 1 to 65535.",
     );
+    // The refusal is the port field's own line, gone once the port changes.
+    const portField = within(list).getByLabelText("Port (optional)");
+    expect(portField).toHaveAttribute("aria-invalid", "true");
+    expect(portField).toHaveAccessibleDescription("A port is a number from 1 to 65535.");
     expect(command).not.toHaveBeenCalled();
+    await user.type(portField, "{Backspace}");
+    expect(screen.queryByText("A port is a number from 1 to 65535.")).toBeNull();
   });
 
   it("trusts a refused host in the chosen Project's own list", async () => {

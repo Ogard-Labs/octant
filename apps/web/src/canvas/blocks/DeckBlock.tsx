@@ -29,8 +29,8 @@ import { openPresentAudience, type PresentAudience } from "./presentAudience";
  * another display. A plain design block keeps its own Present unchanged.
  */
 
-/** A thumbnail's width in the document, in CSS pixels. */
-const THUMBNAIL_WIDTH = 240;
+/** A thumbnail's width in the document's list of slides, in CSS pixels. */
+const THUMBNAIL_WIDTH = 160;
 
 /**
  * The stage's slide width before it is measured: nothing until the first
@@ -80,7 +80,7 @@ export function DeckBlock(props: {
             {/* A picture of the slide: Present is where it is read, so the
                 thumbnail holds no focus and names nothing twice. The preview
                 measures a design slide's frame through its host. */}
-            <div
+            <span
               aria-hidden="true"
               className="canvas-deck__thumb"
               data-canvas-design={entry.block.kind === "design" ? entry.block.blockId : undefined}
@@ -96,12 +96,14 @@ export function DeckBlock(props: {
                   ? {}
                   : { designAssetRuntime: props.designAssetRuntime })}
               />
-            </div>
+            </span>
             <span className="canvas-deck__index">{String(index + 1)}</span>
-            <span className="canvas-deck__label">{slideLabel(entry)}</span>
-            {entry.slide.notes === undefined ? null : (
-              <span className="canvas-deck__notes">{entry.slide.notes}</span>
-            )}
+            <span className="canvas-deck__text">
+              <span className="canvas-deck__label">{slideLabel(entry)}</span>
+              {entry.slide.notes === undefined ? null : (
+                <span className="canvas-deck__notes">{entry.slide.notes}</span>
+              )}
+            </span>
           </li>
         ))}
       </ol>
@@ -164,7 +166,6 @@ export function DeckPresent(props: {
         disabled={slides.length === 0}
         onClick={() => setPresenting(true)}
         ref={presentButton}
-        size="sm"
         type="button"
         variant="ghost"
       >
@@ -362,7 +363,6 @@ function DeckPlayer(props: {
             <OctantButton
               aria-pressed={presenting}
               onClick={togglePresenterView}
-              size="sm"
               title="Show the slides on another window or display, and the notes and next slide here"
               type="button"
               variant="ghost"
@@ -373,7 +373,6 @@ function DeckPlayer(props: {
               <OctantButton
                 aria-pressed={notesShown}
                 onClick={() => setNotesShown((shown) => !shown)}
-                size="sm"
                 type="button"
                 variant="ghost"
               >
@@ -384,7 +383,7 @@ function DeckPlayer(props: {
               aria-label="Previous slide"
               disabled={index === 0 && at.step === 0}
               onClick={() => step(-1)}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
@@ -394,17 +393,17 @@ function DeckPlayer(props: {
               aria-label="Next slide"
               disabled={atEnd}
               onClick={() => step(1)}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
               <ChevronRight aria-hidden="true" size={16} />
             </OctantButton>
-            <FullscreenButton fullscreen={fullscreen} />
+            <FullscreenButton fullscreen={fullscreen} size="icon" />
             <OctantButton
               aria-label="Stop presenting"
               onClick={props.onClose}
-              size="icon-sm"
+              size="icon"
               title="Stop presenting (Esc)"
               type="button"
               variant="ghost"

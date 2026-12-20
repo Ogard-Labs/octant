@@ -46,7 +46,10 @@ text fails the share filter.
 A `canvas-choice-answer` entry carries one change to a Canvas decision form's
 saved answers — a saved answer (`set`, with the question fingerprint, chosen
 option ids and labels, optional written answer or note, recommendation flag,
-author, and time) or a `clear` (with author and time) — with the artifact
+author, and time, never the `keeps` the admitting host pinned, which name
+versions on that computer and are dropped on the way out and on the way in;
+the same choice arriving under the same fingerprint keeps the pin made here) or
+a `clear` (with author and time) — with the artifact
 origin, a content hash over the canonical change, and `after`: for each other
 computer, the newest choice-answer entry on that Canvas its writer held when
 the change was made. It reuses the comment entry's ordering and admission rules
@@ -608,7 +611,11 @@ Settings › Sync chooses this host's
 store: a synced folder, an S3-compatible bucket, or none, with a sync switch
 that starts off. While no store is chosen the page is one step, one sentence
 and the store choice; the switch, the test, this computer's replica and the
-status appear once a store is picked, or when a link points at one of them. A local window or a Full host-person paired device reads and
+status appear once a store is picked, or when a link points at one of them.
+A chosen bucket is a section of its own under the store, one row per field
+with the field at the row's end and Save last, and a problem with a field is
+said under that field: stacked over 620px fields, it read as a separate form
+dropped into the page. A local window or a Full host-person paired device reads and
 changes it (maintainer decision, 2026-11-12): `/api/replica-store` and
 `/api/replica-membership` run on the shared authenticated product chain and
 refuse restricted, hub-introduced, and agent-grant devices, and the paired

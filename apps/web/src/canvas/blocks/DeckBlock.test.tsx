@@ -67,6 +67,14 @@ describe("deck", () => {
     expect(within(section).getByText("Chart")).toBeInTheDocument();
     // The deck places its blocks, so the chart and mockup read only here.
     expect(screen.queryAllByRole("region", { name: /Signups/ })).toHaveLength(0);
+    // Each slide is a small picture of itself, which no one can reach.
+    const pictures = section.querySelectorAll(".canvas-deck__thumb");
+    expect(pictures).toHaveLength(2);
+    for (const picture of pictures) {
+      expect(picture).toHaveAttribute("aria-hidden", "true");
+      expect(picture).toHaveAttribute("inert");
+      expect(picture.childElementCount).toBe(1);
+    }
   });
 
   it("presents the slides across blocks and moves with the arrows", async () => {
