@@ -217,6 +217,7 @@ export function threadProjectionExists(
 }
 
 const THREAD_OWNERSHIP_PATHS = [
+  "$.file.threadId",
   "$.threadId",
   "$.thread.id",
   "$.parentThreadId",

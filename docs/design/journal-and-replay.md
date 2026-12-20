@@ -107,10 +107,15 @@ Each change to a plain-folder thread's repository selection appends a bounded
 stream keyed by thread ID. The envelope records the requesting person or
 paired device and the selection version. The snapshot pins the thread version,
 Project, binding revision, primary checkout and selected repository identities.
-Picker receipts stay out of the journal. A different binding or checkout sees
+It records each checkout's explicit owner file access. An absent value
+means inspection only. Picker receipts stay out of the journal. A different binding or checkout sees
 an empty selection. Replaying the stream reads the latest snapshot without
 opening folders, probing Git, starting providers or granting access. Only a
-fresh owner request can inspect the [selected repositories](code-worktrees.md#repository-identity).
+fresh owner request can use the [selected repositories](code-worktrees.md#repository-identity).
+A manual save uses the existing Code file journal with an identity derived
+from the thread, checkout and path. It records the digest, length and
+outcome without a content reference or a path relative to the primary
+checkout. Thread erasure removes both selections and file records.
 
 ```mermaid
 flowchart LR

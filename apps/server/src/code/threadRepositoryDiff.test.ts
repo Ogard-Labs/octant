@@ -201,6 +201,9 @@ describe.skipIf(
     const oid = await git("rev-parse", ":note.txt");
     const blob = join(root, ".git/objects", oid.slice(0, 2), oid.slice(2));
     const outside = join(other.root, "outside");
+    // Git may reuse an identical working file for a staged patch. Force
+    // this read to need the object, even when the index is up to date.
+    await writeFile(join(root, "note.txt"), "no longer matches index\n");
     await rename(blob, outside);
     await symlink(outside, blob);
     expect(await readThreadRepositoryDiff(root, "staged", signal, current)).toEqual(unavailable);

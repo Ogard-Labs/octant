@@ -218,11 +218,36 @@ the canonical folder's device and inode, repository identity and checkout
 identity on inspection. A replaced or inaccessible selection has no current
 HEAD. Removing a selection never opens its folder.
 
-Selection alone grants no file, terminal, Git operation, provider or delegate
-access. Those surfaces need a separate grant with live cancellation and
-session invalidation. A repository selection never changes Project folders
-or the thread's linked checkouts. This keeps a sibling or a reusable provider
-session from silently gaining access.
+An explicit owner request changes file access for one selected checkout.
+The default is **Inspect**. **Read** adds opening existing text files and
+requesting a staged or unstaged diff. **Edit** adds manual saves. Every
+request names the thread, current thread and selection versions, and one
+checkout. A response identifies the same checkout so changes from different
+repositories can be grouped without confusing identical paths. The host
+rechecks the effective posture. Plan permits reads and refuses edits,
+including a request to grant Edit. Older selections remain Inspect.
+
+A file request uses a checkout-relative path, a verified local root and
+the native Code file helper. It accepts regular UTF-8 text up to 512 KiB
+within the command size limit. A save requires the expected file identity
+and digest. No links, nested checkouts, Git metadata or protected files
+are admitted. Those boundaries hold even with Strict off because a file
+grant covers just the work in the selected checkout. Contents stay local
+to the request and never receive a reusable content reference.
+
+The host journals removal or a narrower grant without reopening the
+folder. It immediately rejects requests from the old selection version,
+cancels pending work and checks authority again before each file helper
+step. A native write already dispatched may finish. The host waits for
+acknowledgement and reports `stopping` after two seconds if a request
+has yet to finish. Further access waits for confirmation. A stale save
+must be reconciled with a fresh open if access is restored.
+
+These owner commands never change Project folders or linked checkouts,
+or give the selected root to a terminal, a provider, a delegate or a
+reusable session. Extending access to such work requires cancellation of
+the affected runs and approvals and invalidation of session reuse before
+another run can start.
 
 A repository is identified by an opaque digest of its canonical Git common
 directory, never by a path. File, terminal, test, and Git operations are

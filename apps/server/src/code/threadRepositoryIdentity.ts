@@ -1,3 +1,4 @@
+import { lstatSync, realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
@@ -152,4 +153,39 @@ export function threadRepositoryIdentityMatches(
     expected.checkoutId === current.checkoutId &&
     expected.repositoryId === current.repositoryId
   );
+}
+
+/** Last non-yielding identity check before each confined helper request. */
+export function selectedRootCurrent(selected: CodeSelectedRepository): boolean {
+  const root = selected.canonicalRoot;
+  try {
+    if (realpathSync(root) !== root) return false;
+    const folder = lstatSync(root, { bigint: true });
+    if (
+      !folder.isDirectory() ||
+      String(folder.dev) !== selected.device ||
+      String(folder.ino) !== selected.inode
+    )
+      return false;
+    const marker = join(root, ".git");
+    const common = lstatSync(marker, { bigint: true });
+    if (
+      !common.isDirectory() ||
+      lstatSync(join(marker, "commondir"), { throwIfNoEntry: false }) !== undefined
+    )
+      return false;
+    const objects = lstatSync(join(marker, "objects"), { bigint: true });
+    return (
+      objects.isDirectory() &&
+      lstatSync(join(marker, "HEAD")).isFile() &&
+      lstatSync(join(marker, "refs")).isDirectory() &&
+      selected.repositoryId ===
+        opaqueRepositoryId(
+          { device: String(common.dev), inode: String(common.ino) },
+          { device: String(objects.dev), inode: String(objects.ino) },
+        )
+    );
+  } catch {
+    return false;
+  }
 }

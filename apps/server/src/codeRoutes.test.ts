@@ -599,6 +599,7 @@ describe("Code routes", () => {
       admittedBy: "host-person" | "hub-roster",
       accessLevel: "full" | "read-only",
       origin = "https://octant.invalid",
+      fields: Record<string, unknown> = {},
     ) => {
       const remote = request("/api/code/commands", {
         method: "POST",
@@ -607,6 +608,7 @@ describe("Code routes", () => {
           kind: "read-code-thread-repositories",
           threadId,
           expectedVersion: 1,
+          ...fields,
         }),
       });
       bindPrincipalRouteContext(remote, {
@@ -629,6 +631,27 @@ describe("Code routes", () => {
     expect((await route(fromDevice("hub-roster", "full")))?.status).toBe(403);
     expect((await route(fromDevice("host-person", "read-only")))?.status).toBe(403);
     expect((await route(fromDevice("host-person", "full", AGENT_ACCESS_ORIGIN)))?.status).toBe(403);
+    for (const operation of [
+      { kind: "set-code-thread-repository-access", fileAccess: "edit" },
+      { kind: "open-code-thread-repository-file", relativePath: "file.txt" },
+      {
+        kind: "save-code-thread-repository-file",
+        relativePath: "file.txt",
+        text: "updated",
+        expectedIdentity: { device: "1", inode: "2" },
+        expectedDigest: "a".repeat(64),
+      },
+      { kind: "read-code-thread-repository-diff", scope: "unstaged" },
+    ]) {
+      const fields = { ...operation, checkoutId, expectedSelectionVersion: 1 };
+      expect(
+        (await route(fromDevice("host-person", "full", AGENT_ACCESS_ORIGIN, fields)))?.status,
+      ).toBe(403);
+      expect((await route(fromDevice("hub-roster", "full", undefined, fields)))?.status).toBe(403);
+      expect((await route(fromDevice("host-person", "read-only", undefined, fields)))?.status).toBe(
+        403,
+      );
+    }
     expect(execute).not.toHaveBeenCalled();
     expect((await route(fromDevice("host-person", "full")))?.status).toBe(200);
     const invocation = execute.mock.calls[0];

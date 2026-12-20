@@ -11,6 +11,7 @@ import { withoutSandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import {
   makeProcessConfinementLive,
   seatbeltAllowLiteralMetadataRule,
+  seatbeltAllowLiteralReadRule,
 } from "../process/seatbeltProfile";
 import { secretGuardNativeReadOverlap } from "../process/secretGuard";
 import {
@@ -46,7 +47,7 @@ function nativeGit(): string | undefined {
 // Git canonicalizes its working directory one ancestor at a time. Permit
 // stat on each parent without opening its contents or listing its children.
 function ancestorRules(paths: readonly string[]) {
-  const parents = new Set(["/"]);
+  const parents = new Set<string>();
   for (const path of paths) {
     for (let parent = dirname(path); parent !== "/"; parent = dirname(parent)) {
       parents.add(parent);
@@ -90,7 +91,12 @@ function prepareRead(
               "/dev/urandom",
             ],
             isolatedRoots: otherMetadata,
-            extraRules: ancestorRules([root, temporaryDirectory, executable]),
+            // The macOS 27 loader opens the root directory at startup.
+            // Match only that directory. No subpath gets a read grant.
+            extraRules: [
+              seatbeltAllowLiteralReadRule("/"),
+              ...ancestorRules([root, temporaryDirectory, executable]),
+            ],
           }
         : {
             additionalDenyReadPaths: ["/opt", "/usr/local", ...otherMetadata].filter(existsSync),
@@ -221,18 +227,27 @@ export async function readThreadRepositoryDiff(
         }
         const launch = prepareRead(root, executable, temporaryDirectory, args);
         if (!live()) return undefined;
-        const { stdout, stderr } = await execute(launch.command, [...launch.args], {
+        const execution = execute(launch.command, [...launch.args], {
           cwd: temporaryDirectory,
           env,
           encoding: "buffer",
-          signal,
           shell: false,
           timeout: 5_000,
           killSignal: "SIGKILL",
           maxBuffer: 2 * 1024 * 1024,
         });
-        if (stderr.length !== 0 || !isUtf8(stdout) || !live()) return undefined;
-        return stdout;
+        // execFile's signal option can reject before the child exits. Keep
+        // revocation pending until the process has actually closed.
+        const stop = () => execution.child.kill("SIGKILL");
+        signal.addEventListener("abort", stop, { once: true });
+        try {
+          if (signal.aborted) stop();
+          const { stdout, stderr } = await execution;
+          if (stderr.length !== 0 || !isUtf8(stdout) || !live()) return undefined;
+          return stdout;
+        } finally {
+          signal.removeEventListener("abort", stop);
+        }
       };
 
       // Inspect keys only, outside repository discovery. Never follow an

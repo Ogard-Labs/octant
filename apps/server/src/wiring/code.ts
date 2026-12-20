@@ -92,6 +92,7 @@ import { Effect } from "effect";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { CodeContentStore } from "../code/codeContentStore";
+import { readThreadRepositoryDiff } from "../code/threadRepositoryDiff";
 import { observeThreadRepository } from "../code/threadRepositoryIdentity";
 import { CodeAttachmentStore } from "../code/codeAttachmentStore";
 import { CodeFileService } from "../code/codeFileService";
@@ -1210,6 +1211,7 @@ export function wireCode(deps: CodeDependencies) {
         return project?.type === "code" ? projectExtraFolderRoots(project) : [];
       },
     });
+    let repositoryFiles: FileOperationPort | undefined;
     let codeFiles: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">> =
       {
         open: async () => ({
@@ -1229,8 +1231,9 @@ export function wireCode(deps: CodeDependencies) {
           ((path: string) => createFileHelperProcessTransport({ helperPath: path }))
         )(options.codeFileHelperPath);
         yield* Effect.addFinalizer(() => Effect.promise(() => transport.close()));
+        repositoryFiles = new FileOperationPort(transport);
         codeFiles = new CodeFileService({
-          port: new FileOperationPort(transport),
+          port: repositoryFiles,
           content: codeContent,
           listing: codeFileListing,
         });
@@ -1730,6 +1733,8 @@ export function wireCode(deps: CodeDependencies) {
           checkouts,
           hasThreadHistory: (id) => codeProjectHasThreadHistory(persistence.connection, id),
           threadRepositories: {
+            diff: readThreadRepositoryDiff,
+            ...(repositoryFiles === undefined ? {} : { files: repositoryFiles }),
             receipts: bindingReceiptStore,
             homeDirectory: homedir(),
             latest: (key) => persistence.journal.latestAggregateEvent(key),

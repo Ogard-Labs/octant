@@ -1,7 +1,9 @@
+import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import { projectConversationId } from "./projectConversationBinding";
 import {
   executeThreadRepositoryCommand,
+  isThreadRepositoryCommand,
   REPOSITORIES_SELECTED,
   REPOSITORY_SELECTION_STREAM,
   type ThreadRepositoryPorts,
@@ -1643,6 +1645,7 @@ export class CodeService {
   readonly #coordinatorsPerProject: (() => number) | undefined;
   readonly #access: CodeWindowAccessPort;
   readonly #checkouts: CodeCheckoutObservationPort;
+  readonly #repositoryActivity = new ThreadRepositoryActivity();
   readonly #threadRepositories: ThreadRepositoryPorts | undefined;
   readonly #hasThreadHistory: CodeServiceOptions["hasThreadHistory"];
   readonly #roots: CodeFileRootAuthorityPort;
@@ -4451,16 +4454,26 @@ export class CodeService {
       const current = this.#persistence.readCodeThread(command.threadId);
       if (current === undefined) throw this.#failure("invalid", "Code thread was not found.");
       await this.#authorizeThread(authenticatedWindowId, current);
-      if (
-        command.kind === "read-code-thread-repositories" ||
-        command.kind === "select-code-thread-repository" ||
-        command.kind === "remove-code-thread-repository"
-      ) {
+      if (isThreadRepositoryCommand(command)) {
         const ports = this.#threadRepositories;
         if (ports === undefined)
           throw this.#failure("unavailable", "This host cannot verify selected repositories.");
         const expectedVersion = command.expectedVersion;
         return await executeThreadRepositoryCommand({
+          activity: this.#repositoryActivity,
+          save: (request, selected, files) =>
+            this.#saveResolvedFile(
+              current,
+              request,
+              {
+                fileId: deriveCodeFileId(current.id, selected.checkoutId, request.relativePath),
+                rootPath: selected.canonicalRoot,
+                rootIdentity: { device: selected.device, inode: selected.inode },
+              },
+              undefined,
+              actor,
+              files,
+            ),
           thread: current,
           windowId: authenticatedWindowId,
           command,
@@ -4506,7 +4519,12 @@ export class CodeService {
                 "unavailable",
                 "Select repositories on an active plain-folder thread.",
               );
-            return { project, strict: this.#isThreadStrict(live) };
+            return {
+              project,
+              strict: this.#isThreadStrict(live),
+              posture: this.#sessionAuthority.effectiveThread(authenticatedWindowId, live)
+                .executionPolicy,
+            };
           },
           commit: (version, snapshot) =>
             this.#append(
@@ -6433,6 +6451,7 @@ export class CodeService {
    * after the authority that opened it is gone.
    */
   revokeWindow(windowId: WindowId): void {
+    this.#repositoryActivity.revokeWindow(windowId);
     const open = this.#openWatches.get(String(windowId));
     if (open === undefined) return;
     this.#openWatches.delete(String(windowId));
@@ -6935,10 +6954,21 @@ export class CodeService {
           );
     if (root === undefined)
       throw this.#failure("unavailable", "Code file authority is unavailable.");
+    return this.#saveResolvedFile(thread, input, root, server, actor);
+  }
+
+  async #saveResolvedFile(
+    thread: CodeThread,
+    input: CodeSaveFileInput,
+    root: CodeFileRootResolution | { readonly fileId: CodeFileId },
+    server: CodeServerCheckoutPort | undefined,
+    actor: EventActor | undefined,
+    selectedFiles?: Pick<CodeFileService, "save">,
+  ): Promise<CodeFileSaveResultEnvelope> {
     const existingFile = this.#persistence.readCodeFileReference(root.fileId);
     if (
       existingFile !== undefined &&
-      (existingFile.threadId !== thread.id || existingFile.checkoutId !== checkout.id)
+      (existingFile.threadId !== thread.id || existingFile.checkoutId !== input.checkoutId)
     ) {
       throw this.#failure("invalid", "Code file identity is invalid.");
     }
@@ -6954,8 +6984,9 @@ export class CodeService {
     const saving = decodeCodeFileReference({
       id: root.fileId,
       threadId: thread.id,
-      checkoutId: checkout.id,
-      relativePath: input.relativePath,
+      checkoutId: input.checkoutId,
+      // A selected file never resolves relative to the primary checkout.
+      ...(selectedFiles === undefined ? { relativePath: input.relativePath } : {}),
       digest: attemptedDigest,
       byteLength: attemptedBytes.byteLength,
       state: "saving",
@@ -6986,7 +7017,7 @@ export class CodeService {
               expectedDigest: input.expectedDigest,
             })
           : "rootPath" in root
-            ? await this.#files.save({
+            ? await (selectedFiles ?? this.#files).save({
                 rootPath: root.rootPath,
                 rootIdentity: root.rootIdentity,
                 path: pathInResolvedRoot(root, input.relativePath),

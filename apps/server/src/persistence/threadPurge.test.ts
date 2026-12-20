@@ -175,6 +175,39 @@ describe("thread purge sweep", () => {
     ]);
   });
 
+  it("purges repository selections and saved file metadata only for their owning thread", async () => {
+    const harness = openHarness();
+    seedCodeProjection(harness, threads.code.id);
+    seedControlThread(harness);
+    for (const threadId of [threads.code.id, controlThreadId]) {
+      insertEvent(
+        harness.connection,
+        "code-thread-repositories",
+        threadId,
+        { threadId, repositories: [] },
+        "code.thread-repositories-selected@1",
+      );
+      insertEvent(
+        harness.connection,
+        "code-file",
+        uuidFor(threadId, "file"),
+        { kind: "file-reference-updated", file: { threadId } },
+        "code.file-reference-updated@1",
+      );
+    }
+    await purgeThread(harness, "code", threads.code.id);
+    expect(
+      harness.connection
+        .prepare(
+          "SELECT aggregate_id FROM event_journal WHERE aggregate_type IN ('code-thread-repositories','code-file') ORDER BY aggregate_type",
+        )
+        .all(),
+    ).toEqual([
+      { aggregate_id: uuidFor(controlThreadId, "file") },
+      { aggregate_id: controlThreadId },
+    ]);
+  });
+
   it("erases a helper result steered into a purged thread's running turn and keeps another thread's", async () => {
     const harness = openHarness();
     seedCodeProjection(harness, threads.code.id);

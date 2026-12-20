@@ -1,3 +1,4 @@
+import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
@@ -1149,10 +1150,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse({ category: "unauthorized", message: actRefusal }, 403, origin);
           }
           const owner = callerAuthority === "local-window" && !agentGrantSession;
-          const repositoryRequest =
-            command?.kind === "read-code-thread-repositories" ||
-            command?.kind === "select-code-thread-repository" ||
-            command?.kind === "remove-code-thread-repository";
+          const repositoryRequest = command !== undefined && isThreadRepositoryCommand(command);
           if (repositoryRequest && !owner) {
             return failureResponse(
               {
