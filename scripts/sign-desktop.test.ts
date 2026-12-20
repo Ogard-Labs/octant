@@ -24,6 +24,7 @@ import {
   SANDBOX_SCOPE_SIGNING_PATH,
   signAndNotarizeDesktop,
   SIGNING_ORDER,
+  FIDO_HELPER_SIGNING_PATH,
   SPEECH_HELPER_SIGNING_PATH,
 } from "./sign-desktop";
 import {
@@ -256,6 +257,7 @@ describe("signAndNotarizeDesktop", () => {
   it.each([
     { helper: "sandbox", path: SANDBOX_SCOPE_SIGNING_PATH },
     { helper: "speech", path: SPEECH_HELPER_SIGNING_PATH },
+    { helper: "fido", path: FIDO_HELPER_SIGNING_PATH },
   ])(
     "signs the $helper helper without Octant's entitlements before sealing the app",
     async ({ path }) => {

@@ -81,6 +81,12 @@ export default defineConfig([
   {
     ...shared,
     clean: false,
+    entry: ["src/browserFidoPromptPreload.ts"],
+    format: [DESKTOP_PRELOAD_FORMAT],
+  },
+  {
+    ...shared,
+    clean: false,
     entry: ["src/extensionBridgePreload.ts"],
     format: [DESKTOP_PRELOAD_FORMAT],
   },

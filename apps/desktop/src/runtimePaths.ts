@@ -14,8 +14,10 @@ import {
 import { resolveHostOwningStartup, type HostOwningStartup } from "./nightlyTestData";
 
 export const BROWSER_EDITABLE_PRELOAD_FILENAME = "browserEditablePreload.cjs" as const;
-/** The top-frame bridge to the system passkey sheet, on Stable window pages only. */
+/** The top-frame passkey bridge for Browser pages (system sheet or direct FIDO2). */
 export const BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME = "browserPasskeyBridgePreload.cjs" as const;
+/** Sandboxed preload for the native FIDO security-key prompt window. */
+export const BROWSER_FIDO_PROMPT_PRELOAD_FILENAME = "browserFidoPromptPreload.cjs" as const;
 export const DESKTOP_PRELOAD_FILENAME = "preload.cjs" as const;
 export const CODE_APPROVAL_PRELOAD_FILENAME = "codeOperationApprovalViewPreload.cjs" as const;
 export const CANVAS_PROTOTYPE_PRELOAD_FILENAME = "canvasPrototypePreload.cjs" as const;
@@ -31,6 +33,7 @@ export const KEYCHAIN_HELPER_FILENAME = "octant-keychain-helper" as const;
 export const WINDOWS_HOST_OWNER_FILENAME = "octant-windows-host-owner.node" as const;
 export const DEVICE_HELPER_FILENAME = "octant-device-helper" as const;
 export const SPEECH_HELPER_FILENAME = "octant-speech-helper" as const;
+export const FIDO_HELPER_FILENAME = "octant-fido-helper" as const;
 export const CUA_DRIVER_FILENAME = "cua-driver" as const;
 /**
  * The folder under the app's resources holding the terminal's `octant`
@@ -55,6 +58,7 @@ export function resolveDesktopNativeHelperPath(
     | typeof WINDOWS_CREDENTIAL_HELPER_FILENAME
     | typeof DEVICE_HELPER_FILENAME
     | typeof SPEECH_HELPER_FILENAME
+    | typeof FIDO_HELPER_FILENAME
     | typeof CUA_DRIVER_FILENAME,
 ): string {
   return options.packaged

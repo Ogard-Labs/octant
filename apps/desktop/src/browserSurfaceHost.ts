@@ -3111,6 +3111,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         ? { owner: "window", embedded }
         : { owner: "window", embedded, windowId: owner.windowId };
     },
+    /** Whether `webContentsId` is the currently visible active tab of a human-owned Browser pane. */
+    isPasskeyPageVisible: (webContentsId: number): boolean => {
+      const owned = surfaceByWebContents.get(webContentsId);
+      if (owned === undefined || owned.owner.kind === "execution") return false;
+      const active = owned.tabs.find((tab) => tab.tabId === owned.activeTabId);
+      if (active?.contentsId !== webContentsId) return false;
+      return (
+        owned.shellWindow !== undefined ||
+        (embeddedOwner(owned.owner) && owned.presentation.visible)
+      );
+    },
     /** The held file for a download the agent asked to save, or undefined. */
     claimDownload: (contextId: BrowserContextId | string, downloadId: string): string | undefined =>
       surfaces.get(contextId)?.downloads.claim(downloadId),

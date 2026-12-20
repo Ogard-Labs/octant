@@ -5580,6 +5580,7 @@ describe("BrowserSurfaceHost stored profiles", () => {
       windowId: "window-a",
     });
     expect(host.passkeyPageOf(13)).toEqual({ owner: "window", embedded: true });
+    expect(host.isPasskeyPageVisible(13)).toBe(false);
     expect(host.passkeyPageOf(99)).toBe(undefined);
 
     // Without a guard the host itself puts nothing for passkeys on a session.

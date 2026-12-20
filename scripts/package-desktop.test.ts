@@ -30,7 +30,9 @@ import { describe, expect, it, vi } from "vitest";
 import { desktopIdentity } from "@octant/host-runtime";
 import {
   DESKTOP_PACKAGE_IDENTITY,
+  DESKTOP_RUNTIME_PACKAGES,
   ELECTRON_VERSION,
+  SYSTEM_PASSKEY_PACKAGES,
   DESKTOP_PACKAGE_TARGETS,
   PACKAGED_EXECUTABLE_FILES,
   PACKAGED_ARM64_FILES,
@@ -581,10 +583,12 @@ describe("desktop packaging boundary", () => {
       "apps/desktop/dist/preload.cjs",
       "apps/desktop/dist/browserEditablePreload.cjs",
       "apps/desktop/dist/browserPasskeyBridgePreload.cjs",
+      "apps/desktop/dist/browserFidoPromptPreload.cjs",
       "apps/desktop/dist/codeOperationApprovalViewPreload.cjs",
       "apps/desktop/dist/canvasPrototypePreload.cjs",
       "apps/desktop/dist/extensionBridgePreload.cjs",
       "apps/desktop/node_modules/effect/package.json",
+      "apps/desktop/node_modules/tldts/package.json",
       "apps/desktop/resources/icon.icns",
       "apps/desktop/resources/icon.png",
       "apps/desktop/resources/menuBarTemplate.png",
@@ -614,6 +618,8 @@ describe("desktop packaging boundary", () => {
       "apps/server/node_modules/jpeg-js/package.json",
     ]);
     expect(REQUIRED_NIGHTLY_STAGED_PACKAGED_FILES).toEqual(["apps/desktop/dist/nightlyClient.mjs"]);
+    expect(DESKTOP_RUNTIME_PACKAGES).toEqual(["effect", "tldts"]);
+    expect(SYSTEM_PASSKEY_PACKAGES).toEqual(["electron-webauthn"]);
     expect(MAX_DESKTOP_BOOTSTRAP_BYTES).toBe(256 * 1_024);
     expect(REQUIRED_DARWIN_HELPER_FILES).toEqual([
       "Octant.app/Contents/Resources/native/octant-keychain-helper",
@@ -621,6 +627,7 @@ describe("desktop packaging boundary", () => {
       "Octant.app/Contents/Resources/native/octant-sandbox-scope",
       "Octant.app/Contents/Resources/native/octant-device-helper",
       "Octant.app/Contents/Resources/native/octant-speech-helper",
+      "Octant.app/Contents/Resources/native/octant-fido-helper",
       "Octant.app/Contents/Resources/native/octant-desktop-peer-status.node",
       "Octant.app/Contents/Resources/native/octant-browser-text-input.node",
       "Octant.app/Contents/Resources/native/octant-window-glass.node",
@@ -653,6 +660,7 @@ describe("desktop packaging boundary", () => {
     expect(PACKAGED_EXECUTABLE_FILES).toContain("native/octant-code-file-helper");
     expect(PACKAGED_EXECUTABLE_FILES).toContain("native/octant-device-helper");
     expect(PACKAGED_EXECUTABLE_FILES).toContain("native/octant-speech-helper");
+    expect(PACKAGED_EXECUTABLE_FILES).toContain("native/octant-fido-helper");
     expect(PACKAGED_EXECUTABLE_FILES).toContain(
       "app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
     );
@@ -687,6 +695,7 @@ describe("desktop packaging boundary", () => {
       "native/octant-sandbox-scope",
       "native/octant-device-helper",
       "native/octant-speech-helper",
+      "native/octant-fido-helper",
       "native/cua-driver",
       "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
       "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
@@ -710,7 +719,10 @@ describe("desktop packaging boundary", () => {
     expect(FORBIDDEN_PACKAGED_FILES).toContain(
       "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-speech-helper",
     );
-    expect(FORBIDDEN_LINUX_HELPER_PATTERNS).toHaveLength(8);
+    expect(FORBIDDEN_PACKAGED_FILES).toContain(
+      "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-fido-helper",
+    );
+    expect(FORBIDDEN_LINUX_HELPER_PATTERNS).toHaveLength(9);
     expect(
       FORBIDDEN_LINUX_HELPER_PATTERNS.some((pattern) =>
         pattern.test("native/octant-browser-text-input.node"),
@@ -1179,6 +1191,7 @@ describe("desktop packaging boundary", () => {
       "Octant.app/Contents/Resources/native/octant-sandbox-scope",
       "Octant.app/Contents/Resources/native/octant-device-helper",
       "Octant.app/Contents/Resources/native/octant-speech-helper",
+      "Octant.app/Contents/Resources/native/octant-fido-helper",
       "Octant.app/Contents/Resources/native/octant-desktop-peer-status.node",
       "Octant.app/Contents/Resources/native/octant-browser-text-input.node",
       "Octant.app/Contents/Resources/native/octant-window-glass.node",
@@ -1367,7 +1380,7 @@ describe("desktop packaging boundary", () => {
       "bun ../../scripts/run-verification.ts run build:steps",
     );
     expect(desktopPackage.scripts["build:steps"]).toBe(
-      "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts",
+      "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts && bun ../../scripts/build-fido-helper.ts",
     );
   });
 
