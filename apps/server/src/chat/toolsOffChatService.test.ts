@@ -174,8 +174,13 @@ async function fixture(directory?: string) {
   };
   const recordUsage = vi.fn();
   const localPersonAuthorized = vi.fn(() => true);
+  const resolve = vi.fn(async (id: string) => {
+    if (id !== creation.providerInstanceId) throw new Error("Wrong account.");
+    return "fixture-provider-key";
+  });
   const service = new ToolsOffChatService({
     ...options,
+    credentialResolver: { resolve, has: async () => true },
     hostDrain,
     fetch,
     spendCeiling,
@@ -184,6 +189,7 @@ async function fixture(directory?: string) {
   });
   return {
     service,
+    resolve,
     hostDrain,
     capacityScheduler,
     ordinary,
@@ -250,69 +256,425 @@ async function hostFixture() {
   };
 }
 
-describe("Tools off host commands", () => {
-  it("serves text-only turns through the assembled server and a registered local window", async () => {
-    const { persistence } = await fixture();
-    const capability = "A".repeat(43);
-    const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-      if (String(url) !== `${baseUrl}/api/chat`) throw new Error("Unexpected request.");
-      return reply();
-    });
-    onTestFinished(() => transport.mockRestore());
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          let route: ((request: Request) => Response | Promise<Response>) | undefined;
-          yield* startOctantServer({
-            hostname: "127.0.0.1",
-            port: 0,
-            desktopBridgeSecret: "desktop-secret",
-            serve: (options) => {
-              route = options.fetch;
-              return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
-            },
-          });
-          const post = (path: string, headers: Record<string, string>, body: unknown) =>
-            Effect.promise(async () => {
-              if (route === undefined) throw new Error("No host route.");
-              return route(
-                new Request(`http://127.0.0.1:13773${path}`, {
-                  method: "POST",
-                  headers: { ...headers, "content-type": "application/json" },
-                  body: JSON.stringify(body),
-                }),
-              );
-            });
-          const registered = yield* post(
-            "/api/desktop/window-authorities",
-            {
-              "x-octant-desktop-secret": "desktop-secret",
-            },
-            { windowId: randomUUID(), capability },
-          );
-          expect(registered.status).toBe(204);
-          const command = (body: unknown) =>
-            post("/api/chat/commands", { "x-octant-window-capability": capability }, body);
-          const created = yield* command({ kind: "create-tools-off-chat-thread", ...creation });
-          expect(created.status).toBe(200);
-          const result = decodeChatCommandResult(yield* Effect.promise(() => created.json()));
-          if (result.kind !== "thread-created") throw new Error("Expected a thread.");
-          expect(result.thread.toolsOff).toBe(true);
-          const sent = yield* command({
-            kind: "send-tools-off-chat-turn",
-            ...message(result.thread),
-          });
-          expect(sent.status).toBe(200);
-          expect(yield* Effect.promise(() => sent.json())).toMatchObject({
-            kind: "turn-created",
-            turn: { attempts: [{ outcome: "completed" }] },
-          });
-          expect(transport).toHaveBeenCalledOnce();
-          expect(readAllUsageRecords(persistence.connection)).toHaveLength(1);
+const openAi = {
+  kind: "openai-compatible-http",
+  baseUrl: "https://api.openai.com/v1/",
+  authentication: "bearer",
+  protocol: "auto",
+  manualModelIds: [],
+} as const;
+
+const anthropic = {
+  kind: "anthropic-compatible-http",
+  baseUrl: "https://api.anthropic.com/v1",
+  authentication: "api-key",
+  protocol: "messages",
+  protocolVersion: "2023-06-01",
+  manualModelIds: [],
+} as const;
+
+function useApi(
+  persistence: Awaited<ReturnType<typeof fixture>>["persistence"],
+  configuration: ProviderInstance["configuration"] = openAi,
+  modelId = "gpt-4o",
+) {
+  persistence.readProviderInstance.mockReturnValue(
+    decodeProviderInstance({
+      ...instance,
+      driverKind:
+        configuration.kind === "anthropic-compatible-http"
+          ? "anthropic-compatible"
+          : "openai-compatible",
+      configuration,
+    }),
+  );
+  // Standard model-list responses omit the context limit and tool support.
+  persistence.readProviderCatalog.mockReturnValue(
+    decodeProviderCatalogSnapshot({
+      ...catalog,
+      models: [{ ...model, id: modelId, contextLimit: undefined }],
+      verifiedToolModelIds: [],
+    }),
+  );
+  return { ...creation, modelId };
+}
+
+function textCompletion(text = "Answer") {
+  return {
+    object: "chat.completion",
+    choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: text } }],
+    usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+  };
+}
+
+const textResponse = {
+  object: "response",
+  status: "completed",
+  output: [
+    {
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_text", text: "Answer" }],
+    },
+  ],
+  usage: {
+    input_tokens: 4,
+    output_tokens: 2,
+    total_tokens: 6,
+    cost: 0.002,
+    input_tokens_details: { cached_tokens: 1 },
+  },
+};
+
+describe("Tools off direct APIs", () => {
+  it.each([
+    {
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      modelId: "gemini-2.5-flash",
+      max: "max_tokens",
+    },
+    { baseUrl: "https://gateway.example/v1/", modelId: "gpt-4o", max: "max_completion_tokens" },
+    { baseUrl: openAi.baseUrl, modelId: "gpt-4o", max: "max_completion_tokens" },
+    { baseUrl: "http://127.0.0.1:1234/v1/", modelId: "gpt-4o", max: "max_completion_tokens" },
+  ])(
+    "uses exactly one text request to $baseUrl without probing or launching a runtime",
+    async ({ baseUrl, modelId, max }) => {
+      const { service, persistence, resolve, fetch, forbidden, spendCeiling } = await fixture();
+      const local = baseUrl.startsWith("http:");
+      const thread = service.create(
+        useApi(
+          persistence,
+          {
+            ...openAi,
+            baseUrl,
+            authentication: local ? "none" : "bearer",
+            protocol: baseUrl === openAi.baseUrl ? "chat-completions" : "auto",
+          },
+          modelId,
+        ),
+      );
+      expect(resolve).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      fetch.mockResolvedValueOnce(Response.json(textCompletion()));
+      const turn = await service.send(message(thread), signal);
+      expect(turn.attempts[0]?.outcome).toBe("completed");
+      expect(resolve).toHaveBeenCalledTimes(local ? 0 : 1);
+      expect(fetch).toHaveBeenCalledOnce();
+      const [url, init] = fetch.mock.calls[0] ?? [];
+      expect(url).toBe(baseUrl + "chat/completions");
+      expect(init?.redirect).toBe("manual");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        local ? null : "Bearer fixture-provider-key",
+      );
+      expect(JSON.parse(String(init?.body))).toEqual({
+        model: modelId,
+        stream: false,
+        messages: [{ role: "user", content: "Hello" }],
+        [max]: 1_024,
+      });
+      expect(spendCeiling.admit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          turnUpperBoundTokens: Buffer.byteLength(String(init?.body)) + 1_024,
+          estimatedCostUsdMicros: "unknown",
         }),
-      ).pipe(Effect.provideService(Persistence, persistence)),
-    );
+      );
+      expect(forbidden).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the Anthropic destination and only completed text across replay", async () => {
+    const first = await fixture();
+    const modelId = "claude-sonnet-4";
+    const thread = first.service.create(useApi(first.persistence, anthropic, modelId));
+    const response = {
+      id: "msg_1",
+      model: modelId,
+      type: "message",
+      role: "assistant",
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      content: [{ type: "text", text: "Answer" }],
+      usage: { input_tokens: 3, cache_read_input_tokens: 1, output_tokens: 2 },
+    };
+    first.fetch.mockResolvedValueOnce(Response.json(response));
+    const turn = await first.service.send(message(thread), signal);
+    expect(turn.attempts[0]).toMatchObject({
+      outcome: "completed",
+      usage: { inputTokens: 4, outputTokens: 2 },
+    });
+    expect(first.recordUsage).toHaveBeenCalledWith(thread, {
+      inputTokens: 4,
+      outputTokens: 2,
+      cacheReadInputTokens: 1,
+    });
+    await first.close();
+
+    const second = await fixture(first.dataDirectory);
+    rebuildProjection({
+      connection: second.persistence.connection,
+      journal: second.persistence.journal,
+      projection: new ChatProjection(),
+      clock,
+    });
+    useApi(second.persistence, { ...anthropic, baseUrl: anthropic.baseUrl + "/" }, modelId);
+    const restored = second.ordinary.read(thread.id).thread;
+    expect(restored.toolsOffEndpointDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(restored.toolsOffEndpointDigest).toBe(thread.toolsOffEndpointDigest);
+    second.fetch.mockResolvedValueOnce(Response.json(response));
+    await second.service.send(message(restored, "Again"), signal);
+    expect(second.fetch).toHaveBeenCalledOnce();
+    const [url, init] = second.fetch.mock.calls[0] ?? [];
+    expect(url).toBe(anthropic.baseUrl + "/messages");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("x-api-key")).toBe("fixture-provider-key");
+    expect(headers.get("anthropic-version")).toBe(anthropic.protocolVersion);
+    expect(headers.has("authorization")).toBe(false);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      model: modelId,
+      stream: false,
+      max_tokens: 1_024,
+      messages: [
+        { role: "user", content: "Hello" },
+        { role: "assistant", content: "Answer" },
+        { role: "user", content: "Again" },
+      ],
+    });
+    expect(second.forbidden).not.toHaveBeenCalled();
   });
+
+  it("refuses unsupported routes and missing limits before reading history, keys or spend", async () => {
+    const { service, persistence, fetch, resolve, spendCeiling } = await fixture();
+    const account = useApi(persistence);
+    persistence.readProviderInstance.mockReturnValue(
+      decodeProviderInstance({
+        ...instance,
+        driverKind: "openai-compatible",
+        configuration: { ...openAi, oauthDescriptorId: "openrouter" },
+      }),
+    );
+    expect(() => service.create(account)).toThrow(/API key/);
+    expect(() =>
+      service.create(useApi(persistence, { ...openAi, authentication: "none" })),
+    ).toThrow(/API key/);
+    expect(() =>
+      service.create(useApi(persistence, { ...openAi, baseUrl: "http://example.test/v1" })),
+    ).toThrow(/HTTPS/);
+    expect(() =>
+      service.create(
+        useApi(persistence, {
+          ...openAi,
+          baseUrl: "https://generativelanguage.googleapis.com/v1beta/",
+        }),
+      ),
+    ).toThrow(/Gemini/);
+    expect(() => service.create(useApi(persistence, openAi, "unknown-deployment"))).toThrow(
+      /context window/,
+    );
+    const thread = service.create(useApi(persistence));
+    for (const config of [
+      { ...openAi, baseUrl: "https://changed.example/v1" },
+      { ...openAi, protocol: "chat-completions" },
+    ] as const) {
+      useApi(persistence, config);
+      await expect(service.send(message(thread), signal)).rejects.toThrow(/destination changed/);
+    }
+    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(spendCeiling.admit).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("never moves a legacy local conversation to a direct API", async () => {
+    const { service, persistence, fetch, resolve } = await fixture();
+    const thread = service.create(creation);
+    useApi(persistence, openAi, creation.modelId);
+    persistence.readProviderCatalog.mockReturnValue(catalog);
+    await expect(service.send(message(thread), signal)).rejects.toThrow(/destination changed/);
+    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["revocation", "account change", "sign-in reference"])(
+    "abandons the request before dispatch on %s",
+    async (reason) => {
+      const {
+        service,
+        persistence,
+        fetch,
+        resolve,
+        spendCeiling,
+        localPersonAuthorized,
+        capacityScheduler,
+        recordUsage,
+      } = await fixture();
+      const release = vi.spyOn(capacityScheduler, "releaseUnstarted");
+      const thread = service.create(useApi(persistence));
+      const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
+        if (
+          reason === "revocation" &&
+          events.some((event) => event.eventName === "chat.turn-created@1")
+        )
+          localPersonAuthorized.mockReturnValue(false);
+      });
+      resolve.mockImplementationOnce(async () => {
+        if (reason === "account change")
+          useApi(persistence, { ...openAi, baseUrl: "https://changed.example/v1" });
+        return reason === "sign-in reference"
+          ? JSON.stringify({
+              kind: "subscription-oauth",
+              credentialRef: randomUUID(),
+              descriptorId: "example",
+              accountLabel: "Example",
+            })
+          : "fixture-provider-key";
+      });
+      const turn = await service.send(message(thread), signal);
+      unsubscribe();
+      expect(turn.attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [] });
+      expect(resolve).toHaveBeenCalledTimes(reason === "revocation" ? 0 : 1);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(spendCeiling.abandon).toHaveBeenCalledOnce();
+      expect(release).toHaveBeenCalledOnce();
+      expect(recordUsage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["redirect", "key echo", "tool request"])(
+    "withholds a %s and never retries or changes protocol",
+    async (reason) => {
+      const { service, persistence, fetch, resolve, recordUsage, ordinary } = await fixture();
+      const thread = service.create(useApi(persistence));
+      const input = message(thread);
+      const output =
+        reason === "key echo"
+          ? [
+              {
+                ...textResponse.output[0],
+                content: [{ type: "output_text", text: "fixture-provider-key" }],
+              },
+            ]
+          : [...textResponse.output, { type: "function_call" }];
+      fetch.mockResolvedValueOnce(
+        reason === "redirect"
+          ? Response.redirect("https://other.example/v1")
+          : Response.json({ ...textResponse, output }),
+      );
+      const turn = await service.send(input, signal);
+      expect(turn.attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [] });
+      expect(await service.send(input, signal)).toEqual(turn);
+      expect(resolve).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(recordUsage).toHaveBeenCalledWith(
+        thread,
+        reason === "redirect"
+          ? undefined
+          : { inputTokens: 4, outputTokens: 2, cacheReadInputTokens: 1, costUsd: 0.002 },
+      );
+      expect(ordinary.read(thread.id).contents.map((content) => content.body)).toEqual(["Hello"]);
+    },
+  );
+});
+
+describe("Tools off host commands", () => {
+  it.each(["local", "direct"])(
+    "serves %s text through the assembled server and a registered local window",
+    async (account) => {
+      const { persistence } = await fixture();
+      const capability = "A".repeat(43);
+      const direct = account === "direct";
+      const brokerUrl = "http://127.0.0.1:41000/";
+      const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+        if (direct) {
+          if (String(url) === `${brokerUrl}v1/credentials/resolve`) {
+            if (JSON.parse(String(init?.body)).providerInstanceId !== instance.id)
+              throw new Error("Wrong account.");
+            return Response.json({ credential: "broker-fixture-key" });
+          }
+          if (
+            String(url) === "https://api.openai.com/v1/responses" &&
+            new Headers(init?.headers).get("authorization") === "Bearer broker-fixture-key"
+          ) {
+            return Response.json(textResponse);
+          }
+        } else if (String(url) === `${baseUrl}/api/chat`) return reply();
+        throw new Error("Unexpected request.");
+      });
+      onTestFinished(() => transport.mockRestore());
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            let route: ((request: Request) => Response | Promise<Response>) | undefined;
+            yield* startOctantServer({
+              hostname: "127.0.0.1",
+              port: 0,
+              ...(direct
+                ? { credentialBrokerUrl: brokerUrl, credentialBrokerToken: "B".repeat(43) }
+                : {}),
+              desktopBridgeSecret: "desktop-secret",
+              serve: (options) => {
+                route = options.fetch;
+                return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
+              },
+            });
+            const post = (path: string, headers: Record<string, string>, body: unknown) =>
+              Effect.promise(async () => {
+                if (route === undefined) throw new Error("No host route.");
+                return route(
+                  new Request(`http://127.0.0.1:13773${path}`, {
+                    method: "POST",
+                    headers: { ...headers, "content-type": "application/json" },
+                    body: JSON.stringify(body),
+                  }),
+                );
+              });
+            const registered = yield* post(
+              "/api/desktop/window-authorities",
+              {
+                "x-octant-desktop-secret": "desktop-secret",
+              },
+              { windowId: randomUUID(), capability },
+            );
+            expect(registered.status).toBe(204);
+            const command = (body: unknown) =>
+              post("/api/chat/commands", { "x-octant-window-capability": capability }, body);
+            // Account for the commands independently of broker checks during server startup.
+            transport.mockClear();
+            const selected = direct ? useApi(persistence) : creation;
+            const created = yield* command({ kind: "create-tools-off-chat-thread", ...selected });
+            expect(created.status).toBe(200);
+            const result = decodeChatCommandResult(yield* Effect.promise(() => created.json()));
+            if (result.kind !== "thread-created") throw new Error("Expected a thread.");
+            expect(result.thread.toolsOff).toBe(true);
+            const sent = yield* command({
+              kind: "send-tools-off-chat-turn",
+              ...message(result.thread),
+            });
+            expect(sent.status).toBe(200);
+            expect(yield* Effect.promise(() => sent.json())).toMatchObject({
+              kind: "turn-created",
+              turn: { attempts: [{ outcome: "completed" }] },
+            });
+            expect(transport.mock.calls.map(([url]) => String(url))).toEqual(
+              direct
+                ? [`${brokerUrl}v1/credentials/resolve`, "https://api.openai.com/v1/responses"]
+                : [`${baseUrl}/api/chat`],
+            );
+            const records = readAllUsageRecords(persistence.connection);
+            expect(records).toHaveLength(1);
+            if (direct)
+              expect(records[0]).toMatchObject({
+                inputTokens: 4,
+                outputTokens: 2,
+                cacheReadInputTokens: 1,
+                cost: { kind: "provider-recorded", usdMicros: 2_000 },
+              });
+          }),
+        ).pipe(Effect.provideService(Persistence, persistence)),
+      );
+    },
+  );
 
   it("accounts one local send once, rebuilds the ledger and enforces the shared ceiling", async () => {
     const { thread, send, persistence, capacityScheduler, spend, ordinary, fetch, forbidden } =
@@ -604,7 +966,7 @@ describe("Tools off Chat", () => {
       }),
     ]) {
       persistence.readProviderInstance.mockReturnValue(unavailable);
-      expect(() => service.create(creation)).toThrow(/verified local text/);
+      expect(() => service.create(creation)).toThrow(/Tools off/);
       await expect(service.send(input, signal)).rejects.toMatchObject({
         failure: { category: "unsupported" },
       });
@@ -620,7 +982,7 @@ describe("Tools off Chat", () => {
       }),
     ]) {
       persistence.readProviderCatalog.mockReturnValue(unavailable);
-      expect(() => service.create(creation)).toThrow(/verified local text/);
+      expect(() => service.create(creation)).toThrow(/Tools off/);
       await expect(service.send(input, signal)).rejects.toMatchObject({
         failure: { category: "unsupported" },
       });
@@ -729,48 +1091,54 @@ describe("Tools off Chat", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("honours spend refusal and abandons an admitted request if authority is withdrawn", async () => {
-    const {
-      service,
-      ordinary,
-      fetch,
-      spendCeiling,
-      recordUsage,
-      localPersonAuthorized,
-      capacityScheduler,
-    } = await fixture();
-    const released = vi.spyOn(capacityScheduler, "releaseUnstarted");
-    const started = vi.spyOn(capacityScheduler, "markRunning");
-    const thread = service.create(creation);
-    const input = message(thread);
-    spendCeiling.admit.mockReturnValueOnce({
-      status: "refused",
-      refusal: {
-        kind: "exhausted",
-        scopeKind: "thread",
-        scopeId: thread.id,
-        dimension: "turns",
-        recovery: ["raise-ceiling"],
-        message: "No more turns.",
-      },
-    });
-    await expect(service.send(input, signal)).rejects.toThrow("No more turns.");
-    expect(ordinary.read(thread.id).turns).toEqual([]);
-    spendCeiling.admit.mockImplementationOnce(() => {
-      localPersonAuthorized.mockReturnValue(false);
-      return { status: "admitted", reservedTokens: 0, reservations: [] };
-    });
-    await expect(service.send(input, signal)).rejects.toMatchObject({
-      failure: { category: "unauthorized" },
-    });
-    expect(ordinary.read(thread.id).turns).toEqual([]);
-    expect(spendCeiling.abandon).toHaveBeenCalledOnce();
-    expect(spendCeiling.settle).not.toHaveBeenCalled();
-    expect(started).not.toHaveBeenCalled();
-    expect(released).toHaveBeenCalledTimes(2);
-    expect(recordUsage).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
-  });
+  it.each(["local", "direct"])(
+    "honours spend refusal and abandons an admitted %s request if authority is withdrawn",
+    async (account) => {
+      const {
+        service,
+        persistence,
+        resolve,
+        ordinary,
+        fetch,
+        spendCeiling,
+        recordUsage,
+        localPersonAuthorized,
+        capacityScheduler,
+      } = await fixture();
+      const released = vi.spyOn(capacityScheduler, "releaseUnstarted");
+      const started = vi.spyOn(capacityScheduler, "markRunning");
+      const thread = service.create(account === "local" ? creation : useApi(persistence));
+      const input = message(thread);
+      spendCeiling.admit.mockReturnValueOnce({
+        status: "refused",
+        refusal: {
+          kind: "exhausted",
+          scopeKind: "thread",
+          scopeId: thread.id,
+          dimension: "turns",
+          recovery: ["raise-ceiling"],
+          message: "No more turns.",
+        },
+      });
+      await expect(service.send(input, signal)).rejects.toThrow("No more turns.");
+      expect(ordinary.read(thread.id).turns).toEqual([]);
+      spendCeiling.admit.mockImplementationOnce(() => {
+        localPersonAuthorized.mockReturnValue(false);
+        return { status: "admitted", reservedTokens: 0, reservations: [] };
+      });
+      await expect(service.send(input, signal)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      expect(ordinary.read(thread.id).turns).toEqual([]);
+      expect(spendCeiling.abandon).toHaveBeenCalledOnce();
+      expect(spendCeiling.settle).not.toHaveBeenCalled();
+      expect(started).not.toHaveBeenCalled();
+      expect(released).toHaveBeenCalledTimes(2);
+      expect(recordUsage).not.toHaveBeenCalled();
+      expect(resolve).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["ledger", "spend"])(
     "withholds replies after a %s failure and releases capacity",

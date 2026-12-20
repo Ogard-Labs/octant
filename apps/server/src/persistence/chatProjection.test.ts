@@ -141,9 +141,13 @@ function digest(body: string): string {
 
 describe("Chat authority on replay", () => {
   const restricted = { toolsOff: true, restartContinuationOff: true };
+  const pinned = { ...restricted, toolsOffEndpointDigest: digest("destination") };
   it.each([
     { before: restricted, after: {} },
     { before: {}, after: restricted },
+    { before: restricted, after: pinned },
+    { before: pinned, after: restricted },
+    { before: pinned, after: { ...pinned, toolsOffEndpointDigest: digest("other") } },
     { before: restricted, after: { ...restricted, modelId: "another-model" } },
     { before: restricted, after: { ...restricted, providerInstanceId: ids.actor } },
   ])(

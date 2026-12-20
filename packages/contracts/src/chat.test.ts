@@ -165,6 +165,7 @@ describe("chat contracts", () => {
     expect(decodeToolsOffChatCreation(creation)).toEqual(creation);
     for (const extra of [
       { toolsOff: undefined },
+      { toolsOffEndpointDigest: "a".repeat(64) },
       { toolsOff: false },
       { projectId: ids.project },
       { issueContext: {} },
@@ -220,6 +221,14 @@ describe("chat contracts", () => {
   it("refuses a restricted thread snapshot that carries broader authority", () => {
     const restricted = { ...threadFixture, toolsOff: true, restartContinuationOff: true };
     expect(decodeChatThread(restricted)).toEqual(restricted);
+    const toolsOffEndpointDigest = "a".repeat(64);
+    expect(decodeChatThread({ ...restricted, toolsOffEndpointDigest })).toMatchObject({
+      toolsOffEndpointDigest,
+    });
+    expect(() => decodeChatThread({ ...threadFixture, toolsOffEndpointDigest })).toThrow();
+    expect(() =>
+      decodeChatThread({ ...restricted, toolsOffEndpointDigest: "https://example.org" }),
+    ).toThrow();
     expect(decodeChatThread(threadFixture)).not.toHaveProperty("toolsOff");
     for (const extra of [
       { toolsOff: false },

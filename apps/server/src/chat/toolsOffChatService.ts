@@ -17,7 +17,7 @@ import {
   decodeToolsOffChatCreation,
   decodeToolsOffChatMessage,
   decodeUtcTimestamp,
-  type ChatAttempt,
+  type TurnUsage,
   type ChatContentReference,
   type ChatFailure,
   type ChatThread,
@@ -33,8 +33,11 @@ import { readAggregateVersion, writeChatContent } from "../persistence/chatProje
 import type { PersistenceService } from "../persistence/persistenceService";
 import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
-import type { OllamaFetch } from "../providers/ollamaEndpoint";
-import { toolsOffChatEndpoint, type ToolsOffMessage } from "../providers/toolsOffChatEndpoint";
+import {
+  toolsOffChatEndpoint,
+  type ToolsOffMessage,
+  type ToolsOffTransport,
+} from "../providers/toolsOffChatEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
@@ -42,7 +45,7 @@ import { ChatServiceError, prepareChatContent } from "./chatService";
 
 const ACCOUNTING_FAILURE = decodeDiagnosticFailureCode("text-only-accounting-unavailable");
 
-interface ToolsOffChatOptions {
+interface ToolsOffChatOptions extends ToolsOffTransport {
   readonly persistence: PersistenceService;
   readonly clock: () => string;
   readonly uuid: () => string;
@@ -52,8 +55,7 @@ interface ToolsOffChatOptions {
   /** Only the local person's own create or send. No automation or delegation. */
   readonly localPersonAuthorized: (threadId: ChatThreadId | undefined) => boolean;
   /** Record even a request that supplied no usage, as unreported. */
-  readonly recordUsage: (thread: ChatThread, usage: ChatAttempt["usage"]) => void;
-  readonly fetch?: OllamaFetch;
+  readonly recordUsage: (thread: ChatThread, usage: TurnUsage | undefined) => void;
 }
 
 /** Each request carries its own live window check. Never retain it on the shared Chat service. */
@@ -108,11 +110,12 @@ export class ToolsOffChatService {
   create(input: unknown): ChatThread {
     const creation = decodeInput(decodeToolsOffChatCreation, input);
     this.#authorize(undefined);
-    this.#endpoint(creation);
+    const endpoint = this.#endpoint(creation);
     const { persistence, clock, uuid } = this.#options;
     const now = decodeUtcTimestamp(clock());
     const thread = decodeChatThread({
       ...creation,
+      ...(endpoint.digest === undefined ? {} : { toolsOffEndpointDigest: endpoint.digest }),
       id: decodeChatThreadId(uuid()),
       lifecycle: "active",
       researchEnabled: false,
@@ -149,6 +152,7 @@ export class ToolsOffChatService {
       view === undefined ||
       view.thread.toolsOff !== true ||
       view.thread.id !== threadId ||
+      view.thread.toolsOffEndpointDigest !== thread.toolsOffEndpointDigest ||
       view.thread.providerInstanceId !== thread.providerInstanceId ||
       view.thread.modelId !== thread.modelId
     ) {
@@ -163,8 +167,9 @@ export class ToolsOffChatService {
     }
     if (expectedVersion !== version) return refuse("stale", "Reload this conversation.");
     if (signal.aborted) return refuse("interrupted", "The message was cancelled.");
-    const send = endpoint.prepare([...history(view), { role: "user", text: prompt }]);
-    if (send === undefined) return refuse("invalid", "This conversation exceeds the model limit.");
+    const request = endpoint.prepare([...history(view), { role: "user", text: prompt }]);
+    if (request === undefined)
+      return refuse("invalid", "This conversation exceeds the model limit.");
     const user = prepareChatContent(uuid(), threadId, "user", prompt);
     const createdAt = decodeUtcTimestamp(clock());
     const turn = beginToolsOffChatTurn(thread, {
@@ -188,9 +193,9 @@ export class ToolsOffChatService {
     const accepted = this.#options.hostDrain.accept({ mode: "chat", threadId });
     if (accepted.status === "refused") return refuse("unavailable", accepted.message);
     try {
-      const reservation = this.#reserve(thread, endpoint.contextWindow);
+      const reservation = this.#reserve(thread, request.estimatedTokens);
       let outcome: "cancelled" | "interrupted" | "completed" = "cancelled";
-      let usage: ChatAttempt["usage"];
+      let usage: TurnUsage | undefined;
       let text: string | undefined;
       let accountingFailed = false;
       try {
@@ -219,7 +224,7 @@ export class ToolsOffChatService {
         );
         // Recheck at dispatch, after admission and the journal's listeners.
         try {
-          const response = await send(signal, () => {
+          const response = await request.send(signal, (step) => {
             this.#authorize(threadId);
             const latest = this.#activeThread(threadId);
             const current = this.#endpoint(latest);
@@ -227,6 +232,7 @@ export class ToolsOffChatService {
               signal.aborted ||
               outcome !== "cancelled" ||
               latest.providerInstanceId !== thread.providerInstanceId ||
+              current.digest !== endpoint.digest ||
               latest.modelId !== thread.modelId ||
               current.contextWindow !== endpoint.contextWindow ||
               current.maxOutputTokens !== endpoint.maxOutputTokens ||
@@ -234,6 +240,7 @@ export class ToolsOffChatService {
             ) {
               refuse("stale", "This conversation changed before sending.");
             }
+            if (step === "credential") return;
             reservation.start();
             outcome = "interrupted";
           });
@@ -259,7 +266,7 @@ export class ToolsOffChatService {
       if (text !== undefined) {
         try {
           this.#authorize(threadId);
-          this.#activeThread(threadId);
+          this.#endpoint(this.#activeThread(threadId));
         } catch {
           text = undefined;
         }
@@ -284,7 +291,9 @@ export class ToolsOffChatService {
               }),
         }),
         responseRefs: assistant === undefined ? [] : [assistant.reference],
-        ...(usage === undefined ? {} : { usage }),
+        ...(usage === undefined
+          ? {}
+          : { usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } }),
       });
       persistence.journal.append(
         {
@@ -341,8 +350,8 @@ export class ToolsOffChatService {
     }
   }
 
-  #endpoint(selection: Pick<ChatThread, "providerInstanceId" | "modelId">) {
-    const { persistence, fetch } = this.#options;
+  #endpoint(selection: ChatThread | ReturnType<typeof decodeToolsOffChatCreation>) {
+    const { persistence, fetch, credentialResolver, admittedDriverKinds } = this.#options;
     const { providerInstanceId, modelId } = selection;
     const endpoint = toolsOffChatEndpoint({
       providerInstanceId,
@@ -350,9 +359,15 @@ export class ToolsOffChatService {
       instance: persistence.readProviderInstance(providerInstanceId),
       catalog: persistence.readProviderCatalog?.(providerInstanceId),
       fetch,
+      credentialResolver,
+      admittedDriverKinds,
     });
-    if (endpoint === undefined) {
-      return refuse("unsupported", "Tools off requires a verified local text endpoint.");
+    if (endpoint.status === "unsupported") return refuse("unsupported", endpoint.message);
+    if ("id" in selection && selection.toolsOffEndpointDigest !== endpoint.digest) {
+      return refuse(
+        "unsupported",
+        "The account destination changed. Start a new conversation to use it.",
+      );
     }
     return endpoint;
   }
@@ -406,7 +421,7 @@ export class ToolsOffChatService {
     }
     const release = (
       outcome: "cancelled" | "interrupted" | "completed",
-      usage: ChatAttempt["usage"],
+      usage: TurnUsage | undefined,
     ) => {
       if (outcome === "cancelled") {
         try {

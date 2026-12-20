@@ -851,7 +851,8 @@ export class ChatProjection implements Projection {
         prior.toolsOff === thread.toolsOff &&
           (prior.toolsOff !== true ||
             (prior.providerInstanceId === thread.providerInstanceId &&
-              prior.modelId === thread.modelId)),
+              prior.modelId === thread.modelId &&
+              prior.toolsOffEndpointDigest === thread.toolsOffEndpointDigest)),
       );
     } else if (thread.toolsOff === true) {
       assertEnvelope(creating && aggregateVersion === 1 && thread.version === 1);

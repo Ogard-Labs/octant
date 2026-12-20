@@ -63,10 +63,42 @@ describe("Tools off Chat Completions", () => {
       model: "gemini-3-flash",
       usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 13 },
     };
-    expect(readToolsOffOpenAiReply("chat-completions", reply)).toStrictEqual({
+    expect(readToolsOffOpenAiReply("chat-completions", reply).usage).toBeUndefined();
+    expect(readToolsOffOpenAiReply("chat-completions", reply, true)).toStrictEqual({
       text: " Answer ",
       usage: { inputTokens: 8, outputTokens: 5, reasoningTokens: 2 },
     });
+  });
+
+  it("keeps gateway charges and cache counts but discards private reasoning", () => {
+    const reply = {
+      ...completion,
+      choices: [
+        {
+          ...choice,
+          native_finish_reason: "stop",
+          message: { ...assistant, reasoning_content: "private" },
+        },
+      ],
+      usage: {
+        prompt_tokens: 8,
+        completion_tokens: 5,
+        total_tokens: 13,
+        prompt_cache_hit_tokens: 2,
+        prompt_cache_miss_tokens: 6,
+        cost: 0.005,
+      },
+    };
+    expect(readToolsOffOpenAiReply("chat-completions", reply)).toStrictEqual({
+      text: " Answer ",
+      usage: { inputTokens: 8, outputTokens: 5, cacheReadInputTokens: 2, costUsd: 0.005 },
+    });
+    expect(
+      readToolsOffOpenAiReply("chat-completions", {
+        ...reply,
+        usage: { ...reply.usage, is_byok: true, prompt_tokens_details: { cached_tokens: 3 } },
+      }).usage,
+    ).toStrictEqual({ inputTokens: 8, outputTokens: 5, cacheReadInputTokens: 3 });
   });
 
   it("withholds the entire choice but records usage for calls and unusable replies", () => {
@@ -92,6 +124,7 @@ describe("Tools off Chat Completions", () => {
       { choices: [{ ...choice, index: 1 }] },
       { choices: [{ ...choice, finish_reason: "length" }] },
       { choices: [{ ...choice, finish_reason: "tool_calls" }] },
+      { choices: [{ ...choice, native_finish_reason: "tool_calls" }] },
       { choices: [{ ...choice, delta: {} }] },
       { error: {} },
       { output: [] },
@@ -165,6 +198,8 @@ it("rejects unsafe, inconsistent and malformed usage without inventing counts", 
   const withheld = { text: undefined, usage: undefined };
   for (const patch of [
     { prompt_tokens: -1 },
+    { prompt_cache_hit_tokens: -1 },
+    { prompt_cache_miss_tokens: 1.2 },
     { completion_tokens: 1.5 },
     { total_tokens: 14 },
     { prompt_tokens: Number.MAX_SAFE_INTEGER, total_tokens: Number.MAX_SAFE_INTEGER + 5 },

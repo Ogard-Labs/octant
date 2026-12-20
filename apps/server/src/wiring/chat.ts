@@ -1247,6 +1247,9 @@ export function wireChat(deps: ChatDependencies) {
       service: chatService,
       toolsOff: createToolsOffChatHost({
         persistence,
+        credentialResolver: configuredDriverOptions.credentialResolver,
+        admittedDriverKinds: configuredDriverOptions.admittedDriverKinds,
+        fetch: configuredDriverOptions.fetch,
         capacityScheduler,
         spendCeiling,
         hostDrain: deps.hostDrain,

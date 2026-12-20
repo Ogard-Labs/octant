@@ -346,24 +346,45 @@ Absence preserves ordinary Chat. This adds no thread kind or composer mode
 and leaves Work, Code, Plan, Navigator and Side Chat unchanged.
 
 The hard boundary, even with Strict off, is the person's decision to send
-text without granting any tool or execution authority. The service accepts
-only the local person's plain text. It checks the enabled account and a
-current, verified, discovered text model in the host catalogue before
-reading conversation text, reserving capacity or spend, or contacting the
-endpoint. The only supported transport is the built-in Ollama chat protocol
-at `http://127.0.0.1:11434`, with a simple tagged model name excluding cloud
-tags. The host trusts the selected local service to serve the model. A
-loopback address alone cannot prove where that service computes an answer.
+text without granting any tool or execution authority. Before reading
+conversation text or reserving capacity or spend, the host requires an
+enabled account on an admitted driver and a verified text model in its
+current catalogue. A known context window is required. A model does not
+need to support tools. Eligibility never probes a provider or reads a key.
+
+- **Local Ollama** uses the built-in chat protocol at
+  `http://127.0.0.1:11434` with a discovered, tagged model excluding cloud
+  tags. Existing restricted conversations stay on this path.
+- **Direct APIs** accept OpenAI Responses, Chat Completions and Anthropic
+  Messages. Respect the configured protocol. Automatic selection uses
+  Responses for OpenAI, Chat Completions for compatible endpoints including
+  Gemini at `https://generativelanguage.googleapis.com/v1beta/openai/`, and
+  Messages for Anthropic-compatible accounts. Use HTTPS outside loopback.
+  Only loopback can omit authentication. Resolve one account API key through
+  the host broker after admission. No sign-in refresh, ambient credentials,
+  redirects, protocol retries or fallback are allowed.
+- **Agent runtimes** remain unavailable while their sessions, extensions
+  or native tools can run outside this request boundary. Report the reason
+  before creating a thread.
+
+On creation the host pins a direct account's normalized destination, protocol,
+authentication method and applicable API version with a digest. Never journal
+the URL or key. Recheck before reading history, before credential lookup and
+again before sending. Changing the destination under the same account ID
+requires a new conversation. Tools off still sends the conversation to the
+chosen service. The host trusts that service to serve its model and cannot
+attest to where or how the service computes a reply.
 
 Each request carries the current message and completed text exchanges from
-the same conversation. The service never probes a provider, acquires
-scratch, loads memory or hooks, offers built-in or native tools, or passes
-credentials, attachments, connectors, browser, shell, files or delegation
-to a runtime. It opens no provider session and buffers the response until
-validated. An unexpected tool request fails the turn without exposing any
-of the reply. A repeated submission returns the stored turn. Ordinary Chat
-commands, retries, resume, automatic restart, moves, forks and fallback
-cannot continue the conversation. Use a new thread for a different choice.
+the same conversation. The service never acquires scratch, loads memory or
+hooks, offers built-in or native tools, or passes credentials, attachments,
+connectors, browser, shell, files or delegation to a runtime. It opens no
+provider session and buffers the response until validated. Never publish
+or replay reasoning metadata, provider state or tool calls. An unexpected
+tool request fails the turn without exposing any of the reply. A repeated
+submission returns the stored turn. Ordinary Chat commands, retries, resume,
+automatic restart, moves and forks cannot continue the conversation. Use a
+new thread for a different choice.
 
 The host accepts `create-tools-off-chat-thread` and `send-tools-off-chat-turn`
 through the Chat command route. Older hosts reject these commands. The
@@ -374,12 +395,15 @@ can read the conversation. Restricted readers cannot find its title or
 text through search, navigation or Active Work.
 
 The host rechecks the window, conversation, model and spend ceiling
-immediately before dispatch. A refusal releases unused reservations. A
-dispatched request records its usage against the thread even if the reply
-is withheld. Rebuilding the usage ledger never resends a message. Queue
-recovery, routines, child admission, external tools, context transfers and
-background work check the saved choice before using a thread. The client
-picker and lifecycle controls for these conversations remain separate work.
+immediately before dispatch. For direct requests reserve the serialized
+UTF-8 byte count plus the output token limit. An active monetary ceiling
+blocks a request whose cost cannot be bounded up front. A refusal releases
+unused reservations. Record reported tokens, cache counts and charges
+against the thread even if the reply is withheld. Rebuilding the usage
+ledger never resends a message. Queue recovery, routines, child admission,
+external tools, context transfers and background work check the saved choice
+before using a thread. The client picker and lifecycle controls for these
+conversations remain separate work.
 
 ## Integrations in Work
 

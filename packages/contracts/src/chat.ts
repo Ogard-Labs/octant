@@ -590,6 +590,8 @@ export const ChatThread = Schema.Struct({
   id: ChatThreadId,
   /** Creation-only. A missing field preserves ordinary Chat authority. */
   toolsOff: Schema.optional(Schema.Literal(true)),
+  /** Host fingerprint of a direct text endpoint. Older restricted rows stay on local Ollama. */
+  toolsOffEndpointDigest: Schema.optional(ContentDigest),
   projectId: Schema.optional(ProjectId),
   title: NonEmptyTrimmedString,
   lifecycle: Schema.Literals(["active", "archived", "deleting", "deleted"]),
@@ -662,6 +664,9 @@ export const ChatThread = Schema.Struct({
 
   .check(
     Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id),
+    Schema.makeFilter(
+      (thread) => thread.toolsOffEndpointDigest === undefined || thread.toolsOff === true,
+    ),
     Schema.makeFilter(
       (thread) =>
         thread.toolsOff === undefined ||

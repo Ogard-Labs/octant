@@ -1,4 +1,5 @@
 import type { TurnUsage } from "@octant/contracts";
+import { readChatCompletionsUsage } from "./openAiChatCompletions";
 import type { ToolsOffMessage } from "./toolsOffChatEndpoint";
 
 type Protocol = "responses" | "chat-completions";
@@ -26,10 +27,11 @@ export function toolsOffOpenAiBody(
 export function readToolsOffOpenAiReply(
   protocol: Protocol,
   value: unknown,
+  gemini = false,
 ): { readonly text: string | undefined; readonly usage: TurnUsage | undefined } {
   if (!isRecord(value)) return { text: undefined, usage: undefined };
   // Account for the entire request even when no part of the answer can be shown.
-  const usage = readUsage(protocol, value);
+  const usage = readUsage(protocol, value.usage, gemini);
   if (
     (value.usage != null && usage === undefined) ||
     value.error != null ||
@@ -64,7 +66,8 @@ function completionText(value: Fields): string | undefined {
     !isRecord(choice) ||
     choice.index !== 0 ||
     choice.finish_reason !== "stop" ||
-    !only(choice, ["index", "finish_reason", "message"])
+    (choice.native_finish_reason != null && choice.native_finish_reason !== "stop") ||
+    !only(choice, ["index", "finish_reason", "native_finish_reason", "message"])
   ) {
     return undefined;
   }
@@ -73,7 +76,8 @@ function completionText(value: Fields): string | undefined {
     !isRecord(message) ||
     message.role !== "assistant" ||
     typeof message.content !== "string" ||
-    !only(message, ["role", "content", "annotations", "tool_calls"]) ||
+    (message.reasoning_content != null && typeof message.reasoning_content !== "string") ||
+    !only(message, ["role", "content", "annotations", "tool_calls", "reasoning_content"]) ||
     !empty(message.annotations) ||
     !empty(message.tool_calls)
   ) {
@@ -141,66 +145,48 @@ function responseText(value: Fields): string | undefined {
   return text;
 }
 
-function readUsage(protocol: Protocol, value: Fields): TurnUsage | undefined {
-  const usage = value.usage;
-  if (!isRecord(usage)) return undefined;
-  const chat = protocol === "chat-completions";
-  const inputTokens = chat ? usage.prompt_tokens : usage.input_tokens;
-  const generated = chat ? usage.completion_tokens : usage.output_tokens;
-  const total = usage.total_tokens;
-  const input = (chat ? usage.prompt_tokens_details : usage.input_tokens_details) ?? {};
-  const output = (chat ? usage.completion_tokens_details : usage.output_tokens_details) ?? {};
-  if (
-    !count(inputTokens) ||
-    !count(generated) ||
-    !count(total) ||
-    !isRecord(input) ||
-    !isRecord(output)
-  ) {
-    return undefined;
-  }
-  const cacheRead = input.cached_tokens;
-  const cacheWrite = input.cache_write_tokens;
-  let reasoning = output.reasoning_tokens;
-  const outputTokens = total - inputTokens;
-  // Gemini can include thinking in total_tokens but exclude it from completion_tokens.
-  if (outputTokens !== generated) {
-    const difference = outputTokens - generated;
-    if (
-      !chat ||
-      typeof value.model !== "string" ||
-      !/^(?:models\/)?gemini-/.test(value.model) ||
-      difference < 0 ||
-      (reasoning != null && reasoning !== difference)
-    ) {
-      return undefined;
+function readUsage(protocol: Protocol, value: unknown, gemini: boolean): TurnUsage | undefined {
+  if (!isRecord(value)) return undefined;
+  // Normalize only the wire names. Apply the same count, cache and reported
+  // charge checks as the streaming adapter, even for a withheld answer.
+  try {
+    if (protocol === "responses") {
+      return readChatCompletionsUsage({
+        prompt_tokens: value.input_tokens,
+        completion_tokens: value.output_tokens,
+        total_tokens: value.total_tokens,
+        prompt_tokens_details: value.input_tokens_details,
+        completion_tokens_details: value.output_tokens_details,
+        cost: value.cost,
+        is_byok: value.is_byok,
+      });
     }
-    reasoning = difference;
-  }
-  if (
-    !optionalCount(cacheRead) ||
-    !optionalCount(cacheWrite) ||
-    !optionalCount(reasoning) ||
-    (cacheRead ?? 0) + (cacheWrite ?? 0) > inputTokens ||
-    (reasoning ?? 0) > outputTokens
-  ) {
+    // Google's endpoint can include thinking only in total_tokens. This
+    // exception follows the pinned recipient, never a self-reported model ID.
+    if (gemini) {
+      const { prompt_tokens: input, completion_tokens: generated, total_tokens: total } = value;
+      const details = value.completion_tokens_details ?? {};
+      if (!count(input) || !count(generated) || !count(total) || !isRecord(details))
+        return undefined;
+      const difference = total - input - generated;
+      if (difference > 0) {
+        if (details.reasoning_tokens != null && details.reasoning_tokens !== difference)
+          return undefined;
+        return readChatCompletionsUsage({
+          ...value,
+          completion_tokens: total - input,
+          completion_tokens_details: { ...details, reasoning_tokens: difference },
+        });
+      }
+    }
+    return readChatCompletionsUsage(value);
+  } catch {
     return undefined;
   }
-  return {
-    inputTokens,
-    outputTokens,
-    ...(cacheRead == null ? {} : { cacheReadInputTokens: cacheRead }),
-    ...(cacheWrite == null ? {} : { cacheWriteInputTokens: cacheWrite }),
-    ...(reasoning == null ? {} : { reasoningTokens: reasoning }),
-  };
 }
 
 function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function optionalCount(value: unknown): value is number | null | undefined {
-  return value == null || count(value);
 }
 
 function isRecord(value: unknown): value is Fields {
