@@ -337,7 +337,9 @@ that names its `color-scheme` or one of Octant's bundled faces (see
 `footer`, the slide kinds decks learned then, an image's `focus` and `aspect`,
 and a video's `posterAt` (see
 [Slides in a layout](#slides-in-a-layout-builds-and-the-presenter-view) and
-[Image block](#image-block)), so a document that declares an earlier version and
+[Image block](#image-block)), and at version 37 (share version 24) a running
+design's `brand` and its kit `libraries` (see
+[The library kit](#the-library-kit)), so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
@@ -360,10 +362,11 @@ following, all optional, so every version 20 document still decodes:
 The domain policy refuses an unknown parent group
 (`unknown-diagram-parent-group`), a cycle (`diagram-group-nesting-cycle`), and
 nesting deeper than three levels (`diagram-group-depth-exceeded`). A brand is
-chosen with `theme: "brand"`: either half without the other is refused, as is
-a brand on a design that runs script, because a running design is its own page
-and the reader's renderer writes no tokens into it (`design-brand-refused`,
-`design-run-refused`). Each token must pass the frame token safety rule
+chosen with `theme: "brand"`: either half without the other is refused
+(`design-brand-refused`). Before version 37 a brand on a design that runs
+script is refused as a declared future version; from version 37 the host
+writes a running design's brand into its page as described under
+[The library kit](#the-library-kit). Each token must pass the frame token safety rule
 (`designFrameTokenValueIsSafe`: no `;`, braces, angle brackets, backslash,
 `url(`, `@import`, or `expression(`) and its kind's shape: a colour is a hex
 value or an `rgb`, `hsl`, `oklch`, or `oklab` function, a font is a comma list
@@ -2567,7 +2570,9 @@ and event handlers; a script file, every remote load, `meta`, `base`,
 embedded documents, and links that leave the design stay refused. Device-size
 running prototypes cannot take the `workspace` theme; running `document`
 designs (`size: "document"`, `runsScript: true`) may declare `theme: "workspace"`
-so interactive inline HTML visuals follow Octant's appearance. A `srcdoc` page
+so interactive inline HTML visuals follow Octant's appearance. From version 37
+any running design may wear a brand and name kit libraries (see
+[The library kit](#the-library-kit)). A `srcdoc` page
 inherits the app policy (`script-src 'self'`), so the host serves the page
 itself. `POST /api/canvas/design-run` names the version, block, optional start
 frame, and optional validated `frameTheme` (`scheme` and allowlisted `--oct-*`
@@ -2853,6 +2858,53 @@ pinning even when external DNS is unavailable. The page runs, its request to
 the declared host goes to the pinned address, no resolver is asked for any
 of the page's names, the declared one included, and nothing reaches a
 listener here.
+
+### The library kit
+
+From Canvas schema version 37 (share version 24; each number lives in one
+constant, `CANVAS_RUNNING_KIT_SCHEMA_VERSION` and
+`CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION`) a running design may wear a brand
+and may name the libraries its script uses. An older runtime refuses either as
+a declared future version.
+
+**Brand.** A running design, at a device size or `document`, may declare
+`theme: "brand"` with a `brand` under the token rule a static design follows
+(see [Looks](#looks)). The host writes the brand's checked tokens and the frame
+kit into the page as `<style>` elements ahead of the author's stylesheet, the
+same elements a static brand frame gets, and the faces the brand names from
+Octant's bundled files as `data:` faces. No host value is written into a
+script, and the page's sandbox and policy stay the running tier's. Run on the
+Canvas, Play, Present, the preview's stills, an HTML export's running frames,
+and a public link's running frame draw the same tokens; the public link's
+policy loads no font, so there a face falls back to its generic family.
+
+**Libraries.** `libraries` names one to three of `three` (three.js 0.187.0,
+MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), and `anime` (anime.js
+5.1.0, MIT, global `anime`), each once, on a design with `runsScript: true`
+only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
+each by package, version, licence, global, files, byte length, and SHA-256. The
+host reads the files from its own install, never the network: the packaged
+server's `canvas-kit` folder beside its build, or its `node_modules` in
+development, once per process. When a file is missing or its bytes do not
+match its pin, the page says which library could not be written in and why,
+the bridge reports it as the page's error, and the design's script never runs
+without the library it was written for. A matching library is written into the
+page as an inline classic `<script>` right after the bridge and the network
+script, in kit order and before the design's markup, so its global is set
+before the author's script runs. three.js ships only as modules, so the kit
+joins its two pinned module files into one strict classic script that sets a
+frozen `THREE` and refuses files whose shape is not the pinned one. A library
+file that could end its element (`</script` or `<!--`) is refused. A library
+counts against the page's 8 MiB, loads nothing, and adds no API the page
+lacked, and every surface the host draws writes the same bytes. The public
+share service holds no kit, so a public link draws a design that names a
+library as its title and a note that the link cannot run it, and serves no
+running frame for it. The
+[Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+(F23, F24) holds these rules. The `describe` guide for prototypes names the
+libraries and their globals, tells the agent never to load them itself, and
+says a running page reaches the screen at about 16 frames a second at
+1920×1080, so what moves should stay small.
 
 ### Allow network
 

@@ -3,7 +3,8 @@
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, and 3, the generator and library, are built, and so
 are phase 8's deck parts (the PowerPoint export, the deck PDF, and
-selectable slide text); nothing else here is.** [Canvas](canvas.md),
+selectable slide text) and phase 9's library kit and brand on running designs;
+nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -84,12 +85,11 @@ specified in [Canvas: Looks](canvas.md#looks),
 
 - **Brand on running designs.** A brand may also be applied to a running
   design: the host writes its tokens and the frame kit into the running page it
-  serves, which lifts `design-brand-refused` for running designs. Today a
-  running design takes only the roles of the workspace theme, or of the look a
-  Canvas wears, never a brand of its own, so this ships with the library kit in
-  phase 9, after the
+  serves, which lifts `design-brand-refused` for running designs. _Built in
+  phase 9_ at Canvas version 37 and share version 24, after the
   [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
-  is updated for it.
+  was updated for it (row F23); specified in
+  [Canvas: The library kit](canvas.md#the-library-kit).
 - **Faces beyond the bundled ones** were built in phase 3: a look may declare
   a cached Google face or a Project `.woff2` file
   ([Canvas: Looks](canvas.md#looks)). No further faces are bundled, and the six
@@ -247,6 +247,22 @@ and listed to the person, as today. Libraries without an open source licence
 (GSAP's own licence, for example) are not admitted. This phase updates the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 before it is built.
+
+_Built in phase 9_ at Canvas version 37
+([Canvas: The library kit](canvas.md#the-library-kit), threat model row F24),
+with three.js 0.187.0 (MIT), anime.js 5.1.0 (MIT, chosen over Motion because it
+ships a classic build that needs no framework), and D3 7.9.2 (ISC), each pinned
+exactly and matched by SHA-256. It differs from the sketch above in one way: a
+library is written into the page as an inline classic script rather than
+served from a path the page policy names. Inline, the running policy, the page
+route, and the prototype host's scheme stay exactly as they were, and every
+surface that draws a running page (the preview, exports, Present, Play) writes
+the same bytes with no second route to authorize; a path would have widened
+`script-src` and added a route each of those surfaces had to reach
+([threat model F24](../security/canvas-html-frames-threat-model.md)). Still to
+come: reveal.js, which no phase needs yet; pointing an imported page's library
+at the kit's copy; and running a kit page on a public link, which needs the
+public share service to hold the kit.
 
 ## Creating and editing with agents
 
@@ -477,7 +493,13 @@ helps rather than decorates, and a check before it is shown:
   - A running page is drawn offscreen in the prototype host and painted into the
     window, so a spike measures a WebGL scene at 1920x1080 in that path before
     this part is accepted. If it cannot hold a smooth frame rate, the phase
-    says what it does instead and does not promise smoothness.
+    says what it does instead and does not promise smoothness. _Spike result
+    (2026-12-20, Apple M1 Max, WebGL2 through Metal):_ the page drew 30 frames
+    a second in every run, and the prototype host sent 16 a second at
+    1920x1080 (4 at twice that scale, 30 at 1280x720), held by its 128 MiB a
+    second pixel budget rather than by the GPU. Present therefore promises no
+    smoothness for a full-slide scene, and the kit's guide tells agents to keep
+    what moves small ([threat model F6](../security/canvas-html-frames-threat-model.md)).
 - **PowerPoint and PDF export.** A `.pptx` export written without a
   dependency, as the `.docx` export is, holds one picture per slide (the
   existing PNG) with the slide's title as the slide title, so its outline and
@@ -625,7 +647,8 @@ clickable app and a handoff to code.
   ordinary authority.
 - **Export.** Selected frames export as one PDF or as PNGs, and **Copy as PNG**
   copies one frame. HTML export and **Save mockups as TSX** stay as they are.
-- **Brand on running designs** and the **library kit**, as above.
+- **Brand on running designs** and the **library kit**, as above (built in
+  phase 9).
 
 _Rationale:_ every studio capability is either an edit the host already knows
 how to journal (layer edits, directions, comments, flows) or a running page
@@ -738,7 +761,10 @@ that changes what people can do links a user guide PR.
 9. **The library kit, brand on running designs, and interactive slides,**
    including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
-   spike.
+   spike. The threat model update, the spike, the library kit, and brand on
+   running designs are built. Interactive slides remain, and so do reveal.js,
+   pointing an imported page at the kit's copy, and running a kit page on a
+   public link.
 10. **Creating and editing with agents.** Quick starts, composer commands,
     actions on a selection, suggestions, addressing comments, comments on
     several parts, imports, Copy as PNG, and Copy data. No new dependency.

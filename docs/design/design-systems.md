@@ -85,9 +85,10 @@ this sense too.
   tokens as `brand`) when the Project's own `DESIGN.md` carries at least one
   token, with guidance to author every design with `theme: "brand"` and those
   tokens: documents, slide decks and the deck block that presents them,
-  websites, app screens, UI kits, and flow screens. A design that runs script
-  cannot take a brand theme, so the agent writes the same values into its own
-  stylesheet. A design keeps its own copy of the tokens, so shares, public
+  websites, app screens, UI kits, and flow screens. From Canvas schema
+  version 37 a design that runs script takes the brand the same way, and the
+  host writes it into the running page
+  ([Canvas: The library kit](canvas.md#the-library-kit)). A design keeps its own copy of the tokens, so shares, public
   links, and exports draw them identically.
 - **Canvas typed blocks.** A Canvas may follow a design system
   (`designSystem` on its definition: a name, the path a person reads, and the

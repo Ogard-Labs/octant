@@ -189,7 +189,10 @@ uses:
 - a deck's slides as the Canvas draws them at share version 23: each slide's
   title, takeaway, and layout and the deck's header and footer, and an
   image's focus and aspect. A slide's builds, the deck's transition, a
-  video's poster moment, and the presenter's notes never leave.
+  video's poster moment, and the presenter's notes never leave;
+- a running design's brand and the names of the kit libraries it uses, at
+  share version 24. The libraries themselves never leave; the names only tell
+  the viewer what it cannot run.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
@@ -406,8 +409,14 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   public origin only, and a frame address carries a short-lived token the
   service signs for one link and revision, so a protected link's frames are
   not open without its password. The token also names whether it opens the
-  static or the running policy. A static brand design is drawn in its
-  brand, on its scheme's base, with the frame kit, as the app draws it. A
+  static or the running policy. A brand design is drawn in its brand, on
+  its scheme's base, with the frame kit, as the app draws it; from share
+  version 24 a running design carries its brand too, and its running frame
+  writes the same tokens under the running policy, which loads no font, so
+  its faces fall back to their generic families. A design that names
+  [kit libraries](canvas.md#the-library-kit) cannot run here, because the
+  service holds no kit: the viewer shows its title and a note to open it in
+  Octant, offers no **Run**, and serves no running frame for it. A
   design drawn in the workspace theme is drawn in the share's look when it
   carries one, as it is in the app; a running one keeps its policy, which
   loads no font, so its text falls back to the look's generic families.
