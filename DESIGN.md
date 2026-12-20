@@ -1739,7 +1739,10 @@ float follows [Translucency](#translucency).
   read as a hole in the page. The Project page, a pull request, Artifacts and
   a Canvas do the same in dark, and their cards take that fill too: on the
   card token the Project page's Repository card stood at #1a1a1c on a #232322
-  page. Light keeps its fills.
+  page. Inside a card of that fill (a Home tile, a pull request's merge
+  confirmation, a Project page card) the button's own border is one shade from
+  its ground and could not be seen, so there an outline or danger button takes
+  the card's hairline as its edge. Light keeps its fills.
 - **Keyboard and accessibility.** A native button; an icon-only button always
   has a label and a tooltip.
 - **Do.** Use `bare` for a card-shaped button whose feature owns its face, `chip`

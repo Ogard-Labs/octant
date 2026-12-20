@@ -45,11 +45,12 @@
 /* Inside one of those cards an outline button rests on the card's own colour
    behind a border one shade from it (#28282d on #282827), so Repository's
    Add folder read as bare text. There it takes the hairline every card on
-   the page is edged with. */
+   the page is edged with, and so does the danger button, which shares the
+   outline's ground and edge. */
 :root[data-octant-theme-mode="dark"]
   .project-overview[data-project-type]
   :is(.project-overview__context, .octant-card)
-  [data-slot="button"][data-variant="outline"]:not(:disabled) {
+  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
   border-color: var(--oct-hairline);
 }
 

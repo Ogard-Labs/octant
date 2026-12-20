@@ -26,6 +26,16 @@
   --octant-outline-rest: var(--octant-card-surface);
 }
 
+/* Inside a card here such a button rests on the card's own colour behind a
+   border one shade from it, so Confirm merge read as bare red text. There it
+   takes the hairline the card is edged with. */
+:root[data-octant-theme-mode="dark"]
+  .pr-page
+  .octant-card
+  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
+  border-color: var(--oct-hairline);
+}
+
 .pr-page__frame {
   display: grid;
   /* 384px: at the old 320px a title was cut after about 25 characters. One

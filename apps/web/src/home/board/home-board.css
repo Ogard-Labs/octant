@@ -977,3 +977,13 @@
 .home-page {
   --octant-outline-rest: var(--octant-card-surface);
 }
+
+/* Inside a tile such a button rests on the tile's own colour behind a border
+   one shade from it in dark, so "Open" and "Push" read as bare text. There it
+   takes the hairline the tile is edged with. */
+:root[data-octant-theme-mode="dark"]
+  .home-page
+  .octant-card
+  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
+  border-color: var(--oct-hairline);
+}
