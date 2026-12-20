@@ -49,7 +49,8 @@ function route() {
         exitCode: 0,
         timedOut: false,
         startFailed: false,
-        output: `done ${run.environment.MCP_CLIENT_SECRET ?? ""}`,
+        stdout: `done ${run.environment.MCP_CLIENT_SECRET ?? ""}`,
+        stderr: "",
       };
     },
     hostEnvironment: () => ({ PATH: "/usr/bin:/bin" }),

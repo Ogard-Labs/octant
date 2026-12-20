@@ -876,19 +876,37 @@ draining, and queued helpers wait until the drain lifts.
 
 Use Node 24 or later with the Bun version pinned in `package.json`. The
 `.node-version` selects Node 24 for local development and CI test jobs. The
-compatibility check repeats each selected web and server unit suite on four
-shards of a pinned Node 26 release. When both suites are selected, all eight
-shards can run in parallel.
+merge queue and manual CI runs repeat the web and server unit suites on
+a pinned Node 26 release, with four parallel shards per suite. Ready pull
+requests repeat affected suites on Node 26 for changes to dependencies,
+tooling, server process, HTTP runtime and SQLite boundaries, host runtime
+or CLI code.
 
-On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs the
-static checks, typechecks and build. [Test selection](../../scripts/ci-scope.ts)
-compares the proposed merge with its base, counts both sides of a move and
-follows workspace dependencies to consumers. Keep direct file reads across
-workspaces and tests of specification text in the selector alongside their
-tests. Ordinary documentation changes need only the static job. Shared
-tooling, dependency manifests, unknown paths and uncertain diffs select the
-full suite. The required check accepts a skipped suite only when the plan
-omitted it. Merge queue and manual runs always select all suites.
+On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs
+the static checks, typechecks and build. It checks commit identities in a
+separate required job on the PR and again on the queued squash.
+[Test selection](../../scripts/ci-scope.ts) verifies that the checkout
+matches the event's merge SHA and its second parent matches the PR head.
+GitHub can merge against a newer base than the event names. Compare the
+merge tree with its actual first parent to exclude unrelated changes on
+`main`. Count both sides of a move and follow workspace dependencies to
+consumers. Keep direct file reads across workspaces and tests of specification
+text in the selector alongside their tests. Ordinary documentation and
+changes to the renderer and prompt budgets or the module wiring check
+are covered by the static job. Baseline PNGs alone need only static checks
+and visual comparison. Shared tooling, dependency manifests, unknown
+paths and uncertain diffs select the full suite. The required check accepts
+a skipped suite only when the plan omitted it. Merge queue and manual CI
+runs always select all suites. The isolated download permission fixture
+uses a synthetic client and runs on changes to its renderer, styles,
+shared packages and tooling.
+
+[Packaged macOS](../../.github/workflows/packaged-macos.yml) builds one
+fresh unsigned app for the selected Browser and Canvas checks. Each uses its
+own copy, data and evidence. A change to shared packaging or the smoke
+launcher runs both checks. A change to the Canvas seed runs Canvas alone.
+Canvas always drives Settings through the native controller. Manual runs
+can select either check or both. Work confinement retains its own workflow.
 
 Whenever the macOS desktop job runs, it exercises the Nightly client and
 the scripts suite across workspace boundaries. Desktop changes add the

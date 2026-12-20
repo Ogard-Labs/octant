@@ -1,13 +1,75 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { selectCiScope, selectCiTests } from "./ci-scope";
+import { ciChangedPaths, selectCiScope, selectCiTests } from "./ci-scope";
+
+describe("CI changes", () => {
+  it("uses the merge commit’s first parent after main advances, and refuses a different head or checkout", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "octant-ci-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    const commit = (path: string) => {
+      writeFileSync(join(cwd, path), path);
+      git("add", path);
+      git("commit", "-qm", path);
+      return git("rev-parse", "HEAD");
+    };
+    try {
+      git("init", "-q", "-b", "main");
+      git("config", "user.email", "fixture@example.test");
+      git("config", "user.name", "CI fixture");
+      git("config", "commit.gpgsign", "false");
+      const base = commit("README.md");
+      git("switch", "-qc", "topic");
+      const head = commit("DESIGN.md");
+      git("switch", "-q", "main");
+      const advanced = commit("unrelated.ts");
+      git("merge", "--no-ff", "-qm", "check", "topic");
+      const sha = git("rev-parse", "HEAD");
+      const event = {
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_SHA: sha,
+        HEAD_SHA: head,
+        BASE_SHA: base,
+      };
+      // The shared scope runs before checkout of any renderer source or
+      // installation of workspace dependencies, even on a visual change.
+      for (const dir of ["apps", "packages", "scripts"]) mkdirSync(join(cwd, dir));
+      for (const file of ["ci-scope.ts", "ci-native-scope.ts", "package.json"]) {
+        copyFileSync(join(import.meta.dirname, file), join(cwd, "scripts", file));
+      }
+      const output = join(cwd, "output");
+      execFileSync("bun", ["scripts/ci-scope.ts"], {
+        cwd,
+        env: { ...process.env, ...event, GITHUB_OUTPUT: output },
+      });
+      const plan = readFileSync(output, "utf8").split("\n");
+      expect(plan).toContain('jobs=["web"]');
+      expect(plan).toContain("draw=true");
+      expect(ciChangedPaths(cwd, { ...event, HEAD_SHA: advanced })).toEqual([]);
+      expect(ciChangedPaths(cwd, { ...event, GITHUB_SHA: head })).toEqual([]);
+      expect(ciChangedPaths(cwd, { ...event, GITHUB_EVENT_NAME: "merge_group" })).toEqual([]);
+      expect(
+        ciChangedPaths(cwd, { ...event, GITHUB_EVENT_NAME: "push", BEFORE_SHA: base }),
+      ).toEqual(["DESIGN.md", "unrelated.ts"]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("pull request checks", () => {
   it.each([
-    [["apps/web/src/App.test.tsx"], ["web"]],
-    [["apps/server/src/server.test.ts"], ["server"]],
+    [["apps/web/src/App.test.tsx"], []],
+    [["apps/server/src/server.test.ts"], []],
+    [["apps/web/vitest.config.ts"], ["web"]],
+    [["apps/server/src/nodeServe.ts"], ["server"]],
+    [["apps/server/src/serveRuntime.ts"], ["server"]],
+    [["apps/server/src/persistence/sqlitePort.ts"], ["server"]],
     [["apps/mobile/src/App.tsx"], []],
     [
-      ["apps/server/src/api.ts", "apps/web/src/App.tsx"],
+      ["apps/server/src/process/launch.ts", "apps/web/src/App.tsx"],
       ["web", "server"],
     ],
     [[], ["web", "server"]],
@@ -32,30 +94,85 @@ describe("pull request checks", () => {
     expect(selectCiScope(["apps/web/visual-baselines/start.png"])).toMatchObject({
       draw: true,
       windows: false,
+      jobs: [],
     });
   });
 
-  it.each([
-    "apps/web/src/visualCheck/visualCheck.chromium.test.ts",
-    "apps/web/src/visualCheck/fixtures.ts",
-    "apps/web/src/App.test-support.ts",
-    "apps/web/public/example.test.ts",
-    "apps/web/src/App.tsx",
-    "packages/theme/src/color.ts",
-    "packages/contracts/src/theme.ts",
-    "DESIGN.md",
-    "scripts/ci-scope.ts",
-    ".github/workflows/ci-scope.yml",
-    ".github/workflows/visual-check.yml",
-  ])("keeps screen and package checks when a test change also touches %s", (path) => {
-    expect(selectCiScope(["apps/web/src/App.test.tsx", path])).toMatchObject({
-      draw: true,
-      windows: true,
-    });
+  it("keeps packaging on native and installer changes, excluding renderer-only and unrelated work", () => {
+    for (const path of [
+      "apps/web/src/App.tsx",
+      "packages/theme/src/color.ts",
+      "apps/server/src/chat/chatService.ts",
+      "apps/server/src/serverConfig.test.ts",
+      "apps/server/src/push/remotePushRateWindows.ts",
+      "apps/web/src/debug/codeDebugWindowState.ts",
+      "apps/web/src/context/composerLimitWindows.ts",
+      "docs/design/windows-platform.md",
+      ".github/workflows/windows-native.yml",
+      "apps/mobile/package.json",
+      "apps/share/package.json",
+      "scripts/initial-renderer-budget.json",
+      "scripts/package-linux-deb.ts",
+    ]) {
+      expect(selectCiScope([path, "apps/server/src/chat/chatService.ts"]).windows, path).toBe(
+        false,
+      );
+    }
+    for (const path of [
+      "apps/desktop/src/main.ts",
+      "scripts/package-desktop.ts",
+      "scripts/windows-installer/install-nsis.ps1",
+      "apps/server/native/foo.cc",
+      "apps/server/src/providers/codexWindowsStrictSandbox.ts",
+      "packages/domain/src/windowsConfinementPolicy.ts",
+      "packages/contracts/package.json",
+      "packages/host-runtime/src/windowsCredentialStore.ts",
+      "LICENSE",
+      "bun.lock",
+      "apps/web/package.json",
+      "apps/server/src/main.ts",
+      "apps/server/src/bootstrap.ts",
+      "apps/server/src/serverConfig.ts",
+      "apps/server/src/desktopParentWatch.ts",
+      "apps/server/src/startupArtifactInspection.ts",
+      "apps/server/src/startupFailureReason.ts",
+      "apps/server/src/serveRuntime.ts",
+      "apps/server/src/nodeServe.ts",
+      "apps/server/src/bunServe.ts",
+      "apps/web/index.html",
+      "apps/web/canvas-preview.html",
+      "apps/web/src/canvas/canvasPreviewPage.tsx",
+      "scripts/run-verification.ts",
+      "apps/web/src/main.tsx",
+    ]) {
+      expect(selectCiScope(["apps/web/src/App.tsx", path]).windows, path).toBe(true);
+    }
+  });
+
+  it("separates the two native macOS proofs unless the package inputs are shared", () => {
+    for (const path of [
+      "scripts/native/canvas-smoke-control.swift",
+      "scripts/seed-canvas-fixtures.ts",
+    ]) {
+      expect(selectCiScope([path]).packaged, path).toEqual(["canvas"]);
+    }
+    expect(selectCiScope(["scripts/smoke-packaged-browser-owner-native.ts"]).packaged).toEqual([
+      "browser",
+    ]);
+    for (const paths of [
+      [],
+      ["scripts/desktop-node-runtime.ts"],
+      ["scripts/desktop-client-runtime.ts"],
+      ["scripts/packaged-smoke-process.ts"],
+      ["scripts/package-desktop.ts"],
+    ]) {
+      expect(selectCiScope(paths).packaged, paths[0]).toEqual(["browser", "canvas"]);
+    }
+    expect(selectCiScope(["docs/architecture.md"]).packaged).toEqual([]);
   });
 
   it("keeps Windows native probes and tooling, and defaults to both checks on an uncertain diff", () => {
-    for (const path of ["apps/desktop/native/probe.test.cpp", "scripts/package.test.ts"]) {
+    for (const path of ["apps/desktop/native/probe.test.cpp", "scripts/package-desktop.test.ts"]) {
       expect(selectCiScope([path])).toMatchObject({ windows: true, draw: false });
     }
     expect(selectCiScope([])).toMatchObject({ windows: true, draw: true });
@@ -63,15 +180,18 @@ describe("pull request checks", () => {
 });
 
 describe("test selection for a pull request", () => {
-  it("runs the renderer on both Node versions without starting server or package shards", () => {
-    const { jobs, macos } = selectCiTests(["apps/web/src/App.tsx", "docs/design/workspace.md"]);
-    expect(macos).toEqual({ desktop: false, server: false });
-    expect([...jobs].sort()).toEqual([
-      "desktop",
-      "download-manifest-ui",
-      "node-compatibility",
-      "web",
+  it("runs the renderer once without starting server or package shards for a size budget change", () => {
+    const { jobs, macos } = selectCiTests([
+      "apps/web/src/App.tsx",
+      "docs/design/workspace.md",
+      "scripts/initial-renderer-budget.json",
     ]);
+    expect(macos).toEqual({ desktop: false, server: false });
+    expect([...jobs].sort()).toEqual(["desktop", "web"]);
+    expect(selectCiTests(["scripts/initial-renderer-budget.json"]).jobs).toEqual([]);
+    expect(
+      selectCiTests(["apps/web/src/browser/BrowserDownloadPermissionsSection.tsx"]).jobs,
+    ).toContain("download-manifest-ui");
   });
 
   it("runs the server, process and native checks without testing the renderer", () => {
@@ -81,14 +201,14 @@ describe("test selection for a pull request", () => {
       expect.arrayContaining([
         "server",
         "server-process",
-        "node-compatibility",
         "sandbox-native",
         "server-windows",
         "desktop",
         "desktop-linux",
-        "download-manifest-ui",
       ]),
     );
+    expect(jobs).not.toContain("node-compatibility");
+    expect(jobs).not.toContain("download-manifest-ui");
     expect(jobs).not.toContain("web");
     expect(jobs).not.toContain("packages");
   });

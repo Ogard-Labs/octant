@@ -30,7 +30,7 @@ environment, the process's stdio as the proxy's channel, and the crash limit
 with its journaled hold (see [Driver process rules](#driver-process-rules));
 its acceptance, the escape tests on macOS, Linux, and Windows, runs in CI
 (`macos-15`, `Desktop Linux client trust`, `Server Full access tests on
-Windows`, and `Windows native confinement`). Slice 5 (admission end
+Windows`, and the `launcher` job of **Windows native**). Slice 5 (admission end
 to end) is built: trusting the source admits the selected digest, a provider
 is added from an effective driver (off, at a local window), its first check
 starts the driver's process, the host runs Verify tools through the proxy,

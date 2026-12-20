@@ -476,3 +476,6 @@ Nightly (`preview`).
 - A path-filtered workflow (`.github/workflows/headless-lifecycle-smoke.yml`)
   runs `scripts/rehearse-headless-lifecycle.ts` on native `ubuntu-24.04` (x64)
   and `ubuntu-24.04-arm` (ARM64) runners and uploads a sanitized JSON matrix.
+  It exercises the shell installer with a fixture CLI. It runs on ready PRs
+  changing the installer, rehearsal, artifact packaging, signing or release
+  workflow and on manual dispatch.

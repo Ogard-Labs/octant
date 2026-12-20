@@ -14,10 +14,10 @@
   or inside a home opened as one. The packaged Work confinement gate (App
   Sandbox, its XPC broker and a security-scoped folder) runs as
   `bun run smoke:packaged-work-confinement` in its own macOS workflow, on the
-  hosted macOS runner on every push that touches the gate, its workflow or its
-  three scripts, and by hand on any arm64 Mac that already allows UI
-  scripting. Layer details are in the
-  escape suite's `README.md` beside its fixtures.
+  hosted macOS runner for branch pushes that touch the gate, its workflow
+  or its three scripts. Temporary merge queue branches skip this repeat run.
+  It can also run by hand on any arm64 Mac that already allows UI scripting.
+  The escape suite's `README.md` describes each layer beside its fixtures.
 - **Sandbox.** Git, terminals, test runners, extension executables, and every
   provider `--version` read launch through one shared confinement port
   (`ProcessConfinementPort`), and so do provider runtimes except where the

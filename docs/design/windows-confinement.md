@@ -220,8 +220,8 @@ starts the command, and removes what it added when the command ends.
   launcher has run a real provider on a person's Windows machine.
 - **Evidence.** The plan, argument building, refusals and the off-by-default
   gate are pure tests that run on Linux CI, and the plan's also on the hosted
-  Windows package job. The `launcher` job of the Windows native confinement
-  workflow builds the launcher on `windows-2025` and drives it through the
+  Windows package job. The `launcher` job of **Windows native** builds the
+  launcher on `windows-2025` and drives it through the
   server's own port against owned fixtures: exit-code relay, reads and writes
   inside the bound root, a read root that refuses writes, refusal of an
   ungranted folder and of a file in the home folder (each by Windows'
