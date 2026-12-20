@@ -110,8 +110,21 @@ function plainText(value: CanvasScalar): string {
 }
 
 /**
+ * Text a spreadsheet would read as a formula when it is pasted (one starting
+ * with =, +, -, or @ that does not read as a number) leads with an
+ * apostrophe, the spreadsheet's own mark for text, as a CSV export's cell
+ * does. A sheet here reads the apostrophe the same way.
+ */
+function pastedAsText(value: CanvasScalar): string {
+  const text = plainText(value);
+  if (typeof value !== "string") return text;
+  return /^[=+\-@]/u.test(text) && !/^[-+]?\d+(?:\.\d+)?$/u.test(text) ? `'${text}` : text;
+}
+
+/**
  * A range as tab-separated text, the way spreadsheets put a copy on the
- * clipboard: one line per row, each cell its value (a formula's result).
+ * clipboard: one line per row, each cell its value (a formula's result), and
+ * text that would read as a formula marked as text.
  */
 export function spreadsheetRangeText(
   sheet: CanvasSpreadsheetSheet,
@@ -121,7 +134,7 @@ export function spreadsheetRangeText(
   for (let row = range.top; row <= range.bottom; row += 1) {
     const cells: string[] = [];
     for (let col = range.left; col <= range.right; col += 1) {
-      cells.push(plainText(spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col])));
+      cells.push(pastedAsText(spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col])));
     }
     lines.push(cells.join("\t"));
   }
@@ -528,6 +541,28 @@ export type SpreadsheetSelectionChart =
 const NUMERIC_COLUMN_TYPES: ReadonlySet<string> = new Set(["number", "currency", "percent"]);
 
 /**
+ * Whether a column holds numbers over the selected rows: a column declared
+ * as numbers, currency, or percentages, or one whose selected cells all read
+ * as numbers, as a new sheet's columns do once the person types them in.
+ */
+function measuresNumbers(
+  sheet: CanvasSpreadsheetSheet,
+  column: CanvasSpreadsheetColumn,
+  col: number,
+  range: SpreadsheetCellRange,
+): boolean {
+  if (NUMERIC_COLUMN_TYPES.has(column.type)) return true;
+  let numbers = 0;
+  for (let row = range.top; row <= range.bottom; row += 1) {
+    const value = spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col]);
+    if (value === null || value === "") continue;
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    numbers += 1;
+  }
+  return numbers > 0;
+}
+
+/**
  * A chart bound to a selected range through `sourceSheet`, so it redraws as
  * the sheet changes: the range's first column names the categories and each
  * column after it is a series, labelled as its column is. Dates draw a line
@@ -550,7 +585,11 @@ export function spreadsheetSelectionChart(input: {
   if (range.bottom >= sheet.rows.length) {
     return { kind: "refused", reason: "Select rows that hold values." };
   }
-  if (!measured.every((column) => NUMERIC_COLUMN_TYPES.has(column.type))) {
+  if (
+    !measured.every((column, index) =>
+      measuresNumbers(sheet, column, range.left + 1 + index, range),
+    )
+  ) {
     return {
       kind: "refused",
       reason: "Every column after the first must hold numbers, currency, or percentages.",

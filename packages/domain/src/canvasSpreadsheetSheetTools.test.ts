@@ -80,6 +80,39 @@ describe("ranges", () => {
     );
   });
 
+  it("marks text a spreadsheet would read as a formula, and leaves numbers alone", () => {
+    const sheet: CanvasSpreadsheetSheet = {
+      ...plan(),
+      rows: [
+        {
+          id: "r1" as CanvasSpreadsheetSheet["rows"][number]["id"],
+          cells: [
+            '=HYPERLINK("https://example.com")',
+            "+1 555",
+            "-x",
+            "@SUM(A1)",
+            "\t=cmd",
+            -5,
+            "-5",
+            { formula: '="=" & "cmd"', cached: "=cmd" },
+          ],
+        },
+      ],
+    };
+    expect(spreadsheetRangeText(sheet, { top: 0, left: 0, bottom: 0, right: 7 })).toBe(
+      [
+        `'=HYPERLINK("https://example.com")`,
+        "'+1 555",
+        "'-x",
+        "'@SUM(A1)",
+        " =cmd",
+        "-5",
+        "-5",
+        "'=cmd",
+      ].join("\t"),
+    );
+  });
+
   it("clears a range and nothing around it", () => {
     const cleared = clearSpreadsheetRange(plan(), { top: 1, left: 1, bottom: 2, right: 2 });
     expect(cleared.rows.map((row) => row.cells.slice(0, 3))).toEqual([
@@ -292,6 +325,55 @@ describe("chart from a selection", () => {
       },
     });
     expect(costs.chart).not.toHaveProperty("title");
+  });
+
+  it("charts numbers typed into a new sheet's text columns, and still refuses words", () => {
+    const typed = evaluateCanvasSpreadsheet(
+      decodeCanvasSpreadsheetBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId: "typed",
+        kind: "spreadsheet",
+        title: "Typed",
+        sheets: [
+          {
+            sheetId: "s1",
+            name: "Sheet 1",
+            columns: [
+              { id: "c1", label: "Item", type: "text" },
+              { id: "c2", label: "Value", type: "text" },
+              { id: "c3", label: "Note", type: "text" },
+            ],
+            rows: [
+              { id: "r1", cells: ["North", 12, "fine"] },
+              { id: "r2", cells: ["South", { formula: "=B1*2" }, null] },
+              { id: "r3", cells: ["East", null, null] },
+            ],
+          },
+        ],
+      }),
+    );
+    const sheet = typed.sheets[0];
+    if (sheet === undefined) throw new Error("the block has a sheet");
+    const chart = (right: number, bottom = 2) =>
+      spreadsheetSelectionChart({
+        block: typed,
+        sheet,
+        range: { top: 0, left: 0, bottom, right },
+        chartBlockId: "chart-typed",
+      });
+    expect(chart(1)).toMatchObject({
+      kind: "chart",
+      chart: { sourceSheet: { series: [{ label: "Value", valueRange: "B1:B3" }] } },
+    });
+    expect(chart(2)).toMatchObject({ kind: "refused" });
+    // A column with nothing in the selected rows has no numbers to draw.
+    const empty = spreadsheetSelectionChart({
+      block: typed,
+      sheet,
+      range: { top: 2, left: 0, bottom: 2, right: 1 },
+      chartBlockId: "chart-typed",
+    });
+    expect(empty).toMatchObject({ kind: "refused" });
   });
 
   it("refuses rows past the sheet's last row", () => {

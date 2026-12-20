@@ -8,8 +8,18 @@
 /** Cells the reader does not read as data: the comment column and hidden labels. */
 const SKIPPED_CELL = ".canvas-block__table-comment";
 
+/**
+ * A cell's text on one line, a backslash and then a pipe escaped, so the cell
+ * reads back as written and never ends its column early. Whitespace, tabs and
+ * line breaks included, folds to one space, so every line of the table begins
+ * with its pipe: pasted into a spreadsheet, no line starts as a formula.
+ */
 function cellText(cell: Element): string {
-  return (cell.textContent ?? "").replace(/\s+/g, " ").trim().replace(/\|/g, "\\|");
+  return (cell.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|");
 }
 
 function rowCells(row: HTMLTableRowElement): ReadonlyArray<string> {

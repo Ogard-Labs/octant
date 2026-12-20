@@ -88,6 +88,8 @@ const FIXED_RESULTS: ReadonlyArray<readonly [formula: string, expected: CanvasSc
   ["=QUOTIENT(7, 2)", 3],
   ["=GCD(12, 18)", 6],
   ["=LCM(4, 6)", 12],
+  ["=LCM(4.9, 6, 10)", 60],
+  ["=LCM(0, 6)", 0],
   ["=EVEN(3)", 4],
   ["=ODD(2)", 3],
   ["=FACT(5)", 120],
@@ -203,6 +205,12 @@ const FIXED_RESULTS: ReadonlyArray<readonly [formula: string, expected: CanvasSc
   ['=WEEKDAY("2026-12-20")', 1],
   ['=DAYS("2026-07-01", "2026-01-01")', 181],
   ['=DAYS("2026-03-30", "2026-03-28")', 2],
+  // A date in arithmetic reads as its day count
+  ["=DATE(2026, 3, 1) - DATE(2026, 1, 1)", 59],
+  ["=DATE(2026, 1, 15) + 7", "2026-01-22"],
+  ["=7 + DATE(2026, 1, 15)", "2026-01-22"],
+  ["=DATE(2026, 3, 1) - 1", "2026-02-28"],
+  ["=DATE(2026, 1, 15) + 0.5", 46037.5],
   // The host's own additions
   ['=IFNA(VLOOKUP("zzz", C1:C5, 1, FALSE), "none")', "none"],
   ['=IFS(A1>1, "big", TRUE, "small")', "small"],
@@ -254,6 +262,9 @@ describe("adopted spreadsheet functions", () => {
     ["=COMBIN(2, 5)", "#NUM!"],
     ['=REPT("ab", 1000)', "#VALUE!"],
     ['=REPT("ab", -1)', "#VALUE!"],
+    ['=REPT("", 1000000000)', "#VALUE!"],
+    ["=LCM(-4, 6)", "#NUM!"],
+    ["=LCM(9007199254740881, 2)", "#NUM!"],
     ["=SQRT(-1)", "#NUM!"],
     ["=LN(0)", "#NUM!"],
     ['=YEAR("5 March 2026")', "#VALUE!"],
@@ -277,6 +288,44 @@ describe("adopted spreadsheet functions", () => {
       kind: "error",
       code: "#VALUE!",
     });
+  });
+
+  it("refuses a repeat of a range's text, or a substitution, past the result cap before building it", () => {
+    const row = ["abc".repeat(100)];
+    expect(callAdoptedSpreadsheetFunction("REPT", [[row, row], 2])).toEqual({
+      kind: "error",
+      code: "#VALUE!",
+    });
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", ["a".repeat(400), "a", "bb"])).toEqual({
+      kind: "error",
+      code: "#VALUE!",
+    });
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", ["abcb", "b", "xy"])).toEqual({
+      kind: "value",
+      value: "axycxy",
+    });
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", ["abcb", "b", "x", 2])).toEqual({
+      kind: "value",
+      value: "abcx",
+    });
+  });
+
+  it("finds a least common multiple of large primes in steps that grow with their digits", () => {
+    // The largest prime below 2^53: dividing it by trial would take about
+    // 47 million steps for each of the 255 arguments.
+    const prime = 9007199254740881;
+    const started = performance.now();
+    expect(
+      callAdoptedSpreadsheetFunction(
+        "LCM",
+        Array.from({ length: 255 }, () => prime),
+      ),
+    ).toEqual({ kind: "value", value: prime });
+    expect(callAdoptedSpreadsheetFunction("REPT", ["", 1_000_000_000])).toEqual({
+      kind: "error",
+      code: "#VALUE!",
+    });
+    expect(performance.now() - started).toBeLessThan(250);
   });
 
   it("reads a name it does not adopt as #NAME?", () => {

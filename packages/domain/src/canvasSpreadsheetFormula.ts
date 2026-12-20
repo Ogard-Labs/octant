@@ -1188,6 +1188,16 @@ function spreadsheetDaySerial(value: CanvasScalar): number | undefined {
   return Math.round((time - SERIAL_EPOCH_UTC) / DAY_MS);
 }
 
+/** A whole day count as its ISO date; a count with a part of a day stays a number. */
+function spreadsheetDayOf(serial: number): CanvasScalar {
+  if (!Number.isInteger(serial)) return serial;
+  const date = new Date(SERIAL_EPOCH_UTC + serial * DAY_MS);
+  const year = date.getUTCFullYear();
+  // An invalid date's year is NaN, which no bound admits.
+  if (!(year >= 1 && year <= 9999)) return serial;
+  return date.toISOString().slice(0, 10);
+}
+
 export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): CanvasSpreadsheetBlock {
   const sheetsByName = new Map<string, number>();
   const sheetsById = new Map<string, number>();
@@ -1380,11 +1390,26 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
           if (expr.op === ">") return okVal(cmp > 0);
           return okVal(cmp >= 0);
         }
-        const a = toNumber(left.value);
-        const b = toNumber(right.value);
+        // A date reads as its day count, as a spreadsheet's serial does: one
+        // date from another is the days between them, and days added to or
+        // taken from a date give a date.
+        const leftDay =
+          typeof left.value === "string" ? spreadsheetDaySerial(left.value) : undefined;
+        const rightDay =
+          typeof right.value === "string" ? spreadsheetDaySerial(right.value) : undefined;
+        const a = leftDay ?? toNumber(left.value);
+        const b = rightDay ?? toNumber(right.value);
         if (a === undefined || b === undefined) return errVal("#VALUE!");
-        if (expr.op === "+") return okVal(a + b);
-        if (expr.op === "-") return okVal(a - b);
+        if (expr.op === "+") {
+          return okVal(
+            (leftDay === undefined) !== (rightDay === undefined) ? spreadsheetDayOf(a + b) : a + b,
+          );
+        }
+        if (expr.op === "-") {
+          return okVal(
+            leftDay !== undefined && rightDay === undefined ? spreadsheetDayOf(a - b) : a - b,
+          );
+        }
         if (expr.op === "*") return okVal(a * b);
         if (expr.op === "/") {
           if (b === 0) return errVal("#DIV/0!");

@@ -200,6 +200,44 @@ describe("canvasSpreadsheetIo", () => {
     expect(sheet?.dataBars).toEqual(original?.dataBars);
   });
 
+  it("works out a workbook's date arithmetic from its dates", () => {
+    const cell = (ref: string, inner: string, style = "") =>
+      `<c r="${ref}"${style === "" ? "" : ` s="${style}"`}>${inner}</c>`;
+    const header = (ref: string, text: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Dates" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/styles.xml",
+          contents:
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${header("A1", "Start")}${header("B1", "End")}${header("C1", "Days")}${header("D1", "Week on")}</row><row r="2">${cell("A2", "<v>45000</v>", "1")}${cell("B2", "<v>45010</v>", "1")}${cell("C2", "<f>B2-A2</f><v>10</v>")}${cell("D2", "<f>A2+7</f><v>45007</v>", "1")}</row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "dates", title: "Dates" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const row = parsed.block.sheets[0]?.rows[0]?.cells ?? [];
+    expect(row.slice(0, 2)).toEqual(["2023-03-15", "2023-03-25"]);
+    expect(row[2]).toMatchObject({ cached: 10 });
+    expect(row[3]).toMatchObject({ cached: "2023-03-22" });
+  });
+
   it("writes no totals row for a sheet with no rows, and reads an Excel date column as dates", () => {
     const empty = decodeCanvasSpreadsheetBlock({
       schemaVersion: CANVAS_SCHEMA_VERSION,

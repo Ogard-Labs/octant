@@ -90,6 +90,9 @@ const RESIZE_STEP_PX = 8;
 function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
+  // A leading apostrophe marks text, as in other spreadsheets and in a copy
+  // from this one: "'=A1" is the text "=A1", never a formula.
+  if (trimmed.startsWith("'")) return trimmed.length === 1 ? null : trimmed.slice(1);
   if (trimmed.startsWith("=")) return { formula: trimmed };
   if (trimmed.toUpperCase() === "TRUE") return true;
   if (trimmed.toUpperCase() === "FALSE") return false;

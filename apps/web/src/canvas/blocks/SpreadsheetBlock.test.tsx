@@ -337,6 +337,15 @@ describe("SpreadsheetBlock", () => {
       expect(rows[3]?.[1]).toMatchObject({ formula: "=B3*2", cached: 2 });
     });
 
+    it("pastes text marked with an apostrophe as text, never as a formula", () => {
+      const { cell, getByRole, lastSheet } = editing(ledger());
+      fireEvent.click(cell("A3"));
+      fireEvent.paste(getByRole("grid"), {
+        clipboardData: { getData: () => "'=HYPERLINK(\"x\")\t'+1\n" },
+      });
+      expect(lastSheet().rows[2]?.cells.slice(0, 2)).toEqual(['=HYPERLINK("x")', "+1"]);
+    });
+
     it("resizes a column from the keyboard and keeps its width", () => {
       const { getByRole, lastSheet } = editing(ledger());
       const separator = getByRole("separator", { name: "Resize column B" });

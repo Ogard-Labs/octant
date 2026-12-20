@@ -43,7 +43,6 @@ import {
   ISODD,
   ISTEXT,
   LARGE,
-  LCM,
   LN,
   LOG,
   LOG10,
@@ -112,7 +111,11 @@ import {
  * error values, and cycle detection; this table only says how an adopted
  * function takes its arguments and what it may return. COMBIN is the host's
  * own, because the library's goes through factorials that overflow long before
- * the answer does. A function that reads
+ * the answer does, and so is LCM, because the library's factors each value by
+ * trial division, whose steps grow with the value rather than with the
+ * arguments. Every other function here costs what its arguments' count and
+ * text length cost: a guard refuses, before the call, the repeat or the
+ * substitution whose result would pass the result cap. A function that reads
  * the clock or randomness (TODAY, NOW, RAND, RANDBETWEEN), counts working days
  * through the host's time zone (NETWORKDAYS, WORKDAY), or counts days through
  * serial numbers the host's zone can shift (DATEDIF, YEARFRAC), is not adopted.
@@ -207,14 +210,91 @@ const joinedTextGuard = (
     ? "#VALUE!"
     : undefined;
 
-/** A repeat must fit the result cap before it is built. */
+/**
+ * A repeat must fit the result cap before it is built. The count is held to
+ * the cap as well: the library builds an array as long as the count, so even
+ * empty text repeated a billion times would cost a billion steps. A range's
+ * text counts in full, never as an empty scalar.
+ */
 const repeatGuard = (
   args: ReadonlyArray<SpreadsheetFunctionArgument>,
 ): CanvasSpreadsheetErrorCode | undefined => {
   const times = scalarNumber(args[1]);
   if (times === undefined || times < 0) return "#VALUE!";
-  return scalarText(args[0]).length * Math.trunc(times) > MAX_RESULT_TEXT ? "#VALUE!" : undefined;
+  const count = Math.trunc(times);
+  if (count > MAX_RESULT_TEXT) return "#VALUE!";
+  const first = args[0];
+  return first === undefined || textLength(first) * count > MAX_RESULT_TEXT ? "#VALUE!" : undefined;
 };
+
+/**
+ * Replacing every occurrence must fit the result cap before it is built: the
+ * result's length is counted from the occurrences, in one pass over the text,
+ * so a long text with a long replacement is refused rather than joined.
+ */
+const substituteGuard = (
+  args: ReadonlyArray<SpreadsheetFunctionArgument>,
+): CanvasSpreadsheetErrorCode | undefined => {
+  const [text, old, replacement, instance] = args;
+  if (Array.isArray(text) || Array.isArray(old) || Array.isArray(replacement)) return "#VALUE!";
+  if (instance !== undefined) return undefined;
+  const within = scalarText(text);
+  const found = scalarText(old);
+  if (within === "" || found === "") return undefined;
+  let occurrences = 0;
+  for (let at = within.indexOf(found); at !== -1; at = within.indexOf(found, at + found.length)) {
+    occurrences += 1;
+  }
+  const length = within.length + occurrences * (scalarText(replacement).length - found.length);
+  return length > MAX_RESULT_TEXT ? "#VALUE!" : undefined;
+};
+
+/** Past this a least common multiple is no longer an exact whole number. */
+const MAX_EXACT_INTEGER = 2 ** 53;
+
+function greatestCommonDivisor(left: number, right: number): number {
+  let a = left;
+  let b = right;
+  while (b !== 0) {
+    [a, b] = [b, a % b];
+  }
+  return a;
+}
+
+/**
+ * The least common multiple, Octant's own: each value truncated to a whole
+ * number, a negative one refused, a zero giving zero, and the running
+ * multiple built from the greatest common divisor, so its steps grow with the
+ * number of digits rather than with the values. A multiple at or past 2^53
+ * is no longer exact and reads #NUM!.
+ */
+function leastCommonMultiple(...args: ReadonlyArray<unknown>): number | Error {
+  const values: Array<number> = [];
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // A range arrives as the numbers it holds.
+      for (const value of arg) if (typeof value === "number") values.push(value);
+    } else if (arg === null || arg === undefined) {
+      values.push(0);
+    } else if (typeof arg === "number" || typeof arg === "string") {
+      const value = scalarNumber(arg);
+      if (value === undefined) return new Error("#VALUE!");
+      values.push(value);
+    } else {
+      return new Error("#VALUE!");
+    }
+  }
+  if (values.length === 0) return new Error("#VALUE!");
+  let multiple = 1;
+  for (const value of values) {
+    const whole = Math.trunc(value);
+    if (whole < 0) return new Error("#NUM!");
+    if (whole === 0) return 0;
+    multiple = (multiple / greatestCommonDivisor(multiple, whole)) * whole;
+    if (multiple >= MAX_EXACT_INTEGER) return new Error("#NUM!");
+  }
+  return multiple;
+}
 
 const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFunction>([
   // Mathematics
@@ -235,7 +315,7 @@ const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFun
   ["SUMSQ", adopt(SUMSQ, "numbers", 1, ANY)],
   ["QUOTIENT", adopt(QUOTIENT, "numbers", 2, 2)],
   ["GCD", adopt(GCD, "numbers", 1, ANY)],
-  ["LCM", adopt(LCM, "numbers", 1, ANY)],
+  ["LCM", adopt(leastCommonMultiple, "numbers", 1, ANY)],
   ["EVEN", adopt(EVEN, "numbers", 1, 1)],
   ["ODD", adopt(ODD, "numbers", 1, 1)],
   ["FACT", adopt(FACT, "numbers", 1, 1, { guard: factorialGuard })],
@@ -287,7 +367,7 @@ const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFun
   ["UPPER", adopt(UPPER, "values", 1, 1)],
   ["LOWER", adopt(LOWER, "values", 1, 1)],
   ["PROPER", adopt(PROPER, "values", 1, 1)],
-  ["SUBSTITUTE", adopt(SUBSTITUTE, "values", 3, 4)],
+  ["SUBSTITUTE", adopt(SUBSTITUTE, "values", 3, 4, { guard: substituteGuard })],
   ["REPLACE", adopt(REPLACE, "values", 4, 4)],
   ["REPT", adopt(REPT, "values", 2, 2, { guard: repeatGuard })],
   ["FIND", adopt(FIND, "values", 2, 3)],

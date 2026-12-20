@@ -27,6 +27,17 @@ describe("copying readings out of the Canvas", () => {
     expect(canvasReadingsMarkdown(drawn)).toBe(canvasTableMarkdown(drawn));
   });
 
+  it("escapes a backslash before a pipe, and keeps each line starting with its pipe", () => {
+    const drawn = table(`
+      <table>
+        <thead><tr><th>Path</th><th>Formula</th></tr></thead>
+        <tbody><tr><td>C:\\temp\\|x</td><td>=1+1\t@cmd\r\n-2</td></tr></tbody>
+      </table>`);
+    const markdown = canvasTableMarkdown(drawn);
+    expect(markdown.split("\n")[2]).toBe("| C:\\\\temp\\\\\\|x | =1+1 @cmd -2 |");
+    expect(markdown.split("\n").every((line) => line.startsWith("| "))).toBe(true);
+  });
+
   it("joins every reading table under a chart, and takes a first row as the header when there is none", () => {
     const host = document.createElement("div");
     host.innerHTML = `
