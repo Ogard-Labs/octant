@@ -8,6 +8,7 @@ import type { ProviderInstanceId } from "@octant/contracts";
 import { getInjectedHostBridge, type OctantHostBridge } from "../shell/hostBridge";
 import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 
 type ManagedToolsBridge = Pick<
   OctantHostBridge,
@@ -37,6 +38,7 @@ export function OpenCodeManagedUpdate(props: {
   const [status, setStatus] = useState<ManagedToolsStatus>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [consented, setConsented] = useState<ReadonlySet<string>>(new Set());
   const mounted = useRef(false);
   const revision = useRef(0);
 
@@ -151,9 +153,10 @@ export function OpenCodeManagedUpdate(props: {
               </OctantButton>
             </SettingRow>
             {outside.map((instance) => {
+              const agreed = consented.has(String(instance.id));
               const managedPath = missing ? undefined : tool.executablePath;
-              // The button is the choice: a consent checkbox that only
-              // enabled it was a second control for one decision.
+              // The switch changes which OpenCode the provider runs, so it
+              // waits for the person's agreement: the box, then the button.
               return (
                 <SettingRow
                   key={String(instance.id)}
@@ -162,19 +165,32 @@ export function OpenCodeManagedUpdate(props: {
                   description="This switches the provider to Octant's copy, without replacing the OpenCode you installed elsewhere."
                   scope="host"
                 >
-                  <OctantButton
-                    aria-label={`Use Octant's copy for ${instance.displayName}`}
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={managedPath === undefined || busy}
-                    onClick={() => {
-                      if (managedPath === undefined) return;
-                      void props.onChangeBinary(instance.id, managedPath);
-                    }}
-                  >
-                    Use Octant's copy
-                  </OctantButton>
+                  <label className="settings-view__actions">
+                    <OctantCheckbox
+                      aria-label={`Consent to use Octant's OpenCode for ${instance.displayName}`}
+                      checked={agreed}
+                      disabled={managedPath === undefined || busy}
+                      onChange={(event) => {
+                        const next = new Set(consented);
+                        if (event.currentTarget.checked) next.add(String(instance.id));
+                        else next.delete(String(instance.id));
+                        setConsented(next);
+                      }}
+                    />
+                    <OctantButton
+                      aria-label={`Use Octant's copy for ${instance.displayName}`}
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={!agreed || managedPath === undefined || busy}
+                      onClick={() => {
+                        if (managedPath === undefined) return;
+                        void props.onChangeBinary(instance.id, managedPath);
+                      }}
+                    >
+                      Use Octant's copy
+                    </OctantButton>
+                  </label>
                 </SettingRow>
               );
             })}
