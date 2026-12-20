@@ -989,9 +989,11 @@ exports register the same drawing:
   computer, a public link or a language.
 - The tower (`HostTower`) for the computer a thread runs on; a desktop, tablet
   or phone glyph is a kind of device or a viewport. The Environment button and
-  the Environment tab draw a toolbox (`EnvironmentCard`), the card of what the
-  thread runs with, so the tower stays the computer (maintainer decision,
-  2026-12-10). A local server that is
+  the Environment tab draw a cube (`EnvironmentCard`), the one place the
+  thread runs in, so the tower stays the computer (maintainer decision,
+  2026-12-10). The toolbox drawn there first held a handle, a latch and a belt
+  in twelve pixels and read as a smudge beside the two panel toggles; the cube
+  is one closed shape at their weight (2026-12-20). A local server that is
   listening draws the live mark (`Radio`), not the tower.
 - Maximize and restore the side panel: the diagonal arrows pointing out and in
   (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).

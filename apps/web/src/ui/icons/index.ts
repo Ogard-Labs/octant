@@ -179,6 +179,7 @@ import {
 } from "@fluentui/react-icons/headless/svg/compose";
 import { Connector16Regular } from "@fluentui/react-icons/headless/svg/connector";
 import { Copy16Regular } from "@fluentui/react-icons/headless/svg/copy";
+import { Cube16Regular } from "@fluentui/react-icons/headless/svg/cube";
 import { Cursor16Regular } from "@fluentui/react-icons/headless/svg/cursor";
 import { CursorHover16Regular } from "@fluentui/react-icons/headless/svg/cursor-hover";
 import {
@@ -409,7 +410,6 @@ import {
   TicketDiagonal24Filled,
 } from "@fluentui/react-icons/headless/svg/ticket-diagonal";
 import { Timer16Regular } from "@fluentui/react-icons/headless/svg/timer";
-import { Toolbox16Regular } from "@fluentui/react-icons/headless/svg/toolbox";
 import { VehicleTruckProfile16Regular } from "@fluentui/react-icons/headless/svg/vehicle-truck-profile";
 import { Video16Regular } from "@fluentui/react-icons/headless/svg/video";
 import { Warning12Regular, Warning16Regular } from "@fluentui/react-icons/headless/svg/warning";
@@ -609,10 +609,12 @@ export const Download = /* @__PURE__ */ makeIcon("download", {
   16: ArrowDownload16Regular,
 });
 // The Environment button in a thread's header and the side panel's Environment
-// tab: the toolbox of what the thread runs on. The tower (HostTower) stays the
-// computer (maintainer decision, 2026-12-10).
+// tab: the cube, the one place a thread runs in. The tower (HostTower) stays
+// the computer (maintainer decision, 2026-12-10). The toolbox drawn here first
+// held a handle, a latch and a belt in twelve pixels and read as a smudge
+// beside the two panel toggles.
 export const EnvironmentCard = /* @__PURE__ */ makeIcon("environment-card", {
-  16: Toolbox16Regular,
+  16: Cube16Regular,
 });
 export const Ellipsis = /* @__PURE__ */ makeIcon(
   "ellipsis",
