@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas-identity";
 import {
   decodeCanvasSkillContribution,
   decodeCanvasSkillLook,
@@ -28,7 +29,9 @@ describe("the Canvas skill authoring surface", () => {
     expect(() =>
       decodeCanvasSkillTemplate({ ...template, look: { name: "Typo", brand: misspelt.brand } }),
     ).toThrow();
-    expect(() => decodeCanvasSkillTemplate({ ...template, schemaVersion: 37 })).toThrow();
+    expect(() =>
+      decodeCanvasSkillTemplate({ ...template, schemaVersion: CANVAS_SCHEMA_VERSION + 1 }),
+    ).toThrow();
     expect(() =>
       decodeCanvasSkillTemplate({
         ...template,

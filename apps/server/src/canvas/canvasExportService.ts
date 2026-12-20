@@ -34,6 +34,7 @@ import {
   type CanvasExportDelivery,
   type CanvasExportFrameTheme,
   type CanvasExportOfferList,
+  type CanvasExportTargetOffer,
   type CanvasExportPictureFormat,
   type CanvasExportRecorded,
   type CanvasExportNoticeDismissResult,
@@ -61,7 +62,14 @@ import {
   type CanvasExportActivationFacts,
 } from "@octant/plugin-host/canvas-export-contributions";
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
-import { canvasExportPictureFileNames, referencedBundledDesignFonts } from "@octant/domain";
+import {
+  buildCanvasDeckPptx,
+  CANVAS_DECK_SLIDE_SIZE,
+  canvasDeckSlideBlocks,
+  canvasDeckSlideTitle,
+  canvasExportPictureFileNames,
+  referencedBundledDesignFonts,
+} from "@octant/domain";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { Schema } from "effect";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
@@ -225,11 +233,14 @@ export class CanvasExportService {
       canvasId: document.canvasId,
       versionId: document.versionId,
       sequence: document.sequence,
-      targets: offerCanvasExportTargets(
-        this.#targets(canvasId).map((binding) => ({
-          contribution: binding.target.contribution,
-          facts: binding.facts,
-        })),
+      targets: offeredForDocument(
+        offerCanvasExportTargets(
+          this.#targets(canvasId).map((binding) => ({
+            contribution: binding.target.contribution,
+            facts: binding.facts,
+          })),
+        ),
+        presentsDeck(document),
       ),
       unconfirmed: (this.#unconfirmed.get(String(canvasId)) ?? [])
         .slice(-CANVAS_EXPORT_UNCONFIRMED_NOTICE_MAX)
@@ -826,11 +837,15 @@ export class CanvasExportService {
   }
 
   /**
-   * A document picture with the images and fonts its image blocks and designs
-   * show, resolved under the version's provenance as the thread resolves them.
+   * A document or deck picture with the images and fonts its image blocks and
+   * designs show, resolved under the version's provenance as the thread
+   * resolves them.
    */
   async #withDocumentImages(
-    subject: Extract<CanvasExportPictureRequest["subject"], { readonly kind: "document" }>,
+    subject: Extract<
+      CanvasExportPictureRequest["subject"],
+      { readonly kind: "document" } | { readonly kind: "slides" }
+    >,
     document: Pick<CanvasExportDocument, "canvasId" | "versionId">,
     designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
   ): Promise<CanvasExportPictureRequest["subject"]> {
@@ -869,6 +884,8 @@ export class CanvasExportService {
       });
     }
     if (designAssets.length === 0) return subject;
+    // A deck's slides draw their designs still, so they need no running page.
+    if (subject.kind === "slides") return { ...subject, designAssets };
     // A running design is drawn from its own page, so that page is built
     // again with the images and fonts it shows, as the agent's preview builds it.
     const designPages = subject.definition.blocks
@@ -904,17 +921,30 @@ export class CanvasExportService {
       );
     }
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
-    const picked = pictureSubject(document, frameTheme, designFonts);
-    if (picked.kind === "refused") return picked;
+    const chosen = pictureSubject(document, frameTheme, designFonts);
+    if (chosen.kind === "refused") return chosen;
+    // A PowerPoint file is a deck's slides alone; the designs it does not
+    // place stay in the PNG and PDF forms.
+    if (format === "pptx" && chosen.kind !== "slides") {
+      return refused("refused", NO_DECK_FOR_POWERPOINT);
+    }
+    const picked =
+      format === "pptx" && chosen.kind === "slides"
+        ? {
+            kind: chosen.kind,
+            definition: chosen.definition,
+            deckBlockId: chosen.deckBlockId,
+          }
+        : chosen;
     const imaged =
-      picked.kind === "document"
+      picked.kind === "document" || picked.kind === "slides"
         ? await this.#withDocumentImages(picked, document, designFonts)
         : picked;
     const lookFonts = await this.#resolveLookFonts(document);
     const subject =
       lookFonts.length === 0 || imaged.kind === "frames" ? imaged : { ...imaged, lookFonts };
     const drawn = await renderer.renderPictures({
-      format,
+      format: format === "pptx" ? "png" : format,
       theme: frameTheme?.scheme ?? "light",
       subject,
     });
@@ -928,8 +958,24 @@ export class CanvasExportService {
             : "The browser could not draw this Canvas.",
       );
     }
-    const names = canvasExportPictureFileNames(document.title, format, drawn.files.length);
-    const files = drawn.files.map((bytes, index) => ({
+    const slides = subject.kind === "slides" ? deckSlides(subject) : [];
+    const written =
+      format === "pptx"
+        ? [
+            buildCanvasDeckPptx({
+              title: document.title,
+              slides: drawn.files.map((picture, index) => ({
+                title: slides[index]?.title ?? `Slide ${String(index + 1)}`,
+                picture,
+                width: CANVAS_DECK_SLIDE_SIZE.width,
+                height: CANVAS_DECK_SLIDE_SIZE.height,
+              })),
+              modifiedAt: new Date(this.#clock()),
+            }),
+          ]
+        : drawn.files;
+    const names = canvasExportPictureFileNames(document.title, format, written.length);
+    const files = written.map((bytes, index) => ({
       name: names[index] ?? `${String(index + 1)}.${format}`,
       bytes,
     }));
@@ -945,7 +991,7 @@ export class CanvasExportService {
         : subject.kind === "frames"
           ? subject.frames.length
           : subject.kind === "slides"
-            ? subject.slides.length + (subject.frames?.length ?? 0)
+            ? slides.length + (subject.frames?.length ?? 0)
             : undefined;
     return {
       kind: "pictures",
@@ -956,11 +1002,9 @@ export class CanvasExportService {
       card: {
         files: files.map((file) => ({ name: file.name, byteLength: file.bytes.length })),
         ...(pages === undefined ? {} : { pages }),
-        ...(subject.kind === "frames" ? { drawsDesignFrames: true as const } : {}),
-        ...(subject.kind === "slides" &&
-        subject.slides.some((slide) =>
-          slide.definition.blocks.some((block) => block.kind === "design"),
-        )
+        ...(subject.kind === "frames" ||
+        (subject.kind === "slides" &&
+          (slides.some((slide) => slide.design) || (subject.frames?.length ?? 0) > 0))
           ? { drawsDesignFrames: true as const }
           : {}),
       },
@@ -1058,6 +1102,51 @@ function renderText(
 }
 
 /**
+ * The slides a deck's picture export draws, in order: each one's name for a
+ * PowerPoint file's outline, and whether it shows a design's frame.
+ */
+function deckSlides(
+  subject: Extract<CanvasExportPictureRequest["subject"], { readonly kind: "slides" }>,
+): ReadonlyArray<{ readonly title: string; readonly design: boolean }> {
+  const deck = subject.definition.blocks.find(
+    (block): block is Extract<CanvasBlock, { kind: "deck" }> =>
+      block.kind === "deck" && block.blockId === subject.deckBlockId,
+  );
+  if (deck === undefined) return [];
+  return canvasDeckSlideBlocks(deck, subject.definition.blocks).map((entry, index) => ({
+    title: canvasDeckSlideTitle(entry, index + 1),
+    design: entry.block.kind === "design",
+  }));
+}
+
+const NO_DECK_FOR_POWERPOINT = "Only a deck exports to PowerPoint. This Canvas holds none.";
+
+/** Whether a picture export of this Canvas draws a deck's slides (`pictureSubject`). */
+function presentsDeck(document: CanvasExportDocument): boolean {
+  return (
+    document.definition !== undefined && document.blocks.some((block) => block.kind === "deck")
+  );
+}
+
+/**
+ * A PowerPoint file is a deck's slides alone, so a Canvas without a deck is
+ * not offered one. A destination that takes nothing else says why.
+ */
+function offeredForDocument(
+  targets: ReadonlyArray<CanvasExportTargetOffer>,
+  holdsDeck: boolean,
+): ReadonlyArray<CanvasExportTargetOffer> {
+  if (holdsDeck) return targets;
+  return targets.map((target): CanvasExportTargetOffer => {
+    if (!target.formats.includes("pptx")) return target;
+    const formats = target.formats.filter((format) => format !== "pptx");
+    return formats.length > 0 || target.status !== "ready"
+      ? { ...target, formats }
+      : { ...target, formats, status: "refused", message: NO_DECK_FOR_POWERPOINT };
+  });
+}
+
+/**
  * What a picture export draws: every device-size frame of every design, each
  * the standalone page the HTML export writes for it, or — when the Canvas
  * holds none — the document itself, with a running design's page built as
@@ -1073,66 +1162,19 @@ function pictureSubject(
   designFonts?: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>>,
 ): CanvasExportPictureRequest["subject"] | CanvasExportRefusal {
   // A Canvas that holds a deck presents it: the deck's slides are the
-  // subject, one sheet each, so a picture export is one deck page per slide.
+  // subject, one 1920 by 1080 sheet each, so a picture export is one deck
+  // page per slide.
   const deck = document.blocks.find(
     (block): block is Extract<CanvasBlock, { kind: "deck" }> => block.kind === "deck",
   );
-  if (deck !== undefined && document.definition !== undefined) {
-    const byId = new Map(
-      document.blocks.map((block) => [String(block.blockId), block as CanvasBlock]),
-    );
-    const slides: Array<{
-      definition: CanvasDefinition;
-      designAssets?: ReadonlyArray<{
-        readonly blockId: string;
-        readonly assets: ReadonlyArray<CanvasDesignAssetResolution>;
-        readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
-      }>;
-    }> = [];
-    for (const slide of deck.slides) {
-      const placed = byId.get(String(slide.blockId));
-      if (placed === undefined) continue;
-      let block = placed;
-      if (placed.kind === "design" && slide.frameId !== undefined) {
-        // A design slide shows the one frame the deck names, so the block the
-        // slide's page draws carries that frame alone.
-        block = {
-          ...placed,
-          frames: placed.frames.filter((frame) => String(frame.frameId) === String(slide.frameId)),
-        };
-      }
-      if (placed.kind === "mockup" && slide.variantId !== undefined) {
-        // A mockup slide shows the one variant the deck names; the block's
-        // other variants stay on the screen, not on this slide.
-        const variant = placed.variants?.find(
-          (candidate) => String(candidate.variantId) === String(slide.variantId),
-        );
-        if (variant !== undefined) {
-          block = { ...placed, variants: [variant] };
-        }
-      }
-      const slideFaces =
-        placed.kind === "design" ? designFonts?.get(String(placed.blockId)) : undefined;
-      slides.push({
-        definition: {
-          ...document.definition,
-          title: placed.kind === "design" || placed.kind === "mockup" ? placed.title : deck.title,
-          blocks: [block],
-        },
-        ...(slideFaces === undefined || slideFaces.length === 0
-          ? {}
-          : {
-              designAssets: [
-                { blockId: String(placed.blockId), assets: [], resolvedFonts: slideFaces },
-              ],
-            }),
-      });
-    }
-    if (slides.length > 0) {
+  const definition = document.definition;
+  if (deck !== undefined && definition !== undefined) {
+    const entries = canvasDeckSlideBlocks(deck, definition.blocks);
+    if (entries.length > 0) {
       // A design the deck does not place keeps its own sheets after the
       // deck's slides, so presenting one Canvas drops no screens it holds
       // beside it.
-      const named = new Set(deck.slides.map((slide) => String(slide.blockId)));
+      const named = new Set(entries.map((entry) => String(entry.block.blockId)));
       const loose: CanvasExportPictureFrame[] = [];
       for (const block of document.blocks) {
         if (
@@ -1166,7 +1208,8 @@ function pictureSubject(
       }
       return {
         kind: "slides",
-        slides,
+        definition,
+        deckBlockId: deck.blockId,
         ...(loose.length === 0 ? {} : { frames: loose }),
       };
     }
@@ -1197,7 +1240,6 @@ function pictureSubject(
     }
   }
   if (frames.length > 0) return { kind: "frames", frames };
-  const definition = document.definition;
   if (definition === undefined) {
     return refused("unavailable", "This Canvas cannot be drawn as a picture on this host.");
   }

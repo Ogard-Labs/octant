@@ -332,7 +332,11 @@ export function createCanvasPreviewService(
           .map((d) => ({ blockId: d.blockId, elements: d.elements ?? [] }));
         const measured = {
           ...base,
-          warnings: [...warnings, ...canvasPreviewDesignWarnings(rendered.designs), ...pastCap],
+          warnings: [
+            ...warnings,
+            ...canvasPreviewDesignWarnings(rendered.designs, definition.blocks),
+            ...pastCap,
+          ],
           ...(designMeasurements.length === 0 ? {} : { designMeasurements }),
         };
         if (!request.imagesInToolResults) {

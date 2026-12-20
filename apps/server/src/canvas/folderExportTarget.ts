@@ -64,7 +64,7 @@ export function createFolderExportTarget(dependencies: FolderExportTargetDepende
       kind: "canvas-export-contribution",
       targetId: FOLDER_EXPORT_TARGET_ID,
       label: FOLDER_EXPORT_TARGET_LABEL,
-      formats: ["markdown", "html", "png", "pdf"],
+      formats: ["markdown", "html", "png", "pdf", "pptx"],
     }),
 
     describeDestination(output) {

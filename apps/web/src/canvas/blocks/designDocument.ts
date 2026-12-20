@@ -307,6 +307,18 @@ export function designDocument(
     readonly theme?: DesignFrameThemeValues;
     /** Where each declared asset is drawn from, from `designAssetUrls`. */
     readonly assetUrls?: ReadonlyMap<string, string>;
+    /**
+     * Rules the host writes after the author's: a slide's builds and its
+     * position (`canvasDeckBuildStyles`, `canvasDeckSlideLabelStyle`). They
+     * are made from tokens the host checked, never from frame markup.
+     */
+    readonly hostStyles?: string;
+    /**
+     * Attributes the page's root starts with: a slide's first build step, so
+     * its first paint is never the finished slide. The host sets later values
+     * on the live page.
+     */
+    readonly rootAttributes?: Readonly<Record<string, string | null | undefined>>;
   } = {},
 ): string {
   const isDocument = block.size === "document";
@@ -330,7 +342,7 @@ export function designDocument(
     .join("");
   return [
     "<!doctype html>",
-    '<html><head><meta charset="utf-8">',
+    `<html${rootAttributeMarkup(options.rootAttributes)}><head><meta charset="utf-8">`,
     `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`,
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
@@ -338,6 +350,9 @@ export function designDocument(
     // The host refuses a stylesheet that closes its element; this keeps that
     // true for a document that reached the renderer some other way.
     `<style>${withAssets(block.styles ?? "", options.assetUrls).replace(/<\/style/gi, "<\\/style")}</style>`,
+    options.hostStyles === undefined || options.hostStyles === ""
+      ? ""
+      : `<style>${options.hostStyles.replace(/<\/style/gi, "<\\/style")}</style>`,
     `</head><body>${frames}</body></html>`,
   ].join("");
 }
@@ -389,6 +404,22 @@ function workspaceStyles(
 /** The host admits only fragment links, so every `href=` here starts with `#`. */
 function withOwnAddress(html: string): string {
   return html.replace(/([\s/"'](?:xlink:)?href\s*=\s*["']?\s*)#/gi, "$1about:srcdoc#");
+}
+
+/** Only a host's own `data-` names are written; any other is left out. */
+const ROOT_ATTRIBUTE_NAME = /^data-[a-z][a-z0-9-]*$/;
+
+function rootAttributeMarkup(
+  attributes: Readonly<Record<string, string | null | undefined>> | undefined,
+): string {
+  if (attributes === undefined) return "";
+  return Object.entries(attributes)
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && ROOT_ATTRIBUTE_NAME.test(entry[0]),
+    )
+    .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
+    .join("");
 }
 
 function escapeAttribute(value: string): string {

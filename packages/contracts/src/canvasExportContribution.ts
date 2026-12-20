@@ -24,6 +24,7 @@ export const CanvasExportFormat = Schema.Literals([
   "share-document",
   "pdf",
   "png",
+  "pptx",
 ]);
 export type CanvasExportFormat = typeof CanvasExportFormat.Type;
 

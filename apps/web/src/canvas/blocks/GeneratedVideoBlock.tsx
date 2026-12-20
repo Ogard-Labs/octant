@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import type { CanvasVideoBlock } from "@octant/contracts/canvas";
 import type { CanvasVideoTicketStart } from "@octant/client-runtime/canvas-client";
 
@@ -21,7 +21,8 @@ export function GeneratedVideoBlock({
   block,
   runtime,
 }: {
-  readonly block: Pick<CanvasVideoBlock, "blockId" | "alt" | "caption">;
+  readonly block: Pick<CanvasVideoBlock, "blockId" | "alt" | "caption"> &
+    Partial<Pick<CanvasVideoBlock, "posterAt">>;
   readonly runtime: CanvasVideoRuntime | undefined;
 }) {
   const [state, setState] = useState<PlaybackState>(
@@ -29,6 +30,9 @@ export function GeneratedVideoBlock({
       ? { kind: "unavailable", reason: "Video unavailable" }
       : { kind: "loading" },
   );
+  // Whether the clip has played since it loaded, so the poster moment is
+  // shown only before the first Play.
+  const played = useRef(false);
 
   useEffect(() => {
     if (runtime === undefined) {
@@ -36,6 +40,7 @@ export function GeneratedVideoBlock({
       return;
     }
     setState({ kind: "loading" });
+    played.current = false;
     let active = true;
     runtime
       .ticket(String(block.blockId))
@@ -55,6 +60,23 @@ export function GeneratedVideoBlock({
     };
   }, [block.blockId, runtime]);
 
+  // A poster moment opens the player on that frame. The clip's address stays
+  // plain, as a media fragment would also start playback there: the first
+  // Play goes back to the start, unless the person moved the playhead first.
+  const posterAt = block.posterAt;
+  const posterMoment = (video: HTMLVideoElement) =>
+    Number.isFinite(video.duration) ? Math.min(posterAt ?? 0, video.duration) : (posterAt ?? 0);
+  const showPoster = (event: SyntheticEvent<HTMLVideoElement>) => {
+    if (posterAt === undefined || played.current) return;
+    event.currentTarget.currentTime = posterMoment(event.currentTarget);
+  };
+  const startFromBeginning = (event: SyntheticEvent<HTMLVideoElement>) => {
+    if (posterAt === undefined || played.current) return;
+    played.current = true;
+    const video = event.currentTarget;
+    if (Math.abs(video.currentTime - posterMoment(video)) < 0.05) video.currentTime = 0;
+  };
+
   return (
     <figure className="canvas-block__image canvas-block__video">
       {state.kind === "ready" ? (
@@ -62,6 +84,8 @@ export function GeneratedVideoBlock({
           aria-label={block.alt}
           className="canvas-block__video-player"
           controls
+          onLoadedMetadata={showPoster}
+          onPlay={startFromBeginning}
           preload="metadata"
           src={state.url}
         />

@@ -80,6 +80,7 @@ import {
   type CanvasSourceId,
 } from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
+import { canvasDeckBuildAnchors } from "./canvasDeckKit";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
 import {
@@ -218,6 +219,7 @@ export type CanvasPolicyRejectionCode =
   | "diagram-group-nesting-cycle"
   | "diagram-group-depth-exceeded"
   | "design-brand-refused"
+  | "design-library-refused"
   | "flow-screens-budget-exceeded"
   | "flow-edges-budget-exceeded"
   | "duplicate-flow-screen"
@@ -245,6 +247,9 @@ export type CanvasPolicyRejectionCode =
   | "deck-slide-frame-missing"
   | "deck-slide-variant-missing"
   | "deck-slide-design-refused"
+  | "deck-slide-layout-refused"
+  | "deck-build-anchor-missing"
+  | "duplicate-deck-build"
   | "block-placed-twice"
   | "map-empty"
   | "map-markers-budget-exceeded"
@@ -1236,8 +1241,8 @@ function validatePlacedOnce(definition: CanvasDefinition): void {
  * A brand is chosen with `theme: "brand"` and holds only values that may be
  * written into a frame's stylesheet. Either half without the other would draw
  * as something the author did not write, so each is refused alone. A running
- * design is served as the author's own page, which the reader's renderer does
- * not write tokens into, so it cannot take a brand.
+ * design takes its brand too: the host writes the same checked tokens into
+ * the page it serves, ahead of the author's stylesheet.
  */
 function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
   if (block.brand === undefined) {
@@ -1255,12 +1260,6 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
       `Canvas design ${block.blockId} declares brand tokens; choose theme "brand" to draw with them.`,
     );
   }
-  if (block.runsScript === true) {
-    reject(
-      "design-run-refused",
-      `Canvas design ${block.blockId} runs script and is drawn as its own page; leave out its brand and style it in the design.`,
-    );
-  }
   // A brand may name a face the design declares, which travels with it.
   const declared = designDeclaredFamilies(block.fonts);
   for (const [name, value] of Object.entries(block.brand)) {
@@ -1268,6 +1267,27 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
     if (refusal !== undefined) {
       reject("design-brand-refused", `Canvas design ${block.blockId} brand ${refusal}.`);
     }
+  }
+}
+
+/**
+ * The kit libraries are written into a page only ahead of its own script, so
+ * a design that runs none has nothing to give them, and each is written once.
+ */
+function validateDesignLibraries(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
+  const libraries = block.libraries ?? [];
+  if (libraries.length === 0) return;
+  if (block.runsScript !== true) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} names kit libraries but runs no script; set runsScript to use them.`,
+    );
+  }
+  if (new Set(libraries).size !== libraries.length) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} names a kit library twice; name each once.`,
+    );
   }
 }
 
@@ -1340,6 +1360,7 @@ function validateDesign(
     );
   }
   validateDesignBrand(block);
+  validateDesignLibraries(block);
   const assetIds = new Set<string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
@@ -1518,6 +1539,7 @@ function validateDeck(
         );
       }
     }
+    if (placed !== undefined) validateDeckSlideDress(name, slide, placed);
     if (placed?.kind === "mockup") {
       if (placed.variants !== undefined && slide.variantId === undefined) {
         reject(
@@ -1534,6 +1556,63 @@ function validateDeck(
           `${name} shows variant ${String(slide.variantId)}, which mockup ${String(slide.blockId)} does not declare.`,
         );
       }
+    }
+  }
+}
+
+/**
+ * A slide's layout, takeaway, and builds fit what it shows. A design slide
+ * lays itself out with the kit's classes and states its own takeaway, so it
+ * takes neither a layout nor a takeaway; a big number is a metric's value.
+ * Every build names an anchor the slide draws, once: a `data-octant-id` in
+ * the design's frame, or a node, edge, group, series, or row of a typed
+ * block. A build that named nothing would be a step that shows nothing.
+ */
+function validateDeckSlideDress(
+  name: string,
+  slide: Extract<CanvasBlock, { readonly kind: "deck" }>["slides"][number],
+  placed: CanvasBlock,
+): void {
+  if (placed.kind === "design" && slide.layout !== undefined) {
+    reject(
+      "deck-slide-layout-refused",
+      `${name} gives design slide ${String(slide.slideId)} a layout; a design slide lays itself out with the slide kit's classes.`,
+    );
+  }
+  if (placed.kind === "design" && slide.takeaway !== undefined) {
+    reject(
+      "deck-slide-layout-refused",
+      `${name} gives design slide ${String(slide.slideId)} a takeaway; write it on the slide itself.`,
+    );
+  }
+  if (slide.layout === "big-number" && placed.kind !== "metric") {
+    reject(
+      "deck-slide-layout-refused",
+      `${name} draws slide ${String(slide.slideId)} as a big number, which shows a metric's value; it shows a ${placed.kind} block.`,
+    );
+  }
+  if (slide.builds === undefined) return;
+  const frame =
+    placed.kind === "design"
+      ? placed.frames.find((candidate) => String(candidate.frameId) === String(slide.frameId))
+      : undefined;
+  const anchors = canvasDeckBuildAnchors(placed, frame?.html);
+  const seen = new Set<string>();
+  for (const build of slide.builds) {
+    if (seen.has(build.anchor)) {
+      reject(
+        "duplicate-deck-build",
+        `${name} reveals ${build.anchor} twice on slide ${String(slide.slideId)}.`,
+      );
+    }
+    seen.add(build.anchor);
+    if (!anchors.has(build.anchor)) {
+      reject(
+        "deck-build-anchor-missing",
+        anchors.size === 0
+          ? `${name} builds slide ${String(slide.slideId)}, but a ${placed.kind} slide has nothing to reveal step by step.`
+          : `${name} builds ${build.anchor} on slide ${String(slide.slideId)}, which the slide does not draw.`,
+      );
     }
   }
 }

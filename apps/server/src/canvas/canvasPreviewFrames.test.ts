@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   boundedFrameReading,
   boundedScriptErrors,
+  boundedSlideReading,
   designFrameReadings,
   measureDesignFrame,
   readFramesWithinBudget,
@@ -366,5 +367,57 @@ describe("a design drawn as flow screens", () => {
         contrast: [],
       },
     ]);
+  });
+});
+
+describe("slide readings", () => {
+  const header = { text: "Platform review", x: 96, y: 72, width: 1728, height: 34 };
+  it("keeps a slide's reading in the shape and bounds asked for", () => {
+    expect(
+      boundedSlideReading({
+        frameId: "intro",
+        opening: true,
+        small: { text: "Source: internal", fontPx: 18, minimumPx: 24 },
+        outside: "Edge",
+        unscrimmed: "Over the photo",
+        header,
+        footer: { ...header, y: 1000 },
+      }),
+    ).toEqual({
+      frameId: "intro",
+      opening: true,
+      small: { text: "Source: internal", fontPx: 18, minimumPx: 24 },
+      outside: "Edge",
+      unscrimmed: "Over the photo",
+      header,
+      footer: { ...header, y: 1000 },
+    });
+  });
+
+  it("drops what a frame's script could have forged out of shape", () => {
+    expect(boundedSlideReading({ frameId: "bad id!" })).toBeUndefined();
+    expect(boundedSlideReading("slide")).toBeUndefined();
+    const reading = boundedSlideReading({
+      frameId: "intro",
+      opening: "yes",
+      // Text at the floor is not small, and a floor the kit never sets is refused.
+      small: { text: "Fine", fontPx: 32, minimumPx: 32 },
+      outside: 7,
+      header: { text: "Platform review", x: "96", y: 72, width: 1, height: 1 },
+      footer: { ...header, width: Number.POSITIVE_INFINITY },
+    });
+    expect(reading).toEqual({ frameId: "intro", opening: false });
+    expect(
+      boundedSlideReading({ frameId: "a", small: { text: "x", fontPx: 10, minimumPx: 12 } }),
+    ).toEqual({ frameId: "a", opening: false });
+  });
+
+  it("reads a frame drawn twice, in its design and in a deck's thumbnail, as one slide", () => {
+    const slide = { frameId: "intro", opening: false, outside: "Edge" };
+    const reading = designFrameReadings([
+      { overflow: [], contrast: [], slides: [slide] },
+      { overflow: [], contrast: [], slides: [slide] },
+    ]);
+    expect(reading.slides).toEqual([slide]);
   });
 });

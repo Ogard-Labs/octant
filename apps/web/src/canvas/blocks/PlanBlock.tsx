@@ -17,6 +17,7 @@ import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantMenu } from "../../ui/base/OctantMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
+import { useCanvasStill } from "./canvasStill";
 import { canvasPlanDependencyOrder, layoutCanvasPlanGantt } from "@octant/domain";
 import { TimelineList, type TimelineEntry } from "./StructuredBlocks";
 
@@ -92,6 +93,9 @@ export function PlanBlock({
   readonly block: CanvasPlanBlock;
   readonly runtime?: PlanTaskRuntime;
 }) {
+  // A still plan (a slide) shows its authored view, with no switch to
+  // another, no status to change, and no task to start.
+  const still = useCanvasStill();
   const [view, setView] = useState<CanvasPlanView>(authored.view ?? "checklist");
   const [chosen, setChosen] = useState<ReadonlyMap<string, CanvasPlanTaskStatus>>(new Map());
   const [notice, setNotice] = useState<string>();
@@ -104,7 +108,7 @@ export function PlanBlock({
       return status === undefined ? task : { ...task, status };
     }),
   };
-  const onSetStatus = runtime?.onSetStatus;
+  const onSetStatus = still ? undefined : runtime?.onSetStatus;
   const setStatus: SetStatus | undefined =
     onSetStatus === undefined
       ? undefined
@@ -127,7 +131,7 @@ export function PlanBlock({
               setNotice(result.message);
             });
         };
-  const onStartTask = runtime?.onStartTask;
+  const onStartTask = still ? undefined : runtime?.onStartTask;
   const actions: PlanTaskActions = {
     setStatus,
     startTask: onStartTask === undefined ? undefined : (task) => onStartTask(authored.title, task),
@@ -140,21 +144,23 @@ export function PlanBlock({
         <span className="canvas-plan__progress">
           {done} of {block.tasks.length} done
         </span>
-        <OctantToggleGroup<CanvasPlanView>
-          aria-label="Plan view"
-          className="canvas-plan__views"
-          onValueChange={(value) => {
-            const selected = value[0];
-            if (selected !== undefined) setView(selected);
-          }}
-          value={[view]}
-        >
-          {(["checklist", "kanban", "timeline", "gantt"] as const).map((option) => (
-            <OctantToggleGroupItem key={option} value={option}>
-              {VIEW_LABEL[option]}
-            </OctantToggleGroupItem>
-          ))}
-        </OctantToggleGroup>
+        {still ? null : (
+          <OctantToggleGroup<CanvasPlanView>
+            aria-label="Plan view"
+            className="canvas-plan__views"
+            onValueChange={(value) => {
+              const selected = value[0];
+              if (selected !== undefined) setView(selected);
+            }}
+            value={[view]}
+          >
+            {(["checklist", "kanban", "timeline", "gantt"] as const).map((option) => (
+              <OctantToggleGroupItem key={option} value={option}>
+                {VIEW_LABEL[option]}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+        )}
       </div>
       {notice === undefined ? null : (
         <p className="canvas-plan__notice" role="status">

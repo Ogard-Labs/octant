@@ -4,6 +4,7 @@ import { layoutCanvasSankey, sankeyNodeLabels } from "@octant/domain/canvas-sank
 import { ChartTooltip, type ChartTooltipAnchor } from "../ChartTooltip";
 import { formatTick, niceAxis } from "../chartGeometry";
 import { formatCanvasValue } from "../canvasRuntime";
+import { useCanvasStill } from "./canvasStill";
 
 /**
  * Funnel, radar, and sankey charts.
@@ -100,6 +101,7 @@ function FunnelChart({
   readonly width: number;
   readonly label: string;
 }) {
+  const still = useCanvasStill();
   const [hover, setHover] = useState<number | undefined>(undefined);
   const series = block.series[0];
   const points = series?.points ?? [];
@@ -112,7 +114,7 @@ function FunnelChart({
     FUNNEL_ROW,
     points.length * FUNNEL_ROW + (points.length - 1) * FUNNEL_GAP,
   );
-  const keyboard = points.length <= MAX_INTERACTIVE_MARKS;
+  const keyboard = !still && points.length <= MAX_INTERACTIVE_MARKS;
   const bars = points.map((point, index) => {
     const barWidth = Math.max(2, clampUnit(first > 0 ? point.y / first : 0) * barRoom);
     const top = index * (FUNNEL_ROW + FUNNEL_GAP);
@@ -237,6 +239,7 @@ function RadarChart({
   readonly width: number;
   readonly label: string;
 }) {
+  const still = useCanvasStill();
   const [hover, setHover] = useState<number | undefined>(undefined);
   const axes = block.series[0]?.points.map((point) => String(point.x)) ?? [];
   const visible = block.series
@@ -266,7 +269,7 @@ function RadarChart({
       })
       .join(" ");
   const markCount = block.series.length * axes.length;
-  const keyboard = markCount <= MAX_INTERACTIVE_MARKS;
+  const keyboard = !still && markCount <= MAX_INTERACTIVE_MARKS;
   const anchor: ChartTooltipAnchor | undefined =
     hover === undefined
       ? undefined
@@ -436,6 +439,7 @@ function SankeyChart({
   readonly width: number;
   readonly label: string;
 }) {
+  const still = useCanvasStill();
   const [hover, setHover] = useState<
     { readonly kind: "link" | "node"; readonly index: number } | undefined
   >(undefined);
@@ -472,7 +476,7 @@ function SankeyChart({
     nodeWidth: SANKEY_NODE_WIDTH,
     nodeGap,
   });
-  const keyboard = layout.links.length + layout.nodes.length <= MAX_INTERACTIVE_MARKS;
+  const keyboard = !still && layout.links.length + layout.nodes.length <= MAX_INTERACTIVE_MARKS;
   const hue = (name: string) => hueOf.get(name) ?? 0;
   const nodeReading = (inflow: number, outflow: number) =>
     [

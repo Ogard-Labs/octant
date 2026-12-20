@@ -348,6 +348,17 @@ export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
 // Version 36 lets a choice block name the Canvas behind an option as a look
 // or a template the person can keep once they choose it (`candidates`).
 export const CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION = 36;
+// Version 37 adds what a finished deck needs: a slide's title, takeaway,
+// layout, and builds; a deck's transition, header, and footer; the wider set
+// of kinds a slide may show; an image block's focus and aspect; and a video
+// block's poster moment.
+export const CANVAS_DECK_KIT_SCHEMA_VERSION = 37;
+// Version 38 lets a running design wear its own brand, which the host writes
+// into the page it serves, and name the libraries of the offline kit, which
+// the host writes in ahead of its script.
+export const CANVAS_RUNNING_KIT_SCHEMA_VERSION = 38;
+// A generated clip runs seconds to minutes; an hour bounds a poster moment.
+export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -2872,6 +2883,15 @@ export const CanvasDesignFont = Schema.Struct({
 });
 export type CanvasDesignFont = typeof CanvasDesignFont.Type;
 
+/**
+ * The libraries of the offline kit a running design may name, in the order
+ * the host writes them into its page: three.js (`THREE`), D3 (`d3`), and
+ * anime.js (`anime`), each a global its script reads.
+ */
+export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime"] as const;
+export const CanvasDesignKitLibrary = Schema.Literals(CANVAS_DESIGN_KIT_LIBRARIES);
+export type CanvasDesignKitLibrary = typeof CanvasDesignKitLibrary.Type;
+
 export const CanvasDesignBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("design"),
@@ -2880,6 +2900,13 @@ export const CanvasDesignBlock = Schema.Struct({
   theme: Schema.optional(CanvasDesignTheme),
   brand: Schema.optional(CanvasDesignBrand),
   runsScript: Schema.optional(Schema.Literal(true)),
+  /** The kit libraries a running design's script uses, from version 38. */
+  libraries: Schema.optional(
+    Schema.Array(CanvasDesignKitLibrary).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_DESIGN_KIT_LIBRARIES.length),
+    ),
+  ),
   styles: Schema.optional(CanvasDesignMarkup),
   assets: Schema.optional(
     Schema.Array(CanvasDesignAsset).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS)),
@@ -3278,8 +3305,8 @@ export function canvasFlowUsesAnnotations(block: {
 // its block's one definition, comments, and identity, and Present walks the
 // set across blocks.
 
-/** The block kinds a slide may show. */
-export const CANVAS_DECK_SLIDE_KINDS = [
+/** The block kinds a slide could show before schema version 37. */
+export const CANVAS_DECK_LEGACY_SLIDE_KINDS = [
   "design",
   "mockup",
   "chart",
@@ -3288,12 +3315,81 @@ export const CANVAS_DECK_SLIDE_KINDS = [
   "progress",
   "status",
 ] as const;
+
+/**
+ * The block kinds a slide may show. From schema version 37 a slide may also
+ * show the diagram family, an image, math, a map, a plan, or rich text, each
+ * drawn inside a slide layout with the deck's header and footer.
+ */
+export const CANVAS_DECK_SLIDE_KINDS = [
+  ...CANVAS_DECK_LEGACY_SLIDE_KINDS,
+  "diagram",
+  "sequence",
+  "state",
+  "er",
+  "swimlane",
+  "mindmap",
+  "image",
+  "math",
+  "map",
+  "plan",
+  "rich-text",
+] as const;
 export type CanvasDeckSlideKind = (typeof CANVAS_DECK_SLIDE_KINDS)[number];
+
+/**
+ * The slide kit layouts a typed slide is drawn in. `headline` sets the title
+ * over the block with the takeaway under it, `split` sets the title and
+ * takeaway beside the block, `full-bleed` lets the block fill the slide under
+ * a caption scrim, and `big-number` sets a metric's value large with its
+ * takeaway. A design slide lays itself out with the kit's classes instead.
+ */
+export const CANVAS_DECK_SLIDE_LAYOUTS = ["headline", "split", "full-bleed", "big-number"] as const;
+export const CanvasDeckSlideLayout = Schema.Literals(CANVAS_DECK_SLIDE_LAYOUTS);
+export type CanvasDeckSlideLayout = typeof CanvasDeckSlideLayout.Type;
+
+/**
+ * How a build arrives. Each is drawn as CSS keyframes over the motion
+ * tokens, and under Reduce motion every entrance is an appear.
+ */
+export const CANVAS_DECK_BUILD_ENTRANCES = ["appear", "fade", "rise", "scale", "wipe"] as const;
+export const CanvasDeckBuildEntrance = Schema.Literals(CANVAS_DECK_BUILD_ENTRANCES);
+export type CanvasDeckBuildEntrance = typeof CanvasDeckBuildEntrance.Type;
+
+/** How Present moves between slides: one choice for the whole deck. */
+export const CANVAS_DECK_TRANSITIONS = ["none", "fade", "push"] as const;
+export const CanvasDeckTransition = Schema.Literals(CANVAS_DECK_TRANSITIONS);
+export type CanvasDeckTransition = typeof CanvasDeckTransition.Type;
+
+// A build paces a reveal; past a dozen steps a slide wants splitting.
+export const CANVAS_MAX_DECK_BUILDS = 12;
+// A slide's title states its takeaway in a line; the takeaway is a sentence.
+export const CANVAS_MAX_DECK_SLIDE_TITLE_LENGTH = 120;
+export const CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH = 240;
+// A deck's header and footer repeat on every slide, so each is a short label.
+export const CANVAS_MAX_DECK_LABEL_LENGTH = 80;
+
+/**
+ * One step of a slide's reveal: the anchor it shows and how it arrives. In a
+ * design the anchor is a `data-octant-id` in the slide's frame; in a typed
+ * block it is a node, edge, or group of a diagram, a series of a chart, or a
+ * row of a table.
+ */
+export const CanvasDeckBuild = Schema.Struct({
+  anchor: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(128),
+    Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+  ),
+  entrance: Schema.optional(CanvasDeckBuildEntrance),
+});
+export type CanvasDeckBuild = typeof CanvasDeckBuild.Type;
 
 /**
  * One slide: a block the document holds, with the frames and variants named
  * where the block has them, and the presenter's own notes, which never
- * leave the host.
+ * leave the host. From schema version 37 a slide may carry a title that
+ * states its takeaway, the takeaway itself, a layout, and its builds.
  */
 export const CanvasDeckSlide = Schema.Struct({
   slideId: CanvasNodeId,
@@ -3303,6 +3399,19 @@ export const CanvasDeckSlide = Schema.Struct({
   /** A mockup slide names the variant it shows; required when the mockup declares variants. */
   variantId: Schema.optional(CanvasMockupVariantId),
   notes: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DESIGN_NOTES_LENGTH)),
+  /** The slide's title, stating its takeaway. It names the slide in exports. */
+  title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DECK_SLIDE_TITLE_LENGTH)),
+  /** What the reader should take from a typed slide, set under or beside the block. */
+  takeaway: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH)),
+  /** The kit layout a typed slide is drawn in. */
+  layout: Schema.optional(CanvasDeckSlideLayout),
+  /** The anchors Present reveals in order before it moves on. */
+  builds: Schema.optional(
+    Schema.Array(CanvasDeckBuild).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_DECK_BUILDS),
+    ),
+  ),
 });
 export type CanvasDeckSlide = typeof CanvasDeckSlide.Type;
 
@@ -3314,8 +3423,49 @@ export const CanvasDeckBlock = Schema.Struct({
     Schema.isMinLength(2),
     Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES),
   ),
+  /** How Present moves between slides; `none` when absent. */
+  transition: Schema.optional(CanvasDeckTransition),
+  /** A label every typed slide repeats at its top, such as the deck's subject. */
+  header: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DECK_LABEL_LENGTH)),
+  /** A label every typed slide repeats at its foot, beside its position. */
+  footer: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DECK_LABEL_LENGTH)),
 });
 export type CanvasDeckBlock = typeof CanvasDeckBlock.Type;
+
+/**
+ * Whether a block uses a field or kind of schema version 37: a deck's
+ * transition, header, or footer, a slide's title, takeaway, layout, or
+ * builds, or a slide showing a kind a deck could not show before; an image
+ * block's focus or aspect; or a video block's poster moment. Reads loose
+ * fields so the declared-version check can ask before the document decodes.
+ */
+export function canvasBlockUsesDeckKit(
+  block: Record<string, unknown>,
+  blocks: ReadonlyArray<Record<string, unknown>>,
+): boolean {
+  if (block.kind === "image") return block.focus !== undefined || block.aspect !== undefined;
+  if (block.kind === "video") return block.posterAt !== undefined;
+  if (block.kind !== "deck") return false;
+  if (block.transition !== undefined || block.header !== undefined || block.footer !== undefined) {
+    return true;
+  }
+  const legacy: ReadonlySet<string> = new Set(CANVAS_DECK_LEGACY_SLIDE_KINDS);
+  const slides = Array.isArray(block.slides) ? block.slides : [];
+  return slides.some((slide) => {
+    if (typeof slide !== "object" || slide === null) return false;
+    const fields = slide as Record<string, unknown>;
+    if (
+      fields.title !== undefined ||
+      fields.takeaway !== undefined ||
+      fields.layout !== undefined ||
+      fields.builds !== undefined
+    ) {
+      return true;
+    }
+    const shown = blocks.find((candidate) => candidate.blockId === fields.blockId);
+    return typeof shown?.kind === "string" && !legacy.has(shown.kind);
+  });
+}
 
 // ── Choice ────────────────────────────────────────────────────────────────────
 //
@@ -3637,6 +3787,25 @@ export type CanvasImageBadge = typeof CanvasImageBadge.Type;
  * Canvas its Chat thread owns has none. The definition holds only the
  * reference; the bytes are never journaled.
  */
+/**
+ * The shapes a layout may crop an image to. A slide or a card draws the
+ * picture at this aspect, cropping around its focus.
+ */
+export const CANVAS_IMAGE_ASPECTS = ["16:9", "4:3", "3:2", "1:1", "4:5", "9:16"] as const;
+export const CanvasImageAspect = Schema.Literals(CANVAS_IMAGE_ASPECTS);
+export type CanvasImageAspect = typeof CanvasImageAspect.Type;
+
+/**
+ * The point of a picture that must stay in frame when a layout crops it, as
+ * percentages of its width and height from its top left corner. It is drawn
+ * as `object-position`, so the crop moves toward it rather than cutting it off.
+ */
+export const CanvasImageFocus = Schema.Struct({
+  x: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+  y: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+});
+export type CanvasImageFocus = typeof CanvasImageFocus.Type;
+
 export const CanvasImageBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("image"),
@@ -3649,6 +3818,10 @@ export const CanvasImageBlock = Schema.Struct({
   title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_IMAGE_TITLE_LENGTH)),
   badge: Schema.optional(CanvasImageBadge),
   caption: Schema.optional(CanvasText),
+  /** What must stay in frame when a layout crops the picture, from schema version 37. */
+  focus: Schema.optional(CanvasImageFocus),
+  /** The aspect a layout draws the picture at, from schema version 37. */
+  aspect: Schema.optional(CanvasImageAspect),
 })
 
   .check(
@@ -3709,6 +3882,14 @@ export const CanvasVideoBlock = Schema.Struct({
   generatedVideoJobId: VideoJobId,
   alt: CanvasNonEmptyText,
   caption: Schema.optional(CanvasText),
+  /**
+   * The moment, in seconds from the start, the clip's poster frame is taken
+   * from, from schema version 37: the still a thumbnail, a slide, and a
+   * picture export show before the clip plays.
+   */
+  posterAt: Schema.optional(
+    FiniteNumber.check(Schema.isBetween({ minimum: 0, maximum: CANVAS_MAX_VIDEO_POSTER_SECONDS })),
+  ),
 });
 export type CanvasVideoBlock = typeof CanvasVideoBlock.Type;
 
@@ -4352,7 +4533,25 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some((block) => block.kind === "choice" && block.candidates !== undefined),
     requirement: `A choice block's candidates require Canvas schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_DECK_KIT_SCHEMA_VERSION,
+    carries: (definition) =>
+      definition.blocks.some((block) => canvasBlockUsesDeckKit(block, definition.blocks)),
+    requirement: `The deck kit requires Canvas schema version ${String(CANVAS_DECK_KIT_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_RUNNING_KIT_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesRunningKit),
+    requirement: `Running brands and kit libraries require Canvas schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a design uses what schema version 38 introduced: a brand while it runs script, or kit libraries. */
+export function canvasDesignUsesRunningKit(block: Record<string, unknown>): boolean {
+  if (block.kind !== "design") return false;
+  if (block.libraries !== undefined) return true;
+  return block.runsScript === true && block.brand !== undefined;
+}
 
 /** Whether a document's design system or any design's brand uses the look fields of schema version 35. */
 export function canvasUsesLookFields(definition: CanvasVersionGateInput): boolean {
