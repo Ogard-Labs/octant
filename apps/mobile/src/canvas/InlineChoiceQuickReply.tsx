@@ -45,6 +45,7 @@ function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined
 
 function draftFromAnswer(
   question: ChoiceQuestion,
+  block: CanvasChoiceBlock,
   answer: CanvasChoiceAnswer | undefined,
 ): QuestionDraft {
   return {
@@ -52,7 +53,7 @@ function draftFromAnswer(
     custom: answer?.customAnswer !== undefined,
     customText: answer?.customAnswer ?? "",
     note: answer?.note ?? "",
-    fingerprint: canvasChoiceQuestionFingerprint(question),
+    fingerprint: canvasChoiceQuestionFingerprint(question, block),
   };
 }
 
@@ -160,10 +161,13 @@ function InlineThreadChoiceCard(props: {
 
   const draftFor = (question: ChoiceQuestion): QuestionDraft => {
     const stored = own(drafts, question.id);
-    if (stored !== undefined && stored.fingerprint === canvasChoiceQuestionFingerprint(question)) {
+    if (
+      stored !== undefined &&
+      stored.fingerprint === canvasChoiceQuestionFingerprint(question, block)
+    ) {
       return stored;
     }
-    return draftFromAnswer(question, undefined);
+    return draftFromAnswer(question, block, undefined);
   };
 
   const updateDraft = (
@@ -175,14 +179,15 @@ function InlineThreadChoiceCard(props: {
     setDrafts((current) => {
       const existing = own(current, question.id);
       const base =
-        existing !== undefined && existing.fingerprint === canvasChoiceQuestionFingerprint(question)
+        existing !== undefined &&
+        existing.fingerprint === canvasChoiceQuestionFingerprint(question, block)
           ? existing
-          : draftFromAnswer(question, undefined);
+          : draftFromAnswer(question, block, undefined);
       return {
         ...current,
         [question.id]: {
           ...updater(base),
-          fingerprint: canvasChoiceQuestionFingerprint(question),
+          fingerprint: canvasChoiceQuestionFingerprint(question, block),
         },
       };
     });
@@ -554,13 +559,14 @@ function SavedDecisionFormCard(props: {
 
   const liveDraftFor = (question: ChoiceQuestion): QuestionDraft | undefined => {
     const stored = own(drafts, question.id);
-    return stored !== undefined && stored.fingerprint === canvasChoiceQuestionFingerprint(question)
+    return stored !== undefined &&
+      stored.fingerprint === canvasChoiceQuestionFingerprint(question, block)
       ? stored
       : undefined;
   };
 
   const displayDraftFor = (question: ChoiceQuestion): QuestionDraft =>
-    liveDraftFor(question) ?? draftFromAnswer(question, savedEntryFor(question.id)?.answer);
+    liveDraftFor(question) ?? draftFromAnswer(question, block, savedEntryFor(question.id)?.answer);
 
   const editQuestion = (
     question: ChoiceQuestion,
@@ -570,11 +576,11 @@ function SavedDecisionFormCard(props: {
     setNotice(undefined);
     setDrafts((current) => {
       const existing = own(current, question.id);
-      const fingerprint = canvasChoiceQuestionFingerprint(question);
+      const fingerprint = canvasChoiceQuestionFingerprint(question, block);
       const base =
         existing !== undefined && existing.fingerprint === fingerprint
           ? existing
-          : draftFromAnswer(question, savedEntryFor(question.id)?.answer);
+          : draftFromAnswer(question, block, savedEntryFor(question.id)?.answer);
       return {
         ...current,
         [question.id]: { ...updater(base), fingerprint },

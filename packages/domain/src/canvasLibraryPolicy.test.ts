@@ -7,6 +7,10 @@ import {
 import {
   CANVAS_TEMPLATE_PICTURE_PLACEHOLDER,
   canvasBrandWithoutFaces,
+  canvasContributedLook,
+  canvasContributedLookOf,
+  canvasContributedLookSource,
+  canvasContributedTemplate,
   canvasLibraryLookFindings,
   canvasLibraryLookRefusal,
   canvasLookFileName,
@@ -252,6 +256,114 @@ describe("what a template keeps", () => {
     expect(kept.designSystem?.fonts).toBeUndefined();
     expect(kept.designSystem?.brand["font-heading"]).toBe("Georgia, serif");
     expect(kept.omitted).toEqual([{ what: "project-face", label: "House Serif" }]);
+  });
+});
+
+describe("what a choice that offers looks keeps", () => {
+  it("keeps the questions and leaves the Canvases its options name", () => {
+    const source = definition([
+      {
+        blockId: "pick",
+        schemaVersion: 1,
+        kind: "choice",
+        prompt: "Which look should we keep?",
+        questions: [
+          {
+            id: "look",
+            prompt: "Pick one",
+            selection: "single",
+            options: [
+              { id: "harbour", label: "Harbour" },
+              { id: "dune", label: "Dune" },
+            ],
+          },
+        ],
+        candidates: [
+          { questionId: "look", optionId: "harbour", canvasId: ids.source, keep: "look" },
+        ],
+      },
+    ]);
+    const kept = canvasTemplateContents(source);
+    const { candidates: _candidates, ...questions } = source.blocks[0] as Record<string, unknown>;
+    expect(kept.blocks[0]).toEqual(questions);
+    expect(kept.omitted).toEqual([
+      { blockId: "pick", what: "thread-link", label: "Which look should we keep?" },
+    ]);
+  });
+});
+
+describe("looks and templates a skill offers", () => {
+  const studio = canvasLookDesignSystem("studio", "dark")!.brand;
+  const harbour = {
+    name: "Harbour",
+    brand: { ...studio, "color-primary": "#7dd3fc" } as typeof studio,
+  };
+
+  it("admits a look that passes a kept look's checks, and names it by its own source", () => {
+    expect(canvasContributedLook(harbour)).toEqual({ kind: "look", designSystem: harbour });
+    const source = canvasContributedLookSource("11111111-1111-4111-8111-111111111111");
+    expect(canvasContributedLookOf({ source })).toBe("11111111-1111-4111-8111-111111111111");
+    expect(canvasContributedLookOf({ source: canvasSavedLookSource("x") })).toBeUndefined();
+    expect(canvasSavedLookOf({ source })).toBeUndefined();
+  });
+
+  it("refuses a weak look, one with no scheme, and one that takes a preset's name", () => {
+    expect(
+      canvasContributedLook({ ...harbour, brand: { ...harbour.brand, "color-text": "#2a2a2a" } }),
+    ).toMatchObject({ kind: "refused", message: expect.stringMatching(/color-text/) });
+    const { ["color-scheme"]: _scheme, ...schemeless } = harbour.brand;
+    expect(canvasContributedLook({ ...harbour, brand: schemeless })).toMatchObject({
+      kind: "refused",
+      message: expect.stringMatching(/names no color-scheme/),
+    });
+    for (const look of CANVAS_LOOKS) {
+      expect(
+        canvasContributedLook({ ...harbour, name: ` ${look.name.toUpperCase()} ` }),
+      ).toMatchObject({ kind: "refused", message: expect.stringMatching(/cannot replace/) });
+    }
+  });
+
+  it("takes a Project face out of a skill's look, which resolves under no Project", () => {
+    const look = {
+      name: "House",
+      brand: { ...harbour.brand, "font-heading": "'House Serif', Georgia, serif" },
+      fonts: [
+        { family: "House Serif", source: { kind: "project-file", path: "fonts/house.woff2" } },
+      ],
+    } as const;
+    const reading = canvasContributedLook(look);
+    expect(reading.kind).toBe("look");
+    if (reading.kind !== "look") return;
+    expect(reading.designSystem.fonts).toBeUndefined();
+    expect(reading.designSystem.brand["font-heading"]).toBe("Georgia, serif");
+  });
+
+  it("keeps a template as a saved one is kept, and refuses one whose look falls short", () => {
+    const reading = canvasContributedTemplate({
+      blocks: [
+        { blockId: "title", schemaVersion: 1, kind: "heading", level: 1, text: "Launch" },
+        {
+          blockId: "photo",
+          schemaVersion: 1,
+          kind: "image",
+          browserCaptureId: "99999999-9999-4999-8999-999999999999",
+          alt: "The checkout page",
+        },
+      ] as never,
+      presentation: "sidebar",
+      look: harbour,
+    });
+    expect(reading.kind).toBe("template");
+    if (reading.kind !== "template") return;
+    expect(reading.contents.designSystem).toEqual(harbour);
+    expect(reading.contents.presentation).toBe("sidebar");
+    expect(reading.contents.omitted.map((omission) => omission.what)).toEqual(["browser-capture"]);
+    expect(
+      canvasContributedTemplate({
+        blocks: [],
+        look: { ...harbour, brand: { ...harbour.brand, "color-text": "#2a2a2a" } },
+      }).kind,
+    ).toBe("refused");
   });
 });
 

@@ -6,6 +6,7 @@ import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
 import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
 import { CANVAS_LOOK_RENDERERS } from "./canvasLookScenes";
+import { CANVAS_MAKING_RENDERERS } from "./canvasMakingScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
@@ -1319,6 +1320,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
+  ...CANVAS_MAKING_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the

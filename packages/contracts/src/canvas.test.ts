@@ -59,6 +59,7 @@ import {
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_TREEMAP_SCHEMA_VERSION,
@@ -2385,7 +2386,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
-    expect(CANVAS_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBeGreaterThan(CANVAS_LOOKS_SCHEMA_VERSION);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION);
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {
@@ -3082,6 +3084,52 @@ describe("choice block", () => {
 
   it("refuses an answer or any field the block does not define", () => {
     expect(() => decodeCanvasBlock({ ...choice, answer: ["staged"] })).toThrow();
+  });
+
+  it("names the Canvas behind an option as a look or a template from its own version", () => {
+    const candidates = [
+      {
+        questionId: "rollout",
+        optionId: "staged",
+        canvasId: "00000000-0000-4000-8000-0000000000c1",
+        keep: "look",
+      },
+      {
+        questionId: "rollout",
+        optionId: "staged",
+        canvasId: "00000000-0000-4000-8000-0000000000c1",
+        keep: "template",
+      },
+    ] as const;
+    const offered = {
+      ...choice,
+      schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+      candidates,
+    };
+    expect(
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+        blocks: [offered],
+      }).blocks,
+    ).toEqual([offered]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1,
+        blocks: [{ ...offered, schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1 }],
+      }),
+    ).toThrow(/candidates require Canvas schema version/);
+    const [look] = candidates;
+    for (const bad of [
+      [{ ...look, questionId: "nowhere" }],
+      [{ ...look, optionId: "eu" }],
+      [look, look],
+      [{ ...look, keep: "file" }],
+      [{ ...look, canvasId: "not-a-canvas" }],
+    ]) {
+      expect(() => decodeCanvasBlock({ ...offered, candidates: bad })).toThrow();
+    }
   });
 });
 

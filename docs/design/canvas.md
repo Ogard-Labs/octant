@@ -337,7 +337,9 @@ a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 `title`, and `badge`, and at version 34 (share version 21) the `map` block
 (see [Map block](#map-block)), and at version 35 (share version 22) a brand
 that names its `color-scheme` or one of Octant's bundled faces (see
-[Looks](#looks)), so a document that declares an earlier version and
+[Looks](#looks)), and at version 36 a choice block's `candidates` (see
+[Choice block](#choice-block); a share drops them and needs no new share
+version), so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
@@ -610,17 +612,73 @@ library stays on this host, and a Canvas made from it holds its own copy.
   removes one. Creating from a template copies its blocks and look into a new
   Canvas with no comments, history, or thread. A template made from a Canvas
   that held outside content keeps the outside-content mark.
+- **Looks and templates from skills.** A trusted, enabled skill may offer
+  looks and templates through its Canvas contribution
+  ([Extensions and skills](extensions.md#a-skills-canvas-contribution)). The
+  host admits each through the same checks as a kept one: a look passes
+  `checkCanvasLook`, names every look token and its scheme in hex, and loses
+  any Project face; a template's blocks pass the definition checks at its
+  schema version and are stripped as a kept template's are, with what it left
+  out listed. Neither can stand in for one of Octant's own: a look named as
+  one of the six, or a template with a recipe's id or title, is dropped. They
+  are never journaled. The library result lists them apart from the person's
+  own (`contributed`, at most 32 of each), re-read from the skills each time,
+  under ids derived from the skill and its own id, and they leave when the
+  skill is turned off, untrusted, or removed. The **Look** panel lists them
+  as **Looks from skills** after your looks, each with its scheme and its
+  skill: **Wear** applies one by its id through the same route a kept look
+  uses, the Canvas's design system names it as `octant-skill:<lookId>`, and
+  **File** saves it as a look file; there is no **Remove**. **Save this look**
+  on a Canvas that wears one keeps a copy as the person's own. New Canvas
+  lists a skill's templates in **From skills** after its recipes, each with
+  "From <skill>:" and its summary, and creating from one reads it from the
+  skill at that moment: one no longer offered is refused with "That template
+  is no longer offered on this host." A Canvas made from one holds its own
+  copy, as one from the person's templates does. It carries no
+  outside-content mark and records no marked writer, as a Canvas started from
+  a skill's recipe does not: only a skill the person installed, trusted, and
+  turned on offers one, and text from such a skill does not mark a thread
+  ([Extensions and skills](extensions.md#extensions-and-skills)). Distrusting
+  or removing the skill later marks nothing either, because the Canvas holds
+  a copy made while the person trusted it; a template the person saved from a
+  marked Canvas is a different case and keeps its mark.
 
 ### Making a look or a template with an agent
 
-**New look…** in the **Look** panel and **New template…** in the New Canvas
-chooser open the same dialog. It asks what to make (a look, or a deck,
-document, dashboard, or sheet template), a description, and the model, from
-the picker a new thread uses. It offers only models that can call tools and
-that are set up and available. **Start** opens an ordinary Chat thread in the
-active Chat Project with that provider, under that thread's ordinary authority,
-and sends the request as its first turn. It adds no tool and no authority.
+**New look…** in the **Look** panel, **New template…** in the New Canvas
+chooser, and **New look…** and **New template…** in the Artifacts header open
+the same dialog. It asks what to make (a look, or a deck, document,
+dashboard, or sheet template), a description, where the thread opens,
+references, and the model, from the picker a new thread uses. It offers only
+models that can call tools and that are set up and available. It adds no tool
+and no authority: the thread runs under its own ordinary authority.
 
+- **Where.** With Chat on screen, **Start** opens an ordinary Chat thread in
+  the active Chat Project with that provider, uploads the chosen pictures as
+  the thread's own attachments, and sends the request with them as its first
+  turn. A picture that cannot be attached takes the others with it: none is
+  kept, the thread opens with the request in its draft, and it says to attach
+  them there. With a Work or Code Project on screen, **Where** offers that
+  Project, the default, or a new Chat thread, and the picker lists the
+  models that Project's mode offers under its provider policy. **Open the
+  thread** fills that Project's New thread draft with the request, the
+  pictures, and the model for that draft alone, keeping a draft already open
+  among Drafts first, as any fill does; a draft that cannot be kept changes
+  nothing and the dialog says so. The person sends it, so a Code thread
+  starts only on the delivery they confirm in its composer, and the agent
+  has the Project's files in reach under that thread's authority.
+- **References.** **Add a generated picture…** lists the person's generated
+  pictures from the Artifacts library, and up to four go with the first
+  message; the window reads them from the host's image store and scales them
+  as the composer does. A model that does not read pictures is named, and the
+  dialog does not start until the person chooses another or removes them. In
+  a Project the person may also name up to eight pictures in it by their path
+  from the Project's folder: a PNG, JPEG, GIF, WebP, AVIF, or SVG, never an
+  absolute path, `~`, a backslash, `..`, or an empty folder name. The window
+  never reads those; the request names them for the agent to read. The
+  request asks the agent to take the look's colours, type, and character, or
+  the template's layout and look, from the references rather than copy them
+  into the Canvas.
 - **One craft for every provider.** `describe` with `guide: "look"` returns
   the look authoring guide: each look token and its role, the checks, which
   faces a look may name, and Octant's six looks in both schemes as worked
@@ -629,10 +687,40 @@ and sends the request as its first turn. It adds no tool and no authority.
 - **The agent draws and checks.** It creates a Canvas in its look, calls
   `preview` in light and dark, and revises until the checks and the pictures
   pass. A template's specimen is the template itself.
+- **Offering several.** To let the person pick among looks or templates it
+  made, the agent asks with a choice block whose `candidates` name, for an
+  option, the Canvas behind it and whether it stands for a look or a
+  template (see [Choice block](#choice-block)). The Canvas tool refuses a
+  candidate that names a Canvas this thread did not make. Once the person
+  sends their choice, or saves it in a decision form, the block offers **Keep
+  this look** or **Keep as a template** for each chosen option, in the Canvas
+  and inline in the thread. Nothing is kept until they press one.
+- **What a keep keeps is pinned with the answer.** As the host admits a
+  saved answer it pins, on the answer itself in the answer journal ([Saved
+  answers](#saved-answers)), each chosen option's candidate Canvas at the
+  version it stands at then, with the option's label. A choice sent whole,
+  inline in the thread or from a Canvas without a decision form, is recorded
+  as the person's saved answer as they send it, so it is pinned the same way.
+  **Keep** names the saved answer and its option, never a Canvas or a
+  version, and the host keeps exactly the pinned Canvas at the pinned
+  version, through the person's own library route from their window, as
+  **Save this look** and **Save as template…** do. Nothing an agent does
+  later changes what a keep keeps. Reworking the Canvas it named leaves the
+  pin as it was. Pointing the option at another Canvas never moves the pin
+  either: it changes the question, so the saved answer reads as stale and the
+  form offers nothing to keep until the person chooses again, and an answer
+  drawn before the change is refused rather than pinning a Canvas the person
+  never saw. A **Keep** already on screen still keeps exactly its pin.
+  Sending or saving the same choice again keeps the pin; choosing the option
+  anew, after another, pins anew. Where nothing was pinned, the option is no
+  longer chosen, or the pinned version can no longer be read, the host
+  refuses and asks the person to choose again, and never keeps the Canvas as
+  it is now. The message after a keep names the look or template kept by its
+  own name.
 - **Only the person saves.** The agent asks the person to save from the
-  **Look** panel or the More menu. The Canvas tool refuses any operation that
-  would save, keep, or store a look or template, and says that the person
-  does.
+  **Look** panel, the More menu, or the choice it offered. The Canvas tool
+  refuses any operation that would save, keep, or store a look or template,
+  and says that the person does.
 
 ## Preview and placement in the thread
 
@@ -1434,6 +1522,22 @@ any other field is refused; it arrives with Canvas schema version 27. The
 block holds no answer, journals nothing, and grants nothing: it is a question,
 and the answer is the person's own message.
 
+From Canvas schema version 36 a choice block may carry `candidates`: one to
+twenty entries, each naming one of its questions, one of that question's
+options, a Canvas id, and `keep`, `look` or `template`, once for each option
+and kind. An option with a candidate stands for the look that Canvas wears,
+or for that Canvas as a template, and the block offers to keep it once the
+person has chosen it ([Making a look or a template with an
+agent](#making-a-look-or-a-template-with-an-agent)). The agent only names the
+Canvas: the Canvas tool refuses a candidate whose Canvas this thread did not
+make, and keeping is the person's own library request from their window,
+which the host checks as it checks **Save this look** or **Save as
+template…**; what it keeps is the Canvas, at the version, the host pinned
+with the person's answer. The answer the agent reads is unchanged. A share and a public
+link drop `candidates` and the exports ignore them, and a template made from
+the Canvas drops them and lists the block among what it left out, because
+the Canvases they name stay on this host. The phone draws the question without the offer.
+
 The sidebar draws the questions with the questionnaire's controls (or the
 save-as-you-go Decision Form when the host's answer store is present). A compact
 `choice` block (at most 4 questions, no `sections`, at most 8 options per
@@ -1444,7 +1548,11 @@ pill bar beside an explicit **Send** button (with an optional `Other…` inline
 text input when `allowCustom` is not `false`), while a 2–4 question compact
 choice draws the questionnaire card inline. Inline choices verify that the
 Canvas's `provenance.mode` and `provenance.threadId` match the open thread
-before enabling Send and never journal `canvas-choice-answers` inline; long or
+before enabling Send and journal `canvas-choice-answers` inline only for a
+choice whose chosen option stands for a look or a template, which is recorded
+as the person's saved answer as they send it so the host can pin what it stood
+for ([Making a look or a template with an
+agent](#making-a-look-or-a-template-with-an-agent)); long or
 sectioned decision forms stay read-only if expanded inline so their saved-answer
 workflow stays in the sidebar. Choosing
 edits a draft in that view only; **Send** / **Send to the Chat thread** (or Work, or
@@ -1540,10 +1648,19 @@ aggregate version is the Canvas's answer sequence, so concurrent writes
 conflict on the journal instead of both winning. A set names the Canvas, the
 block, the question, the `questionFingerprint` the window saw (a digest of the
 question's canonical definition: id, prompt, selection, option ids and labels,
-selection limits, `allowCustom`, `allowNote`), the selected option ids and,
-written by the host, their labels as the person saw them (so an option an agent
-later rewords is never shown as the person's words), an optional written answer
-or note, an `acceptedRecommendation` flag, and the time.
+selection limits, `allowCustom`, `allowNote`, and, only when the block names
+candidates for the question, each one's option, Canvas, and kind of keep, in a
+fixed order, so reordering them alone changes nothing), the
+selected option ids and, written by the host, their labels as the person saw
+them (so an option an agent later rewords is never shown as the person's words),
+an optional written answer or note, an `acceptedRecommendation` flag, and the
+time. From Canvas schema version 36 the host also writes `keeps`: for each
+chosen option a candidate of the block stands for, that Canvas, its version as
+the host admits the answer, the option's label, and `look` or `template`. Only a
+Canvas of the form's own thread is pinned, and a request never carries a pin. An
+option the saved answer to the same reading of the question already chose keeps
+its pin, so the same answer arriving again, from a retried send, a second save,
+or another computer, moves nothing.
 A pure `applyCanvasChoiceAnswerEvent` reducer rebuilds the answers on restart
 and on replay, and a pure `admitCanvasChoiceAnswer` policy decides each write.
 
@@ -1564,7 +1681,9 @@ The host admits a write only when:
 
 The route is `/api/canvas/choice-answers-revise`. It carries the expected
 answer sequence and a list of changes, applied together or not at all (one
-pick is a list of one; accepting recommendations is a list of many). A stale
+pick is a list of one; accepting recommendations is a list of many). Each
+change is decided against the answers as they stood before the list, so a list
+that names one question twice is refused as `malformed-request`. A stale
 sequence is refused and the window retries once against the new sequence: the
 later write to the same question wins, and a write to a different question
 never conflicts with it.
@@ -1650,8 +1769,10 @@ answers, notes, and clears between that person's own computers as
 `canvas-choice-answer` entries under the share filter and the same ordering
 rules as comments ([Artifact replica sync](artifact-replica-sync.md)); an
 answer whose question fingerprint no longer matches the Canvas head is still
-carried and reads as stale, never as an answer to the revised question. Writing
-answers stays host-window only.
+carried and reads as stale, never as an answer to the revised question. An
+answer is carried without its `keeps`, which name versions on the computer that
+admitted it, so a choice is kept on another computer only once it is made
+there. Writing answers stays host-window only.
 
 ### Rejected and deferred
 
@@ -1969,7 +2090,9 @@ starts a thread, and it is the page's one primary button. The Image generator
 is reached from the library header's **Image generator** action and the
 command palette's **Go to Image generator**, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame, and leaving it returns to
-Artifacts. The listing carries no filesystem path; an artifact's kind
+Artifacts. The header's **New look…** and **New template…** open the
+[look and template generator](#making-a-look-or-a-template-with-an-agent) in a
+window that offers it; a paired device shows neither. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
