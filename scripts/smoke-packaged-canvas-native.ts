@@ -940,10 +940,15 @@ const timer = setInterval(() => {
       const description = "read-only snapshot";
       await observeUntil(`${stage}-share-dialog`, (snapshot) => hasText(snapshot, description));
       await nativeInput(`${stage}-public-links-scroll`, "scroll-bottom", description);
-      return await observeUntil(
-        `${stage}-public-links`,
-        (snapshot) => !active || (hasText(snapshot, "Copy link") && hasText(snapshot, "Revoke")),
-      );
+      // Vision groups these buttons into one, two or three rows. Count each
+      // label once across the panel, then click the unique named control.
+      await observeUntil(`${stage}-public-links`, (snapshot) => {
+        if (!active) return true;
+        const panel = snapshot.texts.map((row) => row.text.trim()).join(" ");
+        return [/\bCopy link\b/g, /\bUpdate\b/g, /\bRevoke\b/g].every(
+          (label) => panel.match(label)?.length === 1,
+        );
+      });
     };
     // Copy and offline revoke append their notices below the link's actions,
     // which can already be at the bottom of the visible dialog.
@@ -967,7 +972,7 @@ const timer = setInterval(() => {
       }
     };
     await showPublicLinks("published");
-    await nativeInput("native-copy-link", "click", "Copy link");
+    await nativeInput("native-copy-link", "click-described", "Copy link");
     await observeLinkNotice("native-copy-confirmed", "Link copied.");
     if (
       (await runBoundedCommand("/usr/bin/pbpaste", [], process.env, 3000)).trim() !== publishedUrl
@@ -981,7 +986,7 @@ const timer = setInterval(() => {
         pairedBrowserClipboard: false,
       }),
     );
-    await nativeInput("native-update-link", "click", "Update");
+    await nativeInput("native-update-link", "click-described", "Update");
     await observeUntil("update-export", (snapshot) => hasText(snapshot, "Review export"));
     await nativeInput("review-update", "click", "Review export");
     await revealExportApproval("update-owned-card");
@@ -1114,28 +1119,8 @@ const timer = setInterval(() => {
         2,
       ),
     );
-    const updatedLinks = await showPublicLinks("updated");
-    // OCR used to read the link's actions as one row ("Copy link Update
-    // Revoke"); with the current control spacing the hosted runner reads
-    // "Copy link", "Update" and "Revoke" as three rows. Either shape is
-    // accepted, but there must be exactly one owned link's actions, and the
-    // click stays bound to that one row.
-    const rowTexts = updatedLinks.texts.map((row) => row.text.trim());
-    const joinedRows = rowTexts.filter(
-      (text) => text.includes("Copy link") && text.includes("Update") && text.endsWith("Revoke"),
-    );
-    const countOf = (value: string) => rowTexts.filter((text) => text === value).length;
-    const separateRows =
-      countOf("Copy link") === 1 && countOf("Update") === 1 && countOf("Revoke") === 1;
-    const actionRow =
-      joinedRows.length === 1 && !separateRows
-        ? joinedRows[0]
-        : joinedRows.length === 0 && separateRows
-          ? "Revoke"
-          : undefined;
-    if (actionRow === undefined)
-      throw Error("The single owned public-link action row is unavailable.");
-    await nativeInput("native-revoke", "click", "Revoke", actionRow);
+    await showPublicLinks("updated");
+    await nativeInput("native-revoke", "click-described", "Revoke");
     await observeUntil(
       "native-revoke-card",
       (snapshot) =>
@@ -1162,7 +1147,7 @@ const timer = setInterval(() => {
     // Only the owned fixture goes offline. The native owner must journal the
     // owed revoke before the service returns, retaining its secret for retry.
     ownService.stop();
-    await nativeInput("native-confirm-revoke", "click", "Revoke link");
+    await nativeInput("native-confirm-revoke", "click-described", "Revoke link");
     await observeLinkNotice("native-offline-revoke", "This Mac keeps trying to revoke the link.");
     const pendingRevoke = Schema.decodeUnknownSync(
       Schema.Struct({
