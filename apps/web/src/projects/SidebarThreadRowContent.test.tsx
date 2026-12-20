@@ -472,15 +472,21 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
-  it("ends the title's line with the provider's mark when nothing else would open a third line", () => {
-    const { container } = defaultRow({});
-    expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
-    const middle = container.querySelector('[data-line="middle"]');
-    expect(middle).toHaveTextContent("Tighten the sidebar");
-    expect(middle?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+  it("draws three lines whatever the row carries: the Project and time, the title, the computer and the provider's mark", () => {
+    const { container } = defaultRow({ environment: { label: "Studio", kind: "local" } });
+    const lines = [...container.querySelectorAll("[data-line]")];
+    expect(lines.map((line) => line.getAttribute("data-line"))).toEqual([
+      "top",
+      "middle",
+      "bottom",
+    ]);
+    expect(lines[0]).toHaveTextContent(/Harbor.*3h/);
+    expect(lines[1]).toHaveTextContent("Tighten the sidebar");
+    expect(lines[2]).toHaveTextContent("Studio");
+    expect(lines[2]?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
-  it("puts the title beside the time when the row names no Project", () => {
+  it("keeps the title on its own line when the row names no Project", () => {
     const { container } = render(
       <SidebarThreadRowContent
         age={{ label: "5h" }}
@@ -489,14 +495,12 @@ describe("SidebarThreadRowContent default layout", () => {
         title="Keep the sidebar steady while switching modes"
       />,
     );
-    const lines = container.querySelectorAll("[data-line]");
-    expect(lines).toHaveLength(1);
-    const top = lines[0];
-    expect(top?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
-      "Keep the sidebar steady while switching modes",
-    );
-    expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
-    expect(top?.querySelector(".sidebar-navigation__thread-provider")).not.toBeNull();
+    const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toBeNull();
+    expect(line("middle")).toHaveTextContent("Keep the sidebar steady while switching modes");
+    expect(line("middle")?.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+    expect(line("bottom")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
   it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {

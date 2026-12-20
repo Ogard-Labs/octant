@@ -351,30 +351,25 @@ The window remembers the preference across reloads and mode changes. The
 filter leaves the open page, Home, the board, search, Needs you, Inbox and
 all creation actions alone. See [Coordinators](workspace.md#coordinators).
 
-**The default row** in Status and Activity gives a thread three lines,
-including in Active, Snoozed and Settled.
+**The default row** in Status and Activity gives every thread three lines,
+including in Active, Snoozed and Settled, whatever else the list holds
+(maintainer decision, 2026-12-20). The same Project and computer on every row
+are what tell a list of threads from a list of titles, and a row whose lines
+came and went with its neighbours (the Project left out when every thread was
+in one, the computer when no server Project existed) did not match its own
+preview in Settings. A row draws the lines its layout lists; Fit each thread
+leaves a line out only when it is empty for that thread.
 
-1. The 16px Project mark and name start the first line. The state or age ends it.
-   When every listed thread is in one Project the mark and name are left out:
-   they would repeat on every row and tell none apart. Status as one run
-   (Headings off) with threads from more than one Project groups its rows
-   under their Project instead: a small heading with the Project's mark, its
-   name, its count and a fold, as the Project tree draws one, and the rows under
-   it leave the mark and name out. A thread in no Project is a group like any
-   other. Each group keeps the order Status gave its rows and stands where its
-   first row stood, so the Project with what waits on the person leads. The
-   same Project repeated on six rows read as noise and pushed the titles down a
-   line. A row layout the person saved keeps the flat run and its Project field
-   where the layout put it. Activity and the Active, Snoozed and Settled
-   shelves keep the Project on the row. Without the Project the title takes its
-   place before the state or age, so the time never stands alone on a line, and
-   the last line moves up under it.
+1. The 16px Project mark and name start the first line, **No Project** for a
+   thread in none, however many Projects the list holds. The state or age ends
+   it. Status with Headings off is one flat run: no heading over a Project's
+   rows.
 2. The title has the full width of the middle line. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
    or moves the rows under it. An explicit title choice always wins.
-3. The computer starts the last line only when the list can hold threads from
-   more than one computer (a server Project exists); with one computer it is
-   left out. Show its reported name beside a monitor,
+3. The computer starts the last line, whether or not another computer exists,
+   and on a row layout the person saved that lists Environment too. Show its
+   reported name beside a monitor,
    falling back to **This computer** when unavailable. A server Project uses
    the server’s alias. Let the name shorten before dropping a reference.
    If fewer than five characters fit and the local name would be truncated,

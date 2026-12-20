@@ -1613,9 +1613,11 @@ the strong title. Group captions take the meta ink.
 Status is one flat list by default; with Settings › Sidebar › Headings in the
 thread list on, a status group's heading ("Idle 6", "Active 7") is 13px in the
 secondary ink with its count in the muted ink, and keeps its fold. With
-Headings off and threads from more than one Project, the default row's list is
-grouped under each Project in the same heading, led by the Project's 16px mark,
-and its rows leave the Project out; a saved row layout keeps the flat run
+Headings off it stays one flat run whatever Projects it holds, and every row
+names its Project on its first line and its computer at the start of its last
+(maintainer decision, 2026-12-20): the same Project on every row is what tells a
+list of threads from a list of titles, and a row whose height depended on what
+else was listed did not match its own preview
 ([Workspace](docs/design/workspace-presentation.md#sidebar)). A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
