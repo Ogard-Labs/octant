@@ -3546,9 +3546,9 @@ on its first call; a page that cannot load says so in its own slot, with
 Retry. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
 The Canvas contract (`packages/contracts/src/canvas.ts`), which holds every
 block and definition schema, loads with the Canvas client and views, never at
-start-up: the card, comment and host-export schemas the window decodes at
-start-up live in modules of their own, and the host export's assembly loads
-with the first export. `bun run renderer:check` fails when the contract is in
+start-up: the card and comment schemas the window decodes at start-up live in
+modules of their own, and the host export's schemas and assembly load with the
+first export. `bun run renderer:check` fails when the contract is in
 the first load (maintainer decision, 2026-12-20).
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired

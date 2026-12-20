@@ -267,7 +267,11 @@ export function createHostControlClient(options: HostControlClientOptions): Host
       }
       // The export's pages carry whole Canvas definitions, so their schemas
       // load with the first export rather than with the window.
-      const { assembleHostExportBundle } = await import("@octant/domain/host-export-policy");
+      const { assembleHostExportBundle } = await import("@octant/domain/host-export-policy").catch(
+        () => {
+          throw new HostControlClientError("The export could not be prepared in this window.");
+        },
+      );
       const assembled = assembleHostExportBundle(pages);
       if (assembled.kind === "refused") return assembled;
       if (threadExportContainsForbiddenKey(assembled.bundle)) {
