@@ -12,6 +12,9 @@ function definitionBlock(): CanvasBlock {
     schemaVersion: 1,
     kind: "chart",
     chartType: "grouped-bar",
+    // A chart with its finding as its title, so the chart checks have
+    // nothing to say and these tests see only what they are about.
+    title: "Last year sold more in the first quarter",
     series: [
       { seriesId: "this", label: "This year", points: [{ x: "Q1", y: 1 }] },
       { seriesId: "last", label: "Last year", points: [{ x: "Q1", y: 2 }] },
