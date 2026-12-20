@@ -1,8 +1,9 @@
 # Proposal: clean, beautiful, interactive artifacts
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
-2, decks and the kit, and 3, the generator and library, are built; nothing
-else here is.** [Canvas](canvas.md),
+2, decks and the kit, and 3, the generator and library, are built, and so
+are phase 8's deck parts (the PowerPoint export, the deck PDF, and
+selectable slide text); nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -165,6 +166,16 @@ interactive slides remain for phase 9:
   pictures, because print mode drops their backgrounds. The phase tests drawing
   frames with `print-color-adjust: exact` instead. If backgrounds, blur, and
   shadows survive, frames are drawn as text. Otherwise they stay pictures.
+  _Built for decks in phase 8
+  ([Canvas: Deck blocks](canvas.md#deck-blocks)):_ in the host's browser, an
+  opaque frame lost its page ground in print even with exact colour; a
+  same-origin frame with exact colour kept its ground, gradients, and filter
+  blur, with selectable text, but drew a large box shadow as a solid block and
+  lost a backdrop blur. So a deck's slide prints as drawn, its text
+  selectable, unless something in it casts a shadow or blurs what is behind
+  it, and then prints as its picture. A design's own frames stay pictures:
+  their pages are served with a sandboxing policy, so drawing them
+  same-origin for print is still to come with the rest of this section.
 - **Word carries the look.** The `.docx` export writes the look's faces,
   heading colours, and table style into the document's own styles.
 - **Every artifact exports to PDF**, in its look:
@@ -377,10 +388,13 @@ it differs from the plan below: shares, the authenticated share viewer
 included, draw every slide finished with no transition, because a share
 carries no builds; the presenter view also runs in a browser, as a pop-up the
 presenter moves to the other display; and a typed slide's sheet is laid out at
-half the slide's pixels in the app's type scale. Still to come: interactive
-slides (phase 9), the PowerPoint export and the deck PDF at one 16:9 page per
-slide (phase 8), builds in the share viewer, and decks on the phone, which
-draws them as before.
+half the slide's pixels in the app's type scale. Phase 8 built the
+PowerPoint export and the deck PDF at one 16:9 page per slide, with
+selectable text where print keeps the slide as drawn
+([Canvas: Deck blocks](canvas.md#deck-blocks)); the PowerPoint file holds
+the deck's slides alone, and the designs a deck does not place stay in the
+PNG and PDF forms. Still to come: interactive slides (phase 9), builds in
+the share viewer, and decks on the phone, which draws them as before.
 
 A deck already presents design frames, mockup variants, and data blocks
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). A beautiful deck also needs the
@@ -471,7 +485,10 @@ helps rather than decorates, and a check before it is shown:
   version (maintainer decision, 2026-12-19). Editable text shapes are deferred,
   because translating HTML and CSS into slide shapes would need a second layout
   engine. The deck's PDF is one 16:9 page per slide. Like every export, both
-  leave the notes out.
+  leave the notes out. _Built in phase 8_
+  ([Canvas: Deck blocks](canvas.md#deck-blocks)), labelled "PowerPoint (slide
+  pictures, not editable)" with a note on the card and in the file's
+  description.
 
 _Rationale:_ slide frameworks (reveal.js, Slidev, Marp, and similar) were
 rejected as the deck format. They own the whole page as Markdown or scripted
@@ -713,6 +730,11 @@ that changes what people can do links a user guide PR.
    data bars, styled XLSX, and sheet checks.
 7. **Dashboards.** Filters, drill, small multiples, and chart checks.
 8. **PowerPoint export, PDF for every artifact, and selectable PDF frames.**
+   The deck parts are built: the PowerPoint export of slide pictures, the
+   deck PDF at one 16:9 page per slide, and selectable slide text where print
+   keeps the slide. PDF for every other artifact (page setup, breaks,
+   contents, sheets, dashboards, diagrams), Word carrying the look, and
+   selectable text in a design's own frames remain.
 9. **The library kit, brand on running designs, and interactive slides,**
    including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL

@@ -1204,13 +1204,44 @@ a design's frame notes, are the presenter's and never leave the host. A design
 frame slide draws its static page; a mockup slide its frame drawing; a data
 block the surface it already is. A deck whose slides name no block the reader
 holds offers no Present. Present on a plain design block keeps today's
-behavior. A picture export of a Canvas that holds a deck draws the deck: one
-PNG per slide, or one PDF page per slide at each slide's drawn height — the
-design slide shows the one frame the deck names, the mockup slide the one
-variant it names, and a data slide shows the block as the thread draws it. A
-design the deck does not place keeps its own full-size sheets after the
-deck's slides, so presenting one Canvas drops no screens it holds beside it.
-A Canvas with no deck keeps today's picture behaviour. A share carries the
+behavior. A picture export of a Canvas that holds a deck draws the deck as
+Present does, every slide finished at 1920 by 1080 in the Canvas's look,
+without its notes or a chart's data disclosure (a control on screen): one
+PNG per slide, one PDF of a 16:9 page per slide, or a PowerPoint file. The
+preview page draws the whole Canvas's deck, so a design slide shows the one
+frame the deck names, a mockup slide the one variant it names, and a typed
+slide its block in its layout with its title,
+takeaway, header, and footer, its images resolved as the thread resolves
+them. A design the deck does not place keeps its own full-size sheets after
+the deck's slides in the PNG and PDF forms, so presenting one Canvas drops
+no screens it holds beside it. A Canvas with no deck keeps today's picture
+behaviour.
+
+The deck's PDF prints the slides themselves, so their text stays
+selectable, wherever print keeps what the slide draws. A design slide is
+drawn for print same-origin with exact colour (it still runs nothing). A
+slide prints as its picture instead when anything in it casts a box or text
+shadow or a drop shadow, blurs what is behind it, or sits in a frame that is
+not same-origin, runs script, or does not print with exact colour. Measured
+in the host's browser: print drops an opaque frame's page ground even with
+exact colour, draws a large box shadow as a solid block, and drops a
+backdrop blur, while a same-origin frame with exact colour keeps its ground,
+gradients, and filter blur, and its text is selectable. The slide kit uses
+no shadows, so its slides print as text.
+
+The PowerPoint form (`pptx`, Canvas export format) is a deck's slides
+alone, written without a dependency as the Word export is: one 1920 by 1080
+PNG per slide across a 16:9 slide, with the slide's title in the title
+placeholder beneath the picture and as the picture's description, so the
+outline and a screen reader name every slide. A slide's title is its own,
+else its frame's, its block's title, a heading's text, or a metric's label,
+else "Slide N". The slides are pictures and their text cannot be edited:
+the format reads "PowerPoint (slide pictures, not editable)", the card says
+so, and the file's description does too. Editable text shapes are left out,
+because translating HTML and CSS into slide shapes would need a second
+layout engine. A Canvas with no deck refuses the form before anything is
+drawn. The folder destination offers it; an older host's journal skips an
+export record it cannot read, as it skips any. A share carries the
 deck whole at share version 14 except its
 notes, which a shared deck walks without; from share version 23 it carries
 each slide's title, takeaway, and layout and the deck's header and footer, and
@@ -2398,7 +2429,9 @@ the frame's own size: a PNG per frame, named `Title 1.png`, `Title 2.png` and so
 on (padded to the count), or one PDF with a page per frame at that size. A PDF
 holds each frame as a picture drawn at twice its size, because print mode drops
 backgrounds inside frames and flattens blur and large shadows; text in design
-frames is not selectable there. A
+frames is not selectable there. A design's page is served with a sandboxing
+policy, so it cannot be drawn same-origin for print as a deck's design slide
+is. A deck's slides are drawn as the deck section above describes. A
 running design is drawn as a single sheet after the preview's settle wait. A
 Canvas with no such frames is drawn as the thread draws it: one PNG (cut off at
 a fixed height) or an A4 PDF the browser paginates. A set is placed like a
@@ -3652,9 +3685,10 @@ third party and makes a core capability depend on one vendor.
 offers it only when the package is installed, trusted, enabled, and effective;
 a disabled or uninstalled target is omitted, not listed as refused. The server
 renders the Canvas to Markdown or HTML, shows an approval card with that
-payload and the destination, and calls the target only after approval. PNG and
-PDF are drawn in the host's own browser, the one the Canvas preview uses
-([Canvas visuals](canvas-visuals.md)): a card for them names each file
+payload and the destination, and calls the target only after approval. PNG,
+PDF, and a deck's PowerPoint file are drawn in the host's own browser, the
+one the Canvas preview uses ([Canvas visuals](canvas-visuals.md)): a card for
+them names each file
 and its size instead of showing a body, and a destination receives named files
 only if it declared the format. A host with no browser refuses a picture export
 as a value (`unavailable`) before anything is held. The
