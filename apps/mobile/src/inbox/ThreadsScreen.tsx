@@ -132,6 +132,7 @@ export function ThreadsScreen(props: {
     keep({ collectionId: id, saved: undefined, project: "all", search: "" });
     setViewsOpen(false);
   }
+  // The list's row details keep `activity`, the key the computers saved them under.
   const hiddenDetails = useMemo(
     () =>
       new Map(
@@ -188,9 +189,9 @@ export function ThreadsScreen(props: {
       flattenThreadGroups(
         groups.map((group, index) => ({
           id: group.id,
-          // A row's own state says what Status puts first; a Project's or a
-          // day's name is nowhere else. A first group that offers Settle all
-          // keeps its heading, which is where the action is drawn.
+          // A row's own state says what Status puts first; a Project's name
+          // is nowhere else. A first group that offers Settle all keeps its
+          // heading, which is where the action is drawn.
           label:
             index === 0 &&
             !SHELVES.has(group.id) &&

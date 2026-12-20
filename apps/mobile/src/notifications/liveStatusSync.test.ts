@@ -355,7 +355,7 @@ it("orders the widget before limiting rows, keeping questions and failures first
       latestTurnFailed: true,
     },
   );
-  const list = (arrangement: "activity" | "status" | "projects", names = true) =>
+  const list = (arrangement: "status" | "projects", names = true) =>
     buildMobileWidgetSnapshot({
       hosts: [{ hostId: hostA, label: "Studio" }],
       rows,
@@ -365,7 +365,7 @@ it("orders the widget before limiting rows, keeping questions and failures first
       projectName: (row) => (row.threadId === "0" ? "Alpha" : "Zulu"),
     }).hosts[0]?.rows.map((r) => r.threadId);
   expect(list("status")).toEqual(["question", "failure", "run", "6", "5"]);
-  expect(list("activity")).toEqual(["question", "failure", "6", "5", "4"]);
   expect(list("projects")).toEqual(["question", "failure", "0", "6", "5"]);
-  expect(list("projects", false)).toEqual(list("activity"));
+  // With names hidden, the Projects order falls back to newest first.
+  expect(list("projects", false)).toEqual(["question", "failure", "6", "5", "4"]);
 });

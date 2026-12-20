@@ -2508,9 +2508,8 @@ function registration(input: {
 
 /**
  * `clock` places the threads in time and stamps what the person does: the
- * offline demo and the development preview pass the device's clock, so the
- * Activity arrangement files the threads under Today, Yesterday, a weekday,
- * and Earlier; tests leave it at the fixed sample time.
+ * offline demo and the development preview pass the device's clock, so each
+ * row's age is counted from now; tests leave it at the fixed sample time.
  */
 export function createMobileMockScenario(
   id: MobileMockScenarioId,

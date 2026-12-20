@@ -214,7 +214,7 @@ enum WidgetSnapshotTestMain {
       {"id":"\(collectionID)","hosts":[\(try json(filtered)),\(try json(otherMember))]}
       """
     let payload = """
-      {"version":1,"hosts":[\(try json(firstHost)),\(try json(otherHost))],"arrangement":"activity",
+      {"version":1,"hosts":[\(try json(firstHost)),\(try json(otherHost))],"arrangement":"projects",
        "updatedAt":"\(firstHost.updatedAt)","staleAt":"\(firstHost.staleAt)","filters":[
          {"id":"all","host":\(try json(filtered))},
          {"id":"other:22222222-2222-4222-8222-222222222222","name":"Release","host":\(try json(otherHost))}
@@ -242,9 +242,9 @@ enum WidgetSnapshotTestMain {
     precondition(combined.snapshot?.updatedAt == otherMember.updatedAt)
     precondition(combined.snapshot?.staleDeadlines(after: now) == [earlier, now.addingTimeInterval(600)])
     let combinedRows = combined.snapshot?.orderedRows ?? []
-    precondition(combinedRows.map(\.row.threadId) == ["urgent", "recent", "one", "two"])
+    precondition(combinedRows.map(\.row.threadId) == ["urgent", "one", "two", "recent"])
     precondition(combinedRows.first?.row.deepLinkURL?.absoluteString == "octant://hosts/other/threads/code/urgent")
-    precondition(combinedRows.map(\.staleAt) == [otherMember.staleAt, otherMember.staleAt, filtered.staleAt, filtered.staleAt])
+    precondition(combinedRows.map(\.staleAt) == [otherMember.staleAt, filtered.staleAt, filtered.staleAt, otherMember.staleAt])
     precondition(WidgetActivityView.resolve(collectionID, in: nil).unavailable)
     func resolveCollection(_ members: String, paired: String) throws -> WidgetActivityView {
       let json = """
@@ -270,7 +270,7 @@ enum WidgetSnapshotTestMain {
     precondition(all.openURL(firstRow: filtered.rows.first) == filtered.rows.first?.deepLinkURL)
     let saved = WidgetActivityView.resolve(options[1].id, in: written)
     precondition(saved.openURL(firstRow: filtered.rows.first) == saved.openURL())
-    precondition(saved.snapshot?.hosts == [filtered] && saved.snapshot?.arrangement == "activity")
+    precondition(saved.snapshot?.hosts == [filtered] && saved.snapshot?.arrangement == "projects")
     precondition(saved.snapshot?.staleDeadlines(after: now) == [now.addingTimeInterval(600)])
     let links = saved.snapshot?.orderedRows.compactMap { $0.row.deepLinkURL?.absoluteString } ?? []
     let expectedLinks = ["one", "two"].map { "octant://hosts/\(firstHost.hostId)/threads/work/\($0)" }
@@ -355,7 +355,8 @@ enum WidgetSnapshotTestMain {
     }
     precondition(snapshot(nil).orderedRows.first?.row.threadId == "t-private")
     precondition(snapshot("activity").orderedRows.map { $0.row.threadId } ==
-      ["t-new", "t-private", "t-working", "t-done"])
+      snapshot(nil).orderedRows.map { $0.row.threadId },
+      "A snapshot written with the retired Activity arrangement must read as the list")
     let projects = snapshot("projects")
     let earlier = now.addingTimeInterval(600)
     precondition(projects.staleDeadlines(after: now) == [earlier, later])

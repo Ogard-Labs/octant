@@ -319,8 +319,7 @@ private struct AgentActivityWidgetView: View {
           } else {
             switch entry.view.snapshot?.arrangement {
             case "projects": Label("Projects", systemImage: "folder")
-            case "activity": Label("Activity", systemImage: "clock")
-            default: Label("Status", systemImage: "list.bullet")
+            default: Label("List", systemImage: "list.bullet")
             }
           }
           Spacer(minLength: 4)

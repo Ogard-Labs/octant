@@ -64,16 +64,15 @@ describe("arranging a mode's threads on the phone", () => {
     expect(names(groups)).toEqual([["Waiting", ["on its pull request"]]]);
   });
 
-  it("keeps running threads at the foot of Status and Activity, and in place under their Project", () => {
+  it("keeps running threads at the foot of Status, and in place under their Project", () => {
     const rows = [
       row("running", { live: "working", projectId: "p-1" }),
       row("pinned-running", { live: "working", pinned: true }),
       row("quiet", { projectId: "p-1" }),
     ];
-    const labels = (arrangement: "status" | "activity" | "projects") =>
+    const labels = (arrangement: "status" | "projects") =>
       names(arrangeMobileThreads({ arrangement, projectName: () => "Octant", rows, now }));
     expect(labels("status").at(-1)).toEqual(["Working", ["running"]]);
-    expect(labels("activity").at(-1)).toEqual(["Working", ["running"]]);
     expect(labels("status")[0]).toEqual(["Pinned", ["pinned-running"]]);
     expect(labels("projects")).toContainEqual(["Octant", ["quiet", "running"]]);
   });
@@ -95,25 +94,25 @@ describe("arranging a mode's threads on the phone", () => {
     ]);
   });
 
-  it("groups Activity by day, newest first, with pins on top", () => {
+  it("lists the pins first, and Working, Snoozed and Settled at the foot in that order", () => {
     const groups = arrangeMobileThreads({
-      arrangement: "activity",
+      arrangement: "status",
       projectName: () => undefined,
       now,
       rows: [
-        row("today", { freshness: "2026-11-14T08:00:00" }),
-        row("yesterday", { freshness: "2026-11-13T08:00:00" }),
-        row("wednesday", { freshness: "2026-11-11T08:00:00" }),
-        row("old", { freshness: "2026-10-01T08:00:00" }),
-        row("pinned", { pinned: true, freshness: "2026-10-01T08:00:00" }),
+        row("done", { completedAt: "2026-11-13T08:00:00" }),
+        row("asleep", { snooze: { until: "2026-11-15T09:00:00", at: "2026-11-14T08:00:00" } }),
+        row("running", { live: "working" }),
+        row("quiet"),
+        row("pinned", { pinned: true }),
       ],
     });
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned"]],
-      ["Today", ["today"]],
-      ["Yesterday", ["yesterday"]],
-      ["Wednesday", ["wednesday"]],
-      ["Earlier", ["old"]],
+      ["Idle", ["quiet"]],
+      ["Working", ["running"]],
+      ["Snoozed", ["asleep"]],
+      ["Settled", ["done"]],
     ]);
   });
 
@@ -185,26 +184,6 @@ describe("flattening grouped threads into one virtualized list", () => {
     );
     const last = items.flatMap((item) => (item.kind === "row" && item.last ? [item.key] : []));
     expect(last).toEqual(["host-1:work:t2", "host-1:work:t3", "host-1:work:t4"]);
-  });
-
-  it("files each thread under Today, Yesterday, a weekday or Earlier, as before", () => {
-    const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
-    const groups = arrangeMobileThreads({
-      arrangement: "activity",
-      projectName: () => undefined,
-      now,
-      rows: [
-        row("today", { freshness: at(0) }),
-        row("yesterday", { freshness: at(1) }),
-        row("old", { freshness: at(30) }),
-        row("also-today", { freshness: at(0.01) }),
-      ],
-    });
-    expect(names(groups)).toEqual([
-      ["Today", ["today", "also-today"]],
-      ["Yesterday", ["yesterday"]],
-      ["Earlier", ["old"]],
-    ]);
   });
 
   it("ends an unfolded Settled shelf with the older threads the computers hold back, and a folded one with nothing more", () => {

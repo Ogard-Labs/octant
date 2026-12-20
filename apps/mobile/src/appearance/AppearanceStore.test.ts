@@ -329,13 +329,30 @@ it("keeps the chosen thread view after restarting and ignores unknown arrangemen
   );
 });
 
+it("opens the list on a device that stored the retired Activity arrangement", async () => {
+  const key = "appearance.preferences.v1";
+  const storage = memoryStorage();
+  await storage.setItem(
+    key,
+    JSON.stringify({ threadArrangement: "activity", threadDensity: "compact" }),
+  );
+  const store = createAppearanceStore(storage);
+  expect(await store.load()).toMatchObject({
+    threadArrangement: "status",
+    threadDensity: "compact",
+  });
+  // As with other retired values, the next save of any choice stores the list.
+  await store.setThreadDensity("spacious");
+  expect(await storage.getItem(key)).toContain('"threadArrangement":"status"');
+});
+
 it("remembers thread density on this device without overwriting the chosen view", async () => {
   const storage = memoryStorage();
   const store = createAppearanceStore(storage);
-  await Promise.all([store.setThreadDensity("compact"), store.setThreadArrangement("activity")]);
+  await Promise.all([store.setThreadDensity("compact"), store.setThreadArrangement("projects")]);
   expect(await createAppearanceStore(storage).load()).toMatchObject({
     threadDensity: "compact",
-    threadArrangement: "activity",
+    threadArrangement: "projects",
   });
   await store.setThreadDensity("spacious");
   expect((await store.load()).threadDensity).toBe("spacious");

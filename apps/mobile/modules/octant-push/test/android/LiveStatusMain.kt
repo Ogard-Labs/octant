@@ -103,8 +103,9 @@ private fun checkWidgetSnapshot() {
   fun order(arrangement: String) =
     checkNotNull(parser.parseWidgetSnapshot(snapshot(arrangement))).rows.map { it.row.threadId }
   check(parsed.rows.map { it.row.threadId } == pinned + listOf("work", "recent", "done"))
-  check(order("activity") == pinned + listOf("recent", "done", "work"))
   check(order("projects") == pinned + listOf("done", "recent", "work"))
+  // A snapshot written with the retired Activity arrangement reads as the list.
+  check(order("activity") == parsed.rows.map { it.row.threadId })
   check(parsed.rows[1].deepLink == "octant://hosts/Desktop/threads/code/question")
   check(parsed.rows.first().text(deadline - 1) == ("Approval needed" to "Laptop"))
   check(parsed.rows.first().text(deadline) == ("Out of date" to "Laptop"))
@@ -151,7 +152,7 @@ private fun checkWidgetSnapshot() {
   val member = outside.replace(now, earlier)
   val group = """{"id":"$collectionId","hosts":[$member,$desktop]}"""
   val named = """{"id":"$namedId","name":"Launch","hosts":[$desktop]}"""
-  fun collections(payload: String, base: String = snapshot("activity")) =
+  fun collections(payload: String, base: String = snapshot("projects")) =
     base.dropLast(1) + ""","collections":[$payload]}"""
   val combined = collections("$group,$named")
   val collectionSnapshot = checkNotNull(parser.parseWidgetSnapshot(combined))
@@ -164,7 +165,7 @@ private fun checkWidgetSnapshot() {
   check(view.rows.last().text(deadline - 120_000) == ("Out of date" to "Laptop"))
   check(view.rows.first().text(deadline - 120_000) == ("Needs input" to "Desktop"))
   check(collectionSnapshot.view(namedId)?.label == "Launch")
-  check(collectionSnapshot.view(null)?.rows?.map { it.row.threadId } == order("activity"))
+  check(collectionSnapshot.view(null)?.rows?.map { it.row.threadId } == order("projects"))
   check(parsed.view(collectionId) == null)
   val withBoth = checkNotNull(parser.parseWidgetSnapshot(collections(group, json)))
   check(withBoth.view("first") == first && withBoth.view(collectionId)?.rows?.size == 4)

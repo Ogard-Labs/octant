@@ -267,9 +267,9 @@ public enum WidgetSnapshotStore {
   ) -> Bool {
     let lp = statusPriority[left.status] ?? 99
     let rp = statusPriority[right.status] ?? 99
-    if min(lp, rp) < 3 || (arrangement != "activity" && arrangement != "projects") {
+    if min(lp, rp) < 3 || arrangement != "projects" {
       if lp != rp { return lp < rp }
-    } else if arrangement == "projects" {
+    } else {
       let order = (left.visibleProject ?? left.computerName)
         .localizedCaseInsensitiveCompare(right.visibleProject ?? right.computerName)
       if order != .orderedSame { return order == .orderedAscending }
