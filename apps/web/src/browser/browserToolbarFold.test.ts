@@ -96,11 +96,11 @@ describe("which trailing icons the Browser toolbar folds into More", () => {
     const folded = (rowWidth: number) => [
       ...foldedTrailing({ rowWidth, visible, moreHasItems: true }),
     ];
-    // Four icons and More beside a 120px address take 434px.
-    expect(folded(434)).toEqual([]);
-    expect(folded(433)).toEqual(["hold"]);
-    expect(folded(393)).toEqual(["hold", "extensions"]);
-    expect(folded(353)).toEqual(["hold", "extensions", "new-page"]);
-    expect(folded(313)).toEqual(["hold", "extensions", "new-page", "profile"]);
+    // Four icons and More beside a 120px address take 414px.
+    expect(folded(414)).toEqual([]);
+    expect(folded(413)).toEqual(["hold"]);
+    expect(folded(377)).toEqual(["hold", "extensions"]);
+    expect(folded(341)).toEqual(["hold", "extensions", "new-page"]);
+    expect(folded(305)).toEqual(["hold", "extensions", "new-page", "profile"]);
   });
 });

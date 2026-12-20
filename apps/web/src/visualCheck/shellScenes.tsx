@@ -30,7 +30,6 @@ import {
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
-import { ENVIRONMENT_PINNED_STORAGE_KEY } from "../shell/FloatingEnvironment";
 import { isDockToolLaunchable } from "../shell/dockToolAvailability";
 import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
 import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
@@ -155,8 +154,6 @@ interface ShellWindow {
    * so each has its picture-in-picture card.
    */
   readonly browserCards?: boolean;
-  /** Environment is pinned to the thread, as the device remembers it. */
-  readonly environmentPinned?: boolean;
   /**
    * The other Project lives on a server, so its row names that computer on
    * its third line; with `headings` the Status list is grouped under its
@@ -694,16 +691,6 @@ function ShellWindowScene(props: {
   };
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
-  // The pin is remembered per device and read as the card mounts, so it is
-  // written before anything is drawn.
-  useState(() => {
-    if (props.window.environmentPinned !== true) return;
-    try {
-      globalThis.localStorage.setItem(ENVIRONMENT_PINNED_STORAGE_KEY, "true");
-    } catch {
-      // A page with storage blocked draws the card floating instead.
-    }
-  });
   const environment = (
     <CodeThreadEnvironment
       {...bridge}

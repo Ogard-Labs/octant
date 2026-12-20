@@ -2396,8 +2396,16 @@ live in a context of their own, and each has a card of its own while the side
 panel shows none of that thread's Browser pages: the panel is closed, held
 back or showing another tool. The thread's own card comes first and the pages
 follow in the order of the page row, each named for its page. A page still
-waiting for an address has nothing to show and no card; a page whose context
-has ended loses its card and is not asked about again. A session that lives in
+waiting for an address has nothing to show and no card; a page that failed to
+load or is blank has none either, as the thread's own has none. The window
+takes no picture of it meanwhile, and the host is asked to look at it again
+every few seconds, as the thread's own read keeps asking: a page the person
+drives records no action, so only a look tells the host where it went. Its
+card comes when it has something to show. A failed action ends nothing: the
+page's context is still running and its next action clears the failure, so
+the page is read on. A page whose context has ended (stopped, expired,
+failed, closed, or no longer this thread's to read; the host forgets a context
+as it ends) loses its card and is not asked about again. A session that lives in
 one of those pages is shown once, by that page's card, and by none while that
 Browser is on screen in a pane or the bottom panel. Opening a card brings that
 page to the front of the Browser in the side panel; from a pane of a split

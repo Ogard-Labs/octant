@@ -4,6 +4,7 @@ import {
   useBrowserCardRestoreRevision,
 } from "./browserCardActivity";
 import {
+  browserPageDrawn,
   BrowserPictureInPictureCard,
   NO_DESKTOP_PICTURE,
   startDesktopPictures,
@@ -30,6 +31,8 @@ import "./thread-browser-cards.css";
 
 /** How often the host is asked for one page's picture where the window has none of its own. */
 const SERVER_PICTURE_INTERVAL_MS = 1_000;
+/** How often the host is asked to look again at a page that has nothing to show. */
+const BLANK_PAGE_LOOK_INTERVAL_MS = 5_000;
 
 const NONE: ReadonlySet<string> = new Set();
 const NO_PAGES: ReadonlyArray<ThreadBrowserPage> = [];
@@ -69,9 +72,9 @@ export function ThreadBrowserCards(props: ThreadBrowserCardsProps) {
   // cards, so a card keeps its fold when it moves between the thread and the
   // Environment column.
   const [collapsedPages, setCollapsedPages] = useState(NONE);
-  // The pages that draw no card: the person dismissed it, or the host says
-  // the page's context has ended. They take no share of the pictures and no
-  // room in the stack.
+  // The pages that draw no card: the person dismissed it, the host says the
+  // page's context has ended, or the page has nothing to show. They take no
+  // share of the pictures and no room in the stack.
   const [absentPages, setAbsentPages] = useState(NONE);
   const restoreRevision = useBrowserCardRestoreRevision(threadKey);
   useEffect(() => setCollapsedPages(NONE), [restoreRevision]);
@@ -187,6 +190,10 @@ function withMember(set: ReadonlySet<string>, member: string, present: boolean) 
  * own. It is read by that context, as its pane reads it: the thread's own read
  * leaves such a page out. It reads nothing once dismissed or once the host
  * says the context has ended, and takes no pictures while folded to its pill.
+ * A page with nothing to show (the last action on it failed, as a load that
+ * did not finish, or it is still blank) draws no card and has no share of the
+ * pictures. Its context is still running, so it is read on and the card comes
+ * with the page.
  */
 function BrowserPagePicture(props: {
   readonly capture: DesktopPageCapture | undefined;
@@ -194,7 +201,7 @@ function BrowserPagePicture(props: {
   readonly collapsed: boolean;
   readonly contextId: string;
   readonly onCollapsedChange: (collapsed: boolean) => void;
-  /** Says that this page draws no card (dismissed, or its context ended), and takes it back when it does again. */
+  /** Says that this page draws no card (dismissed, ended or blank), and takes it back when it does again. */
   readonly onAbsent: (contextId: string, absent: boolean) => void;
   readonly onOpen?: () => void;
   readonly pollIntervalMs: number | undefined;
@@ -211,48 +218,62 @@ function BrowserPagePicture(props: {
   // A context the host says has ended does not come back: its page starts
   // again in a new one, which is another card. Asking again would only cost.
   const [ended, setEnded] = useState(false);
-  const expanded = !dismissed && !props.collapsed;
+  // Whether the last read found the page blank. Kept as state because the
+  // read itself is told whether to take a picture.
+  const [blank, setBlank] = useState(false);
+  const expanded = !dismissed && !blank && !props.collapsed;
   // The window's own picture comes first. The host is asked for one only where
   // there is no window to ask, or once the window has answered with nothing.
   const wantsHostPicture =
     expanded &&
     desktopPicture.picture === undefined &&
     (capture === undefined || desktopPicture.answered);
+  // A blank page has no card to take a picture for, yet the host is asked to
+  // look at it now and then, as the thread's own read asks. A page the person
+  // drives records no action, so only a look tells the host that it has gone
+  // somewhere. A folded card asks for nothing, blank or not.
+  const looksAgain = blank && !dismissed && !props.collapsed;
   const read = useBrowserThreadRead({
     client: props.client,
     contextId,
     enabled: !dismissed && !ended,
     liveOnly: true,
-    picture: wantsHostPicture,
+    picture: wantsHostPicture || looksAgain,
     ...(props.pollIntervalMs !== undefined
       ? { pollIntervalMs: props.pollIntervalMs }
-      : wantsHostPicture
-        ? { pollIntervalMs: props.serverPictureIntervalMs }
-        : {}),
+      : looksAgain
+        ? { pollIntervalMs: BLANK_PAGE_LOOK_INTERVAL_MS }
+        : wantsHostPicture
+          ? { pollIntervalMs: props.serverPictureIntervalMs }
+          : {}),
     threadId: props.threadId,
   });
   useEffect(() => {
     if (read.ended) setEnded(true);
   }, [read.ended]);
-  const absent = dismissed || ended;
+  const snapshot = read.snapshot;
+  const pageBlank = snapshot !== undefined && !browserPageDrawn(snapshot);
+  useEffect(() => setBlank(pageBlank), [pageBlank]);
+  const absent = dismissed || ended || blank;
   useEffect(() => {
     if (!absent) return;
     onAbsent(contextId, true);
     return () => onAbsent(contextId, false);
   }, [absent, contextId, onAbsent]);
-  const snapshot = read.snapshot;
   const live = snapshot !== undefined;
   useEffect(() => {
     setDesktopPicture(NO_DESKTOP_PICTURE);
-    if (!live || !expanded || capture === undefined) return;
+    // The read that finds a page blank is drawn before the state above says
+    // so, and the window is asked for no picture of a blank page even once.
+    if (!live || !expanded || pageBlank || capture === undefined) return;
     return startDesktopPictures({
       capture,
       intervalMs: previewIntervalMs,
       report: setDesktopPicture,
       request: { contextId, threadId: threadKey },
     });
-  }, [capture, contextId, expanded, live, previewIntervalMs, threadKey]);
-  if (snapshot === undefined) return null;
+  }, [capture, contextId, expanded, live, pageBlank, previewIntervalMs, threadKey]);
+  if (snapshot === undefined || pageBlank) return null;
   return (
     <BrowserPictureInPictureCard
       collapsed={props.collapsed}

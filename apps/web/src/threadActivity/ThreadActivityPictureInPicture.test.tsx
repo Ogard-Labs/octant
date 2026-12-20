@@ -1,4 +1,7 @@
-import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
+import {
+  BrowserAutomationClientFailure,
+  type BrowserAutomationClient,
+} from "@octant/client-runtime/browser-automation-client";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
 import type { ApprovalOutsideContent } from "@octant/contracts/content-provenance";
@@ -1038,24 +1041,65 @@ describe("Browser pages", () => {
   });
 
   /**
+   * How a page's context ended: one of the record's three last states, a read
+   * the host refuses this thread, or a context the host has since forgotten.
+   */
+  type EndedPage = "stopped" | "expired" | "failed" | "refused" | "forgotten";
+  /** A page in a running context, and how the last action on it went where that was not well. */
+  interface LivePage {
+    readonly title: string;
+    readonly url: string;
+    readonly lastAction?: "failed" | "interrupted";
+  }
+
+  /**
    * A host whose thread has these pages, each in a context of its own, and the
-   * thread's own session when one is named. A page marked stopped is read as gone.
+   * thread's own session when one is named. A page named by how it ended is
+   * read as gone; one whose last action failed is read with that failure, its
+   * context still running.
    */
   function pagesBrowser(options: {
     readonly session?: string;
-    readonly pages: Readonly<
-      Record<string, { readonly title: string; readonly url: string } | "stopped">
-    >;
+    readonly pages: Readonly<Record<string, LivePage | EndedPage>>;
   }) {
-    const inspect = vi.fn(async (input: { readonly contextId: unknown }) => {
-      const id = String(input.contextId);
-      const page = options.pages[id];
-      const snapshot = browserSnapshot(threadId, id);
-      if (page === undefined || page === "stopped") {
-        return { ...snapshot, context: { ...snapshot.context!, state: "stopped" as const } };
-      }
-      return { ...snapshot, observation: { ...snapshot.observation!, ...page } };
-    });
+    const inspect = vi.fn(
+      async (input: { readonly contextId: unknown; readonly freshPicture?: boolean }) => {
+        const id = String(input.contextId);
+        const page = options.pages[id] ?? "stopped";
+        const snapshot = browserSnapshot(threadId, id);
+        if (page === "forgotten") {
+          throw new BrowserAutomationClientFailure(
+            "stale",
+            "Browser context is stale or no longer owned.",
+          );
+        }
+        if (page === "refused") {
+          return {
+            status: "failed" as const,
+            threadId: snapshot.threadId,
+            evidence: [],
+            failure: {
+              category: "unauthorized" as const,
+              message: "Browser context is not owned by this thread and window.",
+            },
+          };
+        }
+        if (typeof page === "string") {
+          return { ...snapshot, context: { ...snapshot.context!, state: page } };
+        }
+        const { lastAction, ...observed } = page;
+        return {
+          ...snapshot,
+          observation: { ...snapshot.observation!, ...observed },
+          ...(lastAction === undefined
+            ? {}
+            : {
+                status: lastAction,
+                failure: { category: lastAction, message: "The browser action did not finish." },
+              }),
+        };
+      },
+    );
     const inspectThread = vi.fn(async () =>
       options.session === undefined
         ? ({ status: "ready", threadId, evidence: [] } as unknown as BrowserAutomationSnapshot)
@@ -1158,6 +1202,42 @@ describe("Browser pages", () => {
     expect(cardNames()).toEqual(["Browser preview: Page A"]);
   });
 
+  it("draws no card for a page that did not load, looks at it again, and brings the card with the page", async () => {
+    const loaded = { title: "Page B", url: "https://b.example/" };
+    const pages: Record<string, LivePage> = {
+      [pageA]: { title: "Page A", url: "https://a.example/" },
+      [pageB]: { title: "", url: "about:blank" },
+    };
+    const capture = vi.fn(async () => "data:image/png;base64,AAAA");
+    const browser = pagesBrowser({ pages });
+    render(
+      view(browser.client, {
+        hostBridge: { captureBrowserSurfacePreview: capture },
+        pollIntervalMs: 20,
+        previewIntervalMs: 60_000,
+      }),
+    );
+    const readsOf = (context: string) =>
+      browser.inspect.mock.calls.filter(([input]) => String(input.contextId) === context);
+
+    await waitFor(() => expect(cardNames()).toEqual(["Browser preview: Page A"]));
+    // The blank page is read on, and its reads ask the host to look again: a
+    // page the person drives records no action, so only a look shows the host
+    // where it went.
+    await waitFor(() => {
+      expect(readsOf(pageB).length).toBeGreaterThanOrEqual(3);
+      expect(readsOf(pageB).at(-1)?.[0].freshPicture).toBe(true);
+    });
+    // The window is asked for no picture of a page with nothing to show.
+    expect(capture).not.toHaveBeenCalledWith({ contextId: pageB, threadId });
+    expect(cardNames()).toEqual(["Browser preview: Page A"]);
+
+    pages[pageB] = loaded;
+    await waitFor(() =>
+      expect(cardNames()).toEqual(["Browser preview: Page A", "Browser preview: Page B"]),
+    );
+  });
+
   it("opens a page's own tab from its card", async () => {
     const user = userEvent.setup();
     const onShowBrowser = vi.fn();
@@ -1230,21 +1310,74 @@ describe("Browser pages", () => {
     );
     expect(capture).toHaveBeenCalledWith({ contextId: pageA, threadId });
     expect(capture).toHaveBeenCalledWith({ contextId: pageB, threadId });
-    // The window answered, so the host was asked for no picture of its own.
-    expect(browser.inspect.mock.calls.every(([input]) => !("freshPicture" in input))).toBe(true);
+    // The window answered, so every read told the host to take no picture of its own.
+    expect(browser.inspect.mock.calls.every(([input]) => input.freshPicture === false)).toBe(true);
   });
 
-  it("draws no card for a page whose context has stopped, and stops asking about it", async () => {
-    const browser = pagesBrowser({ pages: { ...namedPages, [pageA]: "stopped" } });
+  it.each([
+    ["has stopped", "stopped"],
+    ["has expired", "expired"],
+    ["has failed", "failed"],
+    ["is no longer this thread's to read", "refused"],
+    ["has been forgotten by the host", "forgotten"],
+  ] as const)(
+    "draws no card for a page whose context %s, and stops asking about it",
+    async (_case, ended) => {
+      const browser = pagesBrowser({ pages: { ...namedPages, [pageA]: ended } });
+      render(view(browser.client, { pollIntervalMs: 20 }));
+      const reads = (context: string) =>
+        browser.inspect.mock.calls.filter(([input]) => String(input.contextId) === context).length;
+
+      await card("Page B");
+      expect(cardNames()).toEqual(["Browser preview: Page B"]);
+      // The live page is read again and again; the ended one was asked about once.
+      await waitFor(() => expect(reads(pageB)).toBeGreaterThanOrEqual(3));
+      expect(reads(pageA)).toBe(1);
+    },
+  );
+
+  it("asks again about a page whose read could not be made, and draws its card when it can", async () => {
+    const browser = pagesBrowser({ pages: namedPages });
+    const read = browser.inspect.getMockImplementation()!;
+    let failures = 2;
+    browser.inspect.mockImplementation(async (input) => {
+      if (String(input.contextId) === pageA && failures > 0) {
+        failures -= 1;
+        throw new BrowserAutomationClientFailure(
+          "unavailable",
+          "Octant browser automation is unavailable.",
+        );
+      }
+      return read(input);
+    });
+    render(view(browser.client, { pollIntervalMs: 20 }));
+
+    await waitFor(() =>
+      expect(cardNames()).toEqual(["Browser preview: Page A", "Browser preview: Page B"]),
+    );
+    expect(failures).toBe(0);
+  });
+
+  it("reads on a page whose last action failed, and brings its card back when the next one succeeds", async () => {
+    const pages: Record<string, LivePage> = {
+      [pageA]: { title: "Page A", url: "https://a.example/", lastAction: "interrupted" },
+      [pageB]: { title: "Page B", url: "https://b.example/", lastAction: "failed" },
+    };
+    const browser = pagesBrowser({ pages });
     render(view(browser.client, { pollIntervalMs: 20 }));
     const reads = (context: string) =>
       browser.inspect.mock.calls.filter(([input]) => String(input.contextId) === context).length;
 
-    await card("Page B");
-    expect(cardNames()).toEqual(["Browser preview: Page B"]);
-    // The live page is read again and again; the ended one was asked about once.
+    // Both contexts are still running. An interrupted action leaves the page
+    // its card; a failed one takes the card away, as it takes the thread's own.
+    await waitFor(() => expect(cardNames()).toEqual(["Browser preview: Page A"]));
     await waitFor(() => expect(reads(pageB)).toBeGreaterThanOrEqual(3));
-    expect(reads(pageA)).toBe(1);
+    expect(cardNames()).toEqual(["Browser preview: Page A"]);
+
+    pages[pageB] = { title: "Page B", url: "https://b.example/" };
+    await waitFor(() =>
+      expect(cardNames()).toEqual(["Browser preview: Page A", "Browser preview: Page B"]),
+    );
   });
 
   it("docks the Browser cards in the pinned Environment column of its own pane, folded as they were, and leaves Computer Use floating", async () => {

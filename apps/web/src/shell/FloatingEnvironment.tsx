@@ -24,7 +24,7 @@ import { environmentWidths } from "./rightUtilityDockModel";
 import { useComposerClearance } from "./useComposerClearance";
 
 /** Where this device remembers that Environment is pinned to the thread. */
-export const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
+const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
 
 /** Unpinned beside the thread, the card stands this far inside its track's
  * trailing edge (dock.css): the inset comes out of the card, so the thread
