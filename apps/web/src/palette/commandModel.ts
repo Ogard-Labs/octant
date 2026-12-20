@@ -48,8 +48,7 @@ export interface OctantCommand {
   /**
    * The title a query is ranked against when it is not the one shown. A
    * Settings page shows its own name under the Settings heading but ranks as
-   * "Settings: name", so typing "work" still runs Switch to Work rather than
-   * opening Worktrees.
+   * "Settings: name" so the full command remains searchable.
    */
   readonly rankedTitle?: string;
   readonly group: OctantCommandGroup;
@@ -141,8 +140,7 @@ function scoreCommand(command: OctantCommand, needle: string): number | undefine
   const haystack = [...titles, command.detail ?? "", command.group, ...(command.keywords ?? [])]
     .join(" ")
     .toLowerCase();
-  // The group's name alone does not match: a group is a heading, and "work"
-  // matched every command under Workspace, ahead of Switch to Work.
+  // A group is a heading. "work" alone should not match every Workspace command.
   const ownWords = [...titles, command.detail ?? "", ...(command.keywords ?? [])]
     .join(" ")
     .toLowerCase();

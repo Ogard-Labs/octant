@@ -1,5 +1,5 @@
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
-import { createContext, useContext, useRef, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { CommandThread } from "./buildOctantCommands";
 import type { OctantCommand } from "./commandModel";
@@ -133,15 +133,22 @@ export interface NeedsYouSource {
   readonly onNotice?: NeedsYouSources["onNotice"];
 }
 
-const NeedsYouContext = createContext<NeedsYouSource | undefined>(undefined);
+type NeedsYouContextValue = NeedsYouSource & Pick<NeedsYouSources, "projectNames">;
+const NeedsYouContext = createContext<NeedsYouContextValue | undefined>(undefined);
 
 export function NeedsYouProvider(props: {
   readonly source: NeedsYouSource | undefined;
+  readonly projectNames: ReadonlyMap<string, string>;
   readonly children: ReactNode;
 }) {
-  return <NeedsYouContext.Provider value={props.source}>{props.children}</NeedsYouContext.Provider>;
+  const { source, projectNames } = props;
+  const value = useMemo(
+    () => (source === undefined ? undefined : { ...source, projectNames }),
+    [source, projectNames],
+  );
+  return <NeedsYouContext.Provider value={value}>{props.children}</NeedsYouContext.Provider>;
 }
 
-export function useNeedsYou(): NeedsYouSource | undefined {
+export function useNeedsYou(): NeedsYouContextValue | undefined {
   return useContext(NeedsYouContext);
 }

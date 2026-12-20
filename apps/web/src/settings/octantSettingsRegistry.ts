@@ -520,8 +520,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     },
     {
       ...octantSettingsNavigation.sidebar,
-      keywords:
-        "sidebar width destinations more row mode switcher provider icons thread rows background layout",
+      keywords: "sidebar width destinations more row provider icons thread rows background layout",
       settings: [
         {
           id: settingId("sidebar-width"),
@@ -559,12 +558,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Plan usage",
           scope: "app",
           keywords: "plan usage limits ring button rail account face quota remaining hidden",
-        },
-        {
-          id: settingId("mode-switcher"),
-          label: "Mode switcher",
-          scope: "app",
-          keywords: "mode switcher compact buttons icons dropdown sidebar navigation",
         },
         {
           id: settingId("thread-provider-icons"),

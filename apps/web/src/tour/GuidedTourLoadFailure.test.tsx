@@ -18,7 +18,7 @@ describe("GuidedTour when its card cannot load", () => {
     render(
       <>
         <button
-          aria-label="New chat"
+          aria-label="New thread"
           ref={(element) => {
             if (element !== null) {
               element.getBoundingClientRect = () => new DOMRect(240, 8, 28, 28);

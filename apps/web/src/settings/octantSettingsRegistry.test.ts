@@ -35,13 +35,17 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("does not list retired hub delegation or moved-thread switches in Settings search", () => {
+  it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const ids = sections.flatMap((section) =>
       section.settings.map((setting) => String(setting.id)),
     );
     expect(ids).not.toContain("hub-delegation-accepting");
     expect(ids).not.toContain("hub-accept-moved-threads");
+    expect(ids).not.toContain("mode-switcher");
+    expect(searchSettings(sections, capabilities, "mode switcher")).not.toContainEqual(
+      expect.objectContaining({ sectionId: "sidebar" }),
+    );
   });
 
   it.each([

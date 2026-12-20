@@ -3011,10 +3011,10 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           />
         </div>
       </SettingsSection>
-      <SettingsSection title="Available modes">
+      <SettingsSection title="Available features">
         <div className="setgroup">
           <SettingRow
-            description="Offer Chat in Work's composer: answers without touching your files."
+            description="Show conversations without file or shell access."
             more="Hidden threads stay saved."
             focused={focusedSetting === settingId("enable-chat")}
             label="Chat"
@@ -3028,7 +3028,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Offer In a folder in Work's composer: reads and edits one folder you choose."
+            description="Show threads that read and edit files in a Work Project."
             more="Hidden threads stay saved."
             focused={focusedSetting === settingId("enable-work")}
             label="Work in a folder"
@@ -4008,29 +4008,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
-          {isAvailable("mode-switcher") ? (
-            <SettingRow
-              description="Two icon buttons, at the top of the icon rail when it always shows, or a dropdown showing the current mode."
-              focused={focusedSetting === settingId("mode-switcher")}
-              label="Mode switcher"
-              scope="app"
-              settingId="mode-switcher"
-            >
-              <OctantToggleGroup<ShellSettings["modeSwitcherPresentation"]>
-                aria-label="Mode switcher"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected !== undefined) {
-                    props.onSettingsChange({ modeSwitcherPresentation: selected });
-                  }
-                }}
-                value={[props.settings.modeSwitcherPresentation]}
-              >
-                <OctantToggleGroupItem value="buttons">Buttons</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="dropdown">Dropdown</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </SettingRow>
-          ) : null}
           {isAvailable("thread-provider-icons") ? (
             <SettingRow
               description="Show a compact provider mark before each thread title."
@@ -4061,7 +4038,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           {isAvailable("thread-folders") ? (
             <SettingRow
               badge={<OctantBadge variant="secondary">Experimental</OctantBadge>}
-              description="Group open threads into per-mode folders across Projects."
+              description="Group open threads into folders across Projects."
               focused={focusedSetting === settingId("thread-folders")}
               label="Thread folders"
               more="Turning this off hides the Folders arrangement and keeps your saved folders on disk."
