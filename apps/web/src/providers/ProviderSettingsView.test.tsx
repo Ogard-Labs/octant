@@ -1095,6 +1095,22 @@ describe("ProviderSettingsView", () => {
     expect(props.onCreate).toHaveBeenCalledWith("pi", "Pi", "/usr/local/bin/pi");
   });
 
+  it("opens Advanced again when the binary is still missing after it was folded", async () => {
+    const user = userEvent.setup();
+    renderProviderSettings(<ProviderSettingsView {...fixture()} />);
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
+    await user.click(within(dialog).getByRole("radio", { name: /^Pi/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
+    const advanced = () => within(dialog).getByText("Advanced").closest("details");
+    expect(advanced()).toHaveAttribute("open");
+    // Folded by the person: the disclosure is the browser's own element.
+    advanced()?.removeAttribute("open");
+    await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
+    expect(advanced()).toHaveAttribute("open");
+  });
+
   it("keeps the wizard dialog the same element and size on every step", async () => {
     const user = userEvent.setup();
     renderProviderSettings(<ProviderSettingsView {...fixture()} />);

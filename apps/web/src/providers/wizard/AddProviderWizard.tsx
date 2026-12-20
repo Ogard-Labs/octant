@@ -211,7 +211,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       ? undefined
       : props.preset.binaryPath,
   );
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // Counts the times a missing binary opened Advanced, so each one opens it
+  // anew: a person who folded it after the first is shown the field again.
+  const [advancedReveals, setAdvancedReveals] = useState(0);
   const [accent, setAccent] = useState<ClaudeAccountAccent | "">("");
   const [gatewayAddress, setGatewayAddress] = useState("");
   const [serverUrl, setServerUrl] = useState("");
@@ -350,7 +352,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       return;
     }
     if (!external && binary.trim() === "") {
-      setAdvancedOpen(true);
+      setAdvancedReveals((count) => count + 1);
       setBinaryEdit(binaryEdit ?? "");
       setProblem(
         type === "opencode"
@@ -774,8 +776,8 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                   labels' edge. It opens by itself when the binary is missing. */}
               <SettingsDisclosure
                 className="add-provider-wizard__advanced"
-                defaultOpen={advancedOpen}
-                key={advancedOpen ? "open" : "closed"}
+                defaultOpen={advancedReveals > 0}
+                key={advancedReveals}
                 title="Advanced"
                 variant="inline"
               >
