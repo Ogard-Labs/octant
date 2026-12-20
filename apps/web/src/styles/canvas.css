@@ -2568,17 +2568,27 @@
   gap: var(--oct-space-2);
 }
 
+/* In a narrow column (a slide's split layout, a side-by-side pane) the row and
+   its segmented control wrap rather than squeeze a segment past its words. */
 .canvas-board__controls {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--oct-space-1);
   align-items: center;
+  min-width: 0;
 }
 
 .canvas-board__zoom-group {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
+}
+
+.canvas-board__zoom-group > * {
+  flex: none;
 }
 
 .canvas-board__zoom-group > button {
@@ -3009,6 +3019,13 @@
 
 .canvas-deck-slide__content {
   transform-origin: center;
+}
+
+/* A slide is one picture, drawn fitted at every size from a thumbnail to the
+   audience's screen, so a board on it leaves out its zoom controls, as print
+   leaves out a chart's data disclosure. */
+.canvas-deck-slide__content .canvas-board__controls {
+  display: none;
 }
 
 .canvas-deck-slide__mockup {
