@@ -186,7 +186,7 @@ export function buildMobileLiveStatusPayload(input: {
       ROW_PRIORITY[right.status] < ROW_PRIORITY.working
     ) {
       if (priority !== 0) return priority;
-    } else if (order === "projects") {
+    } else {
       const byProject = (left.project ?? computerName).localeCompare(right.project ?? computerName);
       if (byProject !== 0) return byProject;
     }

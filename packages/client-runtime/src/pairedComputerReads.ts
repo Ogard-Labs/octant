@@ -5,6 +5,7 @@ import {
   type ThreadPendingRequest,
   type WaitingAsk,
 } from "@octant/contracts";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { buildFederatedReadItem, type FederatedReadItem } from "./hostFederationMergedReads";
 
 /** What a paired computer's Code thread shows in this window's lists. */
@@ -56,7 +57,7 @@ export function pairedComputerReadItems(input: {
             : live?.executing === true
               ? "working"
               : "idle",
-        updatedAt: String(thread.updatedAt),
+        updatedAt: threadActivityTime(thread),
       };
       return withoutPresentation(
         buildFederatedReadItem({
@@ -65,7 +66,7 @@ export function pairedComputerReadItems(input: {
           kind: "thread",
           hostDisplayName: "",
           title: thread.title,
-          sortKey: String(thread.updatedAt),
+          sortKey: threadActivityTime(thread),
           tags: ["code"],
           payload,
         }),

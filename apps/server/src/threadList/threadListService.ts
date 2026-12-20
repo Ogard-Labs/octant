@@ -1,6 +1,7 @@
 import {
   type GlobalSequence,
   type ThreadBoardPullRequestSummaries,
+  type ThreadQuietUpdate,
   type ThreadSnooze,
   type ThreadTurnProgress,
   type ThreadUsageLimited,
@@ -37,6 +38,7 @@ interface ListedThread {
   readonly projectId?: string | undefined;
   readonly completedAt?: UtcTimestamp | undefined;
   readonly snooze?: ThreadSnooze | undefined;
+  readonly quietUpdate?: ThreadQuietUpdate | undefined;
   readonly pinned?: boolean | undefined;
   readonly coordinator?: true | undefined;
   readonly coordinatorThreadId?: string | undefined;
@@ -400,6 +402,7 @@ function candidate(
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+    ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
     ...(thread.pinned === true ? { pinned: true as const } : {}),
     ...(thread.coordinator === true ? { coordinator: true as const } : {}),
     ...(thread.coordinatorThreadId === undefined

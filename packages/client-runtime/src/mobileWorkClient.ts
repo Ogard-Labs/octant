@@ -46,6 +46,7 @@ import {
   WorkRequestList,
 } from "@octant/contracts";
 import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import {
   MobileInboxFailure,
   type MobileInboxRow,
@@ -72,7 +73,7 @@ function workRow(hostId: string, thread: WorkThread, coordinator?: boolean): Mob
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
-    freshness: thread.updatedAt,
+    freshness: threadActivityTime(thread),
     projectId: String(thread.projectId),
     ...(coordinator === true ? { coordinator: true as const } : {}),
     ...(thread.coordinatorThreadId === undefined

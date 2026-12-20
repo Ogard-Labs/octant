@@ -439,6 +439,21 @@ export function withThreadPin<T extends ThreadPinLike>(
   return pinned ? { ...unpinned, pinned: true } : unpinned;
 }
 
+/**
+ * When the thread last moved for real: its update time, unless a pin, a
+ * rename or a snooze wrote that. Lists order and age a row by this, so those
+ * three leave it where it was. Their record holds only while it names the
+ * current update time; any later command stamps a new one and it lapses.
+ */
+export function threadActivityTime<T extends string>(thread: {
+  readonly updatedAt: T;
+  readonly quietUpdate?: { readonly at: string; readonly activityAt: T } | undefined;
+}): T {
+  const quiet = thread.quietUpdate;
+  if (quiet === undefined || quiet.at !== thread.updatedAt) return thread.updatedAt;
+  return quiet.activityAt;
+}
+
 /** What settled a thread, as the settled notice and the phone row say it. */
 export type ThreadSettledByLike =
   | "person"

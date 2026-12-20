@@ -29,6 +29,7 @@ interface Seed {
   readonly updatedAt: UtcTimestamp;
   readonly completedAt?: UtcTimestamp;
   readonly snoozeUntil?: UtcTimestamp;
+  readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
@@ -98,6 +99,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     ...(seed.snoozeUntil === undefined
       ? {}
       : { snooze: { until: seed.snoozeUntil, at: seed.updatedAt } }),
+    ...(seed.quietUpdate === undefined ? {} : { quietUpdate: seed.quietUpdate }),
   });
   const runtime = (seed: Seed) => ({
     threadId: seed.id,
@@ -320,6 +322,26 @@ describe("thread list", () => {
     expect(archived.rows.every((row) => row.lifecycle === "archived")).toBe(true);
     const codeOnly = await read(await handler(localRequest("?modes=code")));
     expect(codeOnly.rows.every((row) => row.mode === "code")).toBe(true);
+  });
+
+  it("carries what a pin, a rename or a snooze recorded, and leaves it out of a row that has none", async () => {
+    const pinnedAt = iso(NOW);
+    const lastMoved = iso(NOW - 72 * HOUR);
+    const seeds: Seed[] = [
+      {
+        id: "chat-pinned",
+        mode: "chat",
+        lifecycle: "active",
+        updatedAt: pinnedAt,
+        quietUpdate: { at: pinnedAt, activityAt: lastMoved },
+      },
+      { id: "work-untouched", mode: "work", lifecycle: "active", updatedAt: lastMoved },
+    ];
+    const page = await read(await route(seeds)(localRequest()));
+    // The host still lists by update time; a reader orders and ages by the record.
+    expect(keys(page)).toEqual(["chat:chat-pinned", "work:work-untouched"]);
+    expect(page.rows[0]?.quietUpdate).toEqual({ at: pinnedAt, activityAt: lastMoved });
+    expect(page.rows[1]).not.toHaveProperty("quietUpdate");
   });
 
   it("fills review state and branch for Code threads of the current shelf and leaves them out when the board fails", async () => {

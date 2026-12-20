@@ -79,7 +79,7 @@ export interface SidebarPendingRequests {
   readonly listWaiting: (threadId: string, movedAt: string | undefined) => () => void;
 }
 
-/** Read by every Needs-you row in Status and the Activity feed. */
+/** Read by every Needs-you row in the list. */
 export const SidebarPendingRequestsContext = createContext<SidebarPendingRequests | undefined>(
   undefined,
 );

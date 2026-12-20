@@ -4845,7 +4845,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Projects",
+        name: "Project tree",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Hide Branch" }));
@@ -4854,8 +4854,8 @@ describe("App", () => {
       expect.objectContaining({
         kind: "replace-settings",
         settings: expect.objectContaining({
-          // The Activity row's mirrored properties follow its three-line
-          // layout, which carries the branch; only the Projects row changes.
+          // The List row's mirrored properties follow its three-line layout,
+          // which carries the branch; only the Project tree row changes.
           sidebarRowProperties: expect.objectContaining({
             projects: { ...defaults.projects, branch: false },
           }),
@@ -4878,7 +4878,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Projects",
+        name: "Project tree",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));

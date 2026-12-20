@@ -671,7 +671,7 @@
   margin-top: var(--oct-space-1);
 }
 
-/* Working, Snoozed and Settled stay at the foot of Status and the Activity feed while
+/* Working, Snoozed and Settled stay at the foot of the list while
    the list above scrolls. The top hairline alone sets the foot off from the
    list: its rows are the list's rows, plain at rest, washed when pointed at,
    and in the one selected look when open. A card fill and rim on every foot

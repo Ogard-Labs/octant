@@ -146,10 +146,10 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return DEFAULT_APPEARANCE;
     const record = parsed as Record<string, unknown>;
+    // A device that stored the retired Activity arrangement opens the list,
+    // and the next save writes the list in its place.
     const threadArrangement: MobileThreadArrangement =
-      record.threadArrangement === "projects" || record.threadArrangement === "activity"
-        ? record.threadArrangement
-        : "status";
+      record.threadArrangement === "projects" ? "projects" : "status";
     const threadDensity: ThreadDensity =
       record.threadDensity === "compact" || record.threadDensity === "spacious"
         ? record.threadDensity

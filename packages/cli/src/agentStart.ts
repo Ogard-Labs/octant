@@ -12,6 +12,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
+import { threadActivityTime } from "@octant/domain";
 import {
   archiveAgentThread as archiveThread,
   restoreAgentThread as restoreThread,
@@ -446,7 +447,8 @@ export async function listRecentAgentThreads(
       readonly id: unknown;
       readonly title: string;
       readonly projectId?: unknown;
-      readonly updatedAt: unknown;
+      readonly updatedAt: string;
+      readonly quietUpdate?: { readonly at: string; readonly activityAt: string } | undefined;
     },
   ): AgentThreadRow => {
     const projectName =
@@ -456,7 +458,8 @@ export async function listRecentAgentThreads(
       mode,
       title: thread.title,
       ...(projectName === undefined ? {} : { projectName }),
-      updatedAt: String(thread.updatedAt),
+      // When the thread last moved: a pin, a rename or a snooze is not that.
+      updatedAt: threadActivityTime(thread),
     };
   };
   const rows: AgentThreadRow[] = [];

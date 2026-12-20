@@ -653,7 +653,10 @@ const MobileProjectFilter = Schema.Struct({
   mode: Schema.Literals(["all", "work", "code", "chat", "coordinators"]),
 });
 
-/** Status and Activity share their thread details. */
+/**
+ * The phone's saved views. Its list keeps its thread details under
+ * `activity`, the key they were first saved with.
+ */
 export const MobileThreadViews = Schema.Struct({
   filters: Schema.Array(MobileProjectFilter).check(
     Schema.makeFilter(

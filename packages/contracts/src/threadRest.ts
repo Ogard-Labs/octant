@@ -91,3 +91,26 @@ export const ThreadRestFields = {
    */
   unsettledAt: Schema.optional(UtcTimestamp),
 } as const;
+
+/**
+ * What a pin, a rename or a snooze leaves beside the `updatedAt` it stamps:
+ * `at` is that stamp and `activityAt` is when the thread last moved before it.
+ */
+export const ThreadQuietUpdate = Schema.Struct({
+  at: UtcTimestamp,
+  activityAt: UtcTimestamp,
+});
+export type ThreadQuietUpdate = typeof ThreadQuietUpdate.Type;
+
+/**
+ * Lists order and age a thread by `updatedAt`, which every row command
+ * stamps, so a thread a person only pinned, renamed or snoozed would read
+ * "now" and jump to the top. Those three are not activity: a reader takes
+ * `quietUpdate.activityAt` while `quietUpdate.at` still equals `updatedAt`,
+ * and `updatedAt` otherwise. The stamp itself stays, because retention counts
+ * from it, and any later command voids the record by stamping a new time, so
+ * nothing clears it. Absent from an older host.
+ */
+export const ThreadActivityFields = {
+  quietUpdate: Schema.optional(ThreadQuietUpdate),
+} as const;

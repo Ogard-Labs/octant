@@ -2126,8 +2126,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   font-weight: var(--oct-weight-medium);
 }
 
-/* Activity and Status keep the project, title and execution details on separate
-   baselines. The ordinary list and saved row layouts keep their own rhythm. */
+/* The list's default row keeps the project, title and execution details on
+   separate baselines. The Project tree and saved row layouts keep their own
+   rhythm. */
 .project-nav[data-activity-feed] {
   --feed-inset: var(--oct-space-2);
   --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-meta)), 1px));

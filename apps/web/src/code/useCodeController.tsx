@@ -54,6 +54,7 @@ import {
 } from "@octant/contracts";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import { prependEarlierTurns } from "@octant/domain";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
@@ -3007,7 +3008,9 @@ export function useCodeController(options: CodeControllerOptions) {
               ? { restartContinuationOff: true as const }
               : {}),
             ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
-            updatedAt: thread.updatedAt,
+            // The row is ordered and aged by when the thread last moved, which
+            // a pin, a rename or a snooze leaves alone.
+            updatedAt: threadActivityTime(thread),
           };
         })
         // Pinned threads lead, and the order inside each group is the host's.

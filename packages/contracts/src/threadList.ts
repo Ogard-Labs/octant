@@ -5,7 +5,12 @@ import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
 import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadTurnProgressFields } from "./threadLiveTurn";
-import { ThreadLimitedFields, ThreadRestFields, ThreadTurnFailedFields } from "./threadRest";
+import {
+  ThreadActivityFields,
+  ThreadLimitedFields,
+  ThreadRestFields,
+  ThreadTurnFailedFields,
+} from "./threadRest";
 
 export const THREAD_LIST_PATH = "/api/thread-list";
 
@@ -44,6 +49,7 @@ export const ThreadListRow = Schema.Struct({
   providerInstanceId: Schema.optional(Schema.String),
   projectId: Schema.optional(Schema.String),
   ...ThreadRestFields,
+  ...ThreadActivityFields,
   pinned: Schema.optional(Schema.Literal(true)),
   coordinator: Schema.optional(Schema.Literal(true)),
   coordinatorThreadId: Schema.optional(Schema.String),

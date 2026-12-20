@@ -181,7 +181,6 @@ object LiveStatusNotificationParser {
     if (parseStaleEpochMs(staleAt) == null) return null
     val arrangement = when (root["arrangement"]) {
       "projects" -> "projects"
-      "activity" -> "activity"
       else -> "status"
     }
     val hosts = mutableListOf<ParsedLiveStatus>()
@@ -231,8 +230,7 @@ object LiveStatusNotificationParser {
   }
 
   internal fun widgetRows(hosts: List<ParsedLiveStatus>, arrangement: String): List<WidgetThread> {
-    // The three attention states stay pinned even when the person groups by
-    // Project or asks for recent activity across all their computers.
+    // The three attention states stay pinned even when the person groups by Project.
     return hosts.flatMap { host -> host.rows.map { WidgetThread(host, it) } }
       .sortedWith(
         compareBy<WidgetThread> {

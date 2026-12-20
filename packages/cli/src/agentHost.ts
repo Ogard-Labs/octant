@@ -1,4 +1,8 @@
-import { approvalOutsideContentLines, hasWorkToolAuthority } from "@octant/domain";
+import {
+  approvalOutsideContentLines,
+  hasWorkToolAuthority,
+  threadActivityTime,
+} from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
@@ -524,14 +528,17 @@ export function isAgentTurnRunning(thread: ChatThreadView | undefined): boolean 
   return outcome === "streaming" || outcome === "queued" || outcome === "waiting";
 }
 
-/** Chat threads on the host, newest first. */
+/**
+ * Chat threads on the host, newest first by when each last moved: a pin, a
+ * rename or a snooze does not bring a thread to the top.
+ */
 export async function listAgentThreads(
   session: OpenedLocalControlSession,
 ): Promise<ReadonlyArray<ChatNavigationThread>> {
   const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
   if (response.status !== 200) return [];
   return [...decodeHostAnswer(ChatNavigation)(response.body).threads].sort((a, b) =>
-    String(b.updatedAt).localeCompare(String(a.updatedAt)),
+    threadActivityTime(b).localeCompare(threadActivityTime(a)),
   );
 }
 
@@ -558,6 +565,7 @@ export async function listAgentNavigation(
     return decodeHostAnswer(ChatNavigation)(response.body).threads.map((thread) => ({
       ...thread,
       mode,
+      updatedAt: threadActivityTime(thread),
       awaitingInput: thread.awaitingInput === true,
     }));
   const view =
@@ -591,7 +599,7 @@ export async function listAgentNavigation(
         title: thread.title,
         mode,
         projectId: String(thread.projectId),
-        updatedAt: thread.updatedAt,
+        updatedAt: threadActivityTime(thread),
         executing: runtime?.executing === true,
         awaitingInput: runtime?.awaitingInput === true,
         readyForReview: reviewIds.has(String(thread.id)),
