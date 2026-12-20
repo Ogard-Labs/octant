@@ -27,6 +27,7 @@ import {
   admitCanvasChoiceAnswersRevision,
   applyCanvasChoiceAnswerEvent,
   canvasChoiceAnswerWithoutKeeps,
+  canvasChoiceKeepsCarriedOver,
   type CanvasChoiceAnswerState,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -292,20 +293,7 @@ export class CanvasChoiceAnswerService {
     readonly change: ReplicaChoiceAnswerChange;
   }): "applied" | "unchanged" {
     const state = this.#stateFor(input.canvasId);
-    // Keeps are pinned by the host that admitted the answer, to versions on
-    // that computer; an answer taken in from another keeps nothing here.
-    const event = replicaChoiceAnswerEvent(
-      input.change.kind === "set"
-        ? {
-            ...input,
-            change: {
-              ...input.change,
-              answer: canvasChoiceAnswerWithoutKeeps(input.change.answer),
-            },
-          }
-        : input,
-      state,
-    );
+    const event = replicaChoiceAnswerEvent(input, state);
     if (event === undefined) return "unchanged";
     this.#journal.append({
       aggregate: {
@@ -369,12 +357,18 @@ function replicaChoiceAnswerEvent(
       event: { canvasId: input.canvasId, blockId, questionId, clearedBy, clearedAt, sequence },
     });
   }
-  const { answer } = input.change;
+  // Keeps are pinned by the host that admitted the answer, to versions on
+  // that computer, so none are taken in. A choice that arrives unchanged, the
+  // same options under the same reading of the question, keeps the pin made
+  // here, as a local write of the same choice does.
+  const taken = canvasChoiceAnswerWithoutKeeps(input.change.answer);
   const held = state.answers.find(
     (entry) =>
-      String(entry.blockId) === String(answer.blockId) && entry.questionId === answer.questionId,
+      String(entry.blockId) === String(taken.blockId) && entry.questionId === taken.questionId,
   );
-  if (held !== undefined && sameSavedAnswer(held, answer)) return undefined;
+  if (held !== undefined && sameSavedAnswer(held, taken)) return undefined;
+  const keeps = canvasChoiceKeepsCarriedOver(held, taken);
+  const answer = keeps.length === 0 ? taken : { ...taken, keeps };
   return decodeCanvasChoiceAnswerEvent({
     kind: "set",
     event: { canvasId: input.canvasId, answer, sequence },

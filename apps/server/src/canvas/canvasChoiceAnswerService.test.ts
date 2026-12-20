@@ -422,4 +422,41 @@ describe("what a person's answer pins", () => {
     expect(current.pinnedKeep(formId, calm)).toBeUndefined();
     expect(current.answersForAgent(formId)[0]).not.toHaveProperty("keeps");
   });
+
+  it("keeps the pin made here when another computer sends the same choice", () => {
+    const { service } = pinFixture();
+    const current = service();
+    expect(current.revise(choose("calm", 0), context, project)).toMatchObject({
+      kind: "accepted",
+    });
+    const pinned = current.pinnedKeep(formId, calm);
+    expect(pinned?.versionId).toBe("c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1");
+    const synced = (selectedOptionIds: ReadonlyArray<string>, note: string) =>
+      decodeReplicaChoiceAnswerChange({
+        kind: "set",
+        answer: {
+          blockId: "pick-look",
+          questionId: "look",
+          questionFingerprint: canvasChoiceQuestionFingerprint(look, choice),
+          selectedOptionIds,
+          note,
+          author: actor,
+          answeredAt: now,
+        },
+      });
+    // Only the note was edited elsewhere: the choice is unchanged, so the pin
+    // stays, here and after replay.
+    expect(
+      current.adoptReplicaChange({ canvasId: formId, change: synced(["calm"], "Edited there") }),
+    ).toBe("applied");
+    expect(current.answersForAgent(formId)[0]?.note).toBe("Edited there");
+    expect(current.pinnedKeep(formId, calm)).toEqual(pinned);
+    expect(service().pinnedKeep(formId, calm)).toEqual(pinned);
+    // Another option chosen elsewhere drops it.
+    expect(
+      current.adoptReplicaChange({ canvasId: formId, change: synced(["stranger"], "Changed") }),
+    ).toBe("applied");
+    expect(current.pinnedKeep(formId, calm)).toBeUndefined();
+    expect(service().pinnedKeep(formId, calm)).toBeUndefined();
+  });
 });
