@@ -389,7 +389,7 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
         offeredCanvasSkillLooksAndTemplates([
           record({ ...overrides, canvasContribution: document }),
         ]),
-      ).toEqual({ looks: [], templates: [] });
+      ).toMatchObject({ looks: [], templates: [] });
     }
   });
 
@@ -430,6 +430,111 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
     ]);
     expect(offers.looks.map((look) => look.designSystem.name)).toEqual(["Harbour"]);
     expect(offers.templates.map((template) => template.summary.title)).toEqual(["Launch brief"]);
+  });
+
+  it("leaves out only the entry it cannot take, and keeps the rest of the skill's contribution", () => {
+    const nine = Array.from({ length: 9 }, (_, index) => ({
+      ...harbour,
+      id: `harbour-${String(index)}`,
+      name: `Harbour ${String(index)}`,
+    }));
+    const cases = [
+      {
+        what: "a brand token it does not know",
+        extras: {
+          looks: [
+            { ...harbour, id: "typo", brand: { ...harbour.brand, "colour-primary": "#000" } },
+            harbour,
+          ],
+          templates: [brief],
+        },
+        looks: ["Harbour"],
+        templates: ["Launch brief"],
+        leftOut: { looks: [{ index: 0, reason: "unreadable" }], templates: [] },
+      },
+      {
+        what: "a block kind it does not know",
+        extras: {
+          looks: [harbour],
+          templates: [
+            {
+              ...brief,
+              id: "future",
+              blocks: [{ blockId: "x", schemaVersion: 1, kind: "hologram" }],
+            },
+            brief,
+          ],
+        },
+        looks: ["Harbour"],
+        templates: ["Launch brief"],
+        leftOut: { looks: [], templates: [{ index: 0, reason: "unreadable" }] },
+      },
+      {
+        what: "a schema version newer than this host's",
+        extras: {
+          looks: [harbour],
+          templates: [{ ...brief, id: "newer", schemaVersion: CANVAS_SCHEMA_VERSION + 1 }, brief],
+        },
+        looks: ["Harbour"],
+        templates: ["Launch brief"],
+        leftOut: { looks: [], templates: [{ index: 0, reason: "unreadable" }] },
+      },
+      {
+        what: "a ninth look",
+        extras: { looks: nine, templates: [brief] },
+        looks: nine.slice(0, 8).map((look) => look.name),
+        templates: ["Launch brief"],
+        leftOut: { looks: [{ index: 8, id: "harbour-8", reason: "over-limit" }], templates: [] },
+      },
+    ];
+    for (const entry of cases) {
+      const document = { ...offering(entry.extras), recipes: [fieldNotes] };
+      const offers = offeredCanvasSkillLooksAndTemplates([
+        record({ canvasContribution: document }),
+      ]);
+      expect(
+        offers.looks.map((look) => look.designSystem.name),
+        entry.what,
+      ).toEqual(entry.looks);
+      expect(
+        offers.templates.map((template) => template.summary.title),
+        entry.what,
+      ).toEqual(entry.templates);
+      expect(offers.leftOut, entry.what).toMatchObject(entry.leftOut);
+      expect(offers.leftOut?.looks, entry.what).toHaveLength(entry.leftOut.looks.length);
+      expect(offers.leftOut?.templates, entry.what).toHaveLength(entry.leftOut.templates.length);
+      // The skill's recipes, and its contribution to a refresh, still stand.
+      expect(
+        offeredCanvasDocumentRecipes([record({ canvasContribution: document })]).map((recipe) =>
+          String(recipe.id),
+        ),
+        entry.what,
+      ).toContain("field-notes");
+      expect(
+        createCanvasSkillContributionLookup({
+          findSkillRecord: () => record({ canvasContribution: document }),
+          readContributionDocument: (found) => found.canvasContribution,
+        })(skill, request),
+        entry.what,
+      ).toBeDefined();
+    }
+  });
+
+  it("takes eight looks from one skill, and reads no more than thirty-two of its entries", () => {
+    const listed = Array.from({ length: 40 }, (_, index) => ({
+      ...harbour,
+      id: `harbour-${String(index)}`,
+      name: `Harbour ${String(index)}`,
+    }));
+    const offers = offeredCanvasSkillLooksAndTemplates([
+      record({ canvasContribution: offering({ looks: listed }) }),
+    ]);
+    expect(offers.looks).toHaveLength(8);
+    expect(offers.leftOut?.looks.at(-1)).toMatchObject({
+      index: 32,
+      reason: "over-limit",
+      detail: "8 more were not read.",
+    });
   });
 
   it("keeps a template's choice without its candidates, and drops one its schema cannot hold", () => {

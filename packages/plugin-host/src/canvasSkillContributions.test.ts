@@ -135,14 +135,14 @@ describe("admitCanvasSkillContribution", () => {
 });
 
 describe("looks and templates from admitted skills", () => {
-  const look = (id: string, name: string) =>
-    ({ id, name, brand: { "color-scheme": "light" } }) as unknown as NonNullable<
-      CanvasSkillContribution["looks"]
-    >[number];
-  const template = (id: string) =>
-    ({ id, title: id, schemaVersion: 36, blocks: [] }) as unknown as NonNullable<
-      CanvasSkillContribution["templates"]
-    >[number];
+  const brand = { "color-scheme": "light", "color-background": "#ffffff" };
+  const look = (id: string, name: string) => ({ id, name, brand });
+  const template = (id: string) => ({
+    id,
+    title: id,
+    schemaVersion: 36,
+    blocks: [{ blockId: "title", schemaVersion: 1, kind: "heading", level: 1, text: id }],
+  });
   const offering: CanvasSkillContribution = {
     ...contribution,
     looks: [look("harbour", "Harbour"), look("quiet", "Quiet copy"), look("faint", "Faint")],
@@ -150,7 +150,8 @@ describe("looks and templates from admitted skills", () => {
   };
   const options = {
     reservedIds: ["quiet", "audit-report"],
-    max: 8,
+    perSkill: 8,
+    max: 32,
     accept: (item: { readonly id: string }) => (String(item.id) === "faint" ? undefined : item.id),
   };
 
@@ -159,13 +160,20 @@ describe("looks and templates from admitted skills", () => {
       [{ contribution: offering, facts: trusted }],
       options,
     );
-    expect(looks.map((offer) => offer.accepted)).toEqual(["harbour"]);
-    expect(looks[0]?.contribution.qualifiedId).toBe(qualifiedId);
+    expect(looks.offered.map((offer) => offer.accepted)).toEqual(["harbour"]);
+    expect(looks.offered[0]?.contribution.qualifiedId).toBe(qualifiedId);
+    expect(looks.leftOut).toEqual([
+      { qualifiedId, index: 1, id: "quiet", reason: "reserved" },
+      { qualifiedId, index: 2, id: "faint", reason: "failed-checks" },
+    ]);
     const templates = canvasSkillTemplatesFromAdmitted(
       [{ contribution: offering, facts: trusted }],
       options,
     );
-    expect(templates.map((offer) => offer.accepted)).toEqual(["brief"]);
+    expect(templates.offered.map((offer) => offer.accepted)).toEqual(["brief"]);
+    expect(templates.leftOut).toEqual([
+      { qualifiedId, index: 1, id: "audit-report", reason: "reserved" },
+    ]);
   });
 
   it("offers nothing from a skill that is untrusted, not enabled, not effective, or scoped", () => {
@@ -188,12 +196,50 @@ describe("looks and templates from admitted skills", () => {
         facts: trusted,
       },
     ]) {
-      expect(canvasSkillLooksFromAdmitted([candidate], options)).toEqual([]);
-      expect(canvasSkillTemplatesFromAdmitted([candidate], options)).toEqual([]);
+      expect(canvasSkillLooksFromAdmitted([candidate], options)).toEqual({
+        offered: [],
+        leftOut: [],
+      });
+      expect(canvasSkillTemplatesFromAdmitted([candidate], options)).toEqual({
+        offered: [],
+        leftOut: [],
+      });
     }
   });
 
-  it("offers each skill's item once and no more than the most every skill may offer", () => {
+  it("leaves out only an entry it cannot read, and keeps the rest of the skill's offer", () => {
+    const mixed: CanvasSkillContribution = {
+      ...contribution,
+      looks: [
+        { ...look("typo", "Typo"), brand: { ...brand, "colour-primary": "#000000" } },
+        look("harbour", "Harbour"),
+        look("harbour", "Harbour again"),
+      ],
+      templates: [
+        { ...template("future"), blocks: [{ blockId: "x", schemaVersion: 1, kind: "hologram" }] },
+        { ...template("newer"), schemaVersion: 37 },
+        template("brief"),
+      ],
+    };
+    const looks = canvasSkillLooksFromAdmitted([{ contribution: mixed, facts: trusted }], options);
+    expect(looks.offered.map((offer) => offer.accepted)).toEqual(["harbour"]);
+    expect(looks.leftOut).toMatchObject([
+      { index: 0, reason: "unreadable" },
+      { index: 2, id: "harbour", reason: "duplicate" },
+    ]);
+    expect(looks.leftOut[0]?.detail).toEqual(expect.any(String));
+    const templates = canvasSkillTemplatesFromAdmitted(
+      [{ contribution: mixed, facts: trusted }],
+      options,
+    );
+    expect(templates.offered.map((offer) => offer.accepted)).toEqual(["brief"]);
+    expect(templates.leftOut).toMatchObject([
+      { index: 0, reason: "unreadable" },
+      { index: 1, reason: "unreadable" },
+    ]);
+  });
+
+  it("offers each skill's item once, eight from a skill, and no more than every skill may offer", () => {
     const twice = canvasSkillLooksFromAdmitted(
       [
         { contribution: offering, facts: trusted },
@@ -201,16 +247,20 @@ describe("looks and templates from admitted skills", () => {
       ],
       options,
     );
-    expect(twice.map((offer) => offer.accepted)).toEqual(["harbour"]);
-    const many: CanvasSkillContribution = {
+    expect(twice.offered.map((offer) => offer.accepted)).toEqual(["harbour"]);
+    const nine: CanvasSkillContribution = {
       ...contribution,
-      looks: ["a", "b", "c"].map((id) => look(id, id)),
+      looks: Array.from({ length: 9 }, (_, index) => look(`l${String(index)}`, "Look")),
     };
-    expect(
-      canvasSkillLooksFromAdmitted([{ contribution: many, facts: trusted }], {
-        ...options,
-        max: 2,
-      }),
-    ).toHaveLength(2);
+    const fromOne = canvasSkillLooksFromAdmitted([{ contribution: nine, facts: trusted }], options);
+    expect(fromOne.offered).toHaveLength(8);
+    expect(fromOne.leftOut).toEqual([{ qualifiedId, index: 8, id: "l8", reason: "over-limit" }]);
+    const capped = canvasSkillLooksFromAdmitted([{ contribution: nine, facts: trusted }], {
+      ...options,
+      max: 2,
+    });
+    expect(capped.offered).toHaveLength(2);
+    expect(capped.leftOut.every((entry) => entry.reason === "over-limit")).toBe(true);
+    expect(capped.leftOut).toHaveLength(7);
   });
 });

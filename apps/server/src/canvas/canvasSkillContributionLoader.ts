@@ -22,6 +22,8 @@ import {
   type CanvasTemplateContents,
 } from "@octant/domain";
 import {
+  CANVAS_SKILL_MAX_LOOKS,
+  CANVAS_SKILL_MAX_TEMPLATES,
   decodeCanvasSkillContribution,
   type CanvasDocumentRecipe,
   type CanvasSkillContribution,
@@ -31,6 +33,7 @@ import {
   canvasSkillLooksFromAdmitted,
   canvasSkillTemplatesFromAdmitted,
   type AdmitCanvasSkillContributionInput,
+  type CanvasSkillOfferLeftOut,
   type CanvasSkillTrustFacts,
 } from "@octant/plugin-host/canvas-skill-contributions";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";
@@ -156,6 +159,11 @@ export interface CanvasSkillOfferedTemplate {
 export interface CanvasSkillOffers {
   readonly looks: ReadonlyArray<CanvasContributedLook>;
   readonly templates: ReadonlyArray<CanvasSkillOfferedTemplate>;
+  /** Each look and template a skill listed and the host left out, with why. */
+  readonly leftOut?: {
+    readonly looks: ReadonlyArray<CanvasSkillOfferLeftOut>;
+    readonly templates: ReadonlyArray<CanvasSkillOfferLeftOut>;
+  };
 }
 
 /**
@@ -168,7 +176,9 @@ export interface CanvasSkillOffers {
  * skill cannot speak for another. Each look passes the checks a kept look
  * passes and each template keeps what a saved template keeps, and is a Canvas
  * the host would admit, or it is left out. Neither may take one of Octant's
- * own looks or recipes. Nothing here is journaled: the offers are read again
+ * own looks or recipes. Each is read on its own, so one the host cannot read,
+ * or one past the skill's eight or every skill's thirty-two, is left out with
+ * its reason and the rest still stand. Nothing here is journaled: the offers are read again
  * from the skills each time, so a skill turned off takes its offers with it.
  */
 export function offeredCanvasSkillLooksAndTemplates(
@@ -199,8 +209,9 @@ export function offeredCanvasSkillLooksAndTemplates(
   const skillOf = (contribution: CanvasSkillContribution) =>
     skillNames.get(String(contribution.qualifiedId)) ?? String(contribution.qualifiedId);
 
-  const looks = canvasSkillLooksFromAdmitted(candidates, {
+  const offeredLooks = canvasSkillLooksFromAdmitted(candidates, {
     reservedIds: CANVAS_LOOK_IDS,
+    perSkill: CANVAS_SKILL_MAX_LOOKS,
     max: CANVAS_CONTRIBUTED_MAX_LOOKS,
     accept: (look) => {
       const reading = canvasContributedLook({
@@ -210,7 +221,8 @@ export function offeredCanvasSkillLooksAndTemplates(
       });
       return reading.kind === "look" ? reading.designSystem : undefined;
     },
-  }).map(
+  });
+  const looks = offeredLooks.offered.map(
     (offer): CanvasContributedLook => ({
       lookId: decodeLookId(canvasSkillItemId(offer.contribution, "look", String(offer.item.id))),
       skill: skillOf(offer.contribution),
@@ -220,8 +232,9 @@ export function offeredCanvasSkillLooksAndTemplates(
 
   const recipes = inTreeCanvasDocumentRecipes();
   const recipeTitles = new Set(recipes.map((recipe) => recipe.title.trim().toLowerCase()));
-  const templates = canvasSkillTemplatesFromAdmitted(candidates, {
+  const offeredTemplates = canvasSkillTemplatesFromAdmitted(candidates, {
     reservedIds: recipes.map((recipe) => String(recipe.id)),
+    perSkill: CANVAS_SKILL_MAX_TEMPLATES,
     max: CANVAS_CONTRIBUTED_MAX_TEMPLATES,
     accept: (template) => {
       if (recipeTitles.has(template.title.trim().toLowerCase())) return undefined;
@@ -241,7 +254,8 @@ export function offeredCanvasSkillLooksAndTemplates(
       if (reading.kind === "refused") return undefined;
       return admittedTemplateContents(template.schemaVersion, template.title, reading.contents);
     },
-  }).map((offer): CanvasSkillOfferedTemplate => {
+  });
+  const templates = offeredTemplates.offered.map((offer): CanvasSkillOfferedTemplate => {
     const { contents } = offer.accepted;
     return {
       summary: {
@@ -263,7 +277,11 @@ export function offeredCanvasSkillLooksAndTemplates(
     };
   });
 
-  return { looks, templates };
+  return {
+    looks,
+    templates,
+    leftOut: { looks: offeredLooks.leftOut, templates: offeredTemplates.leftOut },
+  };
 }
 
 // A template's provenance names no real thread or Project: the host checks

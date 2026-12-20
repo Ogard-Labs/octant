@@ -42,9 +42,15 @@ export const CANVAS_DOCUMENT_RECIPE_SKELETON_MAX = 12;
 export const CANVAS_DOCUMENT_RECIPE_WHEN_MAX_CHARS = 280;
 export const CANVAS_DOCUMENT_RECIPE_ROLE_MAX_CHARS = 120;
 export const CANVAS_DOCUMENT_RECIPE_SUMMARY_MAX_CHARS = 140;
-/** The most looks, and the most templates, one skill may offer. */
+/** The most looks, and the most templates, one skill may offer; the host leaves out the rest. */
 export const CANVAS_SKILL_MAX_LOOKS = 8;
 export const CANVAS_SKILL_MAX_TEMPLATES = 8;
+/**
+ * How many looks, and how many templates, the host reads from one skill's
+ * list. Entries past it are left out unread, so a long list costs the host no
+ * more than this.
+ */
+export const CANVAS_SKILL_MAX_LISTED_ENTRIES = 32;
 
 const boundedToken = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.Trimmed.pipe(
@@ -236,27 +242,18 @@ export const CanvasSkillContribution = Schema.Struct({
       ),
     ),
   ),
-  /** Looks the person may wear, beside Octant's and their own. */
-  looks: Schema.optional(
-    Schema.Array(CanvasSkillLook).check(
-      Schema.isMaxLength(CANVAS_SKILL_MAX_LOOKS),
-      Schema.makeFilter(
-        (looks) => new Set(looks.map((look) => String(look.id))).size === looks.length,
-        { message: "Canvas skill look ids must be unique." },
-      ),
-    ),
-  ),
-  /** Templates the person may start a Canvas from, beside their own. */
-  templates: Schema.optional(
-    Schema.Array(CanvasSkillTemplate).check(
-      Schema.isMaxLength(CANVAS_SKILL_MAX_TEMPLATES),
-      Schema.makeFilter(
-        (templates) =>
-          new Set(templates.map((template) => String(template.id))).size === templates.length,
-        { message: "Canvas skill template ids must be unique." },
-      ),
-    ),
-  ),
+  /**
+   * Looks the person may wear, beside Octant's and their own. The host reads
+   * each entry on its own as a {@link CanvasSkillLook}, so one it cannot
+   * read, one whose id came earlier, or one past the skill's eight is left
+   * out with its reason, and never withholds the rest of the contribution.
+   */
+  looks: Schema.optional(Schema.Array(Schema.Unknown)),
+  /**
+   * Templates the person may start a Canvas from, beside their own, each read
+   * on its own as a {@link CanvasSkillTemplate} under the same rule as looks.
+   */
+  templates: Schema.optional(Schema.Array(Schema.Unknown)),
   scope: Schema.optional(StandaloneSkillScope),
 }).pipe(
   // Provenance integrity: `digest` and `sourceKind` are audit-critical, so

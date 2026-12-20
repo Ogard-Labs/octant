@@ -1,10 +1,13 @@
-import type {
-  CanvasDocumentRecipe,
-  CanvasSkillContribution,
-  CanvasSkillContributionDenialCode,
-  CanvasSkillContributionResolution,
-  CanvasSkillLook,
-  CanvasSkillTemplate,
+import {
+  CANVAS_SKILL_MAX_LISTED_ENTRIES,
+  decodeCanvasSkillLook,
+  decodeCanvasSkillTemplate,
+  type CanvasDocumentRecipe,
+  type CanvasSkillContribution,
+  type CanvasSkillContributionDenialCode,
+  type CanvasSkillContributionResolution,
+  type CanvasSkillLook,
+  type CanvasSkillTemplate,
 } from "@octant/contracts/canvas-skill";
 import type {
   ExtensionContentDigest,
@@ -166,10 +169,42 @@ export interface CanvasSkillOffer<Item, Accepted> {
   readonly accepted: Accepted;
 }
 
+/**
+ * Why an admitted skill's look or template is left out: the host cannot read
+ * it (a token, a block kind, or a schema version it does not know), the skill
+ * listed the same id earlier, it takes one of Octant's own ids, it fails the
+ * checks the person's own pass, or it is past the skill's own limit or every
+ * skill's together.
+ */
+export type CanvasSkillOfferLeftOutReason =
+  | "unreadable"
+  | "duplicate"
+  | "reserved"
+  | "failed-checks"
+  | "over-limit";
+
+/** One look or template left out, so the rest of the skill's offer still stands. */
+export interface CanvasSkillOfferLeftOut {
+  readonly qualifiedId: SourceQualifiedSkillId;
+  /** Where it sits in the skill's list, from zero. */
+  readonly index: number;
+  /** Its id, when the host could read one. */
+  readonly id?: string;
+  readonly reason: CanvasSkillOfferLeftOutReason;
+  /** What the host could not read in it, in a line. */
+  readonly detail?: string;
+}
+
+/** What the admitted skills offer of one kind, and what each left out and why. */
+export interface CanvasSkillOffered<Item, Accepted> {
+  readonly offered: ReadonlyArray<CanvasSkillOffer<Item, Accepted>>;
+  readonly leftOut: ReadonlyArray<CanvasSkillOfferLeftOut>;
+}
+
 export interface CanvasSkillOfferOptions<Item, Accepted> {
   /**
    * The ids of Octant's own presets of this kind. A skill's item that takes
-   * one is dropped, so a skill can add to them but never replace one.
+   * one is left out, so a skill can add to them but never replace one.
    */
   readonly reservedIds: ReadonlyArray<string>;
   /**
@@ -179,6 +214,8 @@ export interface CanvasSkillOfferOptions<Item, Accepted> {
    * brings the checks, which live with the Canvas rules.
    */
   readonly accept: (item: Item) => Accepted | undefined;
+  /** The most items one skill may offer. */
+  readonly perSkill: number;
   /** The most items every skill together may offer. */
   readonly max: number;
 }
@@ -187,53 +224,104 @@ export interface CanvasSkillOfferOptions<Item, Accepted> {
  * Looks the admitted skills offer. A skill that is untrusted, not enabled,
  * or not effective offers none, and one scoped to a thread or a Project
  * offers none either: the person's looks belong to the whole host, so a
- * scoped look would leak past its scope. Each look passes `accept` or is
- * left out, and one with a preset's id is left out.
+ * scoped look would leak past its scope. Each look is read on its own and
+ * passes `accept`, or it alone is left out with its reason; so is one with a
+ * preset's id, and one past the limits.
  */
 export function canvasSkillLooksFromAdmitted<Accepted>(
   candidates: ReadonlyArray<AdmitCanvasSkillContributionInput>,
   options: CanvasSkillOfferOptions<CanvasSkillLook, Accepted>,
-): ReadonlyArray<CanvasSkillOffer<CanvasSkillLook, Accepted>> {
-  return offersFromAdmitted(candidates, (contribution) => contribution.looks ?? [], options);
+): CanvasSkillOffered<CanvasSkillLook, Accepted> {
+  return offersFromAdmitted(
+    candidates,
+    (contribution) => contribution.looks ?? [],
+    decodeCanvasSkillLook,
+    options,
+  );
 }
 
 /**
- * Templates the admitted skills offer, under the same gates as looks. A
- * template that does not pass `accept` (its look fails the checks, or what it
- * keeps is not a Canvas the host would admit) is left out.
+ * Templates the admitted skills offer, under the same gates and rules as
+ * looks. A template that does not pass `accept` (its look fails the checks,
+ * or what it keeps is not a Canvas the host would admit) is left out.
  */
 export function canvasSkillTemplatesFromAdmitted<Accepted>(
   candidates: ReadonlyArray<AdmitCanvasSkillContributionInput>,
   options: CanvasSkillOfferOptions<CanvasSkillTemplate, Accepted>,
-): ReadonlyArray<CanvasSkillOffer<CanvasSkillTemplate, Accepted>> {
-  return offersFromAdmitted(candidates, (contribution) => contribution.templates ?? [], options);
+): CanvasSkillOffered<CanvasSkillTemplate, Accepted> {
+  return offersFromAdmitted(
+    candidates,
+    (contribution) => contribution.templates ?? [],
+    decodeCanvasSkillTemplate,
+    options,
+  );
 }
 
 function offersFromAdmitted<Item extends { readonly id: string }, Accepted>(
   candidates: ReadonlyArray<AdmitCanvasSkillContributionInput>,
-  itemsOf: (contribution: CanvasSkillContribution) => ReadonlyArray<Item>,
+  entriesOf: (contribution: CanvasSkillContribution) => ReadonlyArray<unknown>,
+  read: (entry: unknown) => Item,
   options: CanvasSkillOfferOptions<Item, Accepted>,
-): ReadonlyArray<CanvasSkillOffer<Item, Accepted>> {
+): CanvasSkillOffered<Item, Accepted> {
   const reserved = new Set(options.reservedIds);
   const offered: Array<CanvasSkillOffer<Item, Accepted>> = [];
+  const leftOut: CanvasSkillOfferLeftOut[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates) {
-    if (offered.length >= options.max) break;
     if (candidate.contribution.scope !== undefined) continue;
     const resolution = admitCanvasSkillContribution(candidate);
     if (resolution.kind !== "admitted") continue;
     const { contribution } = resolution;
-    for (const item of itemsOf(contribution)) {
-      if (offered.length >= options.max) break;
+    const { qualifiedId } = contribution;
+    const entries = entriesOf(contribution);
+    let fromThisSkill = 0;
+    for (const [index, entry] of entries.slice(0, CANVAS_SKILL_MAX_LISTED_ENTRIES).entries()) {
+      let item: Item;
+      try {
+        item = read(entry);
+      } catch (error) {
+        leftOut.push({ qualifiedId, index, reason: "unreadable", detail: firstLine(error) });
+        continue;
+      }
       const id = String(item.id);
-      if (reserved.has(id)) continue;
-      const key = `${String(contribution.qualifiedId)}\u0000${id}`;
-      if (seen.has(key)) continue;
-      const accepted = options.accept(item);
-      if (accepted === undefined) continue;
+      const leave = (reason: CanvasSkillOfferLeftOutReason) =>
+        leftOut.push({ qualifiedId, index, id, reason });
+      const key = `${String(qualifiedId)}\u0000${id}`;
+      if (seen.has(key)) {
+        leave("duplicate");
+        continue;
+      }
       seen.add(key);
+      if (reserved.has(id)) {
+        leave("reserved");
+        continue;
+      }
+      if (fromThisSkill >= options.perSkill || offered.length >= options.max) {
+        leave("over-limit");
+        continue;
+      }
+      const accepted = options.accept(item);
+      if (accepted === undefined) {
+        leave("failed-checks");
+        continue;
+      }
+      fromThisSkill += 1;
       offered.push({ contribution, item, accepted });
     }
+    if (entries.length > CANVAS_SKILL_MAX_LISTED_ENTRIES) {
+      leftOut.push({
+        qualifiedId,
+        index: CANVAS_SKILL_MAX_LISTED_ENTRIES,
+        reason: "over-limit",
+        detail: `${String(entries.length - CANVAS_SKILL_MAX_LISTED_ENTRIES)} more were not read.`,
+      });
+    }
   }
-  return offered;
+  return { offered, leftOut };
+}
+
+function firstLine(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const line = text.split("\n").find((candidate) => candidate.trim().length > 0) ?? "Unreadable.";
+  return line.trim().slice(0, 256);
 }

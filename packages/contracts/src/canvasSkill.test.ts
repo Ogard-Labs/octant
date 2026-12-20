@@ -9,6 +9,8 @@ import {
   decodeCanvasDocumentRecipeCatalog,
   decodeCanvasSkillContribution,
   decodeCanvasSkillContributionResolution,
+  decodeCanvasSkillLook,
+  decodeCanvasSkillTemplate,
 } from "./canvasSkill";
 
 const digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
@@ -243,7 +245,7 @@ describe("CanvasSkillContribution contract", () => {
     ).toThrow();
   });
 
-  it("carries looks and templates a person may start from, as data with unique ids", () => {
+  it("carries looks and templates as data, each read on its own, so one bad entry withholds nothing else", () => {
     const look = {
       id: "harbour",
       name: "Harbour",
@@ -257,13 +259,11 @@ describe("CanvasSkillContribution contract", () => {
       blocks: [{ blockId: "title", schemaVersion: 1, kind: "heading", level: 1, text: "Launch" }],
       look: { name: "Harbour", brand: look.brand },
     };
-    const decoded = decodeCanvasSkillContribution({
-      ...contribution,
-      looks: [look],
-      templates: [template],
-    });
-    expect(decoded.looks?.[0]?.name).toBe("Harbour");
-    expect(decoded.templates?.[0]?.blocks).toHaveLength(1);
+    expect(decodeCanvasSkillLook(look).name).toBe("Harbour");
+    expect(decodeCanvasSkillTemplate(template).blocks).toHaveLength(1);
+    // Repeated, too many, or unreadable entries leave the contribution whole;
+    // the host reads each entry on its own and leaves out only the bad one.
+    const whole = decodeCanvasSkillContribution(contribution);
     for (const extra of [
       { looks: [look, look] },
       { templates: [template, template] },
@@ -279,13 +279,32 @@ describe("CanvasSkillContribution contract", () => {
           id: `t${String(i)}`,
         })),
       },
-      // A template names no source, path, or code, and holds at least one block.
-      { templates: [{ ...template, blocks: [] }] },
-      { templates: [{ ...template, sourceManifest: [] }] },
-      { looks: [{ ...look, source: "/Users/someone/look.json" }] },
-      { looks: [{ ...look, id: "Not A Token" }] },
+      { looks: [{ ...look, brand: { ...look.brand, "colour-primary": "#000000" } }, look] },
+      { templates: [{ ...template, schemaVersion: 37 }, template] },
     ]) {
-      expect(() => decodeCanvasSkillContribution({ ...contribution, ...extra })).toThrow();
+      const decoded = decodeCanvasSkillContribution({ ...contribution, ...extra });
+      expect(decoded.layouts).toEqual(whole.layouts);
+      expect(decoded.presentationRules).toEqual(whole.presentationRules);
+      expect([...(decoded.looks ?? []), ...(decoded.templates ?? [])]).toEqual([
+        ...(extra.looks ?? []),
+        ...(extra.templates ?? []),
+      ]);
+    }
+    // A template names no source, path, or code, and holds at least one block.
+    for (const entry of [
+      { ...template, blocks: [] },
+      { ...template, sourceManifest: [] },
+      { ...template, schemaVersion: 37 },
+      { ...template, blocks: [{ blockId: "x", schemaVersion: 1, kind: "hologram" }] },
+    ]) {
+      expect(() => decodeCanvasSkillTemplate(entry)).toThrow();
+    }
+    for (const entry of [
+      { ...look, source: "/Users/someone/look.json" },
+      { ...look, id: "Not A Token" },
+      { ...look, brand: { ...look.brand, "colour-primary": "#000000" } },
+    ]) {
+      expect(() => decodeCanvasSkillLook(entry)).toThrow();
     }
   });
 });

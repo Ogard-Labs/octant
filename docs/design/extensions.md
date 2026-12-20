@@ -571,16 +571,25 @@ may start from ([Canvas: Your looks and templates](canvas.md#your-looks-and-temp
   thread contributes nothing, because recipes, looks, and templates are offered
   on every surface. Being discovered, or carrying a contribution, grants
   nothing.
+- **Each entry is read on its own.** The contribution carries its looks and
+  templates as a list of entries the host reads one at a time, so a look or
+  template it cannot read (an unknown token, a block kind, or a schema version
+  newer than the host's) never withholds the skill's other looks, templates,
+  recipes, layouts, or presentation rules, or its part in a refresh. The
+  host reads at most 32 entries of each kind from one skill.
 - **Looks and templates pass the person's checks.** `canvasSkillLooksFromAdmitted`
   and `canvasSkillTemplatesFromAdmitted` take each look and template of the
   admitted skills, skip one that takes the id of one of Octant's own looks or
-  recipes, and cap the host at 32 of each. The server holds a look to the
+  recipes or repeats an id the skill already listed, and take at most eight of
+  each from one skill and 32 of each from every skill together. The server holds a look to the
   checks a kept look passes (`checkCanvasLook`, every look token named, hex
   colours, a named scheme), removes its Project faces, and refuses a look
   named as one of Octant's own. It strips a template's blocks as a kept
   template is stripped, checks the result as a Canvas definition at the
   template's own schema version, and refuses a template with a recipe's
-  title. What fails is left out, so one bad entry does not withhold the rest.
+  title. What fails, and what is past a limit, is left out with its reason
+  (`unreadable`, `duplicate`, `reserved`, `failed-checks`, or `over-limit`),
+  so one bad entry does not withhold the rest.
 - **Nothing is kept for the skill.** Offered looks and templates are never
   journaled. The host re-reads them for each library listing under ids
   derived from the skill and the entry's own id, so turning the skill off,
