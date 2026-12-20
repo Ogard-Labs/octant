@@ -538,7 +538,7 @@ order a person acts on it: the threads waiting on the person (an approval or
 an answer) first, then the pinned threads and coordinators, then every other
 thread newest first (maintainer decision, 2026-12-07). Settings › Sidebar ›
 Headings in the thread list brings back its counted headings: **Pinned**,
-**Needs you**, **Ready for review** (a finished turn nobody has looked at),
+**Needs you**, **Finished** (a finished turn nobody has looked at),
 **Waiting** (a Code thread waiting on its pull request), and **Idle**
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it.
@@ -702,7 +702,7 @@ visited from the host's report that its latest turn failed, until a later turn
 replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
-Status arrangement's **Needs you** and **Ready for review** headings are the
+Status arrangement's **Needs you** and **Finished** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
 **Send and go to the next thread that needs you** in a thread's composer
@@ -951,24 +951,25 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
-(Ready for review), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
+(Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
 with a spinner, the glyph alone for Needs you (a shield, or a question
 mark, named Needs you: permission or Needs you: question; a wait on the person is not a failure, so the alert mark is kept for
-Limited), Limited, Failed with a crossed circle, Finished with a check mark for
-Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
+Limited), Limited, Failed with a crossed circle, Finished with a check mark,
+Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
 the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
-Needs you: question. A turn that ended unread is Finished wherever one thread's
-state is said: on its row, in the row's tooltip and accessible name, in its
-hover card and on its Project's page, each with the row's check mark in the
-row's ink. Ready for review names the group such threads are listed under and
-the filter that keeps them; said of one thread too, the card beside a row that
-read Finished said Ready for review, and the Project page drew a dot and a grey
-word for the state the row drew with a green check.
+Needs you: question. A turn that ended unread is Finished wherever it is said:
+on its row, in the row's tooltip and accessible name, in its hover card and on
+its Project's page, each with the row's check mark in the row's ink, and in the
+Status heading and the filter that keep such threads (maintainer decision,
+2026-12-20). The heading and the filter said Ready for review until then, a
+forge's word for a pull request that left draft, so one thread read Finished
+on its row and Ready for review over it. The stored ids (`ready-for-review`
+for the heading's fold, `unread` in a saved filter) keep their names.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
@@ -981,7 +982,7 @@ and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
 of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
-drop out of a view saved for Ready for review, so the row says Finished until the
+drop out of a view saved for Finished, so the row says Finished until the
 person reads it. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
@@ -1016,7 +1017,7 @@ cannot rank the same facts differently.
   draws a crossed circle in the danger tone with the word "Failed", its tooltip
   and accessible name "Turn failed". It ranks after Limited, which already
   takes precedence over a failure in the stop notice, and above Snooze ended
-  and Ready for review. A running turn reads Working and a question reads Needs
+  and Finished. A running turn reads Working and a question reads Needs
   you, so a failure behind them shows again when they end. A snoozed or settled
   thread says where it rests instead, as Limited does. The renderer reads only
   the host's `latestTurnFailed` and never infers a failure from text. A
@@ -1175,7 +1176,7 @@ until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
 
-A heading-wide settle (the phone's **Settle all N** on Ready for review and
+A heading-wide settle (the phone's **Settle all N** on Finished and
 Idle) sends one settle command per thread, one after another, so each thread's
 own refusals and version apply and a running or asking thread is refused in the
 host's words; it has one Undo that re-opens exactly the threads that settled.
@@ -1476,7 +1477,7 @@ the thread's next turn. Work threads carry read state like Chat and Code: the
 host reports each Work thread's last turn position on its navigation row and in
 the bootstrap's activity list (filtered by the same access as the threads), and
 the window keeps its own cursors for Work ([Read state](#review-page-read-state)),
-so a finished Work turn reads Ready for review, counts toward To review, lists
+so a finished Work turn reads Finished, counts toward To review, lists
 here and joins the jump order. A computer too old to report a position leaves
 Work quiet, as before. Send-back for a Work thread refuses and points at the
 thread's composer. `octant_threads` mark-unread stays refused in Work, because in

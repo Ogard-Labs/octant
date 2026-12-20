@@ -104,7 +104,7 @@ function optionId(index: number): string {
  *
  * Title matches use only the threads the host already listed for this window.
  * The host's search adds rows from every mode the scope names, each with its
- * snippet and the turn holding the match. Project, `Recents`, and `Unfiled` are printed as
+ * snippet and the turn holding the match. Project, `Recents`, and `No Project` are printed as
  * folder words on a row, never as filters.
  */
 export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {

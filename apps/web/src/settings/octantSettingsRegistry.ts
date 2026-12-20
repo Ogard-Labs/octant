@@ -546,7 +546,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Headings in the thread list",
           scope: "app",
           keywords:
-            "sidebar headings groups grouped sections needs you idle ready for review waiting flat list status",
+            "sidebar headings groups grouped sections needs you idle finished ready for review waiting flat list status",
         },
         {
           id: settingId("sidebar-collapsed"),

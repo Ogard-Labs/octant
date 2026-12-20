@@ -156,8 +156,8 @@ describe("describeSidebarProjectStatus", () => {
     );
   });
 
-  it("calls a finished turn nobody has looked at Ready for review", () => {
-    expect(SIDEBAR_THREAD_STATUS_LABEL.unread).toBe("Ready for review");
+  it("calls a finished turn nobody has looked at Finished", () => {
+    expect(SIDEBAR_THREAD_STATUS_LABEL.unread).toBe("Finished");
   });
 
   it("reads a Project with the same words a row uses", () => {

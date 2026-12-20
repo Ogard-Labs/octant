@@ -417,7 +417,7 @@ describe("buildSidebarStatusView", () => {
     ).toEqual([
       ["Pinned", ["pinned"]],
       ["Needs you", ["asks"]],
-      ["Ready for review", ["review", "watched-unread"]],
+      ["Finished", ["review", "watched-unread"]],
       ["Waiting", ["watching"]],
       ["Idle", ["idle-new", "idle-old"]],
     ]);

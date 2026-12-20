@@ -414,7 +414,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
 
 function placementLabel(placement: ThreadMentionCandidate["placement"]): string {
   if (placement.kind === "project") return placement.label;
-  return placement.kind === "recents" ? "Recents" : "Unfiled";
+  return placement.kind === "recents" ? "Recents" : "No Project";
 }
 
 /** Words for the host's refusal reason; never a bare code. */

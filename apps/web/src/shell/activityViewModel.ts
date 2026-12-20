@@ -231,7 +231,7 @@ export function writeFoldedCoordinators(
 
 /**
  * Sidebar Search is an in-place filter of the rows already on screen.
- * Project, Recents, and Unfiled are folder words on a thread, so a query
+ * Project, Recents, and No Project are folder words on a thread, so a query
  * that names the folder keeps those rows instead of hiding the attribution
  * that tells you where the match lives.
  */
@@ -264,7 +264,7 @@ export function filterSidebarActivityView(
 export function buildSidebarActivityView(input: {
   readonly now?: Date;
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Unfiled" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
 }): SidebarActivityView {
   const now = input.now ?? new Date();
@@ -318,7 +318,7 @@ export function buildSidebarActivityView(input: {
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Unfiled" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
@@ -340,8 +340,10 @@ export function buildSidebarStatusView(input: {
     },
     { id: "needs-input", label: "Needs you", holds: (thread) => thread.activity === "attention" },
     {
+      // "Finished", the row's own word for the state (maintainer decision,
+      // 2026-12-20). The id stays: a folded heading is stored under it.
       id: "ready-for-review",
-      label: "Ready for review",
+      label: "Finished",
       holds: (thread) => thread.activity === "unread",
     },
     // Waiting on a pull request is not the person's to answer, and a turn the
@@ -399,7 +401,7 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
 function toActivityThread(
   thread: ChatThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,
-  unfiledLabel: "No Project" | "Unfiled" | "Recents" | "Chats",
+  unfiledLabel: "No Project" | "Recents" | "Chats",
 ): SidebarActivityThread {
   const projectName =
     thread.projectId === undefined

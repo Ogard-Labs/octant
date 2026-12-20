@@ -2403,7 +2403,7 @@ export function useCodeController(options: CodeControllerOptions) {
             // so what moved the activity was not a turn: a terminal's output,
             // a Git or review read. Those are journaled on the thread too, and
             // nothing rendered them as read, so starting a shell in the open
-            // thread sent its row back to Ready for review. A turn shown in an
+            // thread sent its row back to Finished. A turn shown in an
             // older state, as one answered from a phone while it waited here,
             // keeps its mark: its reply has not been on screen.
             if (
