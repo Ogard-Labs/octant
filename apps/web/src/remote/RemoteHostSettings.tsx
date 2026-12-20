@@ -44,6 +44,9 @@ const LazyProviderTooling = lazy(async () => ({
 const LazyRemoteHostPermissions = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostPermissions,
 }));
+const LazyRemoteHostUpdates = lazy(async () => ({
+  default: (await import("../settings/HostUpdateManagementPanel")).RemoteHostUpdates,
+}));
 const LazyRemoteHostAutomaticModels = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostAutomaticModels,
 }));
@@ -66,6 +69,7 @@ export type HostSettingsSection =
   | "devices"
   | "agents"
   | "permissions"
+  | "updates"
   | "diagnostics";
 
 const SECTIONS: ReadonlyArray<{
@@ -87,6 +91,7 @@ const SECTIONS: ReadonlyArray<{
   // needs the agent-access surface as well.
   { id: "agents", label: "Agent access", surface: "agent-revoke" },
   { id: "permissions", label: "Permissions" },
+  { id: "updates", label: "Updates", surface: "host-controls" },
   { id: "diagnostics", label: "Diagnostics", surface: "diagnostics" },
 ];
 
@@ -166,6 +171,7 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
   const sections = SECTIONS.filter((section) => {
     if (props.onlySections !== undefined && !props.onlySections.has(section.id)) return false;
     if (section.id === "permissions") return canAdminister;
+    if (section.id === "updates" && !canAdminister) return false;
     if (section.id === "automatic-models") {
       return canAdminister && props.codeClient !== undefined;
     }
@@ -247,6 +253,11 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       {activeOpen === "permissions" && canAdminister && props.personPort !== undefined ? (
         <Suspense fallback={null}>
           <LazyRemoteHostPermissions port={props.personPort} projectClient={props.projectClient} />
+        </Suspense>
+      ) : null}
+      {activeOpen === "updates" && canAdminister && props.personPort !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemoteHostUpdates port={props.personPort} />
         </Suspense>
       ) : null}
       {activeOpen === "automatic-models" &&

@@ -109,6 +109,19 @@
   then this local desktop app last (with **Later** deferring only this local
   app). One host's failure never stops another, and a failed or waiting remote
   update holds automatic local relaunch so the person can review and retry.
+  - **Browser serving host.** In an authenticated browser window, General ›
+    Updates shows the running version, policy, history and available actions
+    for the computer serving the page. Opening Settings reads its status
+    without checking a release feed. The fleet check lists that computer once
+    with its providers and uses the host's update channel and authority.
+    Pinned and externally managed installations show why they are skipped.
+    A plan with no steps reports all computers current only when their checks
+    confirm it. Before starting, recheck the serving host’s prepared request
+    against the reviewed version and channel. A missing or changed offer needs
+    a fresh review, including on retry.
+    In a directly paired browser, Computer settings › Updates loads that host’s
+    controls on demand only for a writable session acting as the host’s person.
+    Restricted and read-only sessions get no update controls.
   - **One update per verified computer.** Combine SSH and paired entries
     only by a proven host identity. A changed private route keeps the
     same computer. Reusing an address grants no update rights. Keep an

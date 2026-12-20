@@ -40,6 +40,7 @@ import {
 } from "./artifactInstall";
 import type { OpenedLocalControlSession } from "./localControl";
 import { installedUserServiceIsDesktop } from "./serviceManager";
+import { waitForUpdatePreparation } from "./updatePreparation";
 import {
   applyUpdateStorageCleanup,
   planUpdateStorageCleanup,
@@ -623,17 +624,18 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
           1,
         );
       }
-      let status = decodeHostUpdateStatusAnswer(prepRes.body);
-      for (let i = 0; i < 240 && status.state === "preparing"; i += 1) {
-        await sleep(500);
-        const poll = await session.send({
-          method: "POST",
-          path: "/api/host-control/update",
-          body: { action: "status", requestId },
-        });
-        if (poll.status !== 200) break;
-        status = decodeHostUpdateStatusAnswer(poll.body);
-      }
+      const status = await waitForUpdatePreparation(
+        decodeHostUpdateStatusAnswer(prepRes.body),
+        async () => {
+          const poll = await session.send({
+            method: "POST",
+            path: "/api/host-control/update",
+            body: { action: "status", requestId },
+          });
+          return poll.status === 200 ? decodeHostUpdateStatusAnswer(poll.body) : undefined;
+        },
+        sleep,
+      );
       if (command.check || status.state !== "update-available") {
         return emitStatus(command.json, stdout, stderr, status);
       }

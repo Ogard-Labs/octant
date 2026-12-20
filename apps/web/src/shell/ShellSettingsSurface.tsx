@@ -18,6 +18,7 @@ import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
+import type { HostUpdateClientOptions } from "@octant/client-runtime/host-update-client";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { ProtectedFilesClient } from "@octant/client-runtime/protected-files-client";
@@ -100,6 +101,7 @@ export interface ShellSettingsSurfaceProps {
   readonly themeController: ThemeController;
   readonly diagnosticsExportClient: DiagnosticsExportClient;
   readonly hostControlClient: HostControlClient;
+  readonly hostUpdatePort?: HostUpdateClientOptions;
   readonly browserAutomationClient?: Pick<
     BrowserAutomationClient,
     "manageExtensions" | "manageFlows" | "manageProfiles"
@@ -219,6 +221,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
               : { backgroundImageLibrary: props.backgroundImageLibrary })}
             diagnosticsExportClient={props.diagnosticsExportClient}
             hostControlClient={props.hostControlClient}
+            {...(props.hostUpdatePort === undefined
+              ? {}
+              : { hostUpdatePort: props.hostUpdatePort })}
             {...(props.browserAutomationClient === undefined
               ? {}
               : { browserAutomationClient: props.browserAutomationClient })}

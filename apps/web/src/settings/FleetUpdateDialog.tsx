@@ -351,7 +351,10 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
 
           {plan.steps.length === 0 ? (
             <p className="fleet-update__note" role="status">
-              Everything reachable is up to date.
+              {plan.machines.length > 0 &&
+              plan.machines.every((machine) => machine.octantAction === "up-to-date")
+                ? "Everything reachable is up to date."
+                : "No updates are ready to install."}
             </p>
           ) : (
             <p className="fleet-update__note">
