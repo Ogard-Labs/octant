@@ -45,6 +45,8 @@ export const ADAPTER_ROOTS: Readonly<Record<string, AdapterRoot>> = {
     selector:
       '[data-slot="context-menu-trigger"], [aria-expanded][class*="gallery-context-target"]',
   },
+  OctantDialogHeader: { selector: ".octant-dialog__header" },
+  OctantDialogFooter: { selector: ".octant-dialog__actions" },
   OctantEmpty: { selector: '[data-slot="empty"]' },
   OctantEmptyRoot: { selector: '[data-slot="empty"]' },
   OctantEmptyHeader: { selector: '[data-slot="empty-header"]' },
