@@ -260,6 +260,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
   const unavailable = props.project.type !== "chat" && props.availability?.status === "unavailable";
+  const unavailableTitle = archived ? "Unavailable while archived" : "Relink required";
+  const unavailableReason =
+    props.availability?.status === "unavailable"
+      ? reasonBeyondTitle(unavailableTitle, props.availability.reason)
+      : undefined;
   const boundMode = props.project.type === "code" ? "code" : "work";
   const canRelink =
     props.project.type !== "chat" && !archived && !connectionStale && allowRootRelink;
@@ -671,8 +676,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {unavailable ? (
               <OctantAlert className="project-overview__warning" tone="warning">
                 <div className="project-overview__warning-copy">
-                  <strong>{archived ? "Unavailable while archived" : "Relink required"}</strong>
-                  <p>{props.availability?.reason}</p>
+                  <strong>{unavailableTitle}</strong>
+                  {unavailableReason === undefined ? null : <p>{unavailableReason}</p>}
                 </div>
               </OctantAlert>
             ) : null}
@@ -1386,6 +1391,20 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
 
 function label(type: ProjectSummary["type"]): string {
   return type === "chat" ? "Chat" : type === "work" ? "Work" : "Code";
+}
+
+/**
+ * The host's reason for a Project it cannot reach, unless it only repeats the
+ * notice's title: it sends "Relink required." under a title that already says
+ * so, and the two lines read as a stutter.
+ */
+function reasonBeyondTitle(title: string, reason: string): string | undefined {
+  const plain = (text: string) =>
+    text
+      .trim()
+      .replace(/[.!…]+$/u, "")
+      .toLowerCase();
+  return plain(reason) === plain(title) ? undefined : reason;
 }
 
 function authorityCopy(type: ProjectSummary["type"]): string {

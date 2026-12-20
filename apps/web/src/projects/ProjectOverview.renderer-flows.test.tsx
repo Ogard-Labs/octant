@@ -53,6 +53,25 @@ describe("ProjectOverview renderer flows", () => {
     expect(screen.queryByRole("button", { name: "More Project actions" })).not.toBeInTheDocument();
   });
 
+  it("says Relink required once when the host's reason only repeats it", () => {
+    render(
+      <ProjectOverview
+        availability={
+          { ...projectBootstrap().availability[0]!, reason: "Relink required." } as never
+        }
+        hostBridge={hostBridge(vi.fn())}
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={codeProject()}
+      />,
+    );
+
+    // The title says it; the reason under it said the same words again.
+    expect(screen.getAllByText(/^Relink required\.?$/)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Choose new root" })).toBeVisible();
+  });
+
   it("uses compact flat workspace controls without dashboard cards or capability claims", () => {
     const project = codeProject();
     if (project.type !== "code") throw new Error("Expected a Code Project.");

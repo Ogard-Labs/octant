@@ -42,6 +42,17 @@
   --octant-outline-rest: var(--octant-card-surface);
 }
 
+/* Inside one of those cards an outline button rests on the card's own colour
+   behind a border one shade from it (#28282d on #282827), so Repository's
+   Add folder read as bare text. There it takes the hairline every card on
+   the page is edged with. */
+:root[data-octant-theme-mode="dark"]
+  .project-overview[data-project-type]
+  :is(.project-overview__context, .octant-card)
+  [data-slot="button"][data-variant="outline"]:not(:disabled) {
+  border-color: var(--oct-hairline);
+}
+
 /* The wrappers the components still render add no box: their children are the
    grid's items. */
 .project-overview[data-project-type]
