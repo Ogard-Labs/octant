@@ -1,6 +1,11 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { arrangeMobileThreads, flattenThreadGroups, offersSettleAll } from "./threadArrangement";
+import {
+  arrangeMobileThreads,
+  drawsGroupHeading,
+  flattenThreadGroups,
+  offersSettleAll,
+} from "./threadArrangement";
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
   hostId: "host-1",
@@ -64,16 +69,15 @@ describe("arranging a mode's threads on the phone", () => {
     expect(names(groups)).toEqual([["Waiting", ["on its pull request"]]]);
   });
 
-  it("keeps running threads at the foot of Status and Activity, and in place under their Project", () => {
+  it("keeps running threads at the foot of Status, and in place under their Project", () => {
     const rows = [
       row("running", { live: "working", projectId: "p-1" }),
       row("pinned-running", { live: "working", pinned: true }),
       row("quiet", { projectId: "p-1" }),
     ];
-    const labels = (arrangement: "status" | "activity" | "projects") =>
+    const labels = (arrangement: "status" | "projects") =>
       names(arrangeMobileThreads({ arrangement, projectName: () => "Octant", rows, now }));
     expect(labels("status").at(-1)).toEqual(["Working", ["running"]]);
-    expect(labels("activity").at(-1)).toEqual(["Working", ["running"]]);
     expect(labels("status")[0]).toEqual(["Pinned", ["pinned-running"]]);
     expect(labels("projects")).toContainEqual(["Octant", ["quiet", "running"]]);
   });
@@ -95,25 +99,25 @@ describe("arranging a mode's threads on the phone", () => {
     ]);
   });
 
-  it("groups Activity by day, newest first, with pins on top", () => {
+  it("lists the pins first, and Working, Snoozed and Settled at the foot in that order", () => {
     const groups = arrangeMobileThreads({
-      arrangement: "activity",
+      arrangement: "status",
       projectName: () => undefined,
       now,
       rows: [
-        row("today", { freshness: "2026-11-14T08:00:00" }),
-        row("yesterday", { freshness: "2026-11-13T08:00:00" }),
-        row("wednesday", { freshness: "2026-11-11T08:00:00" }),
-        row("old", { freshness: "2026-10-01T08:00:00" }),
-        row("pinned", { pinned: true, freshness: "2026-10-01T08:00:00" }),
+        row("done", { completedAt: "2026-11-13T08:00:00" }),
+        row("asleep", { snooze: { until: "2026-11-15T09:00:00", at: "2026-11-14T08:00:00" } }),
+        row("running", { live: "working" }),
+        row("quiet"),
+        row("pinned", { pinned: true }),
       ],
     });
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned"]],
-      ["Today", ["today"]],
-      ["Yesterday", ["yesterday"]],
-      ["Wednesday", ["wednesday"]],
-      ["Earlier", ["old"]],
+      ["Idle", ["quiet"]],
+      ["Working", ["running"]],
+      ["Snoozed", ["asleep"]],
+      ["Settled", ["done"]],
     ]);
   });
 
@@ -187,26 +191,6 @@ describe("flattening grouped threads into one virtualized list", () => {
     expect(last).toEqual(["host-1:work:t2", "host-1:work:t3", "host-1:work:t4"]);
   });
 
-  it("files each thread under Today, Yesterday, a weekday or Earlier, as before", () => {
-    const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
-    const groups = arrangeMobileThreads({
-      arrangement: "activity",
-      projectName: () => undefined,
-      now,
-      rows: [
-        row("today", { freshness: at(0) }),
-        row("yesterday", { freshness: at(1) }),
-        row("old", { freshness: at(30) }),
-        row("also-today", { freshness: at(0.01) }),
-      ],
-    });
-    expect(names(groups)).toEqual([
-      ["Today", ["today", "also-today"]],
-      ["Yesterday", ["yesterday"]],
-      ["Earlier", ["old"]],
-    ]);
-  });
-
   it("ends an unfolded Settled shelf with the older threads the computers hold back, and a folded one with nothing more", () => {
     const groups = [group("a", "A", ["t1"]), group("settled", "Settled", ["t2"])];
     expect(flattenThreadGroups(groups, undefined, 7).at(-1)).toEqual({
@@ -260,5 +244,37 @@ describe("offering Settle all on the first Status group", () => {
     expect(offersSettleAll("idle", 5)).toBe(true);
     expect(offersSettleAll("idle", 1)).toBe(false);
     expect(offersSettleAll("needs-input", 4)).toBe(false);
+  });
+});
+
+describe("heading the groups of a list", () => {
+  const first = (id: string, count = 1) =>
+    drawsGroupHeading({ index: 0, id, count, arrangement: "status" });
+
+  it("leaves the first group of List unheaded, since each row says its own state", () => {
+    expect(first("needs-input")).toBe(false);
+    expect(first("waiting")).toBe(false);
+    expect(first("ready-for-review")).toBe(false);
+    expect(first("idle")).toBe(false);
+  });
+
+  it("heads Pinned when the pins lead, so it is plain where they end", () => {
+    expect(first("pinned")).toBe(true);
+    expect(first("pinned", 3)).toBe(true);
+  });
+
+  it("heads a first group that is a shelf or offers Settle all", () => {
+    expect(first("working")).toBe(true);
+    expect(first("snoozed")).toBe(true);
+    expect(first("settled")).toBe(true);
+    expect(first("idle", 2)).toBe(true);
+    expect(first("ready-for-review", 2)).toBe(true);
+  });
+
+  it("heads every later group, and every group of Projects", () => {
+    const later = { index: 1, id: "needs-input", count: 1, arrangement: "status" } as const;
+    const project = { index: 0, id: "host:octant", count: 1, arrangement: "projects" } as const;
+    expect(drawsGroupHeading(later)).toBe(true);
+    expect(drawsGroupHeading(project)).toBe(true);
   });
 });

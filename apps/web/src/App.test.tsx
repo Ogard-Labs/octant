@@ -420,6 +420,56 @@ async function openQuickDockTool(
   else await openFromPanelAdd(user, tool);
 }
 
+/** The Code thread's Browser with a live page, as the host reads it. */
+function liveBrowserSnapshot(contextId: string) {
+  return {
+    status: "running",
+    threadId: codeThreadId,
+    context: {
+      contextId,
+      threadId: codeThreadId,
+      actionId: "40000000-0000-4000-8000-000000000001",
+      correlationId: "50000000-0000-4000-8000-000000000001",
+      authority: {
+        hostId: "local",
+        mode: "code",
+        projectId,
+        rootId: "70000000-0000-4000-8000-000000000001",
+        providerInstanceId: "80000000-0000-4000-8000-000000000001",
+        extension: { kind: "core" },
+      },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+      state: "active",
+      createdAt: "2026-08-10T12:00:00.000Z",
+    },
+    observation: {
+      contextId,
+      actionId: "40000000-0000-4000-8000-000000000001",
+      correlationId: "50000000-0000-4000-8000-000000000001",
+      authority: {
+        hostId: "local",
+        mode: "code",
+        projectId,
+        rootId: "70000000-0000-4000-8000-000000000001",
+        providerInstanceId: "80000000-0000-4000-8000-000000000001",
+        extension: { kind: "core" },
+      },
+      url: "https://example.com/dashboard",
+      title: "Live dashboard",
+      screenshotDataUrl: "data:image/jpeg;base64,AQID",
+      observedAt: "2026-08-10T12:00:01.000Z",
+      stale: false,
+    },
+    evidence: [],
+  };
+}
+
 /** Work with nothing open: the Work welcome tab, which renders Work's home. */
 function workHomeShellBootstrap(): ShellBootstrap {
   const value = bootstrap();
@@ -4795,7 +4845,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Projects",
+        name: "Project tree",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Hide Branch" }));
@@ -4804,8 +4854,8 @@ describe("App", () => {
       expect.objectContaining({
         kind: "replace-settings",
         settings: expect.objectContaining({
-          // The Activity row's mirrored properties follow its three-line
-          // layout, which carries the branch; only the Projects row changes.
+          // The List row's mirrored properties follow its three-line layout,
+          // which carries the branch; only the Project tree row changes.
           sidebarRowProperties: expect.objectContaining({
             projects: { ...defaults.projects, branch: false },
           }),
@@ -4828,7 +4878,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Projects",
+        name: "Project tree",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));
@@ -10195,52 +10245,7 @@ describe("App", () => {
     resetBrowserCardActivityForTests();
     const user = userEvent.setup();
     const stop = vi.fn();
-    const browserSnapshot = {
-      status: "running",
-      threadId: codeThreadId,
-      context: {
-        contextId: "30000000-0000-4000-8000-000000000099",
-        threadId: codeThreadId,
-        actionId: "40000000-0000-4000-8000-000000000001",
-        correlationId: "50000000-0000-4000-8000-000000000001",
-        authority: {
-          hostId: "local",
-          mode: "code",
-          projectId,
-          rootId: "70000000-0000-4000-8000-000000000001",
-          providerInstanceId: "80000000-0000-4000-8000-000000000001",
-          extension: { kind: "core" },
-        },
-        policy: {
-          profileMode: "isolated",
-          allowedOrigins: ["https://example.com"],
-          credentialFieldProtection: true,
-          maxConcurrentTabs: 1,
-          sessionTimeoutMs: 300_000,
-        },
-        state: "active",
-        createdAt: "2026-08-10T12:00:00.000Z",
-      },
-      observation: {
-        contextId: "30000000-0000-4000-8000-000000000099",
-        actionId: "40000000-0000-4000-8000-000000000001",
-        correlationId: "50000000-0000-4000-8000-000000000001",
-        authority: {
-          hostId: "local",
-          mode: "code",
-          projectId,
-          rootId: "70000000-0000-4000-8000-000000000001",
-          providerInstanceId: "80000000-0000-4000-8000-000000000001",
-          extension: { kind: "core" },
-        },
-        url: "https://example.com/dashboard",
-        title: "Live dashboard",
-        screenshotDataUrl: "data:image/jpeg;base64,AQID",
-        observedAt: "2026-08-10T12:00:01.000Z",
-        stale: false,
-      },
-      evidence: [],
-    };
+    const browserSnapshot = liveBrowserSnapshot("30000000-0000-4000-8000-000000000099");
     const browserClient = {
       inspectThread: vi.fn(async () => browserSnapshot),
       listApprovals: vi.fn(async () => []),
@@ -10303,6 +10308,52 @@ describe("App", () => {
         "aria-selected",
         "true",
       );
+    } finally {
+      resetBrowserCardActivityForTests();
+    }
+  });
+
+  it("brings a dismissed Browser card back when the side panel that shows the Browser is hidden again", async () => {
+    window.localStorage.clear();
+    resetBrowserCardActivityForTests();
+    const user = userEvent.setup();
+    const browserClient = {
+      inspectThread: vi.fn(async () => liveBrowserSnapshot("30000000-0000-4000-8000-000000000098")),
+      listApprovals: vi.fn(async () => []),
+      listCaptures: vi.fn(async () => ({ captures: [], recording: null })),
+    };
+    try {
+      render(
+        <App
+          browserAutomationClient={browserClient as never}
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      const dock = await screen.findByRole("complementary", { name: "Side panel" });
+      await openQuickDockTool(user, dock, "Browser");
+      await waitFor(() => expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true"));
+
+      // Hidden, the panel leaves the page to its card, and the person dismisses it.
+      await user.click(paneHeaderButton("Hide side panel"));
+      const card = await screen.findByRole("group", { name: "Browser preview" });
+      await user.click(within(card).getByRole("button", { name: "Dismiss Browser preview" }));
+      expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
+
+      // Shown and hidden again, the panel minimizes the Browser afresh.
+      await user.click(paneHeaderButton("Show side panel"));
+      await waitFor(() => expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true"));
+      expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
+      await user.click(paneHeaderButton("Hide side panel"));
+      expect(await screen.findByRole("group", { name: "Browser preview" })).toBeVisible();
     } finally {
       resetBrowserCardActivityForTests();
     }

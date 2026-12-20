@@ -18,6 +18,7 @@ import { OctantSelectField, type OctantSelectOption } from "../../ui/base/Octant
 import { formatCanvasValue } from "../canvasRuntime";
 import { PathLabel } from "./ReferenceBlocks";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { useCanvasStill } from "./canvasStill";
 
 const TABLE_VIRTUALIZE_THRESHOLD = 50;
 const TABLE_ROW_ESTIMATE_PX = 34;
@@ -119,6 +120,9 @@ export function TableBlock({
   readonly block: TableBlockShape;
   readonly rowComments?: TableRowComments;
 }) {
+  // A still table (a slide) shows its rows as authored: no filter, grouping,
+  // columns, or sorting, and no region that takes focus.
+  const still = useCanvasStill();
   const [sort, setSort] = useState<SortState | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [hidden, setHidden] = useState<ReadonlySet<ColumnId>>(new Set());
@@ -538,78 +542,78 @@ export function TableBlock({
 
   return (
     <div className="canvas-block__table">
-      <div className="canvas-block__table-toolbar">
-        <OctantInput
-          aria-label="Filter rows"
-          className="canvas-block__table-filter"
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter rows"
-          type="search"
-          value={query}
-        />
-        <OctantSelectField
-          aria-label="Group rows"
-          className="canvas-block__table-select"
-          onValueChange={chooseGroup}
-          options={groupOptions}
-          value={groupBy === undefined ? NO_GROUP : String(groupBy)}
-        />
-        {groupBy === undefined || numberColumns.length === 0 ? null : (
-          <OctantSelectField
-            aria-label="Group summary"
-            className="canvas-block__table-select"
-            onValueChange={chooseSummary}
-            options={summaryOptions}
-            value={
-              summary === undefined ? NO_SUMMARY : `${summary.kind}:${String(summary.columnId)}`
-            }
+      {still ? null : (
+        <div className="canvas-block__table-toolbar">
+          <OctantInput
+            aria-label="Filter rows"
+            className="canvas-block__table-filter"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter rows"
+            type="search"
+            value={query}
           />
-        )}
-        <OctantCollapsible
-          chevron="end"
-          chevronSize={12}
-          className="canvas-block__table-columns"
-          summary="Columns"
-          summaryClassName="canvas-block__table-columns-summary oct-field rounded-lg border"
-        >
-          <ul>
-            {columnViews.map(({ column }) => {
-              const shown = !hidden.has(column.id);
-              const isPinned = pinned.has(column.id);
-              return (
-                <li key={String(column.id)}>
-                  <label>
-                    <OctantCheckbox
-                      checked={shown}
-                      disabled={shown && block.columns.length - hidden.size === 1}
-                      onChange={() => toggleColumn(column.id)}
-                    />
-                    {column.label}
-                  </label>
-                  <OctantButton
-                    aria-label={`Pin ${column.label}`}
-                    aria-pressed={isPinned}
-                    className="canvas-block__table-pin"
-                    onClick={() => togglePin(column.id)}
-                    title={isPinned ? "Unpin from the left edge" : "Pin to the left edge"}
-                    type="button"
-                    variant="bare"
-                  >
-                    <Pin aria-hidden="true" size={12} />
-                  </OctantButton>
-                </li>
-              );
-            })}
-          </ul>
-        </OctantCollapsible>
-        <CopyDataButton source={() => grid.current} />
-      </div>
+          <OctantSelectField
+            aria-label="Group rows"
+            className="canvas-block__table-select"
+            onValueChange={chooseGroup}
+            options={groupOptions}
+            value={groupBy === undefined ? NO_GROUP : String(groupBy)}
+          />
+          {groupBy === undefined || numberColumns.length === 0 ? null : (
+            <OctantSelectField
+              aria-label="Group summary"
+              className="canvas-block__table-select"
+              onValueChange={chooseSummary}
+              options={summaryOptions}
+              value={
+                summary === undefined ? NO_SUMMARY : `${summary.kind}:${String(summary.columnId)}`
+              }
+            />
+          )}
+          <OctantCollapsible
+            chevron="end"
+            chevronSize={12}
+            className="canvas-block__table-columns"
+            summary="Columns"
+            summaryClassName="canvas-block__table-columns-summary oct-field rounded-lg border"
+          >
+            <ul>
+              {columnViews.map(({ column }) => {
+                const shown = !hidden.has(column.id);
+                const isPinned = pinned.has(column.id);
+                return (
+                  <li key={String(column.id)}>
+                    <label>
+                      <OctantCheckbox
+                        checked={shown}
+                        disabled={shown && block.columns.length - hidden.size === 1}
+                        onChange={() => toggleColumn(column.id)}
+                      />
+                      {column.label}
+                    </label>
+                    <OctantButton
+                      aria-label={`Pin ${column.label}`}
+                      aria-pressed={isPinned}
+                      className="canvas-block__table-pin"
+                      onClick={() => togglePin(column.id)}
+                      title={isPinned ? "Unpin from the left edge" : "Pin to the left edge"}
+                      type="button"
+                      variant="bare"
+                    >
+                      <Pin aria-hidden="true" size={12} />
+                    </OctantButton>
+                  </li>
+                );
+              })}
+            </ul>
+          </OctantCollapsible>
+          <CopyDataButton source={() => grid.current} />
+        </div>
+      )}
       <div
-        aria-label="Table data"
         className="canvas-block__table-scroll"
         ref={scrollRegionRef}
-        role="region"
-        tabIndex={0}
+        {...(still ? {} : { "aria-label": "Table data", role: "region", tabIndex: 0 })}
       >
         <table className="ds-table canvas-block__table-grid" ref={grid}>
           <thead>
@@ -636,19 +640,23 @@ export function TableBlock({
                     {...pinProps(column.id)}
                     {...(active ? { "aria-sort": sort?.direction } : {})}
                   >
-                    <OctantButton
-                      className="canvas-block__table-sort"
-                      onClick={() => toggleSort(column.id)}
-                      type="button"
-                      variant="bare"
-                    >
-                      {column.label}
-                      {active ? (
-                        <span aria-hidden="true" className="canvas-block__table-sortmark">
-                          {sort?.direction === "descending" ? "↓" : "↑"}
-                        </span>
-                      ) : null}
-                    </OctantButton>
+                    {still ? (
+                      column.label
+                    ) : (
+                      <OctantButton
+                        className="canvas-block__table-sort"
+                        onClick={() => toggleSort(column.id)}
+                        type="button"
+                        variant="bare"
+                      >
+                        {column.label}
+                        {active ? (
+                          <span aria-hidden="true" className="canvas-block__table-sortmark">
+                            {sort?.direction === "descending" ? "↓" : "↑"}
+                          </span>
+                        ) : null}
+                      </OctantButton>
+                    )}
                   </th>
                 );
               })}

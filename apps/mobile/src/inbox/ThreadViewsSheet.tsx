@@ -108,6 +108,7 @@ export function ThreadViewsSheet(props: {
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<ReadonlyArray<string>>([]);
   const [hidden, setHidden] = useState<ReadonlyArray<MobileThreadDetail>>([]);
+  // The list's row details keep `activity`, the key the computers saved them under.
   const layout = props.arrangement === "projects" ? "projects" : "activity";
   const views = source?.views;
   const editing = edit?.transport === source?.transport && views !== undefined ? edit : undefined;
@@ -298,7 +299,7 @@ export function ThreadViewsSheet(props: {
                     testID="mobile-thread-details-edit"
                     icon="options-outline"
                     label="Thread details"
-                    detail={layout === "projects" ? "Projects" : "Status & Activity"}
+                    detail={layout === "projects" ? "Projects" : "List"}
                     accessory="chevron"
                     last
                     onPress={() => {
@@ -434,7 +435,7 @@ export function ThreadViewsSheet(props: {
             </View>
             {editing.kind === "details" ? (
               <ListSection
-                title={layout === "projects" ? "Projects" : "Status & Activity"}
+                title={layout === "projects" ? "Projects" : "List"}
                 footer="The title and thread status stay visible. Widget privacy is set separately."
               >
                 {DETAILS.map(([field, title], i) => (

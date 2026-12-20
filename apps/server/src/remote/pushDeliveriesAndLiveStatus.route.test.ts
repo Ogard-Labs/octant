@@ -245,6 +245,262 @@ describe("push deliveries and live-status token route policy", () => {
     expect(testSent).toBe(false);
   });
 
+  /** A paired phone's own session asking the live-status route, with the store written down. */
+  function phoneOnLiveStatusRoute(
+    options: Pick<
+      Parameters<typeof createRemoteHttpAuthentication>[0],
+      "pushAudience" | "pushStatus" | "resolveLiveStatusDelivery"
+    > = {},
+  ) {
+    const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    const sessionId = "device_session_id_0123456789abcdefghij";
+    const csrfToken = "device_csrf_token_0123456789abcdefghij";
+    const session = { hostId, deviceId, credentialGeneration: 1, origin, protocolVersion: 1 };
+    const proofService = {
+      describeSession: () => ({
+        ...session,
+        capabilityDigest: "a".repeat(64),
+        idleExpiresAt: "2026-12-21T00:00:00.000Z",
+        absoluteExpiresAt: "2026-12-21T00:00:00.000Z",
+      }),
+      verifyRequest: () => ({ ...session, sessionId }),
+    } as unknown as RemoteRequestProofService;
+    const happened: Array<string> = [];
+    let stored: Record<string, unknown> | undefined;
+    const auth = createRemoteHttpAuthentication({
+      proofService,
+      signNegotiationMetadata: (payload) =>
+        createHash("sha256").update(payload, "utf8").digest("hex"),
+      ...options,
+      ...(options.resolveLiveStatusDelivery === undefined
+        ? {}
+        : {
+            resolveLiveStatusDelivery: async (input) => {
+              // The host settles its answer on the registration it just stored.
+              happened.push(`settle ${String(stored?.["pushToStartToken"] ?? "no start token")}`);
+              return options.resolveLiveStatusDelivery!(input);
+            },
+          }),
+      onLiveStatusTokenChanged: () => happened.push("changed"),
+      onLiveStatusActivityTokenDropped: ({ token }) => happened.push(`dropped ${token}`),
+      pushTokenStore: {
+        getLiveStatus: () => stored,
+        registerLiveStatus: ({ now: _now, ...registration }: Record<string, unknown>) => {
+          const same = JSON.stringify(stored) === JSON.stringify(registration);
+          stored = registration;
+          happened.push("stored");
+          return { result: same ? "already-registered" : "registered" };
+        },
+        clearLiveStatus: () => {
+          const had = stored !== undefined;
+          stored = undefined;
+          return { result: had ? "cleared" : "already-cleared" };
+        },
+      } as never,
+    });
+    const path = "/api/remote/auth/live-status-token";
+    let asked = 0;
+    const ask = async (method: "PUT" | "DELETE", body: unknown) => {
+      const text = JSON.stringify(body);
+      const inspected = policy.inspect(
+        makeRequest(path, { method, headers: { "content-type": "application/json" }, body: text }),
+      );
+      if (inspected.kind !== "allow") throw new Error("expected route allow");
+      asked += 1;
+      const proof = Buffer.from(
+        JSON.stringify({
+          method,
+          canonicalPathQuery: path,
+          bodyDigest: createHash("sha256").update(text, "utf8").digest("hex"),
+          csrfDigest: createHash("sha256").update(csrfToken, "utf8").digest("hex"),
+          timestamp: "2026-12-20T08:00:00.000Z",
+          nonce: `nonce_${asked}_${"a".repeat(24)}`,
+          signature: "s".repeat(86),
+        }),
+        "utf8",
+      ).toString("base64url");
+      const response = await auth.handleAuthenticated(
+        new Request(`${origin}${path}`, {
+          method,
+          headers: new Headers({
+            host: authority,
+            origin,
+            "sec-fetch-site": "same-origin",
+            cookie: `${REMOTE_SESSION_COOKIE}=${sessionId}`,
+            "x-octant-device-proof": proof,
+            "x-octant-csrf": csrfToken,
+            "x-octant-command-id": "66666666-6666-4666-8666-666666666666",
+            "content-type": "application/json",
+          }),
+          body: text,
+        }),
+        { listenerTrust: "remote", sourceClass: "lan-private", sourceKey: "lan_client_1" },
+        inspected.route,
+      );
+      const answer: unknown = response.status === 200 ? await response.json() : undefined;
+      return { status: response.status, answer: answer as Record<string, unknown> | undefined };
+    };
+    /** What the host answers this phone about phone notifications. */
+    const readStatus = async (): Promise<unknown> => {
+      const statusPath = "/api/remote/auth/push-token";
+      const inspected = policy.inspect(makeRequest(statusPath));
+      if (inspected.kind !== "allow") throw new Error("expected route allow");
+      asked += 1;
+      const proof = Buffer.from(
+        JSON.stringify({
+          method: "GET",
+          canonicalPathQuery: statusPath,
+          bodyDigest: createHash("sha256").update("", "utf8").digest("hex"),
+          timestamp: "2026-12-20T08:00:00.000Z",
+          nonce: `nonce_${asked}_${"a".repeat(24)}`,
+          signature: "s".repeat(86),
+        }),
+        "utf8",
+      ).toString("base64url");
+      const response = await auth.handleAuthenticated(
+        new Request(`${origin}${statusPath}`, {
+          headers: new Headers({
+            host: authority,
+            origin,
+            "sec-fetch-site": "same-origin",
+            cookie: `${REMOTE_SESSION_COOKIE}=${sessionId}`,
+            "x-octant-device-proof": proof,
+          }),
+        }),
+        { listenerTrust: "remote", sourceClass: "lan-private", sourceKey: "lan_client_1" },
+        inspected.route,
+      );
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    return { ask, readStatus, happened, stored: () => stored, hostId, deviceId };
+  }
+
+  const activityToken = "a".repeat(64);
+  const startToken = "c".repeat(64);
+  const ios = { version: 1, platform: "ios" } as const;
+
+  it("answers a live-status registration with who starts the card, settled on the stored registration", async () => {
+    const phone = phoneOnLiveStatusRoute({ resolveLiveStatusDelivery: async () => "starts" });
+    const first = await phone.ask("PUT", { ...ios, pushToStartToken: startToken });
+    expect(first.status).toBe(200);
+    expect(first.answer).toMatchObject({ result: "registered", delivery: "starts" });
+    // Nothing of the host's own, such as its channel, is answered to a phone.
+    expect(Object.keys(first.answer ?? {}).sort()).toEqual(["delivery", "occurredAt", "result"]);
+    expect(phone.happened).toEqual(["stored", `settle ${startToken}`, "changed"]);
+    expect(phone.stored()).toEqual({
+      hostId: phone.hostId,
+      deviceId: phone.deviceId,
+      platform: "ios",
+      pushToStartToken: startToken,
+    });
+
+    // The same words again still get the answer, and redraw nothing.
+    const again = await phone.ask("PUT", { ...ios, pushToStartToken: startToken });
+    expect(again.answer).toMatchObject({ result: "already-registered", delivery: "starts" });
+    expect(phone.happened.slice(3)).toEqual(["stored", `settle ${startToken}`]);
+
+    const cleared = await phone.ask("DELETE", {});
+    expect(cleared.status).toBe(200);
+    expect(cleared.answer?.["result"]).toBe("cleared");
+    expect(cleared.answer?.["delivery"]).toBeUndefined();
+
+    // A host that cannot say (an earlier wiring) answers as before.
+    const silent = phoneOnLiveStatusRoute();
+    const plain = await silent.ask("PUT", { ...ios, activityToken });
+    expect(Object.keys(plain.answer ?? {}).sort()).toEqual(["occurredAt", "result"]);
+  });
+
+  it("ends the card a phone started itself only when the host starts the next one", async () => {
+    const reports = { ...ios, activityToken, pushToStartToken: startToken };
+    const stops = { ...ios, pushToStartToken: startToken };
+
+    const starting = phoneOnLiveStatusRoute({ resolveLiveStatusDelivery: async () => "starts" });
+    await starting.ask("PUT", reports);
+    expect(starting.happened).not.toContain(`dropped ${activityToken}`);
+    await starting.ask("PUT", stops);
+    expect(starting.happened.slice(3)).toEqual([
+      "stored",
+      `settle ${startToken}`,
+      `dropped ${activityToken}`,
+      "changed",
+    ]);
+    // Reporting a different card of its own is no dropped card.
+    await starting.ask("PUT", { ...reports, activityToken: "b".repeat(64) });
+    expect(starting.happened.filter((entry) => entry.startsWith("dropped"))).toHaveLength(1);
+
+    // A host that only updates would leave the phone with no card at all.
+    for (const delivery of ["updates", "none"] as const) {
+      const following = phoneOnLiveStatusRoute({ resolveLiveStatusDelivery: async () => delivery });
+      await following.ask("PUT", reports);
+      const answer = await following.ask("PUT", stops);
+      expect(answer.answer?.["delivery"]).toBe(delivery);
+      expect(following.happened.some((entry) => entry.startsWith("dropped"))).toBe(false);
+    }
+  });
+
+  it("refuses a live-status registration outside an open audience or naming what only the host keeps", async () => {
+    for (const pushAudience of [
+      {
+        mode: "pilot",
+        pilotRequired: true,
+        deviceIds: new Set(["22222222-2222-4222-8222-222222222222"]),
+      },
+      { mode: "off", pilotRequired: true },
+      { mode: "invalid", pilotRequired: true },
+    ] as const) {
+      const phone = phoneOnLiveStatusRoute({
+        pushAudience,
+        resolveLiveStatusDelivery: async () => "starts",
+      });
+      expect((await phone.ask("PUT", { ...ios, pushToStartToken: startToken })).status).toBe(403);
+      expect(phone.happened).toEqual([]);
+    }
+
+    const phone = phoneOnLiveStatusRoute({ resolveLiveStatusDelivery: async () => "starts" });
+    for (const body of [
+      { ...ios },
+      { ...ios, pushToStartToken: startToken, broadcastChannel: "Y2hhbm5lbA==" },
+      { ...ios, pushToStartToken: startToken, startsByPush: true },
+      { ...ios, pushToStartToken: "" },
+    ]) {
+      expect((await phone.ask("PUT", body)).status).toBe(400);
+    }
+    expect(phone.happened).toEqual([]);
+  });
+
+  it("tells a phone that live status is closed wherever its registration would be refused", async () => {
+    const platforms = { ios: true, android: true };
+    const pushStatus = async () => ({ status: "available", platforms }) as const;
+
+    // The pilot's own phone gets its alerts, and no live status.
+    const pilot = phoneOnLiveStatusRoute({
+      pushAudience: {
+        mode: "pilot",
+        pilotRequired: true,
+        deviceIds: new Set(["22222222-2222-4222-8222-222222222222"]),
+      },
+      pushStatus,
+    });
+    expect(await pilot.readStatus()).toEqual({ status: "available", platforms, liveStatus: false });
+    expect((await pilot.ask("PUT", { ...ios, activityToken })).status).toBe(403);
+
+    // An open audience, and a host that has none, say nothing: live status is followed.
+    for (const open of [{}, { pushAudience: { mode: "on", pilotRequired: false } }] as const) {
+      const phone = phoneOnLiveStatusRoute({ ...open, pushStatus });
+      expect(await phone.readStatus()).toEqual({ status: "available", platforms });
+      expect((await phone.ask("PUT", { ...ios, activityToken })).status).toBe(200);
+    }
+
+    // A host that sends nothing says only that.
+    const off = phoneOnLiveStatusRoute({
+      pushAudience: { mode: "off", pilotRequired: true },
+      pushStatus: async () => ({ status: "unavailable", reason: "off" }) as const,
+    });
+    expect(await off.readStatus()).toEqual({ status: "unavailable", reason: "off" });
+  });
+
   it.each([true, false])("tests the signed-in device only (pilot: %s)", async (selected) => {
     const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
     const deviceId = "22222222-2222-4222-8222-222222222222";

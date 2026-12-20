@@ -7,6 +7,7 @@ import {
   CanvasDesignRunTickets,
   canvasDesignPageHeaders,
   canvasDesignPageNetworkBase,
+  canvasLibraryKitRefusalPage,
   connectorAppPagePolicy,
   isConnectorAppRunGrant,
   issueSharedDesignRun,
@@ -76,6 +77,181 @@ describe("a running design's page", () => {
     expect(page).toContain(
       '<img src="data:image/png;base64,iVBORw0KGgo=" alt="octant-asset:hero">',
     );
+  });
+});
+
+describe("a running design's brand and kit libraries", () => {
+  const scene = (overrides: Record<string, unknown>): CanvasDesignBlock =>
+    ({
+      blockId: "scene",
+      kind: "design",
+      title: "Scene",
+      size: "desktop",
+      runsScript: true,
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<div class="oct-card" id="mark"></div><script>window.__drawn = true;</script>',
+        },
+      ],
+      ...overrides,
+    }) as unknown as CanvasDesignBlock;
+
+  it("writes the brand's checked tokens and the frame kit ahead of the design's own styles", () => {
+    const page = renderCanvasDesignPage(
+      scene({
+        theme: "brand",
+        brand: { "color-primary": "#0a7d5a", "color-secondary": "red; } body { display: none" },
+        styles: ".own { color: var(--brand-color-primary); }",
+      }),
+      "start",
+      [],
+    );
+    expect(page).toContain("--brand-color-primary: #0a7d5a;");
+    expect(page).toContain("--oct-accent: #0a7d5a;");
+    // The token that would end its rule is left out, not written.
+    expect(page).not.toContain("red; }");
+    expect(page).not.toContain("body { display: none");
+    expect(page).toContain(".oct-card");
+    expect(page.indexOf("--brand-color-primary")).toBeLessThan(page.indexOf(".own {"));
+    // The brand is the page's only theme, and its policy is the running one.
+    expect(page).not.toContain("color-scheme: light; background: white");
+    expect(canvasDesignPageHeaders("text/html")["content-security-policy"]).toBe(
+      CANVAS_DESIGN_PAGE_POLICY,
+    );
+  });
+
+  it("writes each named library once, after the bridge and before the design's markup", () => {
+    const page = renderCanvasDesignPage(
+      scene({ libraries: ["anime", "three", "d3"] }),
+      "start",
+      [],
+    );
+    const bridge = page.indexOf("octant-design-frame@1");
+    const three = page.indexOf('globalThis["THREE"] = Object.freeze');
+    const d3 = page.indexOf("https://d3js.org v7.9.2");
+    const anime = page.indexOf("Anime.js - UMD minified bundle");
+    const markup = page.indexOf('id="mark"');
+    expect(bridge).toBeGreaterThan(-1);
+    expect([bridge < three, three < d3, d3 < anime, anime < markup]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(page.split("https://d3js.org v7.9.2").length).toBe(2);
+    expect(page.length).toBeLessThan(8 * 1024 * 1024);
+    // A design that names none carries none.
+    const plain = renderCanvasDesignPage(scene({}), "start", []);
+    expect(plain).not.toContain("THREE");
+    expect(plain).not.toContain("d3js.org");
+  });
+
+  it("carries the libraries and the brand into an exported running page", () => {
+    const [frame] =
+      renderCanvasDesignExportFrames(
+        scene({ libraries: ["d3"], theme: "brand", brand: { "color-primary": "#0a7d5a" } }),
+      ) ?? [];
+    expect(frame?.sandbox).toBe("allow-scripts");
+    expect(frame?.page).toContain("https://d3js.org v7.9.2");
+    expect(frame?.page).toContain("--brand-color-primary: #0a7d5a;");
+    expect(frame?.page).toContain(CANVAS_DESIGN_EXPORT_RUNNING_POLICY);
+  });
+
+  it("carries each library's licence notices, the bundled packages' included, into an exported page", () => {
+    const [frame] = renderCanvasDesignExportFrames(scene({ libraries: ["d3"] })) ?? [];
+    const page = frame?.page ?? "";
+    // D3's own, and those of the packages its published file bundles.
+    expect(page).toContain("Copyright 2010-2026 Mike Bostock\n\nPermission to use");
+    expect(page).toContain("Copyright (c) 2026, Mapbox");
+    expect(page).toContain(
+      "This is free and unencumbered software released into the public domain.",
+    );
+    expect(page.indexOf("Mapbox")).toBeLessThan(page.indexOf("https://d3js.org v7.9.2"));
+  });
+
+  it("gives images only what the cap leaves beside the kit, so the page is never served cut short", () => {
+    // Two images near the host's per-design limit, written as base64, which
+    // fit a page together but not beside every kit library.
+    const first = "A".repeat(Math.ceil((2.5 * 1024 * 1024) / 3) * 4);
+    const second = "B".repeat(Math.ceil((2.5 * 1024 * 1024) / 3) * 4);
+    const asset = (assetId: string) => ({
+      assetId,
+      source: { kind: "generated-image", imageId: "44444444-4444-4444-8444-444444444444" },
+    });
+    const page = renderCanvasDesignPage(
+      scene({
+        libraries: ["three", "d3", "anime"],
+        assets: [asset("first"), asset("second")],
+        frames: [
+          {
+            frameId: "start",
+            title: "Start",
+            html: '<img src="octant-asset:first"><img src="octant-asset:second"><img src="octant-asset:first">',
+          },
+        ],
+      }),
+      "start",
+      [
+        { assetId: "first" as never, status: "resolved", mediaType: "image/png", data: first },
+        { assetId: "second" as never, status: "resolved", mediaType: "image/png", data: second },
+      ],
+    );
+    expect(Buffer.byteLength(page, "utf8")).toBeLessThanOrEqual(8 * 1024 * 1024 - 64 * 1024);
+    expect(page).toContain('globalThis["THREE"] = Object.freeze');
+    expect(page.split(first).length - 1).toBe(1);
+    // The image declared second does not fit beside the kit, so it draws its placeholder.
+    expect(page).not.toContain(second);
+    expect(page).toContain("data:image/svg+xml;base64,");
+    expect(page).not.toContain("octant-asset:");
+    // Without the kit, both fit.
+    const plain = renderCanvasDesignPage(
+      scene({
+        assets: [asset("first"), asset("second")],
+        frames: [
+          {
+            frameId: "start",
+            title: "Start",
+            html: '<img src="octant-asset:first"><img src="octant-asset:second">',
+          },
+        ],
+      }),
+      "start",
+      [
+        { assetId: "first" as never, status: "resolved", mediaType: "image/png", data: first },
+        { assetId: "second" as never, status: "resolved", mediaType: "image/png", data: second },
+      ],
+    );
+    expect(plain).toContain(second);
+    expect(Buffer.byteLength(plain, "utf8")).toBeLessThanOrEqual(8 * 1024 * 1024 - 64 * 1024);
+  });
+
+  it("refuses whole a page whose markup and libraries alone pass the cap", () => {
+    const page = renderCanvasDesignPage(
+      scene({
+        libraries: ["three"],
+        frames: [{ frameId: "start", title: "Start", html: `<p>${"字".repeat(2_200_000)}</p>` }],
+      }),
+      "start",
+      [],
+    );
+    expect(Buffer.byteLength(page, "utf8")).toBeLessThanOrEqual(8 * 1024 * 1024 - 64 * 1024);
+    expect(page).toContain("This prototype is too large to draw with its kit libraries.");
+    expect(page).toContain("octant-design-frame@1");
+    expect(page).not.toContain("THREE");
+  });
+
+  it("says why in place of a design whose library could not be written in", () => {
+    const served = canvasLibraryKitRefusalPage("three.js", "It is <missing>.");
+    expect(served).toContain("octant-design-frame@1");
+    expect(served).toContain("throw new Error(");
+    expect(served).toContain("\\u003cmissing\\u003e");
+    expect(served).toContain("It is &lt;missing&gt;.");
+    expect(served).not.toContain("<missing>");
+    const exported = canvasLibraryKitRefusalPage("three.js", "It is missing.", false);
+    expect(exported).not.toContain("<script");
+    expect(exported).toContain("This prototype uses three.js from Octant's library kit");
   });
 });
 

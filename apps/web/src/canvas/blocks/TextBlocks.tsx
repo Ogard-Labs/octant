@@ -12,6 +12,7 @@ import type {
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { isSafeLinkHref } from "../canvasRuntime";
+import { useCanvasStill } from "./canvasStill";
 
 type Block = Extract<
   CanvasBlock,
@@ -132,6 +133,8 @@ export function TextBlocks({
   readonly block: Block;
   readonly editRuntime?: CanvasDocumentEditRuntime;
 }) {
+  // Still text (a slide) is drawn with no scroll stop in a table.
+  const still = useCanvasStill();
   const blockText =
     block.kind === "heading" || block.kind === "rich-text" || block.kind === "callout"
       ? block.text
@@ -267,7 +270,7 @@ export function TextBlocks({
                 key={`${String(index)}-${message.speaker}`}
               >
                 <p className="canvas-transcript-message__speaker">{message.speaker}</p>
-                <Markdown body={message.text} className="chat-rich-text" />
+                <Markdown body={message.text} className="chat-rich-text" still={still} />
               </div>
             ))}
           </div>
@@ -284,6 +287,7 @@ export function TextBlocks({
             body={shownText}
             className="chat-rich-text"
             documentFragments={prose !== undefined}
+            still={still}
             {...(editRuntime === undefined
               ? {}
               : {

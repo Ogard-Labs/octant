@@ -20,6 +20,13 @@ export interface MobileNotificationPermissionPort {
   readonly unavailableReason?: PushUnavailableReason;
   /** Whether the device can draw a local Live Activity (iOS) or ongoing status notification (Android). */
   readonly liveStatusSupported?: boolean;
+  /**
+   * Whether a computer can start this phone's Live Activity by push, so the
+   * card appears with Octant closed. An iPhone on iOS 18 or later in a build
+   * with push; never Android, whose ongoing notification an ordinary message
+   * already posts.
+   */
+  readonly liveStatusStartSupported?: boolean;
   readonly getStatus: () => Promise<NotificationPermissionStatus>;
   readonly request: () => Promise<NotificationPermissionStatus>;
   /** The platform token, or undefined when the system gave none. */
@@ -54,6 +61,18 @@ export interface MobileNotificationPermissionPort {
   readonly subscribeLiveStatusPushToken?: (
     listener: (event: LiveStatusPushTokenEvent) => void,
   ) => () => void;
+  /** The token a computer starts the Live Activity with, or undefined when the system gave none. */
+  readonly getLiveStatusStartToken?: () => Promise<string | undefined>;
+  /** Subscribes to changes of the token a computer starts the Live Activity with. */
+  readonly subscribeLiveStatusStartToken?: (listener: (token: string) => void) => () => void;
+  /** The push token of each Live Activity this phone started itself, by computer. */
+  readonly getLiveStatusActivityTokens?: () => Promise<ReadonlyMap<string, string>>;
+  /**
+   * Tells the system side which computers this phone follows live status for.
+   * A card for any other computer is ended, whoever started it, now and each
+   * time the app starts. Answers false when the list could not be written.
+   */
+  readonly setLiveStatusHosts?: (hostIds: ReadonlyArray<string>) => Promise<boolean>;
   readonly platform: "ios" | "android";
 }
 
@@ -64,6 +83,7 @@ export function createUnavailableNotificationPermissionPort(
   return {
     available: false,
     liveStatusSupported: false,
+    liveStatusStartSupported: false,
     platform,
     async getStatus() {
       return "undetermined";

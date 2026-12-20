@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./host-export-policy": "./src/hostExportPolicy.ts",
     "./host-resource-policy": "./src/hostResourcePolicy.ts",
     "./agent-profile-policy": "./src/agentProfilePolicy.ts",
     "./agent-run-policy": "./src/agentRunPolicy.ts",
@@ -82,6 +83,8 @@
     "./canvas-mockup-html": "./src/canvasMockupHtml.ts",
     "./canvas-mockup-tsx": "./src/canvasMockupTsx.ts",
     "./canvas-deck-proposal": "./src/canvasDeckProposal.ts",
+    "./canvas-deck-kit": "./src/canvasDeckKit.ts",
+    "./canvas-library-kit": "./src/canvasLibraryKit.ts",
     "./canvas-comparison-matrix": "./src/canvasComparisonMatrix.ts",
     "./canvas-math-policy": "./src/canvasMathPolicy.ts",
     "./canvas-mockup-outline": "./src/canvasMockupOutline.ts",

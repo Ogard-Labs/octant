@@ -45,7 +45,7 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // flow-chart-carrying v14, dashboard-carrying v15,
 // design-document-carrying v16, design-asset-carrying v17,
 // running-design-carrying v18, layout-group-carrying v19, thread-owned v20,
-// design-field-carrying v21, and chart-callout-carrying v22, flow-carrying v23, library-carrying v24, deck-carrying v25, and flow-callout-carrying v26, decision-form-carrying v29, generated-image-block-carrying v30, design-studio-carrying v32, review-readings-carrying v33, map-carrying v34, look-carrying v35, choice-candidate-carrying v36, finished-document-carrying v39, inline-reference-carrying v40, sheet-tool-carrying v41, and dashboard-tool-carrying v42 documents)
+// design-field-carrying v21, and chart-callout-carrying v22, flow-carrying v23, library-carrying v24, deck-carrying v25, and flow-callout-carrying v26, decision-form-carrying v29, generated-image-block-carrying v30, design-studio-carrying v32, review-readings-carrying v33, map-carrying v34, look-carrying v35, choice-candidate-carrying v36, deck-kit-carrying v37, running-kit-carrying v38, finished-document-carrying v39, inline-reference-carrying v40, sheet-tool-carrying v41, and dashboard-tool-carrying v42 documents)
 // remains decodable so a host does not lose its history at the bump. The
 // literal set names each earlier version explicitly and ends at the current
 // one, so a future bump cannot silently drop an intermediate version from the

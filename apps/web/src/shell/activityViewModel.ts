@@ -46,7 +46,7 @@ export interface SidebarActivityProject {
 export interface SidebarActivityThread extends ChatThreadNavigationItem {
   readonly activity: ThreadRowActivity;
   /**
-   * The row properties the Activity feed can show beside the Project name.
+   * The row properties the list can show beside the Project name.
    * They are carried whether or not the view currently shows them, because
    * which of them a row wears is a per-view display choice, not a fact about
    * the thread.
@@ -89,22 +89,23 @@ function isDockedWorking(thread: SidebarActivityThread): boolean {
 }
 
 /**
- * How a mode's sidebar arranges its threads: by Project, by when they last
- * moved (the Activity feed), by what each one needs (Status), or in opt-in
+ * How a mode's sidebar arranges its threads: by Project, as one list
+ * (`"status"`, the word it is stored under), or in opt-in
  * user/agent-organized Folders.
  */
-export type SidebarThreadArrangement = "projects" | "activity" | "status" | "folders";
+export type SidebarThreadArrangement = "projects" | "status" | "folders";
 
-// The stored words predate Status: "on" was the feed and "off" the tree, so
-// they keep those meanings and an existing choice survives.
+// The stored words predate the list: "off" was the tree and "on" a feed that
+// grouped the same rows by day. The feed is gone (maintainer decision,
+// 2026-12-20: every row shows its age, so the days added nothing), and a
+// window that had chosen it opens on the list.
 const STORED_ARRANGEMENT: Readonly<Record<string, SidebarThreadArrangement>> = {
-  on: "activity",
+  on: "status",
   off: "projects",
   status: "status",
   folders: "folders",
 };
 const ARRANGEMENT_WORD: Readonly<Record<SidebarThreadArrangement, string>> = {
-  activity: "on",
   projects: "off",
   status: "status",
   folders: "folders",
@@ -261,13 +262,23 @@ export function filterSidebarActivityView(
   };
 }
 
-export function buildSidebarActivityView(input: {
-  readonly now?: Date;
+/** The group a pin puts a thread in: it leads the list and is always headed. */
+export const PINNED_GROUP_ID = "pinned";
+/** The unpinned rows of the list without status headings. */
+export const THREADS_GROUP_ID = "threads";
+/** The finished threads under the status headings. A folded heading is stored under this id. */
+export const FINISHED_GROUP_ID = "ready-for-review";
+
+/**
+ * Every thread in the order Folders files them: the pins, then what needs
+ * the person, then the rest newest first. A running thread stands at the
+ * foot, as it does in the list.
+ */
+export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
   readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
 }): SidebarActivityView {
-  const now = input.now ?? new Date();
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = input.threads
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
@@ -280,41 +291,30 @@ export function buildSidebarActivityView(input: {
   const pinned = listed.filter((thread) => thread.pinned === true);
   const unpinned = listed.filter((thread) => thread.pinned !== true);
   // A thread waiting on an approval or an answer needs the person whatever
-  // its read state, so it never folds away under an older day.
+  // its read state, so it leads the rows a folder holds.
   const isPriority = (thread: SidebarActivityThread) =>
     thread.activity === "attention" ||
     thread.attention === "unread" ||
     thread.attention === "follow-up";
-  const priority = unpinned.filter(isPriority);
-  const remaining = unpinned.filter((thread) => !isPriority(thread));
-  const groups: SidebarActivityGroup[] = [];
-  if (pinned.length > 0) {
-    groups.push({ id: "pinned", label: "Pinned", threads: pinned });
-  }
-  if (priority.length > 0) {
-    groups.push({ id: "priority", label: "Priority", threads: priority });
-  }
-  const today = startOfLocalDay(now);
-  const buckets = new Map<number, SidebarActivityThread[]>();
-  for (const thread of remaining) {
-    const days = daysSinceUpdate(thread.updatedAt, today);
-    const existing = buckets.get(days);
-    if (existing === undefined) buckets.set(days, [thread]);
-    else existing.push(thread);
-  }
-  for (const [days, threads] of [...buckets].sort(([a], [b]) => a - b)) {
-    groups.push({ ...recencyHeading(days, today), threads });
-  }
-  return { groups, working };
+  const groups: ReadonlyArray<SidebarActivityGroup> = [
+    { id: PINNED_GROUP_ID, label: "Pinned", threads: pinned },
+    { id: "priority", label: "Priority", threads: unpinned.filter(isPriority) },
+    {
+      id: THREADS_GROUP_ID,
+      label: "Threads",
+      threads: unpinned.filter((thread) => !isPriority(thread)),
+    },
+  ];
+  return { groups: groups.filter((group) => group.threads.length > 0), working };
 }
 
 /**
- * The Status arrangement: what each thread needs from the person, in the
- * order they would act on it. Pinned comes first, as in the feed. A thread
- * waiting on an approval or an answer needs you; a finished turn nobody has
- * looked at is ready for review; everything else is idle. A running turn is
- * listed under Active at the foot of the sidebar instead. Each group lists
- * its newest threads first.
+ * The list under its headings: what each thread needs from the person, in the
+ * order they would act on it. Pinned comes first. A thread waiting on an
+ * approval or an answer needs you; a finished turn nobody has looked at is
+ * finished; everything else is idle. A running turn is listed under Working
+ * at the foot of the sidebar instead. Each group lists its newest threads
+ * first.
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
@@ -334,15 +334,15 @@ export function buildSidebarStatusView(input: {
     // keeps a fixed place with the pins rather than moving between headings
     // as its turns start and end (docs/design/workspace.md#coordinators).
     {
-      id: "pinned",
+      id: PINNED_GROUP_ID,
       label: "Pinned",
       holds: (thread) => thread.pinned === true || thread.coordinator === true,
     },
     { id: "needs-input", label: "Needs you", holds: (thread) => thread.activity === "attention" },
     {
       // "Finished", the row's own word for the state (maintainer decision,
-      // 2026-12-20). The id stays: a folded heading is stored under it.
-      id: "ready-for-review",
+      // 2026-12-20).
+      id: FINISHED_GROUP_ID,
       label: "Finished",
       holds: (thread) => thread.activity === "unread",
     },
@@ -369,11 +369,12 @@ export function buildSidebarStatusView(input: {
 }
 
 /**
- * The Status list without its headings, the default (maintainer decision,
- * 2026-12-07): one run of rows a person scans top to bottom. What waits on the
- * person leads, then the pinned threads and coordinators, which keep the place
- * a pin promises, then every other thread newest first. Working threads stay
- * at the foot of the sidebar, as they do with headings.
+ * The list without its status headings, the default (maintainer decisions,
+ * 2026-12-07 and 2026-12-20): the pinned threads and coordinators stand first
+ * under their own heading, the place a pin promises, and the rest is one run
+ * of rows a person scans top to bottom, what waits on them first and then
+ * every other thread newest first. Working threads stay at the foot of the
+ * sidebar, as they do with headings.
  */
 export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActivityView {
   // A watch is background work until it has a result or needs an answer.
@@ -385,15 +386,18 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
       ),
   );
   const waiting = view.groups.find((group) => group.id === "needs-input")?.threads ?? [];
-  const pinned = view.groups.find((group) => group.id === "pinned")?.threads ?? [];
+  const pinned = view.groups.find((group) => group.id === PINNED_GROUP_ID)?.threads ?? [];
   const rest = view.groups
-    .filter((group) => group.id !== "needs-input" && group.id !== "pinned")
+    .filter((group) => group.id !== "needs-input" && group.id !== PINNED_GROUP_ID)
     .flatMap((group) => group.threads)
     .filter((thread) => !watches.has(thread))
     .sort(compareActivityThreads);
-  const threads = [...waiting, ...pinned, ...rest];
+  const threads = [...waiting, ...rest];
   return {
-    groups: threads.length === 0 ? [] : [{ id: "threads", label: "Threads", threads }],
+    groups: [
+      ...(pinned.length === 0 ? [] : [{ id: PINNED_GROUP_ID, label: "Pinned", threads: pinned }]),
+      ...(threads.length === 0 ? [] : [{ id: THREADS_GROUP_ID, label: "Threads", threads }]),
+    ],
     working: [...view.working, ...watches],
   };
 }
@@ -441,39 +445,6 @@ function compareActivityThreads(left: SidebarActivityThread, right: SidebarActiv
   return left.title.localeCompare(right.title, undefined, {
     sensitivity: "base",
   });
-}
-
-/**
- * The one recency group with no far edge: everything older than a week. The
- * feed folds it, so the id is shared rather than spelled where it is tested.
- */
-export const EARLIER_ACTIVITY_GROUP_ID = "earlier";
-
-function daysSinceUpdate(updatedAt: string | undefined, today: Date): number {
-  if (updatedAt === undefined) return 7;
-  const updated = new Date(updatedAt);
-  if (Number.isNaN(updated.getTime())) return 7;
-  // Local midnights can be 23 or 25 hours apart across a clock change.
-  const days = Math.round((today.getTime() - startOfLocalDay(updated).getTime()) / 86_400_000);
-  return Math.max(0, Math.min(7, days));
-}
-
-// Only the headings need a weekday name. Formatting it twice per row
-// took longer than a frame for a list of last week's threads.
-function recencyHeading(days: number, today: Date): { id: string; label: string } {
-  if (days === 0) return { id: "today", label: "Today" };
-  if (days === 1) return { id: "yesterday", label: "Yesterday" };
-  if (days === 7) return { id: EARLIER_ACTIVITY_GROUP_ID, label: "Earlier" };
-  const label = addLocalDays(today, -days).toLocaleDateString("en-US", { weekday: "long" });
-  return { id: label.toLowerCase(), label };
-}
-
-function startOfLocalDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function addLocalDays(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 function normalizeSearchText(value: string): string {

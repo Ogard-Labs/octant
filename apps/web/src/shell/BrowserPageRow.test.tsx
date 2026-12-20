@@ -25,6 +25,7 @@ function Row(props: { readonly onNew?: () => void; readonly onClose?: (id: strin
         onClose: props.onClose ?? vi.fn(),
         onNew: props.onNew ?? vi.fn(),
         keyboardInRow,
+        keyboardInAddress: { current: false },
       }}
     >
       <input aria-label="Browser URL" ref={address} />
@@ -89,6 +90,7 @@ describe("the Browser's page row", () => {
           onClose: vi.fn(),
           onNew: vi.fn(),
           keyboardInRow: { current: false },
+          keyboardInAddress: { current: false },
         }}
       >
         <BrowserPageRow />

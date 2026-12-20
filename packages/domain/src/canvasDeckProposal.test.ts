@@ -106,7 +106,7 @@ describe("proposing a deck", () => {
       { slideId: "s4", blockId: "search", variantId: "filled" },
       // The flow places its screen and a running design keeps its own Run,
       // so neither becomes a slide.
-      { slideId: "s5", blockId: "signups" },
+      { slideId: "s5", blockId: "signups", layout: "big-number" },
     ]);
     expect(deck.omitted).toBe(0);
   });
@@ -143,6 +143,26 @@ describe("proposing a deck", () => {
     const { deck, document } = withProposal(many);
     expect(deck.slides).toHaveLength(CANVAS_MAX_DECK_SLIDES);
     expect(deck.omitted).toBe(3);
+    expect(() => validateCanvasDefinition(document)).not.toThrow();
+  });
+
+  it("shows a diagram in its layout and leaves prose in the document", () => {
+    const system = decodeCanvasBlock({
+      ...base,
+      blockId: "system",
+      kind: "diagram",
+      nodes: [
+        { nodeId: "web", label: "Web" },
+        { nodeId: "api", label: "API" },
+      ],
+      edges: [{ edgeId: "web-api", source: "web", target: "api" }],
+    });
+    const why = decodeCanvasBlock({ ...base, blockId: "why", kind: "rich-text", text: "Why now" });
+    const { deck, document } = withProposal([why, system, signups]);
+    expect(deck.slides).toEqual([
+      { slideId: "s1", blockId: "system", layout: "headline" },
+      { slideId: "s2", blockId: "signups", layout: "big-number" },
+    ]);
     expect(() => validateCanvasDefinition(document)).not.toThrow();
   });
 

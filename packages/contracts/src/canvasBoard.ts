@@ -12,18 +12,19 @@ import {
   CanvasTableRowId,
   CanvasVersionId,
 } from "./canvasIdentity";
-import {
-  CANVAS_MAX_DIRECTIONS,
-  CanvasBlock,
-  CanvasDirection,
-  CanvasPlanTaskId,
-  CanvasPlanTaskStatus,
-} from "./canvas";
 import { UtcTimestamp } from "./events";
 import { DesignSystemLocation } from "./designSystems";
 import { CanvasLookChoice, CanvasSavedLookChoice } from "./canvasBrand";
 
 export { CANVAS_SCHEMA_VERSION };
+export {
+  CanvasBlockEdit,
+  CanvasDocumentReviseCommand,
+  CanvasPlanTaskReviseCommand,
+  decodeCanvasBlockEdit,
+  decodeCanvasDocumentReviseCommand,
+  decodeCanvasPlanTaskReviseCommand,
+} from "./canvasBlockRevisions";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -556,65 +557,16 @@ export type CanvasDeckProposeResult = CanvasDiagramLayoutReviseResult;
 // A person checking a task off or moving it between statuses records a new
 // immutable Canvas version through the same canvas.version-appended@1
 // envelope as any revision, so the agent reads the change on its next turn.
-
-export const CanvasPlanTaskReviseCommand = Schema.Struct({
-  kind: Schema.Literal("canvas-plan-task-revise"),
-  canvasId: CanvasId,
-  versionId: CanvasVersionId,
-  blockId: CanvasBlockId,
-  taskId: CanvasPlanTaskId,
-  status: CanvasPlanTaskStatus,
-  actor: CanvasActor,
-  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
-  schemaVersion: CanvasSchemaVersion,
-  issuedAt: UtcTimestamp,
-});
-export type CanvasPlanTaskReviseCommand = typeof CanvasPlanTaskReviseCommand.Type;
+// The command lives in `canvasBlockRevisions.ts`, beside the document revision.
 
 /** A board revision's answer: the new version, or why it was refused. */
 export const CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 export type CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 
 // ── Document & structured block direct revision ──────────────────────────────
-
-export const CanvasDocumentReviseCommand = Schema.Struct({
-  kind: Schema.Literal("canvas-document-revise"),
-  canvasId: CanvasId,
-  versionId: CanvasVersionId,
-  title: Schema.optional(boundedNonEmptyText(256)),
-  blocks: Schema.Array(CanvasBlock).check(Schema.isMinLength(1), Schema.isMaxLength(128)),
-  directions: Schema.optional(
-    Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
-  ),
-  actor: CanvasActor,
-  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
-  schemaVersion: CanvasSchemaVersion,
-  issuedAt: UtcTimestamp,
-});
-export type CanvasDocumentReviseCommand = typeof CanvasDocumentReviseCommand.Type;
-
-export const CanvasBlockEdit = Schema.Union([
-  Schema.Struct({
-    op: Schema.Literal("replace"),
-    blockId: CanvasBlockId,
-    block: CanvasBlock,
-  }),
-  Schema.Struct({
-    op: Schema.Literal("insert-after"),
-    afterBlockId: Schema.optional(CanvasBlockId),
-    block: CanvasBlock,
-  }),
-  Schema.Struct({
-    op: Schema.Literal("delete"),
-    blockId: CanvasBlockId,
-  }),
-  Schema.Struct({
-    op: Schema.Literal("move"),
-    blockId: CanvasBlockId,
-    afterBlockId: Schema.optional(CanvasBlockId),
-  }),
-]);
-export type CanvasBlockEdit = typeof CanvasBlockEdit.Type;
+//
+// A document's direct revision and one block edit live in
+// `canvasBlockRevisions.ts`; a spreadsheet import stays here.
 
 export const CanvasSpreadsheetImportRequest = Schema.Struct({
   kind: Schema.Literal("canvas-spreadsheet-import"),
@@ -721,18 +673,6 @@ export const decodeCanvasDiagramLayoutRevised = Schema.decodeUnknownSync(
 );
 export const decodeCanvasDiagramLayoutReviseResult = Schema.decodeUnknownSync(
   CanvasDiagramLayoutReviseResult,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeCanvasPlanTaskReviseCommand = Schema.decodeUnknownSync(
-  CanvasPlanTaskReviseCommand,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeCanvasDocumentReviseCommand = Schema.decodeUnknownSync(
-  CanvasDocumentReviseCommand,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeCanvasBlockEdit = Schema.decodeUnknownSync(
-  CanvasBlockEdit,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCanvasSpreadsheetImportRequest = Schema.decodeUnknownSync(

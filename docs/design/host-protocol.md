@@ -43,7 +43,10 @@
   One more call exists on any host whose person turned on Phone notifications
   (off by default, local desktop window only): the host calls Apple's push
   service (`api.push.apple.com`, or `api.sandbox.push.apple.com` when the
-  person marked the build as development), `oauth2.googleapis.com`, and
+  person marked the build as development, and its channel management on
+  `api-manage-broadcast.push.apple.com:2196` or
+  `api-manage-broadcast.sandbox.push.apple.com:2195` for a Live Activity the
+  host starts), `oauth2.googleapis.com`, and
   `fcm.googleapis.com` directly with the person's own Apple and Firebase
   credentials, kept in the credential store, to deliver checked v2 status
   notifications (and, for a hub with Push sender on, spokes' checked status

@@ -536,7 +536,9 @@ transparent desktop window can skip that blur.
   maintainer saw menus and popovers that "still had glass" (a white ring, a lit
   top line and a drop) beside cards that wear one outline. The surfaces that
   kept a glass rim after that wear the same outline: the activity
-  picture-in-picture (its own drop under it), Zen's panes and bars (one outline
+  picture-in-picture (its own drop under it; docked at the foot of a pinned
+  Environment column it keeps the outline alone, flat on that surface), Zen's
+  panes and bars (one outline
   at the ink's 20%, their long soft shadow under it) and a composer notice (its
   soft float shadow under it).
   None draws a lit inner line or a brighter border, under Glass or anywhere
@@ -1156,6 +1158,15 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
   row or a control, no decorative entrance on content and no sound. `ui:check`
   refuses the spring anywhere else, and refuses a reading of it that is not
   behind both Reduce motion switches (maintainer decision, 2026-11-28).
+- **Present is the one place content enters**, and only as a deck's author
+  chose: a slide's builds (`appear`, `fade`, `rise`, `scale`, `wipe`) and the
+  deck's transition between slides (`fade` or `push`, in the direction
+  Present moved). Each runs once per step over `--oct-motion-panel` on the
+  standard curves, never the spring. The document's thumbnails and an export
+  draw each slide finished, and so does a public link's deck, which runs no
+  script and moves between slides with neither builds nor a transition. Both
+  Reduce motion switches cut them: a build shows at once and a slide replaces
+  the last.
 - **Pointer answers are instant.** Hover, focus and press change a fill, ink,
   border, shadow or underline in the same frame, with no `transition`: a
   fill that fades in over 150 to 200ms reads as a web page (seen 2026-11-16).
@@ -1541,7 +1552,8 @@ and keyboard focus reveal the full view name. Search keeps the previous matches
 visible and unavailable while results update within the same scope. Clearing
 the search or changing scope removes them immediately. When they have
 no custom Project views, the scope row stays hidden in Project tree view and the
-quiet **Projects** header (**Activity** in the feed) carries the subtle `24×24` hairline-free
+quiet **Project tree** heading (**Threads** over the list, **Folders** over
+folders) carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
 directly. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add folder line up. The Work and
@@ -1590,19 +1602,19 @@ on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the head. A thread row has up to three
 groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
-defines the fields and their order. Status and Activity give the title its own line by default. Projects
+defines the fields and their order. The list gives the title its own line by default. The Project tree
 keeps the title and time together above the details. Saved custom layouts keep their chosen fields and line breaks.
 
-- **Status and Activity header** (meta ink). The 16px Project mark and name start the
-  line. The state ends it. Input, Permission and Done stand alone,
+- **The list's first line** (meta ink). The 16px Project mark and name start the
+  line. The state ends it. Input, Permission and Finished stand alone,
   with the age retained in the accessible name. Working and Waiting carry
-  elapsed time in the same ink, Limited a countdown and idle threads an age. Projects names the Project in its heading.
-- **Title**. Activity and Status use 15px medium on 21px. The selected
+  elapsed time in the same ink, Limited a countdown and idle threads an age. The Project tree names the Project in its heading.
+- **Title**. The list uses 15px medium on 21px. The selected
   title can take a second line until the person saves an explicit layout.
-  A hover or keyboard preview wraps the full title. Projects keeps a
+  A hover or keyboard preview wraps the full title. The Project tree keeps a
   compact 14px title. Use Input and Permission for known requests in every
   layout. Needs you is a group label. Waiting means a dependency.
-- **Last line** (muted ink). The feed identifies a local computer with a monitor
+- **Last line** (muted ink). The list identifies a local computer with a monitor
   and gives linked work priority over its label. Remote computers keep their names. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
   rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
@@ -1619,10 +1631,10 @@ keeps the title and time together above the details. Saved custom layouts keep t
   2026-12-07): the state's 16px mark and one word, in the state's colour and
   the medium weight, end the first line before the time, which stays in the
   muted ink at weight 400: Permission (a shield)
-  in the warning tone, Input (a question mark) in a blue-violet mix in
-  the feed, Limited and a usage limit's alert mark in the warning tone, Working and the
-  spinner in the in-progress blue; Done (a check mark) in the feed for a finished turn
-  nobody has looked at, Ready in the Project tree, in the passing colour; Waiting (a fading clock) and
+  in the warning tone, Input (a question mark) in a blue-violet mix,
+  Limited and a usage limit's alert mark in the warning tone, Working and the
+  spinner in the in-progress blue; Finished (a check mark) for a finished turn
+  nobody has looked at, in the passing colour; Waiting (a fading clock) and
   Snooze ended (a clock) in the muted ink. A thread with no state has no word,
   and the line ends in the time alone. The row draws no second mark or word
   for the state anywhere else. In a custom layout without Time and status
@@ -1635,11 +1647,11 @@ Colour is spent on the state, linked work and the Project's mark
 only; the row's other facts keep the ink roles. A Project's mark takes a hue
 derived from the Project, the same on every row and across launches, and never
 one in the amber and yellow band, which means held: a hue that falls there
-moves to the reds or greens beside it. Under Mono the mark is grey. The default feed gives the Project and machine
+moves to the reds or greens beside it. Under Mono the mark is grey. The list's default row gives the Project and machine
 13px type on 18px, keeps 2px between lines and uses 8px top and bottom
 insets (4px and tighter leading in Compact). Lines grow with the type.
 Keep a larger gap before the stack count than between a pull request and
-its related count. The **Active** shelf groups running and waiting threads
+its related count. The **Working** shelf groups running and waiting threads
 and each keeps its own state. Selected has one look across the sidebar, on a
 thread row, a destination row and the active Project's row alike (maintainer
 decision, 2026-12-07): `--oct-wash-selected` (9.5%), a faint inset rim
@@ -1650,10 +1662,11 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-Status is one flat list by default; with Settings › Sidebar › Headings in the
-thread list on, a status group's heading ("Idle 6", "Active 7") is 13px in the
+The list is one flat run by default, under a **Pinned** heading and a
+**Threads** heading when something is pinned; with Settings › Sidebar › Headings in the
+thread list on, it is grouped by status. A heading ("Idle 6", "Working 7") is 13px in the
 secondary ink with its count in the muted ink, and keeps its fold. With
-Headings off it stays one flat run whatever Projects it holds, and every row
+Headings off the unpinned rows stay one run whatever Projects they hold, and every row
 names its Project on its first line and its computer at the start of its last
 (maintainer decision, 2026-12-20): the same Project on every row is what tells a
 list of threads from a list of titles, and a row whose height depended on what
@@ -2682,7 +2695,8 @@ Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. The selected page has a quiet fill and
 a faint inset edge. Other pages rest on the toolbar. A persistent **+** opens
-**New page**, separate from **Add tool**. Pages share the row equally up to 176px. In a narrow pane
+**New page**, separate from **Add tool**; with one page open there is no strip
+and the same **+** stands in the toolbar, before the profile. Pages share the row equally up to 176px. In a narrow pane
 inactive tabs can shrink to 88px. The current page keeps 112px or more to
 leave room for its close control.
 In the Files pane, a top-level file already named in the pane's tab bar does not
@@ -3692,7 +3706,8 @@ arranged board and widget gallery, each from the real page over fixed answers, a
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its
-chrome over the start page, with nothing from the web). The page scenes
+chrome over the start page, with nothing from the web, and once more over one
+started page in the side panel, where its toolbar holds New page). The page scenes
 (`pageScenes.tsx`) draw Linear and Issues on their one list, each with its
 first issue open in the reading column (a long title that wraps, the named
 filters, a description with a table or code, and comments), and the Git pane
@@ -3708,7 +3723,10 @@ page (Inbox, with assigned work in separate tabs), and
 that page again scrolled under Glass with the sidebar hidden, where a pinned header's
 fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
 search holding text, its results in the list's place with the open thread's row
-and, under the resting pointer, the row the keyboard is on. macOS draws the window
+and, under the resting pointer, the row the keyboard is on; and a thread whose
+hidden side panel holds a Browser of three pages, with a picture-in-picture
+card for each stacked over the thread, and with the same cards at the foot of
+a pinned Environment column. macOS draws the window
 buttons, so their room is empty in a picture. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level

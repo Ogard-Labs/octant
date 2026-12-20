@@ -530,6 +530,39 @@ system border and the chosen tab a `Highlight` underline. The kit never sets a
 colour of its own, so a page written only with it matches the workspace in
 every theme.
 
+**Slides** (Canvas version 37). `section.oct-slide` is a 1920 by 1080 page
+laid out in fixed pixels: 96 px side and 72 px top and bottom safe margins, a
+12-column grid, and rows for the header, the body, and the footer. Its type
+ramp is `--oct-slide-display` (120 px), `--oct-slide-title` (72 px),
+`--oct-slide-subtitle` (44 px), `--oct-slide-body` (36 px),
+`--oct-slide-caption` (26 px), and `--oct-slide-number` (240 px), so body text
+never drops below 32 px. A slide takes one layout: `oct-slide--title`,
+`--section`, `--statement`, `--agenda`, `--split` (`oct-slide__text-column`
+beside `oct-slide__figure`), `--headline`, `--full-bleed` (the figure fills
+the slide and the words sit on `oct-slide__scrim`, the slide's ground at 88%),
+`--big-number` (`oct-slide__number` in the accent ink), or `--quote`; a
+comparison is `oct-slide__columns` of `oct-slide__column`. Its parts are
+`oct-slide__header` and `oct-slide__footer`, which repeat on every slide in
+the meta ink, `oct-slide__eyebrow`, `__display`, `__title`, `__subtitle`,
+`__takeaway`, `__text`, `__list`, `__caption`, and `__figure`.
+`span.oct-slide__count` reads the `--oct-slide-label` token the host writes
+into each slide's page ("3 / 12"), so the footer counts without script.
+Builds are the host's: it writes, after the author's stylesheet, a rule per
+build that hides the anchor before its step and plays its `oct-build-*`
+entrance (`appear`, `fade`, `rise`, `scale`, `wipe`, over
+`--oct-build-duration`, the panel duration, on the motion curve) at it, keyed
+to the `data-octant-step` it sets on the page's root; under
+`prefers-reduced-motion: reduce` or `data-octant-reduced-motion="true"` every
+entrance is an appear.
+
+**Page sections** (Canvas version 37). `oct-hero` (`__title`, `__actions`),
+`oct-button` and `oct-button--primary` (a link drawn as a control),
+`oct-features` of `oct-feature` (`__title`), `oct-testimonial` (a
+`blockquote` and its `figcaption`), `oct-pricing` of `oct-plan` (`__price`,
+and `oct-plan--featured` for the one to choose), `oct-faq` of `details`, and
+`oct-site-footer`. Each uses the same tokens as the rest of the kit, so a
+landing page built from them reads in the Canvas's look.
+
 In a Canvas wearing a [look](canvas.md#looks), a themed design receives the
 look's roles and scheme in place of the workspace's, and the kit's headings
 take `--oct-font-heading`, the look's heading face, where the page sets it.
@@ -542,7 +575,9 @@ snug tracking, h3 at `lg` and h4 at `base` in the face's own spacing, each in
 the strong ink and weight on the heading leading, with balanced lines),
 paragraphs and list items that avoid a lone last word, and the 72ch measure on the running text rather than on the block, so a
 typed document and a designed article read as the same kind of page. A deck's
-slides keep their own layout. Without a look, typed text keeps the
+slides keep their own layout
+([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view)),
+in the look's faces and roles. Without a look, typed text keeps the
 transcript's prose recipe and the block's own measure.
 
 ## Flow boards

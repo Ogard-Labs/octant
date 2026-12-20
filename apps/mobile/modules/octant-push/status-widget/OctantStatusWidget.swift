@@ -2,7 +2,9 @@
 // 1. Agent Activity widget (Home Screen small, medium & large, Lock Screen rectangular)
 //    reading checked snapshots from App Group `Library/Caches/` (backup-excluded).
 // 2. Agent Activity Live Activity (Lock Screen banner + Dynamic Island compact,
-//    minimal, and expanded views), one activity per computer.
+//    minimal, and expanded views), one activity per computer. The compact
+//    Island carries the Octant mark and one state; the banner and the expanded
+//    Island carry the rows.
 //
 // Awareness only: zero approve, deny, send, or mutating actions. Tapping opens
 // the thread, selected view or Inbox behind the ordinary unlock gate.
@@ -319,8 +321,7 @@ private struct AgentActivityWidgetView: View {
           } else {
             switch entry.view.snapshot?.arrangement {
             case "projects": Label("Projects", systemImage: "folder")
-            case "activity": Label("Activity", systemImage: "clock")
-            default: Label("Status", systemImage: "list.bullet")
+            default: Label("List", systemImage: "list.bullet")
             }
           }
           Spacer(minLength: 4)
@@ -543,6 +544,109 @@ struct AgentActivityWidget: Widget {
     }
   }
 
+  /// The Octant mark, drawn from the same blade as the app's own mark (the
+  /// `aperture` symbol in `apps/web/public/icons.svg`): one rounded blade
+  /// turned eight times in a 100-unit box, under the mark's own slant.
+  struct OctantMark: Shape {
+    /// The blade's three edges, in the order the mark's path draws them.
+    static let edges: [(CGPoint, CGPoint)] = [
+      (CGPoint(x: -2.272, y: -20.936), CGPoint(x: 37.062, y: -21.118)),
+      (CGPoint(x: 37.697, y: -22.831), CGPoint(x: 15.328, y: -42.222)),
+      (CGPoint(x: 13.952, y: -42.123), CGPoint(x: -3.014, y: -22.551)),
+    ]
+    static let cornerRadius: CGFloat = 0.975
+    static let slant = CGAffineTransform(
+      a: 1.0461, b: -0.0134, c: -0.1278, d: 1.0067, tx: 50, ty: 50)
+
+    func path(in rect: CGRect) -> Path {
+      let edges = Self.edges
+      // Each corner is where two edges would meet; the arc between them is
+      // the rounding the mark's path spells out.
+      let corners = (0..<3).map { Self.crossing(edges[$0], edges[($0 + 1) % 3]) }
+      var blade = Path()
+      blade.move(to: edges[0].0)
+      for index in 0..<3 {
+        blade.addArc(
+          tangent1End: corners[index], tangent2End: corners[(index + 1) % 3],
+          radius: Self.cornerRadius)
+      }
+      blade.closeSubpath()
+
+      let scale = min(rect.width, rect.height) / 100
+      let fit = CGAffineTransform(
+        a: scale, b: 0, c: 0, d: scale,
+        tx: rect.midX - 50 * scale, ty: rect.midY - 50 * scale)
+      var mark = Path()
+      for turn in 0..<8 {
+        let placed = CGAffineTransform(rotationAngle: CGFloat(turn) * .pi / 4)
+          .concatenating(Self.slant)
+          .concatenating(fit)
+        mark.addPath(blade, transform: placed)
+      }
+      return mark
+    }
+
+    private static func crossing(
+      _ first: (CGPoint, CGPoint), _ second: (CGPoint, CGPoint)
+    ) -> CGPoint {
+      let (a, b) = first
+      let (c, d) = second
+      let denominator = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x)
+      let left = a.x * b.y - a.y * b.x
+      let right = c.x * d.y - c.y * d.x
+      return CGPoint(
+        x: (left * (c.x - d.x) - (a.x - b.x) * right) / denominator,
+        y: (left * (c.y - d.y) - (a.y - b.y) * right) / denominator)
+    }
+  }
+
+  /// The open ring Octant shows for work in progress, at the proportions of
+  /// the app's spinner: a 288° arc of radius 9 and stroke 2 in a 24-unit box.
+  /// A Live Activity does not animate on its own, so the ring stands still.
+  struct OpenRing: Shape {
+    func path(in rect: CGRect) -> Path {
+      let side = min(rect.width, rect.height)
+      var ring = Path()
+      ring.addArc(
+        center: CGPoint(x: rect.midX, y: rect.midY), radius: side * 9 / 24,
+        startAngle: .zero, endAngle: .degrees(288), clockwise: false)
+      return ring.strokedPath(StrokeStyle(lineWidth: side * 2 / 24, lineCap: .round))
+    }
+  }
+
+  /// The one state the compact and minimal Island show, in the Island's own
+  /// ink: its glyph, and the count when more than one thread shares it.
+  @available(iOS 16.2, *)
+  private struct CompactStatus: View {
+    let compact: LiveStatusCompact
+
+    var body: some View {
+      HStack(spacing: 3) {
+        if compact.state == .working {
+          OpenRing().frame(width: 13, height: 13)
+        } else {
+          Image(systemName: symbol)
+        }
+        if let count = compact.count {
+          Text("\(count)").monospacedDigit()
+        }
+      }
+      .font(.caption.weight(.semibold))
+      .foregroundStyle(Color.primary)
+    }
+
+    private var symbol: String {
+      switch compact.state {
+      case .stale: return "clock.badge.exclamationmark"
+      case .approval: return "hand.raised.fill"
+      case .input: return "questionmark.circle.fill"
+      case .failed: return "exclamationmark.triangle.fill"
+      case .done: return "checkmark.circle.fill"
+      case .working, .idle: return "circle.fill"
+      }
+    }
+  }
+
   @available(iOS 16.2, *)
   struct AgentActivityLiveActivity: Widget {
     var body: some WidgetConfiguration {
@@ -570,9 +674,7 @@ struct AgentActivityWidget: Widget {
         let props = context.state.props
         let now = Date()
         let activity = props.presentation(now: now, isStale: context.isStale)
-        let working = props.counts.working
-        let split = !activity.stale && activity.attention > 0 && working > 0
-        let symbol = statusSymbol(for: activity.rows.first?.status ?? "", outOfDate: activity.stale)
+        let compact = activity.compact
 
         return DynamicIsland {
           DynamicIslandExpandedRegion(.leading) {
@@ -590,36 +692,17 @@ struct AgentActivityWidget: Widget {
             LiveStatusRows(activity: activity, now: now)
           }
         } compactLeading: {
-          HStack(spacing: 2) {
-            Image(systemName: symbol)
-            if split { Text("\(activity.attention)") }
-          }
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(activity.stale || activity.attention > 0 ? Color.orange : Color.primary)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(activity.summary)
+          OctantMark()
+            .fill(Color.primary)
+            .frame(width: 20, height: 20)
+            .accessibilityLabel("Octant")
         } compactTrailing: {
-          if activity.stale {
-            Text("Stale").font(.caption2)
-          } else if split {
-            HStack(spacing: 2) {
-              Image(systemName: "bolt.fill")
-              Text("\(working)")
-            }
-            .font(.caption.weight(.semibold))
-            .accessibilityHidden(true)
-          } else if activity.attention == 0, working == 1,
-            let interval = activity.rows.first?.elapsedInterval(staleAt: props.staleAt, now: now) {
-            Text(timerInterval: interval, countsDown: false)
-              .font(.caption2.monospacedDigit())
-              .frame(width: 50)
-          } else {
-            Text("\(activity.primaryCount)")
-              .font(.caption2.weight(.semibold))
-          }
+          CompactStatus(compact: compact)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(activity.summary)
         } minimal: {
-          Image(systemName: symbol)
-            .foregroundStyle(activity.stale || activity.attention > 0 ? Color.orange : Color.primary)
+          CompactStatus(compact: LiveStatusCompact(state: compact.state, count: nil))
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(activity.summary)
         }
         .widgetURL(activity.primaryURL)

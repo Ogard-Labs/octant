@@ -347,15 +347,20 @@ a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 that names its `color-scheme` or one of Octant's bundled faces (see
 [Looks](#looks)), and at version 36 a choice block's `candidates` (see
 [Choice block](#choice-block); a share drops them and needs no new share
-version), so a document that declares an earlier version and
-carries one is refused as a declared future version. Versions 37 and 38
-(share versions 23 and 24) are held for the deck work, which brings them in
-its own change. Version 39 (share
+version), and at version 37 (share version 23) a slide's `title`,
+`takeaway`, `layout`, and `builds`, a deck's `transition`, `header`, and
+`footer`, the slide kinds decks learned then, an image's `focus` and `aspect`,
+and a video's `posterAt` (see
+[Slides in a layout](#slides-in-a-layout-builds-and-the-presenter-view) and
+[Image block](#image-block)), and at version 38 (share version 24) a running
+design's `brand` and its kit `libraries` (see
+[The library kit](#the-library-kit)), so a document that declares an earlier version and
+carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
 [Finished documents](#finished-documents)); the host's policy, not the
 decode, refuses them in a document that declares an earlier version
 (`finished-document-version-refused`), as it does each later version's
-fields, because every Canvas contract loads with the window. Version 40 lets
+fields, since the host checks a document before it writes it. Version 40 lets
 text name a Canvas or a thread inline (see
 [The document editor and inline references](#the-document-editor-and-inline-references));
 it adds no field, and a share writes each reference as its name, so shares
@@ -387,10 +392,11 @@ following, all optional, so every version 20 document still decodes:
 The domain policy refuses an unknown parent group
 (`unknown-diagram-parent-group`), a cycle (`diagram-group-nesting-cycle`), and
 nesting deeper than three levels (`diagram-group-depth-exceeded`). A brand is
-chosen with `theme: "brand"`: either half without the other is refused, as is
-a brand on a design that runs script, because a running design is its own page
-and the reader's renderer writes no tokens into it (`design-brand-refused`,
-`design-run-refused`). Each token must pass the frame token safety rule
+chosen with `theme: "brand"`: either half without the other is refused
+(`design-brand-refused`). Before version 38 a brand on a design that runs
+script is refused as a declared future version; from version 38 the host
+writes a running design's brand into its page as described under
+[The library kit](#the-library-kit). Each token must pass the frame token safety rule
 (`designFrameTokenValueIsSafe`: no `;`, braces, angle brackets, backslash,
 `url(`, `@import`, or `expression(`) and its kind's shape: a colour is a hex
 value or an `rgb`, `hsl`, `oklch`, or `oklab` function, a font is a comma list
@@ -626,7 +632,9 @@ library stays on this host, and a Canvas made from it holds its own copy.
   version, keeps its blocks, its presentation, and its look. Before it saves,
   the dialog lists what stays behind. Anything that resolves only in its
   Project or thread is left out. A picture or video becomes a callout naming
-  it, a reference or citation becomes a callout that keeps its words, and an
+  it. A deck cannot show a callout, so a slide that showed one leaves the
+  deck and the dialog names it; a deck left with fewer than two slides becomes
+  a callout that keeps its title and place. A reference or citation becomes a callout that keeps its words, and an
   excerpt, plan, treemap, or list keeps its text without the Project source it
   cites. An action that opens a Project source, a thread, or a pull request
   becomes a callout that keeps its label, and one that attaches a selection
@@ -912,8 +920,7 @@ sheet carries the rules that make it a working sheet: a column's validation
 and total, banded rows, and data bars. The host's policy, not the decode,
 refuses them in a document that declares an earlier version
 (`spreadsheet-tools-version-refused`), as it refuses a range rule with no
-bound or a minimum above its maximum: every Canvas contract loads with the
-window, and the window's start-up has a fixed budget. The policy's depth
+bound or a minimum above its maximum. The policy's depth
 limit of eight counts how deeply objects and arrays nest, not the values in
 them, and a version is measured with its definition at the top. A sheet's
 cells, a formula cell among them, sit at that limit, so a sheet the policy
@@ -1609,8 +1616,9 @@ as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`; a
 design that runs script is refused, exactly as a flow's screen refuses one —
 a deck presents finished screens, and a running frame keeps its own Run), a
 mockup's screen (named by `variantId` when the mockup declares variants),
-or a chart, table, metric, progress, or status block, each with optional
-presenter notes of at most 2,000 characters. A dashboard is not a slide: it
+or a chart, table, metric, progress, or status block (from version 37 also
+the blocks [below](#slides-in-a-layout-builds-and-the-presenter-view)), each
+with optional presenter notes of at most 2,000 characters. A dashboard is not a slide: it
 places blocks of its own, and a deck shows those numbers as slides instead.
 The slide list names the frame or variant each slide shows beside its block's
 title. A slide references rather than copies, so a block keeps its one
@@ -1638,10 +1646,11 @@ artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
 The deck lists its slides as small pictures: each slide drawn as Present
-draws it, in a 160px 16:9 thumbnail, with its number and name beside it and
-its notes under the name (two bare rows with the notes pushed to the far edge
-left a 1000px row empty in its middle). **Present** walks the set across
-blocks. A name shows once: a
+draws it, in a 160px 16:9 thumbnail, with its number and name beside it (the
+slide's own title, else the frame or variant it shows) and its notes under
+the name (two bare rows with the notes pushed to the far edge left a 1000px
+row empty in its middle). **Present** walks the set across blocks. A name
+shows once: a
 deck or design whose title is the Canvas's name, or that name less its last
 word ("Launch review" in "Launch review deck"), leaves its own title out of
 its header and keeps its count and actions under the Canvas's title; the
@@ -1655,11 +1664,12 @@ Present is the plain icon and label in both places, as a flow's Play is: a
 grey fill on the opened deck and none on the card read as two actions.
 Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
-window: a bar with the title, the slide count, Notes, and previous, next,
-fullscreen and Stop presenting as 28px icon buttons, then a stage holding the
-largest 16:9 slide the window allows. A data slide lays out at its own width
-(at most a page's 720px) before it scales, so a single figure fills the slide
-rather than standing at the left of a tile 1150px wide. A mockup slide draws the variant the deck names and a design slide its
+window: a bar with the title, the slide count (and the build reached, on a
+slide with builds), Presenter view, Notes, and previous, next, fullscreen and
+Stop presenting as 28px icon buttons, then a stage holding the largest 16:9
+slide the window allows. A typed slide draws its block in the slide's layout,
+scaled to fill the body the layout gives it, so a single figure fills the
+slide rather than standing at the left of a wide tile. A mockup slide draws the variant the deck names and a design slide its
 named frame, each scaled to fill the slide; Escape leaves. It opened as a
 420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered
@@ -1669,19 +1679,161 @@ a design's frame notes, are the presenter's and never leave the host. A design
 frame slide draws its static page; a mockup slide its frame drawing; a data
 block the surface it already is. A deck whose slides name no block the reader
 holds offers no Present. Present on a plain design block keeps today's
-behavior. A picture export of a Canvas that holds a deck draws the deck: one
-PNG per slide, or one PDF page per slide at each slide's drawn height — the
-design slide shows the one frame the deck names, the mockup slide the one
-variant it names, and a data slide shows the block as the thread draws it. A
-design the deck does not place keeps its own full-size sheets after the
-deck's slides, so presenting one Canvas drops no screens it holds beside it.
-A Canvas with no deck keeps today's picture behaviour. A share carries the
+behavior. A picture export of a Canvas that holds a deck draws the deck as
+Present does, every slide finished at 1920 by 1080 in the Canvas's look,
+without its notes or a chart's data disclosure (a control on screen): one
+PNG per slide, one PDF of a 16:9 page per slide, or a PowerPoint file. The
+preview page draws the whole Canvas's deck, so a design slide shows the one
+frame the deck names, a mockup slide the one variant it names, and a typed
+slide its block in its layout with its title,
+takeaway, header, and footer, its images resolved as the thread resolves
+them. A design the deck does not place keeps its own full-size sheets after
+the deck's slides in the PNG and PDF forms, so presenting one Canvas drops
+no screens it holds beside it. A Canvas with no deck keeps today's picture
+behaviour.
+
+The deck's PDF prints the slides themselves, so their text stays
+selectable, wherever print keeps what the slide draws. A design slide is
+drawn for print same-origin with exact colour (it still runs nothing). A
+slide prints as its picture instead when anything in it casts a box or text
+shadow or a drop shadow, blurs what is behind it, or sits in a frame that is
+not same-origin, runs script, or does not print with exact colour. Measured
+in the host's browser: print drops an opaque frame's page ground even with
+exact colour, draws a large box shadow as a solid block, and drops a
+backdrop blur, while a same-origin frame with exact colour keeps its ground,
+gradients, and filter blur, and its text is selectable. The slide kit uses
+no shadows, so its slides print as text.
+
+The PowerPoint form (`pptx`, Canvas export format) is a deck's slides
+alone, written without a dependency as the Word export is: one 1920 by 1080
+PNG per slide across a 16:9 slide, with the slide's title in the title
+placeholder beneath the picture and as the picture's description, so the
+outline and a screen reader name every slide. A slide's title is its own,
+else its frame's, its block's title, a heading's text, or a metric's label,
+else "Slide N". The slides are pictures and their text cannot be edited:
+the format reads "PowerPoint (slide pictures, not editable)", the card says
+so, and the file's description does too. Editable text shapes are left out,
+because translating HTML and CSS into slide shapes would need a second
+layout engine. A Canvas with no deck is not offered the form, and a
+destination that takes nothing else is listed as refused with the reason; a
+request for it anyway is refused before anything is drawn. The folder
+destination offers it; an older host's journal skips an
+export record it cannot read, as it skips any. A share carries the
 deck whole at share version 14 except its
-notes, which a shared deck walks without; the `data-deck` recipe starts from
+notes, which a shared deck walks without; from share version 23 it carries
+each slide's title, takeaway, and layout and the deck's header and footer, and
+never its builds or transition, so a share draws each slide finished; the `data-deck` recipe starts from
 the document's own numbers. Share versions 12 (flow), 13 (mockup library), and
 14 (deck) each need the share kit synced and the public share service deployed
 before a desktop release publishes them, as
 [Canvas public links](canvas-public-links.md#the-service) requires.
+
+### Slides in a layout, builds, and the presenter view
+
+From Canvas schema version 37 a deck looks designed on every slide. An older
+runtime refuses a deck or image that uses any field below, and the version is
+one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
+
+- **Any block is a slide.** Beside the kinds above, a slide may show the
+  diagram family (`diagram`, `sequence`, `state`, `er`, `swimlane`,
+  `mindmap`), an `image`, `math`, a `map`, a `plan`, or `rich-text`.
+- **A typed slide in its layout.** A slide may carry a `title` (at most 120
+  characters) that states its takeaway, a `takeaway` line (at most 240), and a
+  `layout`: `headline` (the title over the block, the takeaway under it),
+  `split` (the title and takeaway beside the block), `full-bleed` (the block
+  fills the slide, the words on a scrim of the slide's ground, a picture
+  cropped about its focus), or `big-number` (a metric's value as large as the
+  type scale goes, with its label). Left out, a metric takes `big-number`, an
+  image `full-bleed`, and every other typed block `headline`. A design slide
+  lays itself out with the [slide kit](canvas-visuals.md#design-frame-kit)
+  and takes a `title` only, as its name in the list: a layout or takeaway on
+  it, or `big-number` on anything but a metric, is refused
+  `deck-slide-layout-refused`.
+- **The deck's frame.** A deck may carry a `header` and a `footer` (each at
+  most 80 characters), drawn on every typed slide with the slide's position
+  ("3 / 12"). A design slide is given the position as its page's
+  `--oct-slide-label` token, which the kit's `oct-slide__count` reads, so its
+  footer counts without script.
+- **Drawn once, everywhere.** Every slide is drawn at 1920 by 1080 and scaled
+  as one picture: in the deck's list, which shows each slide as a 160 px
+  thumbnail with its number, name, and the start of its notes; on Present's
+  stage; in the presenter's next-slide view; on the audience display; and in
+  an export. A typed slide's sheet is laid out at half that size in the app's
+  type scale and drawn at twice it: its title at the `3xl` step reads about
+  72 px of the 1920, and the block inside is drawn narrower than the body and
+  scaled up to fill it, at most one and a half times, so a chart's 12 px
+  labels read about 36 px.
+- **A slide's block is still.** Wherever a typed slide is drawn, its block
+  shows what it holds and none of its controls: a table has no filter,
+  grouping, columns, or sorting; a chart no legend toggles or data
+  disclosure, and its marks take no focus; a board no zoom; a map no zoom,
+  tiles, pins, or stops to select; a plan no view switch; math no source to
+  open; text no copy control on its code and no file to open from a path;
+  and no figure, region, or wide table takes focus. Scaled to a thumbnail a
+  control's padding falls below a pixel, and on a slide nobody reaches it to
+  use it. What a control disclosed stays readable: a chart's values are
+  there for a screen reader, after a name that says they follow. The
+  document keeps every control on the block itself.
+- **Builds.** A slide may list up to 12 builds, each an `anchor` and an
+  optional `entrance` (`appear`, the default, `fade`, `rise`, `scale`, or
+  `wipe`). An anchor is a `data-octant-id` in the design slide's frame, a node
+  or group of a diagram (its edges follow when both ends are shown), a
+  participant or message of a sequence, a state or transition, an entity or
+  relationship, a lane or step, a mind map's node (its branch follows it), a
+  series of a bar, line, or area chart, or a keyed table row. An anchor the
+  slide does not draw is refused `deck-build-anchor-missing`, the same anchor
+  twice `duplicate-deck-build`. Present steps through a slide's builds before
+  it moves on (the bar reads "Build 2 of 3"), and Previous takes a build back,
+  then shows the slide before as it was left, finished. On a typed slide the
+  host marks each built element still hidden, arriving, or shown. On a design
+  slide it writes the build rules after the author's stylesheet and the
+  starting step on the page's root (`data-octant-step`) in the page itself, so
+  its first paint is never the finished slide, then sets each later step on
+  the live page, so the frame still runs nothing; a design slide with builds is drawn `allow-same-origin` for that,
+  never with `allow-scripts`. The thumbnails, exports, and shares draw every
+  slide finished.
+- **Transitions.** A deck may cross its slides with `transition` `none` (the
+  default), `fade`, or `push` (in the direction Present moved). A build step
+  never transitions.
+- **Motion and Reduce motion.** An entrance and a transition each run once
+  over `--oct-motion-panel` on the standard curves
+  ([DESIGN.md: Motion](../../DESIGN.md#motion)). Under Reduce motion, in
+  Octant's settings or the system's, a build shows at once and a slide
+  replaces the last; the setting reaches a design slide's page as
+  `data-octant-reduced-motion`.
+- **Presenter view.** Present's **Presenter view** sends the slides to an
+  audience window and keeps the presenter's own: the current slide, an
+  elapsed clock, the next slide, and the slide's notes. The audience window is
+  a blank page of the app's own (`about:blank`, named
+  `octant-present-audience`) that the player draws into; it loads nothing and
+  holds no script of its own, takes the same keys, and closes with Present.
+  It wears the app's styles and follows them while it is open, so a change of
+  theme or Reduce motion reaches it, and its slides are measured in its own
+  window. On desktop it carries the app window's frame and WebRTC guards and
+  opens full screen on a display the app is not on, or as a window
+  when there is one display; the desktop app opens no other window from a
+  page, and the audience window navigates nowhere and opens nothing. In a
+  browser it is a pop-up the presenter moves to the other display; when the
+  browser refuses it, Present says so and keeps the Notes panel.
+- **Craft and checks.** `describe` with guide `deck` returns the deck craft
+  (a story arc, one idea a slide, a title that states the takeaway, a layout
+  chosen for the content, numbers that say what they mean, builds only to
+  pace a reveal, detail in notes), the slide kit, the builds, and a finished
+  example the host admits. `preview` warns, and never refuses, when a slide
+  asks more than 60 words of its reader (`deck-slide-wordy`: a design
+  frame's text, or a typed slide's title and takeaway with the text its block
+  draws, such as a table's headings and cells, a chart's titles, series, and
+  categories, and a diagram's labels; an image's alt text and the notes never
+  count), when a diagram slide holds more than 12 nodes or 2 crossing lines
+  (`deck-diagram-dense`), and, measured in a design slide's frame, when text
+  falls under 32 px (24 px in a header, footer, or caption;
+  `slide-text-small`), runs into the 96 px side or 72 px top and bottom
+  margins (`slide-text-outside-margins`), or sits over a picture without a
+  scrim (`slide-text-over-picture`), and when the deck's design slides do not
+  share one header or footer in one place (`deck-frame-inconsistent`; a title
+  or section slide sets its own). Any diagram with more than 30 nodes or 6
+  crossing lines is named `diagram-dense`.
+- **Propose a deck** gives each typed slide the layout its kind suits.
 
 ## Shares
 
@@ -2732,6 +2884,16 @@ is drawn. The image is named on the block rather than in the source manifest
 because a manifest entry names a Project, and a Canvas its Chat thread owns
 has none.
 
+**Framing** (Canvas version 37). An image may name its `focus`, the point
+that must stay in frame as `x` and `y` percentages of the picture, and its
+preferred `aspect` (`16:9`, `4:3`, `3:2`, `1:1`, `4:5`, or `9:16`). The block
+then draws at that aspect, cropped about the focus with `object-position`,
+and a full-bleed slide, a share, and a public link crop it the same way. A
+`video` block may name `posterAt`, the second (at most 3,600) its poster frame
+is taken from, which the player shows until it plays; the first Play starts
+the clip from its beginning, unless the person moved the playhead first. A
+share leaves the moment behind with the video bytes it names.
+
 **Kept copies** (maintainer decision, 2026-12-03). An agent writes a
 screenshot as `file`, a path inside its thread's folder or checkout. When it
 creates or revises the Canvas, the host reads the file through the same
@@ -2937,7 +3099,9 @@ the frame's own size: a PNG per frame, named `Title 1.png`, `Title 2.png` and so
 on (padded to the count), or one PDF with a page per frame at that size. A PDF
 holds each frame as a picture drawn at twice its size, because print mode drops
 backgrounds inside frames and flattens blur and large shadows; text in design
-frames is not selectable there. A
+frames is not selectable there. A design's page is served with a sandboxing
+policy, so it cannot be drawn same-origin for print as a deck's design slide
+is. A deck's slides are drawn as the deck section above describes. A
 running design is drawn as a single sheet after the preview's settle wait. A
 Canvas with no such frames is drawn as the thread draws it: one PNG (cut off at
 a fixed height) or an A4 PDF laid on paper by what the Canvas shows. A document
@@ -3085,7 +3249,9 @@ and event handlers; a script file, every remote load, `meta`, `base`,
 embedded documents, and links that leave the design stay refused. Device-size
 running prototypes cannot take the `workspace` theme; running `document`
 designs (`size: "document"`, `runsScript: true`) may declare `theme: "workspace"`
-so interactive inline HTML visuals follow Octant's appearance. A `srcdoc` page
+so interactive inline HTML visuals follow Octant's appearance. From version 38
+any running design may wear a brand and name kit libraries (see
+[The library kit](#the-library-kit)). A `srcdoc` page
 inherits the app policy (`script-src 'self'`), so the host serves the page
 itself. `POST /api/canvas/design-run` names the version, block, optional start
 frame, and optional validated `frameTheme` (`scheme` and allowlisted `--oct-*`
@@ -3371,6 +3537,62 @@ pinning even when external DNS is unavailable. The page runs, its request to
 the declared host goes to the pinned address, no resolver is asked for any
 of the page's names, the declared one included, and nothing reaches a
 listener here.
+
+### The library kit
+
+From Canvas schema version 38 (share version 24; each number lives in one
+constant, `CANVAS_RUNNING_KIT_SCHEMA_VERSION` and
+`CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION`) a running design may wear a brand
+and may name the libraries its script uses. An older runtime refuses either as
+a declared future version.
+
+**Brand.** A running design, at a device size or `document`, may declare
+`theme: "brand"` with a `brand` under the token rule a static design follows
+(see [Looks](#looks)). The host writes the brand's checked tokens and the frame
+kit into the page as `<style>` elements ahead of the author's stylesheet, the
+same elements a static brand frame gets, and the faces the brand names from
+Octant's bundled files as `data:` faces. No host value is written into a
+script, and the page's sandbox and policy stay the running tier's. Run on the
+Canvas, Play, Present, the preview's stills, an HTML export's running frames,
+and a public link's running frame draw the same tokens; the public link's
+policy loads no font, so there a face falls back to its generic family.
+
+**Libraries.** `libraries` names one to three of `three` (three.js 0.187.0,
+MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), and `anime` (anime.js
+5.1.0, MIT, global `anime`), each once, on a design with `runsScript: true`
+only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
+each by package, version, licence, global, files, byte length, and SHA-256. The
+host reads the files from its own install, never the network: the packaged
+server's `canvas-kit` folder beside its build, or its `node_modules` in
+development, once per process. When a file is missing or its bytes do not
+match its pin, the page says which library could not be written in and why,
+the bridge reports it as the page's error, and the design's script never runs
+without the library it was written for. A matching library is written into the
+page as an inline classic `<script>` right after the bridge and the network
+script, in kit order and before the design's markup, so its global is set
+before the author's script runs. three.js ships only as modules, so the kit
+joins its two pinned module files into one strict classic script that sets a
+frozen `THREE` and refuses files whose shape is not the pinned one. A library
+file that could end its element (`</script` or `<!--`) is refused. Each library
+is written in after a comment holding its licence notices, its own and those
+of the packages its file bundles (D3 bundles `delaunator`, ISC, and
+`robust-predicates`, the Unlicense), which the kit pins and copies beside the
+packaged server as it does the library; a notice that is missing or differs
+refuses the page as the library would, so an HTML export that holds a library
+holds its notices. A library loads nothing and adds no API the page lacked,
+and every surface the host draws writes the same bytes. The page stays within
+its 8 MiB: the host counts its markup and libraries first and gives its images
+only what they leave, drawing an image that does not fit as a placeholder, and
+a page whose markup and libraries alone pass the cap is refused whole, with a
+note that says so, rather than served cut short. The public
+share service holds no kit, so a public link draws a design that names a
+library as its title and a note that the link cannot run it, and serves no
+running frame for it. The
+[Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+(F23, F24) holds these rules. The `describe` guide for prototypes names the
+libraries and their globals, tells the agent never to load them itself, and
+says a running page reaches the screen at about 16 frames a second at
+1920×1080, so what moves should stay small.
 
 ### Allow network
 
@@ -3847,7 +4069,10 @@ The shell validates a Canvas before rendering it. Its document and block
 renderers load when a Canvas is first shown, with a local opening status while
 that code loads; a thread without a shown Canvas does not load the block
 renderers or math engine. Comment and version labels stay separate from
-document rendering. This changes loading only, not Canvas authority or validation.
+document rendering. The Canvas contract's block and definition schemas load
+with the Canvas client, not with the window
+([Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets)).
+This changes loading only, not Canvas authority or validation.
 
 ## Unified Artifacts, rich documents, spreadsheets, and interactive design
 
@@ -4258,9 +4483,10 @@ third party and makes a core capability depend on one vendor.
 offers it only when the package is installed, trusted, enabled, and effective;
 a disabled or uninstalled target is omitted, not listed as refused. The server
 renders the Canvas to Markdown or HTML, shows an approval card with that
-payload and the destination, and calls the target only after approval. PNG and
-PDF are drawn in the host's own browser, the one the Canvas preview uses
-([Canvas visuals](canvas-visuals.md)): a card for them names each file
+payload and the destination, and calls the target only after approval. PNG,
+PDF, and a deck's PowerPoint file are drawn in the host's own browser, the
+one the Canvas preview uses ([Canvas visuals](canvas-visuals.md)): a card for
+them names each file
 and its size instead of showing a body, and a destination receives named files
 only if it declared the format. A host with no browser refuses a picture export
 as a value (`unavailable`) before anything is held. The

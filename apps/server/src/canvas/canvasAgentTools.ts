@@ -96,6 +96,7 @@ import {
 } from "@octant/domain/canvas-library-policy";
 import {
   CANVAS_SAVE_REFUSAL,
+  canvasDeckAuthoringGuide,
   canvasDocumentAuthoringGuide,
   canvasLookAuthoringGuide,
   canvasTemplateAuthoringGuide,
@@ -179,8 +180,8 @@ export const canvasDefinitionSchema = {
     },
     guide: {
       type: "string",
-      enum: ["look", "template", "document"],
-      description: "For describe: how to make a look, a template, or a document.",
+      enum: ["look", "template", "document", "deck"],
+      description: "For describe: how to make each of these.",
     },
     title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new Canvas." },
     canvasId: {
@@ -649,7 +650,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     deck: {
       use: "A presentation that mixes screens with data blocks, as slides.",
       detail:
-        "A deck presents the document's own blocks as one ordered set of slides: a design's frame (with its frameId), a mockup's screen (with its variantId when it declares variants), or a chart, table, metric, progress, or status block (a dashboard is not a slide; place its numbers as slides of their own). Each slide may carry presenter notes (never carried by a share). A block is placed once in the whole Canvas, so a slide is never also a dashboard cell or a flow screen; Present walks the set across blocks, and a plain design block keeps its own Present.",
+        "A deck presents the document's own blocks as one ordered set of slides: a design's frame (with its frameId), a mockup's screen (with its variantId when it declares variants), or a chart, table, metric, progress, status, diagram, sequence, state, er, swimlane, mindmap, image, math, map, plan, or rich-text block (a dashboard is not a slide; place its numbers as slides of their own). A typed slide may take a title that states its takeaway, a takeaway line, a layout (headline, split, full-bleed, or big-number for a metric), and builds that reveal its parts step by step; the deck may take a transition (none, fade, or push) and a header and footer for every typed slide (Canvas schema version 37). Each slide may carry presenter notes (never carried by a share). A block is placed once in the whole Canvas, so a slide is never also a dashboard cell or a flow screen; Present walks the set across blocks, and a plain design block keeps its own Present. Describe with guide \"deck\" for the craft, the slide kit, builds, and an example.",
     },
     choice: {
       use: "A question or quick-reply action the person answers in the Canvas or inline in the thread.",
@@ -684,7 +685,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     design: {
       use: "Finished-looking app screens, a website or landing page, or a slide deck.",
       detail:
-        "A finished-looking design is a design block: app screens, a website or landing page, a slide deck, or a document such as an article, spec, or design system. Pick one size for the block (phone 390x844, tablet 820x1180, desktop 1440x900, slide 1920x1080, or document, as wide as the Canvas and as tall as its content), put shared CSS in styles, and write each screen, slide, or document section as a frame of static HTML. Link frames with href=\"#frameId\"; a link may only name a frame or a section. Frames run no JavaScript and load nothing: no script, event handlers, external links, remote images, fonts, or imports. Draw images with inline SVG, CSS gradients, or data:image URLs. A document is drawn in the workspace theme (theme workspace, its default; a device size defaults to none and keeps its own palette): it gets Octant's fonts and --oct-* colour tokens and the kit classes oct-article, oct-eyebrow, oct-lede, oct-grid, oct-card, oct-metrics with oct-metric (__label, __value, __delta--good or --bad), oct-badge (--accent, --success, --warn, --danger), oct-callout (--success, --warn, --danger), oct-table in oct-table-wrap, oct-code, and oct-tabs (radio inputs with labels, then one div.oct-tab-panel per tab, at most eight tabs). In a document, use the kit and tokens rather than your own colours or fonts, and never size anything with vh. Make a device design look finished: real copy, a clear type scale, and a deliberate palette. Lay a slide out in fixed pixels at its 1920x1080 size, never in vh or vw: body text at or above 32px, titles 64 to 96px, one idea per slide, and the same header and footer in the same place on every slide. A website or landing page is a desktop design whose page has its real sections in order (header, hero, features, proof, call to action, footer) in real copy. A UI kit's component sheet is a document with theme none that shows each control in its rest, hover, focus, disabled, and error states, each labelled. Describe design to get a phone flow, a deck, a themed spec, and a running cart. For a slide deck, put the speaker notes in each frame's notes field: short plain text, a sentence or two per slide. The presenter reads them in Present, and a share, a public link, and an export drop them.",
+        'A finished-looking design is a design block: app screens, a website or landing page, a slide deck, or a document such as an article, spec, or design system. Pick one size for the block (phone 390x844, tablet 820x1180, desktop 1440x900, slide 1920x1080, or document, as wide as the Canvas and as tall as its content), put shared CSS in styles, and write each screen, slide, or document section as a frame of static HTML. Link frames with href="#frameId"; a link may only name a frame or a section. Frames run no JavaScript and load nothing: no script, event handlers, external links, remote images, fonts, or imports. Draw images with inline SVG, CSS gradients, or data:image URLs. A document is drawn in the workspace theme (theme workspace, its default; a device size defaults to none and keeps its own palette): it gets Octant\'s fonts and --oct-* colour tokens and the kit classes oct-article, oct-eyebrow, oct-lede, oct-grid, oct-card, oct-metrics with oct-metric (__label, __value, __delta--good or --bad), oct-badge (--accent, --success, --warn, --danger), oct-callout (--success, --warn, --danger), oct-table in oct-table-wrap, oct-code, and oct-tabs (radio inputs with labels, then one div.oct-tab-panel per tab, at most eight tabs). In a document, use the kit and tokens rather than your own colours or fonts, and never size anything with vh. Make a device design look finished: real copy, a clear type scale, and a deliberate palette. Lay a slide out in fixed pixels at its 1920x1080 size, never in vh or vw, with the slide kit (section.oct-slide and its layouts; describe with guide "deck"): body text at or above 32px, titles 64 to 96px, one idea per slide, and the same header and footer in the same place on every slide. A website or landing page is a desktop design whose page has its real sections in order (header, hero, features, proof, call to action, footer) in real copy. A UI kit\'s component sheet is a document with theme none that shows each control in its rest, hover, focus, disabled, and error states, each labelled. Describe design to get a phone flow, a deck, a themed spec, and a running cart. For a slide deck, put the speaker notes in each frame\'s notes field: short plain text, a sentence or two per slide. The presenter reads them in Present, and a share, a public link, and an export drop them.',
     },
     "bar-list": {
       use: "A ranking, such as hottest files or slowest tests.",
@@ -746,7 +747,7 @@ const PREVIEW_GUIDE =
 
 /** When a design should run script, and what a running one still may not do. */
 const DESIGN_PROTOTYPE_GUIDANCE =
-  'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace (style a prototype yourself). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded.';
+  'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace at a device size (style it yourself, or give it "theme": "brand" and a brand, which Octant writes into its page as it does for a static design). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded. For 3D, a custom data graphic, or animation, name libraries from Octant\'s offline kit in "libraries": "three" (three.js 0.187.0, the global THREE), "d3" (D3 7.9.2, d3), and "anime" (anime.js 5.1.0, anime). Octant writes each into the page before your script, so read the global and never load them yourself; nothing else is admitted. They load nothing either, so build geometry, data, and textures in the script. A scene that repaints the whole page every frame reaches the desktop app at about 16 frames a second at 1920x1080, so keep what moves small.';
 
 /**
  * How to build a whole app window as a running prototype without one giant
@@ -788,7 +789,7 @@ const BRAND_KIT_GUIDANCE =
  * not the deck or the document would leave them looking like two products.
  */
 const DESIGN_SYSTEM_GUIDANCE =
-  'This Project has a design system, returned as designSystem: its file path, its name, and its tokens as brand. Every design you make here follows it: a document (size "document"), a slide deck (size "slide", and the deck block that presents those frames), a website, app screens, a UI kit, a flow\'s screens. Set "theme": "brand" and "brand" to designSystem.brand unchanged (copy the whole object; do not invent colours or fonts), and style from the --brand-<token> custom properties (for example var(--brand-color-primary) and var(--brand-font-heading)); the kit classes pick up the colour, font, and radius roles. A design that runs script cannot take a brand theme, so write the same token values into its own stylesheet as custom properties instead. Follow the written rules of the design system as well as its tokens: the file is in your context or can be read at designSystem.path. A Canvas you create here follows the design system on its own, so its charts, tables, metrics, and diagrams draw their series and accent colours from it (a "chart-1" to "chart-6" palette under colors, else its primary and secondary); title and label them in the design system\'s voice.';
+  'This Project has a design system, returned as designSystem: its file path, its name, and its tokens as brand. Every design you make here follows it: a document (size "document"), a slide deck (size "slide", and the deck block that presents those frames), a website, app screens, a UI kit, a flow\'s screens. Set "theme": "brand" and "brand" to designSystem.brand unchanged (copy the whole object; do not invent colours or fonts), and style from the --brand-<token> custom properties (for example var(--brand-color-primary) and var(--brand-font-heading)); the kit classes pick up the colour, font, and radius roles. A design that runs script takes the brand the same way. Follow the written rules of the design system as well as its tokens: the file is in your context or can be read at designSystem.path. A Canvas you create here follows the design system on its own, so its charts, tables, metrics, and diagrams draw their series and accent colours from it (a "chart-1" to "chart-6" palette under colors, else its primary and secondary); title and label them in the design system\'s voice.';
 
 function projectBrandFields(projectBrand: CanvasProjectBrand | undefined) {
   if (projectBrand === undefined) return {};
@@ -1240,7 +1241,7 @@ type CanvasToolInput =
   | {
       readonly operation: "describe";
       readonly blockKinds?: ReadonlyArray<string>;
-      readonly guide?: "look" | "template" | "document";
+      readonly guide?: "look" | "template" | "document" | "deck";
     }
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
@@ -1429,8 +1430,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     const requested = record["blockKinds"];
     const guide = record["guide"];
     if (guide !== undefined) {
-      if (guide !== "look" && guide !== "template" && guide !== "document") {
-        return { error: "A describe guide is look, template, or document." };
+      if (guide !== "look" && guide !== "template" && guide !== "document" && guide !== "deck") {
+        return { error: "A describe guide is look, template, document, or deck." };
       }
       if (requested !== undefined) {
         return { error: "Describe a guide or block kinds, not both in one call." };
@@ -1913,7 +1914,9 @@ function canvasToolSet(options: {
               ? canvasLookAuthoringGuide()
               : input.guide === "document"
                 ? canvasDocumentAuthoringGuide()
-                : canvasTemplateAuthoringGuide(),
+                : input.guide === "deck"
+                  ? canvasDeckAuthoringGuide()
+                  : canvasTemplateAuthoringGuide(),
         };
       }
       if (input.operation === "describe") {

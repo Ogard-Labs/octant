@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { PushNotificationsPanel } from "./PushNotificationsPanel";
-import { createLiveStatusPreferencesStore } from "./liveStatusPreferences";
+import {
+  createLiveStatusPreferencesStore,
+  type LiveStatusPreferencesStore,
+} from "./liveStatusPreferences";
+import { liveStatusStarts } from "./liveStatusStarts";
 import { createUnavailableNotificationPermissionPort } from "./notificationPermissionPort";
 import { createPushRegistrationBook } from "./pushRegistrationBook";
 import { useLiveStatusSync } from "./useLiveStatusSync";
@@ -46,6 +50,237 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
 }));
+
+const liveHostId = "11111111-1111-4111-8111-111111111111";
+const CAN_SEND = { status: "available", platforms: { ios: true, android: true } };
+const CANNOT_SEND = { status: "unavailable", reason: "off" };
+
+/** Shows the settings of one computer and keeps what the phone asked it. */
+async function showLiveStatusSettings(options: {
+  readonly platform: "ios" | "android";
+  /** The computer's answer about phone notifications. */
+  readonly push: unknown;
+  readonly notifications?: "granted" | "denied";
+  readonly preferences?: LiveStatusPreferencesStore;
+}) {
+  const asked: string[] = [];
+  const transport: MobileRemoteTransport = {
+    hostId: liveHostId,
+    authenticatedFetch: async ({ method, path }) => {
+      asked.push(`${method} ${path}`);
+      if (method === "GET") return Response.json(options.push);
+      return Response.json({
+        result: method === "DELETE" ? "cleared" : "registered",
+        occurredAt: "2026-11-28T12:00:00.000Z",
+      });
+    },
+  };
+  const preferences = options.preferences ?? createLiveStatusPreferencesStore(memoryStorage());
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  // Each answer lands, and the panel reads what follows from it, a few times over.
+  const settle = async () => {
+    for (let round = 0; round < 4; round += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+  };
+  await act(async () => {
+    root.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(PushNotificationsPanel, {
+          transport,
+          permission: {
+            ...createUnavailableNotificationPermissionPort(options.platform),
+            available: true,
+            getStatus: async () => options.notifications ?? "granted",
+            request: async () => "granted" as const,
+            getDevicePushToken: async () => "device-token-1",
+          },
+          hostLabel: "Studio Mac",
+          book: createPushRegistrationBook(memoryStorage()),
+          liveStatusPreferences: preferences,
+          resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+  });
+  await settle();
+  const press = async (selector: string) => {
+    const target = container.querySelector<HTMLElement>(selector);
+    expect(target).toBeInstanceOf(HTMLElement);
+    await act(async () => {
+      target?.click();
+    });
+    await settle();
+  };
+  return {
+    container,
+    asked,
+    preferences,
+    press,
+    liveStatusOn: () =>
+      container.querySelector<HTMLInputElement>('input[aria-label="Live status"]')?.checked,
+    liveStatusHelp: () =>
+      container.querySelector('[data-testid="mobile-push-live-status"]')?.textContent ?? "",
+  };
+}
+
+describe("live status in a computer's notification settings", () => {
+  afterEach(async () => {
+    // The panels are still shown here and follow the board.
+    await act(async () => {
+      liveStatusStarts.set(liveHostId, undefined);
+    });
+    document.body.replaceChildren();
+  });
+
+  it("is on with no choice made where the computer can send to this phone, and off where it cannot", async () => {
+    const iphone = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    expect(iphone.liveStatusOn()).toBe(true);
+    await expect(iphone.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      threadTitles: false,
+    });
+
+    const unsendable = await showLiveStatusSettings({ platform: "ios", push: CANNOT_SEND });
+    expect(unsendable.liveStatusOn()).toBe(false);
+
+    const android = await showLiveStatusSettings({ platform: "android", push: CAN_SEND });
+    expect(android.liveStatusOn()).toBe(true);
+
+    // Android shows its ongoing notification only with notifications allowed.
+    const silenced = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      notifications: "denied",
+    });
+    expect(silenced.liveStatusOn()).toBe(false);
+  });
+
+  it("shows the person's choice whatever the computer can send", async () => {
+    const turnedOff = createLiveStatusPreferencesStore(memoryStorage());
+    await turnedOff.set(liveHostId, { liveStatus: false });
+    const off = await showLiveStatusSettings({
+      platform: "ios",
+      push: CAN_SEND,
+      preferences: turnedOff,
+    });
+    expect(off.liveStatusOn()).toBe(false);
+
+    const turnedOn = createLiveStatusPreferencesStore(memoryStorage());
+    await turnedOn.set(liveHostId, { liveStatus: true });
+    const on = await showLiveStatusSettings({
+      platform: "android",
+      push: CANNOT_SEND,
+      notifications: "denied",
+      preferences: turnedOn,
+    });
+    expect(on.liveStatusOn()).toBe(true);
+  });
+
+  it("keeps the switch's off and on as the person's choice, and tells the computer when it goes off", async () => {
+    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+
+    await panel.press('input[aria-label="Live status"]');
+
+    expect(panel.liveStatusOn()).toBe(false);
+    expect(panel.container.textContent).toContain("Live status is off for this computer.");
+    expect(panel.asked).toContain("DELETE /api/remote/auth/live-status-token");
+    await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      liveStatus: false,
+      threadTitles: false,
+    });
+
+    await panel.press('input[aria-label="Live status"]');
+
+    expect(panel.liveStatusOn()).toBe(true);
+    await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      liveStatus: true,
+      threadTitles: false,
+    });
+  });
+
+  it("turns live status off with the computer's notifications, and gives that off back when they are turned on", async () => {
+    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    expect(panel.liveStatusOn()).toBe(true);
+
+    await panel.press('[data-testid="mobile-push-clear"]');
+
+    // With no choice left it would be on again wherever the computer can send.
+    expect(panel.liveStatusOn()).toBe(false);
+    expect(panel.asked).toContain("DELETE /api/remote/auth/live-status-token");
+    await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      liveStatus: false,
+      offWithNotifications: true,
+      threadTitles: false,
+    });
+
+    await panel.press('[data-testid="mobile-push-enable"]');
+
+    expect(panel.container.querySelector('[data-testid="mobile-push-on"]')).toBeTruthy();
+    expect(panel.liveStatusOn()).toBe(true);
+    await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      threadTitles: false,
+    });
+  });
+
+  it("keeps an off chosen with the switch when the computer's notifications go off and on again", async () => {
+    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(false);
+
+    await panel.press('[data-testid="mobile-push-clear"]');
+    await panel.press('[data-testid="mobile-push-enable"]');
+
+    expect(panel.container.querySelector('[data-testid="mobile-push-on"]')).toBeTruthy();
+    expect(panel.liveStatusOn()).toBe(false);
+    await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      liveStatus: false,
+      threadTitles: false,
+    });
+  });
+
+  it("says who starts the Live Activity while live status is on", async () => {
+    const opened = " It starts while Octant is open.";
+    const started = " This computer starts it, with Octant open or closed.";
+    const iphone = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    expect(iphone.liveStatusHelp()).toContain(opened);
+    expect(iphone.liveStatusHelp()).not.toContain(started);
+
+    await act(async () => {
+      liveStatusStarts.set(liveHostId, "starts");
+    });
+    expect(iphone.liveStatusHelp()).toContain(started);
+    expect(iphone.liveStatusHelp()).not.toContain(opened);
+
+    await act(async () => {
+      liveStatusStarts.set(liveHostId, "updates");
+    });
+    expect(iphone.liveStatusHelp()).toContain(opened);
+
+    // Nothing is promised while it is off, and Android has no card to start.
+    await iphone.press('input[aria-label="Live status"]');
+    expect(iphone.liveStatusHelp()).not.toContain(opened);
+    expect(iphone.liveStatusHelp()).not.toContain(started);
+    await act(async () => {
+      liveStatusStarts.set(liveHostId, "starts");
+    });
+    const android = await showLiveStatusSettings({ platform: "android", push: CAN_SEND });
+    expect(android.liveStatusOn()).toBe(true);
+    expect(android.liveStatusHelp()).not.toContain(started);
+    expect(android.liveStatusHelp()).not.toContain(opened);
+  });
+});
 
 describe("mobile notification settings", () => {
   it("explains unavailable push without offering to request permission", () => {

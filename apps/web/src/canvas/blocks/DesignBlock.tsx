@@ -988,12 +988,22 @@ export function DesignFrameView({
   scale,
   assetRuntime,
   sandboxOverride,
+  hostStyles,
+  rootAttributes,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frameId: string;
   readonly scale: number;
   readonly assetRuntime?: DesignAssetRuntime;
   readonly sandboxOverride?: "" | "allow-same-origin";
+  /** Rules the host writes after the author's, such as a slide's builds. */
+  readonly hostStyles?: string;
+  /**
+   * Attributes the host sets on the page's root without reloading it, such
+   * as the build step Present has reached. Reaching the page needs it to be
+   * same-origin, which a static frame may be: it runs no script.
+   */
+  readonly rootAttributes?: Readonly<Record<string, string | undefined>>;
 }) {
   const size = block.size === "document" ? "desktop" : block.size;
   const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
@@ -1011,6 +1021,8 @@ export function DesignFrameView({
       frame={{ theme, assetUrls, ...(resolvedFonts === undefined ? {} : { resolvedFonts }) }}
       title={`${frame.title}, design screen`}
       {...(sandboxOverride === undefined ? {} : { sandboxOverride })}
+      {...(hostStyles === undefined ? {} : { hostStyles })}
+      {...(rootAttributes === undefined ? {} : { rootAttributes })}
     />
   );
 }
@@ -1028,6 +1040,8 @@ function FrameView({
   still = false,
   beneath = false,
   sandboxOverride,
+  hostStyles,
+  rootAttributes,
 }: {
   readonly block: CanvasDesignBlock;
   readonly size: CanvasDesignDeviceSize;
@@ -1049,6 +1063,8 @@ function FrameView({
   readonly beneath?: boolean;
   /** Widens the sandbox for a surface that reads the page (a flow's Play follows the frame's own anchors). */
   readonly sandboxOverride?: "" | "allow-same-origin";
+  readonly hostStyles?: string;
+  readonly rootAttributes?: Readonly<Record<string, string | undefined>>;
 }) {
   const displayedFrame =
     displayedFrameId !== undefined
@@ -1067,17 +1083,56 @@ function FrameView({
   // Keyed by the ids, not the array, so a parent's new array of the same ids
   // does not reload the page. A frame id never holds a line break.
   const frameKey = frameIds?.join("\n");
+  // Keyed by value, so a parent's new object of the same attributes does not
+  // touch the page.
+  const rootKey =
+    rootAttributes === undefined
+      ? undefined
+      : JSON.stringify(rootAttributes, (_name, value: unknown) => value ?? null);
+  // The page is written with the root attributes it has when it is written,
+  // so a slide's first step is in place before its first paint. A later step
+  // is set on the live page and never reloads it.
+  const pageInputs = useMemo(
+    () => ({ assetUrls, block, frameKey, hostStyles, startFrameId, theme }),
+    [assetUrls, block, frameKey, hostStyles, startFrameId, theme],
+  );
+  const [written, setWritten] = useState({ inputs: pageInputs, rootKey });
+  if (written.inputs !== pageInputs) setWritten({ inputs: pageInputs, rootKey });
+  const startRootKey = written.inputs === pageInputs ? written.rootKey : rootKey;
   const srcDoc = useMemo(
     () =>
-      designDocument(block, {
-        ...(frameKey === undefined ? {} : { frameIds: frameKey.split("\n") }),
-        ...(startFrameId === undefined ? {} : { startFrameId }),
-        ...(theme === undefined ? {} : { theme }),
-        assetUrls,
+      designDocument(pageInputs.block, {
+        ...(pageInputs.frameKey === undefined ? {} : { frameIds: pageInputs.frameKey.split("\n") }),
+        ...(pageInputs.startFrameId === undefined ? {} : { startFrameId: pageInputs.startFrameId }),
+        ...(pageInputs.theme === undefined ? {} : { theme: pageInputs.theme }),
+        ...(pageInputs.hostStyles === undefined ? {} : { hostStyles: pageInputs.hostStyles }),
+        ...(startRootKey === undefined
+          ? {}
+          : {
+              rootAttributes: JSON.parse(startRootKey) as Readonly<Record<string, string | null>>,
+            }),
+        assetUrls: pageInputs.assetUrls,
       }),
-    [assetUrls, block, frameKey, startFrameId, theme],
+    [pageInputs, startRootKey],
   );
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const applyRootAttributes = useCallback(() => {
+    if (rootKey === undefined) return;
+    let root: HTMLElement | undefined;
+    try {
+      root = iframeRef.current?.contentDocument?.documentElement ?? undefined;
+    } catch {
+      return;
+    }
+    if (root === undefined) return;
+    for (const [name, value] of Object.entries(
+      JSON.parse(rootKey) as Record<string, string | null>,
+    )) {
+      if (value === null) root.removeAttribute(name);
+      else root.setAttribute(name, value);
+    }
+  }, [rootKey]);
+  useEffect(applyRootAttributes, [applyRootAttributes]);
   const navCleanupRef = useRef<(() => void) | undefined>(undefined);
   const sandbox = sandboxOverride ?? designFrameSandbox(block);
   const installsFonts = sandbox === "allow-same-origin";
@@ -1165,8 +1220,9 @@ function FrameView({
         beneath ? "canvas-design__page canvas-design__page--beneath" : "canvas-design__page"
       }
       onLoad={
-        installsFonts || onActiveFrameChange !== undefined
+        installsFonts || onActiveFrameChange !== undefined || rootKey !== undefined
           ? (event) => {
+              applyRootAttributes();
               if (installsFonts) installFrameFonts(event.currentTarget, resolvedFonts);
               if (onActiveFrameChange !== undefined) {
                 attachNavigationListener(event.currentTarget);
@@ -2026,8 +2082,15 @@ export function useSize(): readonly [
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | undefined>(undefined);
   useEffect(() => {
-    if (element === null || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
+    if (element === null) return;
+    // An element in another window, such as the audience's in Present, is
+    // followed by that window's own observer: one from this page's realm
+    // does not follow it.
+    const Observer =
+      element.ownerDocument.defaultView?.ResizeObserver ??
+      (typeof ResizeObserver === "undefined" ? undefined : ResizeObserver);
+    if (Observer === undefined) return;
+    const observer = new Observer(([entry]) => {
       if (entry === undefined) return;
       const { width, height } = entry.contentRect;
       if (width > 0) setSize({ width, height });

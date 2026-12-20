@@ -1,10 +1,12 @@
 # Proposal: clean, beautiful, interactive artifacts
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
-3, the generator and library, 4, finished documents, 5, the document editor,
-6, sheets, and 7, dashboards, are built, and so are parts of 8, PDF for every
-artifact, and of 10, quick starts, imports, addressing comments, and copying
-out; nothing else here is.** [Canvas](canvas.md),
+2, decks and the kit, 3, the generator and library, 4, finished documents,
+5, the document editor, 6, sheets, and 7, dashboards, are built, and so are
+parts of 8 (the deck's PowerPoint export, PDF, and selectable slide text, and
+PDF for every other artifact), of 9 (the library kit and brand on running
+designs), and of 10 (quick starts, imports, addressing comments, and copying
+out); nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -85,12 +87,11 @@ specified in [Canvas: Looks](canvas.md#looks),
 
 - **Brand on running designs.** A brand may also be applied to a running
   design: the host writes its tokens and the frame kit into the running page it
-  serves, which lifts `design-brand-refused` for running designs. Today a
-  running design takes only the roles of the workspace theme, or of the look a
-  Canvas wears, never a brand of its own, so this ships with the library kit in
-  phase 9, after the
+  serves, which lifts `design-brand-refused` for running designs. _Built in
+  phase 9_ at Canvas version 38 and share version 24, after the
   [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
-  is updated for it.
+  was updated for it (row F23); specified in
+  [Canvas: The library kit](canvas.md#the-library-kit).
 - **Faces beyond the bundled ones** were built in phase 3: a look may declare
   a cached Google face or a Project `.woff2` file
   ([Canvas: Looks](canvas.md#looks)). No further faces are bundled, and the six
@@ -114,7 +115,10 @@ specifies what a skill may contribute. The library stays on the host.
 ### Public links
 
 The public share service runs no script on its pages, so it draws looks and
-decks by its own rule, at a new share version, once the service is deployed:
+decks by its own rule, at a new share version, once the service is deployed.
+Looks were built in phase 1 and decks in phase 2
+([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety));
+interactive slides remain for phase 9:
 
 - **Looks.** A public share carries the Canvas's look tokens, never a Project
   font file. The service checks them with the same token rule and writes them
@@ -148,8 +152,9 @@ decks by its own rule, at a new share version, once the service is deployed:
 Phase 4 built the page setup, breaks, contents, and Word's styles for a
 document ([Finished documents](canvas.md#finished-documents)). Phase 8 built
 PDF for every artifact ([Design block](canvas.md#design-block), with the
-picture exports). Selectable slides and designs, and a deck on 16:9 pages with
-builds in their final state, remain.
+picture exports), and a deck's PDF on 16:9 pages with builds in their final
+state and its slides' text selectable. Selectable text in a design's own
+frames remains.
 
 - **Page setup.** A Canvas may carry a page setup: size (A4 or Letter),
   margins, a cover page drawn from its title, subtitle, byline, and date, and a
@@ -165,10 +170,19 @@ builds in their final state, remain.
   pictures, because print mode drops their backgrounds. The phase tests drawing
   frames with `print-color-adjust: exact` instead. If backgrounds, blur, and
   shadows survive, frames are drawn as text. Otherwise they stay pictures.
+  _Built for decks in phase 8
+  ([Canvas: Deck blocks](canvas.md#deck-blocks)):_ in the host's browser, an
+  opaque frame lost its page ground in print even with exact colour; a
+  same-origin frame with exact colour kept its ground, gradients, and filter
+  blur, with selectable text, but drew a large box shadow as a solid block and
+  lost a backdrop blur. So a deck's slide prints as drawn, its text
+  selectable, unless something in it casts a shadow or blurs what is behind
+  it, and then prints as its picture. A design's own frames stay pictures:
+  their pages are served with a sandboxing policy, so drawing them
+  same-origin for print is still to come with the rest of this section.
 - **Word carries the look.** The `.docx` export writes the look's faces,
   heading colours, and table style into the document's own styles.
-- **Every artifact exports to PDF**, in its look (built, but for the deck's
-  16:9 pages):
+- **Every artifact exports to PDF**, in its look (built):
   - A document paginates with its page setup.
   - A deck is one 16:9 page per slide, with builds in their final state and
     interactive slides as their stills.
@@ -199,13 +213,23 @@ labels) are built. They are warnings for the agent to fix and never refusals:
 `describe` shows one finished example per recipe in a look, and the
 visual check draws every recipe in every preset and scheme.
 
+The deck and diagram checks were built in phase 2
+([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view)):
+a slide over 60 words, a diagram slide past 12 nodes or 2 crossings, and, in
+a design slide's frame, small text, text in the margins or over a picture
+without a scrim, and a header or footer that moves or changes. Contrast over
+an image is read as text over a picture without a scrim; the existing contrast
+check still measures the frame's text. A diagram anywhere past 30 nodes or 6
+crossings is named. The other kinds' checks remain.
+
 ### Motion and interactivity tiers
 
 An artifact uses the lowest tier that delivers the result, as designs already
 do:
 
 1. **Static, with CSS.** Entrances on builds and transitions between slides,
-   drawn with keyframes over the motion tokens. No script runs.
+   drawn with keyframes over the motion tokens. No script runs. Built in
+   phase 2.
 2. **Typed interaction.** The host draws it: readings on hover, sorting,
    filtering, drilling into a reading, and step reveals. Interaction state is
    view state and journals nothing.
@@ -228,6 +252,22 @@ and listed to the person, as today. Libraries without an open source licence
 (GSAP's own licence, for example) are not admitted. This phase updates the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 before it is built.
+
+_Built in phase 9_ at Canvas version 38
+([Canvas: The library kit](canvas.md#the-library-kit), threat model row F24),
+with three.js 0.187.0 (MIT), anime.js 5.1.0 (MIT, chosen over Motion because it
+ships a classic build that needs no framework), and D3 7.9.2 (ISC), each pinned
+exactly and matched by SHA-256. It differs from the sketch above in one way: a
+library is written into the page as an inline classic script rather than
+served from a path the page policy names. Inline, the running policy, the page
+route, and the prototype host's scheme stay exactly as they were, and every
+surface that draws a running page (the preview, exports, Present, Play) writes
+the same bytes with no second route to authorize; a path would have widened
+`script-src` and added a route each of those surfaces had to reach
+([threat model F24](../security/canvas-html-frames-threat-model.md)). Still to
+come: reveal.js, which no phase needs yet; pointing an imported page's library
+at the kit's copy; and running a kit page on a public link, which needs the
+public share service to hold the kit.
 
 ## Creating and editing with agents
 
@@ -378,6 +418,25 @@ office suites.
 
 ## Presentations
 
+**Built in phase 2:** deck craft in `describe`, the slide kit and the kit's
+page sections, typed slides in layouts with a title and takeaway (the diagram
+family, image, math, map, plan, and rich-text included), builds with
+entrances, transitions, the presenter view, Propose a deck's layouts, and
+decks on the public link
+([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view),
+[Canvas visuals: Design frame kit](canvas-visuals.md#design-frame-kit)). Where
+it differs from the plan below: shares, the authenticated share viewer
+included, draw every slide finished with no transition, because a share
+carries no builds; the presenter view also runs in a browser, as a pop-up the
+presenter moves to the other display; and a typed slide's sheet is laid out at
+half the slide's pixels in the app's type scale. Phase 8 built the
+PowerPoint export and the deck PDF at one 16:9 page per slide, with
+selectable text where print keeps the slide as drawn
+([Canvas: Deck blocks](canvas.md#deck-blocks)); the PowerPoint file holds
+the deck's slides alone, and the designs a deck does not place stay in the
+PNG and PDF forms. Still to come: interactive slides (phase 9), builds in
+the share viewer, and decks on the phone, which draws them as before.
+
 A deck already presents design frames, mockup variants, and data blocks
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). A beautiful deck also needs the
 same rhythm on every slide, layouts that already suit the content, motion that
@@ -459,7 +518,13 @@ helps rather than decorates, and a check before it is shown:
   - A running page is drawn offscreen in the prototype host and painted into the
     window, so a spike measures a WebGL scene at 1920x1080 in that path before
     this part is accepted. If it cannot hold a smooth frame rate, the phase
-    says what it does instead and does not promise smoothness.
+    says what it does instead and does not promise smoothness. _Spike result
+    (2026-12-20, Apple M1 Max, WebGL2 through Metal):_ the page drew 30 frames
+    a second in every run, and the prototype host sent 16 a second at
+    1920x1080 (4 at twice that scale, 30 at 1280x720), held by its 128 MiB a
+    second pixel budget rather than by the GPU. Present therefore promises no
+    smoothness for a full-slide scene, and the kit's guide tells agents to keep
+    what moves small ([threat model F6](../security/canvas-html-frames-threat-model.md)).
 - **PowerPoint and PDF export.** A `.pptx` export written without a
   dependency, as the `.docx` export is, holds one picture per slide (the
   existing PNG) with the slide's title as the slide title, so its outline and
@@ -467,7 +532,10 @@ helps rather than decorates, and a check before it is shown:
   version (maintainer decision, 2026-12-19). Editable text shapes are deferred,
   because translating HTML and CSS into slide shapes would need a second layout
   engine. The deck's PDF is one 16:9 page per slide. Like every export, both
-  leave the notes out.
+  leave the notes out. _Built in phase 8_
+  ([Canvas: Deck blocks](canvas.md#deck-blocks)), labelled "PowerPoint (slide
+  pictures, not editable)" with a note on the card and in the file's
+  description.
 
 _Rationale:_ slide frameworks (reveal.js, Slidev, Marp, and similar) were
 rejected as the deck format. They own the whole page as Markdown or scripted
@@ -613,7 +681,8 @@ clickable app and a handoff to code.
   ordinary authority.
 - **Export.** Selected frames export as one PDF or as PNGs, and **Copy as PNG**
   copies one frame. HTML export and **Save mockups as TSX** stay as they are.
-- **Brand on running designs** and the **library kit**, as above.
+- **Brand on running designs** and the **library kit**, as above (built in
+  phase 9).
 
 _Rationale:_ every studio capability is either an edit the host already knows
 how to journal (layer edits, directions, comments, flows) or a running page
@@ -639,6 +708,10 @@ read-only data bridge for explorables, which waits for its threat model update.
   person's real numbers without leaving the document.
 
 ## Media and the rest
+
+Image focus and the video poster were built in phase 2
+([Canvas: Image block](canvas.md#image-block)); a video's poster moment
+stays on the host with its bytes.
 
 - **Image focus.** An image block may name the point that must stay in frame
   and its preferred aspect, so a slide layout or a card crops it with
@@ -694,11 +767,12 @@ that changes what people can do links a user guide PR.
    chart colours in frames. The six presets, the **Look** menu, the typography ladder,
    looks for maps, plans, math, and diagram tones, looks on the public link, and
    contrast and visual checks across every preset. No new dependency.
-2. **Decks and the kit.** Deck craft in `describe`, the slide kit, the kit's
-   page sections, typed slides in layouts (diagrams included), builds with
-   entrances (diagram nodes and edges included), transitions, presenter view,
-   image focus, video posters, decks on the public link, and deck and diagram
-   checks. No new dependency.
+2. **Decks and the kit (built).** Deck craft in `describe`, the slide kit, the
+   kit's page sections, typed slides in layouts (diagrams included), builds
+   with entrances (diagram nodes and edges included), transitions, presenter
+   view, image focus, video posters, decks on the public link, and deck and
+   diagram checks. No new dependency. Builds in the share viewer and decks on
+   the phone remain ([Presentations](#presentations)).
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider
    picker, authoring guides, reference pictures, and the current Project, the
@@ -726,14 +800,19 @@ that changes what people can do links a user guide PR.
    the host, so it stays at share version 25. Filters in the share viewer, a
    check for overlapping labels, and a drill from a metric or table remain.
 8. **PowerPoint export, PDF for every artifact, and selectable PDF frames (in
-   part).** PDF for every artifact is built with no Canvas schema change: a
-   sheet prints for paper, a dashboard on one landscape page, and a diagram on
-   one page turned to its shape. PowerPoint export, selectable frames, and the
-   deck's 16:9 pages remain.
+   part).** The deck parts are built: the PowerPoint export of slide pictures,
+   the deck PDF at one 16:9 page per slide, and selectable slide text where
+   print keeps the slide. PDF for every other artifact is built with no Canvas
+   schema change: a sheet prints for paper, a dashboard on one landscape page,
+   and a diagram on one page turned to its shape. Selectable text in a design's
+   own frames remains.
 9. **The library kit, brand on running designs, and interactive slides,**
    including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
-   spike.
+   spike. The threat model update, the spike, the library kit, and brand on
+   running designs are built. Interactive slides remain, and so do reveal.js,
+   pointing an imported page at the kit's copy, and running a kit page on a
+   public link.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
     Canvas chooser, Word, Markdown, and PowerPoint imports into a new Canvas,
     addressing every open comment in one turn, and Copy data and Copy as PNG
@@ -752,9 +831,7 @@ that changes what people can do links a user guide PR.
 13. **Whiteboards, more charts, data stories, and sheet tools (in part).**
     The formula bar and chart from a selection are built, with no Canvas
     schema change. The `whiteboard` block, waterfall, bullet, and slope
-    charts, data stories, named ranges, and summaries remain: each adds fields
-    to the Canvas contract, which loads with the window, and the window's
-    start-up has 20 bytes of its fixed budget left.
+    charts, data stories, named ranges, and summaries remain.
 14. **Motion, recording, explorables, and data apps,** after the threat model
     update for the read-only data bridge.
 

@@ -42,6 +42,7 @@ import {
 import { FlowChart, FlowTable, StageTable, isFlowChart, sankeyNodeId } from "./FlowCharts";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { CopyDataButton, CopyPictureButton } from "./CanvasCopyButtons";
+import { useCanvasStill } from "./canvasStill";
 
 const PLOT_WIDTH = 320;
 const PLOT_HEIGHT = 168;
@@ -124,7 +125,7 @@ function markInteraction(
 
 export function ChartBlock({
   block,
-  onDrill,
+  onDrill: drill,
 }: {
   readonly block: CanvasChartBlock;
   /**
@@ -134,6 +135,11 @@ export function ChartBlock({
    */
   readonly onDrill?: (categoryIndex: number) => void;
 }) {
+  // A still chart (a slide) draws every series with a plain key: no mark
+  // takes focus, no key hides a series, no category opens its rows, and its
+  // data table is read to a screen reader rather than disclosed.
+  const still = useCanvasStill();
+  const onDrill = still ? undefined : drill;
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [anchor, setAnchor] = useState<ChartTooltipAnchor | undefined>(undefined);
   const toggle = (id: string) => {
@@ -145,7 +151,7 @@ export function ChartBlock({
     });
   };
   const interaction: MarkInteraction = {
-    enabled: markCount(block) <= MAX_INTERACTIVE_MARKS,
+    enabled: !still && markCount(block) <= MAX_INTERACTIVE_MARKS,
     format: block.format,
     onAnchor: setAnchor,
     onLeave: () => {
@@ -185,11 +191,11 @@ export function ChartBlock({
           {...(onDrill === undefined ? {} : { onDrill })}
         />
       ) : isFlowChart(block.chartType) ? (
-        <FlowChart block={block} hidden={hidden} label={chartLabel(block)} width={width} />
+        <FlowChart block={block} hidden={hidden} label={chartLabel(block, still)} width={width} />
       ) : (
         <div className="canvas-block__chart-plot">
           <svg
-            aria-label={chartLabel(block)}
+            aria-label={chartLabel(block, still)}
             className="canvas-block__chart-svg"
             role="img"
             viewBox={`0 0 ${PLOT_WIDTH} ${PLOT_HEIGHT}`}
@@ -207,6 +213,7 @@ export function ChartBlock({
         block={block}
         hidden={hidden}
         onToggle={toggle}
+        still={still}
         seriesToggles={
           !(
             ((isCartesian(block.chartType) || block.chartType === "radar") &&
@@ -215,7 +222,7 @@ export function ChartBlock({
           )
         }
       />
-      <ChartData block={block} />
+      <ChartData block={block} still={still} />
     </figure>
   );
 }
@@ -367,6 +374,7 @@ function SmallMultiples({
   readonly width: number;
   readonly onDrill?: (categoryIndex: number) => void;
 }) {
+  const still = useCanvasStill();
   const shown = visibleSeries(block, hidden);
   const layout = layoutCanvasSmallMultiples({ count: shown.length, width });
   const axisValues = canvasChartAxisValues(block, hidden);
@@ -382,7 +390,7 @@ function SmallMultiples({
             axisValues={axisValues}
             block={block}
             hidden={new Set(ids.filter((id) => id !== String(series.seriesId)))}
-            name={`${chartLabel(block)}: ${series.label}`}
+            name={`${chartLabel(block, still)}: ${series.label}`}
             width={layout.cellWidth}
             {...(onDrill === undefined ? {} : { onDrill })}
           />
@@ -409,6 +417,7 @@ function CartesianChart({
   /** What the picture is named, when it is one of several small charts. */
   readonly name?: string;
 }) {
+  const still = useCanvasStill();
   const [hover, setHover] = useState<number | undefined>(undefined);
   // useId yields characters a url(#…) reference cannot carry.
   const gradientId = `chart-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
@@ -448,7 +457,7 @@ function CartesianChart({
   const slot = count > 0 ? (frame.right - frame.left) / count : 0;
   // Above the cap the keyboard would walk a tab stop per mark, so the readings
   // are read from the disclosed table and only the pointer names a position.
-  const keyboardReadable = markCount(block) <= MAX_INTERACTIVE_MARKS;
+  const keyboardReadable = !still && markCount(block) <= MAX_INTERACTIVE_MARKS;
   const markProps = (index: number, label: string): SVGAttributes<SVGElement> => ({
     ...(keyboardReadable ? { tabIndex: 0, "aria-label": label } : {}),
     onPointerEnter: () => setHover(index),
@@ -543,7 +552,7 @@ function CartesianChart({
       <TrendHeadline block={block} />
       <div className="canvas-chart__plot">
         <svg
-          aria-label={name ?? chartLabel(block)}
+          aria-label={name ?? chartLabel(block, still)}
           className="canvas-chart__svg"
           height={CARTESIAN_HEIGHT}
           // A click anywhere in a category's column opens the rows behind it,
@@ -628,7 +637,12 @@ function CartesianChart({
             const emphasized = item.series.points.some((point) => point.emphasis === true);
             if (barLike) {
               return (
-                <g className={mark} data-series={series} key={item.series.seriesId}>
+                <g
+                  className={mark}
+                  data-series={series}
+                  data-series-id={item.series.seriesId}
+                  key={item.series.seriesId}
+                >
                   {coords.map((coord, index) => (
                     <rect
                       className="canvas-block__chart-mark canvas-chart__bar"
@@ -658,6 +672,7 @@ function CartesianChart({
               <g
                 className={seriesClass(item.index)}
                 data-series={series}
+                data-series-id={item.series.seriesId}
                 key={item.series.seriesId}
               >
                 {washed &&
@@ -786,6 +801,7 @@ function HorizontalBarChart({
   readonly width: number;
   readonly onDrill?: (categoryIndex: number) => void;
 }) {
+  const still = useCanvasStill();
   const [hover, setHover] = useState<number | undefined>(undefined);
   const layout = layoutCanvasHorizontalBars({ block, width, hiddenSeriesIds: hidden });
   const { plot } = layout;
@@ -793,7 +809,7 @@ function HorizontalBarChart({
     { ...layout.axis, ticks: layout.ticks.map((tick) => tick.value) },
     block,
   );
-  const keyboardReadable = markCount(block) <= MAX_INTERACTIVE_MARKS;
+  const keyboardReadable = !still && markCount(block) <= MAX_INTERACTIVE_MARKS;
   const anchorAt = (categoryIndex: number): ChartTooltipAnchor => {
     const row = layout.bars.filter((bar) => bar.categoryIndex === categoryIndex);
     const ends = row.map((bar) => bar.x + bar.width);
@@ -817,7 +833,7 @@ function HorizontalBarChart({
     <div className="canvas-chart">
       <div className="canvas-chart__plot">
         <svg
-          aria-label={chartLabel(block)}
+          aria-label={chartLabel(block, still)}
           className="canvas-chart__svg"
           height={layout.height}
           onPointerLeave={() => setHover(undefined)}
@@ -872,6 +888,7 @@ function HorizontalBarChart({
                 data-active={hover === bar.categoryIndex ? "true" : undefined}
                 data-muted={bar.muted ? "true" : undefined}
                 data-series={String(bar.seriesIndex % 6)}
+                data-series-id={bar.seriesId}
                 data-tone={bar.flag === undefined ? undefined : (bar.flag.tone ?? "neutral")}
                 height={bar.height}
                 key={`${bar.seriesId}:${String(bar.categoryIndex)}`}
@@ -1429,11 +1446,14 @@ function ChartLegend({
   hidden,
   onToggle,
   seriesToggles,
+  still,
 }: {
   readonly block: CanvasChartBlock;
   readonly hidden: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
   readonly seriesToggles: boolean;
+  /** Keys each series as text, with no toggle. */
+  readonly still: boolean;
 }) {
   const items = seriesToggles ? legendItems(block) : [];
   // A flagging line keys the tone its bars take beside the series, as text,
@@ -1444,16 +1464,23 @@ function ChartLegend({
     <ul className="chart-legend">
       {items.map((item) => (
         <li key={item.id}>
-          <OctantButton
-            aria-pressed={!hidden.has(item.id)}
-            className="canvas-block__chart-legend-item"
-            onClick={() => onToggle(item.id)}
-            type="button"
-            variant="bare"
-          >
-            <span aria-hidden="true" className={item.keyClass} data-series={item.seriesAttr} />
-            {item.label}
-          </OctantButton>
+          {still ? (
+            <span className="canvas-block__chart-legend-item">
+              <span aria-hidden="true" className={item.keyClass} data-series={item.seriesAttr} />
+              {item.label}
+            </span>
+          ) : (
+            <OctantButton
+              aria-pressed={!hidden.has(item.id)}
+              className="canvas-block__chart-legend-item"
+              onClick={() => onToggle(item.id)}
+              type="button"
+              variant="bare"
+            >
+              <span aria-hidden="true" className={item.keyClass} data-series={item.seriesAttr} />
+              {item.label}
+            </OctantButton>
+          )}
         </li>
       ))}
       {flags.map((line, index) => (
@@ -1470,7 +1497,18 @@ function ChartLegend({
   );
 }
 
-function ChartData({ block }: { readonly block: CanvasChartBlock }) {
+/**
+ * The chart's values as tables, behind a disclosure, with buttons that copy
+ * them and the picture. A still chart (a slide) has no disclosure to open, so
+ * the tables are there for a screen reader only, and take no focus.
+ */
+function ChartData({
+  block,
+  still,
+}: {
+  readonly block: CanvasChartBlock;
+  readonly still: boolean;
+}) {
   const readings = useRef<HTMLDivElement>(null);
   // The picture the chart is: one drawing; small multiples are several, so
   // they copy as data only.
@@ -1479,6 +1517,21 @@ function ChartData({ block }: { readonly block: CanvasChartBlock }) {
     const only = pictures?.length === 1 ? pictures[0] : undefined;
     return only instanceof SVGSVGElement ? only : null;
   };
+  const tables = (
+    <>
+      {block.chartType === "pie" || block.chartType === "donut" ? (
+        <SliceTable block={block} />
+      ) : block.chartType === "funnel" ? (
+        <StageTable block={block} />
+      ) : block.chartType === "sankey" ? (
+        <FlowTable block={block} />
+      ) : (
+        <SeriesTable block={block} />
+      )}
+      <ReferenceLineTable block={block} />
+    </>
+  );
+  if (still) return <div className="sr-only">{tables}</div>;
   return (
     <OctantCollapsible className="canvas-block__chart-data" summary="View chart data">
       <div className="canvas-block__chart-copy">
@@ -1492,16 +1545,7 @@ function ChartData({ block }: { readonly block: CanvasChartBlock }) {
         role="region"
         tabIndex={0}
       >
-        {block.chartType === "pie" || block.chartType === "donut" ? (
-          <SliceTable block={block} />
-        ) : block.chartType === "funnel" ? (
-          <StageTable block={block} />
-        ) : block.chartType === "sankey" ? (
-          <FlowTable block={block} />
-        ) : (
-          <SeriesTable block={block} />
-        )}
-        <ReferenceLineTable block={block} />
+        {tables}
       </div>
     </OctantCollapsible>
   );
@@ -1786,25 +1830,34 @@ function formatShare(value: number, total: number): string {
   return Number.isInteger(percent) ? `${String(percent)}%` : `${percent.toFixed(1)}%`;
 }
 
-function chartLabel(block: CanvasChartBlock): string {
+/**
+ * The chart's name for a screen reader. A still chart (a slide) has no data
+ * disclosure to open: its table follows the chart.
+ */
+function chartLabel(block: CanvasChartBlock, still: boolean): string {
+  const shape = chartShape(block);
+  return `${shape} ${still ? "Its values follow." : "Open chart data for the values."}`;
+}
+
+function chartShape(block: CanvasChartBlock): string {
   const name = chartTypeName(block.chartType);
   if (block.chartType === "pie" || block.chartType === "donut") {
     const slices = block.series[0]?.points.length ?? 0;
-    return `${name} chart with ${String(slices)} slices. Open chart data for the values.`;
+    return `${name} chart with ${String(slices)} slices.`;
   }
   if (block.chartType === "funnel") {
     const stages = block.series[0]?.points.length ?? 0;
-    return `${name} chart with ${String(stages)} stages. Open chart data for the values.`;
+    return `${name} chart with ${String(stages)} stages.`;
   }
   if (block.chartType === "radar") {
     const axes = block.series[0]?.points.length ?? 0;
-    return `${name} chart with ${String(block.series.length)} series on ${String(axes)} axes. Open chart data for the values.`;
+    return `${name} chart with ${String(block.series.length)} series on ${String(axes)} axes.`;
   }
   if (block.chartType === "sankey") {
     const links = block.links ?? [];
-    return `${name} chart with ${String(links.length)} flows between ${String(sankeyNodeLabels(links).length)} nodes. Open chart data for the values.`;
+    return `${name} chart with ${String(links.length)} flows between ${String(sankeyNodeLabels(links).length)} nodes.`;
   }
-  return `${name} chart with ${String(block.series.length)} series. Open chart data for the values.`;
+  return `${name} chart with ${String(block.series.length)} series.`;
 }
 
 function chartTypeName(type: CanvasChartType): string {

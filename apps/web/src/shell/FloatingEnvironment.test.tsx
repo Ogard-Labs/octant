@@ -8,6 +8,7 @@ import {
   rectClearOfEnvironmentCard,
 } from "../browser/useNativeBrowserSurface";
 import { PANE_TOOL_OPENED_EVENT, setEnvironmentCardHost } from "./environmentCardHost";
+import { useEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { EnvironmentCard } from "../environment/EnvironmentGroup";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { PaneDockToolsContext } from "./PaneDockTools";
@@ -423,6 +424,79 @@ describe("the floating Environment card", () => {
       unmount();
       await waitFor(() => expect(draft).toHaveFocus());
       expect(draft.value).toBe("Keep this draft");
+    } finally {
+      vi.unstubAllGlobals();
+      pane.remove();
+    }
+  });
+
+  it("offers the thread's Browser cards a place at its foot only while pinned as the pane's column", async () => {
+    const user = userEvent.setup();
+    const resized = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(readonly changed: () => void) {}
+        observe() {
+          resized.add(this.changed);
+        }
+        disconnect() {
+          resized.delete(this.changed);
+        }
+      },
+    );
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    const width = vi.spyOn(pane, "getBoundingClientRect");
+    function resize(px: number) {
+      width.mockReturnValue(new DOMRect(0, 0, px, 600));
+      act(() => {
+        for (const changed of resized) changed();
+      });
+    }
+    resize(1100);
+    act(() => setEnvironmentCardHost(host));
+    let offered: HTMLElement | null = null;
+    function Offered() {
+      offered = useEnvironmentPictureSlot();
+      return null;
+    }
+    try {
+      // The thread pane that draws the cards is no part of the card.
+      render(<Offered />);
+      const { unmount } = render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      const place = () => card.querySelector<HTMLElement>(".floating-environment__pictures");
+      expect(card).toHaveAttribute("data-placement", "column");
+      // Floating in the column, the card is not where the cards dock.
+      expect(place()).toBeNull();
+      expect(offered).toBeNull();
+
+      await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
+      expect(place()).not.toBeNull();
+      expect(offered).toBe(place());
+      // Under the sections, so it stays in view while they scroll.
+      expect(card.lastElementChild).toBe(place());
+      expect(place()?.previousElementSibling).toHaveClass("floating-environment__body");
+
+      // As the pane's sheet the card lies over the thread, where the cards float.
+      resize(640);
+      expect(card).toHaveAttribute("data-placement", "thread");
+      expect(place()).toBeNull();
+      expect(offered).toBeNull();
+
+      resize(1100);
+      expect(offered).toBe(place());
+      unmount();
+      expect(offered).toBeNull();
     } finally {
       vi.unstubAllGlobals();
       pane.remove();

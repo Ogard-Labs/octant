@@ -493,8 +493,9 @@ function sanitizeBlock(
     }
     case "video": {
       // A generated video's job id is host authority and raw video bytes never
-      // leave the host in a static export or public share.
-      const { generatedVideoJobId: _generatedVideoJobId, ...rest } = block;
+      // leave the host in a static export or public share, nor the moment of
+      // them a poster shows.
+      const { generatedVideoJobId: _generatedVideoJobId, posterAt: _posterAt, ...rest } = block;
       assertNoSecretShape(rest, `block.${block.blockId}`);
       return rest as CanvasStaticExportBlock;
     }
@@ -541,9 +542,12 @@ function sanitizeBlock(
       }
       return sharedDesign(block, images);
     case "deck": {
-      // A deck's notes are the presenter's, which never leave the host.
-      const slides = block.slides.map(({ notes: _notes, ...slide }) => slide);
-      const shared = { ...block, slides };
+      // A deck's notes are the presenter's, which never leave the host. Its
+      // builds and transition stay too: a share draws each slide as its last
+      // step shows it, and moves between slides without motion.
+      const { transition: _transition, ...rest } = block;
+      const slides = block.slides.map(({ notes: _notes, builds: _builds, ...slide }) => slide);
+      const shared = { ...rest, slides };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
     }

@@ -1,5 +1,5 @@
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
-import { stopLeftToUsageLimitHandoff } from "@octant/domain";
+import { stopLeftToUsageLimitHandoff, threadActivityTime } from "@octant/domain";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2363,6 +2363,8 @@ describe("WorkThreadService", () => {
         title: "Reviewed brief",
         version: 2 as AggregateVersion,
         updatedAt: now,
+        // A rename is not activity, so it records when the thread last moved.
+        quietUpdate: { at: now, activityAt: now },
       }),
     });
 
@@ -3190,6 +3192,7 @@ function serviceFixture(
     readonly openFollowUps?: WorkThreadServiceDependencies["openFollowUps"];
     readonly threadsWaitingSince?: WorkThreadServiceDependencies["threadsWaitingSince"];
     readonly uuid?: () => string;
+    readonly clock?: () => string;
     readonly serverProjects?: WorkThreadServiceDependencies["serverProjects"];
     readonly newThreadOfferIds?: WorkThreadServiceDependencies["newThreadOfferIds"];
   } = {},
@@ -3276,7 +3279,7 @@ function serviceFixture(
     ...(options.readLatestFinishedReceipt === undefined
       ? {}
       : { readLatestFinishedReceipt: options.readLatestFinishedReceipt }),
-    clock: () => now,
+    clock: options.clock ?? (() => now),
     workingDirectories,
     onWorkingDirectoryChanged,
     ...(options.probeProvider === undefined ? {} : { probeProvider: options.probeProvider }),
@@ -3710,6 +3713,57 @@ describe("completing and snoozing a Work thread", () => {
     const inPlay = serviceFixture({ threads: [thread()] });
     inPlay.service.noteTurnRequested(ids.thread);
     expect(inPlay.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("keeps a thread's activity time through a rename, a pin and a snooze, until a turn wakes it", async () => {
+    const lastMoved = decodeUtcTimestamp("2026-07-24T08:00:00.000Z");
+    const pinnedAt = "2026-07-26T21:10:00.000Z";
+    const snoozedAt = "2026-07-26T21:20:00.000Z";
+    const wokenAt = "2026-07-26T21:30:00.000Z";
+    let clock: string = now;
+    const fixture = serviceFixture({
+      clock: () => clock,
+      threads: [thread({ createdAt: lastMoved, updatedAt: lastMoved })],
+    });
+    const stored = () => {
+      const found = fixture.projection.read(ids.thread);
+      if (found === undefined) throw new Error("Expected the Work thread.");
+      return found;
+    };
+
+    await fixture.service.execute(ids.window, {
+      kind: "rename-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      title: "Renamed, not worked on",
+    });
+    expect(stored().updatedAt).toBe(now);
+    expect(threadActivityTime(stored())).toBe(lastMoved);
+
+    clock = pinnedAt;
+    await fixture.service.execute(ids.window, {
+      kind: "pin-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 2,
+      pinned: true,
+    });
+    expect(stored().updatedAt).toBe(pinnedAt);
+    expect(threadActivityTime(stored())).toBe(lastMoved);
+
+    clock = snoozedAt;
+    await fixture.service.execute(ids.window, {
+      kind: "snooze-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 3,
+      until: later,
+    });
+    expect(stored().updatedAt).toBe(snoozedAt);
+    expect(stored().quietUpdate).toEqual({ at: snoozedAt, activityAt: lastMoved });
+
+    clock = wokenAt;
+    fixture.service.noteTurnRequested(ids.thread);
+    expect(stored().updatedAt).toBe(wokenAt);
+    expect(threadActivityTime(stored())).toBe(wokenAt);
   });
 
   it("archives a completed thread on the host's timer as the system, only once it is old enough", () => {

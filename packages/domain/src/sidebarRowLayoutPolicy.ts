@@ -25,8 +25,8 @@ export type SidebarRowLayoutPresetId = (typeof SIDEBAR_ROW_LAYOUT_PRESET_IDS)[nu
 /**
  * The facts each sidebar list view can place on a thread row.
  *
- * A Projects row already sits under its Project heading, so Project icon and
- * Project name belong to Activity & Status rows only.
+ * A Project tree row already sits under its Project heading, so Project icon
+ * and Project name belong to the list's rows only.
  */
 export const SIDEBAR_ROW_FIELDS_FOR_VIEW: Readonly<
   Record<SidebarRowLayoutView, ReadonlyArray<SidebarRowFieldId>>

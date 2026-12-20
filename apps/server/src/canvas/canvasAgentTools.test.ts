@@ -843,6 +843,85 @@ describe("createCanvasAgentTools", () => {
     ]);
   });
 
+  it("teaches deck craft, the slide kit, and builds on demand, with an example the host admits", async () => {
+    const { create, set } = tools();
+    const guide = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", guide: "deck" }),
+      })
+    ).result as {
+      deckGuide: string;
+      slides: string;
+      builds: string;
+      kit: { slide: string; parts: string; examples: ReadonlyArray<string> };
+      example: Record<string, unknown>;
+      checks: string;
+    };
+    expect(guide.deckGuide).toContain("takeaway");
+    expect(guide.deckGuide).toContain("One idea per slide");
+    expect(guide.slides).toContain("big-number only for a metric");
+    expect(guide.builds).toContain("Reduce motion");
+    expect(guide.kit.slide).toContain("oct-slide--title");
+    expect(guide.kit.slide).toContain("--big-number");
+    expect(guide.kit.parts).toContain("oct-slide__count");
+    expect(guide.checks).toContain("32px");
+    const refused = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "describe", guide: "deck", blockKinds: ["deck"] }),
+    });
+    expect(refused.isError).toBe(true);
+
+    // The example deck, with the blocks it names, is admitted as written.
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        title: "Platform review",
+        blocks: [
+          {
+            blockId: "slides",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "design",
+            title: "Slides",
+            size: "slide",
+            theme: "brand",
+            frames: [{ frameId: "title", title: "Title", html: guide.kit.examples[0] }],
+          },
+          {
+            blockId: "architecture",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "diagram",
+            nodes: [
+              { nodeId: "web", label: "Web" },
+              { nodeId: "api", label: "API" },
+              { nodeId: "db", label: "Database" },
+            ],
+            edges: [
+              { edgeId: "web-api", source: "web", target: "api" },
+              { edgeId: "api-db", source: "api", target: "db" },
+            ],
+            groups: [
+              { groupId: "clients", label: "Clients", nodeIds: ["web"] },
+              { groupId: "services", label: "Services", nodeIds: ["api"] },
+              { groupId: "data", label: "Data", nodeIds: ["db"] },
+            ],
+          },
+          {
+            blockId: "arr",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "metric",
+            label: "Annual revenue",
+            value: 12,
+          },
+          { ...guide.example, schemaVersion: CANVAS_SCHEMA_VERSION },
+        ],
+      }),
+    });
+    expect(created.isError).not.toBe(true);
+    expect(create).toHaveBeenCalled();
+  });
+
   it("offers several looks as choice options only for Canvases this thread made", async () => {
     const own = "88888888-8888-4888-8888-888888888888";
     const elsewhere = "99999999-9999-4999-8999-999999999999";

@@ -181,9 +181,10 @@ export interface RenderDesignFramePageOptions {
 
 /**
  * The brand a design's frames are drawn in: the share's look when the design
- * follows the workspace theme, else its own brand when it is a static brand
- * design. A running design never takes its own brand here, which waits on
- * the running page's threat model. Undefined draws it as before looks.
+ * follows the workspace theme, else its own brand when it is a brand design,
+ * running or not (share version 24). A running frame's policy loads no font,
+ * so its brand's faces fall back to their generic families. Undefined draws
+ * it as before looks.
  */
 export function designFrameBrand(
   block: DesignBlock,
@@ -192,7 +193,7 @@ export function designFrameBrand(
   const themed =
     (block.theme ?? (block.size === "document" ? "workspace" : "none")) === "workspace";
   if (themed) return look;
-  return block.theme === "brand" && block.runsScript !== true ? block.brand : undefined;
+  return block.theme === "brand" ? block.brand : undefined;
 }
 
 /**
@@ -365,6 +366,10 @@ export function handleFrame(
   // A token minted for a static frame never opens the script policy, and a
   // running token only opens a design that declared it runs script.
   if (mode === "running" && block.runsScript !== true) return plain(404, "Not found", refused);
+  // Nor one that names a kit library, which this service does not hold.
+  if (mode === "running" && (block.libraries?.length ?? 0) > 0) {
+    return plain(404, "Not found", refused);
+  }
   const requestedFrameId = url.searchParams.get("f") ?? undefined;
   if (
     requestedFrameId !== undefined &&

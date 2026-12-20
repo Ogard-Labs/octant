@@ -10,6 +10,7 @@ import type {
   CanvasMathInlineBlock,
 } from "@octant/contracts/canvas";
 import { canvasMathRenderOptions } from "@octant/domain/canvas-math-policy";
+import { useCanvasStill } from "./canvasStill";
 
 /**
  * Math drawn from a TeX-like source, never run.
@@ -21,13 +22,15 @@ import { canvasMathRenderOptions } from "@octant/domain/canvas-math-policy";
  * glyph soup. The source is also offered as plain text under View source, and
  * a formula KaTeX refuses is shown as its source with a plain note instead of
  * KaTeX's coloured error text, which would not survive a dark theme or forced
- * colours.
+ * colours. A still formula (a slide) is the drawing alone, a named group with
+ * no source to open and no region to focus.
  */
 export function MathBlock({ block }: { readonly block: CanvasMathBlock }) {
   return block.layout === "display" ? <DisplayMath block={block} /> : <InlineMath block={block} />;
 }
 
 function DisplayMath({ block }: { readonly block: CanvasMathDisplayBlock }) {
+  const still = useCanvasStill();
   return (
     <figure className="canvas-block__math">
       {/* A long formula scrolls inside its own region, so the page does not
@@ -35,24 +38,26 @@ function DisplayMath({ block }: { readonly block: CanvasMathDisplayBlock }) {
       <div
         aria-label={block.caption ?? "Formula"}
         className="canvas-block__math-display"
-        role="region"
-        tabIndex={0}
+        {...(still ? { role: "group" } : { role: "region", tabIndex: 0 })}
       >
         <Formula display source={block.source} />
       </div>
       {block.caption === undefined ? null : (
         <figcaption className="canvas-block__math-caption">{block.caption}</figcaption>
       )}
-      <OctantCollapsible className="canvas-block__math-source" summary="View source">
-        <pre>
-          <code>{block.source}</code>
-        </pre>
-      </OctantCollapsible>
+      {still ? null : (
+        <OctantCollapsible className="canvas-block__math-source" summary="View source">
+          <pre>
+            <code>{block.source}</code>
+          </pre>
+        </OctantCollapsible>
+      )}
     </figure>
   );
 }
 
 function InlineMath({ block }: { readonly block: CanvasMathInlineBlock }) {
+  const still = useCanvasStill();
   return (
     <div className="canvas-block__math">
       <p className="canvas-block__math-paragraph">
@@ -64,17 +69,19 @@ function InlineMath({ block }: { readonly block: CanvasMathInlineBlock }) {
           ),
         )}
       </p>
-      <OctantCollapsible className="canvas-block__math-source" summary="View source">
-        <p>
-          {block.runs.map((run, index) =>
-            "math" in run ? (
-              <code key={index}>{run.math}</code>
-            ) : (
-              <span key={index}>{run.text}</span>
-            ),
-          )}
-        </p>
-      </OctantCollapsible>
+      {still ? null : (
+        <OctantCollapsible className="canvas-block__math-source" summary="View source">
+          <p>
+            {block.runs.map((run, index) =>
+              "math" in run ? (
+                <code key={index}>{run.math}</code>
+              ) : (
+                <span key={index}>{run.text}</span>
+              ),
+            )}
+          </p>
+        </OctantCollapsible>
+      )}
     </div>
   );
 }

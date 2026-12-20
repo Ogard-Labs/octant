@@ -442,8 +442,8 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
 }
 
 /**
- * What a sidebar thread row shows, shared by the Project tree, Activity feed,
- * and Status list. When `layout` is supplied, items render on their configured
+ * What a sidebar thread row shows, shared by the Project tree and the list.
+ * When `layout` is supplied, items render on their configured
  * `top`, `middle`, and `bottom` lines with spacers, display variants, and the
  * chosen row-height rule (`fit` or `uniform`). Without `layout`, rows render
  * in Octant's default three-line shape.

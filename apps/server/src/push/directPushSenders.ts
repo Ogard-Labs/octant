@@ -4,9 +4,16 @@
 // Only `CheckedPushMessageV2` (branded by the domain push builder after the
 // host-side secret check) is accepted. No gateway or third-party push service
 // is ever contacted: the only origins this module reaches are APNs (production
-// or sandbox), Google's OAuth token service, and FCM v1. None is read from a
-// credential file or a request. Redirects are refused and every call has a
-// 10-second timeout.
+// or sandbox, and Apple's two channel-management hosts for Live Activities),
+// Google's OAuth token service, and FCM v1. None is read from a credential
+// file or a request. Redirects are refused and every call has a 10-second
+// timeout.
+//
+// A Live Activity the host starts by push is followed over an Apple broadcast
+// channel the host makes for that one phone. The start push names the channel,
+// so the card is updated and ended without the app running or the phone
+// unlocked. Apple does not start an activity from a broadcast, so the start is
+// an ordinary push to the phone's push-to-start token.
 
 import { createPrivateKey, sign } from "node:crypto";
 import { connect, constants as http2Constants } from "node:http2";
@@ -17,12 +24,18 @@ import type {
   RemotePushFailureReason,
   RemotePushPlatform,
 } from "@octant/contracts";
-import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
+import {
+  liveStatusSummary,
+  type CheckedPushMessageV2,
+} from "@octant/domain/push-notification-policy";
 
 /** The only hosts a direct send reaches. */
 export const DIRECT_PUSH_ORIGINS = {
   apnsProduction: "https://api.push.apple.com",
   apnsDevelopment: "https://api.sandbox.push.apple.com",
+  /** Where a Live Activity broadcast channel is made and deleted. Sends to it go to the two above. */
+  apnsChannelsProduction: "https://api-manage-broadcast.push.apple.com:2196",
+  apnsChannelsDevelopment: "https://api-manage-broadcast.sandbox.push.apple.com:2195",
   googleTokenService: "https://oauth2.googleapis.com",
   fcm: "https://fcm.googleapis.com",
 } as const;
@@ -32,6 +45,17 @@ const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 /** Apple refuses a provider token older than an hour and a new one more often than every twenty minutes. */
 const APNS_TOKEN_LIFETIME_MS = 45 * 60_000;
 const LIVE_ACTIVITY_WIDGET_NAME = "AgentActivity";
+/** The Swift type a push-started activity is made of (`AgentActivityAttributes.swift`). */
+const LIVE_ACTIVITY_ATTRIBUTES_TYPE = "AgentActivityAttributes";
+/**
+ * How long Apple keeps a channel's latest message for a phone that was out of
+ * reach. Apple stores it for at most eight hours; this stays inside that.
+ */
+const BROADCAST_STORE_SECONDS = 8 * 3_600 - 300;
+/** A channel id is Apple's own base64 text and travels in a header. */
+const CHANNEL_ID_PATTERN = /^[A-Za-z0-9+/=_-]{1,512}$/;
+/** A bundle id becomes a path segment of the channel requests. */
+const BUNDLE_ID_PATTERN = /^[A-Za-z0-9.-]{1,255}$/;
 
 export interface AppleCredential {
   readonly keyId: string;
@@ -75,16 +99,86 @@ export interface DirectPushSendInput {
   readonly message: CheckedPushMessageV2;
 }
 
+/**
+ * A Live Activity broadcast channel as the host keeps it. A channel exists in
+ * one Apple environment under one app, so it is used and deleted only there.
+ */
+export interface LiveActivityChannel {
+  readonly id: string;
+  readonly environment: HubDirectPushEnvironment;
+  readonly bundleId: string;
+}
+
+/** Why Apple did not take a channel request, beyond the reasons a send can name. */
+export type LiveActivityChannelFailureReason =
+  | RemotePushFailureReason
+  /** The app's push topic has no Broadcast capability; it is switched on in the developer account. */
+  | "apns-broadcast-not-enabled"
+  /** The app already has as many channels as Apple allows. */
+  | "apns-channel-limit";
+
+export type LiveActivityChannelCreateResult =
+  | { readonly outcome: "created"; readonly channel: LiveActivityChannel }
+  | { readonly outcome: "unavailable" }
+  | { readonly outcome: "failed"; readonly reason: LiveActivityChannelFailureReason };
+
+export type LiveActivityChannelRemoveOutcome =
+  /** The channel does not exist at Apple any more, or this key can never delete it. */
+  | "removed"
+  /** Apple did not answer or asked to wait; try again later. */
+  | "failed"
+  | "unavailable";
+
+export type LiveActivityChannelSendResult =
+  | { readonly outcome: "accepted" }
+  /** The channel is gone at Apple, or was made under another app or environment. */
+  | { readonly outcome: "channel-gone" }
+  /** A start only: the phone's push-to-start token is no longer valid. */
+  | { readonly outcome: "destination-gone" }
+  | { readonly outcome: "unavailable" }
+  | { readonly outcome: "failed"; readonly reason: LiveActivityChannelFailureReason };
+
+export interface LiveActivityChannelSender {
+  readonly create: () => Promise<LiveActivityChannelCreateResult>;
+  readonly remove: (channel: LiveActivityChannel) => Promise<LiveActivityChannelRemoveOutcome>;
+  /** Starts the phone's activity and subscribes it to the channel, in one push to its push-to-start token. */
+  readonly start: (input: {
+    readonly token: string;
+    readonly channel: LiveActivityChannel;
+    readonly message: CheckedPushMessageV2;
+  }) => Promise<LiveActivityChannelSendResult>;
+  /** Updates or ends the activity that follows the channel. */
+  readonly broadcast: (input: {
+    readonly channel: LiveActivityChannel;
+    readonly message: CheckedPushMessageV2;
+  }) => Promise<LiveActivityChannelSendResult>;
+}
+
 export interface DirectPushSender {
   readonly send: (input: DirectPushSendInput) => Promise<DirectPushSendOutcome>;
   /** The same send, naming why a failure failed. */
   readonly sendDetailed: (input: DirectPushSendInput) => Promise<DirectPushSendResult>;
+  readonly liveActivityChannels: LiveActivityChannelSender;
 }
 
 const failed = (reason: RemotePushFailureReason): DirectPushSendResult => ({
   outcome: "failed",
   reason,
 });
+
+/** Apple's words for a channel it does not know. */
+function isChannelGone(reason: string | undefined): boolean {
+  return reason === "ChannelNotRegistered" || reason === "BadChannelId";
+}
+
+function channelFailureReason(
+  status: number,
+  reason: string | undefined,
+): LiveActivityChannelFailureReason {
+  if (reason === "FeatureNotEnabled") return "apns-broadcast-not-enabled";
+  if (reason === "CannotCreateChannelConfig") return "apns-channel-limit";
+  return appleFailureReason(status, reason);
+}
 
 /** Apple's status and reason word, read as the one closed reason that tells the person what to fix. */
 function appleFailureReason(status: number, reason: string | undefined): RemotePushFailureReason {
@@ -174,11 +268,16 @@ function buildApnsAlertRequest(
   };
 }
 
-function buildApnsLiveActivityRequest(
-  credential: AppleCredential,
-  jwt: string,
+/**
+ * The `aps` body of a Live Activity push. A start also carries what Apple
+ * needs to make the activity: its attributes, and an alert whose two lines are
+ * the checked computer name and the closed summary of the counts. Naming a
+ * channel subscribes the new activity to it.
+ */
+function liveActivityAps(
   liveStatus: LiveStatusV1,
-): { readonly headers: Record<string, string>; readonly body: string } {
+  startChannel?: LiveActivityChannel,
+): Record<string, unknown> {
   const timestamp = Math.floor(Date.parse(liveStatus.occurredAt) / 1_000);
   const staleDate = Math.floor(Date.parse(liveStatus.staleAt) / 1_000);
   const contentState = {
@@ -194,21 +293,85 @@ function buildApnsLiveActivityRequest(
       staleAt: liveStatus.staleAt,
     },
   };
-  const aps: Record<string, unknown> = {
+  return {
     timestamp,
     event: liveStatus.event,
     "content-state": contentState,
     ...(liveStatus.event === "end" ? { "dismissal-date": timestamp } : { "stale-date": staleDate }),
+    ...(liveStatus.event === "start"
+      ? {
+          "attributes-type": LIVE_ACTIVITY_ATTRIBUTES_TYPE,
+          attributes: { hostId: String(liveStatus.hostId) },
+          alert: { title: liveStatus.computerName, body: liveStatusSummary(liveStatus.counts) },
+          ...(startChannel === undefined ? {} : { "input-push-channel": startChannel.id }),
+        }
+      : {}),
   };
+}
+
+/**
+ * The `aps` body this host sends for a checked live-status message, as the
+ * phone's own decoding tests read it. Undefined for an alert.
+ */
+export function liveActivityApsOf(
+  message: CheckedPushMessageV2,
+  startChannel?: LiveActivityChannel,
+): Record<string, unknown> | undefined {
+  return message.type === "live-status"
+    ? liveActivityAps(message.liveStatus, startChannel)
+    : undefined;
+}
+
+/** A start is the one push that makes a card appear, so Apple is asked to deliver it at once. */
+function liveActivityPriority(liveStatus: LiveStatusV1): "10" | "5" {
+  return liveStatus.event === "start" || liveStatus.urgency === "high" ? "10" : "5";
+}
+
+function buildApnsLiveActivityRequest(
+  credential: AppleCredential,
+  jwt: string,
+  liveStatus: LiveStatusV1,
+  startChannel?: LiveActivityChannel,
+): { readonly headers: Record<string, string>; readonly body: string } {
   return {
     headers: {
       authorization: `bearer ${jwt}`,
       "apns-topic": `${credential.bundleId}.push-type.liveactivity`,
       "apns-push-type": "liveactivity",
-      "apns-priority": liveStatus.urgency === "high" ? "10" : "5",
+      "apns-priority": liveActivityPriority(liveStatus),
+      // Apple holds a push with no expiration for a phone out of reach, for
+      // days. A start that late would put up a card for work long over, on a
+      // channel that may be gone. It is good only while its state is current.
+      ...(liveStatus.event === "start"
+        ? { "apns-expiration": String(Math.floor(Date.parse(liveStatus.staleAt) / 1_000)) }
+        : {}),
       "content-type": "application/json",
     },
-    body: JSON.stringify({ aps }),
+    body: JSON.stringify({ aps: liveActivityAps(liveStatus, startChannel) }),
+  };
+}
+
+/**
+ * A broadcast names its channel in a header and the app in the path, so it
+ * carries no topic. Apple keeps the latest message for a phone out of reach
+ * until the expiration, which is how a card still ends when the phone returns.
+ */
+function buildApnsBroadcastRequest(
+  jwt: string,
+  channel: LiveActivityChannel,
+  liveStatus: LiveStatusV1,
+): { readonly headers: Record<string, string>; readonly body: string } {
+  const timestamp = Math.floor(Date.parse(liveStatus.occurredAt) / 1_000);
+  return {
+    headers: {
+      authorization: `bearer ${jwt}`,
+      "apns-channel-id": channel.id,
+      "apns-push-type": "liveactivity",
+      "apns-priority": liveActivityPriority(liveStatus),
+      "apns-expiration": String(timestamp + BROADCAST_STORE_SECONDS),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ aps: liveActivityAps(liveStatus) }),
   };
 }
 
@@ -266,11 +429,8 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     | { readonly accessToken: string; readonly expiresAt: number; readonly email: string }
     | undefined;
 
-  const sendApple = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
-    const credential = await options.credentials.apple();
-    if (credential === undefined) return { outcome: "unavailable" };
-    // The token is a path segment: only what Apple issues (hexadecimal) may reach it.
-    if (!/^[0-9a-fA-F]{1,512}$/.test(input.token)) return { outcome: "destination-gone" };
+  /** The provider token for this key, made anew when the key changed or the token aged. */
+  const appleJwt = (credential: AppleCredential): string | undefined => {
     const now = options.now();
     if (
       appleToken === undefined ||
@@ -278,17 +438,32 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       now - appleToken.madeAt >= APNS_TOKEN_LIFETIME_MS
     ) {
       const jwt = appleProviderToken(credential, now);
-      if (jwt === undefined) return failed("apns-key-unreadable");
+      if (jwt === undefined) return undefined;
       appleToken = { jwt, madeAt: now, keyId: credential.keyId };
     }
-    const origin =
-      options.environment() === "development" ? origins.apnsDevelopment : origins.apnsProduction;
+    return appleToken.jwt;
+  };
+
+  const apnsOrigin = (environment: HubDirectPushEnvironment): string =>
+    environment === "development" ? origins.apnsDevelopment : origins.apnsProduction;
+  const channelsOrigin = (environment: HubDirectPushEnvironment): string =>
+    environment === "development"
+      ? origins.apnsChannelsDevelopment
+      : origins.apnsChannelsProduction;
+
+  const sendApple = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
+    const credential = await options.credentials.apple();
+    if (credential === undefined) return { outcome: "unavailable" };
+    // The token is a path segment: only what Apple issues (hexadecimal) may reach it.
+    if (!/^[0-9a-fA-F]{1,512}$/.test(input.token)) return { outcome: "destination-gone" };
+    const jwt = appleJwt(credential);
+    if (jwt === undefined) return failed("apns-key-unreadable");
     const built =
       input.message.type === "alert"
-        ? buildApnsAlertRequest(credential, appleToken.jwt, input.message.alert)
-        : buildApnsLiveActivityRequest(credential, appleToken.jwt, input.message.liveStatus);
+        ? buildApnsAlertRequest(credential, jwt, input.message.alert)
+        : buildApnsLiveActivityRequest(credential, jwt, input.message.liveStatus);
     const answer = await appleRequest({
-      origin,
+      origin: apnsOrigin(options.environment()),
       path: `/3/device/${input.token.toLowerCase()}`,
       headers: built.headers,
       body: built.body,
@@ -302,6 +477,137 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     // fixing the environment setting.
     if (answer.status === 410) return { outcome: "destination-gone" };
     return failed(appleFailureReason(answer.status, answer.reason));
+  };
+
+  /** Whether a stored channel id and bundle could have come from Apple, wherever it was made. */
+  const channelWellFormed = (channel: LiveActivityChannel): boolean =>
+    CHANNEL_ID_PATTERN.test(channel.id) && BUNDLE_ID_PATTERN.test(channel.bundleId);
+  /** Whether a stored channel belongs to the app and environment this host sends with now. */
+  const channelFits = (channel: LiveActivityChannel, credential: AppleCredential): boolean =>
+    channel.environment === options.environment() &&
+    channel.bundleId === credential.bundleId &&
+    CHANNEL_ID_PATTERN.test(channel.id);
+
+  const liveActivityChannels: LiveActivityChannelSender = {
+    async create() {
+      const credential = await options.credentials.apple();
+      if (credential === undefined) return { outcome: "unavailable" };
+      if (!BUNDLE_ID_PATTERN.test(credential.bundleId)) {
+        return { outcome: "failed", reason: "apns-wrong-topic" };
+      }
+      const jwt = appleJwt(credential);
+      if (jwt === undefined) return { outcome: "failed", reason: "apns-key-unreadable" };
+      const environment = options.environment();
+      const answer = await appleRequest({
+        origin: channelsOrigin(environment),
+        path: `/1/apps/${credential.bundleId}/channels`,
+        headers: { authorization: `bearer ${jwt}`, "content-type": "application/json" },
+        // Apple keeps the latest message, so a phone that was out of reach
+        // still catches up, or ends its card, when it returns.
+        body: JSON.stringify({ "message-storage-policy": 1, "push-type": "LiveActivity" }),
+        timeoutMs,
+      });
+      if (answer === undefined) return { outcome: "failed", reason: "platform-unreachable" };
+      if (answer.status === 403) appleToken = undefined;
+      if (
+        (answer.status === 201 || answer.status === 200) &&
+        answer.channelId !== undefined &&
+        CHANNEL_ID_PATTERN.test(answer.channelId)
+      ) {
+        return {
+          outcome: "created",
+          channel: { id: answer.channelId, environment, bundleId: credential.bundleId },
+        };
+      }
+      // A success without a usable id is no channel this host can address.
+      if (answer.status === 201 || answer.status === 200) {
+        return { outcome: "failed", reason: "platform-failed" };
+      }
+      return { outcome: "failed", reason: channelFailureReason(answer.status, answer.reason) };
+    },
+
+    async remove(channel) {
+      const credential = await options.credentials.apple();
+      if (credential === undefined) return "unavailable";
+      // A stored id or bundle that could not have come from Apple names nothing to delete.
+      if (!channelWellFormed(channel)) return "removed";
+      const jwt = appleJwt(credential);
+      if (jwt === undefined) return "failed";
+      const answer = await appleRequest({
+        // A channel is deleted where it was made, whatever this host sends to now.
+        origin: channelsOrigin(channel.environment),
+        method: "DELETE",
+        path: `/1/apps/${channel.bundleId}/channels`,
+        headers: { authorization: `bearer ${jwt}`, "apns-channel-id": channel.id },
+        timeoutMs,
+      });
+      if (answer === undefined) return "failed";
+      if (answer.status === 403) {
+        appleToken = undefined;
+        return "failed";
+      }
+      if (answer.status === 429 || answer.status >= 500) return "failed";
+      // Deleted, already gone, or refused in a way a later try cannot change.
+      return "removed";
+    },
+
+    async start({ token, channel, message }) {
+      if (message.type !== "live-status" || message.liveStatus.event !== "start") {
+        return { outcome: "failed", reason: "platform-failed" };
+      }
+      const credential = await options.credentials.apple();
+      if (credential === undefined) return { outcome: "unavailable" };
+      if (!channelFits(channel, credential)) return { outcome: "channel-gone" };
+      if (!/^[0-9a-fA-F]{1,512}$/.test(token)) return { outcome: "destination-gone" };
+      const jwt = appleJwt(credential);
+      if (jwt === undefined) return { outcome: "failed", reason: "apns-key-unreadable" };
+      const built = buildApnsLiveActivityRequest(credential, jwt, message.liveStatus, channel);
+      const answer = await appleRequest({
+        origin: apnsOrigin(channel.environment),
+        path: `/3/device/${token.toLowerCase()}`,
+        headers: built.headers,
+        body: built.body,
+        timeoutMs,
+      });
+      if (answer === undefined) return { outcome: "failed", reason: "platform-unreachable" };
+      if (answer.status === 200) return { outcome: "accepted" };
+      if (answer.status === 403) appleToken = undefined;
+      if (answer.status === 410) return { outcome: "destination-gone" };
+      if (isChannelGone(answer.reason)) return { outcome: "channel-gone" };
+      return { outcome: "failed", reason: channelFailureReason(answer.status, answer.reason) };
+    },
+
+    async broadcast({ channel, message }) {
+      // Apple starts no activity from a broadcast; a start is a push to the phone.
+      if (message.type !== "live-status" || message.liveStatus.event === "start") {
+        return { outcome: "failed", reason: "platform-failed" };
+      }
+      const credential = await options.credentials.apple();
+      if (credential === undefined) return { outcome: "unavailable" };
+      // An end takes a card back, so like a deletion it goes where the channel
+      // was made, whatever this host sends with now. An update goes only on a
+      // channel of the app and environment this host sends with now.
+      const addressable =
+        message.liveStatus.event === "end"
+          ? channelWellFormed(channel)
+          : channelFits(channel, credential);
+      if (!addressable) return { outcome: "channel-gone" };
+      const jwt = appleJwt(credential);
+      if (jwt === undefined) return { outcome: "failed", reason: "apns-key-unreadable" };
+      const built = buildApnsBroadcastRequest(jwt, channel, message.liveStatus);
+      const answer = await appleRequest({
+        origin: apnsOrigin(channel.environment),
+        path: `/4/broadcasts/apps/${channel.bundleId}`,
+        headers: built.headers,
+        body: built.body,
+        timeoutMs,
+      });
+      if (answer === undefined) return { outcome: "failed", reason: "platform-unreachable" };
+      if (answer.status === 200) return { outcome: "accepted" };
+      if (answer.status === 403) appleToken = undefined;
+      if (isChannelGone(answer.reason)) return { outcome: "channel-gone" };
+      return { outcome: "failed", reason: channelFailureReason(answer.status, answer.reason) };
+    },
   };
 
   const googleAccessToken = async (credential: GoogleCredential): Promise<string | undefined> => {
@@ -393,6 +699,7 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
   return {
     send: async (input) => (await sendDetailed(input)).outcome,
     sendDetailed,
+    liveActivityChannels,
   };
 }
 
@@ -535,18 +842,30 @@ function signedJwt(
   }
 }
 
-/** One HTTP/2 request to Apple, answered by its status and the reason word it gives; undefined when it never answered. */
+interface AppleAnswer {
+  readonly status: number;
+  readonly reason?: string;
+  /** The id Apple gives a new channel, in the `apns-channel-id` response header. */
+  readonly channelId?: string;
+}
+
+/**
+ * One HTTP/2 request to Apple, answered by its status, the reason word it
+ * gives and, for a new channel, the channel's id; undefined when it never
+ * answered.
+ */
 function appleRequest(input: {
   readonly origin: string;
   readonly path: string;
+  readonly method?: "POST" | "DELETE";
   readonly headers: Record<string, string>;
-  readonly body: string;
+  readonly body?: string;
   readonly timeoutMs: number;
-}): Promise<{ readonly status: number; readonly reason?: string } | undefined> {
+}): Promise<AppleAnswer | undefined> {
   return new Promise((resolve) => {
     let settled = false;
     const session = connect(input.origin);
-    const finish = (value: { readonly status: number; readonly reason?: string } | undefined) => {
+    const finish = (value: AppleAnswer | undefined) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -556,14 +875,17 @@ function appleRequest(input: {
     const timer = setTimeout(() => finish(undefined), input.timeoutMs);
     session.on("error", () => finish(undefined));
     const request = session.request({
-      [http2Constants.HTTP2_HEADER_METHOD]: "POST",
+      [http2Constants.HTTP2_HEADER_METHOD]: input.method ?? "POST",
       [http2Constants.HTTP2_HEADER_PATH]: input.path,
       ...input.headers,
     });
     let status = 0;
+    let channelId: string | undefined;
     const chunks: Array<Buffer> = [];
     request.on("response", (headers) => {
       status = Number(headers[http2Constants.HTTP2_HEADER_STATUS] ?? 0);
+      const named = headers["apns-channel-id"];
+      channelId = typeof named === "string" && named !== "" ? named : undefined;
     });
     request.on("data", (chunk: Buffer) => {
       if (chunks.length < 16) chunks.push(chunk);
@@ -579,7 +901,15 @@ function appleRequest(input: {
       } catch {
         // An empty or unreadable body is a success answer or a refusal without a reason.
       }
-      finish(status === 0 ? undefined : { status, ...(reason === undefined ? {} : { reason }) });
+      finish(
+        status === 0
+          ? undefined
+          : {
+              status,
+              ...(reason === undefined ? {} : { reason }),
+              ...(channelId === undefined ? {} : { channelId }),
+            },
+      );
     });
     request.end(input.body);
   });

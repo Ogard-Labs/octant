@@ -380,15 +380,15 @@ export function browserCapturesClient(): BrowserAutomationClient {
 
 const BROWSER_CONTEXT_ID = "60000000-0000-4000-8000-000000000031";
 
-/** A thread whose Browser holds a live page on this desktop. */
-export function browserLivePageClient(): BrowserAutomationClient {
-  const running = async () => ({
+/** What the host answers about a thread's live page in one Browser context. */
+function livePage(threadId: string, contextId: string) {
+  return {
     status: "running",
-    threadId: SURFACE_IDS.thread,
+    threadId,
     evidence: [],
     context: {
-      contextId: BROWSER_CONTEXT_ID,
-      threadId: SURFACE_IDS.thread,
+      contextId,
+      threadId,
       actionId: "70000000-0000-4000-8000-000000000031",
       correlationId: "80000000-0000-4000-8000-000000000031",
       authority: {
@@ -409,16 +409,70 @@ export function browserLivePageClient(): BrowserAutomationClient {
       state: "active",
       createdAt: "2026-08-18T08:50:00.000Z",
     },
-  });
+  };
+}
+
+/** A thread whose Browser holds a live page on this desktop. */
+export function browserLivePageClient(): BrowserAutomationClient {
+  const running = async () => livePage(SURFACE_IDS.thread, BROWSER_CONTEXT_ID);
   return { ...browserClient(), inspectThread: running } as unknown as BrowserAutomationClient;
+}
+
+const CARD_PAGES = [
+  { contextId: BROWSER_CONTEXT_ID, title: "Checkout", url: "https://shop.example/checkout" },
+  {
+    contextId: "60000000-0000-4000-8000-000000000032",
+    title: "Order placed",
+    url: "https://shop.example/orders/1042",
+  },
+  {
+    contextId: "60000000-0000-4000-8000-000000000033",
+    title: "Release notes",
+    url: "https://docs.example/releases",
+  },
+] as const;
+
+/**
+ * The pages of a Browser the side panel holds without showing them: the
+ * thread's own tab, and two pages in contexts of their own.
+ */
+export const BROWSER_CARD_PAGES = [
+  { tabId: "browser" },
+  { tabId: "page-2", contextId: CARD_PAGES[1].contextId },
+  { tabId: "page-3", contextId: CARD_PAGES[2].contextId },
+] as const;
+
+/**
+ * A thread whose Browser holds those three pages, each live with a picture
+ * the host took of it: what the picture-in-picture cards read.
+ */
+export function browserPageCardsClient(threadId: string): BrowserAutomationClient {
+  const read = (page: (typeof CARD_PAGES)[number]) => ({
+    ...livePage(threadId, page.contextId),
+    observation: {
+      contextId: page.contextId,
+      title: page.title,
+      url: page.url,
+      screenshotDataUrl: PAGE_PICTURE,
+      observedAt: "2026-08-18T08:50:01.000Z",
+      stale: false,
+    },
+  });
+  return {
+    ...browserClient(),
+    inspectThread: async () => read(CARD_PAGES[0]),
+    inspect: async (input: { readonly contextId: unknown }) =>
+      read(CARD_PAGES.find((page) => page.contextId === String(input.contextId)) ?? CARD_PAGES[0]),
+  } as unknown as BrowserAutomationClient;
 }
 
 /**
  * The desktop host's Browser bridge for a live page: the page itself is a
- * native view the picture never shows, and the host asks for the find row as
- * soon as the pane listens, as it does when Find is pressed inside the page.
+ * native view the picture never shows. With `find` the host asks for the find
+ * row as soon as the pane listens, as it does when Find is pressed inside the
+ * page.
  */
-export function browserFindHostBridge(): OctantHostBridge {
+export function browserFindHostBridge(find = true): OctantHostBridge {
   const state = {
     contextId: BROWSER_CONTEXT_ID,
     url: "https://example.com/",
@@ -438,6 +492,7 @@ export function browserFindHostBridge(): OctantHostBridge {
     detachBrowserSurface: idle,
     findInBrowserSurface: idle,
     subscribeBrowserSurfaceFind: (listener: (event: unknown) => void) => {
+      if (!find) return () => undefined;
       const timer = setTimeout(() => listener({ contextId: BROWSER_CONTEXT_ID, kind: "open" }));
       return () => clearTimeout(timer);
     },

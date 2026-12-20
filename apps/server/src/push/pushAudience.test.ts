@@ -202,6 +202,111 @@ describe("host phone audience", () => {
     expect(send).not.toHaveBeenCalled();
     expect(hand).not.toHaveBeenCalled();
   });
+  it("keeps Live Activity channels this host's own: closed to a pilot, never handed to a hub, and always taken back", async () => {
+    const channel = {
+      id: "Y2hhbm5lbA==",
+      environment: "production",
+      bundleId: "app.octant.mobile",
+    } as const;
+    const live = (event: "start" | "update" | "end") =>
+      buildLiveStatusPushMessage({
+        ...base,
+        event,
+        staleAt: base.occurredAt,
+        counts: { needsYou: 0, failed: 0, working: 1, done: 0 },
+        rows: [],
+        threadTitles: false,
+      });
+    const channelsFor = (policy?: unknown) => {
+      const { service, hand, dataDirectory } = setup(policy);
+      const direct = {
+        available: vi.fn(() => true),
+        stopped: vi.fn(() => false),
+        create: vi.fn(async () => ({ kind: "created", channel }) as const),
+        remove: vi.fn(async () => true),
+        end: vi.fn(async () => ({ kind: "delivered" }) as const),
+        start: vi.fn(async () => ({ kind: "delivered" }) as const),
+        broadcast: vi.fn(async () => ({ kind: "delivered" }) as const),
+      };
+      const transport = createHubPushDeliveryTransport({
+        audience: service.audience,
+        direct: {
+          providerDelivery: () => "available",
+          send: async () => ({ kind: "delivered" }),
+          liveActivityChannels: direct,
+        },
+        // The hub grant ticks Push, so an alert would be handed over.
+        handoff: () => ({ granted: () => true, hand }),
+      });
+      return { channels: transport.liveActivityChannels, direct, hand, dataDirectory };
+    };
+
+    // A closed audience makes, starts and updates nothing. What an open one
+    // left on a phone is still taken back: the card is ended, the channel deleted.
+    const closed = { kind: "failed", retryable: false, category: "provider-unavailable" };
+    for (const policy of [pilot, { mode: "off" }]) {
+      const shut = channelsFor(policy);
+      if (shut.channels === undefined) throw new Error("a closed audience still takes back");
+      expect(shut.channels.available()).toBe(false);
+      expect(shut.channels.stopped()).toBe(true);
+      expect(await shut.channels.create()).toEqual(closed);
+      expect(await shut.channels.start({ destination, channel, message: live("start") })).toEqual(
+        closed,
+      );
+      expect(await shut.channels.broadcast({ channel, message: live("update") })).toEqual(closed);
+      expect(shut.direct.create).not.toHaveBeenCalled();
+      expect(shut.direct.start).not.toHaveBeenCalled();
+      expect(shut.direct.broadcast).not.toHaveBeenCalled();
+      const end = live("end");
+      expect(await shut.channels.end({ channel, message: end })).toEqual({ kind: "delivered" });
+      expect(shut.direct.end).toHaveBeenCalledExactlyOnceWith({ channel, message: end });
+      expect(await shut.channels.remove(channel)).toBe(true);
+      expect(shut.direct.remove).toHaveBeenCalledExactlyOnceWith(channel);
+      expect(shut.hand).not.toHaveBeenCalled();
+    }
+    const without = createHubPushDeliveryTransport({
+      audience: setup().service.audience,
+      direct: { providerDelivery: () => "available", send: async () => ({ kind: "delivered" }) },
+      handoff: () => undefined,
+    });
+    expect(without.liveActivityChannels).toBeUndefined();
+
+    const { channels, direct, hand } = channelsFor();
+    if (channels === undefined) throw new Error("an open audience offers channels");
+    expect(channels.available()).toBe(true);
+    expect(channels.stopped()).toBe(false);
+    // The host's own switch still stops it under an open audience.
+    direct.stopped.mockReturnValueOnce(true);
+    expect(channels.stopped()).toBe(true);
+    expect(await channels.create()).toEqual({ kind: "created", channel });
+    expect(await channels.start({ destination, channel, message: live("start") })).toEqual({
+      kind: "delivered",
+    });
+    expect(await channels.broadcast({ channel, message: live("update") })).toEqual({
+      kind: "delivered",
+    });
+    expect(await channels.end({ channel, message: live("end") })).toEqual({ kind: "delivered" });
+    expect(await channels.remove(channel)).toBe(true);
+    expect(direct.start).toHaveBeenCalledOnce();
+    expect(direct.broadcast).toHaveBeenCalledOnce();
+    expect(direct.end).toHaveBeenCalledOnce();
+    expect(hand).not.toHaveBeenCalled();
+
+    // Consent withdrawn while the host waited is the last word before a send.
+    const withdrawn = {
+      kind: "failed",
+      retryable: false,
+      category: "destination-without-standing",
+    };
+    expect(
+      await channels.start({ destination, channel, message: live("start"), current: () => false }),
+    ).toEqual(withdrawn);
+    expect(
+      await channels.broadcast({ channel, message: live("update"), current: () => false }),
+    ).toEqual(withdrawn);
+    expect(direct.start).toHaveBeenCalledOnce();
+    expect(direct.broadcast).toHaveBeenCalledOnce();
+  });
   it("preserves ordinary delegation and direct fallback when no pilot is configured", async () => {
     const { transport, send, hand } = setup();
     expect(await transport.send({ destination, message })).toEqual({ kind: "delivered" });

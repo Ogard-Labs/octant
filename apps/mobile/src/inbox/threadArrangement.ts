@@ -2,20 +2,20 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { threadShelf, type ThreadShelf } from "@octant/domain/thread-completion-policy";
 
 /**
- * The desktop sidebar's three arrangements of one mode's threads
- * (docs/design/workspace.md › Sidebar): Status, the default, groups by what a
- * thread needs from the person; Projects groups by Project; Activity groups
- * by when a thread last changed. All three hold the same threads.
+ * The desktop sidebar's two arrangements of one mode's threads
+ * (docs/design/workspace.md › Sidebar): Status, the default, shown as List,
+ * groups by what a thread needs from the person; Projects groups by Project.
+ * Both hold the same threads.
  */
-export type MobileThreadArrangement = "status" | "projects" | "activity";
+export type MobileThreadArrangement = "status" | "projects";
 
 export const MOBILE_THREAD_ARRANGEMENTS: ReadonlyArray<{
   readonly id: MobileThreadArrangement;
   readonly label: string;
 }> = [
-  { id: "status", label: "Status" },
+  // The id stays: devices have stored it.
+  { id: "status", label: "List" },
   { id: "projects", label: "Projects" },
-  { id: "activity", label: "Activity" },
 ];
 
 export interface MobileThreadGroup {
@@ -102,44 +102,6 @@ function byProject(
     .map(([key, group]) => ({ id: key === "" ? "no-project" : key, ...group }));
 }
 
-function startOfLocalDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-/** Activity: Pinned, then Today, Yesterday, the weekday for the rest of the week, then Earlier. */
-function byActivity(
-  rows: ReadonlyArray<MobileInboxRow>,
-  now: Date,
-): ReadonlyArray<MobileThreadGroup> {
-  const groups: MobileThreadGroup[] = [];
-  const pinned = rows.filter((row) => row.pinned === true);
-  if (pinned.length > 0) groups.push({ id: "pinned", label: "Pinned", rows: pinned });
-  const today = startOfLocalDay(now);
-  const buckets = new Map<string, MobileInboxRow[]>();
-  for (const row of rows) {
-    if (row.pinned === true) continue;
-    const time = Date.parse(row.freshness);
-    const days = Number.isNaN(time)
-      ? Number.POSITIVE_INFINITY
-      : Math.round((today - startOfLocalDay(new Date(time))) / 86_400_000);
-    const label =
-      days <= 0
-        ? "Today"
-        : days === 1
-          ? "Yesterday"
-          : days < 7
-            ? new Date(time).toLocaleDateString("en-US", { weekday: "long" })
-            : "Earlier";
-    const held = buckets.get(label);
-    if (held === undefined) buckets.set(label, [row]);
-    else held.push(row);
-  }
-  for (const [label, held] of buckets) {
-    groups.push({ id: label.toLowerCase(), label, rows: held });
-  }
-  return groups;
-}
-
 /** Where the desktop sidebar would file the row now, from the same policy. */
 export function mobileThreadShelf(row: MobileInboxRow, now: Date): ThreadShelf {
   return threadShelf(
@@ -162,10 +124,10 @@ function runs(row: MobileInboxRow): boolean {
 
 /**
  * The chosen arrangement of the active threads, then the shelves below it, as
- * the desktop sidebar orders them: Working in Status and Activity (a running
- * thread changes state on its own and would move rows around in the middle of
- * the list), Snoozed (hidden until a wake time, or until the agent needs the
- * person), and Settled.
+ * the desktop sidebar orders them: Working in Status (a running thread changes
+ * state on its own and would move rows around in the middle of the list),
+ * Snoozed (hidden until a wake time, or until the agent needs the person), and
+ * Settled.
  */
 export function arrangeMobileThreads(input: {
   readonly rows: ReadonlyArray<MobileInboxRow>;
@@ -186,9 +148,7 @@ export function arrangeMobileThreads(input: {
   const arranged =
     input.arrangement === "projects"
       ? byProject(listed, input.projectName, input.isScratchProject)
-      : input.arrangement === "activity"
-        ? byActivity(listed, now)
-        : byStatus(listed);
+      : byStatus(listed);
   return [
     ...arranged,
     ...(working.length > 0 ? [{ id: "working", label: "Working", rows: working }] : []),
@@ -243,6 +203,29 @@ const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idl
  */
 export const offersSettleAll = (groupId: string, count: number): boolean =>
   SETTLE_ALL_GROUPS.has(groupId) && count > 1;
+
+/** The groups below the list, which are the person's to fold. */
+export const THREAD_SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
+
+/**
+ * Whether a group draws its heading. List's first group goes without one,
+ * since each row says its own state and so says what List puts first. Three
+ * first groups keep theirs: Pinned, a shelf, and a group that offers Settle
+ * all, whose heading is where the action is drawn. A pin is not a state: the
+ * heading names the group and, with the one under it, shows where the pins
+ * end, as in the desktop's sidebar. Projects heads every group, since a
+ * Project's name is nowhere else.
+ */
+export function drawsGroupHeading(group: {
+  readonly index: number;
+  readonly id: string;
+  readonly count: number;
+  readonly arrangement: MobileThreadArrangement;
+}): boolean {
+  if (group.index > 0 || group.arrangement !== "status") return true;
+  if (group.id === "pinned" || THREAD_SHELVES.has(group.id)) return true;
+  return offersSettleAll(group.id, group.count);
+}
 
 export const threadRowKey = (row: MobileInboxRow): string =>
   `${row.hostId}:${row.mode}:${row.threadId}`;

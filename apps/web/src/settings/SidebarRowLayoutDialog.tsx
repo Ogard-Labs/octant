@@ -276,8 +276,8 @@ export function SidebarRowPreviewList(props: {
       : SAMPLE_SIDEBAR_PREVIEW_THREADS;
   const activityFeed = props.view === "activity" && isDefaultActivityRow(props.layout);
   // The preview hands a row its computer by the sidebar's own rule: every
-  // Activity & Status row whenever the layout lists Environment, saved layout
-  // or default, and in Projects only a server's. Tying this to the default
+  // row of the list whenever the layout lists Environment, saved layout or
+  // default, and in the Project tree only a server's. Tying this to the default
   // layout dropped the computer from local rows as soon as one setting
   // changed, such as Same height.
   const feed = props.view === "activity";
@@ -394,8 +394,8 @@ export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
 }
 
 /**
- * Interactive editor for sidebar thread rows across Activity & Status and the
- * Projects tree: live preview, layout presets, draggable Top/Middle/Bottom/Hidden
+ * Interactive editor for sidebar thread rows in the list and in the Project
+ * tree: live preview, layout presets, draggable Top/Middle/Bottom/Hidden
  * slots, flexible spacers, per-field display styles, and Fit vs. Same height.
  */
 export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
@@ -914,11 +914,13 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       }}
       value={[view]}
     >
+      {/* The sidebar's own names for its two arrangements. The values are
+          the stored layout keys, which keep the words they were saved under. */}
       <OctantToggleGroupItem data-setting-id="sidebar-activity-rows" value="activity">
-        Activity &amp; Status
+        List
       </OctantToggleGroupItem>
       <OctantToggleGroupItem data-setting-id="sidebar-projects-rows" value="projects">
-        Projects
+        Project tree
       </OctantToggleGroupItem>
     </OctantToggleGroup>
   );
@@ -1153,7 +1155,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       type="button"
       variant="outline"
     >
-      {otherView === "activity" ? "Copy from Activity & Status" : "Copy from Projects"}
+      {otherView === "activity" ? "Copy from List" : "Copy from Project tree"}
     </OctantButton>
   );
   const reset = (

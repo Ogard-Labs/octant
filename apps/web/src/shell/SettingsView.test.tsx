@@ -1729,25 +1729,25 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Row preview" })).toBeVisible();
     const views = screen.getByRole("group", { name: "Sidebar view" });
-    await user.click(within(views).getByRole("button", { name: "Projects" }));
-    // A Projects row sits under its Project, so it offers no Project icon or name.
+    await user.click(within(views).getByRole("button", { name: "Project tree" }));
+    // A Project tree row sits under its Project, so it offers no Project icon or name.
     expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Show Project name" })).toBeNull();
 
-    // Hiding Branch on Projects rows leaves Activity untouched and keeps legacy properties in sync.
+    // Hiding Branch on Project tree rows leaves the list untouched and keeps legacy properties in sync.
     await user.click(screen.getByRole("button", { name: "Hide Branch" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
         sidebarRowProperties: expect.objectContaining({
           projects: expect.objectContaining({ branch: false, pullRequest: true }),
-          // The default feed shows the computer and linked work in place of the branch.
+          // The default list row shows the computer and linked work in place of the branch.
           activity: expect.objectContaining({ project: true, branch: false, pullRequest: true }),
         }),
       }),
     );
 
-    // Switching to Activity & Status edits Activity rows independently.
-    await user.click(within(views).getByRole("button", { name: "Activity & Status" }));
+    // Switching to List edits the list's rows independently.
+    await user.click(within(views).getByRole("button", { name: "List" }));
     await user.click(screen.getByRole("button", { name: "Hide Time and status" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -2133,7 +2133,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sidebar" })).toBeInTheDocument();
     const projects = within(screen.getByRole("group", { name: "Sidebar view" })).getByRole(
       "button",
-      { name: "Projects" },
+      { name: "Project tree" },
     );
     expect(projects).toHaveFocus();
     expect(projects).toHaveAttribute("aria-pressed", "true");

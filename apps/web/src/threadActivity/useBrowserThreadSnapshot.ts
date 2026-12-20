@@ -1,7 +1,10 @@
 import { decodeBrowserContextId } from "@octant/contracts";
 import type { BrowserThreadId } from "@octant/contracts/browser-automation";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
-import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
+import {
+  BrowserAutomationClientFailure,
+  type BrowserAutomationClient,
+} from "@octant/client-runtime/browser-automation-client";
 import { useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 
@@ -14,6 +17,8 @@ export interface BrowserThreadSnapshotOptions {
   /**
    * Whether a picture is wanted. Without one the host answers from what it
    * already holds and takes no new picture, so a read costs next to nothing.
+   * A read of one context says so either way: the host gives a headless page a
+   * new picture unless the read says not to, and a native one only when asked.
    */
   readonly picture: boolean;
   /** Keeps a read only while the thread's Browser has a session in play. */
@@ -33,6 +38,12 @@ export interface BrowserThreadRead {
   readonly snapshot: BrowserAutomationSnapshot | undefined;
   /** A context read that found the context gone, refused, or stopped: say so, do not wait. */
   readonly unavailable: boolean;
+  /**
+   * The host itself said the context has ended, or that it holds no such
+   * context any more, as against a read that could not be made. An ended
+   * context does not come back, so there is nothing to ask it again for.
+   */
+  readonly ended: boolean;
 }
 
 /**
@@ -52,7 +63,7 @@ export function useBrowserThreadSnapshot(
 export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): BrowserThreadRead {
   const { client, contextId, enabled, liveOnly, picture, threadId } = options;
   const [snapshot, setSnapshot] = useState<BrowserAutomationSnapshot>();
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState<"ended" | "unread" | false>(false);
   const signature = useRef("");
   const polledActivity = picture && snapshot !== undefined && isBrowserActivity(snapshot);
   const pollIntervalMs = options.pollIntervalMs ?? (polledActivity ? 1_000 : 5_000);
@@ -68,6 +79,9 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
     let inFlight = false;
     let unchangedReads = 0;
     let dueAt = 0;
+    // Set by the read that finds the context ended. It does not come back, so
+    // the reads stop here, not when the caller next draws and turns them off.
+    let ended = false;
     /** Resolves to whether the read changed what the preview would show. */
     const load = async (): Promise<boolean> => {
       try {
@@ -78,26 +92,19 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
                 controller.signal,
               )
             : await client.inspect(
-                {
-                  contextId: decodeBrowserContextId(contextId),
-                  threadId,
-                  ...(picture ? { freshPicture: true } : {}),
-                },
+                { contextId: decodeBrowserContextId(contextId), threadId, freshPicture: picture },
                 controller.signal,
               );
         if (controller.signal.aborted) return true;
         // A context that is no longer there, or no longer running, is read as
         // gone: the preview says so instead of holding a picture of nothing.
-        if (
-          contextId !== undefined &&
-          (next.context === undefined ||
-            next.failure !== undefined ||
-            next.context.state === "stopped" ||
-            next.context.state === "expired")
-        ) {
+        // A failed action is not that. Its context is still running and its
+        // next action clears the failure, so that read is kept like any other.
+        if (contextId !== undefined && browserContextEnded(next)) {
+          ended = true;
           signature.current = "gone";
           setSnapshot(undefined);
-          setUnavailable(true);
+          setUnavailable("ended");
           return true;
         }
         setUnavailable(false);
@@ -115,15 +122,18 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
         signature.current = browserPictureSignature(undefined);
         setSnapshot(undefined);
         // A page's own context that cannot be read is gone for the preview; the
-        // thread's current-context read has nothing to say here.
-        setUnavailable(contextId !== undefined);
+        // thread's current-context read has nothing to say here. The host
+        // forgets a context as it ends, so its refusal to know one is that
+        // context's end and no failed read.
+        ended = contextId !== undefined && browserContextForgotten(error);
+        setUnavailable(contextId === undefined ? false : ended ? "ended" : "unread");
         return true;
       }
     };
     const refresh = async () => {
       // A page that has not changed is asked about less and less often, down
       // to one look every few seconds, so a still page costs next to nothing.
-      if (inFlight || Date.now() < dueAt) return;
+      if (ended || inFlight || Date.now() < dueAt) return;
       inFlight = true;
       try {
         unchangedReads = (await load()) ? 0 : unchangedReads + 1;
@@ -153,8 +163,30 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
       enabled && snapshot !== undefined && String(snapshot.threadId) === String(threadId)
         ? snapshot
         : undefined,
-    unavailable: enabled && unavailable,
+    unavailable: enabled && unavailable !== false,
+    ended: enabled && unavailable === "ended",
   };
+}
+
+/**
+ * Whether a read of one context found it ended. The host answers without a
+ * context where it is not this thread's and window's, or its authority is
+ * gone, and a record that has stopped, expired or failed never leaves that
+ * state. A failure beside a running context says only that an action failed.
+ */
+function browserContextEnded(snapshot: BrowserAutomationSnapshot): boolean {
+  const state = snapshot.context?.state;
+  return state === undefined || state === "stopped" || state === "expired" || state === "failed";
+}
+
+/**
+ * Whether the host refused a read because it holds no such context. It forgets
+ * a context as it ends (closed, expired, its authority gone) and all of them
+ * when Octant starts again, so this is how a page's end is mostly heard of.
+ * Any other failure may be the read itself and is asked again.
+ */
+function browserContextForgotten(error: unknown): boolean {
+  return error instanceof BrowserAutomationClientFailure && error.category === "stale";
 }
 
 export function isBrowserActivity(snapshot: BrowserAutomationSnapshot): boolean {

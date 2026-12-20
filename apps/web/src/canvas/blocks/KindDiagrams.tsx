@@ -14,6 +14,7 @@ import {
   layoutCanvasSwimlane,
   type CanvasDiagramPoint,
 } from "@octant/domain";
+import { useCanvasStill } from "./canvasStill";
 
 /**
  * Sequence and state diagrams, drawn from the same layout every surface uses.
@@ -266,12 +267,13 @@ function stateLabel(block: CanvasStateBlock): string {
 }
 
 export function ErDiagram({ block }: { readonly block: CanvasErBlock }) {
+  const still = useCanvasStill();
   const layout = layoutCanvasEr(block);
   return (
     <figure
       aria-label={erLabel(block)}
       className="canvas-block__diagram canvas-block__kind-diagram"
-      tabIndex={0}
+      tabIndex={still ? undefined : 0}
     >
       <svg
         className="canvas-block__diagram-svg"
@@ -400,13 +402,14 @@ export function ErDiagram({ block }: { readonly block: CanvasErBlock }) {
 }
 
 export function SwimlaneDiagram({ block }: { readonly block: CanvasSwimlaneBlock }) {
+  const still = useCanvasStill();
   const layout = layoutCanvasSwimlane(block);
   const stepLabels = new Map(block.steps.map((step) => [String(step.stepId), step.label]));
   return (
     <figure
       aria-label={swimlaneLabel(block)}
       className="canvas-block__diagram canvas-block__kind-diagram"
-      tabIndex={0}
+      tabIndex={still ? undefined : 0}
     >
       <svg
         className="canvas-block__diagram-svg"
@@ -515,6 +518,7 @@ export function SwimlaneDiagram({ block }: { readonly block: CanvasSwimlaneBlock
 }
 
 export function MindmapDiagram({ block }: { readonly block: CanvasMindmapBlock }) {
+  const still = useCanvasStill();
   const layout = layoutCanvasMindmap(block);
   const childrenOf = new Map<string, string[]>();
   let rootId: string | undefined;
@@ -545,7 +549,7 @@ export function MindmapDiagram({ block }: { readonly block: CanvasMindmapBlock }
     <figure
       aria-label={mindmapLabel(block)}
       className="canvas-block__diagram canvas-block__kind-diagram"
-      tabIndex={0}
+      tabIndex={still ? undefined : 0}
     >
       <svg
         className="canvas-block__diagram-svg"
@@ -558,6 +562,8 @@ export function MindmapDiagram({ block }: { readonly block: CanvasMindmapBlock }
           <path
             className="canvas-block__diagram-edge"
             d={route(edge.points)}
+            // A branch is named by the topic it reaches, so it arrives with it.
+            data-edge-id={edge.childId}
             fill="none"
             key={`${edge.parentId}/${edge.childId}`}
           />

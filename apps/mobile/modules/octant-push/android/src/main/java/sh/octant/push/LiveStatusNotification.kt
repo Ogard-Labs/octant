@@ -135,6 +135,15 @@ object LiveStatusNotificationParser {
       "done" to 4,
     )
 
+  /**
+   * Whether the app may post a status it built itself. Rested work alone
+   * posts no notification, as on the computer: one the computer ended, or the
+   * person removed, does not come back for it. An update of one that is
+   * showing always goes through.
+   */
+  fun appMayPost(status: ParsedLiveStatus, showing: Boolean): Boolean =
+    showing || status.counts.working > 0 || status.counts.needsYou > 0
+
   fun parseFcmData(
     data: Map<String, String>,
     forgottenHosts: Set<String> = emptySet(),
@@ -172,7 +181,6 @@ object LiveStatusNotificationParser {
     if (parseStaleEpochMs(staleAt) == null) return null
     val arrangement = when (root["arrangement"]) {
       "projects" -> "projects"
-      "activity" -> "activity"
       else -> "status"
     }
     val hosts = mutableListOf<ParsedLiveStatus>()
@@ -222,8 +230,7 @@ object LiveStatusNotificationParser {
   }
 
   internal fun widgetRows(hosts: List<ParsedLiveStatus>, arrangement: String): List<WidgetThread> {
-    // The three attention states stay pinned even when the person groups by
-    // Project or asks for recent activity across all their computers.
+    // The three attention states stay pinned even when the person groups by Project.
     return hosts.flatMap { host -> host.rows.map { WidgetThread(host, it) } }
       .sortedWith(
         compareBy<WidgetThread> {

@@ -32,6 +32,11 @@ export interface BrowserPages {
    * is chosen or closed (a new pane, a new row) takes the keyboard back.
    */
   readonly keyboardInRow: RefObject<boolean>;
+  /**
+   * Set as New page is pressed, so the start page that comes to the front
+   * takes the keyboard in its address: the button pressed leaves with its pane.
+   */
+  readonly keyboardInAddress: RefObject<boolean>;
 }
 
 export const BrowserPagesContext = createContext<BrowserPages | undefined>(undefined);

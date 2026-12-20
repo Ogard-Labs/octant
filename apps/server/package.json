@@ -14,6 +14,7 @@
     "canvas:inventory:browser:smoke": "bun src/canvas/canvasInventoryBrowser.smoke.ts",
     "canvas:preview:browser:smoke": "bun src/canvas/canvasPreviewBrowser.smoke.ts",
     "canvas:export:frame:browser:smoke": "bun src/canvas/canvasExportFrameBrowser.smoke.ts",
+    "canvas:deck:export:browser:smoke": "bun src/canvas/canvasDeckExportBrowser.smoke.ts",
     "db:backup": "bun src/maintenanceCli.ts backup",
     "db:rebuild": "bun src/maintenanceCli.ts rebuild",
     "db:remove": "bun src/maintenanceCli.ts remove",
@@ -55,7 +56,9 @@
     "@octant/theme": "workspace:*",
     "@opencode-ai/sdk": "catalog:",
     "ajv": "8.20.0",
+    "animejs": "5.1.0",
     "better-sqlite3": "catalog:",
+    "d3": "7.9.2",
     "effect": "catalog:",
     "jpeg-js": "0.4.4",
     "katex": "0.18.9",
@@ -63,6 +66,7 @@
     "omggif": "1.0.10",
     "playwright-core": "catalog:",
     "pngjs": "7.0.0",
+    "three": "0.187.0",
     "yaml": "catalog:"
   },
   "devDependencies": {

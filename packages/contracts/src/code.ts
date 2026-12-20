@@ -11,7 +11,12 @@ import { AgentProfileId } from "./agentProfile";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { FinishedReceiptId } from "./finishedReceipt";
 import { ThreadReadStateFields } from "./threadReadPositions";
-import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
+import {
+  ThreadActivityFields,
+  ThreadRestFields,
+  ThreadLimitedFields,
+  ThreadTurnFailedFields,
+} from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { GithubRepositoryHost } from "./githubOnboarding";
@@ -515,6 +520,8 @@ export const CodeThread = Schema.Struct({
   restartContinuationOff: Schema.optional(Schema.Literal(true)),
   /** Completed and snoozed rest, shared with Chat and Work; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
+  /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
+  ...ThreadActivityFields,
   /**
    * The person's override: when a person marked this thread Done whatever its
    * delivery target says. It never touches `deliveryTarget`, so a thread whose

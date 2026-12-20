@@ -44,7 +44,7 @@ export function ImageBlock({
   runtime,
 }: {
   readonly block: Pick<CanvasImageBlock, "blockId" | "alt" | "caption"> &
-    Partial<Pick<CanvasImageBlock, "title" | "badge">>;
+    Partial<Pick<CanvasImageBlock, "title" | "badge" | "focus" | "aspect">>;
   readonly runtime: DesignAssetRuntime | undefined;
 }) {
   const [drawn, setDrawn] = useState<Drawn>(
@@ -73,7 +73,30 @@ export function ImageBlock({
   return (
     <figure className="canvas-block__image">
       {drawn.kind === "drawn" ? (
-        <img className="canvas-block__image-picture" src={drawn.url} alt={block.alt} />
+        <img
+          alt={block.alt}
+          className="canvas-block__image-picture"
+          data-aspect={block.aspect}
+          src={drawn.url}
+          // A crop keeps the focus in frame; an aspect draws the picture at it.
+          style={
+            block.focus === undefined && block.aspect === undefined
+              ? undefined
+              : {
+                  ...(block.aspect === undefined
+                    ? {}
+                    : {
+                        aspectRatio: block.aspect.replace(":", " / "),
+                        objectFit: "cover" as const,
+                      }),
+                  ...(block.focus === undefined
+                    ? {}
+                    : {
+                        objectPosition: `${String(block.focus.x)}% ${String(block.focus.y)}%`,
+                      }),
+                }
+          }
+        />
       ) : (
         <div role="img" aria-label={block.alt} className="canvas-block__image-frame">
           <span>{drawn.kind === "loading" ? "Loading image" : "Image unavailable"}</span>

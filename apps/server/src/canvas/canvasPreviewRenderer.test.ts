@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
+  decodeCanvasDefinition,
+} from "@octant/contracts/canvas";
 import {
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
@@ -65,24 +69,24 @@ describe("a running design's page in the preview", () => {
   });
 });
 
-describe("canvas preview page input", () => {
-  const definition = decodeCanvasDefinition({
-    schemaVersion: 1,
-    title: "</script><script>alert(1)</script>",
-    provenance: {
-      hostId: "host-1",
-      projectId: "22222222-2222-4222-8222-222222222222",
-      mode: "chat",
-      threadId: "33333333-3333-4333-8333-333333333333",
-      actor: { kind: "agent", actorId: "44444444-4444-4444-8444-444444444444" },
-      providerInstanceId: "55555555-5555-4555-8555-555555555555",
-      modelId: "model",
-      createdAt: "2026-10-07T00:00:00.000Z",
-    },
-    sourceManifest: [],
-    blocks: [],
-  });
+const definition = decodeCanvasDefinition({
+  schemaVersion: 1,
+  title: "</script><script>alert(1)</script>",
+  provenance: {
+    hostId: "host-1",
+    projectId: "22222222-2222-4222-8222-222222222222",
+    mode: "chat",
+    threadId: "33333333-3333-4333-8333-333333333333",
+    actor: { kind: "agent", actorId: "44444444-4444-4444-8444-444444444444" },
+    providerInstanceId: "55555555-5555-4555-8555-555555555555",
+    modelId: "model",
+    createdAt: "2026-10-07T00:00:00.000Z",
+  },
+  sourceManifest: [],
+  blocks: [],
+});
 
+describe("canvas preview page input", () => {
   it("writes the document into the page as data that cannot close its own block", () => {
     const page = canvasPreviewPageWithInput("<html><head></head><body></body></html>", {
       definition,
@@ -101,6 +105,19 @@ describe("canvas preview page input", () => {
       placement: "thread",
       definition: { title: "</script><script>alert(1)</script>" },
     });
+  });
+
+  it("names the deck the page draws slides for, when it draws a deck", () => {
+    const page = canvasPreviewPageWithInput("<html><head></head><body></body></html>", {
+      definition,
+      theme: "light",
+      placement: "document",
+      deckBlockId: decodeCanvasBlockId("review"),
+    });
+    if (page === undefined) throw new Error("The page was refused.");
+    const start = page.indexOf('id="canvas-preview-data">') + 'id="canvas-preview-data">'.length;
+    const json = page.slice(start, page.indexOf("</script>", start));
+    expect(JSON.parse(json)).toMatchObject({ deckBlockId: "review" });
   });
 
   it("refuses a page without a head", () => {
@@ -242,6 +259,114 @@ describe("picture export of a design", () => {
     });
     expect(log[0]).toBe("scale 1");
     expect(log.some((entry) => entry.includes("pdf"))).toBe(false);
+  });
+
+  describe("a deck's slides", () => {
+    /** A preview page that says it is ready and holds two slides. */
+    function slidesBrowser(log: string[], printsAsDrawn: ReadonlyArray<boolean>) {
+      const tab = {
+        goto: async () => undefined,
+        waitForSelector: async () => undefined,
+        getAttribute: async () => "ready",
+        waitForFunction: async (_check: unknown, selector: unknown) => {
+          log.push(`settle ${String(selector)}`);
+        },
+        waitForTimeout: async () => undefined,
+        evaluate: async (fn: { readonly name: string }, arg: unknown) => {
+          if (fn.name === "readSlidesPrintAsDrawn") {
+            log.push("read print");
+            return printsAsDrawn;
+          }
+          const placed = arg as { readonly slides: ReadonlyArray<string | null> };
+          log.push(
+            `place ${placed.slides.map((slide) => (slide === null ? "drawn" : "picture")).join(" ")}`,
+          );
+          return undefined;
+        },
+        locator: (selector: string) => ({
+          count: async () => 2,
+          nth: (index: number) => ({
+            screenshot: async () => {
+              log.push(`screenshot ${selector} ${String(index)}`);
+              return new Uint8Array([index]);
+            },
+          }),
+        }),
+        pdf: async (options: { readonly preferCSSPageSize?: boolean }) => {
+          log.push(`pdf ${String(options.preferCSSPageSize)}`);
+          return new Uint8Array([37]);
+        },
+      };
+      return {
+        newContext: async (options: { viewport: { width: number; height: number } }) => {
+          log.push(`viewport ${String(options.viewport.width)}x${String(options.viewport.height)}`);
+          return {
+            route: async () => undefined,
+            newPage: async () => tab,
+            close: async () => undefined,
+          };
+        },
+        close: async () => undefined,
+      };
+    }
+
+    async function exportSlides(
+      format: "png" | "pdf",
+      log: string[],
+      printsAsDrawn: ReadonlyArray<boolean> = [],
+    ) {
+      const assets = await mkdtemp(join(tmpdir(), "octant-canvas-export-"));
+      try {
+        await mkdir(join(assets, "canvas-preview"));
+        await writeFile(
+          join(assets, "canvas-preview", "canvas-preview.html"),
+          "<html><head></head><body></body></html>",
+        );
+        const renderer = createPlaywrightCanvasPreviewRenderer({
+          webAssetsPath: assets,
+          executableCandidates: ["/nonexistent/chromium"],
+          executable: async () => true,
+          launch: async () => slidesBrowser(log, printsAsDrawn) as never,
+        });
+        return await renderer.renderPictures({
+          format,
+          theme: "light",
+          subject: { kind: "slides", definition, deckBlockId: decodeCanvasBlockId("review") },
+        });
+      } finally {
+        await rm(assets, { recursive: true, force: true });
+      }
+    }
+
+    it("cuts a 1920 by 1080 picture of each slide once the frames have settled", async () => {
+      const log: string[] = [];
+      await expect(exportSlides("png", log)).resolves.toEqual({
+        kind: "rendered",
+        files: [new Uint8Array([0]), new Uint8Array([1])],
+      });
+      expect(log).toEqual([
+        "viewport 1920x1080",
+        "settle .canvas-deck-print__slide",
+        "screenshot .canvas-deck-print__slide 0",
+        "screenshot .canvas-deck-print__slide 1",
+      ]);
+    });
+
+    it("prints the slides as one page each, a picture only where print would not keep the slide", async () => {
+      const log: string[] = [];
+      await expect(exportSlides("pdf", log, [true, false])).resolves.toEqual({
+        kind: "rendered",
+        files: [new Uint8Array([37])],
+      });
+      expect(log).toEqual([
+        "viewport 1920x1080",
+        "settle .canvas-deck-print__slide",
+        "read print",
+        "screenshot .canvas-deck-print__slide 1",
+        "place drawn picture",
+        "pdf true",
+      ]);
+    });
   });
 
   it("holds each frame's picture inline, with no frame and no way to load anything", () => {

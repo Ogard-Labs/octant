@@ -2809,10 +2809,14 @@
   gap: var(--oct-space-2);
 }
 
+/* In a narrow column (a slide's split layout, a side-by-side pane) the row and
+   its segmented control wrap rather than squeeze a segment past its words. */
 .canvas-board__controls {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--oct-space-1);
   align-items: center;
+  min-width: 0;
 }
 
 /* The group is the toolbar's 28px: its segments are 28px buttons and its
@@ -2821,8 +2825,14 @@
 .canvas-board__zoom-group {
   position: relative;
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   border-radius: var(--oct-radius-sm);
+}
+
+.canvas-board__zoom-group > * {
+  flex: none;
 }
 
 .canvas-board__zoom-group::after {
@@ -3129,6 +3139,11 @@
   display: none;
 }
 
+/* A deck lists its slides as small pictures in order: each the slide drawn
+   as Present draws it, with its number and name beside it and the start of
+   its notes under the name. Two bare rows with the notes at the far edge
+   left the deck's 1000px rows empty in their middle. */
+
 .canvas-deck__list {
   list-style: none;
   margin: 0;
@@ -3146,16 +3161,12 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* Each slide in the list is a small picture of itself, drawn as Present
-   draws it; two bare rows with the notes at the far edge left the deck's
-   1000px rows empty in their middle. */
+/* The slide is drawn 160 by 90; the picture's edge sits outside it. */
 .canvas-deck__thumb {
   flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  box-sizing: content-box;
   width: 160px;
-  aspect-ratio: 16 / 9;
+  height: 90px;
   overflow: hidden;
   border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-inset);
@@ -3175,9 +3186,289 @@
   color: var(--oct-meta);
 }
 
+.canvas-deck__label {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--oct-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .canvas-deck__notes {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* One slide, drawn at 1920 by 1080 and scaled as one picture: the same
+   drawing in a thumbnail, on Present's stage, in the presenter's next-slide
+   view, and on the audience display. */
+
+.canvas-deck-slide {
+  position: relative;
+  overflow: hidden;
+  background: var(--oct-bg);
+  color: var(--oct-fg);
+}
+
+.canvas-deck-slide__design {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* A typed slide's sheet is laid out at half the slide's pixels in the app's
+   type scale and scaled from its corner (`DeckSlide`), so every size here is
+   half what the audience sees: the 36px and 48px margins are the frame kit's
+   72px and 96px. */
+.canvas-deck-slide__sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-4);
+  width: 960px;
+  height: 540px;
+  padding: 36px 48px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  font-family: var(--oct-font-body);
+}
+
+.canvas-deck-slide__sheet :where(h2, p) {
+  margin: 0;
+}
+
+.canvas-deck-slide__header,
+.canvas-deck-slide__footer {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-6);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--oct-meta);
+}
+
+.canvas-deck-slide__count::after {
+  content: attr(data-label);
+}
+
+.canvas-deck-slide__title {
+  flex: none;
+  max-width: 80%;
+  font-family: var(--oct-font-heading, var(--oct-font-body));
+  font-size: var(--oct-text-3xl);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.canvas-deck-slide__takeaway {
+  flex: none;
+  max-width: 80%;
+  font-size: var(--oct-text-xl);
+  line-height: 1.25;
+  color: var(--oct-muted);
+  text-wrap: pretty;
+}
+
+.canvas-deck-slide__body {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.canvas-deck-slide__content {
+  transform-origin: center;
+}
+
+.canvas-deck-slide__mockup {
+  display: grid;
+  place-items: center;
+}
+
+/* Split: the title and takeaway in a column beside the block. */
+.canvas-deck-slide__sheet--split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-8);
+  row-gap: 0;
+}
+
+.canvas-deck-slide__sheet--split > .canvas-deck-slide__header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin-bottom: var(--oct-space-4);
+}
+
+.canvas-deck-slide__sheet--split > .canvas-deck-slide__title {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  max-width: none;
+  margin-bottom: var(--oct-space-4);
+}
+
+.canvas-deck-slide__sheet--split > .canvas-deck-slide__takeaway {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: start;
+  max-width: none;
+}
+
+.canvas-deck-slide__sheet--split > .canvas-deck-slide__body {
+  grid-column: 2;
+  grid-row: 2 / 4;
+}
+
+.canvas-deck-slide__sheet--split > .canvas-deck-slide__footer {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin-top: var(--oct-space-4);
+}
+
+/* Big number: one figure, as large as the scale goes, with what it means. */
+.canvas-deck-slide__body--number {
+  place-items: center start;
+  align-content: center;
+  gap: var(--oct-space-2);
+}
+
+.canvas-deck-slide__number {
+  font-family: var(--oct-font-heading, var(--oct-font-body));
+  font-size: var(--oct-text-4xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-strong);
+  line-height: 1;
+  color: var(--oct-accent-fg);
+}
+
+.canvas-deck-slide__unit {
+  font-size: var(--oct-text-3xl);
+}
+
+.canvas-deck-slide__label {
+  font-size: var(--oct-text-xl);
+  color: var(--oct-muted);
+}
+
+/* Full bleed: the block fills the slide, a picture cropped about its focus,
+   and the words sit on a scrim of the slide's own ground. */
+.canvas-deck-slide__sheet--full-bleed {
+  justify-content: flex-end;
+}
+
+.canvas-deck-slide__body--bleed {
+  position: absolute;
+  inset: 0;
+  place-items: stretch;
+}
+
+.canvas-deck-slide__body--bleed :where(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--canvas-deck-focus, center);
+}
+
+.canvas-deck-slide__sheet--full-bleed > :not(.canvas-deck-slide__body) {
+  position: relative;
+}
+
+.canvas-deck-slide__sheet--full-bleed > .canvas-deck-slide__header {
+  margin-bottom: auto;
+}
+
+.canvas-deck-slide__sheet--full-bleed
+  > :is(.canvas-deck-slide__title, .canvas-deck-slide__takeaway) {
+  max-width: 66%;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in srgb, var(--oct-bg) 88%, transparent);
+}
+
+.canvas-deck-slide__sheet--full-bleed > .canvas-deck-slide__footer {
+  align-self: stretch;
+}
+
+/* Builds: an element still to come is hidden, the one this step brings
+   arrives in its entrance, and the rest are shown. A slide drawn finished
+   (a thumbnail, an export) carries no states. Reduce motion shows each one
+   at once. */
+.canvas-deck-slide [data-build-state="hidden"] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-slide
+    [data-build-state="entering"][data-build-entrance="fade"] {
+    animation: canvas-deck-fade-in var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-slide
+    [data-build-state="entering"][data-build-entrance="rise"] {
+    animation: canvas-deck-build-rise var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-slide
+    [data-build-state="entering"][data-build-entrance="scale"] {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: canvas-deck-build-scale var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-slide
+    [data-build-state="entering"][data-build-entrance="wipe"] {
+    animation: canvas-deck-build-wipe var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+}
+
+@keyframes canvas-deck-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes canvas-deck-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes canvas-deck-build-rise {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+@keyframes canvas-deck-build-scale {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+@keyframes canvas-deck-build-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
 }
 
 /* Present fills the window: the bar, a stage holding the largest 16:9 slide
@@ -3202,12 +3493,13 @@
 
 .canvas-deck-player__body {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: 100%;
   background: var(--oct-surface);
 }
 
 .canvas-deck-player__bar {
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: var(--oct-space-3);
@@ -3219,20 +3511,31 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.canvas-deck-player__position {
+.canvas-deck-player__position,
+.canvas-deck-player__builds {
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
-  margin-right: auto;
 }
 
 .canvas-deck-player__actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
 }
 
+.canvas-deck-player__note {
+  grid-row: 2;
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border);
+  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-2);
+}
+
 .canvas-deck-player__stage {
+  grid-row: 3;
   container-type: size;
   display: grid;
   place-items: center;
@@ -3250,38 +3553,134 @@
   overflow: hidden;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--oct-bg);
 }
 
-/* A mockup or a data block lays out at its device's own width, then scales
-   as one picture to the slide. */
-
-.canvas-deck-player__mockup,
-.canvas-deck-player__data {
-  flex: none;
-  width: 720px;
+/* A transition layers the slide being left under the one arriving: a fade
+   crosses them, a push moves one out as the other comes in, in the direction
+   Present moved. Reduce motion cuts (`TransitionStage` draws no layer to
+   leave), and the rules here sit behind both switches as well. */
+.canvas-deck-player__layers {
+  position: relative;
+  overflow: hidden;
 }
 
-/* A data slide lays out at its own width, up to a page's: at 720px a single
-   figure's tile stretched across the slide with its number at the left. */
-.canvas-deck-player__data {
-  width: max-content;
-  max-width: 720px;
+.canvas-deck-player__layer {
+  position: absolute;
+  inset: 0;
 }
 
-.canvas-deck-player__mockup[data-device="phone"] {
-  width: var(--oct-phone-w);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-player__layers[data-transition="fade"]
+    > [data-layer="shown"] {
+    animation: canvas-deck-fade-in var(--oct-motion-panel) var(--oct-ease-standard) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-player__layers[data-transition="fade"]
+    > [data-layer="leaving"] {
+    animation: canvas-deck-fade-out var(--oct-motion-panel) var(--oct-ease-standard) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-player__layers[data-transition="push"]
+    > [data-layer="shown"] {
+    animation: canvas-deck-push-in var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-deck-player__layers[data-transition="push"]
+    > [data-layer="leaving"] {
+    animation: canvas-deck-push-out var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
 }
 
-.canvas-deck-player__mockup[data-device="tablet"] {
-  width: 520px;
+.canvas-deck-player__layers[data-direction="forward"] {
+  --canvas-deck-push: 100%;
 }
 
-.canvas-deck-player__mockup[data-device="dock-panel"] {
-  width: 320px;
+.canvas-deck-player__layers[data-direction="back"] {
+  --canvas-deck-push: -100%;
+}
+
+@keyframes canvas-deck-push-in {
+  from {
+    translate: var(--canvas-deck-push, 100%) 0;
+  }
+}
+
+@keyframes canvas-deck-push-out {
+  to {
+    translate: calc(var(--canvas-deck-push, 100%) * -1) 0;
+  }
+}
+
+/* The presenter view: the audience's slide goes to its own window, and the
+   presenter keeps this one's slide with the clock, the next slide, and the
+   notes beside it. */
+.canvas-deck-player__body[data-presenter="true"] .canvas-deck-player__stage {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--oct-space-6);
+  place-items: center stretch;
+}
+
+.canvas-deck-player__body[data-presenter="true"] .canvas-deck-player__slide {
+  justify-self: center;
+  width: min(calc(100cqw - 320px - var(--oct-space-6)), calc(100cqh * 16 / 9));
+}
+
+.canvas-deck-player__presenter {
+  align-self: stretch;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--oct-space-4);
+  min-height: 0;
+}
+
+.canvas-deck-player__presenter h3 {
+  margin: 0 0 var(--oct-space-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-meta);
+}
+
+.canvas-deck-player__clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.canvas-deck-player__clock-label {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+.canvas-deck-player__clock-time {
+  font-size: var(--oct-text-2xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-deck-player__next > .canvas-deck-slide {
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+}
+
+.canvas-deck-player__presenter-notes {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.canvas-deck-player__presenter-notes > p {
+  margin: 0;
+  font-size: var(--oct-text-lg);
+  line-height: 1.45;
+  white-space: pre-wrap;
 }
 
 .canvas-deck-player__notes {
+  grid-row: 4;
   max-height: 30vh;
   margin: 0;
   padding: var(--oct-space-3) var(--oct-space-4);
@@ -3290,6 +3689,26 @@
   font-size: var(--oct-text-sm);
   color: var(--oct-fg-2);
   white-space: pre-wrap;
+}
+
+/* The audience's window: the slide alone, as large as the window holds, on
+   the slide's own ground. */
+.canvas-deck-audience-page {
+  margin: 0;
+  overflow: hidden;
+  background: var(--oct-bg);
+}
+
+.canvas-deck-audience-root,
+.canvas-deck-audience {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.canvas-deck-audience {
+  background: var(--oct-bg);
 }
 
 .canvas-flow-board__callout {
@@ -6626,6 +7045,13 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   height: auto;
   padding: var(--oct-space-2);
   gap: var(--oct-space-3);
+}
+
+/* A still map (a slide) draws its pins and stops as marks and rows, laid out
+   as their buttons are. */
+.canvas-map__pin--still,
+.canvas-map__stop-button--still {
+  display: flex;
 }
 
 .canvas-map__stop-index {

@@ -84,4 +84,23 @@ describe("which trailing icons the Browser toolbar folds into More", () => {
       ["status"],
     );
   });
+
+  it("does not count New page among the three icons", () => {
+    const visible = [item("status"), item("hold"), item("new-page"), item("profile")];
+    expect([...foldedTrailing({ rowWidth: 1200, visible, moreHasItems: true })]).toEqual([]);
+    expect([...foldedTrailing({ rowWidth: undefined, visible, moreHasItems: true })]).toEqual([]);
+  });
+
+  it("gives New page its width and folds it after the extensions, before the profile", () => {
+    const visible = [item("hold"), item("extensions"), item("new-page"), item("profile")];
+    const folded = (rowWidth: number) => [
+      ...foldedTrailing({ rowWidth, visible, moreHasItems: true }),
+    ];
+    // Four icons and More beside a 120px address take 414px.
+    expect(folded(414)).toEqual([]);
+    expect(folded(413)).toEqual(["hold"]);
+    expect(folded(377)).toEqual(["hold", "extensions"]);
+    expect(folded(341)).toEqual(["hold", "extensions", "new-page"]);
+    expect(folded(305)).toEqual(["hold", "extensions", "new-page", "profile"]);
+  });
 });

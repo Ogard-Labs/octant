@@ -4,6 +4,7 @@
  * a stylesheet.
  */
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
@@ -153,6 +154,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...WORKFLOW_SHEET_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
+  // A deck's slides in its layouts, and Present open on one.
+  ...CANVAS_DECK_SCENES,
   // Getting a look or a template made, and keeping it.
   ...CANVAS_MAKING_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
@@ -352,6 +355,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-request-gitlab-merge-train" },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
+  // One started page in the side panel: no page row, so New page stands in the toolbar.
+  { id: "browser-new-page" },
   // A recording's poster, an older recording's play mark alone, a screenshot.
   { id: "browser-captures" },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
@@ -382,6 +387,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-menu", open: ".side-panel-bar__add", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
+  // The side panel hidden over a Browser of three pages: a card for each over
+  // the thread, and the same cards at the foot of a pinned Environment column.
+  { id: "shell-browser-cards", waitFor: ".rail-usage-ring" },
+  { id: "shell-browser-cards-docked", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
   // Environment pinned to the thread: the flush column on the pane's line,
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
@@ -403,7 +412,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // it (in the list's place at 760): rows whose long titles wrap, the named
   // filters, and a description, a table and comments in the reading column.
   { id: "linear-issues", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
-  { id: "issues-page", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
+  {
+    id: "issues-page",
+    narrow: true,
+    open: ".work-list__row",
+    // The description's code takes the editor's colours once its engine
+    // loads, after the title it is drawn with.
+    waitFor: ".pr-detail__prose .code-block__pre .mtk1",
+  },
   // The Git pane holding one file in each state it names, with the commit
   // message field and its two buttons.
   { id: "git-pane", narrow: true },

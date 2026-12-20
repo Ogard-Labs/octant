@@ -88,7 +88,7 @@ describe("SidebarRowLayoutDialog", () => {
     expect(previewRowTexts()).toEqual([expect.stringContaining("My actual sidebar thread")]);
   });
 
-  it("names every row's Project and computer in Activity & Status whatever the row height", async () => {
+  it("names every row's Project and computer in the list whatever the row height", async () => {
     const user = userEvent.setup();
     render(<ControlledDialog initialView="activity" />);
     const rows = () => previewRowTexts();
@@ -106,9 +106,9 @@ describe("SidebarRowLayoutDialog", () => {
       expect(row).toMatch(projects);
     }
 
-    // A Projects row sits under its Project on this computer and names only a server.
-    await user.click(screen.getByRole("button", { name: "Projects" }));
-    await user.click(screen.getByRole("button", { name: "Copy from Activity & Status" }));
+    // A Project tree row sits under its Project on this computer and names only a server.
+    await user.click(screen.getByRole("button", { name: "Project tree" }));
+    await user.click(screen.getByRole("button", { name: "Copy from List" }));
     expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
     expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
   });
@@ -211,9 +211,9 @@ describe("SidebarRowLayoutDialog", () => {
     );
     expect(middleFields.slice(0, 2)).toEqual(["project-name", "project-icon"]);
 
-    // Switch to Projects and copy from Activity & Status: Project fields are stripped cleanly.
-    await user.click(screen.getByRole("button", { name: "Projects" }));
-    await user.click(screen.getByRole("button", { name: "Copy from Activity & Status" }));
+    // Switch to Project tree and copy from List: Project fields are stripped cleanly.
+    await user.click(screen.getByRole("button", { name: "Project tree" }));
+    await user.click(screen.getByRole("button", { name: "Copy from List" }));
     expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
       /^Working 4m$/,
     );

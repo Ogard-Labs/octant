@@ -55,6 +55,15 @@ class OctantMessagingService : FirebaseMessagingService() {
 
     fun liveStatusTag(hostId: String): String = "live-status:$hostId"
 
+    /** Whether this computer's ongoing notification is on the phone now. */
+    fun showsLiveStatus(context: Context, hostId: String): Boolean {
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val tag = liveStatusTag(hostId)
+      return manager.activeNotifications.any {
+        it.tag == tag && it.id == LIVE_STATUS_NOTIFICATION_ID
+      }
+    }
+
     fun cancelLiveStatus(context: Context, hostId: String) {
       OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, hostId)
       NotificationManagerCompat.from(context).cancel(liveStatusTag(hostId), LIVE_STATUS_NOTIFICATION_ID)

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createRendererNavigationPolicy,
   installRendererNavigationGuards,
+  PRESENT_AUDIENCE_WINDOW_NAME,
+  presentAudienceWindowOptions,
 } from "./rendererNavigationPolicy";
 
 describe("renderer navigation policy", () => {
@@ -71,5 +73,99 @@ describe("renderer navigation policy", () => {
     // that child window itself, out of reach of the guards installed above, and
     // it could then navigate anywhere.
     expect(openHandler?.({ url: "http://localhost:5173/help" })).toEqual({ action: "deny" });
+  });
+});
+
+describe("Present's audience window", () => {
+  type OpenHandler = (details: { readonly url: string; readonly frameName?: string }) => unknown;
+  const port = () => {
+    let openHandler: OpenHandler | undefined;
+    const children: Array<{
+      on: ReturnType<typeof vi.fn>;
+      open: () => OpenHandler | undefined;
+    }> = [];
+    let childListener: ((child: never) => void) | undefined;
+    const webContents = {
+      on: vi.fn(),
+      setWindowOpenHandler: (handler: OpenHandler) => {
+        openHandler = handler;
+      },
+      presentAudience: {
+        windowOptions: () =>
+          presentAudienceWindowOptions(
+            [
+              { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } },
+              { id: 2, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } },
+            ],
+            1,
+          ),
+        onChildWindow: (listener: (child: never) => void) => {
+          childListener = listener;
+        },
+      },
+    };
+    installRendererNavigationGuards(webContents as never, {
+      developmentUrl: "http://localhost:5173/",
+      packagedRendererPath: "/unused/index.html",
+    });
+    const openChild = () => {
+      let handler: OpenHandler | undefined;
+      const child = {
+        on: vi.fn(),
+        setWindowOpenHandler: (next: OpenHandler) => {
+          handler = next;
+        },
+      };
+      childListener?.(child as never);
+      children.push({ on: child.on, open: () => handler });
+      return children.at(-1);
+    };
+    return { open: (details: Parameters<OpenHandler>[0]) => openHandler?.(details), openChild };
+  };
+
+  it("opens only a blank page under the audience's name, filling the other display", () => {
+    const { open } = port();
+    expect(open({ url: "about:blank", frameName: PRESENT_AUDIENCE_WINDOW_NAME })).toEqual({
+      action: "allow",
+      overrideBrowserWindowOptions: expect.objectContaining({
+        x: 1512,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        fullscreen: true,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      }),
+    });
+    // Any address, or a blank page under any other name, is still refused.
+    expect(
+      open({ url: "http://localhost:5173/", frameName: PRESENT_AUDIENCE_WINDOW_NAME }),
+    ).toEqual({ action: "deny" });
+    expect(open({ url: "about:blank", frameName: "elsewhere" })).toEqual({ action: "deny" });
+    expect(open({ url: "about:blank" })).toEqual({ action: "deny" });
+  });
+
+  it("keeps the audience window on its blank page and lets it open nothing", () => {
+    const child = port().openChild();
+    const prevent = vi.fn();
+    for (const [event, listener] of child?.on.mock.calls ?? []) {
+      expect(["will-navigate", "will-redirect"]).toContain(event);
+      (listener as (event: { preventDefault: () => void }, details: { url: string }) => void)(
+        { preventDefault: prevent },
+        { url: "http://localhost:5173/" },
+      );
+    }
+    expect(prevent).toHaveBeenCalledTimes(2);
+    expect(
+      child?.open()?.({ url: "about:blank", frameName: PRESENT_AUDIENCE_WINDOW_NAME }),
+    ).toEqual({ action: "deny" });
+  });
+
+  it("opens beside the app on the one display there is", () => {
+    expect(
+      presentAudienceWindowOptions(
+        [{ id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } }],
+        1,
+      ),
+    ).toMatchObject({ x: 116, y: 131, width: 1280, height: 720, fullscreen: false });
   });
 });

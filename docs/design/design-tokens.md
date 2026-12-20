@@ -316,8 +316,8 @@ Source: [Spacing](../../DESIGN.md#spacing),
   sits on the content's left edge; every leading icon in the sidebar stands on
   the nav inset (`--oct-nav-inset`), so no row's text begins to the left of
   another's.
-- **Icon columns have one width.** Navigation, the Project tree and the activity
-  feed use the same icon column; the title sits after it. In the recipes the icon
+- **Icon columns have one width.** Navigation, the Project tree and the thread
+  list use the same icon column; the title sits after it. In the recipes the icon
   column is `--oct-icon-lg` wide and the glyph `--oct-icon-md`, centred in it.
 - **Controls on a row share a centreline.** A pane's header, the window's controls, a
   tool's bar and the bottom panel's toolbar are all `--oct-pane-header-h` high, so a

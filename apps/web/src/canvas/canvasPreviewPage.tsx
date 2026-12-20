@@ -18,6 +18,7 @@ import { readDesignBridgeMessage, type DesignRunRuntime } from "./blocks/designR
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { CanvasDocument } from "./CanvasDocument";
+import { DeckPrintSlides } from "./blocks/DeckPrintSlides";
 import { installCanvasLookDeclaredFaces } from "./useCanvasLookFaces";
 import { CanvasPaperContext } from "./canvasPaper";
 
@@ -29,6 +30,9 @@ import { CanvasPaperContext } from "./canvasPaper";
  * document, the theme, and the placement into the page as inert JSON; nothing
  * here talks to the host. When the drawing has settled the page says so on the
  * root element, and the host takes the screenshot only then.
+ *
+ * Given a deck's block, the page draws that deck's slides instead, one
+ * 1920 by 1080 slide after another, for a deck's pictures and its PDF.
  */
 
 interface CanvasPreviewInput {
@@ -40,6 +44,8 @@ interface CanvasPreviewInput {
   readonly lookFonts: ReadonlyArray<CanvasDesignFontFaceResolution>;
   /** Drawn for paper: the host is printing a PDF of this page. */
   readonly paper: boolean;
+  /** The deck whose slides the page draws, instead of the document. */
+  readonly deckBlockId?: CanvasBlockId;
 }
 
 // The host resolved each design's images under the thread's authority before
@@ -53,6 +59,8 @@ const decodeDesignAssets = Schema.decodeUnknownSync(
     }),
   ),
 );
+
+const decodeBlockId = Schema.decodeUnknownSync(CanvasBlockId);
 
 // The host resolved the faces the look declares the same way, for typed
 // blocks; the page adds them from these bytes.
@@ -115,6 +123,7 @@ function readInput(): CanvasPreviewReading {
       readonly designPages?: unknown;
       readonly lookFonts?: unknown;
       readonly paper?: unknown;
+      readonly deckBlockId?: unknown;
     };
     // The host already validated this document; decoding it again keeps the
     // page from drawing anything the contract would not admit.
@@ -144,6 +153,8 @@ function readInput(): CanvasPreviewReading {
       runsOnOpen: true,
     };
     const lookFonts = decodeLookFonts(record.lookFonts ?? []);
+    const deckBlockId =
+      record.deckBlockId === undefined ? undefined : decodeBlockId(record.deckBlockId);
     return {
       kind: "ready",
       input: {
@@ -154,6 +165,7 @@ function readInput(): CanvasPreviewReading {
         designRun,
         lookFonts,
         paper: record.paper === true,
+        ...(deckBlockId === undefined ? {} : { deckBlockId }),
       },
     };
   } catch {
@@ -185,12 +197,20 @@ function CanvasPreviewPage({ input }: { readonly input: CanvasPreviewInput }) {
     <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: input.theme }}>
       <CanvasPaperContext.Provider value={input.paper}>
         <main className="canvas-preview-page">
-          <CanvasDocument
-            definition={input.definition}
-            designAssetRuntime={input.designAssets}
-            designRunRuntime={input.designRun}
-            placement={input.placement}
-          />
+          {input.deckBlockId === undefined ? (
+            <CanvasDocument
+              definition={input.definition}
+              designAssetRuntime={input.designAssets}
+              designRunRuntime={input.designRun}
+              placement={input.placement}
+            />
+          ) : (
+            <DeckPrintSlides
+              deckBlockId={input.deckBlockId}
+              definition={input.definition}
+              designAssetRuntime={input.designAssets}
+            />
+          )}
         </main>
       </CanvasPaperContext.Provider>
     </ThemeSettingsProvider>

@@ -18,6 +18,7 @@ import {
   type PointerEvent,
 } from "react";
 import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
+import { useCanvasStill } from "./canvasStill";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 
 /**
@@ -89,6 +90,9 @@ function clampZoom(zoom: number): number {
  * `+` `-` zoom, `0` fits.
  */
 export function DiagramBoard(props: DiagramBoardProps) {
+  // A still board (a slide) is drawn fitted, with no zoom controls, and
+  // neither the wheel nor a drag moves it.
+  const still = useCanvasStill();
   const [overrides, setOverrides] = useState<ReadonlyMap<string, { x: number; y: number }>>(
     new Map(),
   );
@@ -169,7 +173,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
   // wheel stays unconsumed so the thread keeps scrolling past the board.
   useEffect(() => {
     const svg = svgRef.current;
-    if (svg === null) return;
+    if (svg === null || still) return;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
@@ -177,7 +181,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
     };
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, [zoomBy]);
+  }, [still, zoomBy]);
   const fit = () => setViewport(fitViewport());
 
   const commit = async (nodeId: string, x: number, y: number) => {
@@ -223,7 +227,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
   };
 
   const onBackgroundPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0) return;
+    if (still || event.button !== 0) return;
     capturePointer(event);
     dragRef.current = {
       kind: "pan",
@@ -362,14 +366,16 @@ export function DiagramBoard(props: DiagramBoardProps) {
       onKeyDown={onBoardKeyDown}
       role="group"
     >
-      <div className="canvas-board__controls">
-        <BoardZoomControls
-          onFit={fit}
-          onZoomIn={() => zoomBy(ZOOM_STEP)}
-          onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
-          zoom={viewport.zoom * fitScale}
-        />
-      </div>
+      {still ? null : (
+        <div className="canvas-board__controls">
+          <BoardZoomControls
+            onFit={fit}
+            onZoomIn={() => zoomBy(ZOOM_STEP)}
+            onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
+            zoom={viewport.zoom * fitScale}
+          />
+        </div>
+      )}
       <svg
         className="canvas-block__diagram-svg canvas-board__svg"
         role="presentation"
@@ -406,6 +412,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
             key={group.groupId}
             className="canvas-block__diagram-group"
             data-depth={group.depth}
+            data-group-id={group.groupId}
             data-tone={group.tone}
           >
             <rect x={group.x} y={group.y} width={group.width} height={group.height} rx={8} />
@@ -415,7 +422,7 @@ export function DiagramBoard(props: DiagramBoardProps) {
           </g>
         ))}
         {layout.edges.map((edge) => (
-          <g key={edge.edgeId}>
+          <g data-edge-id={edge.edgeId} key={edge.edgeId}>
             <polyline
               className="canvas-block__diagram-edge"
               data-style={edge.style}

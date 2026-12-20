@@ -9,6 +9,7 @@ import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { PickerGroup } from "@octant/domain";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useEffect, useState } from "react";
 import { CoordinatorWorkerCards } from "../code/CoordinatorWorkersPanel";
 import { modelDisplayName } from "../providers/providerModelLabel";
@@ -108,7 +109,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
           providerInstanceId: String(thread.providerInstanceId),
           modelId: String(thread.modelId),
           createdAt: thread.createdAt,
-          updatedAt: thread.updatedAt,
+          updatedAt: threadActivityTime(thread),
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.completionConfirmed === true ? { workDone: true } : {}),
           ...(thread.coordinatorThreadId === undefined
