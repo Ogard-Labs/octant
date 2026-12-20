@@ -146,6 +146,29 @@ describe("opening Design Studio", () => {
       },
     };
     await openDesignStudio(refused);
-    expect(run.calls).toEqual(["open thread-1", "open thread-1", "new thread"]);
+    // Remembered and named are the same thread here: it is asked once.
+    expect(run.calls).toEqual(["open thread-1", "new thread"]);
+  });
+
+  it("turns to the studio's next thread when the remembered one will not open", async () => {
+    const design = { threadId: "b", canvasId: "canvas-b", title: "Untitled design" };
+    const run = opening(
+      [
+        { threadId: "thread-1", title: "Design Studio" },
+        { threadId: "b", title: "Design Studio" },
+      ],
+      design,
+      visit,
+    );
+    const steps = {
+      ...run.steps,
+      openThread: async (thread: { readonly threadId: string }) => {
+        run.calls.push(`open ${thread.threadId}`);
+        return thread.threadId !== "thread-1";
+      },
+      readDesign: async () => design,
+    };
+    await openDesignStudio(steps);
+    expect(run.calls).toEqual(["open thread-1", "open b", "show canvas-b"]);
   });
 });

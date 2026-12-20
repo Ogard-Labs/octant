@@ -107,10 +107,11 @@ export interface DesignStudioOpening<Row> {
 
 /**
  * Returns to the remembered design, else to the newest open thread the studio
- * named, and makes a new thread only when there is none. The named thread is
- * opened before its design is read: read from Code mode, before the switch to
- * Work, the read found no design and a second "Design Studio" thread was made.
- * A named thread without a design gets one beside it, never a new thread.
+ * named, and makes a new thread only when none of them opens. The named
+ * thread is opened before its design is read: read from Code mode, before the
+ * switch to Work, the read found no design and a second "Design Studio" thread
+ * was made. A named thread without a design gets one beside it, never a new
+ * thread.
  */
 export async function openDesignStudio<
   Row extends DesignStudioThreadRow & { readonly title: string },
@@ -121,8 +122,12 @@ export async function openDesignStudio<
     return;
   }
   // A thread that will not open is as good as gone: the studio starts a new
-  // one, as it does with none, and never leaves the press unanswered.
-  const named = openDesignStudioThreadByName(opening.threads);
+  // one, as it does with none, and never leaves the press unanswered. The
+  // remembered thread is most often the named one too, and one that has just
+  // refused is not asked a second time.
+  const named = openDesignStudioThreadByName(
+    opening.threads.filter((thread) => thread.threadId !== returning?.thread.threadId),
+  );
   if (named === undefined || !(await opening.openThread(named))) {
     await opening.createThread();
     return;
