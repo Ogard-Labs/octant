@@ -415,6 +415,27 @@ describe("AgentsCenter", () => {
     expect(await screen.findByText(summary.task)).toBeInTheDocument();
   });
 
+  it("stays a search with no match until the whole list is back", async () => {
+    const user = userEvent.setup();
+    // A host that narrows by the search itself, so its answer has no rows.
+    const center = vi.fn(async (query: { readonly search?: string }) => ({
+      items: query.search === undefined || query.search === "" ? [summary] : [],
+    }));
+    render(<AgentsCenter client={createClient({ center })} />);
+    expect(await screen.findByText(summary.task)).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox"), "zzqx");
+    await user.click(await screen.findByRole("button", { name: "Clear search" }));
+
+    // The rows on screen still answer the search for a moment: the bar and
+    // the no-match line stay, and the page does not say there are no agents.
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByText("No agent runs match.")).toBeVisible();
+    expect(screen.queryByText(/Agents appear here/)).toBeNull();
+    expect(await screen.findByText(summary.task)).toBeInTheDocument();
+    expect(screen.queryByText("No agent runs match.")).toBeNull();
+  });
+
   it("keeps the rows on screen while a changed filter is in flight", async () => {
     const user = userEvent.setup();
     let settleSecond: ((value: { readonly items: readonly [] }) => void) | undefined;

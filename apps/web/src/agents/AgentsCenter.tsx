@@ -50,6 +50,7 @@ import { useAgentRunControlCommands } from "./useAgentRunControlCommands";
 import {
   useAgentsCenterController,
   type AgentsCenterController,
+  type AgentsListQuestion,
 } from "./useAgentsCenterController";
 import { agentStatusTone, runTimeCell, startedCell, usageCell } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
@@ -219,7 +220,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
                 filter that is already on keeps its bar so it can be cleared. */}
               {controller.list.status === "ready" &&
               controller.list.items.length === 0 &&
-              !filtersAreActive(controller) ? null : (
+              narrowedBy(controller) === "everything" ? null : (
                 <AgentsCenterToolbar
                   controller={controller}
                   savingCanvas={savingCanvas}
@@ -390,15 +391,22 @@ function AgentsCenterViewToggle(props: {
   );
 }
 
-function filtersAreActive(controller: AgentsCenterController): boolean {
-  return (
+/**
+ * What narrows the rows on screen: the controls as they stand now, or else the
+ * question the rows still answer. An emptied search over an answer with no
+ * rows stays a search with no match until the whole list is back.
+ */
+function narrowedBy(controller: AgentsCenterController): AgentsListQuestion {
+  if (
     controller.statusFilter !== "all" ||
     controller.modeFilter !== "all" ||
-    controller.search.trim() !== "" ||
     controller.projectId !== undefined ||
     controller.providerInstanceId !== undefined ||
     controller.parentThreadId !== undefined
-  );
+  ) {
+    return "filters";
+  }
+  return controller.search.trim() === "" ? controller.listAnswers : "search";
 }
 
 function AgentsCenterListBody(props: {
@@ -432,18 +440,11 @@ function AgentsCenterListBody(props: {
     );
   }
   if (controller.visibleItems.length === 0) {
-    const hasActiveFilters = filtersAreActive(controller);
+    const narrowed = narrowedBy(controller);
     // A search or filter with no match says so in one line where the rows
     // were, with the one way back as a link, as every no-match does; the
     // toolbar above stays where it stands.
-    if (hasActiveFilters) {
-      const onlySearch =
-        controller.search.trim() !== "" &&
-        controller.statusFilter === "all" &&
-        controller.modeFilter === "all" &&
-        controller.projectId === undefined &&
-        controller.providerInstanceId === undefined &&
-        controller.parentThreadId === undefined;
+    if (narrowed !== "everything") {
       return (
         <div className="surface-page-empty">
           <OctantEmpty
@@ -460,7 +461,7 @@ function AgentsCenterListBody(props: {
                 type="button"
                 variant="link"
               >
-                {onlySearch ? "Clear search" : "Clear filters"}
+                {narrowed === "search" ? "Clear search" : "Clear filters"}
               </OctantButton>
             }
             layout="line"

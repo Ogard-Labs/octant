@@ -1106,8 +1106,38 @@ describe("AutomationCenter arranging", () => {
 
     expect(await screen.findByText("No automations match.")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    // The rows on screen still answer the search for a moment. The page stays
+    // a list with no match until the whole list is back; it does not turn into
+    // the page of someone with no automations.
     expect(screen.getByLabelText("Search automations")).toHaveValue("");
+    expect(screen.queryByRole("heading", { name: "Suggested automations" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
     expect(await screen.findByRole("list", { name: "Automations" })).toBeVisible();
+    expect(screen.queryByText("No automations match.")).toBeNull();
+  });
+
+  it("says only completed automations are left, with Show completed as the way back", async () => {
+    const finished = automationSummaryFixture({
+      displayName: "One reminder",
+      trigger: { kind: "once", scheduledAt: "2026-08-20T17:00:00.000Z" },
+      nextDueAt: null,
+    } as never);
+    renderCenter({
+      client: fakeClient({
+        list: vi.fn(async () => ({ kind: "automation-list" as const, items: [finished] })),
+      } as Partial<AutomationClient>),
+    });
+
+    // Nothing was searched or filtered, so "No automations match" and a Clear
+    // filters that changes nothing would both be wrong.
+    expect(await screen.findByText("Only completed automations are left.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    const show = screen.getByRole("button", { name: "Show completed" });
+    expect(show).toHaveAttribute("data-variant", "link");
+
+    await userEvent.click(show);
+    expect(await screen.findByRole("list", { name: "Automations" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
   });
 
   it("includes an enabled routine awaiting confirmation under the Needs attention filter", async () => {

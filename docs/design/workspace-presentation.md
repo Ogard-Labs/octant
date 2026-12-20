@@ -265,7 +265,14 @@ says "No Projects match." in the rows' place, with **Clear search** (or
 pages share; a folder mark, a sentence and a 32px button over a near-empty
 page were a second pattern. Automations ("No automations match.") and Agents
 ("No agent runs match.") draw the same line, with **Clear search** when only
-the search narrows the list. Every row is the height of a row with a second
+the search narrows the list. Both judge it by the question the rows on screen
+answer: the search waits for a pause in typing and the host takes a moment,
+so an emptied search stays a list with no match, its toolbar in place, until
+the whole list is back, and never shows the page of someone with no
+automations or agents in between. When the only automations left are
+completed ones, which the list hides, the line says "Only completed
+automations are left." with **Show completed** as its link, since clearing a
+search or a filter would bring none of them back. Every row is the height of a row with a second
 line, the rows' words stand on the content's edge under the search field's
 with their wash 12px past it, the Project being read is named to assistive
 technology rather than filled at rest (a grey first row on arrival read as a
