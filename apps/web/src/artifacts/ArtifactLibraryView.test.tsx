@@ -280,6 +280,12 @@ describe("the artifact gallery", () => {
 
     expect(screen.getByRole("status")).toHaveClass("surface-empty");
     expect(screen.getByLabelText("Search artifacts")).toBeVisible();
+    // The one no-match line, with the way back as a link.
+    expect(screen.getByRole("status")).toHaveTextContent("No artifacts match.");
+    expect(screen.getByRole("button", { name: "Clear search" })).toHaveAttribute(
+      "data-variant",
+      "link",
+    );
   });
 
   it("uses the shared empty state and offers a way back when nothing is shared", async () => {
@@ -300,6 +306,25 @@ describe("the artifact gallery", () => {
     view({}, { canCreate: false });
 
     expect(screen.queryByRole("button", { name: "New artifact" })).not.toBeInTheDocument();
+  });
+
+  it("asks an agent for a new look or template from the header, where the window offers one", async () => {
+    const user = userEvent.setup();
+    const onNewLook = vi.fn();
+    const onNewTemplate = vi.fn();
+    view({ onNewLook, onNewTemplate });
+
+    await user.click(screen.getByRole("button", { name: "New look…" }));
+    expect(onNewLook).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "New template…" }));
+    expect(onNewTemplate).toHaveBeenCalledOnce();
+  });
+
+  it("offers no generator where the window has none", () => {
+    view();
+
+    expect(screen.queryByRole("button", { name: "New look…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New template…" })).not.toBeInTheDocument();
   });
 });
 

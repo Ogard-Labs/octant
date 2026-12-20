@@ -5,7 +5,7 @@ import type {
   ProviderRegistrySnapshot,
 } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -13,6 +13,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import "../settings/octant-instructions.css";
 
 export type UpdateChatSettingsCommand = Extract<
   ChatCommand,
@@ -29,7 +30,11 @@ export interface ChatSettingsViewProps {
   readonly focusedSetting?: string | undefined;
 }
 
+const characterCount = new Intl.NumberFormat("en-US");
+
 export function ChatSettingsView(props: ChatSettingsViewProps) {
+  const personalityId = useId();
+  const personalityCountId = useId();
   const [draft, setDraft] = useState(() => draftFrom(props.settings));
   const [previousSettings, setPreviousSettings] = useState(props.settings);
   // Saved revisions update untouched fields without remounting a focused editor
@@ -337,33 +342,59 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
             value={draft.defaultResearchRouting}
           />
         </SettingRow>
+        {/* The same field as Your instructions and Orchestration above it: the
+            text under its label at the row's width, its count and Save on one
+            line beneath. Saved on blur, with no count, it was the one
+            instructions box on the page that behaved differently. */}
+        <div className="octant-instructions-row">
+          <SettingRow
+            description="The personality new Chat threads start with."
+            htmlFor={personalityId}
+            label="Instructions for new Chat threads"
+            scope="host"
+            focused={props.focusedSetting === "chat-personality"}
+            settingId="chat-personality"
+          >
+            <div className="octant-instructions-field">
+              <OctantTextarea
+                aria-describedby={`chat-personality-description ${personalityCountId}`}
+                disabled={busy}
+                id={personalityId}
+                onChange={(event) => {
+                  const defaultPersonalityInstructions = event.currentTarget.value;
+                  setDraft((current) => ({
+                    ...current,
+                    defaultPersonalityInstructions,
+                  }));
+                }}
+                rows={6}
+                value={draft.defaultPersonalityInstructions}
+              />
+              <div className="octant-instructions-field__foot">
+                <span className="octant-instructions-field__count" id={personalityCountId}>
+                  {characterCount.format(draft.defaultPersonalityInstructions.length)} characters
+                </span>
+                <OctantButton
+                  disabled={
+                    busy ||
+                    draft.defaultPersonalityInstructions.trim() === "" ||
+                    draft.defaultPersonalityInstructions ===
+                      props.settings.defaultPersonalityInstructions
+                  }
+                  onClick={() => void commit({})}
+                  type="button"
+                  variant="secondary"
+                >
+                  Save
+                </OctantButton>
+              </div>
+            </div>
+          </SettingRow>
+        </div>
         <SettingRow
-          description="The personality new Chat threads start with."
-          label="Instructions for new Chat threads"
-          scope="host"
-          focused={props.focusedSetting === "chat-personality"}
-          settingId="chat-personality"
-        >
-          <OctantTextarea
-            aria-label="Instructions for new Chat threads"
-            className="settings-view__text-input"
-            disabled={busy}
-            onBlur={() => void commit({})}
-            onChange={(event) => {
-              const defaultPersonalityInstructions = event.currentTarget.value;
-              setDraft((current) => ({
-                ...current,
-                defaultPersonalityInstructions,
-              }));
-            }}
-            rows={3}
-            value={draft.defaultPersonalityInstructions}
-          />
-        </SettingRow>
-        <SettingRow
-          description="When Octant stops in the middle of an answer, the thread picks it up by itself when Octant opens again."
+          description="A Chat thread that Octant stopped in the middle of an answer picks the answer up when Octant opens again."
           more="Octant may have stopped from a crash, a quit, or a restart of this computer. This applies to every Chat thread, not only new ones. A thread can turn this off from its menu."
-          label="Continue after restart"
+          label="Continue Chat threads after restart"
           scope="mode"
           focused={props.focusedSetting === "chat-restart-continuation"}
           settingId="chat-restart-continuation"
@@ -371,7 +402,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
           <OctantSwitch
             checked={draft.restartContinuation}
             disabled={busy}
-            label="Continue after restart"
+            label="Continue Chat threads after restart"
             onCheckedChange={(restartContinuation) => {
               setDraft((current) => ({ ...current, restartContinuation }));
               void commit({ restartContinuation });

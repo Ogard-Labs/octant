@@ -163,12 +163,12 @@ export function CodeWorkspaceReplace(props: {
       <div className="editor-tools">
         <OctantInput
           aria-label="Replacement text"
+          placeholder="Replace with"
           value={replacement}
           disabled={busy}
           onChange={(event) => setReplacement(event.target.value)}
         />
         <OctantButton
-          size="sm"
           variant="secondary"
           disabled={busy || props.query === "" || props.matches.length === 0}
           onClick={() => void prepare()}
@@ -196,7 +196,6 @@ export function CodeWorkspaceReplace(props: {
             </OctantCollapsible>
           ))}
           <OctantButton
-            size="sm"
             variant="secondary"
             disabled={busy || props.readOnly || preview.length === 0}
             onClick={() => void apply()}

@@ -36,6 +36,12 @@ import {
   type SidePanelAddMenuProps,
 } from "./SidePanelTabBar";
 
+/**
+ * How long New page's request for the keyboard stands. The page it opens
+ * mounts within the press, so this only has to outlast a slow commit.
+ */
+const NEW_PAGE_KEYBOARD_MS = 500;
+
 function unavailableMessage(): string {
   return "The active pane holds no compatible thread. Focus a thread pane to restore its tools.";
 }
@@ -165,6 +171,20 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const entryId = (tab: (typeof barTabs)[number]) =>
     surfaceOf(tab) === "browser" ? (browserPageId ?? tab.id) : tab.id;
   const keyboardInPageRow = useRef(false);
+  // New page hands the keyboard to the address of the page it opens, whose
+  // pane reads the request as it mounts. A press that opened nothing lets the
+  // request lapse, so a start page shown later takes no keyboard unasked.
+  const keyboardInPageAddress = useRef(false);
+  const addressRequest = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(addressRequest.current), []);
+  function newPage() {
+    keyboardInPageAddress.current = true;
+    clearTimeout(addressRequest.current);
+    addressRequest.current = setTimeout(() => {
+      keyboardInPageAddress.current = false;
+    }, NEW_PAGE_KEYBOARD_MS);
+    chooseTool("browser");
+  }
   const displayed = environmentApart(state);
   const front = displayed.active;
   const shown =
@@ -347,8 +367,9 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
               front: tab.id,
               onSelect: props.onSelectSurface,
               onClose: closeTab,
-              onNew: () => chooseTool("browser"),
+              onNew: newPage,
               keyboardInRow: keyboardInPageRow,
+              keyboardInAddress: keyboardInPageAddress,
             }}
           >
             {body}

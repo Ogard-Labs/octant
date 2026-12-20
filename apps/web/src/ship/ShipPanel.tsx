@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { InfoTip, PaneBar } from "../shell/PaneBar";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -21,7 +22,16 @@ export interface ShipPanelProps {
    * destinations even before any destination is enabled.
    */
   readonly allowConfiguration?: boolean;
+  /**
+   * The panel stands in a dialog: it draws the dialog's title block (the
+   * title, what delivery is, and the close mark) in place of its pane bar.
+   * The block is drawn here so its words arrive with the panel.
+   */
+  readonly onCloseDialog?: () => void;
 }
+
+const ABOUT_DELIVERY =
+  "Octant delivers to a destination you already own and runs none of its own. Nothing is routed through Octant, and each delivery is approved on its own.";
 
 export function deliveryToolIsPresent(
   targets: ReadonlyArray<ShipTarget>,
@@ -224,9 +234,18 @@ export function ShipPanel(props: ShipPanelProps) {
 
   return (
     <section aria-label="Delivery" className="ship-panel">
-      <PaneBar title="Delivery">
-        <InfoTip text="Octant delivers to a destination you already own and runs none of its own. Nothing is routed through Octant, and each delivery is approved on its own." />
-      </PaneBar>
+      {props.onCloseDialog === undefined ? (
+        <PaneBar title="Delivery">
+          <InfoTip text={ABOUT_DELIVERY} />
+        </PaneBar>
+      ) : (
+        <OctantDialogHeader
+          description={ABOUT_DELIVERY}
+          onClose={props.onCloseDialog}
+          title="Delivery destinations"
+          titleId="thread-delivery-destinations-title"
+        />
+      )}
 
       {visibleTargets.length === 0 ? (
         allowConfiguration ? (

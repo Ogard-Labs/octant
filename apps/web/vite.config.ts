@@ -26,6 +26,8 @@ const domSetupFiles =
 const domTestFilesWithoutJsx = [
   "src/apple/useAppleSimulatorPaneOffer.test.ts",
   "src/android/useAndroidEmulatorPaneOffer.test.ts",
+  "src/browser/browserCookieImport.test.ts",
+  "src/browser/cookieImportMemory.test.ts",
   "src/code/monacoRuntime.test.ts",
   "src/code/xtermRuntime.test.ts",
   "src/code/xtermLinkReentry.test.ts",

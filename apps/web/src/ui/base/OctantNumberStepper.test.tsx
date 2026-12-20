@@ -92,4 +92,58 @@ describe("OctantNumberStepper as a field", () => {
     await user.type(input, "120{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(90);
   });
+
+  it("says the allowed range while a typed number is past the top, and after the clamp", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <OctantNumberStepper
+        field
+        label="Message wakes per hour"
+        max={99}
+        min={1}
+        onChange={onChange}
+        value={30}
+      />,
+    );
+    const input = screen.getByRole("spinbutton", { name: "Message wakes per hour" });
+    await user.clear(input);
+    await user.type(input, "999999");
+    expect(screen.getByRole("alert")).toHaveTextContent("Up to 99");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("Up to 99");
+    expect(onChange).not.toHaveBeenCalledWith(999999);
+
+    await user.tab();
+    expect(onChange).toHaveBeenLastCalledWith(99);
+    expect(input).toHaveValue(99);
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("alert")).toHaveTextContent("Up to 99");
+
+    await user.click(input);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("names the bottom of the range only once a low number is committed", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <OctantNumberStepper
+        field
+        label="Font size"
+        max={32}
+        min={8}
+        onChange={onChange}
+        suffix="px"
+        value={13}
+      />,
+    );
+    const input = screen.getByRole("spinbutton", { name: "Font size" });
+    await user.clear(input);
+    await user.type(input, "1");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(8);
+    expect(screen.getByRole("alert")).toHaveTextContent("At least 8 px");
+  });
 });

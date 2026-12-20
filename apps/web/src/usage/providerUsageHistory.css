@@ -417,7 +417,7 @@
 .provider-history table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-type-row-label);
 }
 .provider-history th,
 .provider-history td {
@@ -523,4 +523,22 @@
 }
 .provider-history__chart-table table {
   font-size: var(--oct-type-meta);
+}
+/* The provider is words: it reads from the start, as every Usage table's text
+   does, and only the figures stand at the end. */
+.provider-history__chart-table :is(th, td):nth-child(2) {
+  text-align: left;
+  padding-left: var(--oct-space-4);
+}
+
+/* Inside Settings a table is as long as its rows, as every Usage table is: a
+   scroller inside the group cut the chart data mid-row. Six totals stand in
+   two rows of three, so each label holds one line ("Input cache hit rate"
+   wrapped at a sixth of the column). */
+.settings-view :is(.provider-history__table-scroll, .provider-history__chart-table) {
+  max-height: none;
+  scrollbar-gutter: auto;
+}
+.settings-view .provider-history__totals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }

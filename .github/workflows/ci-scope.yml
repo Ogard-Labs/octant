@@ -2,6 +2,10 @@ name: CI scope
 
 on:
   workflow_call:
+    inputs:
+      select_baselines:
+        type: boolean
+        default: false
     outputs:
       jobs:
         value: ${{ jobs.scope.outputs.jobs }}
@@ -13,6 +17,14 @@ on:
         value: ${{ jobs.scope.outputs.node_suites }}
       draw:
         value: ${{ jobs.scope.outputs.draw }}
+      visual_shards:
+        value: ${{ jobs.scope.outputs.visual_shards }}
+      paired:
+        value: ${{ jobs.scope.outputs.paired }}
+      native:
+        value: ${{ jobs.scope.outputs.native }}
+      packaged:
+        value: ${{ jobs.scope.outputs.packaged }}
       windows:
         value: ${{ jobs.scope.outputs.windows }}
 
@@ -29,29 +41,50 @@ jobs:
       macos: ${{ steps.scope.outputs.macos }}
       node_suites: ${{ steps.scope.outputs.node_suites }}
       draw: ${{ steps.scope.outputs.draw }}
+      visual_shards: ${{ steps.pictures.outputs.shards || steps.scope.outputs.visual_shards }}
+      paired: ${{ steps.scope.outputs.paired }}
+      native: ${{ steps.scope.outputs.native }}
+      packaged: ${{ steps.scope.outputs.packaged }}
       windows: ${{ steps.scope.outputs.windows }}
+    env:
+      BEFORE_SHA: ${{ github.event.before }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
           persist-credentials: false
-          # The diff reads complete Git trees. Only the selector and manifests
-          # need file contents in the three workflows that use this job.
+          # The diff reads complete trees. The workspace graph and selection
+          # rules need no installed dependencies.
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /.node-version
             /package.json
             /scripts/ci-scope.ts
+            /scripts/ci-native-scope.ts
             /scripts/package.json
             /apps/*/package.json
             /packages/*/package.json
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version-file: .node-version
+          bun-version: 1.4.4
       - name: Inspect changed paths
         id: scope
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           DESIGN_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'design change') }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/ci-scope.ts
+        run: bun scripts/ci-scope.ts
+      # Only the visual workflow needs the renderer's actual shard assignments,
+      # and only when every changed path names a baseline. The scene list can
+      # import workspace packages, so load it outside the sparse checkout.
+      - uses: actions/checkout@v4
+        if: inputs.select_baselines && steps.scope.outputs.baseline_only == 'true'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          path: visual-inputs
+      - name: Locate the shards that compare the changed pictures
+        id: pictures
+        if: inputs.select_baselines && steps.scope.outputs.baseline_only == 'true'
+        working-directory: visual-inputs
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun scripts/ci-visual-scope.ts

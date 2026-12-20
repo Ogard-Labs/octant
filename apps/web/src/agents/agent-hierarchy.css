@@ -990,9 +990,11 @@
   padding: 0;
 }
 
-.agents-network-access__answers {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-4);
+/* In the dialog the card's heading is the dialog's title, so it takes the
+   title role: at the card's meta size the dialog had no title to read. */
+.agents-network-access__dialog .native-harness-card__head h3 {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.35;
 }

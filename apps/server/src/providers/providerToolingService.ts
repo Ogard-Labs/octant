@@ -137,7 +137,9 @@ export class ProviderToolingService {
           kind: command.kind,
           exitCode: run.exitCode,
           timedOut: run.timedOut,
-          output: redactHostSecrets(run.output),
+          // Codex can warn about its account folder on stderr while printing
+          // a valid JSON list on stdout. Keep diagnostics for failed commands.
+          output: redactHostSecrets(run.exitCode === 0 ? run.stdout : run.stdout + run.stderr),
         });
       }),
     );
@@ -332,7 +334,7 @@ export class ProviderToolingService {
       });
       // The native login command prints the authorization URL, even when it opens the browser.
       const signingIn = plan.command.commandKind === "mcp-login";
-      const output = signingIn ? "" : scrub(run.output, secretValue);
+      const output = signingIn ? "" : scrub(run.stdout + run.stderr, secretValue);
       const succeeded = run.exitCode === 0 && !run.timedOut && !run.startFailed;
       this.#options.record(
         {

@@ -3815,7 +3815,7 @@ describe("useShellController", () => {
 
     await act(async () => result.current.resetNativeBounds());
     expect(nativeHost.resetBounds).toHaveBeenCalledOnce();
-    expect(result.current.announcement).toMatch(/window bounds reset/i);
+    expect(result.current.announcement).toMatch(/window size and position reset/i);
   });
 
   it("announces a native bounds reset rejection without leaving the ready shell", async () => {
@@ -3838,7 +3838,7 @@ describe("useShellController", () => {
     await act(async () => result.current.resetNativeBounds());
 
     expect(nativeHost.resetBounds).toHaveBeenCalledOnce();
-    expect(result.current.announcement).toBe("Unable to reset native window bounds.");
+    expect(result.current.announcement).toBe("Unable to reset the window size and position.");
     expect(result.current.status).toBe("ready");
   });
 

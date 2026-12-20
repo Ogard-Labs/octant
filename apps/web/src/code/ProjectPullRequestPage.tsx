@@ -503,7 +503,6 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 <OctantButton
                   aria-label="Open chat"
                   onClick={() => props.onOpenChat?.(detail)}
-                  size="sm"
                   type="button"
                   variant="secondary"
                 >
@@ -547,7 +546,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   pullRequest={guideTarget}
                   title={title}
                   trigger={<Ellipsis aria-hidden="true" size={16} />}
-                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
                   triggerLabel="More pull request actions"
                 />
               ) : githubUrl === undefined &&
@@ -558,7 +557,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   <OctantTooltip label={`More ${noun} actions`}>
                     <OctantMenuTrigger
                       aria-label={`More ${noun} actions`}
-                      className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                      className={octantButtonClassName({ variant: "ghost", size: "icon" })}
                     >
                       <Ellipsis aria-hidden="true" size={16} />
                     </OctantMenuTrigger>

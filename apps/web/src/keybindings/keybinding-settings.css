@@ -35,14 +35,26 @@
   width: 240px;
 }
 
-.keybinding-settings__json {
-  display: grid;
-  gap: var(--oct-space-1);
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+/* An area the search filtered out stays mounted for the page's links, but
+   takes no room: the page's section rhythm would otherwise draw it as a grid. */
+.settings-view .keybinding-settings__area[hidden] {
+  display: none;
 }
 
-.keybinding-settings__actions {
-  display: flex;
-  gap: var(--oct-space-2);
+/* An action with no chord reads as words in the meta ink with no fill under
+   them, so it does not read as a key called "Not set"; the button's fill comes
+   back under the pointer and on focus, as the button it is. */
+.keybinding-settings__unset {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+}
+
+.settings-view
+  .keybinding-settings__list
+  [data-slot="button"][data-variant="ghost"]:has(> .keybinding-settings__unset):not(
+    :hover,
+    :focus-visible
+  ) {
+  background-color: transparent;
 }

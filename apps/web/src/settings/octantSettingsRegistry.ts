@@ -316,6 +316,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "reduce reduced transparency glass opaque accessibility",
         },
+        {
+          id: settingId("appearance.fonts"),
+          label: "Fonts and sizes",
+          scope: "app",
+          keywords: "fonts font face size text typography interface code terminal",
+        },
       ],
     },
     {
@@ -540,7 +546,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Headings in the thread list",
           scope: "app",
           keywords:
-            "sidebar headings groups grouped sections needs you idle ready for review waiting flat list status",
+            "sidebar headings groups grouped sections needs you idle finished ready for review waiting flat list status",
         },
         {
           id: settingId("sidebar-collapsed"),
@@ -616,6 +622,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Keyboard shortcuts",
           scope: "app",
           keywords: "keybindings keyboard shortcut chord palette zen search rebind json",
+        },
+        {
+          id: settingId("keybindings.json"),
+          label: "Keybindings JSON",
+          scope: "app",
+          keywords: "keybindings file json edit raw text reset all defaults",
         },
         // A key choice, on the page of keys: General is at the thirty-setting cap.
         {
@@ -1067,6 +1079,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "add credential environment variable let through pass through gh_token github token npm aws api key provider",
         },
         {
+          id: settingId("agent-eligible-models"),
+          label: "Agent-eligible models",
+          scope: "host",
+          keywords: "agent eligible models composer several agents fan out multiple models",
+        },
+        {
           id: settingId("opencode-managed-update"),
           label: "OpenCode update",
           scope: "host",
@@ -1228,7 +1246,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("playbook-result-bytes"),
-          label: "Bytes per step result",
+          label: "Step result size",
           scope: "app",
           keywords: "coordinator playbooks playbook step result size bytes limit maximum",
         },
@@ -1596,7 +1614,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("managed-tools-update-check"),
-          label: "Check device tools for updates",
+          label: "Device tools update check",
           scope: "host",
           keywords: "check updates device tools simulator emulator serve-sim serve-avd",
         },
@@ -2170,7 +2188,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-backup"),
-          label: "Snapshot",
+          label: "Backup",
           scope: "host",
           keywords: "snapshot backup restore before risky changes",
         },
@@ -2182,7 +2200,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-export"),
-          label: "Data export",
+          label: "Export my data",
           scope: "host",
           keywords: "export my data download everything this computer holds readable file privacy",
         },
@@ -2229,21 +2247,21 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Browser session permissions",
           scope: "host",
           keywords:
-            "browser delegated child routine terminal session permission grant revoke expiry signed in account",
+            "browser delegated child routine terminal session permission grant revoke expiry signed in account automation permissions",
         },
         {
           id: settingId("browser-download-permissions"),
           label: "Recurring Browser downloads",
           scope: "host",
           keywords:
-            "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry",
+            "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry automation permissions",
         },
         {
           id: settingId("browser-upload-permissions"),
           label: "Recurring Browser uploads",
           scope: "host",
           keywords:
-            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry",
+            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry automation permissions",
         },
         {
           id: settingId("browser-agent-downloads"),
@@ -2644,15 +2662,15 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("reset-layout"),
-          label: "Reset active mode layout",
+          label: "This mode's layout",
           scope: "app",
-          keywords: "reset active mode layout workspace",
+          keywords: "reset active mode layout workspace panes sidebar dock",
         },
         {
           id: settingId("reset-window-bounds"),
-          label: "Reset native window bounds",
+          label: "Window size and position",
           scope: "app",
-          keywords: "reset native window bounds",
+          keywords: "reset window size position native bounds",
           nativeRequired: "nativeBoundsAvailable",
         },
         {

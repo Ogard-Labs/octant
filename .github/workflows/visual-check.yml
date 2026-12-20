@@ -24,16 +24,27 @@ on:
       - .github/workflows/visual-check.yml
       - .github/workflows/ci-scope.yml
       - scripts/ci-scope.ts
+      - scripts/ci-visual-scope.ts
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Checks to run
+        type: choice
+        default: screens
+        options: [screens, paired, all]
 permissions:
   contents: read
 concurrency:
-  group: visual-check-${{ github.ref }}
+  # A later main push might compare only a few baselines or no pictures at
+  # all. Let the earlier strict comparison finish, even on a busy branch.
+  group: visual-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
   scope:
     if: github.event.pull_request.draft != true
     uses: ./.github/workflows/ci-scope.yml
+    with:
+      select_baselines: true
   visual:
     # The pictures are drawn in ten parts at once; the "Visual check" job
     # below reports them as the one required check. Each part has to finish
@@ -48,13 +59,13 @@ jobs:
     # slowest runner seen near 70% of it.
     name: Visual check (${{ matrix.shard }}/10)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.draw == 'true'
+    if: needs.scope.outputs.draw == 'true' && inputs.suite != 'paired'
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: ${{ fromJSON(needs.scope.outputs.visual_shards) }}
     env:
       INTENDED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'design change') }}
     steps:
@@ -131,10 +142,37 @@ jobs:
           path: ${{ runner.temp }}/visual-check
           if-no-files-found: ignore
           retention-days: 14
+  paired:
+    name: Paired Canvas rendered checks
+    needs: scope
+    if: needs.scope.outputs.paired == 'true' || inputs.suite == 'paired' || inputs.suite == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Exercise the shared read-only Canvas in isolated Chrome
+        env:
+          CI: "true"
+          OCTANT_PAIRED_CANVAS_RENDERED: "1"
+          OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
+          OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/paired-canvas
+        run: bun run --cwd apps/web test -- src/canvas/pairedCanvas.chromium.test.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-canvas-rendered
+          path: ${{ runner.temp }}/paired-canvas
+          if-no-files-found: ignore
+          retention-days: 14
   result:
     # The required check. Skipped parts (a pull request that cannot change
     # the screens, or a draft) pass, as the single job's skip did before.
-    name: Visual check
+    # A manual paired-only run skips comparison and has its own check name.
+    name: ${{ inputs.suite == 'paired' && 'Screen comparison (not requested)' || 'Visual check' }}
     needs: [scope, visual]
     # A draft runs nothing, as the single job did; ready_for_review starts it.
     # It runs after a failed or skipped part (the default `success()` would
@@ -144,7 +182,7 @@ jobs:
     # cancelled check does not satisfy the requirement, so it never lets a
     # change through either. A part cancelled while the run goes on is still a
     # failure below.
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && inputs.suite != 'paired' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

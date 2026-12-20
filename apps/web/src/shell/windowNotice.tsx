@@ -1,4 +1,5 @@
 import { Component, createContext, type ReactNode } from "react";
+import type { OctantToastAction } from "../ui/base/OctantToast";
 
 /**
  * What the window's notice stack says about something that belongs to the app
@@ -10,6 +11,8 @@ export interface WindowNotice {
   readonly title: string;
   readonly detail: string;
   readonly tone?: "neutral" | "success" | "warning" | "danger";
+  /** Where the person goes to change it, as the notice's one button. */
+  readonly action?: OctantToastAction;
 }
 
 /** A refusal or failure of something the person asked for. */

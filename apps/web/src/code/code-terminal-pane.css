@@ -75,3 +75,12 @@ html:not([data-octant-reduced-transparency="true"])
 .code-terminal-pane > p[role="status"] {
   padding-right: calc(var(--oct-rail-button-h) + var(--oct-space-4));
 }
+
+/* In the side panel the prompt and the folder line start on the panel's 12px
+   inset with every other tool's text; at 16px the prompt stood 4px further in. */
+.right-utility-dock
+  .code-terminal-pane
+  > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
+.right-utility-dock .terminal-status {
+  padding-inline-start: var(--oct-space-3);
+}

@@ -25,7 +25,7 @@ import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
 import { Fragment, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
-import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
 import { StatusGlyph } from "../ui/StatusGlyph";
 import type { ThreadCheckoutChip, ThreadProviderIdentity } from "../shell/navigationModel";
 
@@ -47,6 +47,16 @@ function morePullRequestsWords(more: number | undefined): string {
 }
 
 /** "pull request #12 open and 15 more pull requests": the mark's name, said once. */
+/**
+ * A pull request's checks in the tooltip, in the words the pull request list
+ * uses ("Checks passing"), not the shared chip's past tense ("Passed").
+ */
+const CHECKS_WORDS = {
+  passing: "checks passing",
+  failing: "checks failing",
+  pending: "checks pending",
+} as const;
+
 function pullRequestWords(pullRequest: ThreadRowPullRequest, more: number | undefined): string {
   return `pull request #${String(pullRequest.identity.number)} ${PULL_REQUEST_STATE_WORD[pullRequest.state]}${morePullRequestsWords(more)}`;
 }
@@ -131,6 +141,21 @@ export interface SidebarThreadRowState {
 export interface SidebarThreadRowEnvironment {
   readonly label: string;
   readonly kind: "local" | "remote";
+}
+
+/**
+ * Whether a row hands its computer to the layout's Environment field. A row in
+ * Status or Activity always does, this computer's included, whatever else the
+ * list holds: a row whose last line came and went with its neighbours did not
+ * match its own preview (maintainer decision, 2026-12-20). A Project tree row
+ * names only a server Project's server, since its heading already says where
+ * the rest run.
+ */
+export function sidebarRowShowsComputer(
+  feed: boolean,
+  environment: SidebarThreadRowEnvironment,
+): boolean {
+  return feed || environment.kind === "remote";
 }
 
 /**
@@ -226,10 +251,11 @@ export function similarTitles(titles: Iterable<string>): ReadonlySet<string> {
 }
 
 /** Keep the last words of a title that has a look-alike in its list. Both
- * parts are still in the row's text: the start gives up whole words when the
- * line runs out of room (`fitTitleWords`), and the ending is never wrapped, so
- * it never shows only its last word beside blank room ("Cart p… size)" for
- * "(phone size)"). Any other title is one run of text, cut at its end. */
+ * parts are still in the row's text: the start gives up letters at its end
+ * when the line runs out of room, down to its first word (`fitTitleWords`),
+ * and the ending is never wrapped, so it never shows only its last word beside
+ * blank room ("Cart p… size)" for "(phone size)"). Any other title is one run
+ * of text, cut at its end. */
 function oneLineTitle(title: string, similar: boolean): ReactNode {
   if (!similar || title.length < 20) return title;
   // A title that was stored cut short ends in an ellipsis, and its last word
@@ -278,91 +304,84 @@ function ellipsisWidth(element: HTMLElement): number {
 }
 
 /**
- * Narrows the title's start to its last whole word that fits with the
- * ellipsis, so the browser's own ellipsis follows that word directly: cut at
- * the line's edge it fell inside a word ("Keep the sidebar scrol…") or after
- * a space ("Keep the sidebar …"). The leftover room is never more than the
- * next word, and it sits after the title, where a short title's room is.
- * When not even the first word fits beside a kept bracketed ending, the start
- * is the ellipsis alone ("…(phone size)"), never a cut word ("Car… (phone
- * size)"); a title with no kept ending keeps the line's own cut. A bracket
- * needs no space after that ellipsis: with it, "… (document size)" was 3px too
- * wide for a 127px line and lost its last bracket with nothing to show it, and
- * one row with the space over one without read as two styles ("tight"). An
- * ending still too long loses its first letters under its own ellipsis
- * ("cut"). A plain last word is not kept at that price: beside "Finished" in
- * the narrowest sidebar a row read "… modes." and named nothing, so the
- * ending gives way and the start takes the line on whole words ("Keep the…").
+ * A look-alike's start shares its line with the kept ending and gives up
+ * letters at its own end, under its own ellipsis, down to its first three
+ * letters: "Cart prot… (phone size)", "Car… (phone size)". When not even those
+ * fit beside the ending, the ending gives way and the whole title is cut at its
+ * end like any other ("Cart prototype (do…"): an ending alone
+ * ("…(phone size)") named no thread. A title with no kept ending is one run of
+ * text the line cuts at its end, so it runs to the 8px before its age; cut
+ * after a whole word, it left up to a word's width blank there ("Keep the…"
+ * stood 59px short of "1d" in the narrowest sidebar).
  */
 function fitHeadWords(title: HTMLElement) {
-  const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
-  head.style.removeProperty("max-width");
-  title.removeAttribute("data-head-gone");
   title.removeAttribute("data-ending-gone");
-  const text = head.firstChild;
+  const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head");
+  if (head !== null) head.style.maxWidth = "";
+  const text = head?.firstChild;
   const range = document.createRange();
-  if (!(text instanceof Text) || typeof range.getBoundingClientRect !== "function") return;
+  if (
+    head === null ||
+    head === undefined ||
+    !(text instanceof Text) ||
+    typeof range.getBoundingClientRect !== "function" ||
+    title.clientWidth <= 0
+  ) {
+    return;
+  }
   const widthTo = (end: number): number => {
     range.setStart(text, 0);
     range.setEnd(text, end);
     return range.getBoundingClientRect().width;
   };
   const room = head.clientWidth;
-  // A kept ending as wide as the line leaves the start no room at all.
-  const crowded = room <= 0 && head !== title && title.clientWidth > 0;
-  if (!crowded && (room <= 0 || widthTo(text.data.length) <= room + 0.5)) return;
+  if (room > 0 && widthTo(text.data.length) <= room + 0.5) return;
+  // Three letters, or a shorter first word: "Car… (phone size)" still names
+  // the thread, while two look-alikes cut at their ends read the same.
+  const space = text.data.indexOf(" ");
+  const kept = Math.min(space > 0 ? space : text.data.length, 3);
   const ellipsis = ellipsisWidth(head);
-  // The widest start that ends on a whole word and leaves the ellipsis room.
-  const wholeWords = (line: number): number | undefined => {
-    let cut: number | undefined;
-    for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
-      const width = widthTo(space);
-      if (width + ellipsis > line) break;
-      cut = Math.ceil(width + ellipsis) + 1;
-    }
-    return cut;
-  };
-  const cut = wholeWords(room);
-  if (cut !== undefined) head.style.maxWidth = `${cut}px`;
-  else if (head === title) return;
-  else if (title.lastElementChild?.textContent?.startsWith(" (") === true) {
-    head.style.maxWidth = "0";
-    for (const fit of ["tight", "cut"]) {
-      title.setAttribute("data-head-gone", fit);
-      if (title.scrollWidth <= title.clientWidth) break;
-    }
-  } else {
+  if (widthTo(kept) + ellipsis > room + 0.5) {
     title.setAttribute("data-ending-gone", "");
-    const line = head.clientWidth;
-    const start = wholeWords(line);
-    const whole = widthTo(text.data.length);
-    if (start !== undefined) head.style.maxWidth = `${start}px`;
-    // One word that fits whole would stand as if it were the whole title.
-    else if (whole <= line) head.style.maxWidth = `${Math.max(0, Math.floor(whole) - 1)}px`;
+    return;
   }
+  // The start ends on its last whole letter that fits, never on a space, and
+  // the ending follows its ellipsis directly: cut by the line alone it read
+  // "Cart …" a letter's slack short of "(document size)".
+  let low = kept;
+  let high = text.data.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (widthTo(middle) + ellipsis <= room + 0.5) low = middle;
+    else high = middle - 1;
+  }
+  let end = low;
+  while (end > kept && text.data[end - 1] === " ") end -= 1;
+  head.style.maxWidth = `${Math.ceil(widthTo(end) + ellipsis)}px`;
 }
 
 /**
- * Fits a one-line title on whole words, and fits it again whenever its room
- * changes: the line's width, or a word, mark or action at the row's end (a
- * row that gained "Finished" kept the fit made for its age and read "Keep
- * th…"; one left by the pointer kept the fit made beside its actions).
+ * Fits a kept ending's title again whenever its room changes: the line's
+ * width, or a word, mark or action at the row's end (a row that gained
+ * "Finished" kept the fit made for its age; one left by the pointer kept the
+ * fit made beside its actions). A title with no kept ending needs no fit.
  */
 function fitTitleWords(title: HTMLSpanElement | null) {
   if (title === null || typeof ResizeObserver === "undefined") return;
   const line = title.parentElement;
-  if (line === null) return;
+  if (line === null || title.querySelector(":scope > .middle-truncated-text__head") === null) {
+    return;
+  }
   const observer = new ResizeObserver(() => fitHeadWords(title));
   // The spacer or the age grows back when the row's hover actions leave, and
   // the title, sized to its fit, does not.
   for (const box of [line, ...line.children]) observer.observe(box);
   return () => {
     observer.disconnect();
-    title.removeAttribute("data-head-gone");
     title.removeAttribute("data-ending-gone");
-    (
-      title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title
-    ).style.removeProperty("max-width");
+    title
+      .querySelector<HTMLElement>(":scope > .middle-truncated-text__head")
+      ?.style.removeProperty("max-width");
   };
 }
 
@@ -605,10 +624,11 @@ export function SidebarThreadRowContent(props: {
       <span className="sidebar-navigation__thread-provider" title={`Worker of ${props.workerOf}`}>
         <WorkerMark coordinatorName={props.workerOf} />
       </span>
-    ) : props.provider === undefined ? (
+    ) : props.provider === undefined || !hasProviderLogo(props.provider.driverKind) ? (
       // A thread with no provider keeps the mark's empty place, so its age
       // ends at the same edge as every other row's and its title has the
-      // same room.
+      // same room. So does a provider with no drawn logo: its letters at the
+      // row's 12px were a 7px "A" nobody could read; the hover card names it.
       <span aria-hidden="true" className="sidebar-navigation__thread-provider" />
     ) : (
       <span className="sidebar-navigation__thread-provider" title={props.provider.displayName}>
@@ -621,9 +641,7 @@ export function SidebarThreadRowContent(props: {
     );
 
   const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string =>
-    checks === undefined || checks === "unknown"
-      ? ""
-      : ` · checks ${CHECK_PRESENTATION[checks].label.toLowerCase()}`;
+    checks === undefined || checks === "unknown" ? "" : ` · ${CHECKS_WORDS[checks]}`;
 
   const renderPullRequestNode = (display: SidebarRowPullRequestDisplay): ReactNode =>
     props.pullRequest === undefined && props.stack === undefined ? null : (
@@ -992,31 +1010,11 @@ export function SidebarThreadRowContent(props: {
       }
     };
 
-    const configuredTitle = layout.lines.middle.find(
-      (item): item is Extract<SidebarRowSlotItem, { readonly field: "title" }> =>
-        item.kind === "field" && item.field === "title",
-    );
-    const keptTop = pruneRenderedLineItems(layout.lines.top, isPopulated);
-    // A first line left with nothing but the time (the Project is not named
-    // because every listed thread is in one) takes the title from the line
-    // below, and the lines under it move up. Seen before this: "5h" alone on
-    // the first line over "Keep the … modes." cut in the middle.
-    const keptTopFields = keptTop.filter((item) => item.kind === "field");
-    const liftTitle =
-      configuredTitle !== undefined &&
-      keptTopFields.length > 0 &&
-      keptTopFields.every((item) => item.field === "time-and-status");
-    const configuredLines: Readonly<Record<SidebarRowLineKey, ReadonlyArray<SidebarRowSlotItem>>> =
-      liftTitle
-        ? {
-            top: [configuredTitle, { kind: "spacer" }, ...keptTopFields],
-            middle: layout.lines.bottom,
-            bottom: [],
-          }
-        : layout.lines;
-    const prunedTop = liftTitle ? configuredLines.top : keptTop;
-    const prunedMiddle = pruneRenderedLineItems(configuredLines.middle, isPopulated);
-    const prunedBottomLine = pruneRenderedLineItems(configuredLines.bottom, isPopulated);
+    // Each line stays where the layout put it; Fit each thread leaves out
+    // only a line that is empty for this thread.
+    const prunedTop = pruneRenderedLineItems(layout.lines.top, isPopulated);
+    const prunedMiddle = pruneRenderedLineItems(layout.lines.middle, isPopulated);
+    const prunedBottom = pruneRenderedLineItems(layout.lines.bottom, isPopulated);
 
     // In fit mode, if middle carries only the provider icon and nothing else
     // for this thread, keep the row compact by folding the provider onto the
@@ -1027,17 +1025,6 @@ export function SidebarThreadRowContent(props: {
       middlePopulatedFields.length === 1 &&
       middlePopulatedFields[0]?.field === "provider" &&
       prunedTop.some((item) => item.kind === "field" && item.field === "title");
-    // The same for a last line that carries only the provider under a title
-    // line: the mark ends the title's line, so such a row is as tall as its
-    // neighbours (measured 71px against 57px with the mark on a third line).
-    const bottomPopulatedFields = prunedBottomLine.filter((item) => item.kind === "field");
-    const foldProviderOntoMiddle =
-      layout.rowHeight === "fit" &&
-      provider !== null &&
-      bottomPopulatedFields.length === 1 &&
-      bottomPopulatedFields[0]?.field === "provider" &&
-      prunedMiddle.some((item) => item.kind === "field" && item.field === "title");
-    const prunedBottom = foldProviderOntoMiddle ? [] : prunedBottomLine;
     // The state's word ends the second line only where that line is drawn
     // without it, and the first otherwise. It never opens or keeps a line, so
     // a thread that starts or stops being in a state does not change its row's
@@ -1074,13 +1061,13 @@ export function SidebarThreadRowContent(props: {
       readonly configured: ReadonlyArray<SidebarRowSlotItem>;
       readonly items: ReadonlyArray<SidebarRowSlotItem>;
     }> = [
-      { key: "top", configured: configuredLines.top, items: prunedTop },
+      { key: "top", configured: layout.lines.top, items: prunedTop },
       {
         key: "middle",
-        configured: configuredLines.middle,
+        configured: layout.lines.middle,
         items: foldProviderOntoTop ? [] : prunedMiddle,
       },
-      { key: "bottom", configured: configuredLines.bottom, items: prunedBottom },
+      { key: "bottom", configured: layout.lines.bottom, items: prunedBottom },
     ];
 
     return (
@@ -1097,8 +1084,7 @@ export function SidebarThreadRowContent(props: {
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
           // The state's word stands in for the provider's folded mark.
           const hasFoldedProvider =
-            (key === "top" && foldProviderOntoTop && provider !== null && wordOn !== "top") ||
-            (key === "middle" && foldProviderOntoMiddle && wordOn !== "middle");
+            key === "top" && foldProviderOntoTop && provider !== null && wordOn !== "top";
           const hasWord = key === wordOn;
           const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasWord;
           if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {

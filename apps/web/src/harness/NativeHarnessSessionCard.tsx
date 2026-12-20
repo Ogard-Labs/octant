@@ -258,12 +258,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         <OctantStatusChip tone={statusTone(view.session.status)}>
           {nativeHarnessStatusLabel(view.session.status)}
         </OctantStatusChip>
-        <OctantButton
-          disabled={busy}
-          onClick={() => void pauseOrResume()}
-          size="sm"
-          variant="outline"
-        >
+        <OctantButton disabled={busy} onClick={() => void pauseOrResume()} variant="outline">
           {paused ? "Resume" : "Pause"}
         </OctantButton>
       </div>

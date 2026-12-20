@@ -1065,21 +1065,25 @@ html[data-octant-reduced-motion="true"]
   font-size: var(--oct-text-xs);
 }
 
-/* A tool's empty state has one action size, the shared state's and a line's
-   alike: 32px, its label the sentence's size. Pull requests' Check again was
-   a 24px small button beside Run and debug's 32px one. A page's empty line
-   wears the same, so one empty page's button is the size of the next;
-   Artifacts' line sits in its list, above File mirroring, and Automations'
-   in its list pane. */
+/* One empty-state action size for tools and pages: 32px, the label the
+   sentence's size (Artifacts' line sits in its list, Automations' in its
+   list pane, Pull requests' in its own list). A no-match link keeps the
+   link's own size. */
 :is(.right-utility-dock__tool, .bottom-utility-panel__content)
   :is(.shell-state [data-slot="empty-content"], .surface-empty__action)
-  > [data-slot="button"],
+  > [data-slot="button"]:not([data-variant="link"]),
 :is(
     .surface-page-empty,
-    :is(.surface__inner, .artifact-library, .automation-center__list-pane) > .surface-empty
+    :is(
+        .surface__inner,
+        .artifact-library,
+        .automation-center__list-pane,
+        .code-project-pull-requests
+      )
+      > .surface-empty
   )
   .surface-empty__action
-  > [data-slot="button"] {
+  > [data-slot="button"]:not([data-variant="link"]) {
   min-height: 32px;
   padding-inline: var(--oct-space-3);
   font-size: var(--oct-text-xs);
@@ -1889,6 +1893,13 @@ html[data-octant-window-inactive="true"] .octant-checkbox:checked {
 }
 .octant-slider:active::-moz-range-thumb {
   cursor: grabbing;
+}
+/* Behind another window the thumb's fill is the control hover, which in dark
+   is close to the card under it: the disc showed only where it crossed the
+   track. It takes the track's ink as its edge. The desktop host alone sets
+   the attribute, so only its engine's thumb is named. */
+html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
+  border-color: var(--octant-divider-strong);
 }
 @media (pointer: coarse) {
   .octant-slider {

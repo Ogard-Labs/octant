@@ -425,6 +425,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           />
         )}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
+        shownStatuses={filters.statuses}
         showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
       />
     </Surface>

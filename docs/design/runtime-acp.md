@@ -780,7 +780,10 @@ in Add provider:
   them secret), passed as `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION`,
   the variables the guide names for the `agent-platform` method; the
   credentials are the host's own Application Default Credentials, which
-  Octant neither reads nor stores.
+  Octant neither reads nor stores. Saving the account's settings without the
+  project or the location says so in one red line under that field, which
+  goes as soon as a value is typed (a warning card under the form named the
+  field from elsewhere).
 
 For the last two, Octant also selects the method on every launch, readiness
 checks included: after `initialize`, it sends ACP `authenticate` with

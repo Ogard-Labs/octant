@@ -109,57 +109,61 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
       }}
     >
       <SurfaceSection label={draft.expectedRevision === undefined ? "New suite" : "Edit suite"}>
-        <Field label="Name">
-          <OctantInput
-            aria-label="Suite name"
-            maxLength={80}
-            onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })}
-            value={draft.name}
-          />
-        </Field>
-        <Field label="Description">
-          <OctantTextarea
-            aria-label="Suite description"
-            maxLength={500}
-            onChange={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
-            rows={2}
-            value={draft.description}
-          />
-        </Field>
-        <Field label="Passing threshold (%)">
-          <OctantInput
-            aria-label="Passing threshold (%)"
-            min={0}
-            max={100}
-            type="number"
-            value={draft.passPercentage}
-            onChange={(event) => setDraft({ ...draft, passPercentage: event.currentTarget.value })}
-          />
-        </Field>
-        <Field label="Suggest in">
-          <OctantSelectField
-            aria-label="Suggestion kind"
-            options={[
-              { id: "chat", label: "Chat" },
-              { id: "work", label: "Work" },
-              { id: "code", label: "Code" },
-            ]}
-            value={draft.kind}
-            onValueChange={(kind) => {
-              if (kind === "chat" || kind === "work" || kind === "code") {
-                setDraft({ ...draft, kind, projectId: "" });
+        <div className="benchmark-editor__fields">
+          <Field label="Name">
+            <OctantInput
+              aria-label="Suite name"
+              maxLength={80}
+              onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })}
+              value={draft.name}
+            />
+          </Field>
+          <Field label="Description">
+            <OctantTextarea
+              aria-label="Suite description"
+              maxLength={500}
+              onChange={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
+              rows={2}
+              value={draft.description}
+            />
+          </Field>
+          <Field label="Passing threshold (%)">
+            <OctantInput
+              aria-label="Passing threshold (%)"
+              min={0}
+              max={100}
+              type="number"
+              value={draft.passPercentage}
+              onChange={(event) =>
+                setDraft({ ...draft, passPercentage: event.currentTarget.value })
               }
-            }}
-          />
-        </Field>
-        <Field label="Suggestion Project">
-          <OctantSelectField
-            aria-label="Suggestion Project"
-            options={[{ id: "none", label: "None" }, ...projectOptions]}
-            value={draft.projectId || "none"}
-            onValueChange={(id) => setDraft({ ...draft, projectId: id === "none" ? "" : id })}
-          />
-        </Field>
+            />
+          </Field>
+          <Field label="Suggest in">
+            <OctantSelectField
+              aria-label="Suggestion kind"
+              options={[
+                { id: "chat", label: "Chat" },
+                { id: "work", label: "Work" },
+                { id: "code", label: "Code" },
+              ]}
+              value={draft.kind}
+              onValueChange={(kind) => {
+                if (kind === "chat" || kind === "work" || kind === "code") {
+                  setDraft({ ...draft, kind, projectId: "" });
+                }
+              }}
+            />
+          </Field>
+          <Field label="Suggest in Project">
+            <OctantSelectField
+              aria-label="Suggest in Project"
+              options={[{ id: "none", label: "None" }, ...projectOptions]}
+              value={draft.projectId || "none"}
+              onValueChange={(id) => setDraft({ ...draft, projectId: id === "none" ? "" : id })}
+            />
+          </Field>
+        </div>
       </SurfaceSection>
 
       <SurfaceSection

@@ -1,6 +1,7 @@
-/* The lead above the groups: the branch at the reading size and weight, then
-   the checkout's state and the thread's pull requests in the body ink, closed
-   off from the groups by the hairline the groups part with. */
+/* The lead above the groups: the branch in the rows' 14px at the medium
+   weight, then the checkout's state and the thread's pull requests in the
+   13px meta line, closed off from the groups by the hairline the groups part
+   with. At 16px the lead stood larger than every row under it. */
 .environment-summary {
   display: grid;
   gap: 2px;
@@ -14,7 +15,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-sm);
   line-height: var(--oct-leading-body);
 }
 
@@ -23,12 +24,22 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.environment-summary__state {
-  color: var(--oct-fg-2);
+.environment-summary > .environment-summary__state {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-snug);
 }
 
 .environment-summary[data-changes="dirty"] .environment-summary__state {
-  color: var(--oct-fg);
+  color: var(--oct-fg-2);
+}
+
+/* An empty pull-request list says so where the rows' names start, past the
+   16px glyph and its gap, not at the caption's edge as a heading would. */
+.environment-card .environment-pull-requests__empty {
+  padding-inline-start: calc(
+    var(--environment-row-inset) + var(--oct-icon-md) + var(--oct-space-2)
+  );
 }
 
 /* Context: the head line, one thin meter, and a row per reported part, on the
@@ -649,4 +660,34 @@
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
+}
+
+@property --environment-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* The panel's foot fades while more of it lies below and draws no fade once
+   it fits or is scrolled to its end, by a scroll timeline. At 900 the sheet
+   cut the Session section at its foot and nothing said there was more. */
+.floating-environment__body:has(.environment-card) {
+  mask-image: linear-gradient(
+    to bottom,
+    var(--oct-fg) calc(100% - var(--environment-fade-bottom)),
+    transparent
+  );
+  animation: environment-fade-bottom linear both;
+  animation-range: calc(100% - var(--oct-space-6)) 100%;
+  animation-timeline: scroll(self block);
+}
+
+@keyframes environment-fade-bottom {
+  from {
+    --environment-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --environment-fade-bottom: 0px;
+  }
 }

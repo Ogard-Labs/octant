@@ -56,8 +56,9 @@ describe("NewThreadProjectList", () => {
     renderList();
     expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
     const current = screen.getByRole("option", { name: /octant/ });
-    expect(current).toHaveTextContent("Current");
-    expect(current).toHaveTextContent("Local · octant");
+    // A folder named as its Project is not said a second time.
+    expect(current).toHaveTextContent("Current · Local");
+    expect(current).not.toHaveTextContent("· octant");
     expect(current).toHaveAttribute("title", "/Users/ada/Code/octant");
     expect(current).not.toHaveTextContent("Enter");
     expect(screen.getByText("Select")).toBeVisible();
@@ -113,6 +114,40 @@ describe("NewThreadProjectList", () => {
     });
     expect(onPick).toHaveBeenCalledTimes(2);
     expect(onPick).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("names a folder only when it differs from its Project's name", () => {
+    renderList({
+      projects: [project("00000000-0000-4000-8000-000000000004", "Site", "/Users/ada/Code/web")],
+      currentProjectId: undefined,
+    });
+    expect(screen.getByRole("option", { name: /Site/ })).toHaveTextContent("Local · web");
+  });
+
+  it("draws each row's shortcut as the palette's keycap", () => {
+    renderList();
+    const shortcut = screen
+      .getByRole("option", { name: /octant/ })
+      .querySelector(".command-palette__shortcut");
+    expect(shortcut).toHaveTextContent(/1$/);
+    expect(shortcut).toHaveAttribute("data-form", "cap");
+  });
+
+  it("says no Project matched where the rows were, offers to clear the search and drops Select", async () => {
+    const user = userEvent.setup();
+    renderList();
+    const box = screen.getByRole("combobox", { name: "Search Projects" });
+    await user.type(box, "zzzz");
+
+    expect(screen.queryByRole("listbox", { name: "Projects" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^No Projects match\./)).toBeVisible();
+    expect(screen.queryByText("Select")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(box).toHaveValue("");
+    expect(box).toHaveFocus();
+    expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
+    expect(screen.getByText("Select")).toBeVisible();
   });
 
   it("offers Add project at the bottom when a handler is supplied", async () => {

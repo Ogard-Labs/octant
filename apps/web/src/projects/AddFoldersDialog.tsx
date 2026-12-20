@@ -1,4 +1,5 @@
 import "../styles/add-folders.css";
+import "../styles/project-folder-fields.css";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectRootsPickerResult } from "@octant/contracts/desktop-bridge";
 import { useEffect, useRef, useState } from "react";

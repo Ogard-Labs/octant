@@ -28,11 +28,16 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import {
+  OctantField,
+  OctantFieldError,
+  OctantFieldGroup,
+  OctantFieldLabel,
+} from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
 import { ConnectAnApp } from "./ConnectAnApp";
 import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
@@ -265,75 +270,9 @@ export function AgentAccessSettingsSection(props: {
   return (
     <SettingsSection title="Agent access">
       <div className="setgroup">
-        <SettingRow
-          description={
-            administration === undefined
-              ? "Agents on other computers on your network that may start work here."
-              : "Let an agent on another computer on your network start and follow work here, within what you choose."
-          }
-          more={
-            administration === undefined
-              ? "You can revoke one from this device; make or change a grant on the computer running Octant."
-              : "It can be a bot or a coding tool. Its approvals wait for you, and it gets Full access only when you choose it for the grant."
-          }
-          label="Agents on other computers"
-          scope="app"
-          settingId="agent-access"
-        >
-          {administration === undefined ? null : (
-            <div className="host-settings__controls">
-              <OctantButton
-                disabled={busy || editing !== undefined}
-                onClick={(event) => {
-                  grantOpener.current = event.currentTarget;
-                  setOneTime(undefined);
-                  setEditing("new");
-                }}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                New agent grant…
-              </OctantButton>
-            </div>
-          )}
-        </SettingRow>
-        {oneTime === undefined ||
-        (oneTime.connectionCode === undefined && oneTime.directKey === undefined) ? null : (
-          <SettingRow
-            description={
-              oneTime.connectionCode === undefined
-                ? "Shown once; copy this direct key now."
-                : "Shown once; the code works for five minutes, then confirm the key it sends below."
-            }
-            label={`Connect ${oneTime.grantName}`}
-            scope="app"
-            settingId="agent-access-code"
-          >
-            <OneTimeCredentials
-              busy={busy}
-              oneTime={oneTime}
-              onDone={() => setOneTime(undefined)}
-              {...(administration === undefined
-                ? {}
-                : { onSignIn: () => void makeSignInCode(oneTime.grantId, oneTime.grantName) })}
-            />
-          </SettingRow>
-        )}
-        {signInCode === undefined ? null : (
-          <SettingRow
-            description="Type it on the app's sign-in page, where it works once."
-            label={`Sign in an app to ${signInCode.grantName}`}
-            scope="app"
-            settingId="agent-access-sign-in-code"
-          >
-            <SignInCodePanel
-              endpoints={endpoints}
-              onDone={() => setSignInCode(undefined)}
-              shown={signInCode}
-            />
-          </SettingRow>
-        )}
+        {/* The grants lead the group, so "No agent has a grant." is its first
+            row, as every empty line in Settings is; under the add row it read
+            as a plain row of its own. */}
         {grants === undefined ? (
           <SettingsState kind="loading">Reading agent grants…</SettingsState>
         ) : grants.length === 0 ? (
@@ -510,7 +449,76 @@ export function AgentAccessSettingsSection(props: {
             )}
           </SettingRow>
         ))}
-        {/* The grants' last row: a card of its own for one button read as a
+        <SettingRow
+          description={
+            administration === undefined
+              ? "Agents on other computers on your network that may start work here."
+              : "Let an agent on another computer on your network start and follow work here, within what you choose."
+          }
+          more={
+            administration === undefined
+              ? "You can revoke one from this device; make or change a grant on the computer running Octant."
+              : "It can be a bot or a coding tool. Its approvals wait for you, and it gets Full access only when you choose it for the grant."
+          }
+          label="Agents on other computers"
+          scope="app"
+          settingId="agent-access"
+        >
+          {administration === undefined ? null : (
+            <div className="host-settings__controls">
+              <OctantButton
+                disabled={busy || editing !== undefined}
+                onClick={(event) => {
+                  grantOpener.current = event.currentTarget;
+                  setOneTime(undefined);
+                  setEditing("new");
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                New agent grant…
+              </OctantButton>
+            </div>
+          )}
+        </SettingRow>
+        {oneTime === undefined ||
+        (oneTime.connectionCode === undefined && oneTime.directKey === undefined) ? null : (
+          <SettingRow
+            description={
+              oneTime.connectionCode === undefined
+                ? "Shown once; copy this direct key now."
+                : "Shown once; the code works for five minutes, then confirm the key it sends below."
+            }
+            label={`Connect ${oneTime.grantName}`}
+            scope="app"
+            settingId="agent-access-code"
+          >
+            <OneTimeCredentials
+              busy={busy}
+              oneTime={oneTime}
+              onDone={() => setOneTime(undefined)}
+              {...(administration === undefined
+                ? {}
+                : { onSignIn: () => void makeSignInCode(oneTime.grantId, oneTime.grantName) })}
+            />
+          </SettingRow>
+        )}
+        {signInCode === undefined ? null : (
+          <SettingRow
+            description="Type it on the app's sign-in page, where it works once."
+            label={`Sign in an app to ${signInCode.grantName}`}
+            scope="app"
+            settingId="agent-access-sign-in-code"
+          >
+            <SignInCodePanel
+              endpoints={endpoints}
+              onDone={() => setSignInCode(undefined)}
+              shown={signInCode}
+            />
+          </SettingRow>
+        )}
+        {/* The group's last row: a card of its own for one button read as a
             second section without a heading. */}
         {administration === undefined ? null : (
           <SettingRow
@@ -534,22 +542,25 @@ export function AgentAccessSettingsSection(props: {
       {administration === undefined ? null : (
         <OctantDialog
           className="settings-form-dialog"
+          describedBy={`${connectTitleId}-description`}
           label="Connect an app"
           labelledBy={connectTitleId}
           onClose={() => setConnecting(false)}
           open={connecting}
           restoreFocus={connectOpener}
         >
-          <h2 className="octant-dialog__title" id={connectTitleId}>
-            Connect an app
-          </h2>
-          <p className="octant-confirmation__description">Pick your app and copy its setup.</p>
+          <OctantDialogHeader
+            description="Pick your app and copy its setup."
+            descriptionId={`${connectTitleId}-description`}
+            title="Connect an app"
+            titleId={connectTitleId}
+          />
           <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
-          <div className="octant-dialog__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={() => setConnecting(false)} type="button">
               Done
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </OctantDialog>
       )}
       {editing === undefined ? null : (
@@ -662,153 +673,216 @@ function GrantForm(props: {
   );
   const [direct, setDirect] = useState(scope?.direct ?? false);
   const [days, setDays] = useState("30");
+  const [daysLeft, setDaysLeft] = useState(false);
+  const titleId = useId();
+  const descriptionId = useId();
   const toggle = <T,>(values: ReadonlyArray<T>, value: T, on: boolean): ReadonlyArray<T> =>
     on
       ? [...values.filter((entry) => entry !== value), value]
       : values.filter((entry) => entry !== value);
   const needsProject = modes.some((mode) => mode !== "chat");
   const dayCount = Number(days);
-  const validationHint =
+  const daysValid = Number.isInteger(dayCount) && dayCount >= 1 && dayCount <= 90;
+  // A typed number of days that cannot be one is said under its field: at
+  // once for a character a number never holds, otherwise once the person
+  // leaves the field, and gone as soon as it is a number Octant takes.
+  const daysProblem =
+    props.initial !== undefined || daysValid || (!daysLeft && /^\d*$/.test(days.trim()))
+      ? undefined
+      : "Enter a whole number of days from 1 to 90.";
+  // Why Make grant waits, in one line at the footer's leading edge.
+  const heldReason =
     name.trim().length === 0
-      ? "Enter a name for this grant."
+      ? "Add a name for this grant."
       : modes.length === 0
-        ? "Choose at least one mode."
+        ? "Choose a mode."
         : needsProject && projects.length === 0
-          ? "Choose at least one Project for Code or Work mode."
-          : props.initial === undefined &&
-              (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > 90)
-            ? "Enter a whole number of days from 1 to 90."
+          ? "Choose a Project for Code or Work."
+          : props.initial === undefined && !daysValid
+            ? "Fix the number of days."
             : undefined;
-  const valid = validationHint === undefined;
+  const valid = heldReason === undefined;
+  const title =
+    props.initial === undefined ? "New agent grant" : `Change ${props.initial.grant.name}`;
 
   return (
-    <SettingsFormDialog
-      description="What an agent on another computer may do here. Its approvals wait for you."
-      onClose={props.onCancel}
-      open
-      pending={props.busy}
-      restoreFocus={props.restoreFocus}
-      problem={
-        validationHint === undefined ? undefined : (
-          <p className="oct-meta" role="status">
-            {validationHint}
-          </p>
-        )
-      }
-      submitDisabled={!valid}
-      submitLabel={props.initial === undefined ? "Make grant" : "Save"}
-      title={props.initial === undefined ? "New agent grant" : `Change ${props.initial.grant.name}`}
-      onSubmit={() => {
-        if (!valid) return;
-        props.onSave({
-          name: name.trim(),
-          days: dayCount,
-          scope: {
-            projects: projects.map((projectId) => decodeProjectId(projectId)),
-            modes,
-            highestLevel: level,
-            threads,
-            tools: AGENT_GRANT_TOOLS.filter((tool) => optIn.includes(tool) || !isOptInTool(tool)),
-            ...(scope?.models === undefined ? {} : { models: scope.models }),
-            limits: scope?.limits ?? DEFAULT_AGENT_GRANT_LIMITS,
-            direct,
-          },
-        });
+    // On the shared dialog frame, 560px wide for a form, so its fields stand
+    // in two columns and the whole grant shows without scrolling at a desktop
+    // size. At 420px one column ran past the 640px cap and scrolled.
+    <OctantDialog
+      className="settings-form-dialog agent-grant-dialog"
+      describedBy={descriptionId}
+      label={title}
+      labelledBy={titleId}
+      onClose={() => {
+        if (!props.busy) props.onCancel();
       }}
+      open
+      restoreFocus={props.restoreFocus}
     >
-      <OctantField>
-        <OctantFieldLabel htmlFor={`${id}-name`}>Name</OctantFieldLabel>
-        <OctantInput
-          id={`${id}-name`}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="For example, Home bot"
-          value={name}
+      <form
+        aria-labelledby={titleId}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!valid) {
+            setDaysLeft(true);
+            return;
+          }
+          props.onSave({
+            name: name.trim(),
+            days: dayCount,
+            scope: {
+              projects: projects.map((projectId) => decodeProjectId(projectId)),
+              modes,
+              highestLevel: level,
+              threads,
+              tools: AGENT_GRANT_TOOLS.filter((tool) => optIn.includes(tool) || !isOptInTool(tool)),
+              ...(scope?.models === undefined ? {} : { models: scope.models }),
+              limits: scope?.limits ?? DEFAULT_AGENT_GRANT_LIMITS,
+              direct,
+            },
+          });
+        }}
+      >
+        <OctantDialogHeader
+          description="What an agent on another computer may do here. Its approvals wait for you."
+          descriptionId={descriptionId}
+          title={title}
+          titleId={titleId}
         />
-      </OctantField>
-      <fieldset className="settings-form-dialog__choices agent-grant-form">
-        <legend>Projects it may work in</legend>
-        {[...props.projectNames].map(([projectId, projectName]) => (
-          <label className="host-settings__controls" key={projectId}>
-            <OctantCheckbox
-              checked={projects.includes(projectId)}
-              onChange={(event) =>
-                setProjects(toggle(projects, projectId, event.currentTarget.checked))
-              }
-            />
-            {projectName}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="settings-form-dialog__choices">
-        <legend>Modes</legend>
-        {AGENT_GRANT_MODES.map((mode) => (
-          <label className="host-settings__controls" key={mode}>
-            <OctantCheckbox
-              checked={modes.includes(mode)}
-              onChange={(event) => setModes(toggle(modes, mode, event.currentTarget.checked))}
-            />
-            {MODE_LABELS[mode]}
-          </label>
-        ))}
-      </fieldset>
-      <OctantField>
-        <OctantFieldLabel htmlFor={`${id}-level`}>Highest access level</OctantFieldLabel>
-        <OctantSelectField
-          id={`${id}-level`}
-          onValueChange={(value) => {
-            const next = AGENT_GRANT_LEVELS.find((entry) => entry === value);
-            if (next !== undefined) fullAccessWarning.guard(next, () => setLevel(next));
-          }}
-          options={AGENT_GRANT_LEVELS.map((entry) => ({ id: entry, label: LEVEL_LABELS[entry] }))}
-          value={level}
-        />
-      </OctantField>
-      {fullAccessWarning.dialog}
-      <OctantField>
-        <OctantFieldLabel htmlFor={`${id}-threads`}>
-          Threads it may read and continue
-        </OctantFieldLabel>
-        <OctantSelectField
-          id={`${id}-threads`}
-          onValueChange={(value) => setThreads(value === "project" ? "project" : "own")}
-          options={[
-            { id: "own", label: "Only threads it started" },
-            { id: "project", label: "Every thread in its Projects" },
-          ]}
-          value={threads}
-        />
-      </OctantField>
-      {AGENT_GRANT_OPT_IN_TOOLS.map((tool) => (
-        <label className="host-settings__controls" key={tool}>
-          <OctantCheckbox
-            checked={optIn.includes(tool)}
-            onChange={(event) => setOptIn(toggle(optIn, tool, event.currentTarget.checked))}
-          />
-          {OPT_IN_TOOL_LABELS[tool]}
-        </label>
-      ))}
-      <label className="host-settings__controls">
-        <OctantCheckbox
-          checked={direct}
-          onChange={(event) => setDirect(event.currentTarget.checked)}
-        />
-        Also allow a direct key, for clients that can only reach a web address
-      </label>
-      {props.initial === undefined ? (
-        <OctantField>
-          <OctantFieldLabel htmlFor={`${id}-days`}>
-            Days until it ends (at most 90)
-          </OctantFieldLabel>
-          <OctantInput
-            id={`${id}-days`}
-            inputMode="numeric"
-            onChange={(event) => setDays(event.target.value)}
-            value={days}
-          />
-        </OctantField>
-      ) : null}
-      <span aria-hidden="true" className="agent-grant-form__more" />
-    </SettingsFormDialog>
+        <OctantFieldGroup className="settings-form-dialog__fields agent-grant-form">
+          <div className="agent-grant-form__pair">
+            <OctantField>
+              <OctantFieldLabel htmlFor={`${id}-name`}>Name</OctantFieldLabel>
+              <OctantInput
+                id={`${id}-name`}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="For example, Home bot"
+                value={name}
+              />
+            </OctantField>
+            {props.initial === undefined ? (
+              <OctantField>
+                <OctantFieldLabel htmlFor={`${id}-days`}>
+                  Days until it ends (at most 90)
+                </OctantFieldLabel>
+                <OctantInput
+                  {...(daysProblem === undefined
+                    ? {}
+                    : { "aria-describedby": `${id}-days-error`, "aria-invalid": true })}
+                  id={`${id}-days`}
+                  inputMode="numeric"
+                  onBlur={() => setDaysLeft(true)}
+                  onChange={(event) => setDays(event.target.value)}
+                  value={days}
+                />
+                {daysProblem === undefined ? null : (
+                  <OctantFieldError id={`${id}-days-error`}>{daysProblem}</OctantFieldError>
+                )}
+              </OctantField>
+            ) : null}
+          </div>
+          <div className="agent-grant-form__pair">
+            <fieldset className="settings-form-dialog__choices">
+              <legend>Projects it may work in</legend>
+              {[...props.projectNames].map(([projectId, projectName]) => (
+                <label className="host-settings__controls" key={projectId}>
+                  <OctantCheckbox
+                    checked={projects.includes(projectId)}
+                    onChange={(event) =>
+                      setProjects(toggle(projects, projectId, event.currentTarget.checked))
+                    }
+                  />
+                  {projectName}
+                </label>
+              ))}
+            </fieldset>
+            <fieldset className="settings-form-dialog__choices">
+              <legend>Modes</legend>
+              {AGENT_GRANT_MODES.map((mode) => (
+                <label className="host-settings__controls" key={mode}>
+                  <OctantCheckbox
+                    checked={modes.includes(mode)}
+                    onChange={(event) => setModes(toggle(modes, mode, event.currentTarget.checked))}
+                  />
+                  {MODE_LABELS[mode]}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+          <div className="agent-grant-form__pair">
+            <OctantField>
+              <OctantFieldLabel htmlFor={`${id}-level`}>Highest access level</OctantFieldLabel>
+              <OctantSelectField
+                id={`${id}-level`}
+                onValueChange={(value) => {
+                  const next = AGENT_GRANT_LEVELS.find((entry) => entry === value);
+                  if (next !== undefined) fullAccessWarning.guard(next, () => setLevel(next));
+                }}
+                options={AGENT_GRANT_LEVELS.map((entry) => ({
+                  id: entry,
+                  label: LEVEL_LABELS[entry],
+                }))}
+                value={level}
+              />
+            </OctantField>
+            <OctantField>
+              <OctantFieldLabel htmlFor={`${id}-threads`}>
+                Threads it may read and continue
+              </OctantFieldLabel>
+              <OctantSelectField
+                id={`${id}-threads`}
+                onValueChange={(value) => setThreads(value === "project" ? "project" : "own")}
+                options={[
+                  { id: "own", label: "Only threads it started" },
+                  { id: "project", label: "Every thread in its Projects" },
+                ]}
+                value={threads}
+              />
+            </OctantField>
+          </div>
+          {fullAccessWarning.dialog}
+          <fieldset className="settings-form-dialog__choices">
+            <legend>It may also</legend>
+            {AGENT_GRANT_OPT_IN_TOOLS.map((tool) => (
+              <label className="host-settings__controls" key={tool}>
+                <OctantCheckbox
+                  checked={optIn.includes(tool)}
+                  onChange={(event) => setOptIn(toggle(optIn, tool, event.currentTarget.checked))}
+                />
+                {OPT_IN_TOOL_LABELS[tool]}
+              </label>
+            ))}
+            <label className="host-settings__controls">
+              <OctantCheckbox
+                checked={direct}
+                onChange={(event) => setDirect(event.currentTarget.checked)}
+              />
+              Also allow a direct key, for clients that can only reach a web address
+            </label>
+          </fieldset>
+          <span aria-hidden="true" className="agent-grant-form__more" />
+        </OctantFieldGroup>
+        <OctantDialogFooter {...(valid ? {} : { reason: heldReason, reasonId: `${id}-reason` })}>
+          <OctantButton
+            disabled={props.busy}
+            onClick={props.onCancel}
+            type="button"
+            variant="outline"
+          >
+            Cancel
+          </OctantButton>
+          <OctantButton
+            {...(valid ? {} : { "aria-describedby": `${id}-reason` })}
+            disabled={props.busy || !valid}
+            type="submit"
+          >
+            {props.initial === undefined ? "Make grant" : "Save"}
+          </OctantButton>
+        </OctantDialogFooter>
+      </form>
+    </OctantDialog>
   );
 }
 

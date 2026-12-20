@@ -193,8 +193,7 @@ import { LOCAL_HOST_ID, decodeHostId, type HostId } from "@octant/contracts/host
 import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
 import { buildCanvasCreationContext } from "./canvas/buildCanvasCreationContext";
 import {
-  designStudioVisitToReturnTo,
-  openDesignStudioThreadByName,
+  openDesignStudio as openDesignStudioFlow,
   readDesignStudioVisit,
   rememberDesignStudioVisit,
 } from "./canvas/studio/designStudioReturn";
@@ -687,6 +686,7 @@ import { useDockReferences } from "./app/dockReferences";
 import { useDockToolCapabilities } from "./shell/useDockToolCapabilities";
 import type { DockToolCapabilities } from "./shell/dockToolAvailability";
 import { restoreBrowserCard } from "./threadActivity/browserCardActivity";
+import { threadBrowserPagesOf, type ThreadBrowserPages } from "./shell/threadBrowserPages";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
@@ -5412,6 +5412,10 @@ function LaunchedShell(
       (tab) =>
         tab.surface === "browser" && (tab.id === "browser" || tab.browserContextId === undefined),
     );
+  // Any page of the thread's Browser in the panel means the rest stand in its
+  // page row, so none of them needs a picture-in-picture card.
+  const browserPagesInDock =
+    dockOpen && !panelHeld && dockShownTabs.some((tab) => tab.surface === "browser");
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
     activeBottomSurface?.id === "browser" &&
@@ -6924,6 +6928,10 @@ function LaunchedShell(
   ]);
 
   function closeDock() {
+    // Hiding the panel that shows the Browser minimizes it: each of its pages
+    // shows its card again, one the person dismissed earlier included. A panel
+    // showing another tool hides no page, so it brings no card back.
+    if (dockThread !== undefined && browserPagesInDock) restoreBrowserCard(dockThread.threadId);
     pendingDockFocus.current = dockOpener.current;
     setPanelAskedIn(undefined);
     setActivePaneDockVisible(false);
@@ -7086,6 +7094,10 @@ function LaunchedShell(
           keepShells &&
           (activeMode === "work" || press.tabIds.some((tabId) => tabId !== surface))
         ) {
+          // The panel goes out of sight with its Browser, as when it is closed.
+          if (dockThread !== undefined && browserPagesInDock) {
+            restoreBrowserCard(dockThread.threadId);
+          }
           setActivePaneDockVisible(false);
           return;
         }
@@ -7143,6 +7155,39 @@ function LaunchedShell(
     widenDockFor(surface);
     setActivePaneDockVisible(true);
     changeDockTiles((state) => openUtilityTabState(state, surface));
+  }
+  /**
+   * Shows one page of a thread's Browser in the side panel, as the page's
+   * picture-in-picture card asks. The panel describes the focused pane's
+   * thread, so a card in another pane of a split focuses its pane first, as
+   * that pane's own buttons do, and its page shows once the panel is that
+   * thread's. A thread the panel cannot describe brings up its Browser the
+   * way its pane always has.
+   */
+  function openThreadBrowserPage(input: {
+    readonly paneId: PaneId;
+    readonly threadId: string;
+    readonly tabId: string;
+  }) {
+    if (String(activePaneId) !== String(input.paneId)) {
+      focusPaneThenShow(input.paneId, { kind: "page", page: input });
+      return;
+    }
+    if (
+      !placeDockBrowser(input.threadId) ||
+      !dockState.tabs.some((tab) => tab.id === input.tabId && tab.surface === "browser")
+    ) {
+      controller.openThreadBrowser({ paneId: input.paneId, threadId: input.threadId });
+      return;
+    }
+    if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
+    // The bottom panel holding a Browser keeps the side panel's pages out of
+    // sight, as when a tool's button opens that tool beside it.
+    closeBottomPanelHolding("browser");
+    widenDockFor("browser");
+    setPanelHeldBack(false);
+    setActivePaneDockVisible(true);
+    selectDockTab(input.tabId);
   }
   /**
    * Hides the Browser from the side panel without closing its tab or ending
@@ -8250,6 +8295,7 @@ function LaunchedShell(
       openThreadSearch,
       openSearchResult: openSearchHit,
       openThreadBrowser: controller.openThreadBrowser,
+      openThreadBrowserPage,
       openWorkThread: controller.openWorkThread,
       openWrittenDocument,
       persistBottomPanelPresentation,
@@ -8658,6 +8704,21 @@ function LaunchedShell(
     (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen)) &&
     !(panelHeld && dockSplit.environmentTabId === undefined);
   const dockEnvironmentOpen = dockSplit.environmentTabId !== undefined;
+  // Each thread's Browser pages for its picture-in-picture cards, without the
+  // thread whose Browser the panel shows now. The list keeps its identity
+  // while no page changes, so a tab choice or a split drag re-renders no
+  // thread pane.
+  const keptThreadBrowserPages = useRef<ThreadBrowserPages>(undefined);
+  const browserPagesShown = dockPresentedOpen && browserPagesInDock ? dockThreadKey : undefined;
+  const threadBrowserPages = useMemo(() => {
+    const next = threadBrowserPagesOf(
+      dockStatesByThread,
+      browserPagesShown,
+      keptThreadBrowserPages.current,
+    );
+    keptThreadBrowserPages.current = next;
+    return next;
+  }, [browserPagesShown, dockStatesByThread]);
   // An existing column can lend its space to inspection. A hidden panel
   // stays hidden, and inspection never opens a modal sheet.
   const dockColumnOpen =
@@ -8745,13 +8806,18 @@ function LaunchedShell(
   // first focuses that pane and then shows Environment or the panel for its
   // thread; it never hides one, because nothing of that thread's was on screen
   // to hide. Focusing a pane is a host command, so the press waits for the pane
-  // to become the active one.
+  // to become the active one. A Browser page's card over such a pane waits the
+  // same way for its page.
   const pendingPaneTool = useRef<{
     readonly paneId: string;
     readonly show:
-      | { readonly kind: "tool"; readonly surface: RightUtilityDockSurfaceId }
-      | { readonly kind: "panel"; readonly panel: ThreadPanel };
-    readonly opener: HTMLElement;
+      | {
+          readonly kind: "tool";
+          readonly surface: RightUtilityDockSurfaceId;
+          readonly opener: HTMLElement;
+        }
+      | { readonly kind: "panel"; readonly panel: ThreadPanel; readonly opener: HTMLElement }
+      | { readonly kind: "page"; readonly page: Parameters<typeof openThreadBrowserPage>[0] };
     readonly at: number;
   }>(undefined);
   const [pendingPaneToolRevision, setPendingPaneToolRevision] = useState(0);
@@ -8773,7 +8839,7 @@ function LaunchedShell(
       else toggleDockTool(surface, opener);
       return;
     }
-    focusPaneThenShow(paneId, { kind: "tool", surface }, opener);
+    focusPaneThenShow(paneId, { kind: "tool", surface, opener });
   }
   /**
    * Shows the bottom panel with the tabs this thread keeps there (an empty
@@ -8829,14 +8895,13 @@ function LaunchedShell(
       else toggleBottomPanel();
       return;
     }
-    focusPaneThenShow(paneId, { kind: "panel", panel }, opener);
+    focusPaneThenShow(paneId, { kind: "panel", panel, opener });
   }
   function focusPaneThenShow(
     paneId: PaneId,
     show: NonNullable<typeof pendingPaneTool.current>["show"],
-    opener: HTMLElement,
   ) {
-    const pending = { paneId: String(paneId), show, opener, at: performance.now() };
+    const pending = { paneId: String(paneId), show, at: performance.now() };
     pendingPaneTool.current = pending;
     setPendingPaneToolRevision((revision) => revision + 1);
     // A focus the host refused leaves nothing waiting: the tool must not open
@@ -8852,9 +8917,11 @@ function LaunchedShell(
     // A pane that took seconds to focus was focused for another reason.
     if (performance.now() - pending.at > 2000) return;
     if (pending.show.kind === "tool") {
-      actions.showDockToolFromRest(pending.show.surface, pending.opener);
+      actions.showDockToolFromRest(pending.show.surface, pending.show.opener);
+    } else if (pending.show.kind === "panel") {
+      actions.showPanelFromRest(pending.show.panel, pending.show.opener);
     } else {
-      actions.showPanelFromRest(pending.show.panel, pending.opener);
+      actions.openThreadBrowserPage(pending.show.page);
     }
   }, [actions, activePaneId, dockToolButtonsKey, pendingPaneToolRevision]);
   // Use the window's existing read. The live thread can signal a new request
@@ -8953,7 +9020,10 @@ function LaunchedShell(
         ? "inbox"
         : todosOpen
           ? "todos"
-          : workBoardOpen || codeBoardOpen
+          : // To review is one of the Board's views, so the Board is the place
+            // shown; without it the rail marked no page there. Chat has no
+            // Board: there To review is Home's (see homeActive).
+            workBoardOpen || codeBoardOpen || (reviewOpen && activeMode !== "chat")
             ? "thread-board"
             : codePullRequestsOpen
               ? "pull-requests"
@@ -10252,129 +10322,178 @@ function LaunchedShell(
     setArtifactLibraryOpen(true);
   }
 
-  // Returns to the last Design Studio thread while it is open; otherwise starts
-  // a fresh thread paired with a blank Design Studio artboard.
+  // Returns to the last Design Studio thread while it is open, else to the
+  // studio's newest open thread; otherwise starts a fresh thread paired with a
+  // blank Design Studio artboard (designStudioReturn.ts holds the order).
   async function openDesignStudio(): Promise<void> {
     closeWorkspaceReaders();
-    const returning = designStudioVisitToReturnTo(
-      readDesignStudioVisit(),
-      chatController.navigation,
-    );
-    if (returning !== undefined) {
-      const { thread, visit } = returning;
-      const reopened = await controller.openChatThread(
-        decodeChatThreadId(thread.threadId),
-        thread.title,
-        ...(thread.projectId === undefined ? [] : [decodeProjectId(thread.projectId)]),
-      );
-      if (reopened) {
-        showCanvasBesideThread("chat", visit.threadId, {
-          canvasId: visit.canvasId,
-          title: visit.title,
-        });
-        return;
+    const createCanvas = canvasClient?.create;
+    // Draws a blank artboard beside a thread that is open and has none.
+    const createDesign = async (threadId: ChatThreadId, projectId: ProjectId | null) => {
+      if (createCanvas === undefined) return;
+      const context = buildCanvasCreationContext({
+        hostId: LOCAL_HOST_ID,
+        mode: "chat",
+        originThreadId: threadId,
+        projectId,
+      });
+      try {
+        const created = await createCanvas(
+          decodeCanvasCreateRequest({
+            schemaVersion: 1,
+            kind: "canvas-create",
+            requestId: globalThis.crypto.randomUUID(),
+            intent: "template",
+            templateId: "design-studio",
+            hostId: context.hostId,
+            mode: context.mode,
+            workspace: context.workspace,
+            originThreadId: context.originThreadId,
+            title: "Untitled design",
+            sourceManifest: context.sourceManifest,
+            requestedAuthority: context.requestedAuthority,
+          }),
+        );
+        if (created.kind === "accepted") {
+          rememberDesignStudioVisit({
+            threadId: String(threadId),
+            canvasId: String(created.card.canvasId),
+            title: created.card.title,
+          });
+          openCanvasInSidebar(created.card);
+        }
+      } catch {
+        // The thread is already open; the person can still prompt the agent to create a design.
       }
-    }
-    const named =
-      returning === undefined ? openDesignStudioThreadByName(chatController.navigation) : undefined;
-    if (named !== undefined && canvasClient !== undefined) {
-      const design = await canvasClient
-        .threadReferenceCards({
-          mode: "chat",
-          threadId: named.threadId,
-          projectId: named.projectId === undefined ? null : decodeProjectId(named.projectId),
-        })
-        .then((outcome) => outcome.cards.find((card) => card.status === "ready"))
-        .catch(() => undefined);
-      if (
-        design !== undefined &&
-        (await controller.openChatThread(
-          decodeChatThreadId(named.threadId),
-          named.title,
-          ...(named.projectId === undefined ? [] : [decodeProjectId(named.projectId)]),
-        ))
-      ) {
-        const visit = {
-          threadId: named.threadId,
-          canvasId: String(design.canvasId),
-          title: design.title,
-        };
+    };
+    await openDesignStudioFlow({
+      visit: readDesignStudioVisit(),
+      threads: chatController.navigation,
+      openThread: (thread) =>
+        controller.openChatThread(
+          decodeChatThreadId(thread.threadId),
+          thread.title,
+          ...(thread.projectId === undefined ? [] : [decodeProjectId(thread.projectId)]),
+        ),
+      readDesign: async (thread) => {
+        const card = await canvasClient
+          ?.threadReferenceCards({
+            mode: "chat",
+            threadId: thread.threadId,
+            projectId: thread.projectId === undefined ? null : decodeProjectId(thread.projectId),
+          })
+          .then((outcome) => outcome.cards.find((candidate) => candidate.status === "ready"));
+        return card === undefined
+          ? undefined
+          : { threadId: thread.threadId, canvasId: String(card.canvasId), title: card.title };
+      },
+      showDesign: (visit) => {
         rememberDesignStudioVisit(visit);
         showCanvasBesideThread("chat", visit.threadId, visit);
-        return;
-      }
-    }
-    const createCanvas = canvasClient?.create;
-    if (createCanvas === undefined) {
-      createChat();
-      return;
-    }
-    const candidateChatProjectId =
-      controller.workspace === undefined
-        ? undefined
-        : activePaneContext(controller.workspace, "chat").projectId;
-    const activeChatProjectId =
-      candidateChatProjectId !== undefined &&
-      candidateChatProjectId !== null &&
-      projectController.projects.some(
-        (candidate) =>
-          candidate.id === candidateChatProjectId &&
-          candidate.type === "chat" &&
-          candidate.lifecycle === "active",
-      )
-        ? candidateChatProjectId
-        : undefined;
-    const createdThread = await chatController.execute({
-      kind: "create-chat-thread",
-      title: "Design Studio",
-      ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
-    });
-    if (createdThread?.kind !== "thread-created") {
-      createChat();
-      return;
-    }
-    const thread = createdThread.thread;
-    const opened = await controller.openChatThread(
-      thread.id,
-      thread.title,
-      ...(thread.projectId === null || thread.projectId === undefined ? [] : [thread.projectId]),
-    );
-    if (!opened) return;
-    const context = buildCanvasCreationContext({
-      hostId: LOCAL_HOST_ID,
-      mode: "chat",
-      originThreadId: thread.id,
-      projectId: thread.projectId ?? null,
-    });
-    try {
-      const created = await createCanvas(
-        decodeCanvasCreateRequest({
-          schemaVersion: 1,
-          kind: "canvas-create",
-          requestId: globalThis.crypto.randomUUID(),
-          intent: "template",
-          templateId: "design-studio",
-          hostId: context.hostId,
-          mode: context.mode,
-          workspace: context.workspace,
-          originThreadId: context.originThreadId,
-          title: "Untitled design",
-          sourceManifest: context.sourceManifest,
-          requestedAuthority: context.requestedAuthority,
-        }),
-      );
-      if (created.kind === "accepted") {
-        rememberDesignStudioVisit({
-          threadId: String(thread.id),
-          canvasId: String(created.card.canvasId),
-          title: created.card.title,
+      },
+      createDesign: (thread) =>
+        createDesign(
+          decodeChatThreadId(thread.threadId),
+          thread.projectId === undefined ? null : decodeProjectId(thread.projectId),
+        ),
+      createThread: async () => {
+        if (createCanvas === undefined) {
+          createChat();
+          return;
+        }
+        const candidateChatProjectId =
+          controller.workspace === undefined
+            ? undefined
+            : activePaneContext(controller.workspace, "chat").projectId;
+        const activeChatProjectId =
+          candidateChatProjectId !== undefined &&
+          candidateChatProjectId !== null &&
+          projectController.projects.some(
+            (candidate) =>
+              candidate.id === candidateChatProjectId &&
+              candidate.type === "chat" &&
+              candidate.lifecycle === "active",
+          )
+            ? candidateChatProjectId
+            : undefined;
+        const createdThread = await chatController.execute({
+          kind: "create-chat-thread",
+          title: "Design Studio",
+          ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
         });
-        openCanvasInSidebar(created.card);
-      }
-    } catch {
-      // The new thread is already open; the person can still prompt the agent to create a design.
-    }
+        if (createdThread?.kind !== "thread-created") {
+          createChat();
+          return;
+        }
+        const thread = createdThread.thread;
+        const opened = await controller.openChatThread(
+          thread.id,
+          thread.title,
+          ...(thread.projectId === null || thread.projectId === undefined
+            ? []
+            : [thread.projectId]),
+        );
+        if (opened) await createDesign(thread.id, thread.projectId ?? null);
+      },
+    });
   }
+
+  /** The Work or Code Project on screen, which the generator may start in. */
+  function canvasGeneratorProject():
+    | import("./canvas/CanvasGeneratorDialog").CanvasGeneratorProject
+    | undefined {
+    if (activeMode === "chat") return undefined;
+    const project = projectController.projects.find(
+      (candidate) =>
+        candidate.id === activeProjectId &&
+        candidate.type === activeMode &&
+        candidate.lifecycle === "active",
+    );
+    if (project === undefined) return undefined;
+    return {
+      mode: activeMode,
+      projectId: project.id,
+      name: project.name,
+      groups:
+        project.type === "code"
+          ? providerGroupsForProject(project, codeProviderGroups)
+          : workProviderGroups,
+      ...(visibleDraftSelection === undefined ? {} : { preferred: visibleDraftSelection }),
+    };
+  }
+
+  /**
+   * The person's generated pictures, read when the generator lists them. A
+   * plain function, not a hook: the shell can return before reaching here.
+   */
+  function canvasGeneratorPictureSource():
+    | import("./canvas/CanvasGeneratorDialog").CanvasGeneratorPictures
+    | undefined {
+    const capability = props.projectWindowCapability;
+    const images = imageGenerationClient;
+    if (capability === undefined || images === undefined) return undefined;
+    return {
+      list: async () => {
+        const { loadArtifactLibrary } =
+          await import("@octant/client-runtime/artifact-library-client");
+        const listing = await loadArtifactLibrary(
+          {
+            baseUrl: props.launch.serverUrl,
+            fetch: globalThis.fetch,
+            windowCapability: capability,
+          },
+          { tab: "all", source: "image" },
+        );
+        return listing.images ?? [];
+      },
+      read: (entry: import("@octant/contracts/artifact-library").ArtifactLibraryImageEntry) =>
+        images.artifact(entry.jobId, entry.attachmentId),
+    };
+  }
+  const canvasGeneratorPictures =
+    canvasGeneratorKind === undefined ? undefined : canvasGeneratorPictureSource();
+  const canvasGeneratorPlace =
+    canvasGeneratorKind === undefined ? undefined : canvasGeneratorProject();
 
   /** Start the generator's thread; the code that does it loads on first use. */
   async function startCanvasGenerator(
@@ -10386,6 +10505,7 @@ function LaunchedShell(
         : activePaneContext(controller.workspace, "chat").projectId;
     const { startCanvasGeneratorThread } = await import("./canvas/canvasGeneratorStart");
     return startCanvasGeneratorThread(request, {
+      projectDraft: { actions, drafts: newTaskDrafts, setLinkedModels },
       chat: chatController,
       chatProjectId: projectController.projects.some(
         (project) =>
@@ -10394,8 +10514,10 @@ function LaunchedShell(
         ? (candidate ?? undefined)
         : undefined,
       openThread: openCreatedChatThread,
-      seedDraft: (threadId, prompt) =>
-        seedOpenedComposerDraft("chat", threadId, prompt, false, false),
+      readThreadVersion: async (threadId) =>
+        chatClient === undefined ? undefined : (await chatClient.thread(threadId)).thread.version,
+      seedDraft: (threadId, prompt, picturesDropped) =>
+        seedOpenedComposerDraft("chat", threadId, prompt, picturesDropped, false),
       closeDialog: () => setCanvasGeneratorKind(undefined),
     });
   }
@@ -12399,6 +12521,7 @@ function LaunchedShell(
           isNarrow={isNarrow}
           linearClient={linearClient}
           nativeBoundsAvailable={nativeHost !== undefined}
+          navigation={navigationModel}
           {...(pendingUsageFilter === undefined ? {} : { pendingUsageFilter })}
           projectNamesById={projectNamesById}
           actProjectNamesById={actProjectNamesById}
@@ -12531,7 +12654,7 @@ function LaunchedShell(
                   coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={homeOpen}
+                  homeActive={homeOpen || (reviewOpen && activeMode === "chat")}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   availabilityByProject={projectController.availabilityByProject}
@@ -12793,6 +12916,7 @@ function LaunchedShell(
                         : { activeThreadUsageReporting })}
                       agentProfiles={agentProfiles}
                       {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
+                      threadBrowserPages={threadBrowserPages}
                       canvasRevisionsById={canvasRevisionsById}
                       chatController={chatController}
                       chatReadCursorStore={chatReadCursorStore}
@@ -13595,6 +13719,7 @@ function LaunchedShell(
         />
         {windowNotice === undefined ? null : (
           <OctantToast
+            {...(windowNotice.action === undefined ? {} : { action: windowNotice.action })}
             detail={windowNotice.detail}
             // A notice that confirms something done leaves on its own, after the
             // app's passing-notice time; a newer one starts its own timer.
@@ -13747,6 +13872,12 @@ function LaunchedShell(
                                               <CanvasGeneratorDialog
                                                 groups={chatProviderGroups}
                                                 initialKind={canvasGeneratorKind}
+                                                {...(canvasGeneratorPictures === undefined
+                                                  ? {}
+                                                  : { pictures: canvasGeneratorPictures })}
+                                                {...(canvasGeneratorPlace === undefined
+                                                  ? {}
+                                                  : { project: canvasGeneratorPlace })}
                                                 onClose={() => setCanvasGeneratorKind(undefined)}
                                                 onOpenProviderSettings={() =>
                                                   void controller.openSettings({

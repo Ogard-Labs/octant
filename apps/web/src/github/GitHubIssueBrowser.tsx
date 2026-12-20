@@ -887,20 +887,45 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               />
             ) : null}
             {rows.length === 0 && (busy || everyRepositoryRefused) ? null : rows.length === 0 ? (
-              <OctantEmpty
-                icon={<Issue size={20} />}
-                layout="line"
-                title={
-                  // "Match" only where something narrows the list.
-                  search.trim() !== "" || closedReason !== undefined
-                    ? "No issues match"
-                    : stateFilter === "open"
+              search.trim() !== "" || closedReason !== undefined ? (
+                // "Match" only where something narrows the list, and then the
+                // one no-match line with the way back as a link.
+                <OctantEmpty
+                  action={
+                    <OctantButton
+                      onClick={() => {
+                        setSearch("");
+                        setClosedReason(undefined);
+                      }}
+                      type="button"
+                      variant="link"
+                    >
+                      {closedReason === undefined ? "Clear search" : "Clear filters"}
+                    </OctantButton>
+                  }
+                  layout="line"
+                  title="No issues match."
+                />
+              ) : (
+                // A sentence on what the list holds, as Linear's empty list
+                // says: the title alone read as a list that had not loaded.
+                <OctantEmpty
+                  detail={
+                    scope === "repository"
+                      ? "Issues opened in this repository are listed here."
+                      : "Issues opened in the repositories you work in are listed here."
+                  }
+                  icon={<Issue size={20} />}
+                  layout="line"
+                  title={
+                    stateFilter === "open"
                       ? "No open issues"
                       : stateFilter === "closed"
                         ? "No closed issues"
                         : "No issues"
-                }
-              />
+                  }
+                />
+              )
             ) : groupRows ? (
               <div className="work-list__groups">
                 {groupIssuesByRepository(rows).map((group) => (

@@ -936,7 +936,9 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   modifier's release is reported; it does nothing while transcription is not
   ready, and one composer records at a time) starts it, the transcript is
   appended to the draft, and the person still sends. Your dictionary holds
-  up to 100 terms of at most 64 characters each. Navigator
+  up to 100 terms of at most 64 characters each; its Add waits until the field
+  holds a word (enabled over an empty field it looked ready to add nothing),
+  and a refused term is said under the field. Navigator
   can read replies aloud through the configured synthesis endpoint, or with the
   operating system's voices when none is set. A paired device reaches the
   status and transcription routes (`speech.transcribe` is remote-approvable),

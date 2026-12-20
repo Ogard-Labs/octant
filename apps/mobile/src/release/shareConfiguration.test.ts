@@ -33,7 +33,7 @@ describe("mobile share extension and Android share target configuration", () => 
   it("keeps the iOS share extension target name distinct from the OctantShare pod module and aligned with CI", () => {
     expect(SHARE_EXTENSION_TARGET).not.toBe("OctantShare");
     const iosModulesWorkflow = readFileSync(
-      join(mobileRoot, "..", "..", ".github", "workflows", "mobile-ios-modules.yml"),
+      join(mobileRoot, "..", "..", ".github", "workflows", "mobile-ci.yml"),
       "utf8",
     );
     expect(iosModulesWorkflow).toContain(`-target ${SHARE_EXTENSION_TARGET}`);

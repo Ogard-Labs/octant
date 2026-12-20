@@ -86,7 +86,7 @@ import {
 } from "@octant/domain/code-worktree-source-policy";
 import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
 import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
-import { FolderOpen, HostTower, X } from "../../ui/icons";
+import { FolderOpen, HostTower, X, type IconComponent } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -301,6 +301,8 @@ export interface CodeComposerSuggestion {
   readonly label: string;
   /** What choosing it writes in the box; the chip's description says it too. */
   readonly prompt: string;
+  /** The chip's leading 16px mark, as Chat's starter ideas carry one. */
+  readonly icon?: IconComponent;
 }
 
 export interface CodeComposerSubmitInput {
@@ -2009,6 +2011,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 onClick={() => applySuggestion(suggestion)}
                 title={suggestion.prompt}
               >
+                {suggestion.icon === undefined ? null : (
+                  <suggestion.icon aria-hidden="true" size={16} />
+                )}
                 {suggestion.label}
               </StartSuggestionChip>
             ))}

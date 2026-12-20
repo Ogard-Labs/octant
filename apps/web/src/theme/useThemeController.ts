@@ -13,10 +13,13 @@ import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@oc
 import type { ThemePreset } from "@octant/theme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-/** What an import did: it applied the theme (naming any photo left out), or refused it. */
+/**
+ * What an import did: it applied the theme (naming any photo left out), or
+ * refused it and says why, for the line under the field it came from.
+ */
 export type ThemeImportOutcome =
   | { readonly status: "imported"; readonly missing: ReadonlyArray<MissingThemePhoto> }
-  | { readonly status: "refused" };
+  | { readonly status: "refused"; readonly reason?: string };
 
 export type ThemeControllerStatus = "loading" | "ready" | "unavailable" | "conflict";
 
@@ -232,20 +235,32 @@ export function useThemeController(options: {
 
   const importJson = useCallback(
     (value: string, options?: { readonly photoIds?: ReadonlySet<string> }): ThemeImportOutcome => {
+      // A refusal is the field's to say, under the pasted text; the page's
+      // notice slot is for the theme's own state.
       if (value.length > 256_000) {
-        setError("Theme import is too large. Use a JSON file smaller than 256 KB.");
-        return { status: "refused" };
+        return {
+          status: "refused",
+          reason: "This theme is too large. Use a JSON file smaller than 256 KB.",
+        };
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        return { status: "refused", reason: "This is not valid JSON." };
       }
       try {
-        const { settings: imported, missing } = importThemeSettings(JSON.parse(value), options);
+        const { settings: imported, missing } = importThemeSettings(parsed, options);
         draftRef.current = imported;
         setDraft(imported);
         setError(undefined);
         void applyExact(imported);
         return { status: "imported", missing };
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Theme import is invalid.");
-        return { status: "refused" };
+        return {
+          status: "refused",
+          reason: cause instanceof Error ? cause.message : "This theme could not be imported.",
+        };
       }
     },
     [applyExact],

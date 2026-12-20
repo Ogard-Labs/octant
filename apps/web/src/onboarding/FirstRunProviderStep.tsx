@@ -140,12 +140,12 @@ function InstallRuntime(props: {
           onClick={() => void props.onStop?.(driverKind)}
           size="sm"
           type="button"
-          variant="secondary"
+          variant="outline"
         >
           Stop
         </OctantButton>
       ) : (
-        <OctantButton onClick={() => void install()} size="sm" type="button" variant="secondary">
+        <OctantButton onClick={() => void install()} size="sm" type="button" variant="outline">
           {failure === undefined ? `Install ${provider.displayName}` : "Try again"}
         </OctantButton>
       )}
@@ -292,7 +292,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               ref={ref}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="outline"
             >
               <Plus aria-hidden="true" size={16} />{" "}
               <span>
@@ -331,7 +331,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               onClick={props.onRescan}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="ghost"
             >
               <RefreshCw aria-hidden="true" size={16} />
               <span className="first-run__long-label">
@@ -475,7 +475,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                           }}
                           size="sm"
                           type="button"
-                          variant="secondary"
+                          variant="outline"
                         >
                           {checking ? "Checking…" : "Check connection"}
                         </OctantButton>
@@ -489,7 +489,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                             }}
                             size="sm"
                             type="button"
-                            variant="secondary"
+                            variant="outline"
                           >
                             {updating ? "Updating…" : "Update CLI"}
                           </OctantButton>

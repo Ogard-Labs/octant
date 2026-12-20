@@ -577,6 +577,24 @@ describe("CodeDiffPane", () => {
     expect(status).toHaveTextContent("2 files changed · +2 −1 · 1 new file not shown");
   });
 
+  it("keeps a zero in the summary's muted ink, not the removal colour", async () => {
+    const onlyAdded = DIFF.split("diff --git a/README.md")[1] ?? "";
+    render(
+      <CodeDiffPane
+        client={client({ bytes: new TextEncoder().encode(`diff --git a/README.md${onlyAdded}`) })}
+        diff={available()}
+        loadRuntime={runtime().loadRuntime}
+      />,
+    );
+    await screen.findByRole("region", { name: "README.md" });
+    const totals = screen
+      .getByRole("region", { name: "Review" })
+      .querySelector(".code-diff-pane__totals") as HTMLElement;
+    expect(totals).toHaveTextContent("+1 −0");
+    expect(within(totals).getByText("+1")).toHaveClass("code-diff-pane__file-additions");
+    expect(within(totals).getByText("−0")).not.toHaveClass("code-diff-pane__file-deletions");
+  });
+
   it.each([320, 640])(
     "keeps every named control on the status row, with no toolbar row of its own, in a %ipx pane",
     async (width) => {

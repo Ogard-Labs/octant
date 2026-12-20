@@ -106,7 +106,6 @@ export function BedrockConfigurationForm(props: {
         <OctantButton
           aria-label={`Save Amazon Bedrock settings for ${name}`}
           disabled={props.disabled}
-          size="sm"
           type="submit"
           variant="secondary"
         >

@@ -52,8 +52,8 @@ additional named account profiles on the same host:
 
 ### Named account profiles
 
-A person at a local window creates an account profile in Settings → Data &
-privacy → Browser profiles and gives it a label (1–80 characters, at most 64
+A person at a local window creates an account profile in Settings › Browser ›
+Named account profiles and gives it a label (1–80 characters, at most 64
 per host). The native owner assigns an immutable opaque identity and a separate
 persistent partition; labels are display text, never filesystem paths or grants.
 The native registry lives beside the host's profile stores, outside the journal
@@ -153,7 +153,7 @@ Missing or invalid native metadata refuses creation/use without removing stores.
 - On macOS, Chromium encrypts a persistent profile's cookies with a key it keeps
   in the login keychain. Octant adds no second encryption layer.
 - Profiles are declared in the host data map (the desktop app tells the host the
-  folder it keeps them in) and listed in Settings › Data & storage under
+  folder it keeps them in) and listed in Settings › Browser under
   "Browser profiles", each with its size. The size is the space the profile's
   folder occupies; the host never reads a cookie to produce it. The Personal
   profile is always listed; a Project profile is listed once it has a store, by
@@ -267,10 +267,16 @@ fill is implied. See [the credential boundary](credentials.md#linked-secret-stor
 A person can bring the sign-ins they already have in another browser on this Mac
 into one stored profile, so they do not sign in again.
 
-- **Only on the person's pick.** Settings › Data & storage › Browser profiles has
-  "Import cookies…" on each stored profile, and a stored profile's menu in the
-  Browser toolbar offers the same "Import cookies…" action (pre-filling "One
-  website only" with the open page's host when an HTTP(S) page is loaded). The
+- **Only on the person's pick.** Settings › Browser › Browser profiles has
+  "Import cookies…" on each stored profile, and the profile menu in the
+  Browser toolbar offers the same "Import cookies…" action on every page
+  (pre-filling "One
+  website only" with the open page's host when an HTTP(S) page is loaded). A
+  Private page keeps no cookies of its own, so its dialog also asks which
+  stored profile takes them, Personal first; afterwards the page says to switch
+  to that profile to use them. Why Private offers it: new pages open Private,
+  so the import could not be found from the page that needed it (maintainer
+  request, 2026-12-20). The
   dialog lists the browsers installed on this Mac and each one's profiles by the
   names that browser shows; nothing is read from a cookie store to produce the
   list. The person chooses a browser and one of its profiles and presses Import.
@@ -278,6 +284,25 @@ into one stored profile, so they do not sign in again.
   an agent, a routine, or a plugin asked. A local window sends the command,
   since macOS Keychain and Full Disk Access apply on this Mac; the host refuses
   every paired device before it reads anything (maintainer decision, 2026-11-19).
+- **Importing again.** The desktop app remembers, for each Octant profile, the
+  browser and browser profile it last imported from and whether that import
+  took the whole of it. The dialog opens on that browser and profile while
+  they are still on this Mac. Where the last import took a whole browser
+  profile, the profile's menu in the Browser toolbar also offers **Import
+  again from** that browser and profile ("Import again from Google Chrome ·
+  Person 1"), which repeats it in one press and says what arrived in the
+  page's notice row. That press is the person's pick like the dialog's
+  Import, in a local window, and the host journals it the same way; nothing
+  repeats an import by itself. An import of one website is not repeated this
+  way, because the site it named is kept nowhere: the dialog opens on the same
+  browser and profile and, from a page, on that page's host. What is
+  remembered is a browser's id and name, a profile's id and name and one flag,
+  in the app's own storage on this Mac: no cookie, name, site, or value. A
+  browser or profile that is gone when it is asked for again is forgotten, and
+  a source that needs Full Disk Access opens the dialog, which explains it.
+  Rationale: a sign-in that expired in Octant is usually still fresh in the
+  browser it came from, and choosing the same browser and profile again each
+  time was the whole cost of bringing it back (maintainer request, 2026-12-20).
 - **Which browsers.** Safari, Chromium-family browsers (Chrome, Chromium, Brave,
   Edge, Vivaldi, Arc, Opera, Dia), and Firefox-family browsers (Firefox, Zen,
   LibreWolf) on macOS (maintainer request, 2026-12-09).
@@ -522,7 +547,7 @@ Mac does; what changes is how the content travels and what may keep it.
 
 The person, at a local window or a device they paired at Full, may review and
 grant a same-Project managed child, named routine or running terminal grant
-permission to use an existing sign-in; other devices are refused. Settings › Data & storage › Browser session permissions
+permission to use an existing sign-in; other devices are refused. Settings › Browser › Automation permissions
 lists eligible callers and current permissions. The person explicitly chooses
 the caller, stored profile and exact HTTPS origins (including any non-default port).
 Child and terminal permissions last 15 minutes, one hour or eight hours; a
@@ -599,7 +624,7 @@ parent page is substituted.
 
 ### Background native ownership
 
-Settings > Data & storage > **Keep Browser available without windows** is a
+Settings › Browser › **Keep Browser available without windows** is a
 local-person host preference, off by default. Enabling it starts no task and
 upgrades no existing permission. A subsequent local session review states
 whether the permission can continue when windows close. Review and confirmation
@@ -782,7 +807,7 @@ page they are allowed on, including what the agent reads.
 
 ### Importing from another browser
 
-Settings › Data & storage › Browser extensions has "Import from another
+Settings › Browser › Browser extensions has "Import from another
 browser…" beside "Install extension…".
 
 - **Which browsers.** Chromium-family browsers (Chrome, Chromium, Brave, Edge,
@@ -896,7 +921,7 @@ work without it, and takes no extension-support package:
   button carries a count badge, and the site approval card says so ("2
   extensions are on in this profile and can read what the agent reads"),
   because they can read and change what the agent sees.
-- Settings has a Browser extensions list under Data & storage, beside Browser
+- Settings has a Browser extensions list on its Browser page, beside Browser
   profiles: each extension with its version, where it is enabled, Enable per
   profile, and Remove.
 

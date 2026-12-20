@@ -561,7 +561,6 @@ export function OpenAiImageConfigurationForm(props: OpenAiImageConfigurationForm
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save OpenAI image settings for ${props.instance.displayName}`}
         >
           Save
@@ -632,7 +631,6 @@ export function GeminiImageConfigurationForm(props: GeminiImageConfigurationForm
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Gemini image settings for ${props.instance.displayName}`}
         >
           Save
@@ -710,7 +708,6 @@ export function BflImageConfigurationForm(props: BflImageConfigurationFormProps)
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Black Forest Labs image settings for ${props.instance.displayName}`}
         >
           Save
@@ -788,7 +785,6 @@ export function IdeogramImageConfigurationForm(props: IdeogramImageConfiguration
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Ideogram image settings for ${props.instance.displayName}`}
         >
           Save
@@ -981,7 +977,6 @@ export function VideoConfigurationForm(props: VideoConfigurationFormProps) {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save ${VIDEO_PROFILE_COPY[props.instance.driverKind].label} settings for ${props.instance.displayName}`}
         >
           Save

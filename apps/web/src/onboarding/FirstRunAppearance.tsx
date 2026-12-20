@@ -106,7 +106,7 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
                 <span>Preview</span>
                 <p>Turn my notes into a checklist.</p>
               </div>
-              <OctantButton type="button" variant="secondary" onClick={onImport}>
+              <OctantButton type="button" variant="outline" onClick={onImport}>
                 Import appearance…
               </OctantButton>
             </div>

@@ -234,6 +234,36 @@ describe("playbook limits", () => {
     );
   });
 
+  it("shows and saves the step result size in KB", async () => {
+    const defaults = { stepsPerPlaybook: 16, playbooksPerProject: 32, resultBytes: 32_768 };
+    let stored = { limits: defaults, version: 0 };
+    const execute = vi.fn(async (command: PlaybookPersonCommand) => {
+      if (command.kind === "set-playbook-limits") {
+        stored = { limits: command.limits, version: stored.version + 1 };
+      }
+      return { status: "ok" as const };
+    });
+    const playbooks = { limits: vi.fn(async () => stored), execute };
+    const client = {
+      current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
+      update: vi.fn(),
+    };
+    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    const size = await screen.findByRole("spinbutton", { name: "Step result size" });
+    expect(size).toHaveValue(32);
+    expect(screen.getByText("KB")).toBeVisible();
+
+    fireEvent.change(size, { target: { value: "64" } });
+    fireEvent.blur(size);
+    await waitFor(() =>
+      expect(execute).toHaveBeenLastCalledWith({
+        kind: "set-playbook-limits",
+        limits: { ...defaults, resultBytes: 65_536 },
+        expectedVersion: expect.any(Number),
+      }),
+    );
+  });
+
   it("keeps a raised limit when another limit changes while the first save is still in flight", async () => {
     const user = userEvent.setup();
     const defaults = { stepsPerPlaybook: 16, playbooksPerProject: 32, resultBytes: 32_768 };

@@ -60,18 +60,13 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
     props.onDismiss === undefined ? undefined : (
       <>
         {props.onCloneRepositories === undefined ? null : (
-          <OctantButton
-            onClick={props.onCloneRepositories}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
+          <OctantButton onClick={props.onCloneRepositories} type="button" variant="outline">
             <Folder aria-hidden="true" size={16} />
             Clone repositories
           </OctantButton>
         )}
         {props.onAddProject === undefined ? null : (
-          <OctantButton onClick={props.onAddProject} size="sm" type="button" variant="solid">
+          <OctantButton onClick={props.onAddProject} type="button" variant="solid">
             <Plus aria-hidden="true" size={16} />
             Add Project
           </OctantButton>
@@ -91,14 +86,15 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
         )}
       </>
     );
+  // A search or mode with no match keeps the header, the search and the modes
+  // where they stand and says so in the rows' place, with the way back as a
+  // link: the one no-match every page draws.
   const emptyProps = filtered
     ? {
-        title: "No Projects match this view",
-        detail: "Clear or change the filters to see other Projects.",
-        icon: <Folder size={20} />,
+        title: "No Projects match.",
         action: (
-          <OctantButton onClick={clearFilters} size="sm" type="button" variant="outline">
-            Clear filters
+          <OctantButton onClick={clearFilters} type="button" variant="link">
+            {mode === "all" ? "Clear search" : "Clear filters"}
           </OctantButton>
         ),
       }
@@ -110,12 +106,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
           ? {}
           : {
               action: (
-                <OctantButton
-                  onClick={props.onAddProject}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
+                <OctantButton onClick={props.onAddProject} type="button" variant="outline">
                   Add Project
                 </OctantButton>
               ),

@@ -45,7 +45,7 @@ describe("buildThreadSearchResults", () => {
     expect(results.truncated).toBe(false);
   });
 
-  it("matches titles in the current mode and labels Project, Recents, and Unfiled threads", () => {
+  it("matches titles in the current mode and labels Project, Recents, and No Project threads", () => {
     const results = buildThreadSearchResults({
       mode: "work",
       query: "release",
@@ -81,7 +81,7 @@ describe("buildThreadSearchResults", () => {
     expect(flattenThreadSearchHits(results).map((hit) => hit.projectId)).toEqual(["p2", undefined]);
   });
 
-  it("labels a Chat thread with no Project Unfiled by default", () => {
+  it("labels a Chat thread with no Project No Project by default", () => {
     const results = buildThreadSearchResults({
       mode: "chat",
       query: "notes",

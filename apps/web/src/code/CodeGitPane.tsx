@@ -300,7 +300,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           {props.onReviewPullRequest === undefined ? null : (
             <OctantButton
               onClick={() => props.onReviewPullRequest?.()}
-              size="sm"
               type="button"
               variant="ghost"
             >
@@ -339,7 +338,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
           <p>Plan mode is read-only. Git mutation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
-            <OctantButton onClick={props.onOpenModeMenu} size="sm" type="button" variant="outline">
+            <OctantButton onClick={props.onOpenModeMenu} type="button" variant="outline">
               Change mode
             </OctantButton>
           )}
@@ -354,7 +353,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                   aria-label="Suggest a commit message"
                   disabled={suggesting}
                   onClick={() => void suggest()}
-                  size="sm"
                   type="button"
                   variant="ghost"
                 >

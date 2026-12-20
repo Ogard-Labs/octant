@@ -66,6 +66,15 @@ async function cardMenuActions(
 }
 
 /** A Settings fold row by its title: the native disclosure that holds it. */
+/** A provider fact as a person reads it: its name, then its value. */
+function fact(text: string | RegExp) {
+  return (_content: string, element: Element | null) => {
+    if (element?.classList.contains("provider-card__fact") !== true) return false;
+    const read = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+    return typeof text === "string" ? read === text : text.test(read);
+  };
+}
+
 function fold(title: string, container: HTMLElement = document.body): HTMLDetailsElement {
   const details = within(container)
     .getByText(title, { selector: ".setfold__title" })
@@ -677,7 +686,7 @@ describe("ProviderSettingsView", () => {
     expect(within(create).getByLabelText("Ollama address")).toHaveValue("http://127.0.0.1:11434");
     // The step's actions stand in the dialog's fixed footer, and still submit its form.
     const add = screen.getByRole("button", { name: "Check and add" });
-    expect(add.closest("footer")).not.toBeNull();
+    expect(add.closest(".octant-dialog__actions")).not.toBeNull();
     await user.click(add);
     expect(props.onCreateOllama).toHaveBeenCalledWith("Ollama local", {
       kind: "ollama-native-http",
@@ -889,7 +898,7 @@ describe("ProviderSettingsView", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(dialog).getByLabelText("Provider name")).toHaveValue("Claude local (2)");
-    await user.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    await user.click(within(dialog).getByText("Advanced"));
     expect(within(dialog).getByText("/opt/homebrew/bin/claude")).toBeVisible();
     expect(within(dialog).getByLabelText("Account directory")).toHaveAttribute("readonly");
 
@@ -1018,7 +1027,7 @@ describe("ProviderSettingsView", () => {
       "aria-checked",
       "true",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    // Codex signs in with its own CLI, so Next goes straight to its name.
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(dialog).getByLabelText("Provider name")).toHaveValue("Codex local (2)");
     await user.click(within(dialog).getByRole("button", { name: "Add Codex" }));
@@ -1077,7 +1086,6 @@ describe("ProviderSettingsView", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(dialog).getByRole("radio", { name: /^Pi/ }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "Pi binary is required. Enter its path under Advanced.",
@@ -1085,6 +1093,22 @@ describe("ProviderSettingsView", () => {
     await user.type(within(dialog).getByLabelText("Pi binary"), "/usr/local/bin/pi");
     await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
     expect(props.onCreate).toHaveBeenCalledWith("pi", "Pi", "/usr/local/bin/pi");
+  });
+
+  it("opens Advanced again when the binary is still missing after it was folded", async () => {
+    const user = userEvent.setup();
+    renderProviderSettings(<ProviderSettingsView {...fixture()} />);
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
+    await user.click(within(dialog).getByRole("radio", { name: /^Pi/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
+    const advanced = () => within(dialog).getByText("Advanced").closest("details");
+    expect(advanced()).toHaveAttribute("open");
+    // Folded by the person: the disclosure is the browser's own element.
+    advanced()?.removeAttribute("open");
+    await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
+    expect(advanced()).toHaveAttribute("open");
   });
 
   it("keeps the wizard dialog the same element and size on every step", async () => {
@@ -1430,7 +1454,7 @@ describe("ProviderSettingsView", () => {
       await user.click(within(dialog).getByRole("button", { name: "Next" }));
       await user.clear(within(dialog).getByLabelText("Provider name"));
       await user.type(within(dialog).getByLabelText("Provider name"), "Claude key");
-      await user.click(within(dialog).getByRole("button", { name: "Advanced" }));
+      await user.click(within(dialog).getByText("Advanced"));
       await user.type(within(dialog).getByLabelText("Claude binary"), "/usr/local/bin/claude");
       await user.click(within(dialog).getByRole("button", { name: "Add Claude" }));
 
@@ -1513,7 +1537,7 @@ describe("ProviderSettingsView", () => {
       within(screen.getByRole("article", { name: "Kimi local" })).getByText("Connection details"),
     );
     expect(
-      screen.getByText("CLI updates: Provider-owned update available on this computer"),
+      screen.getByText(fact("CLI updates Provider-owned update available on this computer")),
     ).toBeVisible();
     await chooseCardAction(user, "Kimi local", "Update CLI");
     expect(onUpdateProviderCli).toHaveBeenCalledWith(id);
@@ -1567,9 +1591,10 @@ describe("ProviderSettingsView", () => {
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("status", { name: "Provider readiness summary" })).toHaveTextContent(
-      /0 ready/,
-    );
+    // An updating provider is not counted ready, and a zero count is left out.
+    expect(
+      screen.getByRole("status", { name: "Provider readiness summary" }),
+    ).not.toHaveTextContent(/ready/);
   });
 
   it("names the CLI update once, for a provider whose own name already ends in CLI", async () => {
@@ -1594,7 +1619,7 @@ describe("ProviderSettingsView", () => {
     );
     expect(screen.queryByRole("button", { name: /Update .* CLI/ })).not.toBeInTheDocument();
     expect(
-      screen.getByText("CLI updates: Manual installation required on this computer"),
+      screen.getByText(fact("CLI updates Manual installation required on this computer")),
     ).toBeVisible();
   });
 
@@ -1680,11 +1705,11 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Devin local" });
-    expect(within(card).getByText("Failure stage: Initialization")).toBeVisible();
-    expect(within(card).getByText("Process result: Exited with code 2")).toBeVisible();
+    expect(within(card).getByText(fact("Failure stage Initialization"))).toBeVisible();
+    expect(within(card).getByText(fact("Process result Exited with code 2"))).toBeVisible();
     expect(
       within(card).getByText(
-        "Safe stderr context: Provider process rejected its configured arguments.",
+        fact("Safe stderr context Provider process rejected its configured arguments."),
       ),
     ).toBeVisible();
   });
@@ -1728,7 +1753,7 @@ describe("ProviderSettingsView", () => {
     expect(card.textContent).not.toMatch(/verify the binary path/i);
     expect(fold("Connection details", card)).toHaveAttribute("open");
     expect(within(card).getByText(/provider-owned Oh My Pi credentials/i)).toBeVisible();
-    expect(within(card).getByText(/Minimum version: 19.5.1/)).toBeVisible();
+    expect(within(card).getByText(fact(/Minimum version 19\.5\.1/))).toBeVisible();
     expect(within(card).getByLabelText("Binary path for Oh My Pi local")).toHaveValue(
       "/Users/example/.bun/bin/omp",
     );
@@ -1867,13 +1892,13 @@ describe("ProviderSettingsView", () => {
     expect(within(card).getByText(/Claude runtime is incompatible/i)).toBeVisible();
     expect(
       within(details).getByText(
-        "System check: Claude initialization version did not match the configured binary.",
+        fact("System check Claude initialization version did not match the configured binary."),
       ),
     ).toBeVisible();
-    expect(within(details).getByText("Binary: /opt/homebrew/bin/claude")).toBeVisible();
-    expect(within(details).getByText("Version: 2.1.211")).toBeVisible();
-    expect(within(details).getByText("Authentication: Claude subscription")).toBeVisible();
-    expect(within(details).getByText("Capabilities: Not confirmed")).toBeVisible();
+    expect(within(details).getByText(fact("Binary /opt/homebrew/bin/claude"))).toBeVisible();
+    expect(within(details).getByText(fact("Version 2.1.211"))).toBeVisible();
+    expect(within(details).getByText(fact("Authentication Claude subscription"))).toBeVisible();
+    expect(within(details).getByText(fact("Capabilities Not confirmed"))).toBeVisible();
   });
 
   it("renders Claude provider-native guidance, auth configuration, and one-shot authority copy", () => {
@@ -2090,9 +2115,9 @@ describe("ProviderSettingsView", () => {
     renderExpanded(<ProviderSettingsView {...fixture({ observed: observation() })} />);
     const card = screen.getByRole("article", { name: "Existing CLI" });
     expect(within(card).getByText("Ready")).toBeVisible();
-    expect(within(card).getByText(/Process: Running/)).not.toBeVisible();
+    expect(within(card).getByText(fact(/Process Running/))).not.toBeVisible();
     await user.click(within(card).getByText("Connection details"));
-    expect(within(card).getByText(/Process: Running/)).toBeVisible();
+    expect(within(card).getByText(fact(/Process Running/))).toBeVisible();
     expect(within(card).getByText("Model One")).toBeVisible();
     expect(within(card).getAllByText("Supported").length).toBeGreaterThan(0);
     expect(within(card).getAllByText("Unsupported").length).toBeGreaterThan(0);
@@ -2105,13 +2130,13 @@ describe("ProviderSettingsView", () => {
     renderProviderSettings(<ProviderSettingsView {...fixture({ observed: observation() })} />);
     const card = screen.getByRole("article", { name: "Existing CLI" });
 
-    expect(within(card).queryByText(/Process: Running/)).not.toBeInTheDocument();
+    expect(within(card).queryByText(fact(/Process Running/))).not.toBeInTheDocument();
     expect(
       within(card).queryByRole("textbox", { name: "Search models for Existing CLI" }),
     ).not.toBeInTheDocument();
 
     await user.click(within(card).getByRole("button", { name: "Details for Existing CLI" }));
-    expect(within(card).getByText(/Process: Running/)).not.toBeVisible();
+    expect(within(card).getByText(fact(/Process Running/))).not.toBeVisible();
     expect(
       within(card).getByRole("textbox", { name: "Search models for Existing CLI" }),
     ).toBeVisible();
@@ -2121,7 +2146,7 @@ describe("ProviderSettingsView", () => {
     expect(search.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 
     await user.click(within(card).getByText("Connection details"));
-    expect(within(card).getByText(/Process: Running/)).toBeVisible();
+    expect(within(card).getByText(fact(/Process Running/))).toBeVisible();
   });
 
   it("renders OpenAI-compatible providers as read-only HTTP summaries", async () => {
@@ -3751,9 +3776,11 @@ describe("ProviderSettingsView", () => {
     const details = within(card).getByLabelText("Incompatibility details");
     expect(within(card).getByText(/Review the installed OpenCode version/i)).toBeVisible();
     expect(
-      within(details).getByText("System check: The installed OpenCode runtime is incompatible."),
+      within(details).getByText(
+        fact("System check The installed OpenCode runtime is incompatible."),
+      ),
     ).toBeVisible();
-    expect(within(details).getByText("Version: v0.0.0-beta-18721")).toBeVisible();
+    expect(within(details).getByText(fact("Version v0.0.0-beta-18721"))).toBeVisible();
   });
 
   it("surfaces active-session removal denial and the current-session permission default", () => {
@@ -3799,7 +3826,7 @@ describe("ProviderSettingsView", () => {
     fireEvent.click(screen.getByText("Connection details"));
     const rendered = screen.getByText(expected, { selector: "time" });
     expect(rendered).toBeVisible();
-    expect(rendered.closest("span")).toHaveTextContent(`Last check: ${expected}`);
+    expect(rendered.closest(".provider-card__fact")).toHaveTextContent(`Last check ${expected}`);
   });
 
   it("reorders providers through up/down controls and persists the new order", async () => {
@@ -3867,16 +3894,14 @@ describe("ProviderSettingsView", () => {
     const disclosure = fold("Agent-eligible models");
     expect(disclosure).not.toHaveAttribute("open");
     expect(
-      screen.getByRole("checkbox", { name: "Existing CLI — Model One", hidden: true }),
+      screen.getByRole("switch", { name: "Model One from Existing CLI", hidden: true }),
     ).not.toBeVisible();
     await user.click(within(disclosure).getByText("Agent-eligible models"));
 
-    expect(
-      screen.getByText(/never configures credentials, activates a provider, or widens authority/i),
-    ).toBeVisible();
-    const checkbox = screen.getByRole("checkbox", { name: "Existing CLI — Model One" });
-    expect(checkbox).not.toBeChecked();
-    await user.click(checkbox);
+    expect(screen.getByText(/Choosing one turns nothing on/)).toBeVisible();
+    const toggle = screen.getByRole("switch", { name: "Model One from Existing CLI" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
 
     expect(props.onAgentEligibleModelsChange).toHaveBeenCalledWith([
       { providerInstanceId: id, modelId: "model-1" },
@@ -3906,8 +3931,8 @@ describe("ProviderSettingsView", () => {
     expect(within(disclosure).getByText("2 models")).toBeVisible();
     await user.click(within(disclosure).getByText("Agent-eligible models"));
 
-    const stale = screen.getByRole("checkbox", {
-      name: "Existing CLI — model-gone (unavailable)",
+    const stale = screen.getByRole("switch", {
+      name: "Model Gone from Existing CLI, no longer offered",
     });
     expect(stale).toBeChecked();
     await user.click(stale);
@@ -3916,15 +3941,15 @@ describe("ProviderSettingsView", () => {
     ]);
   });
 
-  it("offers no agent-eligible checkboxes for providers that are not ready", async () => {
+  it("offers no agent-eligible models for providers that are not ready", async () => {
     const user = userEvent.setup();
     const props = fixture({ observed: observation({ readiness: "unauthenticated" }) });
     render(<ProviderSettingsView {...props} />);
 
     await user.click(within(fold("Agent-eligible models")).getByText("Agent-eligible models"));
 
-    expect(screen.queryByRole("checkbox", { name: /Model One/ })).toBeNull();
-    expect(screen.getByText(/No configured, ready models are available/i)).toBeVisible();
+    expect(screen.queryByRole("switch", { name: /Model One from/ })).toBeNull();
+    expect(screen.getByText(/No ready models yet/)).toBeVisible();
   });
 
   it("offers a tool-verified endpoint model to the agent-eligible pool and withholds an unverified one", async () => {
@@ -3969,8 +3994,8 @@ describe("ProviderSettingsView", () => {
 
     await user.click(within(fold("Agent-eligible models")).getByText("Agent-eligible models"));
 
-    expect(screen.getByRole("checkbox", { name: "Foundry — Flash" })).toBeVisible();
-    expect(screen.queryByRole("checkbox", { name: "Foundry — Plain" })).toBeNull();
+    expect(screen.getByRole("switch", { name: "Flash from Foundry" })).toBeVisible();
+    expect(screen.queryByRole("switch", { name: "Plain from Foundry" })).toBeNull();
   });
 
   it("hides an observed model from new pickers while keeping its Settings toggle reversible", async () => {
@@ -3988,9 +4013,10 @@ describe("ProviderSettingsView", () => {
     expect(screen.getByText("1 model · 1 shown")).toBeVisible();
     await user.type(filter, "missing model");
     expect(screen.queryByRole("switch", { name: "Hide Model One in model pickers" })).toBeNull();
-    expect(screen.getByText("No models match this filter.")).toBeVisible();
-    expect(screen.getByText("0 matches · 1 shown")).toBeVisible();
-    await user.clear(filter);
+    expect(screen.getByText("No models match.")).toBeVisible();
+    expect(screen.queryByText(/0 matches|· 1 shown/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(filter).toHaveValue("");
     const hide = screen.getByRole("switch", { name: "Hide Model One in model pickers" });
     expect(hide).toBeChecked();
     await user.click(hide);
@@ -4217,7 +4243,8 @@ describe("ProviderSettingsView", () => {
 
     await user.click(within(runtime).getByText("Runtime details"));
     expect(runtime).toHaveAttribute("open");
-    await user.click(screen.getByText("Connection details"));
+    // Runtime details follows Connection details instead of nesting in it.
+    expect(fold("Connection details")).not.toHaveAttribute("open");
     expect(screen.getByRole("region", { name: "Capabilities" })).toBeVisible();
   });
 

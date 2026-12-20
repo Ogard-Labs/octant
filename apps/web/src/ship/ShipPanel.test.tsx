@@ -75,6 +75,29 @@ describe("delivering to somewhere you own", () => {
     expect(info).toHaveAccessibleName(/Nothing is routed through Octant/i);
   });
 
+  it("draws the dialog's title block in place of its pane bar when it stands in a dialog", async () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <ShipPanel
+        allowConfiguration
+        client={client()}
+        onCloseDialog={onClose}
+        threadId={threadId}
+      />,
+    );
+    await screen.findByText("Public site");
+    // A title in the dialog's title role with what delivery is under it, read
+    // without opening a tip, and the close mark on the title's line.
+    const title = screen.getByRole("heading", { level: 2, name: "Delivery destinations" });
+    expect(title).toHaveClass("octant-dialog__title");
+    expect(container.querySelector(".octant-dialog__description")).toHaveTextContent(
+      "Octant delivers to a destination you already own and runs none of its own.",
+    );
+    expect(container.querySelector(".pane-bar")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("names the short and full revision, destination, digest, and build run before anyone approves anything", async () => {
     render(<ShipPanel client={client()} threadId={threadId} />);
     await screen.findByText("Public site");

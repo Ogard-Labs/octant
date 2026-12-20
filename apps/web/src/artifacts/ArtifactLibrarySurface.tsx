@@ -9,6 +9,7 @@ import { decodeUtcTimestamp } from "@octant/contracts";
 import { createCanvasClient, type CanvasClient } from "@octant/client-runtime/canvas-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
+import { useCanvasGenerator } from "../canvas/canvasGeneratorContext";
 import { withWorkspaceFrameTheme } from "../canvas/blocks/designDocument";
 import { useCanvasExportFolder } from "../canvas/useCanvasExportFolder";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -72,6 +73,8 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
     fetch: transportFetch,
   });
+  // The window's look and template generator; a paired device offers none.
+  const generator = useCanvasGenerator();
   const library = useArtifactLibrary({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
@@ -126,6 +129,14 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     }
   }
 
+  // The dialog's own close and its Cancel end the export the same way.
+  function closeExport() {
+    exportToken.current += 1;
+    setExportOffers(undefined);
+    setExportMessage(undefined);
+    setExportEntry(undefined);
+  }
+
   const synced = useSyncedArtifacts({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
@@ -167,6 +178,12 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
             ? {}
             : { onOpenImageStudio: props.onOpenImageStudio })}
           {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+          {...(generator === undefined
+            ? {}
+            : {
+                onNewLook: () => generator.open("look"),
+                onNewTemplate: () => generator.open("deck"),
+              })}
         />
       }
       measure="wide"
@@ -312,12 +329,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
             describedBy="canvas-export-description"
             label="Export artifact"
             labelledBy="canvas-export-title"
-            onClose={() => {
-              exportToken.current += 1;
-              setExportOffers(undefined);
-              setExportMessage(undefined);
-              setExportEntry(undefined);
-            }}
+            onClose={closeExport}
             open
           >
             {exportOffers !== undefined &&
@@ -327,6 +339,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 key={String(exportOffers.canvasId)}
                 folder={exportFolder}
                 offers={exportOffers}
+                onClose={closeExport}
                 onDecide={exportClient.decideExport}
                 {...(exportClient.dismissExportNotice === undefined
                   ? {}

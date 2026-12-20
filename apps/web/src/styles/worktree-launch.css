@@ -71,3 +71,10 @@
   font-size: var(--oct-text-sm);
   line-height: var(--oct-line-snug);
 }
+
+/* The branch field: its label, the field, then the one red line when the
+   name is one Git would refuse. */
+.move-to-worktree__field {
+  display: grid;
+  gap: var(--oct-space-1);
+}

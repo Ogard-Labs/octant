@@ -760,8 +760,8 @@ export function ChatComposer(props: ChatComposerProps) {
       onKeyUp={onDraftKeyUp}
       onPaste={onDraftPaste}
       aria-description={suggestionInput.hint}
-      title={suggestionInput.hint}
       data-suggested={suggestionInput.suggested ? "true" : undefined}
+      suggestion={suggestionInput.offer}
       placeholder={
         suggestionInput.suggested || props.firstMessagePlaceholder === undefined
           ? suggestionInput.placeholder
@@ -778,7 +778,7 @@ export function ChatComposer(props: ChatComposerProps) {
         <div className="chat-composer__command-typeahead">
           {commandMatches.length === 0 ? (
             <p className="chat-composer__command-empty" role="status">
-              No matching command. Leaving this as ordinary text.
+              No commands match. Leaving this as ordinary text.
             </p>
           ) : (
             <OctantListbox
@@ -862,7 +862,7 @@ export function ChatComposer(props: ChatComposerProps) {
           size="icon"
           title="Web research"
           type="button"
-          variant={props.research.enabled ? "secondary" : "ghost"}
+          variant="secondary"
         >
           <Globe aria-hidden="true" size={16} />
         </OctantButton>
@@ -1056,6 +1056,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   ? "Queue message"
                   : "Send message",
             disabledReason: sendDisabledReason,
+            empty: trimmedDraft.length === 0,
             onSend: () => send(),
           },
           stop: {

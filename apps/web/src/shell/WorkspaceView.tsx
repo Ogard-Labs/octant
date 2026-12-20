@@ -255,8 +255,13 @@ import type { DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
 import type { NewThreadFootProps } from "./NewThreadFoot";
 import type { OctantMode } from "@octant/contracts/modes";
-import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
+import {
+  ThreadActivityPictureInPicture,
+  type ThreadActivityPictureInPictureProps,
+} from "../threadActivity/ThreadActivityPictureInPicture";
 import { threadHasBrowserSurface } from "./browserActivityReveal";
+import { threadUtilityDockKey } from "./rightUtilityDockSelection";
+import type { ThreadBrowserPages } from "./threadBrowserPages";
 import { PANE_TOOL_OPENED_EVENT } from "./environmentCardHost";
 import type { ThreadProviderIdentity } from "./navigationModel";
 
@@ -650,6 +655,19 @@ export interface WorkspaceViewProps {
    * its preview stays out of the way of the page it would repeat.
    */
   readonly browserToolThreadId?: string;
+  /**
+   * The pages of each thread's Browser in the side panel, by the panel's key
+   * for the thread, for the thread's picture-in-picture cards. The thread
+   * whose Browser the panel shows right now is left out, whichever of its
+   * pages is in front: the rest stand in its page row, so none needs a card.
+   */
+  readonly threadBrowserPages?: ThreadBrowserPages;
+  /** Shows one page of a thread's Browser in the side panel: its card opens it by this. */
+  readonly onOpenThreadBrowserPage?: (input: {
+    readonly paneId: PaneId;
+    readonly threadId: string;
+    readonly tabId: string;
+  }) => void;
   /**
    * Opens a link from a pane's conversation in this thread's own isolated
    * Browser context — the right dock when the pane's thread is the dock's
@@ -2292,6 +2310,7 @@ function renderCodeTab(
             : { onComputerUseSessionChange: props.onComputerUseSessionChange })}
           {...threadBrowserReveal(props.onRevealBrowserActivity, paneId, String(tab.threadId))}
           {...threadBrowserPreview(props, paneId, String(tab.threadId))}
+          {...threadBrowserPageCards(props, paneId, "code", String(tab.threadId))}
           threadId={tab.threadId as never}
         >
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
@@ -3122,6 +3141,7 @@ function renderNonCodeTab(
                   String(tab.threadId),
                 )}
                 {...threadBrowserPreview(props, paneId, String(tab.threadId))}
+                {...threadBrowserPageCards(props, paneId, "work", String(tab.threadId))}
                 threadId={tab.threadId as never}
               >
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
@@ -4076,6 +4096,24 @@ function threadBrowserPreview(
     browserVisible,
     ...(open === undefined ? {} : { onShowBrowser: () => open({ paneId, threadId }) }),
   };
+}
+
+/**
+ * What a thread's picture-in-picture needs for the other pages of its Browser:
+ * the pages its side panel holds without showing them, and how to bring one
+ * up. A window that cannot bring a page up draws no card for it, and Chat has
+ * no Browser and asks for none.
+ */
+function threadBrowserPageCards(
+  props: WorkspaceViewProps,
+  paneId: PaneId,
+  mode: "code" | "work",
+  threadId: string,
+): Pick<ThreadActivityPictureInPictureProps, "browserPages" | "onShowBrowserPage"> {
+  const browserPages = props.threadBrowserPages?.get(threadUtilityDockKey(mode, threadId));
+  const open = props.onOpenThreadBrowserPage;
+  if (browserPages === undefined || open === undefined) return {};
+  return { browserPages, onShowBrowserPage: (tabId) => open({ paneId, threadId, tabId }) };
 }
 
 /**

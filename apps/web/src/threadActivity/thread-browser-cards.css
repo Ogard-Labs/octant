@@ -1,0 +1,77 @@
+/* A Browser with several pages has a card for each. A stack of two cards or
+   more stops above the composer, and above the cards that ask over it, and
+   scrolls, so it never lies over what the person is typing or answering. Its
+   insets become padding, and the sides the pane does not clip anyway (the
+   leading one and the foot) are padded as far as the cards' drop reaches, so
+   the scrolling box cuts none of it. It still takes no press itself, so the
+   thread beside the cards does, and so it draws no scrollbar: a thumb there
+   could not be dragged. A single card stands exactly as it always has. */
+.thread-activity-pip-stack:has(> :nth-child(2)) {
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100% - var(--thread-activity-pip-clearance, 0px));
+  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-8) var(--oct-space-6);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.thread-activity-pip-stack:has(> :nth-child(2)) > *,
+.thread-activity-pip-dock > * {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .thread-activity-pip-stack:has(> :nth-child(2)) {
+    padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-8) var(--oct-space-6);
+  }
+}
+
+/* The pinned Environment column's place for the thread's Browser cards. It
+   takes no room until a card stands in it, and never more than half the
+   column. */
+.floating-environment__pictures {
+  display: flex;
+  max-height: 50%;
+  flex: none;
+  flex-direction: column;
+}
+
+/* The same Browser cards at the foot of that column: one column at its
+   width, flat on its surface, under their own scroll so the sections above
+   keep theirs. */
+.thread-activity-pip-dock {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.thread-activity-pip-dock:empty {
+  display: none;
+}
+
+.thread-activity-pip-dock .thread-activity-pip,
+.thread-activity-pip-dock .thread-activity-pip--browser-pill {
+  width: 100%;
+  max-width: none;
+  animation: none;
+}
+
+/* Flat on the column's surface: the card keeps its outline and drops nothing. */
+.thread-activity-pip-dock .thread-activity-pip__card {
+  background: transparent;
+  box-shadow: var(--oct-elev-ring);
+  backdrop-filter: none;
+}
+
+.thread-activity-pip-dock .thread-activity-pip__browser-pill {
+  display: flex;
+  justify-content: space-between;
+}

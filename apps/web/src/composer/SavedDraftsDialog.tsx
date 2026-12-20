@@ -15,6 +15,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { Archive, Paperclip, Search, Trash2, X } from "../ui/icons";
@@ -125,14 +126,8 @@ export function SavedDraftsDialog(props: {
       onEscape={props.entries.length > 0 && filter && !removing ? clearSearch : undefined}
       open
     >
-      <div className="saved-drafts__header">
-        <h2 className="octant-dialog__title" id={titleId}>
-          Saved drafts
-        </h2>
-        <OctantIconButton label="Close" onClick={props.onClose} type="button">
-          <X size={16} />
-        </OctantIconButton>
-      </div>
+      {/* No answers here, so the close mark stands at the end of the title. */}
+      <OctantDialogHeader onClose={props.onClose} title="Saved drafts" titleId={titleId} />
       {props.warning && (
         <OctantAlert tone="warning" layout="row">
           {props.warning}
@@ -158,11 +153,26 @@ export function SavedDraftsDialog(props: {
               onChange={(e) => setFilter(e.currentTarget.value)}
               onKeyDown={onDraftKeyDown}
             />
+            {/* The field's own clear, not the browser's blue one. */}
+            {filter === "" ? null : (
+              <OctantIconButton
+                className="saved-drafts__clear"
+                label="Clear search"
+                onClick={clearSearch}
+                size="icon-sm"
+                type="button"
+              >
+                <X aria-hidden="true" size={12} />
+              </OctantIconButton>
+            )}
           </div>
           {results.length === 0 ? (
-            <p role="status" className="saved-drafts__empty">
-              No saved draft matches.
-            </p>
+            <div className="saved-drafts__empty">
+              <p role="status">No saved drafts match.</p>
+              <OctantButton onClick={clearSearch} type="button" variant="link">
+                Clear search
+              </OctantButton>
+            </div>
           ) : (
             <ul className="saved-drafts__list" ref={list}>
               {results.map(({ entry, label, project, reason, action }) => {

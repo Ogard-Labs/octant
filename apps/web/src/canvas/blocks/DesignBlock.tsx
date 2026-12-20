@@ -1881,15 +1881,18 @@ export function useFullscreen<T extends HTMLElement>() {
 
 export function FullscreenButton({
   fullscreen,
+  size = "icon-sm",
 }: {
   readonly fullscreen: Pick<ReturnType<typeof useFullscreen>, "active" | "available" | "toggle">;
+  /** A full-window player's bar draws its icon buttons at the toolbar's 28px. */
+  readonly size?: "icon" | "icon-sm";
 }) {
   if (!fullscreen.available) return null;
   return (
     <OctantButton
       aria-label={fullscreen.active ? "Exit full screen" : "Full screen"}
       onClick={fullscreen.toggle}
-      size="icon-sm"
+      size={size}
       type="button"
       variant="ghost"
     >

@@ -45,9 +45,11 @@ moved into this repository for one-command deploys (see
 
 **Share as link…** in a thread's **More** menu prepares a private Canvas for
 review, and Chat offers the same item in Thread actions. Both first open a
-dialog saying what the copy holds (the newest messages, without files or tool
-records), that nothing leaves the computer, and where the public link is made
-(Export, then Public link, in the Canvas); its confirm reads **Make a private
+dialog that leads with one line, that nothing leaves the computer until the
+person shares the copy, then numbers three steps: what the copy holds (the
+newest messages, without files or tool records), reviewing it, and where the
+public link is made (Export, then Public link, in the Canvas); one paragraph
+holding all of it was read past. Its confirm reads **Make a private
 copy**, so the menu item never makes or publishes anything by itself. The row's
 item made the Canvas at once until the two were made to agree. A Full paired browser offers
 it on the active thread. `POST /api/threads/share-snapshot` takes only the
@@ -314,6 +316,12 @@ deployable by anyone with `bun apps/share/src/main.ts` or Docker (see its README
 CI builds the image on relevant pull requests and in the merge queue. Only
 a push to `main` can publish `ghcr.io/ogard-labs/octant-share` with the
 commit SHA and `latest` tags. A rerun for an older head skips publication.
+The [CI build context](../../scripts/share-image-context.sh) contains the
+service, contracts, domain, theme, dependency manifests and build inputs.
+Each current main push compares those inputs and the publication rules with
+the fingerprint on the published `latest` index. A match skips building and
+publishing. Missing evidence triggers a build. This catches a missed release
+even if the next push changes only documentation.
 
 Settings › Permissions › Public links includes a
 Compose setup guide for the two HTTPS origins, the operator token and abuse

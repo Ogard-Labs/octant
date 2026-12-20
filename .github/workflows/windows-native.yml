@@ -1,0 +1,470 @@
+name: Windows native
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/windows-native.yml
+      - scripts/ci-native-scope.ts
+      - packages/cli/src/cli.ts
+      - packages/cli/src/serverLifecycle.ts
+      - packages/cli/src/serverRun.ts
+      - packages/cli/src/serviceManager.ts
+      - packages/cli/src/web.ts
+      - packages/cli/src/windowsHost.ts
+      - packages/host-runtime/native/windows-host-owner/**
+      - packages/host-runtime/src/windowsHost*
+      - apps/server/src/windowsForeground.ts
+      - scripts/windows-cli/**
+      - apps/desktop/native/windows-credential-helper/**
+      - apps/desktop/src/desktopCredentialStore*
+      - apps/desktop/src/hostIdentityKeychain*
+      - apps/desktop/src/windowsHostIdentity*
+      - packages/host-runtime/src/windowsCredentialStore*
+      - scripts/smoke-windows-credentials.ts
+      - scripts/windows-credential-coordination.ps1
+      - scripts/smoke-windows-host-identity.ts
+      - scripts/windows-host-identity-fixture.ps1
+      - scripts/run-windows-host-identity-electron.ts
+      - packages/host-runtime/src/credentialBroker*
+      - apps/server/src/providers/credentialBrokerClient*
+      - apps/server/src/replica/replicaDeviceKeyService*
+      - packages/host-runtime/src/windowsSqliteStore*
+      - packages/host-runtime/src/desktopIdentity.ts
+      - packages/host-runtime/src/windowsServerIdentity*
+      - packages/host-runtime/src/windowsListenerTls*
+      - packages/host-runtime/src/windowsRosterSigningKey*
+      - packages/host-runtime/src/windowsAuthorityState*
+      - apps/server/src/defaultFolder.ts
+      - apps/server/src/persistence/dataLifecycleErrors.ts
+      - apps/server/src/persistence/migrationBackup.ts
+      - apps/server/src/persistence/migrations.ts
+      - apps/server/src/persistence/sqlitePort*
+      - apps/server/src/persistence/storeBackup.ts
+      - apps/server/src/hub/*StateStore*
+      - apps/server/src/hub/nativeAuthorityState*
+      - apps/server/src/hub/tailscaleCertificate*
+      - apps/server/src/remote/privateListenerHostIdentity*
+      - apps/server/src/remote/selfMadeListenerCertificate*
+      - apps/server/src/hub/rosterSigningKey*
+      - apps/server/src/threadSecrets/threadSecretFiles*
+      - packages/host-runtime/src/ownerControlProtocol.ts
+      - packages/host-runtime/src/owner.ts
+      - packages/host-runtime/src/ownerReceipt.ts
+      - scripts/windows-host-owner/**
+      - scripts/windows-confinement/**
+      - apps/desktop/native/windows-confine/**
+      - apps/server/src/process/windowsConfinement*
+      - apps/server/src/process/seatbeltProfile.ts
+      - apps/server/src/process/secretGuard.ts
+      - apps/server/src/extensions/nodeExtensionProcessPort.ts
+      - apps/server/src/extensions/windowsExtensionConfinement.windows.test.ts
+      - apps/server/src/providers/outsideDriverProcess.ts
+      - apps/server/src/cloudMachines/cloudMachineWorkerProcess.ts
+      - packages/domain/src/windowsConfinementPolicy*
+      - packages/domain/src/secretGuardPolicy.ts
+      - packages/plugin-host/src/activation.ts
+      - scripts/smoke-windows-confinement.ts
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Checks to run
+        type: choice
+        default: all
+        options: [all, cli, credentials, host-owner, confinement]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-native-${{ github.event.pull_request.number || github.ref }}-${{ inputs.suite }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/ci-scope.yml
+
+  cli:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'cli') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'cli')
+    name: Run the octant CLI's per-user service on Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      # The CLI and the server it starts from a source run both load their
+      # native binding and credential helper from `native` beside the checkout.
+      - name: Build the native host binding and credential helper beside the checkout
+        run: |
+          $octantNodeVersion = (node -p process.version).Trim()
+          if ($octantNodeVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid SDK version' }
+          $octantArchive = "node-$octantNodeVersion-headers.tar.gz"
+          $octantBase = "https://nodejs.org/download/release/$octantNodeVersion"
+          Invoke-WebRequest "$octantBase/$octantArchive" -OutFile "$env:RUNNER_TEMP/$octantArchive"
+          Invoke-WebRequest "$octantBase/win-x64/node.lib" -OutFile "$env:RUNNER_TEMP/node.lib"
+          $octantSums = (Invoke-WebRequest "$octantBase/SHASUMS256.txt").Content -split "`n"
+          foreach ($octantEntry in @(@($octantArchive, $octantArchive), @('node.lib', 'win-x64/node.lib'))) {
+            $octantExpected = ($octantSums | Where-Object { $_.Trim().EndsWith("  $($octantEntry[1])") }).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[0]
+            $octantActual = (Get-FileHash "$env:RUNNER_TEMP/$($octantEntry[0])" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($octantActual -ne $octantExpected) { throw 'Public SDK checksum mismatch' }
+          }
+          tar -xf "$env:RUNNER_TEMP/$octantArchive" -C "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -S packages/host-runtime/native/windows-host-owner -B "$env:RUNNER_TEMP/owner-build" -A x64 "-DOCTANT_NODE_HEADERS=$env:RUNNER_TEMP/node-$octantNodeVersion/include/node" "-DOCTANT_NODE_IMPORT_LIB=$env:RUNNER_TEMP/node.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/owner-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -S apps/desktop/native/windows-credential-helper -B "$env:RUNNER_TEMP/credential-build" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/credential-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $octantNative = Join-Path (Split-Path -Parent $env:GITHUB_WORKSPACE) 'native'
+          New-Item -ItemType Directory -Path $octantNative -Force | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" $octantNative
+          Copy-Item "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe" $octantNative
+      - name: Report the runner account's elevation
+        run: |
+          $octantPrincipal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          Write-Output "Administrator token: $($octantPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+      # The runner's token is elevated, and the native profile refuses a token
+      # whose default owner is Administrators. The owner reader runs the smoke
+      # with a restricted token whose default owner is the user, inside a
+      # kill-on-close job that also ends any host the smoke left running.
+      - name: Resolve paths, start, reach, stop, disable and uninstall the per-user service
+        run: |
+          & "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" --profile-user-owner (Get-Command bun).Source "$pwd/scripts/windows-cli/smoke.ts" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" octant lifecycle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  credentials:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'credentials') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'credentials')
+    name: Native Windows credential lifecycle
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install locked dependencies without package scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the fixed native helper
+        run: |
+          cmake -S apps/desktop/native/windows-credential-helper -B "$env:RUNNER_TEMP/credential-build" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/credential-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise owned synthetic credentials and confirm cleanup
+        run: |
+          bun scripts/smoke-windows-credentials.ts "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise the non-exporting desktop identity in Bun, Node and Electron
+        run: |
+          $nativeHelper = "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe"
+          $identityFixture = "$env:GITHUB_WORKSPACE/scripts/windows-host-identity-fixture.ps1"
+          bun scripts/smoke-windows-host-identity.ts $nativeHelper $identityFixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun build scripts/smoke-windows-host-identity.ts --target=node --format=esm --outfile="$env:RUNNER_TEMP/octant-host-identity-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/octant-host-identity-smoke.mjs" $nativeHelper $identityFixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/electron/install.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/run-windows-host-identity-electron.ts "$env:RUNNER_TEMP/octant-host-identity-smoke.mjs" $nativeHelper $identityFixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: octant-windows-provider-credential-helper-qa
+          path: ${{ runner.temp }}/credential-build/Release/octant-credential-helper.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  host-owner:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'host-owner') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'host-owner')
+    name: Own Windows control endpoints in Bun, Node and Electron
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        id: bun-setup
+        continue-on-error: true
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Recover pinned Bun from its integrity-checked official npm artifact
+        if: steps.bun-setup.outcome == 'failure'
+        run: |
+          $octantBunRoot = Join-Path $env:RUNNER_TEMP 'octant-native-bun-1.4.4'
+          if (Test-Path -LiteralPath $octantBunRoot) { throw 'Pinned Bun fallback directory already exists' }
+          [void](New-Item -ItemType Directory -Path $octantBunRoot)
+          $octantBunArchive = Join-Path $octantBunRoot 'bun-windows-x64-1.4.4.tgz'
+          Invoke-WebRequest 'https://registry.npmjs.org/@oven/bun-windows-x64/-/bun-windows-x64-1.4.4.tgz' -OutFile $octantBunArchive
+          $octantBunExpected = '6b72cd72d0553bc3e378fb0565fc0395e17625761fd817d0d6efcf2d19c10cb9c2d918a697ee3e2e02692a3e31446841f762b0786c902393d769390ff6aca931'
+          $octantBunActual = (Get-FileHash -LiteralPath $octantBunArchive -Algorithm SHA512).Hash.ToLowerInvariant()
+          if ($octantBunActual -ne $octantBunExpected) { throw 'Pinned Bun npm artifact integrity mismatch' }
+          $octantBunEntries = @(& tar -tzf $octantBunArchive)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($octantBunEntry in $octantBunEntries) {
+            if ($octantBunEntry.StartsWith('/') -or $octantBunEntry.Contains('\') -or $octantBunEntry -match '(^|/)\.\.(/|$)' -or $octantBunEntry -match '^[A-Za-z]:') { throw 'Unsafe pinned Bun archive path' }
+          }
+          if (@($octantBunEntries | Where-Object { $_ -ieq 'package/bin/bun.exe' }).Count -ne 1 -or @($octantBunEntries | Where-Object { $_ -ceq 'package/bin/bun.exe' }).Count -ne 1) { throw 'Ambiguous pinned Bun executable entry' }
+          $octantBunListing = @(& tar -tvzf $octantBunArchive package/bin/bun.exe)
+          if ($LASTEXITCODE -ne 0 -or $octantBunListing.Count -ne 1 -or $octantBunListing[0] -notmatch '^-[rwxstST-]{9}\s') { throw 'Pinned Bun executable is not a regular archive entry' }
+          tar -xzf $octantBunArchive -C $octantBunRoot package/bin/bun.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $octantBunBin = Join-Path $octantBunRoot 'package/bin'
+          $octantBunExe = Join-Path $octantBunBin 'bun.exe'
+          foreach ($octantBunNode in @($octantBunRoot, (Join-Path $octantBunRoot 'package'), $octantBunBin, $octantBunExe)) {
+            $octantBunMetadata = Get-Item -LiteralPath $octantBunNode -Force
+            if (($octantBunMetadata.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Pinned Bun extraction contains a reparse point' }
+          }
+          if ((Get-Item -LiteralPath $octantBunExe).PSIsContainer) { throw 'Pinned Bun executable is not a file' }
+          $octantBunVersion = (& $octantBunExe --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $octantBunVersion -ne '1.4.4') { throw 'Pinned Bun fallback version mismatch' }
+          $octantBunPlatform = & $octantBunExe -e 'console.log(process.platform + "/" + process.arch)'
+          if ($LASTEXITCODE -ne 0 -or $octantBunPlatform.Trim() -ne 'win32/x64') { throw 'Pinned Bun fallback platform mismatch' }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $octantBunBin -Encoding utf8
+          Write-Output 'Official npm Bun1.4.4 win32/x64 artifact verified with pinned SHA512; isolated runner binary selected.'
+      - name: Verify the selected pinned Bun runtime
+        run: |
+          $octantSelectedBun = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $octantSelectedBun -ne '1.4.4') { throw 'Selected Bun version differs from the pinned runtime' }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Prepare the public Node-API SDK
+        run: |
+          $octantNodeVersion = (node -p process.version).Trim()
+          if ($octantNodeVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid SDK version' }
+          $octantArchive = "node-$octantNodeVersion-headers.tar.gz"
+          $octantBase = "https://nodejs.org/download/release/$octantNodeVersion"
+          Invoke-WebRequest "$octantBase/$octantArchive" -OutFile "$env:RUNNER_TEMP/$octantArchive"
+          Invoke-WebRequest "$octantBase/win-x64/node.lib" -OutFile "$env:RUNNER_TEMP/node.lib"
+          $octantSums = (Invoke-WebRequest "$octantBase/SHASUMS256.txt").Content -split "`n"
+          foreach ($octantEntry in @(@($octantArchive, $octantArchive), @('node.lib', 'win-x64/node.lib'))) {
+            $octantExpected = ($octantSums | Where-Object { $_.Trim().EndsWith("  $($octantEntry[1])") }).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[0]
+            $octantActual = (Get-FileHash "$env:RUNNER_TEMP/$($octantEntry[0])" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($octantActual -ne $octantExpected) { throw 'Public SDK checksum mismatch' }
+          }
+          tar -xf "$env:RUNNER_TEMP/$octantArchive" -C "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -S packages/host-runtime/native/windows-host-owner -B "$env:RUNNER_TEMP/owner-build" -A x64 "-DOCTANT_NODE_HEADERS=$env:RUNNER_TEMP/node-$octantNodeVersion/include/node" "-DOCTANT_NODE_IMPORT_LIB=$env:RUNNER_TEMP/node.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/owner-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle the source adapter fixture
+        run: |
+          bun build scripts/windows-host-owner/smoke.ts --target=node --outfile "$env:RUNNER_TEMP/owner-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun build scripts/windows-host-owner/worker.ts --target=node --outfile "$env:RUNNER_TEMP/owner-worker.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item scripts/windows-host-owner/fixtures.ps1 "$env:RUNNER_TEMP/owner-fixtures.ps1"
+          bun build scripts/windows-host-owner/profile.ts --target=node --outfile "$env:RUNNER_TEMP/profile-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun build scripts/windows-host-owner/publication-reader.ts --target=node --outfile "$env:RUNNER_TEMP/publication-reader.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle the actual server identity consumer
+        run: |
+          bun build scripts/windows-host-owner/server-identity.ts --target=node --outfile "$env:RUNNER_TEMP/server-identity-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle the actual listener TLS consumer
+        run: |
+          bun build scripts/windows-host-owner/listener-tls.ts --target=node --outfile "$env:RUNNER_TEMP/listener-tls-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle the actual roster signing consumer
+        run: |
+          bun build scripts/windows-host-owner/roster-key.ts --target=node --outfile "$env:RUNNER_TEMP/roster-key-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle the actual authority-state consumers
+        run: |
+          bun build scripts/windows-host-owner/authority-state.ts --target=node --outfile "$env:RUNNER_TEMP/authority-state-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle the guarded SQLite prototype
+        run: |
+          bun build scripts/windows-host-owner/sqlite-store.ts --target=bun --outfile "$env:RUNNER_TEMP/sqlite-store-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove native startup storage and generation-safe cleanup in Bun
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts --startup-files "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/profile-smoke.mjs" (Get-Command bun).Source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Stage the actual Windows foreground server layout
+        run: |
+          cmake -S apps/desktop/native/windows-credential-helper -B "$env:RUNNER_TEMP/credential-build" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/credential-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run --cwd apps/server build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $octantForegroundResources = "$env:RUNNER_TEMP/foreground/resources"
+          New-Item -ItemType Directory -Path "$octantForegroundResources/app/apps/server" -Force | Out-Null
+          New-Item -ItemType Directory -Path "$octantForegroundResources/native" -Force | Out-Null
+          Copy-Item apps/server/dist "$octantForegroundResources/app/apps/server/dist" -Recurse
+          New-Item -ItemType Junction -Path "$octantForegroundResources/app/apps/server/node_modules" -Target "$PWD/node_modules" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$octantForegroundResources/native/"
+          Copy-Item "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe" "$octantForegroundResources/native/"
+          bun build scripts/windows-host-owner/foreground.ts --target=bun --outfile "$env:RUNNER_TEMP/foreground-smoke.mjs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove the actual Windows foreground owner and journal lifecycle
+        run: |
+          $env:OCTANT_FOREGROUND_FIXTURE_ENTRY = "$env:RUNNER_TEMP/foreground/resources/app/apps/server/dist/main.mjs"
+          bun scripts/windows-host-owner/profile-run.ts --foreground "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/foreground/resources/native/octant-windows-host-owner.node" "$env:RUNNER_TEMP/foreground-smoke.mjs" (Get-Command bun).Source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:OCTANT_FOREGROUND_FIXTURE_ENTRY
+      - name: Prove the native Bun owner and client
+        run: |
+          bun scripts/windows-host-owner/run.ts (Get-Command bun).Source "$env:RUNNER_TEMP/owner-smoke.mjs" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove the native Node owner and client
+        run: |
+          bun scripts/windows-host-owner/run.ts (Get-Command node).Source "$env:RUNNER_TEMP/owner-smoke.mjs" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Measure guarded SQLite WAL lifecycle in Bun without admitting startup
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts --sqlite-store "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/sqlite-store-smoke.mjs" (Get-Command bun).Source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install the pinned Electron runtime with shared verified recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ensure-ci-electron.ts
+      - name: Prove the shipped Electron runtime without a window
+        env:
+          ELECTRON_RUN_AS_NODE: "1"
+        run: |
+          bun scripts/windows-host-owner/run.ts "$pwd/node_modules/electron/dist/electron.exe" "$env:RUNNER_TEMP/owner-smoke.mjs" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Refuse a fixture environment that disagrees with the native known folder
+        run: |
+          $octantNativeLocal = [Environment]::GetFolderPath('LocalApplicationData')
+          foreach ($octantProfile in @('octant', 'nightly-test-data')) {
+            if (Test-Path -LiteralPath (Join-Path $octantNativeLocal "Octant/hosts/$octantProfile")) { throw 'Profile fixture already exists' }
+          }
+          $octantOriginalLocal = $env:LOCALAPPDATA
+          try {
+            $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'unapproved-profile-location'
+            $octantRefusal = bun scripts/windows-host-owner/profile-run.ts "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/profile-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
+            if ($LASTEXITCODE -ne 2 -or ($octantRefusal -join '') -notmatch '"fixtureKnownFolderMismatchRefused":true') { throw 'Mismatched fixture environment was not refused' }
+          } finally { $env:LOCALAPPDATA = $octantOriginalLocal }
+          foreach ($octantProfile in @('octant', 'nightly-test-data')) {
+            if (Test-Path -LiteralPath (Join-Path $octantNativeLocal "Octant/hosts/$octantProfile")) { throw 'Refused fixture changed the actual native profile' }
+          }
+          Write-Output 'Known-folder mismatch refused before profile mutation.'
+          exit 0
+      - name: Prove private persistent profiles and actual scoped owner consumers
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/profile-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove fixed private server identity files in all three runtimes
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts --server-identity "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/server-identity-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove native listener TLS persistence and renewal in all three runtimes
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts --listener-tls "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/listener-tls-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove immutable native roster signing in all three runtimes
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts --roster-key "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/roster-key-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prove private authority-state commits in all three runtimes
+        run: |
+          bun scripts/windows-host-owner/profile-run.ts --authority-state "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/authority-state-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: octant-windows-host-owner-prerequisite-qa
+          path: ${{ runner.temp }}/owner-build/Release/octant-windows-host-owner.node
+          if-no-files-found: error
+          retention-days: 3
+
+  confinement:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'confinement') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'confinement')
+    name: Measure native Windows confinement
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with the native Windows SDK
+        shell: pwsh
+        run: |
+          cmake -S scripts/windows-confinement -B "$env:RUNNER_TEMP/confinement-build" -A x64
+          if ($LASTEXITCODE -ne 0) { throw 'Native configuration failed' }
+          cmake --build "$env:RUNNER_TEMP/confinement-build" --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'Native compilation failed' }
+      - name: Measure AppContainer and Job behavior
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/confinement-build/Release/octant-windows-confinement.exe" "$env:RUNNER_TEMP/windows-confinement.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Probe setup, execution or owned cleanup failed' }
+      - name: Record the measured verdict
+        if: always()
+        shell: pwsh
+        run: |
+          $path = "$env:RUNNER_TEMP/windows-confinement.json"
+          if (!(Test-Path $path)) { throw 'No native evidence was produced' }
+          $result = Get-Content -Raw $path | ConvertFrom-Json
+          "## Native Windows feasibility`n`nProduction ready: **NO**. This fixture enables no product capability.`n`nStatus: $($result.status)`n" | Add-Content $env:GITHUB_STEP_SUMMARY
+          foreach ($measurement in $result.measurements) {
+            "- $($measurement.name): passed=$($measurement.passed), observed=$($measurement.observed), expected=$($measurement.expected)" | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-confinement-feasibility
+          path: ${{ runner.temp }}/windows-confinement.json
+          if-no-files-found: error
+          retention-days: 7
+
+  launcher:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'launcher') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'confinement')
+    # The dormant launcher's real AppContainer, ACL and job evidence on a
+    # hosted runner (an administrator account). It runs no provider and
+    # admits no Windows launch: the port still refuses Windows by default.
+    name: Confine owned fixtures through the launcher
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install locked dependencies without package scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the fixed native launcher
+        shell: pwsh
+        run: |
+          cmake -S apps/desktop/native/windows-confine -B "$env:RUNNER_TEMP/confine-build" -A x64
+          if ($LASTEXITCODE -ne 0) { throw 'Native configuration failed' }
+          cmake --build "$env:RUNNER_TEMP/confine-build" --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'Native compilation failed' }
+      - name: Confine owned fixtures through the server's port
+        shell: pwsh
+        run: |
+          bun scripts/smoke-windows-confinement.ts "$env:RUNNER_TEMP/confine-build/Release/octant-windows-confine.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'A confinement check failed' }

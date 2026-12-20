@@ -520,13 +520,15 @@ img.zen-appearance__thumb {
   background-image: none;
 }
 
-/* The dock, the spaces pill and the empty desk's card are night chrome in
-   both themes. The desk's ground is a night photo whichever theme the app
+/* The dock, the spaces pill, the empty desk's card and the Threads sheet are
+   night chrome in both themes. The desk's ground is a night photo whichever theme the app
    wears, and in light a white card and pale frosted keys on it were the
    brightest things on the screen (design review, 2026-12-18). The glass
    tokens follow color-scheme; the bridged inks are set by the theme, so this
    scope draws its own from the float surface and the scrim. */
-html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-surface__empty) {
+html[data-octant-theme-mode="light"]
+  .zen-surface
+  :is(.zen-bar, .zen-pill, .zen-surface__empty, .zen-thread-picker) {
   --zen-night-ink: color-mix(in srgb, var(--octant-float) 90%, var(--octant-scrim));
   --zen-night-card: color-mix(in srgb, var(--octant-scrim) 88%, var(--octant-float));
   --octant-text-strong: var(--zen-night-ink);
@@ -558,13 +560,22 @@ html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-
   --zen-glass-fill: color-mix(in srgb, var(--zen-night-card) 67%, transparent);
   --zen-glass-fill-clear: color-mix(in srgb, var(--zen-night-card) 56%, transparent);
   --oct-glass-stroke: color-mix(in srgb, var(--zen-night-ink) 14%, transparent);
+  /* The focus edge in the night ink: the theme's dark edge vanished on the
+     dark pill and keys. */
+  --oct-focus-edge: color-mix(in srgb, var(--zen-night-ink) 62%, transparent);
   --zen-glass-edge: color-mix(
     in oklab,
     var(--zen-night-ink) calc(20% * var(--oct-contrast-scale, 1)),
     transparent
   );
-  color: var(--zen-night-ink);
+  /* The card recipe reads this ink; the sheet takes it through the token
+     rather than a color of its own. */
+  --card-foreground: var(--zen-night-ink);
   color-scheme: dark;
+}
+
+html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-surface__empty) {
+  color: var(--zen-night-ink);
 }
 
 /* Where the window draws a backdrop filter (a browser), the pane frosts

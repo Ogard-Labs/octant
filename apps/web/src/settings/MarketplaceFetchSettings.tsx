@@ -33,10 +33,14 @@ export function MarketplaceFetchDisclosure() {
         the text you typed. Inspecting or installing a curated package fetches its pinned GitHub
         tree. Opening Marketplace never fetches.
       </p>
-      <ul className="marketplace-fetch-settings__list">
-        <li>User-Agent is a fixed string with no app or runtime version.</li>
-        <li>Local skills and plugin folders never contact a registry.</li>
-      </ul>
+      {/* Two more sentences, so two more lines on the paragraph's edge: as a
+          list without its bullets they stood indented for no reason. */}
+      <p className="marketplace-fetch-settings__disclosure">
+        User-Agent is a fixed string with no app or runtime version.
+      </p>
+      <p className="marketplace-fetch-settings__disclosure">
+        Local skills and plugin folders never contact a registry.
+      </p>
     </SettingsFold>
   );
 }

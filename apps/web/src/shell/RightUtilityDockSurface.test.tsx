@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   type RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
 import { BrowserPageRow } from "./BrowserPageRow";
+import { BrowserPagesContext } from "./browserPages";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import { allDockToolButtons, buildDockToolButtons } from "./dockToolButtonsModel";
 import { withEnvironmentOpen } from "./dockEnvironmentCard";
@@ -75,6 +76,22 @@ function Probe(props: { readonly id: string }) {
   return <p>{`Live ${props.id}`}</p>;
 }
 
+/** What each Browser pane read as it mounted: whether New page asked for its address. */
+const addressAsks: Array<readonly [page: string, asked: boolean]> = [];
+afterEach(() => {
+  addressAsks.length = 0;
+});
+
+function AddressAsk() {
+  const pages = useContext(BrowserPagesContext);
+  const front = pages?.front;
+  const asked = pages?.keyboardInAddress;
+  useEffect(() => {
+    if (front !== undefined && asked !== undefined) addressAsks.push([front, asked.current]);
+  }, [front, asked]);
+  return null;
+}
+
 /** The side panel on one thread's state, changed only by what the panel asks for. */
 function SidePanel(props: {
   readonly initial: ThreadUtilityDockState;
@@ -124,6 +141,7 @@ function SidePanel(props: {
         renderTab={(tab) => (
           <>
             {tab.surface.id === "browser" ? <BrowserPageRow /> : null}
+            {tab.surface.id === "browser" ? <AddressAsk /> : null}
             <Probe id={tab.id} />
           </>
         )}
@@ -514,6 +532,25 @@ describe("the side panel", () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 
+  it("asks the page New page brings forward to take the keyboard, and no page after it", async () => {
+    const user = userEvent.setup();
+    const initial = selectUtilityTabState(
+      addUtilityTabState(fourTabs(), "browser", "browser-3"),
+      "browser",
+    );
+    render(<SidePanel initial={initial} />);
+    const pages = () => within(screen.getByRole("tablist", { name: "Browser pages" }));
+    await user.click(screen.getByRole("button", { name: "New page" }));
+    const start = pages().getByRole("tab", { name: "New tab" });
+    expect(start).toHaveAttribute("aria-selected", "true");
+    expect(addressAsks.at(-1)?.[1]).toBe(true);
+    // The request stood for that press alone.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await user.click(pages().getByRole("tab", { name: "Octant docs" }));
+    await user.click(pages().getByRole("tab", { name: "New tab" }));
+    expect(addressAsks.at(-1)?.[1]).toBe(false);
+  });
+
   it("keeps two live pages titled New tab distinct and offers another page", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
@@ -690,6 +727,28 @@ describe("the Environment card", () => {
     expect(card).toMatch(/backdrop-filter:\s*none/);
     expect(ruleBody(dockStylesheet, '.floating-environment:not([data-pinned="true"])')).toMatch(
       /outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/,
+    );
+  });
+
+  it("stands an unpinned inspector clear of the pane as a card, and a pinned one against the thread on a line", () => {
+    // Both took the same track at full height, so the pin changed one hairline.
+    const card = ruleBody(
+      dockStylesheet,
+      '.floating-environment[data-placement="column"]:not([data-pinned="true"])',
+    );
+    expect(card).toMatch(/align-self:\s*start/);
+    expect(card).toMatch(
+      /max-height:\s*calc\(100% - var\(--oct-space-2\) - var\(--oct-space-3\)\)/,
+    );
+    expect(card).toMatch(
+      /margin:\s*var\(--oct-space-2\) var\(--oct-space-2\) var\(--oct-space-3\) 0/,
+    );
+    const flat = dockStylesheet.replace(/\s+/g, " ");
+    expect(flat).toMatch(
+      /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] \{ border-inline-start: 1px solid var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
+    );
+    expect(flat).toMatch(
+      /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] > \.floating-environment__controls \{ border-bottom-color: var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
     );
   });
 

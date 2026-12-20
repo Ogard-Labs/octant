@@ -53,6 +53,8 @@ export function ThreadRestUndoToast(props: {
       leavesAfterMs={THREAD_REST_UNDO_MS}
       onDismiss={props.onDismiss}
       title={props.notice.title}
+      // The person's own change, done: the check every confirmation carries.
+      tone="success"
     />
   );
 }

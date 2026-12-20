@@ -204,7 +204,9 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
 
   return (
     <section className="canvas-refresh" aria-label="Canvas refresh" data-run={run.kind}>
-      <h3 className="canvas-refresh__title">Refresh</h3>
+      <h2 className="canvas-refresh__title" id="canvas-refresh-title">
+        Refresh
+      </h2>
       <p className="canvas-refresh__description" id="canvas-refresh-description">
         Re-reads {sourceCount === 1 ? "this canvas's source" : `all ${sourceCount} canvas sources`}{" "}
         and saves a new version when every source is ready.

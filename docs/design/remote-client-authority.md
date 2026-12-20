@@ -162,7 +162,7 @@
     limits and Agents settings; growing an MCP grant; its own Project
     terminal, ended on revoke or a quiet minute; a Private page; agent
     grants; a coordinator's proposed worker; Canvas HTML import; Settings ›
-    Permissions › Servers, worktree and Xcode cleanup, leftover servers,
+    Permissions › Your servers, worktree and Xcode cleanup, leftover servers,
     desktop spend cap, recipe machines, disposable desktop previews, routine
     notifications; Canvas controls (Allow network, answers,
     boards, comments, design systems, refresh, actions, share, export, public

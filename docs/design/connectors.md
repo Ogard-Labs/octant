@@ -769,7 +769,9 @@ happens to run in. These commands are the program's own management commands, run
 variable and the same pass-through list the account's launch uses, no inherited
 provider keys), no input, a 45 second limit for a list and 120 seconds for a
 change, and 64 KiB of output, scrubbed of the secret before it is returned or
-logged.
+logged. A successful list reads only standard output so a warning on standard
+error cannot corrupt a valid provider response. Failed lists and change
+commands retain diagnostics from both streams.
 
 For an enabled Codex HTTP server that reports `not_logged_in`, the person can
 review `codex mcp login <name>` in that same account and choose **Continue in
@@ -954,10 +956,11 @@ a bundled, first-party list of hosted MCP servers (`connectorCatalog` in
 `@octant/domain`), each with a name, one line, a category, search keywords,
 the vendor's own address and setup page, and how it is reached: sign-in
 through the MCP authorization flow, a key the vendor issues sent in one
-header, or nothing. An entry whose address stops behaving as its auth says is fixed or
-removed; `bun run connectors:probe` checks every address and setup page
-and runs weekly in CI and on demand, never in pull-request checks or the app;
-a failing entry is fixed or removed in the catalog, not patched in the UI.
+header, or nothing. The `connector-catalog` job in
+[Maintenance](../../.github/workflows/maintenance.yml) runs
+`bun run connectors:probe` weekly and on demand to check every address and
+setup page. The probe stays out of pull-request checks and the app. Fix or
+remove a failing entry in the catalog.
 Google's preview servers answer `initialize` without a credential and ask at
 the tool call, so the probe accepts that for a sign-in entry whose well-known
 resource metadata holds up, and says so. Nothing is fetched

@@ -44,10 +44,9 @@
   flex-wrap: wrap;
 }
 
+/* A tab keeps the recipe's 24px: at 30px it stood taller than the 28px
+   Filter and Refresh on its own row. */
 .inbox-page__toolbar [role="tab"] {
-  min-height: 30px;
-  height: auto;
-  padding-block: var(--oct-space-1);
   gap: var(--oct-space-2);
   font-size: var(--octant-ui-font-size);
 }
@@ -59,6 +58,13 @@
   background: transparent;
   color: var(--oct-fg);
   pointer-events: none;
+}
+
+.inbox-page__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
 }
 
 /* Filter is named, as on Artifacts; its dot marks a filter in use. */
@@ -110,6 +116,16 @@
 .inbox-card__empty {
   margin: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
+}
+
+/* "Open Linear" reads as a link in its sentence: the sentence's size and line,
+   underlined, with no button box to set gaps around it. */
+.inbox-card__note .inbox-card__inline-link {
+  height: auto;
+  min-height: 0;
+  font: inherit;
+  text-decoration: underline;
+  vertical-align: baseline;
 }
 
 .inbox-card__skeleton {
@@ -381,4 +397,10 @@
   .inbox-card [data-confirm-choice] .pending-request__actions {
     column-gap: 2px;
   }
+}
+
+/* An outline button rests on the in-page card's fill, a step lighter than the
+   page in dark; on the page's card token it stood darker, a hole in the page. */
+.inbox-page {
+  --octant-outline-rest: var(--octant-card-surface);
 }

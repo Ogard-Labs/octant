@@ -26,7 +26,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v3
       - name: Check the current main commit
         id: main
         env:
@@ -44,12 +43,32 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      # Compare with the published index, not the previous commit. The
+      # previous run might have failed or skipped a busy main, and a revert
+      # must move latest even when those exact inputs have been built before.
+      - name: Compare share inputs with the published image
+        id: inputs
         if: steps.main.outputs.sha == github.sha
+        shell: bash
+        run: |
+          digest=$(bash scripts/share-image-context.sh "$RUNNER_TEMP/share-context")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          if published=$(docker buildx imagetools inspect --raw ghcr.io/ogard-labs/octant-share:latest |
+              jq -er '.annotations["io.octant.share.inputs"]') && [[ "$published" == "$digest" ]]; then
+            echo "::notice::The published share image already has these inputs."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@v3
+        if: steps.inputs.outputs.publish == 'true'
+      - uses: docker/build-push-action@v6
+        if: steps.inputs.outputs.publish == 'true'
         with:
-          context: .
-          file: apps/share/Dockerfile
+          context: ${{ runner.temp }}/share-context
+          file: ${{ runner.temp }}/share-context/apps/share/Dockerfile
           push: true
+          provenance: mode=min
+          annotations: index:io.octant.share.inputs=${{ steps.inputs.outputs.digest }}
           tags: |
             ghcr.io/ogard-labs/octant-share:latest
             ghcr.io/ogard-labs/octant-share:${{ github.sha }}

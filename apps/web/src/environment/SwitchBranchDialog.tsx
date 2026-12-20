@@ -8,6 +8,7 @@ import type {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 
 export interface SwitchBranchDialogProps {
@@ -49,6 +50,7 @@ function entryKind(entry: CodeBranchStatePreview["entries"][number]): string {
 export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const reasonId = useId();
   const [refs, setRefs] = useState<ReadonlyArray<CodeWorktreeRef>>();
   const [refsFailed, setRefsFailed] = useState(false);
   const [preview, setPreview] = useState<CodeBranchStatePreview>();
@@ -147,6 +149,18 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
   }
 
   const pendingEntries = preview?.entries ?? [];
+  // A switch with no branch to switch to is not offered; the body says why.
+  const canChoose = dirty || choices.length > 0 || (refs === undefined && !refsFailed);
+  // Said once, at the footer's leading edge, while the step waits.
+  const heldReason = busy
+    ? undefined
+    : branch === undefined
+      ? choices.length > 0
+        ? "Choose a branch to switch to."
+        : undefined
+      : preview === undefined && previewFailed === undefined
+        ? "Reading the checkout…"
+        : undefined;
 
   return (
     <OctantDialog
@@ -160,9 +174,7 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
       open
       popupId="switch-branch-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Switch branch</h1>
-      </div>
+      <OctantDialogHeader title="Switch branch" titleId={titleId} />
       <p id={descriptionId}>
         {dirty
           ? "This checkout has the uncommitted changes listed below. Commit them in Git, or stash them before switching. Nothing is committed or discarded without a choice."
@@ -220,7 +232,7 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
         <OctantAlert tone="danger">{previewFailed}</OctantAlert>
       ) : null}
       {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
-      <div className="project-dialog__actions">
+      <OctantDialogFooter reason={canChoose ? heldReason : undefined} reasonId={reasonId}>
         <OctantButton
           disabled={busy}
           onClick={() => props.onClose()}
@@ -244,6 +256,7 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
               </OctantButton>
             )}
             <OctantButton
+              aria-describedby={heldReason === undefined ? undefined : reasonId}
               disabled={busy || branch === undefined || preview === undefined}
               onClick={() => {
                 if (branch !== undefined) void requestSwitch(branch, "stash");
@@ -254,8 +267,9 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
               Stash and switch
             </OctantButton>
           </>
-        ) : (
+        ) : canChoose ? (
           <OctantButton
+            aria-describedby={heldReason === undefined ? undefined : reasonId}
             disabled={busy || branch === undefined || preview === undefined}
             onClick={() => {
               if (branch !== undefined) void requestSwitch(branch, "refuse");
@@ -265,8 +279,8 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
           >
             Switch
           </OctantButton>
-        )}
-      </div>
+        ) : null}
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

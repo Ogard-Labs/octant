@@ -17,12 +17,19 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ChevronLeft, EnvironmentCard, Pin, PinOff, X } from "../ui/icons";
 import { PANE_TOOL_OPENED_EVENT, useEnvironmentCardHost } from "./environmentCardHost";
+import { holdEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { environmentWidths } from "./rightUtilityDockModel";
 import { useComposerClearance } from "./useComposerClearance";
 
+/** Where this device remembers that Environment is pinned to the thread. */
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
+
+/** Unpinned beside the thread, the card stands this far inside its track's
+ * trailing edge (dock.css): the inset comes out of the card, so the thread
+ * keeps the width the placement rules measured for it. */
+const UNPINNED_CARD_INSET = 8;
 
 const paneOf = (card: HTMLElement): Element | null => card.closest(".workspace-pane");
 
@@ -220,7 +227,14 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       style={
         sheet
           ? ({ "--octant-side-sheet-clearance": `${clearance}px` } as CSSProperties)
-          : { width: placement === "column" ? inspector : "100%" }
+          : {
+              width:
+                placement === "column"
+                  ? pinnedHere
+                    ? inspector
+                    : inspector - UNPINNED_CARD_INSET
+                  : "100%",
+            }
       }
     >
       <header className="floating-environment__controls">
@@ -244,6 +258,11 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         </div>
       )}
       <div className="floating-environment__body">{props.children}</div>
+      {/* Pinned as the pane's column, the card is where the thread's Browser
+          picture-in-picture cards dock, under the sections and always in view. */}
+      {pinnedHere && placement === "column" ? (
+        <div className="floating-environment__pictures" ref={holdEnvironmentPictureSlot} />
+      ) : null}
     </section>
   );
   return host === null || useTools ? element : createPortal(element, host);

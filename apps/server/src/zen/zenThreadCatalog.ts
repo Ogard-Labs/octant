@@ -59,7 +59,7 @@ export class ZenThreadCatalog {
             mode: "chat",
             project,
             thread,
-            projectLabel: project?.name ?? "Unfiled Chat",
+            projectLabel: project?.name ?? "No Project",
           }),
         );
       }

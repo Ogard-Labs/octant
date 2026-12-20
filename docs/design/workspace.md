@@ -378,6 +378,12 @@ laid out as every other row: its name, its sentence (with More) under it, then
 its field, on the column's edge without a Settings row's inset; a name on the
 left with the sentence beside it over a field across both was a third layout
 on one page.
+A rule stands under each section heading and between rows; the last row of a
+list, the card's title row and Memory's filter row draw none, where eight rules
+on a page with one thread made it busy. Every control on the page is 28px, and
+the card stands on the card fill, one step lighter than the page in dark too. A
+thread row under the pointer takes the hover wash across the column, 12px past
+its text, where the title's own pill lit only its words.
 Every row on the page is the Project's own, so none prints the Project scope
 badge Settings uses. The Repository card's paths take the short folder form
 the New thread Project list uses (home as `~`; a long path as its first
@@ -532,7 +538,7 @@ order a person acts on it: the threads waiting on the person (an approval or
 an answer) first, then the pinned threads and coordinators, then every other
 thread newest first (maintainer decision, 2026-12-07). Settings › Sidebar ›
 Headings in the thread list brings back its counted headings: **Pinned**,
-**Needs you**, **Ready for review** (a finished turn nobody has looked at),
+**Needs you**, **Finished** (a finished turn nobody has looked at),
 **Waiting** (a Code thread waiting on its pull request), and **Idle**
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it.
@@ -696,7 +702,7 @@ visited from the host's report that its latest turn failed, until a later turn
 replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
-Status arrangement's **Needs you** and **Ready for review** headings are the
+Status arrangement's **Needs you** and **Finished** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
 **Send and go to the next thread that needs you** in a thread's composer
@@ -828,11 +834,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Code › Coordinators › **Show workers** has two
-  checkboxes, both off by default: **In the sidebar** (workers listed folded
-  under their coordinator) and **On the board** (worker cards and the
-  Coordinator filter). A Code Project's overview has **Use Settings**, on by
-  default, and the same two checkboxes; once Use Settings is turned off the
+- **Show workers.** Settings › Code › Coordinators › **Show workers** is one
+  select among the page's selects, **Nowhere else** by default: **In the
+  sidebar** (workers listed folded under their coordinator), **On the board**
+  (worker cards and the Coordinator filter) or **Sidebar and board**. Two
+  checkboxes there were the only inline pair on the page, their words a size
+  larger than every control's. A Code Project's overview has **Use Settings**,
+  on by default, and two checkboxes, **In the sidebar** and **On the board**;
+  once Use Settings is turned off the
   Project's choice wins over Settings, and turning it on again removes the
   Project's entry. It is a view preference stored with the other Code settings
   (`coordinatorWorkerListing`, with per-Project overrides in
@@ -942,24 +951,25 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
-(Ready for review), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
+(Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
 with a spinner, the glyph alone for Needs you (a shield, or a question
 mark, named Needs you: permission or Needs you: question; a wait on the person is not a failure, so the alert mark is kept for
-Limited), Limited, Failed with a crossed circle, Finished with a check mark for
-Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
+Limited), Limited, Failed with a crossed circle, Finished with a check mark,
+Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
 the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
-Needs you: question. A turn that ended unread is Finished wherever one thread's
-state is said: on its row, in the row's tooltip and accessible name, in its
-hover card and on its Project's page, each with the row's check mark in the
-row's ink. Ready for review names the group such threads are listed under and
-the filter that keeps them; said of one thread too, the card beside a row that
-read Finished said Ready for review, and the Project page drew a dot and a grey
-word for the state the row drew with a green check.
+Needs you: question. A turn that ended unread is Finished wherever it is said:
+on its row, in the row's tooltip and accessible name, in its hover card and on
+its Project's page, each with the row's check mark in the row's ink, and in the
+Status heading and the filter that keep such threads (maintainer decision,
+2026-12-20). The heading and the filter said Ready for review until then, a
+forge's word for a pull request that left draft, so one thread read Finished
+on its row and Ready for review over it. The stored ids (`ready-for-review`
+for the heading's fold, `unread` in a saved filter) keep their names.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
@@ -972,7 +982,7 @@ and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
 of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
-drop out of a view saved for Ready for review, so the row says Finished until the
+drop out of a view saved for Finished, so the row says Finished until the
 person reads it. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
@@ -1007,7 +1017,7 @@ cannot rank the same facts differently.
   draws a crossed circle in the danger tone with the word "Failed", its tooltip
   and accessible name "Turn failed". It ranks after Limited, which already
   takes precedence over a failure in the stop notice, and above Snooze ended
-  and Ready for review. A running turn reads Working and a question reads Needs
+  and Finished. A running turn reads Working and a question reads Needs
   you, so a failure behind them shows again when they end. A snoozed or settled
   thread says where it rests instead, as Limited does. The renderer reads only
   the host's `latestTurnFailed` and never infers a failure from text. A
@@ -1166,7 +1176,7 @@ until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
 
-A heading-wide settle (the phone's **Settle all N** on Ready for review and
+A heading-wide settle (the phone's **Settle all N** on Finished and
 Idle) sends one settle command per thread, one after another, so each thread's
 own refusals and version apply and a running or asking thread is refused in the
 host's words; it has one Undo that re-opens exactly the threads that settled.
@@ -1467,7 +1477,7 @@ the thread's next turn. Work threads carry read state like Chat and Code: the
 host reports each Work thread's last turn position on its navigation row and in
 the bootstrap's activity list (filtered by the same access as the threads), and
 the window keeps its own cursors for Work ([Read state](#review-page-read-state)),
-so a finished Work turn reads Ready for review, counts toward To review, lists
+so a finished Work turn reads Finished, counts toward To review, lists
 here and joins the jump order. A computer too old to report a position leaves
 Work quiet, as before. Send-back for a Work thread refuses and points at the
 thread's composer. `octant_threads` mark-unread stays refused in Work, because in
@@ -1858,7 +1868,14 @@ breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
 narrowing with the pane to 192px (28% of it; the floor holds a 15-character
 name beside its change mark), at the right with its filter field on top in a 32px row on the pane's 12px inset.
-Filtering keeps the ancestors of each match open. Folders folded in the
+The filter is the shared 28px field with 13px text and one Clear of its own
+(the platform's cancel mark is hidden: the two drew two crosses). With no
+file open the editor shows the mark, **No file open** and the line "Choose a
+file to open it here.", as every tool's empty state does; the sentence alone was
+the one empty state with no title.
+An opened folder's children stand directly under it, whatever order the
+listing reached the window in (a folder opened later drew its children at the
+tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
 results stay folded for that query only. Each changed row retains its Git
 letter, in one column at the row's end with the name running up to it (4px
 apart), and names the change on hover and keyboard focus. When open files
@@ -1895,7 +1912,10 @@ configured external code editor), while a paired browser or remote session keeps
 the plain notice with no desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
-file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
+file is a 16px glyph by kind and its name. Chevron and glyph each stand in one
+16px lead, so the names at one level share one left edge (a file kept a
+chevron's slot before its glyph, and its name stood 20px right of its sibling
+folders'), and a short name runs straight into its extension: TypeScript, JavaScript, data
 (`json`, `yaml`, `toml`, `xml`), style (`css`, `scss`), document (Markdown and
 text), image, shell, package (`package.json`, lock files, `Cargo.toml`,
 `go.mod`), Git (`.gitignore`, `.gitattributes`), other source, and a plain
@@ -2063,8 +2083,9 @@ and reads are specified in [Start screen](start-screen.md).
   [Start screen: New thread](start-screen.md#new-thread).
 - **New thread starts from a list of Projects.** The compose button, Mod+N and
   the palette open a palette-shaped list of the mode's Projects (search, each
-  with its computer and folder, the current one first and marked, Mod+1 to
-  Mod+9, No project where the mode allows it). Enter picks a Project.
+  with its computer and folder, a folder named as its Project said once, by the
+  name; the current one first and marked, Mod+1 to Mod+9 in the palette's
+  keycaps, No project where the mode allows it). Enter picks a Project.
   Escape opens an ordinary draft directly. **New coordinator** requires a Code
   Project and Escape cancels. Each action resumes a draft of its own kind
   that holds words. Switching kinds keeps the words in Drafts before starting
@@ -2166,10 +2187,15 @@ grey, named "Draft pull request"; merged and closed cannot occur. On the
 Inbox page the number stands on the title's line, as on Issues and Pull
 requests, and each source tab counts its unseen rows as Needs you counts its
 own (a count on one tab and a dot on the next read as two kinds of news).
-Every tab has the same controls: the named **Filter** beside the tabs and
-Refresh in the header. Needs you filters by what waits; GitHub and Linear
+Every tab has the same controls: the named **Filter** and Refresh at the end
+of the tabs' row, both 28px. Refresh stood alone on the title's row, and its
+tooltip fell over Filter under it. Needs you filters by what waits; GitHub and Linear
 filter to **All** or **Unseen**. A Linear row's identifier is in the one meta
-ink, and its state is its glyph's.
+ink, and its state is its glyph's. The rows are the focus stops, with the shared
+ring, and Up and Down move between them; the tab panel is no stop of its own,
+since it took the first Tab and ringed the whole list. A Linear list cut at
+its first page says "Open Linear for the rest." with **Open Linear** as a link
+in the sentence, where a 24px button set uneven gaps in the line.
 
 ### List pages and empty states
 
@@ -2208,10 +2234,17 @@ stretched under a long one),
 the draft's schedule and work once Octant has read them (the schedule alone
 when it read none, since the work is then the sentence as typed), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
-when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
-(Status, Group, Sort, Mode and Show completed). Every Filter button reads
-"Filter" with the number of non-default choices, says it in its accessible name
-("Filter, 2 active"), and its menu ends with Reset filters while anything is on.
+when the draft has none) in its footer. A part of the day after a word that says
+when is read as a time the person can change on the next step: "every
+morning" is every day at 9:00, "every evening" at 18:00, a weekday or
+tomorrow morning likewise ("Every morning, sum up new issues" read as no
+schedule at all). The toolbar is search, the List and Calendar switch, and one Filter menu
+(Status, Group, Sort, Mode and Show completed). Every Filter button is the 28px
+ghost button and reads "Filter" with the number of non-default choices, the
+number drawn only while one is on, says it in its accessible name ("Filter, 2
+active"), and its menu ends with Reset filters while anything is on. No room is
+kept for an absent count: an empty slot left the word short of the edge the
+controls around it end on.
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
@@ -2345,7 +2378,10 @@ session and its shared Browser tab is not on screen (the side panel or bottom
 panel is closed, held back, or showing another tool, and no workspace pane shows
 that thread's Browser), the thread displays a floating Browser
 picture-in-picture card stacked with any Computer Use activity overlay at the
-trailing top corner. Opening the card restores that thread's existing Browser
+trailing top corner. A page that failed to load or shows nothing (a blank
+page) floats no card: it floated as an empty white card, white in dark too,
+over the controls under it, while the Browser tab itself says what went wrong.
+Opening the card restores that thread's existing Browser
 tab in the side panel without creating or rebinding authority; collapsing folds
 it to a compact pill and stops screenshot polling; dismissing hides the card for
 that session without ending the Browser session. From an open Browser tab's
@@ -2354,6 +2390,56 @@ the Browser without closing its session (switching to another open tool tab when
 one exists, or hiding the panel when Browser is the only tool) and clears any
 prior dismissal or collapse so the live picture-in-picture card appears
 immediately ([Browser for agents: Results](browser-agent-tool.md#results)).
+
+**Every page has a card.** The Browser's other pages in the side panel each
+live in a context of their own, and each has a card of its own while the side
+panel shows none of that thread's Browser pages: the panel is closed, held
+back or showing another tool. The thread's own card comes first and the pages
+follow in the order of the page row, each named for its page. A page still
+waiting for an address has nothing to show and no card; a page that failed to
+load or is blank has none either, as the thread's own has none. The window
+takes no picture of it meanwhile, and the host is asked to look at it again
+every few seconds, as the thread's own read keeps asking: a page the person
+drives records no action, so only a look tells the host where it went. Its
+card comes when it has something to show. A failed action ends nothing: the
+page's context is still running and its next action clears the failure, so
+the page is read on. A page whose context has ended (stopped, expired,
+failed, closed, or no longer this thread's to read; the host forgets a context
+as it ends) loses its card and is not asked about again. A session that lives in
+one of those pages is shown once, by that page's card, and by none while that
+Browser is on screen in a pane or the bottom panel. Opening a card brings that
+page to the front of the Browser in the side panel; from a pane of a split
+that is not the focused one it focuses that pane first, as the pane's own
+buttons do, because the panel describes the focused pane's thread. Collapsing
+and dismissing act on that card alone. Hiding a side panel that shows the
+Browser (its toggle, its close, or the terminal's toggle while the Browser is
+beside it) minimizes the Browser as its menu does: every page's card shows, a
+dismissed one included. Hiding a panel that shows another tool hides no page
+and brings no card back. Why: with the panel collapsed the pages ran on with
+no sign of them in the thread, and a card dismissed once stayed away for the
+life of the page (maintainer request, 2026-12-20).
+
+The cards float as one stack at the thread's trailing top corner, with the
+Computer Use card when there is one. A stack of two cards or more ends above
+the composer, and above the cards that ask over it, and scrolls, so nothing
+lies over what the person is typing or answering: ending above the composer
+alone, the cards lay on a permission's answers wherever the thread's column
+reached under the stack, as in a narrower window. A single card stands as it
+always has. The stack draws no scrollbar: it is a
+float that takes no press of its own, so a thumb there could not be dragged,
+and it would stand beside the thread's. It scrolls under the wheel, a swipe
+and the keyboard's focus. Where the Environment is pinned as a
+column of the thread's own pane, the Browser cards stand at its foot instead
+([Environment](workspace-presentation.md#right-dock-and-bottom-panel)), and
+only the Computer Use card floats; a column pinned in another pane describes
+another thread and takes none. A card keeps its fold when it moves between
+the two. In the desktop app each expanded card takes its own picture from the
+window's view of its page, about every three seconds; elsewhere the page
+cards share the host's pictures, about one a second between those that are
+open, beside the thread's own card, which keeps the pace it has always had. A
+card that is folded or dismissed takes none. The page cards and their docking load with a
+thread's first Browser card, and a window that cannot load them keeps the
+thread's own card floating alone.
 
 ## Active work
 
@@ -2473,7 +2559,7 @@ merge requests in the same page when the host answers with GitLab
 A GitLab row is drawn as a GitHub row is, with `!12` where GitHub shows
 `#2344`, "merge request !12" in its accessible name and tooltips, "Pipeline"
 where GitHub says "Checks" (a passing pipeline without listed jobs reads
-**Pipeline passed**), and the
+**Pipeline passing**, the word the Checks filter uses), and the
 repository's full path (the namespace and name) where the list spans
 repositories; groups are kept per forge and address, so one path on two
 addresses is two groups. In the right dock a GitLab tab reads `!12`, and two
@@ -2714,7 +2800,11 @@ threads** in both Work and Code. **Filters** opens a bar under the toolbar
 that pushes the lanes down, with focus on its first status chip; Escape in it
 closes it and returns focus to Filters. As a popover it covered the first
 lanes' cards. Each status chip keeps one dot form, on or off, and a check marks
-the ones that are on. Inside the bar, **Reset filters** keeps it open and
+the ones that are on; one that is off keeps the chip's edge as a quiet hairline,
+so its dot stands inside a chip as the others' do. A status the filters leave
+out has no lane and is not named among the empty ones. **Filters** carries no
+count: the row of active filters under the toolbar names each one, and a count
+beside it said the same thing twice. Inside the bar, **Reset filters** keeps it open and
 focuses the first status chip as Reset becomes disabled. **Refresh** is named
 in words beside View; it was the toolbar's one unnamed icon. In side-by-side columns an empty lane says "No threads" in one quiet
 line, read as a status by assistive technology. In a tight
@@ -2767,7 +2857,10 @@ covering multiple `github.com` accounts and connected GitHub Enterprise hosts, s
 individually or merged under All profiles), or from a pasted `github.com` / connected Enterprise
 HTTPS link or `owner/name` that the client reduces to `owner/name` (plus optional connected host)
 for a fresh server-side `gh api repos/<owner>/<name>` resolution — no clone URL is ever a client
-input. Non-ready profiles stay visible with their reason and refuse reads and clones. In bulk
+input. Non-ready profiles stay visible with their reason and refuse reads and clones. Create
+Project's GitHub side picks one repository: a row selects it, with no checkboxes, owner filters
+or Select visible, which belong to cloning several (checkboxes while picking one read as a
+second task in the same list). In bulk
 mode, the person selects multiple repositories (with search, owner filters, and Select visible),
 assigns a shared default parent folder (or the host's managed inventory) through a host-issued
 binding receipt (native picker or home-confined host folder browser, including on paired browsers
@@ -3255,9 +3348,9 @@ view. A quiet switch at the end of the card's title line changes between the
 two, and the choice is remembered on the device. Until the person chooses, the
 card shows one at a time for more than two questions, in a phone-width window,
 or when the stacked card would pass 45% of the window's height, and all at
-once otherwise. A row of step dots at the foot's start marks each question
-answered (filled) or not (a ring), the shown one drawn wider; each dot steps
-to its question, and all at once scrolls to it. Answers are kept across Back,
+once otherwise. Shown one at a time, a count at the foot's start ("2/3") says
+where the set stands, and Back and Next reach every question (maintainer
+decision, 2026-12-20: a row of step dots read as a loading sign). Answers are kept across Back,
 Next and a change of layout, and Send answers is enabled only when every
 required question is answered. Back and Next move focus to the new question's
 first option and announce "Question 2 of 3" politely. They have no keys of
@@ -3449,8 +3542,9 @@ its newest-turns window, a Chat thread and its window, and the Chat and Work
 inbox bootstraps the phone's list loads, and the bounded thread list a phone
 that acts as the person reads instead)
 the budget names response bytes, SQLite statements and the query plan of every
-statement. Wall time is reported only, by the scheduled `scale-evidence`
-workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
+statement. The scheduled `scale-evidence` job in
+[Maintenance](../../.github/workflows/maintenance.yml) reports wall time.
+It never gates a change (maintainer decision, 2026-12-13). Only the
 maintainer raises a budget; a change that exceeds one fails until the
 maintainer approves the new value (maintainer decision, 2026-12-13). The first
 values were recorded from a measured run, and the maintainer approved them

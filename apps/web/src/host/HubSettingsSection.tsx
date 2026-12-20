@@ -145,7 +145,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "cannot-remove-the-hub": "The hub cannot remove itself.",
   "not-a-spoke": "This computer has not joined a hub.",
   "hub-revoked": "The hub removed this computer.",
-  "acknowledgement-required": "Read the certificate-transparency note and tick it first.",
+  "acknowledgement-required": "Read the certificate-transparency note and confirm it first.",
   "not-a-tailnet-name": "The remote listener is not served at a Tailscale name (*.ts.net).",
   "turned-off": "The Tailscale certificate is off.",
   "daemon-not-reachable":
@@ -460,8 +460,9 @@ export function HubSettingsSection({
   const [addressDraft, setAddressDraft] = useState<string>();
   const addressId = useId();
   const [certificate, setCertificate] = useState<CertificateStatus>();
-  const [transparencyRead, setTransparencyRead] = useState(false);
-  const transparencyId = useId();
+  // Turning the certificate on first says, in a confirmation, that its name
+  // goes into public logs; confirming is the acknowledgement the host needs.
+  const [confirmingCertificate, setConfirmingCertificate] = useState(false);
   const [draft, setDraft] = useState<ReadonlyArray<HubGrantItem>>([]);
   /** The Projects the Act item names, as edited; absent while the list shows the saved one. */
   const [actDraft, setActDraft] = useState<ReadonlyArray<string>>();
@@ -517,7 +518,7 @@ export function HubSettingsSection({
     if (on) {
       const enabled = await act(
         "certificate",
-        { action: "enable", acknowledgedCertificateTransparency: transparencyRead },
+        { action: "enable", acknowledgedCertificateTransparency: true },
         "enabled",
         "Octant could not turn on the Tailscale certificate.",
       );
@@ -538,7 +539,6 @@ export function HubSettingsSection({
         "disabled",
         "Octant could not turn off the Tailscale certificate.",
       );
-      setTransparencyRead(false);
     }
     await refreshCertificate();
   };
@@ -1927,29 +1927,36 @@ export function HubSettingsSection({
             >
               <OctantSwitch
                 checked={certificate.enabled}
-                disabled={busy || (!certificate.enabled && !transparencyRead)}
-                {...(!certificate.enabled && !transparencyRead
-                  ? { disabledReason: "Read and tick the note below first." }
-                  : {})}
+                disabled={busy || confirmingCertificate}
                 label="Use a Tailscale certificate"
-                onCheckedChange={(on) => void setTailscaleCertificate(on)}
+                onCheckedChange={(on) => {
+                  if (on) setConfirmingCertificate(true);
+                  else void setTailscaleCertificate(false);
+                }}
               />
             </SettingRow>
-            {certificate.enabled ? null : (
-              <label className="check" htmlFor={transparencyId}>
-                <OctantCheckbox
-                  checked={transparencyRead}
-                  id={transparencyId}
-                  onChange={(event) => setTransparencyRead(event.target.checked)}
-                />
-                <span>
-                  Tailscale gets this certificate from a public authority, so this computer's
-                  tailnet name will appear in public certificate-transparency logs. I have read
-                  this.
-                </span>
-              </label>
-            )}
           </div>
+          {/* The transparency note is read in the confirmation the switch
+              opens: as a checkbox row under the switch it was the one row of
+              its kind among the page's switches. */}
+          <OctantDialogPresence>
+            {confirmingCertificate ? (
+              <OctantConfirmDialog
+                confirmLabel="Use the certificate"
+                destructive={false}
+                onCancel={() => setConfirmingCertificate(false)}
+                onConfirm={() => {
+                  setConfirmingCertificate(false);
+                  void setTailscaleCertificate(true);
+                }}
+                pending={busy}
+                title="Use a Tailscale certificate?"
+              >
+                Tailscale gets this certificate from a public authority, so this computer's tailnet
+                name will appear in public certificate-transparency logs.
+              </OctantConfirmDialog>
+            ) : null}
+          </OctantDialogPresence>
           {certificate.enabled ? (
             <SettingsFactList
               facts={[

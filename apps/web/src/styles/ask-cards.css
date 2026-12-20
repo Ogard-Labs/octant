@@ -532,39 +532,12 @@
     transparent
   );
 }
-/* Where each question stands: a dot per question, filled once answered, a
-   ring while it waits, the one shown drawn wider. */
-.questionnaire__steps {
-  display: flex;
-  align-items: center;
+/* Where the set stands, "2/3", where the answers' row starts. */
+.questionnaire__count {
   margin-inline-end: auto;
-}
-.questionnaire__step {
-  display: grid;
-  place-items: center;
-  min-inline-size: 20px;
-  block-size: 24px;
-  padding: 0 2px;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  cursor: default;
-}
-.questionnaire__step:hover {
-  background: var(--oct-wash-hover);
-}
-.questionnaire__step > span {
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: var(--oct-radius-pill);
-  box-shadow: inset 0 0 0 1px var(--octant-divider-strong);
-}
-.questionnaire__step[data-answered] > span {
-  background: var(--oct-fg-2);
-  box-shadow: none;
-}
-.questionnaire__step[aria-current="step"] > span {
-  inline-size: 14px;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  font-variant-numeric: tabular-nums;
 }
 html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
   box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
@@ -572,8 +545,5 @@ html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked]
 @media (forced-colors: active) {
   .questionnaire__option[data-checked] {
     outline: 1px solid Highlight;
-  }
-  .questionnaire__step[data-answered] > span {
-    background: CanvasText;
   }
 }

@@ -36,7 +36,9 @@ function Window(props: GuidedTourProps & { readonly withTools?: boolean }) {
       {withTools ? (
         <div aria-label="Tools" ref={placed(box(700, 4, 196, 36))} role="toolbar" />
       ) : null}
-      <div className="composer" ref={placed(box(392, 600, 1024, 114))} />
+      <div className="composer" ref={placed(box(392, 600, 1024, 114))}>
+        <div className="thread-composer__surface" ref={placed(box(392, 650, 1024, 64))} />
+      </div>
       <button aria-label="Settings" ref={placed(box(6, 700, 32, 32))} type="button" />
       <button aria-label="Account menu, Test" type="button">
         Opener
@@ -101,6 +103,19 @@ describe("GuidedTour", () => {
     expect(readGuidedTourRecord()).toBe("seen");
     rerender(<Window blocked={false} firstRunStatus="completed" />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("rings only the box the person types in on the Composer step, not the queue above it", async () => {
+    render(<Window blocked={false} firstRunStatus="completed" />);
+    act(() => openGuidedTour());
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(label()).toBe("3 of 4 · Composer");
+
+    const ring = document.querySelector<HTMLElement>(".guided-tour__ring");
+    expect(ring?.style.top).toBe("646px");
+    expect(ring?.style.height).toBe("72px");
   });
 
   it("rings the row of Project controls and sets the card beside it, level with the ring", async () => {

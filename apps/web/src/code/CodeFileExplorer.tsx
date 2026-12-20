@@ -97,6 +97,13 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     if (ancestors.length === 0) return;
     setExpanded((current) => new Set([...current, ...ancestors]));
   }, [directoryPaths, props.selectedPath]);
+  // A folder opened later lists its children after everything already known,
+  // so the rows are put in tree order here: each folder's children directly
+  // under it, siblings in the order the listing gave them.
+  const ordered = useMemo(
+    () => treeOrderedEntries(props.entries, directoryPaths),
+    [directoryPaths, props.entries],
+  );
   const normalized = query.trim();
   // A search opens its matching paths without changing the tree the person
   // returns to. Closing one of these folders lasts only for this query.
@@ -109,16 +116,16 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     [collapsedMatches, directoryPaths, expandedTree, normalized],
   );
   const filtered = useMemo(() => {
-    if (normalized === "") return props.entries;
+    if (normalized === "") return ordered;
     const needle = normalized.toLocaleLowerCase();
     const paths = new Set<string>();
-    for (const entry of props.entries) {
+    for (const entry of ordered) {
       if (!entry.path.toLocaleLowerCase().includes(needle)) continue;
       paths.add(entry.path);
       for (const ancestor of selectedAncestors(entry.path, directoryPaths)) paths.add(ancestor);
     }
-    return props.entries.filter((entry) => paths.has(entry.path));
-  }, [directoryPaths, normalized, props.entries]);
+    return ordered.filter((entry) => paths.has(entry.path));
+  }, [directoryPaths, normalized, ordered]);
   const matches = useMemo(
     () => filtered.filter((entry) => ancestorsExpanded(entry.path, directoryPaths, expanded)),
     [directoryPaths, expanded, filtered],
@@ -383,7 +390,9 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           type="button"
           variant="bare"
         >
-          <ChevronRight aria-hidden="true" className="code-file-explorer__chevron" size={12} />
+          <span aria-hidden="true" className="code-file-explorer__lead">
+            <ChevronRight className="code-file-explorer__chevron" size={12} />
+          </span>
           <FileName name={pathBasename(entry.path)} />
         </OctantButton>
       );
@@ -418,8 +427,9 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           type="button"
           variant="bare"
         >
-          <span aria-hidden="true" className="code-file-explorer__chevron-slot" />
-          <FileGlyph name={name} />
+          <span aria-hidden="true" className="code-file-explorer__lead">
+            <FileGlyph name={name} />
+          </span>
           <FileName name={name} />
           {parentHint === undefined ? null : (
             <span className="code-file-explorer__hint">{parentHint}</span>
@@ -619,6 +629,47 @@ function availabilityLabel(
   if (availability.status === "available") return undefined;
   if (availability.status === "unavailable") return "Unavailable";
   return availability.reason === "binary" ? "Binary · read-only" : "Oversized · read-only";
+}
+
+/**
+ * The entries in the order the tree draws them: every folder's children
+ * directly under it, depth first, siblings in the order they were given. An
+ * entry whose folder is not listed (a partial listing) hangs from its nearest
+ * listed ancestor, or from the top.
+ */
+export function treeOrderedEntries(
+  entries: ReadonlyArray<CodeFileExplorerEntry>,
+  directories: ReadonlySet<string>,
+): ReadonlyArray<CodeFileExplorerEntry> {
+  const children = new Map<string, CodeFileExplorerEntry[]>();
+  for (const entry of entries) {
+    const parent = nearestListedAncestor(String(entry.path), directories);
+    const bucket = children.get(parent);
+    if (bucket === undefined) children.set(parent, [entry]);
+    else bucket.push(entry);
+  }
+  const ordered: CodeFileExplorerEntry[] = [];
+  const opened = new Set<string>();
+  const visit = (parent: string): void => {
+    for (const entry of children.get(parent) ?? []) {
+      ordered.push(entry);
+      const path = String(entry.path);
+      if (entry.kind !== "directory" || opened.has(path)) continue;
+      opened.add(path);
+      visit(path);
+    }
+  };
+  visit("");
+  return ordered;
+}
+
+function nearestListedAncestor(path: string, directories: ReadonlySet<string>): string {
+  const segments = path.split("/");
+  for (let length = segments.length - 1; length > 0; length -= 1) {
+    const ancestor = segments.slice(0, length).join("/");
+    if (directories.has(ancestor)) return ancestor;
+  }
+  return "";
 }
 
 function selectedAncestors(

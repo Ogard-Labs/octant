@@ -26,8 +26,14 @@ it("shows this host's load and draws no Energy row when it has no battery", asyn
   );
   await waitFor(() => expect(screen.getByText("CPU · 8 cores")).toBeVisible());
   expect(screen.getByText("54%")).toBeVisible();
-  // One sample is a figure, not a line: no empty chart box under it.
+  // One sample is a figure, not a line: no chart yet, and the rates the host
+  // measures from the second sample on stand in their rows with a dash.
   expect(container.querySelector(".vitals__chart")).toBeNull();
+  const rows = [...container.querySelectorAll(".vitals__head > :first-child")].map(
+    (label) => label.textContent,
+  );
+  expect(rows).toEqual(["CPU · 8 cores", "Memory", "Network", "Disk I/O", "GPU"]);
+  expect(screen.getAllByText("—")).toHaveLength(2);
   expect(screen.getByText("GPU")).toBeVisible();
   // Every measure with a maximum draws its bar, not only disk space.
   for (const name of ["CPU in use", "Memory in use", "GPU in use"]) {

@@ -1506,12 +1506,12 @@ describe("the public-block visual language", () => {
     expect(strip).not.toMatch(/border-top/);
     // Every composer, start screen or thread, has one prompt. A start screen
     // redefining it made the same message change shape between the first send
-    // and the next. The empty prompt is one line on a start screen and under a
-    // thread alike, and no surface or presentation sizes it again.
+    // and the next. The empty prompt keeps room for two lines on a start screen
+    // and under a thread alike, and no surface or presentation sizes it again.
     // One line is a whole-pixel line (`--oct-composer-line`) with compact vertical
     // inset inside the unified two-row box.
     expect(prompt).toMatch(
-      /min-height:\s*calc\(var\(--oct-composer-line\) \+ var\(--oct-space-2\)\)/,
+      /min-height:\s*calc\(2 \* var\(--oct-composer-line\) \+ var\(--oct-space-3\)\)/,
     );
     expect(system).not.toMatch(/\.composer--follow-up \.composer-input \{/);
     expect(surface).not.toMatch(/\.composer-stack > \.composer > \.composer-input \{/);
@@ -2232,6 +2232,7 @@ describe("the public-block visual language", () => {
         ".setnav",
         ".settings-view__outline ul",
         ".sidebar-rail__scroll",
+        ".thread-activity-pip-stack:has(> :nth-child(2))",
         ".transcript-outline__marks",
         ".workspace-content-tabs",
       ];

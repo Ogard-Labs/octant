@@ -1,8 +1,9 @@
-The Octant technical preview
+Technical preview
 
-Chat, Work, and Code stay separate modes on this machine. Updates are signed,
-and Octant never replaces itself until you relaunch.
-
-These notes come with Octant, so reading them contacts no network. A short
-summary of an offered update, when there is one, arrives inside the signed
-feed from a check you asked for or allowed.
+- Work and Code: chats and folder work in Work, repositories in Code, each
+  with its own Projects and threads.
+- Several providers behind the same threads: Claude Code, Codex, the Octant
+  Harness and other agents.
+- Tools beside the thread: Environment, Terminal, Review, Browser and Files.
+- Guardrails on by default: setup asks which mode new threads start in.
+- Signed updates: Octant never replaces itself until you relaunch.

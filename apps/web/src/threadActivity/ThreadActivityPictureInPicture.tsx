@@ -7,13 +7,24 @@ import {
 } from "./browserCardActivity";
 import { useBrowserThreadSnapshot } from "./useBrowserThreadSnapshot";
 import { ThreadActivityPreviewContext } from "./ThreadActivityEnvironment";
+import type { ThreadBrowserCardsProps } from "./ThreadBrowserCards";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { BrowserThreadId } from "@octant/contracts/browser-automation";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
 import { Eye, EyeOff, Globe, Minus, MonitorUp, PanelRight, Stop, X } from "../ui/icons";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
+import { lazyOr } from "../lib/lazyOr";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -28,6 +39,46 @@ const DESKTOP_PREVIEW_INTERVAL_MS = 3_000;
 /** Refusals in a row after which the Browser PiP stops asking its window for a native picture. */
 const PREVIEW_REFUSALS_BEFORE_STOP = 3;
 
+/** One page of this thread's Browser in the side panel, in the order of its page row. */
+export interface ThreadBrowserPage {
+  /** The side panel tab that shows the page. */
+  readonly tabId: string;
+  /**
+   * The Browser context the page lives in. Absent for a tab still waiting for
+   * an address, and for the thread's own tab, whose page is the thread's
+   * session.
+   */
+  readonly contextId?: string | undefined;
+}
+
+/**
+ * Where the thread's own Browser card stands when it is not in the floating
+ * stack: at the foot of the pinned Environment column with the page cards, or
+ * nowhere, because the page that holds the thread's session has a card of its
+ * own.
+ */
+export type SharedBrowserCardPlace = "dock" | "none" | undefined;
+
+/**
+ * The cards of the thread's other Browser pages, and the place all its Browser
+ * cards stand in. They load with the first Browser card. Until then, and for
+ * good where they cannot load, the thread's own card floats alone.
+ */
+const ThreadBrowserCards = lazyOr<ThreadBrowserCardsProps>(
+  () => import("./ThreadBrowserCards").then((module) => module.ThreadBrowserCards),
+  () => null,
+);
+
+export type DesktopPageCapture = NonNullable<OctantHostBridge["captureBrowserSurfacePreview"]>;
+
+/** The window's own picture of a page, and whether the window has answered at all. */
+export interface DesktopPicture {
+  readonly picture: string | undefined;
+  readonly answered: boolean;
+}
+
+export const NO_DESKTOP_PICTURE: DesktopPicture = { picture: undefined, answered: false };
+
 export interface ThreadActivityPictureInPictureProps {
   /**
    * Whether this thread's Browser is already on screen (a pane, the side panel,
@@ -36,6 +87,13 @@ export interface ThreadActivityPictureInPictureProps {
    * while this is true.
    */
   readonly browserVisible?: boolean;
+  /**
+   * The pages of this thread's Browser in the side panel, while the panel is
+   * not showing that Browser. Each page that lives in a context of its own
+   * gets a card of its own. Absent while the panel shows the Browser: its
+   * pages are then on screen or a press away in its page row.
+   */
+  readonly browserPages?: ReadonlyArray<ThreadBrowserPage>;
   readonly browserClient?: BrowserAutomationClient;
   readonly children: ReactNode;
   readonly computerUseClient?: ComputerUseClient;
@@ -55,6 +113,8 @@ export interface ThreadActivityPictureInPictureProps {
   readonly onOpenBrowser?: (activity: { readonly sessionIds: ReadonlyArray<string> }) => void;
   /** Restores or opens this thread's Browser in the side panel on demand or sign-in hand-off. */
   readonly onShowBrowser?: () => void;
+  /** Shows one page of this thread's Browser in the side panel. */
+  readonly onShowBrowserPage?: (tabId: string) => void;
   readonly pollIntervalMs?: number;
   readonly previewIntervalMs?: number;
   readonly threadId: BrowserThreadId;
@@ -68,26 +128,34 @@ export interface ThreadActivityPictureInPictureProps {
  *
  * When a thread has a live Browser session and its Browser tab is out of sight,
  * a compact floating picture-in-picture card shows a live preview with open,
- * collapse, and dismiss controls. Computer Use keeps its approval and live
- * status card in the same floating stack without overlapping Browser previews.
+ * collapse, and dismiss controls. Every other page of the thread's Browser has
+ * a card of its own while the side panel does not show the Browser. Computer
+ * Use keeps its approval and live status card in the same floating stack
+ * without overlapping Browser previews. Where the Environment is pinned as a
+ * column of this thread's pane, the Browser cards stand at its foot instead.
  */
 export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPictureProps) {
   const [computerSession, setComputerSession] = useState<ComputerUseSessionView>();
   const [collapsed, setCollapsed] = useState(false);
   const [browserCollapsed, setBrowserCollapsed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [desktopPicture, setDesktopPicture] = useState<{
-    readonly picture: string | undefined;
-    readonly answered: boolean;
-  }>({ picture: undefined, answered: false });
+  const [desktopPicture, setDesktopPicture] = useState<DesktopPicture>(NO_DESKTOP_PICTURE);
+  // The floating stack, and where the arrangement of Browser cards has put
+  // the thread's own card instead of it.
+  const [stack, setStack] = useState<HTMLDivElement | null>(null);
+  const [sharedCardPlace, setSharedCardPlace] = useState<SharedBrowserCardPlace>();
   const activityGeneration = useRef(0);
   const threadKey = String(props.threadId);
   const browserInSight = props.browserVisible === true;
   const liveBrowserDismissed = useLiveBrowserCardDismissed(threadKey);
   const browserRestoreRevision = useBrowserCardRestoreRevision(threadKey);
+  // The thread's own card is not drawn where the page that holds the session
+  // has a card of its own, so this read then takes no picture.
+  const sharedCardDrawn = sharedCardPlace !== "none";
 
   const wantsBrowserPicture =
     !browserInSight &&
+    sharedCardDrawn &&
     !browserCollapsed &&
     !liveBrowserDismissed &&
     desktopPicture.picture === undefined;
@@ -217,7 +285,13 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     props.enabled !== false &&
     currentBrowserSnapshot !== undefined &&
     browserSessionContext !== undefined;
-  const showBrowserPreview = hasLiveBrowser && !browserInSight && !browserDismissed;
+  const showBrowserPreview =
+    hasLiveBrowser &&
+    !browserInSight &&
+    !browserDismissed &&
+    sharedCardDrawn &&
+    currentBrowserSnapshot !== undefined &&
+    browserPageDrawn(currentBrowserSnapshot);
 
   const previousBrowserKey = useRef(
     browserSessionContext === undefined ? undefined : `${threadKey}:${browserSessionContext}`,
@@ -237,9 +311,9 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   }, [browserRestoreRevision, browserSessionContext, threadKey]);
 
   const capture = props.hostBridge?.captureBrowserSurfacePreview;
-  const previewIntervalMs = props.previewIntervalMs ?? DESKTOP_PREVIEW_INTERVAL_MS;
+  const previewIntervalMs = props.previewIntervalMs;
   useEffect(() => {
-    setDesktopPicture({ picture: undefined, answered: false });
+    setDesktopPicture(NO_DESKTOP_PICTURE);
     if (
       !showBrowserPreview ||
       browserCollapsed ||
@@ -248,63 +322,12 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     ) {
       return;
     }
-    const request = { contextId: browserSessionContext, threadId: threadKey };
-    let stopped = false;
-    let inFlight = false;
-    let refusals = 0;
-    let missedCaptures = 0;
-    const stop = () => {
-      stopped = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-    const take = () => {
-      if (stopped || inFlight || document.visibilityState === "hidden") return;
-      inFlight = true;
-      capture(request).then(
-        (picture) => {
-          inFlight = false;
-          refusals = 0;
-          if (stopped) return;
-          if (picture !== undefined && picture.length > 0) {
-            missedCaptures = 0;
-            setDesktopPicture({ picture, answered: true });
-            return;
-          }
-          missedCaptures += 1;
-          setDesktopPicture((last) => ({
-            // After repeated empty native captures, clear the stale frame so
-            // server screenshot polling resumes instead of freezing on it.
-            picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
-            answered: true,
-          }));
-        },
-        () => {
-          inFlight = false;
-          if (stopped) return;
-          refusals += 1;
-          missedCaptures += 1;
-          if (refusals >= PREVIEW_REFUSALS_BEFORE_STOP) {
-            stop();
-            // Native capture stopped answering; clear the stale native frame so
-            // server screenshot polling resumes instead of freezing the preview.
-            setDesktopPicture({ picture: undefined, answered: true });
-            return;
-          }
-          setDesktopPicture((last) => ({
-            picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
-            answered: true,
-          }));
-        },
-      );
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") take();
-    };
-    const timer = window.setInterval(take, previewIntervalMs);
-    document.addEventListener("visibilitychange", onVisibility);
-    take();
-    return stop;
+    return startDesktopPictures({
+      capture,
+      intervalMs: previewIntervalMs,
+      report: setDesktopPicture,
+      request: { contextId: browserSessionContext, threadId: threadKey },
+    });
   }, [
     browserCollapsed,
     browserSessionContext,
@@ -502,7 +525,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     </aside>
   );
 
-  const browserPreview =
+  const sharedCard =
     !showBrowserPreview || currentBrowserSnapshot === undefined ? null : (
       <BrowserPictureInPictureCard
         collapsed={browserCollapsed}
@@ -515,6 +538,11 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
         snapshot={currentBrowserSnapshot}
       />
     );
+  // Any Browser card brings the arrangement: it adds a card for each page
+  // that lives in a context of its own, and moves the cards into the pinned
+  // Environment column.
+  const browserCards =
+    sharedCard !== null || (props.enabled !== false && props.browserPages !== undefined);
 
   const presentation = useMemo(
     () => ({
@@ -528,10 +556,20 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     <ThreadActivityPreviewContext.Provider value={presentation}>
       <div className="thread-activity-frame">
         <div className="thread-activity-frame__content">{props.children}</div>
-        {hasComputerUse || showBrowserPreview ? (
-          <div className="thread-activity-pip-stack">
+        {hasComputerUse || browserCards ? (
+          <div className="thread-activity-pip-stack" ref={setStack}>
             {computerUsePreview}
-            {browserPreview}
+            {sharedCardPlace === "dock" ? null : sharedCard}
+            {browserCards ? (
+              <ThreadBrowserCards
+                computerUse={hasComputerUse}
+                frame={props}
+                onSharedCardPlace={setSharedCardPlace}
+                sessionContext={browserSessionContext}
+                sharedCard={sharedCard}
+                stack={stack}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -539,7 +577,91 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   );
 }
 
-function BrowserPictureInPictureCard(props: {
+/**
+ * Asks the desktop window for a page's picture now and at each interval while
+ * the window is visible, and reports each answer. Returns the stop.
+ */
+export function startDesktopPictures(options: {
+  readonly capture: DesktopPageCapture;
+  /** How long between two pictures; the usual pace where none is given. */
+  readonly intervalMs: number | undefined;
+  readonly report: Dispatch<SetStateAction<DesktopPicture>>;
+  readonly request: { readonly contextId: string; readonly threadId: string };
+}): () => void {
+  const { capture, report, request } = options;
+  let stopped = false;
+  let inFlight = false;
+  let refusals = 0;
+  let missedCaptures = 0;
+  const stop = () => {
+    stopped = true;
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+  const take = () => {
+    if (stopped || inFlight || document.visibilityState === "hidden") return;
+    inFlight = true;
+    capture(request).then(
+      (picture) => {
+        inFlight = false;
+        refusals = 0;
+        if (stopped) return;
+        if (picture !== undefined && picture.length > 0) {
+          missedCaptures = 0;
+          report({ picture, answered: true });
+          return;
+        }
+        missedCaptures += 1;
+        report((last) => ({
+          // After repeated empty native captures, clear the stale frame so
+          // server screenshot polling resumes instead of freezing on it.
+          picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
+          answered: true,
+        }));
+      },
+      () => {
+        inFlight = false;
+        if (stopped) return;
+        refusals += 1;
+        missedCaptures += 1;
+        if (refusals >= PREVIEW_REFUSALS_BEFORE_STOP) {
+          stop();
+          // Native capture stopped answering; clear the stale native frame so
+          // server screenshot polling resumes instead of freezing the preview.
+          report({ picture: undefined, answered: true });
+          return;
+        }
+        report((last) => ({
+          picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
+          answered: true,
+        }));
+      },
+    );
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") take();
+  };
+  const timer = window.setInterval(take, options.intervalMs ?? DESKTOP_PREVIEW_INTERVAL_MS);
+  document.addEventListener("visibilitychange", onVisibility);
+  take();
+  return stop;
+}
+
+/**
+ * Whether a Browser page has something to show. A page whose load failed
+ * is blank: floated over the thread it was an empty white card, white in dark
+ * too, over the controls under it. The Browser tool says what went wrong.
+ */
+export function browserPageDrawn(snapshot: BrowserAutomationSnapshot): boolean {
+  if (snapshot.status === "failed") return false;
+  const url =
+    snapshot.observation?.url ??
+    snapshot.contexts?.find((entry) => isActiveBrowserContextState(entry.context.state))
+      ?.observation?.url;
+  return url === undefined || !/^(?:about:blank|chrome-error:)/.test(url);
+}
+
+export function BrowserPictureInPictureCard(props: {
   readonly collapsed: boolean;
   readonly desktopAnswered: boolean;
   readonly desktopPicture: string | undefined;
@@ -547,15 +669,23 @@ function BrowserPictureInPictureCard(props: {
   readonly onDismiss: () => void;
   readonly onExpand: () => void;
   readonly onOpen?: () => void;
+  /**
+   * A page of the side panel's Browser, as its pane last named it. The person
+   * browses a native page without the host seeing the new title or address,
+   * so the pane's report names the card before the host's read does. With it
+   * the card is one of several and is named for its page.
+   */
+  readonly page?: { readonly host: string | undefined; readonly title: string | undefined };
   readonly snapshot: BrowserAutomationSnapshot;
 }) {
   const activeListedContext = props.snapshot.contexts?.find((entry) =>
     isActiveBrowserContextState(entry.context.state),
   );
   const observation = props.snapshot.observation ?? activeListedContext?.observation;
-  const host = browserHostOf(observation?.url);
-  const rawTitle = observation?.title?.trim();
+  const host = props.page?.host ?? browserHostOf(observation?.url);
+  const rawTitle = props.page?.title ?? observation?.title?.trim();
   const title = rawTitle !== undefined && rawTitle !== "" ? rawTitle : (host ?? "Browser");
+  const label = props.page === undefined ? "Browser preview" : `Browser preview: ${title}`;
   const profile = profileNameOf(
     props.snapshot.context?.policy.profile ?? activeListedContext?.context.policy.profile,
   );
@@ -573,7 +703,7 @@ function BrowserPictureInPictureCard(props: {
   if (props.collapsed) {
     return (
       <div
-        aria-label="Browser preview"
+        aria-label={label}
         className="thread-activity-pip thread-activity-pip--browser-pill"
         data-activity-kind="browser"
         data-collapsed="true"
@@ -640,7 +770,7 @@ function BrowserPictureInPictureCard(props: {
 
   return (
     <div
-      aria-label="Browser preview"
+      aria-label={label}
       className="thread-activity-pip thread-activity-pip--browser"
       data-activity-kind="browser"
       role="group"

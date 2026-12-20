@@ -1,5 +1,3 @@
-import { BrowserDownloadPermissionsSection } from "./BrowserDownloadPermissionsSection";
-import { BrowserUploadPermissionsSection } from "./BrowserUploadPermissionsSection";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { announceBrowserAccountProfilesChanged } from "./useBrowserAccountProfiles";
@@ -16,7 +14,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { formatProfileSize } from "./browserProfileCopy";
-import { BrowserSessionGrantsSection } from "./BrowserSessionGrantsSection";
+import { BrowserAutomationPermissionsSection } from "./BrowserAutomationPermissionsSection";
 
 export interface BrowserProfilesSectionProps {
   readonly client: Pick<
@@ -139,7 +137,7 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
           <SettingRow
             focused={props.focusedSetting === "browser-accounts"}
             label="Named account profiles"
-            description="Separate sign-ins on this computer, reusable across Projects only when you choose them."
+            description="Separate sign-ins on this computer, used in a Project only when you choose one."
             more="Creating a profile grants no site or thread access."
             scope="host"
             settingId="browser-accounts"
@@ -277,17 +275,7 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
           )}
         </OctantDialogPresence>
       </SettingsSection>
-      <BrowserSessionGrantsSection
-        client={client}
-        profiles={loaded.kind === "ready" ? loaded.profiles : []}
-        focusedSetting={props.focusedSetting}
-      />
-      <BrowserDownloadPermissionsSection
-        client={client}
-        profiles={loaded.kind === "ready" ? loaded.profiles : []}
-        focusedSetting={props.focusedSetting}
-      />
-      <BrowserUploadPermissionsSection
+      <BrowserAutomationPermissionsSection
         client={client}
         profiles={loaded.kind === "ready" ? loaded.profiles : []}
         focusedSetting={props.focusedSetting}

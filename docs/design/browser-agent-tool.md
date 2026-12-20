@@ -223,8 +223,12 @@ the page, the workspace, or the person is reached.
   **Collapse Browser preview** folds the card to a compact pill with the live
   pulse, page title, and expand button; **Dismiss Browser preview** hides the
   card for the current session without stopping or closing the Browser session,
-  and choosing **Minimize to picture-in-picture** from the Browser tab brings it
-  back expanded immediately. A person's own action from the Browser pane or a
+  and choosing **Minimize to picture-in-picture** from the Browser tab, or
+  hiding a side panel that shows the Browser, brings it
+  back expanded immediately. The Browser's other pages have cards of their own
+  beside it, and the cards dock in a pinned Environment column
+  ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)). A
+  person's own action from the Browser pane or a
   paired device still brings a picture back, because a headless page is seen
   only as one, and so does opening a page in the thread-less Project browser.
 - A preview's picture of the same page (same address and title) keeps the
@@ -575,7 +579,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
 
 ### Recurring upload manifests
 
-Settings › Browser › Recurring uploads lets a local person review a
+Settings › Browser › Automation permissions › Upload permission… lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
 approved Project folder. Main and extra folders use their current host-issued
@@ -921,7 +925,7 @@ runs, not when it was recorded.
   They are not in a thread export, the host-wide data export that embeds one,
   or replica sync: those carry a thread's and a Canvas's records, and a Project's
   Browser records (profiles, approvals) travel in none of them.
-- **The person's view.** Settings › Data & storage › Browser flows lists every
+- **The person's view.** Settings › Browser › Browser flows lists every
   Project's flows with step count and first address and deletes one after a
   confirmation, from a local window or a person-paired device (`/api/browser/flows`;
   maintainer decision, 2026-11-12; built under
@@ -1256,7 +1260,7 @@ other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
 
-Settings › Browser › Recurring downloads lets a local person review a
+Settings › Browser › Automation permissions › Download permission… lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact requesting-page HTTPS
 origin and complete allowed source-origin set. Account access remains a

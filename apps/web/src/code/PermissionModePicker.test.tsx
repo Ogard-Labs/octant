@@ -80,7 +80,7 @@ describe("the mode menu", () => {
       "false",
     ]);
     const described = [
-      ["Auto Recommended", "The provider's reviewer approves each action."],
+      ["Auto Recommended", "The provider's own reviewer approves"],
       ["Ask first", "Asks before commands and edits"],
       ["Accept edits", "Edits freely, asks before commands"],
       ["Plan", "Read-only: no commands or edits"],

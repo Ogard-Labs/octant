@@ -133,7 +133,8 @@ export function DecisionForm(props: DecisionFormProps) {
   // the new one, and is neither shown nor saved against it.
   const liveDraft = (question: Question): Draft | undefined => {
     const stored = own(drafts, question.id);
-    return stored !== undefined && stored.fingerprint === canvasChoiceQuestionFingerprint(question)
+    return stored !== undefined &&
+      stored.fingerprint === canvasChoiceQuestionFingerprint(question, block)
       ? stored
       : undefined;
   };
@@ -152,7 +153,7 @@ export function DecisionForm(props: DecisionFormProps) {
           kind: "set",
           blockId: block.blockId,
           questionId: question.id,
-          questionFingerprint: canvasChoiceQuestionFingerprint(question),
+          questionFingerprint: canvasChoiceQuestionFingerprint(question, block),
           selectedOptionIds: [],
           customAnswer: text,
           ...(note === "" ? {} : { note }),
@@ -164,7 +165,7 @@ export function DecisionForm(props: DecisionFormProps) {
           kind: "clear",
           blockId: block.blockId,
           questionId: question.id,
-          questionFingerprint: canvasChoiceQuestionFingerprint(question),
+          questionFingerprint: canvasChoiceQuestionFingerprint(question, block),
         };
       }
     } else if (questionAnswerIsAllowed(question, { selectedOptionIds: draft.selected })) {
@@ -172,7 +173,7 @@ export function DecisionForm(props: DecisionFormProps) {
         kind: "set",
         blockId: block.blockId,
         questionId: question.id,
-        questionFingerprint: canvasChoiceQuestionFingerprint(question),
+        questionFingerprint: canvasChoiceQuestionFingerprint(question, block),
         selectedOptionIds: draft.selected,
         ...(note === "" ? {} : { note }),
         ...(accepted ? { acceptedRecommendation: true as const } : {}),
@@ -215,7 +216,10 @@ export function DecisionForm(props: DecisionFormProps) {
   };
 
   const edit = (question: Question, edited: Draft, delay: boolean) => {
-    const draft: Draft = { ...edited, fingerprint: canvasChoiceQuestionFingerprint(question) };
+    const draft: Draft = {
+      ...edited,
+      fingerprint: canvasChoiceQuestionFingerprint(question, block),
+    };
     setDrafts((current) => ({ ...current, [question.id]: draft }));
     const waiting = pendingSaves.current.get(question.id);
     if (waiting !== undefined) clearTimeout(waiting.timer);
@@ -250,7 +254,7 @@ export function DecisionForm(props: DecisionFormProps) {
               kind: "set",
               blockId: block.blockId,
               questionId: entry.question.id,
-              questionFingerprint: canvasChoiceQuestionFingerprint(entry.question),
+              questionFingerprint: canvasChoiceQuestionFingerprint(entry.question, block),
               selectedOptionIds: selected,
               acceptedRecommendation: true,
             },

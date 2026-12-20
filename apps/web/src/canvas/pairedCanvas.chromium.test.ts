@@ -78,7 +78,8 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
         expect(await page.getByRole("button", { name: "More Canvas actions" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: /^(Refine|Export)/ }).count()).toBe(0);
         await share.click();
-        const dialog = page.getByRole("dialog", { name: "Share canvas" });
+        // The dialog is named by the title it draws, as every Canvas dialog is.
+        const dialog = page.getByRole("dialog", { name: "Share", exact: true });
         expect(
           await page
             .locator(".octant-dialog__viewport")
