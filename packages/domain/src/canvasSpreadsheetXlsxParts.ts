@@ -10,6 +10,15 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasPaperLook } from "./canvasLooks";
 import {
+  ooxmlAttribute,
+  ooxmlEachElement,
+  ooxmlFirstElement,
+  ooxmlStartTag,
+  ooxmlTags,
+  ooxmlText,
+  ooxmlTexts,
+} from "./canvasOoxmlArchive";
+import {
   columnLettersToIndex,
   indexToColumnLetters,
   parseRangeRef,
@@ -22,7 +31,10 @@ import {
  * back by its pair, so a workbook Octant writes reopens as the sheet it was.
  *
  * The readers are pure string work over XML the importer has already bounded
- * and checked; nothing here follows a reference out of the file.
+ * and checked; nothing here follows a reference out of the file. They read
+ * through the Office scanner, which finds each tag with indexOf and never
+ * returns to text it has read, so a part costs its length however it is
+ * written.
  */
 
 export function escapeXlsxText(text: string): string {
@@ -43,9 +55,11 @@ export function unescapeXlsxText(text: string): string {
     .replaceAll("&amp;", "&");
 }
 
-function xmlAttr(attrs: string, name: string): string | undefined {
-  const match = new RegExp(`\\b${name}="([^"]*)"`, "u").exec(attrs);
-  return match?.[1] === undefined ? undefined : unescapeXlsxText(match[1]);
+/** Each start tag named `name` in `xml`, whole, in order. */
+function* startTags(xml: string, name: string): Generator<string, void, undefined> {
+  for (const tag of ooxmlTags(xml)) {
+    if (tag.name === name && tag.kind !== "close") yield xml.slice(tag.start, tag.end);
+  }
 }
 
 // ── Dates ──────────────────────────────────────────────────────────────────
@@ -182,18 +196,17 @@ export function readXlsxStyleClasses(
 ): ReadonlyArray<XlsxFormatClass | undefined> {
   if (stylesXml === undefined) return [];
   const codes = new Map<number, string>();
-  for (const match of stylesXml.matchAll(/<numFmt\b([^>]*?)\/?>/gu)) {
+  for (const tag of startTags(stylesXml, "numFmt")) {
     if (codes.size >= MAX_NUMBER_FORMATS) break;
-    const attrs = match[1] ?? "";
-    const id = Number.parseInt(xmlAttr(attrs, "numFmtId") ?? "", 10);
-    const code = xmlAttr(attrs, "formatCode");
+    const id = Number.parseInt(ooxmlAttribute(tag, "numFmtId") ?? "", 10);
+    const code = ooxmlAttribute(tag, "formatCode");
     if (Number.isInteger(id) && code !== undefined) codes.set(id, code);
   }
-  const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/u.exec(stylesXml)?.[1] ?? "";
+  const cellXfs = ooxmlFirstElement(stylesXml, "cellXfs")?.inner ?? "";
   const classes: Array<XlsxFormatClass | undefined> = [];
-  for (const match of cellXfs.matchAll(/<xf\b([^>]*?)\/?>/gu)) {
+  for (const tag of startTags(cellXfs, "xf")) {
     if (classes.length >= MAX_CELL_STYLES) break;
-    const id = Number.parseInt(xmlAttr(match[1] ?? "", "numFmtId") ?? "0", 10);
+    const id = Number.parseInt(ooxmlAttribute(tag, "numFmtId") ?? "0", 10);
     classes.push(Number.isInteger(id) ? xlsxFormatClass(id, codes.get(id)) : undefined);
   }
   return classes;
@@ -483,11 +496,10 @@ export function xlsxTotalsDefinedName(
 /** The rows each sheet's totals name marks, by sheet index, counted from 1. */
 export function readXlsxTotalsRows(workbookXml: string): ReadonlyMap<number, number> {
   const rows = new Map<number, number>();
-  for (const match of workbookXml.matchAll(/<definedName\b([^>]*)>([^<]*)<\/definedName>/gu)) {
-    const attrs = match[1] ?? "";
-    if (xmlAttr(attrs, "name") !== XLSX_TOTALS_NAME) continue;
-    const sheetIndex = Number.parseInt(xmlAttr(attrs, "localSheetId") ?? "", 10);
-    const ref = unescapeXlsxText(match[2] ?? "");
+  for (const element of ooxmlEachElement(workbookXml, "definedName")) {
+    if (ooxmlAttribute(element.startTag, "name") !== XLSX_TOTALS_NAME) continue;
+    const sheetIndex = Number.parseInt(ooxmlAttribute(element.startTag, "localSheetId") ?? "", 10);
+    const ref = ooxmlText(element.inner);
     const rowMatch = /!\$?[A-Z]{1,3}\$?(\d{1,7})(?::\$?[A-Z]{1,3}\$?(\d{1,7}))?$/u.exec(ref);
     if (!Number.isInteger(sheetIndex) || rowMatch === null) continue;
     if (rowMatch[2] !== undefined && rowMatch[2] !== rowMatch[1]) continue;
@@ -568,25 +580,29 @@ function readRangeRule(
   }
 }
 
+/** The rule Octant writes for banded rows: every other row by its parity. */
+const BANDING_FORMULA = /^\s*MOD\(\s*ROW\(\s*\)\s*,\s*2\s*\)\s*=\s*[01]\s*$/iu;
+
 /** Reads a worksheet's frozen panes, column widths, banding, data bars, and validation. */
 export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
-  const paneAttrs = /<pane\b([^>]*?)\/?>/u.exec(sheetXml)?.[1] ?? "";
-  const frozen = /state="frozen(?:Split)?"/u.test(paneAttrs);
+  const pane = ooxmlStartTag(sheetXml, "pane") ?? "";
+  const state = ooxmlAttribute(pane, "state");
+  const frozen = state === "frozen" || state === "frozenSplit";
   const frozenRows = frozen
-    ? Math.max(0, Math.trunc(finite(xmlAttr(paneAttrs, "ySplit")) ?? 0))
+    ? Math.max(0, Math.trunc(finite(ooxmlAttribute(pane, "ySplit")) ?? 0))
     : 0;
   const frozenColumns = frozen
-    ? Math.max(0, Math.trunc(finite(xmlAttr(paneAttrs, "xSplit")) ?? 0))
+    ? Math.max(0, Math.trunc(finite(ooxmlAttribute(pane, "xSplit")) ?? 0))
     : 0;
 
   const widths = new Map<number, number>();
-  for (const match of sheetXml.matchAll(/<col\b([^>]*?)\/?>/gu)) {
+  for (const tag of startTags(sheetXml, "col")) {
     if (widths.size >= CANVAS_MAX_SPREADSHEET_COLUMNS) break;
-    const attrs = match[1] ?? "";
-    if (xmlAttr(attrs, "customWidth") !== "1" && xmlAttr(attrs, "customWidth") !== "true") continue;
-    const min = Math.trunc(finite(xmlAttr(attrs, "min")) ?? 0);
-    const max = Math.trunc(finite(xmlAttr(attrs, "max")) ?? 0);
-    const width = finite(xmlAttr(attrs, "width"));
+    const custom = ooxmlAttribute(tag, "customWidth");
+    if (custom !== "1" && custom !== "true") continue;
+    const min = Math.trunc(finite(ooxmlAttribute(tag, "min")) ?? 0);
+    const max = Math.trunc(finite(ooxmlAttribute(tag, "max")) ?? 0);
+    const width = finite(ooxmlAttribute(tag, "width"));
     if (width === undefined || min < 1 || max < min) continue;
     const px = Math.min(
       MAX_WIDTH_PX,
@@ -600,18 +616,18 @@ export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
   let banded = false;
   const dataBars: string[] = [];
   let formats = 0;
-  for (const match of sheetXml.matchAll(
-    /<conditionalFormatting\b([^>]*)>([\s\S]*?)<\/conditionalFormatting>/gu,
-  )) {
+  for (const element of ooxmlEachElement(sheetXml, "conditionalFormatting")) {
     formats += 1;
     if (formats > MAX_PART_ITEMS) break;
-    const sqref = (xmlAttr(match[1] ?? "", "sqref") ?? "").trim().split(/\s+/u)[0] ?? "";
-    const body = match[2] ?? "";
-    if (/<cfRule\b[^>]*type="dataBar"/u.test(body) && sqref.length > 0) {
+    const sqref = (ooxmlAttribute(element.startTag, "sqref") ?? "").trim().split(/\s+/u)[0] ?? "";
+    const types = new Set(
+      [...startTags(element.inner, "cfRule")].map((rule) => ooxmlAttribute(rule, "type")),
+    );
+    if (types.has("dataBar") && sqref.length > 0) {
       dataBars.push(sqref);
     } else if (
-      /<cfRule\b[^>]*type="expression"/u.test(body) &&
-      /<formula>\s*MOD\(\s*ROW\(\s*\)\s*,\s*2\s*\)\s*=\s*[01]\s*<\/formula>/iu.test(body)
+      types.has("expression") &&
+      ooxmlTexts(element.inner, "formula").some((formula) => BANDING_FORMULA.test(formula))
     ) {
       banded = true;
     }
@@ -619,28 +635,23 @@ export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
 
   const validations: Array<XlsxSheetParts["validations"][number]> = [];
   let rules = 0;
-  for (const match of sheetXml.matchAll(
-    /<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/gu,
-  )) {
+  for (const element of ooxmlEachElement(sheetXml, "dataValidation")) {
     rules += 1;
     if (rules > MAX_PART_ITEMS) break;
-    const attrs = match[1] ?? "";
-    const body = match[2] ?? "";
-    const sqref = (xmlAttr(attrs, "sqref") ?? "").trim();
+    const attrs = element.startTag;
+    const sqref = (ooxmlAttribute(attrs, "sqref") ?? "").trim();
     const range = /^([A-Z]{1,3})(\d{1,7})(?::([A-Z]{1,3})\d{1,7})?$/u.exec(sqref);
     if (range === null || (range[3] !== undefined && range[3] !== range[1])) continue;
-    const formula1 = /<formula1>([\s\S]*?)<\/formula1>/u.exec(body)?.[1];
-    const formula2 = /<formula2>([\s\S]*?)<\/formula2>/u.exec(body)?.[1];
-    const type = xmlAttr(attrs, "type");
+    const formula1 = ooxmlTexts(element.inner, "formula1")[0];
+    const formula2 = ooxmlTexts(element.inner, "formula2")[0];
+    const type = ooxmlAttribute(attrs, "type");
     let rule: CanvasSpreadsheetValidation | undefined;
     if (type === "list") {
-      const values = readListLiteral(
-        formula1 === undefined ? undefined : unescapeXlsxText(formula1),
-      );
+      const values = readListLiteral(formula1);
       const [first, ...rest] = values ?? [];
       rule = first === undefined ? undefined : { kind: "list", values: [first, ...rest] };
     } else if (type === "decimal" || type === "whole") {
-      rule = readRangeRule(xmlAttr(attrs, "operator"), finite(formula1), finite(formula2));
+      rule = readRangeRule(ooxmlAttribute(attrs, "operator"), finite(formula1), finite(formula2));
     }
     if (rule === undefined) continue;
     validations.push({
@@ -657,10 +668,11 @@ export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
 
 /**
  * Functions Excel added after its 2007 file format, which a workbook names
- * with the `_xlfn.` prefix so an older reader shows their cached value.
+ * with the `_xlfn.` prefix so an older reader shows their cached value. The
+ * 2007 format's own functions, `AVERAGEIFS`, `SUMIFS`, and `COUNTIFS` among
+ * them, take no prefix.
  */
 const PREFIXED_FUNCTIONS: ReadonlySet<string> = new Set([
-  "AVERAGEIFS",
   "CONCAT",
   "DAYS",
   "FORECAST.LINEAR",

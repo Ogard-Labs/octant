@@ -5,6 +5,13 @@
  * ratio, refuses a DOCTYPE or entity declaration, and refuses a relationship
  * that points outside the file, other than a hyperlink, before anything is
  * read from it. It follows no reference and fetches nothing.
+ *
+ * Every reading of a part goes through one tag scanner that finds each `<`
+ * and `>` with indexOf and never returns to text it has read, and an
+ * attribute reader that reads a tag once: a part costs what its length costs,
+ * however its tags are nested, repeated, or left open. Why: the import runs
+ * on the host's own thread, and a pattern that scans to the end of a part
+ * from every unclosed tag would hold it for minutes on a crafted file.
  */
 
 /**
@@ -27,6 +34,8 @@ export interface OoxmlArchiveLimits {
   readonly maxEntries: number;
   /** The largest inflated-to-compressed ratio a part above 64 KiB may have. */
   readonly maxRatio: number;
+  /** The most any one part may hold unpacked, stored or deflated. */
+  readonly maxPartBytes: number;
 }
 
 /** Why an Office file was refused, for the person's message and the result's reason. */
@@ -113,10 +122,11 @@ function zipEntries(bytes: Uint8Array, limits: OoxmlArchiveLimits): ZipEntries {
 
 /** A relationship part's targets that leave the file, other than hyperlinks. */
 function externalReference(rels: string): boolean {
-  for (const match of rels.matchAll(/<Relationship\b[^>]*>/g)) {
-    const tag = match[0];
-    if (!/\bTargetMode="External"/.test(tag)) continue;
-    if (/\bType="[^"]*\/hyperlink"/.test(tag)) continue;
+  for (const tag of ooxmlTags(rels)) {
+    if (tag.name !== "Relationship" || tag.kind === "close") continue;
+    const text = rels.slice(tag.start, tag.end);
+    if (ooxmlAttribute(text, "TargetMode") !== "External") continue;
+    if (ooxmlAttribute(text, "Type")?.endsWith("/hyperlink") === true) continue;
     return true;
   }
   return false;
@@ -146,11 +156,18 @@ export function readOoxmlArchive(
     "too-large",
     `This ${limits.label} unpacks to more than ${String(Math.round(limits.maxInflatedBytes / 1024 / 1024))} MB, the most Octant reads.`,
   );
+  const partTooLarge = zipRefusal(
+    "too-large",
+    `This ${limits.label} has a part that unpacks to more than ${String(Math.round(limits.maxPartBytes / 1024 / 1024))} MB, the most Octant reads.`,
+  );
   for (const entry of zip.entries) {
     if (entry.name.endsWith("/")) continue;
     const textPart = entry.name.endsWith(".xml") || entry.name.endsWith(".rels");
     let raw: Uint8Array;
     if (entry.method === 0) {
+      // A stored part is its own size: the ratio check below never reaches
+      // it, so the part bound does.
+      if (entry.data.byteLength > limits.maxPartBytes) return partTooLarge;
       raw = entry.data;
     } else if (entry.method === 8) {
       const remaining = limits.maxInflatedBytes - inflated;
@@ -158,11 +175,13 @@ export function readOoxmlArchive(
       if (inflateRaw === undefined) {
         return zipRefusal("unreadable", `This ${limits.label} could not be read here.`);
       }
-      const unpacked = inflateRaw(entry.data, remaining);
+      const bound = Math.min(remaining, limits.maxPartBytes);
+      const unpacked = inflateRaw(entry.data, bound);
       if (!unpacked.ok) {
-        return unpacked.reason === "too-large"
-          ? tooLarge
-          : zipRefusal("unreadable", `This ${limits.label} could not be read.`);
+        if (unpacked.reason !== "too-large") {
+          return zipRefusal("unreadable", `This ${limits.label} could not be read.`);
+        }
+        return bound < remaining ? partTooLarge : tooLarge;
       }
       raw = unpacked.bytes;
     } else {
@@ -188,19 +207,238 @@ export function readOoxmlArchive(
   return { ok: true, xml };
 }
 
+/**
+ * A character a numeric reference names, when XML allows it: a tab, a line
+ * break, or a character outside the surrogates, U+FFFE, and U+FFFF, up to
+ * U+10FFFF. Anything else reads as U+FFFD, the replacement character, rather
+ * than throwing.
+ */
+function referencedCharacter(code: number): string {
+  const allowed =
+    code === 0x9 ||
+    code === 0xa ||
+    code === 0xd ||
+    (code >= 0x20 && code <= 0xd7ff) ||
+    (code >= 0xe000 && code <= 0xfffd) ||
+    (code >= 0x10000 && code <= 0x10ffff);
+  return allowed ? String.fromCodePoint(code) : "\uFFFD";
+}
+
 /** The text of an XML text node or attribute, with the five entities and numeric references read. */
 export function ooxmlText(value: string): string {
+  if (!value.includes("&")) return value;
   return value.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_all, entity: string) => {
-    if (entity.startsWith("#x")) return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
-    if (entity.startsWith("#")) return String.fromCodePoint(Number.parseInt(entity.slice(1), 10));
+    if (entity.startsWith("#x")) return referencedCharacter(Number.parseInt(entity.slice(2), 16));
+    if (entity.startsWith("#")) return referencedCharacter(Number.parseInt(entity.slice(1), 10));
     return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[entity] ?? "";
   });
 }
 
-/** An attribute of a start tag, read as text; undefined when the tag does not carry it. */
+/** One tag of an XML part, as the scanner reads it. */
+export interface OoxmlTag {
+  /** Its name with its prefix, such as `w:p`. */
+  readonly name: string;
+  /** `open` for `<w:p>`, `close` for `</w:p>`, and `empty` for `<w:br/>`. */
+  readonly kind: "open" | "close" | "empty";
+  /** Where its `<` sits. */
+  readonly start: number;
+  /** Just past its `>`. */
+  readonly end: number;
+}
+
+function isXmlSpace(code: number): boolean {
+  return code === 0x20 || code === 0x9 || code === 0xa || code === 0xd;
+}
+
+/**
+ * Every tag of `xml`, in order, in one pass: each `<` is found with indexOf
+ * and its tag ends at the next `>`, so the scan never returns to text it has
+ * read. A comment, a processing instruction, a declaration, and a CDATA
+ * section are passed over whole, and a `<` with no `>` after it ends the scan.
+ */
+export function* ooxmlTags(xml: string): Generator<OoxmlTag, void, undefined> {
+  let at = xml.indexOf("<");
+  while (at !== -1) {
+    const skipTo = xml.startsWith("<!--", at)
+      ? "-->"
+      : xml.startsWith("<![CDATA[", at)
+        ? "]]>"
+        : "";
+    if (skipTo !== "") {
+      const close = xml.indexOf(skipTo, at + 4);
+      if (close === -1) return;
+      at = xml.indexOf("<", close + skipTo.length);
+      continue;
+    }
+    const end = xml.indexOf(">", at + 1);
+    if (end === -1) return;
+    const first = xml[at + 1];
+    if (first !== "?" && first !== "!") {
+      const closing = first === "/";
+      const nameStart = closing ? at + 2 : at + 1;
+      let nameEnd = nameStart;
+      while (nameEnd < end) {
+        const code = xml.charCodeAt(nameEnd);
+        if (isXmlSpace(code) || code === 0x2f) break;
+        nameEnd += 1;
+      }
+      yield {
+        name: xml.slice(nameStart, nameEnd),
+        kind: closing ? "close" : xml[end - 1] === "/" ? "empty" : "open",
+        start: at,
+        end: end + 1,
+      };
+    }
+    at = xml.indexOf("<", end + 1);
+  }
+}
+
+/**
+ * An attribute of a start tag, read as text; undefined when the tag does not
+ * carry it. The tag is read once, left to right, and a value may sit in
+ * double or single quotes, as XML allows.
+ */
 export function ooxmlAttribute(tag: string, name: string): string | undefined {
-  const match = new RegExp(`\\s${name.replace(":", "\\:")}="([^"]*)"`).exec(tag);
-  return match?.[1] === undefined ? undefined : ooxmlText(match[1]);
+  let at = 1;
+  while (at < tag.length && !isXmlSpace(tag.charCodeAt(at)) && tag[at] !== ">") at += 1;
+  while (at < tag.length) {
+    while (at < tag.length && isXmlSpace(tag.charCodeAt(at))) at += 1;
+    const nameStart = at;
+    while (at < tag.length) {
+      const char = tag[at];
+      if (char === "=" || char === ">" || char === "/" || isXmlSpace(tag.charCodeAt(at))) break;
+      at += 1;
+    }
+    if (at === nameStart) {
+      at += 1;
+      continue;
+    }
+    const attribute = tag.slice(nameStart, at);
+    while (at < tag.length && isXmlSpace(tag.charCodeAt(at))) at += 1;
+    if (tag[at] !== "=") continue;
+    at += 1;
+    while (at < tag.length && isXmlSpace(tag.charCodeAt(at))) at += 1;
+    const quote = tag[at];
+    if (quote !== '"' && quote !== "'") continue;
+    const close = tag.indexOf(quote, at + 1);
+    if (close === -1) return undefined;
+    if (attribute === name) return ooxmlText(tag.slice(at + 1, close));
+    at = close + 1;
+  }
+  return undefined;
+}
+
+/** The first start tag named `name` in `xml`, whole, or undefined. */
+export function ooxmlStartTag(xml: string, name: string): string | undefined {
+  for (const tag of ooxmlTags(xml)) {
+    if (tag.name === name && tag.kind !== "close") return xml.slice(tag.start, tag.end);
+  }
+  return undefined;
+}
+
+/** The top-level `tags` elements of `xml`, each whole with what it nests, in order. */
+export function ooxmlElements(
+  xml: string,
+  tags: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly tag: string; readonly xml: string }> {
+  const wanted = new Set(tags);
+  const found: { tag: string; xml: string }[] = [];
+  let depth = 0;
+  let start = 0;
+  let open = "";
+  for (const tag of ooxmlTags(xml)) {
+    if (!wanted.has(tag.name)) continue;
+    if (tag.kind === "empty") {
+      if (depth === 0) found.push({ tag: tag.name, xml: xml.slice(tag.start, tag.end) });
+      continue;
+    }
+    if (tag.kind === "open") {
+      if (depth === 0) {
+        start = tag.start;
+        open = tag.name;
+      }
+      depth += 1;
+      continue;
+    }
+    depth -= 1;
+    if (depth === 0 && tag.name === open) {
+      found.push({ tag: open, xml: xml.slice(start, tag.end) });
+    }
+    if (depth < 0) depth = 0;
+  }
+  return found;
+}
+
+/** One element of an XML part: its start tag, what it holds, and where it sits. */
+export interface OoxmlElement {
+  readonly startTag: string;
+  readonly inner: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Each top-level `name` element of `xml`, in order, in the scanner's one
+ * pass. An element that never closes is not one, and what it holds is not
+ * read as top-level.
+ */
+export function* ooxmlEachElement(
+  xml: string,
+  name: string,
+): Generator<OoxmlElement, void, undefined> {
+  let depth = 0;
+  let opened: OoxmlTag | undefined;
+  for (const tag of ooxmlTags(xml)) {
+    if (tag.name !== name) continue;
+    if (tag.kind === "empty") {
+      if (depth === 0) {
+        yield {
+          startTag: xml.slice(tag.start, tag.end),
+          inner: "",
+          start: tag.start,
+          end: tag.end,
+        };
+      }
+      continue;
+    }
+    if (tag.kind === "open") {
+      if (depth === 0) opened = tag;
+      depth += 1;
+      continue;
+    }
+    if (depth === 0) continue;
+    depth -= 1;
+    if (depth === 0 && opened !== undefined) {
+      yield {
+        startTag: xml.slice(opened.start, opened.end),
+        inner: xml.slice(opened.end, tag.start),
+        start: opened.start,
+        end: tag.end,
+      };
+      opened = undefined;
+    }
+  }
+}
+
+/** The first `name` element of `xml`, or undefined when none closes. */
+export function ooxmlFirstElement(xml: string, name: string): OoxmlElement | undefined {
+  for (const element of ooxmlEachElement(xml, name)) return element;
+  return undefined;
+}
+
+/** The text of every `name` element of `xml` (`w:t` or `a:t`), read, in order. */
+export function ooxmlTexts(xml: string, name: string): ReadonlyArray<string> {
+  const texts: string[] = [];
+  let from: number | undefined;
+  for (const tag of ooxmlTags(xml)) {
+    if (tag.name !== name) continue;
+    if (tag.kind === "open") from = tag.end;
+    else if (tag.kind === "close" && from !== undefined) {
+      texts.push(ooxmlText(xml.slice(from, tag.start)));
+      from = undefined;
+    }
+  }
+  return texts;
 }
 
 /** A relationship part's ids and the parts they name, resolved against `base`'s folder. */
@@ -214,8 +452,9 @@ export function ooxmlRelationships(
   const result = new Map<string, { target: string; type: string; external: boolean }>();
   if (rels === undefined) return result;
   const folder = base.includes("/") ? base.slice(0, base.lastIndexOf("/") + 1) : "";
-  for (const match of rels.matchAll(/<Relationship\b[^>]*>/g)) {
-    const tag = match[0];
+  for (const scanned of ooxmlTags(rels)) {
+    if (scanned.name !== "Relationship" || scanned.kind === "close") continue;
+    const tag = rels.slice(scanned.start, scanned.end);
     const id = ooxmlAttribute(tag, "Id");
     const target = ooxmlAttribute(tag, "Target");
     if (id === undefined || target === undefined) continue;

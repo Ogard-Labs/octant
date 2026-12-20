@@ -2,6 +2,7 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { OoxmlInflateRaw } from "./canvasOoxmlArchive";
 import { ooxmlFixture, powerPointFixture } from "./canvasOoxmlFixtures";
+import { CANVAS_MAX_BLOCKS } from "@octant/contracts/canvas";
 import { readCanvasPowerPointImport } from "./canvasPowerPointImport";
 
 const inflate: OoxmlInflateRaw = (compressed, maxOutputLength) => {
@@ -59,5 +60,27 @@ describe("reading a PowerPoint file", () => {
       ok: false,
       reason: "empty",
     });
+  });
+
+  it("reads a slide the deck lists again once, and stops at what a Canvas holds", () => {
+    const repeated = readCanvasPowerPointImport(
+      powerPointFixture([{ title: "Only", bullets: [[0, "Point"]] }], Array(5_000).fill(0)),
+      inflate,
+    );
+    if (!repeated.ok) throw new Error(repeated.message);
+    expect(repeated.parts).toEqual([
+      { kind: "heading", level: 2, text: "Slide 1: Only" },
+      { kind: "text", markdown: "- Point" },
+    ]);
+
+    const many = readCanvasPowerPointImport(
+      powerPointFixture(
+        Array.from({ length: 1_500 }, (_, index) => ({ title: `T${String(index)}` })),
+      ),
+      inflate,
+    );
+    if (!many.ok) throw new Error(many.message);
+    expect(many.parts.length).toBeLessThan(1_500);
+    expect(many.parts.length).toBeGreaterThan(CANVAS_MAX_BLOCKS);
   });
 });

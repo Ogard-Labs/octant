@@ -1,8 +1,13 @@
 import type { CanvasImportPart } from "./canvasDocumentImport";
 import {
   ooxmlAttribute,
+  ooxmlElements,
+  ooxmlFirstElement,
   ooxmlRelationships,
+  ooxmlStartTag,
+  ooxmlTags,
   ooxmlText,
+  ooxmlTexts,
   readOoxmlArchive,
   type OoxmlArchiveRefusal,
   type OoxmlInflateRaw,
@@ -13,7 +18,8 @@ import {
  * order, a heading style as a heading, a paragraph as Markdown text (bold,
  * italic, a web or mail link, and a list item's level), and a table as a
  * table. Pictures are counted and left out, a deleted revision is not read,
- * and the document's own title and properties are never used.
+ * and the document's own title and properties are never used. Every part is
+ * read through the archive's linear tag scanner.
  */
 
 export const CANVAS_WORD_IMPORT_LIMITS = {
@@ -22,6 +28,7 @@ export const CANVAS_WORD_IMPORT_LIMITS = {
   maxInflatedBytes: 32 * 1024 * 1024,
   maxEntries: 512,
   maxRatio: 100,
+  maxPartBytes: 16 * 1024 * 1024,
 } as const;
 
 export type CanvasOfficeImport =
@@ -36,38 +43,6 @@ export type CanvasOfficeImport =
       readonly message: string;
     };
 
-/** The top-level `tags` elements of `xml`, each whole with what it nests, in order. */
-export function ooxmlElements(
-  xml: string,
-  tags: ReadonlyArray<string>,
-): ReadonlyArray<{ readonly tag: string; readonly xml: string }> {
-  const pattern = new RegExp(`<(/?)(${tags.join("|")})(?=[\\s>/])[^>]*?(/?)>`, "g");
-  const found: { tag: string; xml: string }[] = [];
-  let depth = 0;
-  let start = 0;
-  let open = "";
-  for (const match of xml.matchAll(pattern)) {
-    const closing = match[1] === "/";
-    const selfClosing = match[3] === "/";
-    const tag = match[2] ?? "";
-    const at = match.index;
-    if (!closing && depth === 0) {
-      start = at;
-      open = tag;
-    }
-    if (selfClosing) {
-      if (depth === 0) found.push({ tag, xml: match[0] });
-      continue;
-    }
-    depth += closing ? -1 : 1;
-    if (depth === 0 && closing && tag === open) {
-      found.push({ tag, xml: xml.slice(start, at + match[0].length) });
-    }
-    if (depth < 0) depth = 0;
-  }
-  return found;
-}
-
 /** Text that reads as itself in Markdown: its marks escaped, and nothing read as markup. */
 export function markdownEscape(text: string): string {
   return text.replace(/[\\`*_[\]<>|]/g, "\\$&");
@@ -79,33 +54,42 @@ function escapeLineStart(line: string): string {
 }
 
 function flagOn(props: string, name: string): boolean {
-  const match = new RegExp(`<w:${name}(?:\\s[^>]*)?/?>`).exec(props);
-  if (match === null) return false;
-  const value = ooxmlAttribute(match[0], "w:val");
+  const tag = ooxmlStartTag(props, `w:${name}`);
+  if (tag === undefined) return false;
+  const value = ooxmlAttribute(tag, "w:val");
   return value === undefined || !/^(?:0|false|off|none)$/i.test(value);
 }
 
 /** A run's text as Markdown, bold and italic as the run marks them. */
 function runMarkdown(run: string): string {
-  const props = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(run)?.[1] ?? "";
+  const props = ooxmlFirstElement(run, "w:rPr")?.inner ?? "";
   let text = "";
-  for (const match of run.matchAll(
-    /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(tab|br|cr)\b[^>]*\/>/g,
-  )) {
-    text +=
-      match[2] === undefined
-        ? markdownEscape(ooxmlText(match[1] ?? ""))
-        : match[2] === "tab"
-          ? " "
-          : "  \n";
+  let from: number | undefined;
+  for (const tag of ooxmlTags(run)) {
+    if (tag.name === "w:t") {
+      if (tag.kind === "open") from = tag.end;
+      else if (tag.kind === "close" && from !== undefined) {
+        text += markdownEscape(ooxmlText(run.slice(from, tag.start)));
+        from = undefined;
+      }
+    } else if (tag.kind === "empty" && from === undefined) {
+      if (tag.name === "w:tab") text += " ";
+      else if (tag.name === "w:br" || tag.name === "w:cr") text += "  \n";
+    }
   }
-  if (text.trim().length === 0) return text;
-  const lead = /^\s*/.exec(text)?.[0] ?? "";
-  const trail = /\s*$/.exec(text)?.[0] ?? "";
-  let core = text.trim();
-  if (flagOn(props, "i")) core = `*${core}*`;
-  if (flagOn(props, "b")) core = `**${core}**`;
-  return `${lead}${core}${trail}`;
+  const core = text.trim();
+  if (core.length === 0) return text;
+  const lead = text.slice(0, text.length - text.trimStart().length);
+  const trail = text.slice(text.trimEnd().length);
+  return `${lead}${marked(core, props)}${trail}`;
+}
+
+/** Text with the run's italic and bold marks around it. */
+function marked(core: string, props: string): string {
+  let text = core;
+  if (flagOn(props, "i")) text = `*${text}*`;
+  if (flagOn(props, "b")) text = `**${text}**`;
+  return text;
 }
 
 interface ParagraphContext {
@@ -123,10 +107,10 @@ function inlineMarkdown(paragraph: string, context: ParagraphContext): string {
       text += runMarkdown(element.xml);
       continue;
     }
-    const label = ooxmlElements(element.xml.replace(/^<w:hyperlink\b[^>]*>/, ""), ["w:r"])
+    const label = ooxmlElements(element.xml, ["w:r"])
       .map((run) => runMarkdown(run.xml))
       .join("");
-    const id = ooxmlAttribute(/^<w:hyperlink\b[^>]*>/.exec(element.xml)?.[0] ?? "", "r:id");
+    const id = ooxmlAttribute(ooxmlStartTag(element.xml, "w:hyperlink") ?? "", "r:id");
     const target = id === undefined ? undefined : context.links.get(id);
     const href = target?.external === true ? target.target : undefined;
     text +=
@@ -139,14 +123,10 @@ function inlineMarkdown(paragraph: string, context: ParagraphContext): string {
 
 /** A table's rows of cell text, each cell's paragraphs joined by a space. */
 function tableRows(table: string): ReadonlyArray<ReadonlyArray<string>> {
-  const body = table.replace(/^<w:tbl\b[^>]*>/, "");
+  const body = ooxmlFirstElement(table, "w:tbl")?.inner ?? "";
   return ooxmlElements(body, ["w:tr"]).map((row) =>
-    ooxmlElements(row.xml.replace(/^<w:tr\b[^>]*>/, ""), ["w:tc"]).map((cell) =>
-      [...cell.xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
-        .map((match) => ooxmlText(match[1] ?? ""))
-        .join("")
-        .replace(/\s+/g, " ")
-        .trim(),
+    ooxmlElements(row.xml, ["w:tc"]).map((cell) =>
+      ooxmlTexts(cell.xml, "w:t").join("").replace(/\s+/g, " ").trim(),
     ),
   );
 }
@@ -154,9 +134,9 @@ function tableRows(table: string): ReadonlyArray<ReadonlyArray<string>> {
 /** Heading levels by style id, from the styles' own names ("heading 1", "Title"). */
 function headingStyles(styles: string | undefined): (styleId: string) => number | undefined {
   const byId = new Map<string, number>();
-  for (const match of (styles ?? "").matchAll(/<w:style\b[^>]*>[\s\S]*?<\/w:style>/g)) {
-    const id = ooxmlAttribute(/^<w:style\b[^>]*>/.exec(match[0])?.[0] ?? "", "w:styleId");
-    const name = ooxmlAttribute(/<w:name\b[^>]*>/.exec(match[0])?.[0] ?? "", "w:val") ?? "";
+  for (const style of ooxmlElements(styles ?? "", ["w:style"])) {
+    const id = ooxmlAttribute(ooxmlStartTag(style.xml, "w:style") ?? "", "w:styleId");
+    const name = ooxmlAttribute(ooxmlStartTag(style.xml, "w:name") ?? "", "w:val") ?? "";
     const level = /^heading\s*([1-6])$/i.exec(name)?.[1];
     if (id === undefined) continue;
     if (level !== undefined) byId.set(id, Number(level));
@@ -187,7 +167,7 @@ export function readCanvasWordImport(
     headingLevel: headingStyles(archive.xml.get("word/styles.xml")),
     found,
   };
-  const body = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/.exec(document)?.[1] ?? "";
+  const body = ooxmlFirstElement(document, "w:body")?.inner ?? "";
   const parts: CanvasImportPart[] = [];
   for (const element of ooxmlElements(body, ["w:p", "w:tbl"])) {
     if (element.tag === "w:tbl") {
@@ -195,24 +175,27 @@ export function readCanvasWordImport(
       if (header !== undefined) parts.push({ kind: "table", header, rows });
       continue;
     }
-    const props = /<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(element.xml)?.[1] ?? "";
-    const styleId = ooxmlAttribute(/<w:pStyle\b[^>]*>/.exec(props)?.[0] ?? "", "w:val") ?? "";
-    const outline = ooxmlAttribute(/<w:outlineLvl\b[^>]*>/.exec(props)?.[0] ?? "", "w:val");
+    const paragraphProps = ooxmlFirstElement(element.xml, "w:pPr");
+    const props = paragraphProps?.inner ?? "";
+    const styleId = ooxmlAttribute(ooxmlStartTag(props, "w:pStyle") ?? "", "w:val") ?? "";
+    const outline = ooxmlAttribute(ooxmlStartTag(props, "w:outlineLvl") ?? "", "w:val");
     const level =
       context.headingLevel(styleId) ??
       (outline === undefined || Number(outline) > 5 ? undefined : Number(outline) + 1);
-    const inline = inlineMarkdown(element.xml.replace(/<w:pPr>[\s\S]*?<\/w:pPr>/, ""), context);
+    const content =
+      paragraphProps === undefined
+        ? element.xml
+        : element.xml.slice(0, paragraphProps.start) + element.xml.slice(paragraphProps.end);
+    const inline = inlineMarkdown(content, context);
     if (inline.trim().length === 0) continue;
     if (level !== undefined) {
-      const plain = [...element.xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
-        .map((match) => ooxmlText(match[1] ?? ""))
-        .join("");
-      parts.push({ kind: "heading", level, text: plain });
+      parts.push({ kind: "heading", level, text: ooxmlTexts(element.xml, "w:t").join("") });
       continue;
     }
-    const listLevel = /<w:numPr>/.test(props)
-      ? Number(ooxmlAttribute(/<w:ilvl\b[^>]*>/.exec(props)?.[0] ?? "", "w:val") ?? "0")
-      : undefined;
+    const listLevel =
+      ooxmlStartTag(props, "w:numPr") === undefined
+        ? undefined
+        : Number(ooxmlAttribute(ooxmlStartTag(props, "w:ilvl") ?? "", "w:val") ?? "0");
     const markdown =
       listLevel === undefined
         ? escapeLineStart(inline.trim())

@@ -1,7 +1,7 @@
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { OoxmlInflateRaw } from "./canvasOoxmlArchive";
-import { wordFixture, wordParagraph } from "./canvasOoxmlFixtures";
+import { ooxmlFixture, wordFixture, wordParagraph } from "./canvasOoxmlFixtures";
 import { readCanvasWordImport } from "./canvasWordImport";
 
 const inflate: OoxmlInflateRaw = (compressed, maxOutputLength) => {
@@ -67,5 +67,18 @@ describe("reading a Word document", () => {
         inflate,
       ),
     ).toMatchObject({ ok: false, reason: "external-reference" });
+  });
+
+  it("reads a document whose stored styles repeat an unclosed style in time that grows with its length", () => {
+    const styles = `<w:styles>${"<w:style w:styleId='a'><w:name w:val='x'/>".repeat(150_000)}`;
+    const body = `${wordParagraph("Read")}<w:p ${"<w:r><w:t>".repeat(50_000)}`;
+    const bytes = ooxmlFixture([
+      { path: "word/document.xml", contents: `<w:document><w:body>${body}</w:body></w:document>` },
+      { path: "word/styles.xml", contents: styles },
+    ]);
+    const started = performance.now();
+    const read = readCanvasWordImport(bytes, inflate);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(read.ok).toBe(true);
   });
 });

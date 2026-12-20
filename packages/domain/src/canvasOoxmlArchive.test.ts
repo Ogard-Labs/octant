@@ -1,6 +1,14 @@
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { readOoxmlArchive, type OoxmlInflateRaw } from "./canvasOoxmlArchive";
+import {
+  ooxmlAttribute,
+  ooxmlElements,
+  ooxmlFirstElement,
+  ooxmlText,
+  ooxmlTexts,
+  readOoxmlArchive,
+  type OoxmlInflateRaw,
+} from "./canvasOoxmlArchive";
 import { ooxmlFixture, ooxmlRels } from "./canvasOoxmlFixtures";
 
 const limits = {
@@ -9,6 +17,7 @@ const limits = {
   maxInflatedBytes: 256 * 1024,
   maxEntries: 8,
   maxRatio: 100,
+  maxPartBytes: 48 * 1024,
 } as const;
 
 const inflate: OoxmlInflateRaw = (compressed, maxOutputLength) => {
@@ -108,6 +117,38 @@ describe("reading an Office file within its bounds", () => {
       },
     ]);
     expect(readOoxmlArchive(hyperlink, limits, inflate).ok).toBe(true);
+
+    // XML lets an attribute sit in single quotes; a file that draws on one is refused the same.
+    const singleQuoted = ooxmlFixture([
+      { path: "word/document.xml", contents: "<w:document/>" },
+      {
+        path: "word/_rels/document.xml.rels",
+        contents:
+          "<Relationships><Relationship Id='rId1' Type='http://x/image' Target='https://pictures.test/a.png' TargetMode='External'/></Relationships>",
+      },
+    ]);
+    expect(readOoxmlArchive(singleQuoted, limits, inflate)).toMatchObject({
+      ok: false,
+      reason: "external-reference",
+    });
+  });
+
+  it("holds every part to its bound, stored as well as deflated", () => {
+    const stored = ooxmlFixture([{ path: "word/document.xml", contents: "x".repeat(50 * 1024) }]);
+    expect(stored.byteLength).toBeLessThan(limits.maxBytes);
+    expect(readOoxmlArchive(stored, limits, inflate)).toMatchObject({
+      ok: false,
+      reason: "too-large",
+      message:
+        "This Word document has a part that unpacks to more than 0 MB, the most Octant reads.",
+    });
+    const deflated = ooxmlFixture([
+      { path: "word/document.xml", contents: `<d>${"<p>x</p>".repeat(6_400)}</d>`, deflate },
+    ]);
+    expect(readOoxmlArchive(deflated, limits, inflate)).toMatchObject({
+      ok: false,
+      reason: "too-large",
+    });
   });
 
   it("refuses what is not a ZIP, a broken deflate stream, and a host that cannot inflate", () => {
@@ -133,5 +174,50 @@ describe("reading an Office file within its bounds", () => {
       ok: false,
       reason: "unreadable",
     });
+  });
+});
+
+describe("scanning an Office part", () => {
+  it("reads a character reference XML does not allow as the replacement character", () => {
+    expect(ooxmlText("a&#x110000;b&#55296;c&#65;&#x1F600;&#0;&amp;")).toBe(
+      "a\uFFFDb\uFFFDcA\u{1F600}\uFFFD&",
+    );
+    expect(ooxmlText(`&#x${"f".repeat(40)};`)).toBe("\uFFFD");
+  });
+
+  it("reads attributes in either quote, and nested and empty elements", () => {
+    expect(ooxmlAttribute(`<w:style w:type='paragraph' w:styleId="Heading1">`, "w:styleId")).toBe(
+      "Heading1",
+    );
+    expect(ooxmlAttribute(`<w:style w:type='paragraph'>`, "w:type")).toBe("paragraph");
+    expect(ooxmlAttribute(`<w:style w:typeX="a" w:type = "b">`, "w:type")).toBe("b");
+    expect(ooxmlAttribute(`<w:style w:type="open>`, "w:type")).toBeUndefined();
+    const xml = "<a><b><b/></b><b>x</b><!-- <b>no</b> --><![CDATA[<b>no</b>]]><c/></a>";
+    expect(ooxmlElements(xml, ["b"]).map((element) => element.xml)).toEqual([
+      "<b><b/></b>",
+      "<b>x</b>",
+    ]);
+    expect(ooxmlFirstElement(xml, "a")?.inner).toBe(xml.slice(3, -4));
+    expect(ooxmlTexts("<t>one</t><t>&lt;two&gt;</t><t>open", "t")).toEqual(["one", "<two>"]);
+  });
+
+  it("reads parts of repeated, unclosed, or unterminated tags in time that grows with their length", () => {
+    const parts = [
+      "<w:style>".repeat(200_000),
+      "<w:t>".repeat(200_000),
+      `<w:p ${'w:val="'.repeat(200_000)}`,
+      "<w:p <w:p ".repeat(200_000),
+      `<Relationship ${"x='".repeat(200_000)}>`,
+      "&#x".repeat(200_000),
+    ];
+    for (const part of parts) {
+      const started = performance.now();
+      ooxmlElements(part, ["w:style", "w:p"]);
+      ooxmlFirstElement(part, "w:body");
+      ooxmlTexts(part, "w:t");
+      ooxmlAttribute(part, "w:styleId");
+      ooxmlText(part);
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
   });
 });

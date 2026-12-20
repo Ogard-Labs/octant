@@ -87,6 +87,32 @@ describe("XLSX worksheet parts", () => {
     });
   });
 
+  it("reads a worksheet written to repeat an unclosed part in time that grows with its length", () => {
+    const parts = [
+      "<numFmt numFmtId='1'".repeat(100_000),
+      `<cellXfs>${"<xf numFmtId='14'".repeat(100_000)}`,
+      "<col min='1'".repeat(100_000),
+      "<pane state='frozen'".repeat(100_000),
+      "<conditionalFormatting sqref='A1'><cfRule type='dataBar'>".repeat(50_000),
+      "<dataValidation type='list' sqref='A1'><formula1>".repeat(50_000),
+      "<definedName name='OctantTotals'>".repeat(100_000),
+    ];
+    const started = performance.now();
+    for (const part of parts) {
+      readXlsxStyleClasses(part);
+      readXlsxSheetParts(part);
+      readXlsxTotalsRows(part);
+    }
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it("reads a part's attributes in either quote, as XML allows", () => {
+    const parts = readXlsxSheetParts(
+      "<worksheet><sheetViews><sheetView><pane ySplit='2' state='frozen'/></sheetView></sheetViews></worksheet>",
+    );
+    expect(parts.frozenRows).toBe(2);
+  });
+
   it("finds a sheet's totals row by its name and reads its totals", () => {
     const workbook = `<workbook><sheets/><definedNames><definedName name="OctantTotals" localSheetId="1" hidden="1">'Q1 &amp; Q2'!$A$9:$D$9</definedName><definedName name="Other" localSheetId="0">Plan!$A$1:$A$4</definedName></definedNames></workbook>`;
     expect([...readXlsxTotalsRows(workbook)]).toEqual([[1, 9]]);
@@ -107,5 +133,10 @@ describe("XLSX function names", () => {
     );
     expect(xlsxFormulaWithoutPrefixes(written)).toBe(formula);
     expect(xlsxFormulaWithoutPrefixes("_xlfn._xlws.SORT(A1:A3)")).toBe("SORT(A1:A3)");
+  });
+
+  it("leaves the 2007 format's own functions unprefixed", () => {
+    const formula = 'AVERAGEIFS(B2:B9,A2:A9,">1")+SUMIFS(B2:B9,A2:A9,1)+COUNTIFS(A2:A9,1)';
+    expect(xlsxFormulaWithPrefixes(formula)).toBe(formula);
   });
 });
