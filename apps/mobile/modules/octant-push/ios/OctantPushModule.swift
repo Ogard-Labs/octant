@@ -1,7 +1,10 @@
 // The phone's side of push notifications on iOS, as the Expo module the push
 // port calls: the system's permission, the Apple push token, and tracking
 // which paired computers have been forgotten so the keyless notification
-// service extension hides late alerts after removal.
+// service extension hides late alerts after removal. It also keeps the
+// per-computer Live Activity: the one the app starts itself, the token a
+// computer starts one with while the app is closed, and the end of any card
+// for a computer the phone no longer follows.
 //
 // Push is reported unsupported on the Simulator, which has no Apple push token
 // to give, and in builds made without the push capability.
@@ -22,7 +25,7 @@ public class OctantPushModule: Module {
   public func definition() -> ModuleDefinition {
     Name("OctantPush")
 
-    Events("onLiveStatusPushToken", "onShortcut")
+    Events("onLiveStatusPushToken", "onLiveStatusStartToken", "onShortcut")
 
     OnStartObserving("onShortcut") { [weak self] in
       Task { @MainActor [weak self] in
@@ -73,6 +76,68 @@ public class OctantPushModule: Module {
       return false
     }
 
+    // Whether a computer can start this phone's Live Activity by push. The
+    // card it starts is updated and ended over a broadcast channel, which is
+    // iOS 18; a build without the push capability is never given the token.
+    Function("isLiveStatusStartSupported") { () -> Bool in
+      #if targetEnvironment(simulator)
+        return false
+      #else
+        #if canImport(ActivityKit)
+          if #available(iOS 18.0, *) {
+            let built = Bundle.main.object(forInfoDictionaryKey: "OctantPushEnabled") as? Bool
+            return built == true && ActivityAuthorizationInfo().areActivitiesEnabled
+          }
+        #endif
+        return false
+      #endif
+    }
+
+    OnStartObserving("onLiveStatusStartToken") { [weak self] in
+      LiveStatusStartTokens.shared.observe { [weak self] token in
+        self?.sendEvent("onLiveStatusStartToken", ["token": token])
+      }
+    }
+    OnStopObserving("onLiveStatusStartToken") {
+      LiveStatusStartTokens.shared.observe(nil)
+    }
+
+    // The token a computer starts this phone's Live Activity with, as
+    // lowercase hex, or nil when the system gave none in five seconds.
+    AsyncFunction("liveStatusStartToken") { () async -> String? in
+      await LiveStatusStartTokens.shared.current(timeout: 5)
+    }
+
+    // The push token of each Live Activity this phone started itself, by
+    // computer. A card a computer started has none: it follows a channel.
+    AsyncFunction("liveStatusActivityTokens") { () async -> [String: String] in
+      var tokens: [String: String] = [:]
+      #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+          for activity in Activity<AgentActivityAttributes>.activities {
+            let state = activity.activityState
+            guard state == .active || state == .stale, let token = activity.pushToken else {
+              continue
+            }
+            tokens[activity.attributes.hostId] = token.map { String(format: "%02x", $0) }.joined()
+          }
+        }
+      #endif
+      return tokens
+    }
+
+    // Writes which computers this phone follows live status for and ends every
+    // card for a computer that is not among them, whoever started it.
+    AsyncFunction("setLiveStatusHosts") { (hostIds: [String]) async -> Bool in
+      LiveStatusHosts.write(hostIds)
+      #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+          await LiveStatusWatcher.endUnfollowed()
+        }
+      #endif
+      return true
+    }
+
     // Answers `granted`, `denied`, or `undetermined`; a provisional or
     // ephemeral authorization delivers notifications, so it counts as granted.
     AsyncFunction("permissionStatus") { () async -> String in
@@ -95,7 +160,8 @@ public class OctantPushModule: Module {
 
     // Starts or updates this computer's Live Activity from the app's own
     // session and emits ActivityKit push token updates so the host can also
-    // push directly when credentials are configured.
+    // push directly when credentials are configured. Answers whether a card
+    // shows the state it was given.
     AsyncFunction("updateLiveStatus") { (hostId: String, payloadJson: String) async -> Bool in
       #if canImport(ActivityKit)
         guard #available(iOS 16.2, *),
@@ -109,12 +175,16 @@ public class OctantPushModule: Module {
 
         if let existing = Activity<AgentActivityAttributes>.activities.first(where: {
           $0.attributes.hostId == hostId
+            && ($0.activityState == .active || $0.activityState == .stale)
         }) {
           await existing.update(content)
           self.watchActivityToken(hostId: hostId, activity: existing)
           return true
         }
 
+        // Rested work alone starts no card, as on the computer: one the
+        // computer ended, or the person swiped away, does not come back for it.
+        guard props.counts.working > 0 || props.counts.needsYou > 0 else { return false }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
         let attributes = AgentActivityAttributes(hostId: hostId)
         do {
@@ -282,6 +352,119 @@ final class PushTokenReceiver {
   }
 }
 
+/// The token a computer starts this phone's Live Activity with. The system
+/// hands it over through a sequence the app watches from launch; whoever asks
+/// before it has arrived waits a moment for it. Everything it keeps is read
+/// and written under its lock, which is what lets it cross threads.
+final class LiveStatusStartTokens: @unchecked Sendable {
+  static let shared = LiveStatusStartTokens()
+
+  private let lock = NSLock()
+  private var latest: String?
+  private var listener: ((String) -> Void)?
+  private var waiting: [UUID: CheckedContinuation<String?, Never>] = [:]
+
+  func observe(_ listener: ((String) -> Void)?) {
+    lock.lock()
+    self.listener = listener
+    lock.unlock()
+  }
+
+  func deliver(_ token: String) {
+    lock.lock()
+    let changed = latest != token
+    latest = token
+    let continuations = waiting
+    waiting = [:]
+    let listener = self.listener
+    lock.unlock()
+    for continuation in continuations.values { continuation.resume(returning: token) }
+    if changed { listener?(token) }
+  }
+
+  func current(timeout: TimeInterval) async -> String? {
+    if let known = known() { return known }
+    return await withCheckedContinuation { continuation in
+      let id = UUID()
+      lock.lock()
+      if let latest {
+        lock.unlock()
+        continuation.resume(returning: latest)
+        return
+      }
+      waiting[id] = continuation
+      lock.unlock()
+      DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
+        self?.expire(id)
+      }
+    }
+  }
+
+  private func known() -> String? {
+    lock.lock()
+    defer { lock.unlock() }
+    if latest == nil {
+      #if canImport(ActivityKit)
+        if #available(iOS 17.2, *), let token = Activity<AgentActivityAttributes>.pushToStartToken {
+          latest = token.map { String(format: "%02x", $0) }.joined()
+        }
+      #endif
+    }
+    return latest
+  }
+
+  private func expire(_ id: UUID) {
+    lock.lock()
+    let continuation = waiting.removeValue(forKey: id)
+    lock.unlock()
+    continuation?.resume(returning: nil)
+  }
+}
+
+#if canImport(ActivityKit)
+  /// Follows what the system tells the app about Live Activities it did not
+  /// start itself: the token a computer starts one with, and each card a push
+  /// started. It runs from launch, so it also runs when the system wakes the
+  /// app in the background for a card that just arrived.
+  @available(iOS 16.2, *)
+  enum LiveStatusWatcher {
+    private static let lock = NSLock()
+    private static var started = false
+
+    static func start() {
+      lock.lock()
+      let first = !started
+      started = true
+      lock.unlock()
+      guard first else { return }
+
+      Task {
+        await endUnfollowed()
+        for await activity in Activity<AgentActivityAttributes>.activityUpdates {
+          if !LiveStatusHosts.follows(activity.attributes.hostId) {
+            await activity.end(nil, dismissalPolicy: .immediate)
+          }
+        }
+      }
+      if #available(iOS 17.2, *) {
+        Task {
+          for await token in Activity<AgentActivityAttributes>.pushToStartTokenUpdates {
+            LiveStatusStartTokens.shared.deliver(token.map { String(format: "%02x", $0) }.joined())
+          }
+        }
+      }
+    }
+
+    /// Ends every card for a computer this phone does not follow.
+    static func endUnfollowed() async {
+      for activity in Activity<AgentActivityAttributes>.activities
+      where !LiveStatusHosts.follows(activity.attributes.hostId) {
+        await activity.end(nil, dismissalPolicy: .immediate)
+      }
+    }
+  }
+#endif
+
 /// The thread the person is reading, held natively because the delegate that
 /// presents a notification cannot ask JavaScript.
 enum ForegroundThread {
@@ -326,6 +509,11 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
         intentIdentifiers: [], options: [])
     }
     UNUserNotificationCenter.current().setNotificationCategories(Set(categories))
+    #if canImport(ActivityKit)
+      if #available(iOS 16.2, *) {
+        LiveStatusWatcher.start()
+      }
+    #endif
     if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
       Self.openQuickAction(shortcutItem)
     }
