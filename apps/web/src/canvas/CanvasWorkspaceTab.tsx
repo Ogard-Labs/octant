@@ -3189,9 +3189,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {dialog === "share" ? (
           <OctantDialog
             className="canvas-workspace-tab__share-dialog"
-            describedBy="canvas-share-description"
             label="Share canvas"
-            labelledBy="canvas-share-title"
+            // The visible title is the panel's. With only the public links
+            // drawn there is none, and the dialog keeps its spoken name.
+            {...(shares !== undefined && selectedVersionId !== undefined
+              ? { describedBy: "canvas-share-description", labelledBy: "canvas-share-title" }
+              : {})}
             onClose={() => setDialog(undefined)}
             open
           >
