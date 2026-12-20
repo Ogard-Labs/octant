@@ -157,6 +157,7 @@ const FIXED_RESULTS: ReadonlyArray<readonly [formula: string, expected: CanvasSc
   ['=PROPER("hello world")', "Hello World"],
   ['=SUBSTITUTE("a-b-c", "-", "+")', "a+b+c"],
   ['=SUBSTITUTE("a-b-c", "-", "+", 2)', "a-b+c"],
+  ['=SUBSTITUTE("-a-b", "-", "+", 1)', "+a-b"],
   ['=REPLACE("abcdef", 2, 3, "X")', "aXef"],
   ['=REPT("ab", 3)', "ababab"],
   ['=FIND("b", "abc")', 2],
@@ -191,6 +192,7 @@ const FIXED_RESULTS: ReadonlyArray<readonly [formula: string, expected: CanvasSc
   // value in the tens of thousands a few millionths from zero.
   ["=ROUND(NPV(IRR(E1:E6), E2:E6) + E1, 2)", 0],
   ["=ROUND(IRR(E1:E6), 4)", 0.0866],
+  ["=ROUND(IRR(E1:E2, 1E17), 9)", Math.round((12000 / 70000 - 1) * 1e9) / 1e9],
   ["=EFFECT(0.0525, 4)", (1 + 0.0525 / 4) ** 4 - 1],
   ["=ROUND(NOMINAL(EFFECT(0.0525, 4), 4), 10)", 0.0525],
   ["=SLN(30000, 7500, 10)", 2250],
@@ -264,6 +266,8 @@ describe("adopted spreadsheet functions", () => {
     ['=REPT("ab", -1)', "#VALUE!"],
     ['=REPT("", 1000000000)', "#VALUE!"],
     ["=LCM(-4, 6)", "#NUM!"],
+    ["=IRR(E1:E2, -2)", "#NUM!"],
+    ["=IRR(A1:A5)", "#NUM!"],
     ["=LCM(9007199254740881, 2)", "#NUM!"],
     ["=SQRT(-1)", "#NUM!"],
     ["=LN(0)", "#NUM!"],
@@ -308,6 +312,58 @@ describe("adopted spreadsheet functions", () => {
       kind: "value",
       value: "abcx",
     });
+  });
+
+  it("finds IRR in a bounded search whatever the guess, and refuses one at or below -100%", () => {
+    const flows = [[-100], [110]];
+    const started = performance.now();
+    for (const guess of [1e17, 1e9, 1e6, 0.1, -0.99]) {
+      const result = callAdoptedSpreadsheetFunction("IRR", [flows, guess]);
+      expect(result).toMatchObject({ kind: "value" });
+      if (result.kind === "value") expect(result.value).toBeCloseTo(0.1, 9);
+    }
+    for (const guess of [-2, -1, -1e17]) {
+      expect(callAdoptedSpreadsheetFunction("IRR", [flows, guess])).toEqual({
+        kind: "error",
+        code: "#NUM!",
+      });
+    }
+    // Ten thousand flows that change sign at every step: each search step is one pass.
+    const many = Array.from({ length: 10_000 }, (_, period) => [period % 2 === 0 ? -100 : 101]);
+    expect(callAdoptedSpreadsheetFunction("IRR", [many, 1e9]).kind).toBeDefined();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("substitutes one occurrence counted from the start, none overlapping, in one pass", () => {
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", ["-a-b", "-", "+", 1])).toEqual({
+      kind: "value",
+      value: "+a-b",
+    });
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", ["aaaa", "aa", "x", 2])).toEqual({
+      kind: "value",
+      value: "aax",
+    });
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", ["abc", "b", "x", 0])).toEqual({
+      kind: "error",
+      code: "#VALUE!",
+    });
+    expect(callAdoptedSpreadsheetFunction("SUBSTITUTE", [123, 2, "x"])).toEqual({
+      kind: "value",
+      value: "1x3",
+    });
+    const started = performance.now();
+    expect(
+      callAdoptedSpreadsheetFunction("SUBSTITUTE", [
+        `${"a".repeat(32_767)}b`,
+        "a".repeat(16_384),
+        "x",
+        99_999,
+      ]),
+    ).toEqual({ kind: "error", code: "#VALUE!" });
+    expect(
+      callAdoptedSpreadsheetFunction("SUBSTITUTE", ["ab".repeat(16_384), "ab", "", 16_384]),
+    ).toEqual({ kind: "error", code: "#VALUE!" });
+    expect(performance.now() - started).toBeLessThan(250);
   });
 
   it("finds a least common multiple of large primes in steps that grow with their digits", () => {

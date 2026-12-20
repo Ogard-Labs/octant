@@ -1,7 +1,7 @@
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { OoxmlInflateRaw } from "./canvasOoxmlArchive";
-import { ooxmlFixture, powerPointFixture } from "./canvasOoxmlFixtures";
+import { ooxmlFixture, ooxmlRels, powerPointFixture } from "./canvasOoxmlFixtures";
 import { CANVAS_MAX_BLOCKS } from "@octant/contracts/canvas";
 import { readCanvasPowerPointImport } from "./canvasPowerPointImport";
 
@@ -60,6 +60,46 @@ describe("reading a PowerPoint file", () => {
       ok: false,
       reason: "empty",
     });
+  });
+
+  it("reads a notes part every slide names once, with the first slide that names it", () => {
+    const slides = Array.from({ length: 64 }, (_, index) => String(index + 1));
+    const note = "<a:p><a:r><a:t>Say it slowly</a:t></a:r></a:p>".repeat(20_000);
+    const bytes = ooxmlFixture([
+      {
+        path: "ppt/presentation.xml",
+        contents: `<p:presentation><p:sldIdLst>${slides
+          .map((number) => `<p:sldId id="${String(255 + Number(number))}" r:id="rId${number}"/>`)
+          .join("")}</p:sldIdLst></p:presentation>`,
+      },
+      {
+        path: "ppt/_rels/presentation.xml.rels",
+        contents: ooxmlRels(
+          slides.map((number) => [`rId${number}`, "slide", `slides/slide${number}.xml`] as const),
+        ),
+      },
+      ...slides.flatMap((number) => [
+        {
+          path: `ppt/slides/slide${number}.xml`,
+          contents: "<p:sld><p:cSld><p:spTree/></p:cSld></p:sld>",
+        },
+        {
+          path: `ppt/slides/_rels/slide${number}.xml.rels`,
+          contents: ooxmlRels([["rId9", "notesSlide", "../notesSlides/shared.xml"]]),
+        },
+      ]),
+      {
+        path: "ppt/notesSlides/shared.xml",
+        contents: `<p:notes><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:txBody>${note}</p:txBody></p:sp></p:spTree></p:cSld></p:notes>`,
+      },
+    ]);
+    const started = performance.now();
+    const read = readCanvasPowerPointImport(bytes, inflate);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.parts.filter((part) => part.kind === "notes")).toHaveLength(1);
+    expect(read.parts[1]).toMatchObject({ kind: "notes" });
+    expect(read.parts.filter((part) => part.kind === "heading")).toHaveLength(64);
   });
 
   it("reads a slide the deck lists again once, and stops at what a Canvas holds", () => {

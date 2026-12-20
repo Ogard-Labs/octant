@@ -35,7 +35,6 @@ import {
   INT,
   INTERCEPT,
   IPMT,
-  IRR,
   ISBLANK,
   ISEVEN,
   ISLOGICAL,
@@ -84,7 +83,6 @@ import {
   SQRT,
   STDEVP,
   STDEVS,
-  SUBSTITUTE,
   SUMIFS,
   SUMPRODUCT,
   SUMSQ,
@@ -113,9 +111,13 @@ import {
  * own, because the library's goes through factorials that overflow long before
  * the answer does, and so is LCM, because the library's factors each value by
  * trial division, whose steps grow with the value rather than with the
- * arguments. Every other function here costs what its arguments' count and
- * text length cost: a guard refuses, before the call, the repeat or the
- * substitution whose result would pass the result cap. A function that reads
+ * arguments. IRR is the host's own, because the library's search for a rate
+ * where the present value changes sign can step without end, and so is
+ * SUBSTITUTE, whose library search for one occurrence steps a character at a
+ * time from past the first. Every other function here costs what its
+ * arguments' count and text length cost (RATE's search stops after a hundred
+ * steps, and NPER is a closed form): a guard refuses, before the call, the
+ * repeat or the joined text whose result would pass the result cap. A function that reads
  * the clock or randomness (TODAY, NOW, RAND, RANDBETWEEN), counts working days
  * through the host's time zone (NETWORKDAYS, WORKDAY), or counts days through
  * serial numbers the host's zone can shift (DATEDIF, YEARFRAC), is not adopted.
@@ -227,28 +229,6 @@ const repeatGuard = (
   return first === undefined || textLength(first) * count > MAX_RESULT_TEXT ? "#VALUE!" : undefined;
 };
 
-/**
- * Replacing every occurrence must fit the result cap before it is built: the
- * result's length is counted from the occurrences, in one pass over the text,
- * so a long text with a long replacement is refused rather than joined.
- */
-const substituteGuard = (
-  args: ReadonlyArray<SpreadsheetFunctionArgument>,
-): CanvasSpreadsheetErrorCode | undefined => {
-  const [text, old, replacement, instance] = args;
-  if (Array.isArray(text) || Array.isArray(old) || Array.isArray(replacement)) return "#VALUE!";
-  if (instance !== undefined) return undefined;
-  const within = scalarText(text);
-  const found = scalarText(old);
-  if (within === "" || found === "") return undefined;
-  let occurrences = 0;
-  for (let at = within.indexOf(found); at !== -1; at = within.indexOf(found, at + found.length)) {
-    occurrences += 1;
-  }
-  const length = within.length + occurrences * (scalarText(replacement).length - found.length);
-  return length > MAX_RESULT_TEXT ? "#VALUE!" : undefined;
-};
-
 /** Past this a least common multiple is no longer an exact whole number. */
 const MAX_EXACT_INTEGER = 2 ** 53;
 
@@ -294,6 +274,154 @@ function leastCommonMultiple(...args: ReadonlyArray<unknown>): number | Error {
     if (multiple >= MAX_EXACT_INTEGER) return new Error("#NUM!");
   }
   return multiple;
+}
+
+/** A scalar an own function received, or `undefined` for a range or anything else. */
+function scalarOf(value: unknown): CanvasScalar | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? value
+    : undefined;
+}
+
+/**
+ * SUBSTITUTE, Octant's own. The occurrences of the old text are found left to
+ * right from the start of the text, none overlapping another, so the first
+ * may sit at its first character. An instance number replaces that
+ * occurrence alone and the search stops there; without one, every occurrence
+ * is replaced, and a result past the result cap is refused before it is
+ * built. Numbers and logical values read as their text.
+ */
+function substitute(...args: ReadonlyArray<unknown>): string | Error {
+  const [text, old, replacement, instance] = args.map(scalarOf);
+  if (text === undefined || old === undefined || replacement === undefined) {
+    return new Error("#VALUE!");
+  }
+  const within = scalarText(text);
+  const found = scalarText(old);
+  const replaced = scalarText(replacement);
+  if (args.length > 3) {
+    const wanted = instance === undefined ? undefined : scalarNumber(instance);
+    if (wanted === undefined || Math.floor(wanted) < 1) return new Error("#VALUE!");
+    const nth = Math.floor(wanted);
+    if (within === "" || found === "") return within;
+    let count = 0;
+    for (let at = within.indexOf(found); at !== -1; at = within.indexOf(found, at + found.length)) {
+      count += 1;
+      if (count === nth) return within.slice(0, at) + replaced + within.slice(at + found.length);
+    }
+    return within;
+  }
+  if (within === "" || found === "") return within;
+  const positions: Array<number> = [];
+  for (let at = within.indexOf(found); at !== -1; at = within.indexOf(found, at + found.length)) {
+    positions.push(at);
+  }
+  const length = within.length + positions.length * (replaced.length - found.length);
+  if (length > MAX_RESULT_TEXT) return new Error("#VALUE!");
+  let result = "";
+  let cursor = 0;
+  for (const at of positions) {
+    result += within.slice(cursor, at) + replaced;
+    cursor = at + found.length;
+  }
+  return result + within.slice(cursor);
+}
+
+/** The most steps each stage of IRR's search takes, each one pass over the cash flows. */
+const IRR_NEWTON_STEPS = 64;
+const IRR_BISECTION_STEPS = 200;
+/**
+ * The rates IRR looks between for a change of sign when Newton's method does
+ * not settle: from just above -100% to a billion-fold return, closer together
+ * near zero, where rates are.
+ */
+const IRR_LADDER: ReadonlyArray<number> = [
+  -0.999999, -0.9999, -0.999, -0.99, -0.95, -0.9, -0.8, -0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1,
+  -0.05, 0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50, 100, 1e3, 1e4, 1e5, 1e6,
+  1e7, 1e8, 1e9,
+];
+
+/**
+ * IRR, Octant's own: Newton's method from the guess (10% when none is given)
+ * for at most 64 steps, then, when that does not settle, bisection for at
+ * most 200 steps between the two neighbouring rates of a fixed ladder where
+ * the present value changes sign, nearest the guess. Each step is one pass
+ * over the cash flows, so the search costs a few hundred passes whatever the
+ * guess. Cash flows without both a payment and a receipt, a guess at or
+ * below -100% or not finite, and a search that finds no rate read #NUM!.
+ */
+function internalRateOfReturn(...args: ReadonlyArray<unknown>): number | Error {
+  const [values, guessArg] = args;
+  const flows: Array<number> = [];
+  if (Array.isArray(values)) {
+    for (const value of values) if (typeof value === "number") flows.push(value);
+  } else {
+    const value = scalarNumber(scalarOf(values) ?? undefined);
+    if (value === undefined) return new Error("#VALUE!");
+    flows.push(value);
+  }
+  const guessScalar = scalarOf(guessArg);
+  if (guessScalar === undefined) return new Error("#VALUE!");
+  const guess = guessScalar === null ? 0.1 : scalarNumber(guessScalar);
+  if (guess === undefined) return new Error("#VALUE!");
+  if (!Number.isFinite(guess) || guess <= -1) return new Error("#NUM!");
+  if (!flows.some((flow) => flow > 0) || !flows.some((flow) => flow < 0)) {
+    return new Error("#NUM!");
+  }
+  /** The present value at a rate, and how it changes with the rate. */
+  const presentValue = (rate: number): { readonly value: number; readonly slope: number } => {
+    const growth = 1 + rate;
+    let value = 0;
+    let slope = 0;
+    let factor = 1;
+    for (const [period, flow] of flows.entries()) {
+      value += flow / factor;
+      slope -= (period * flow) / (factor * growth);
+      factor *= growth;
+    }
+    return { value, slope };
+  };
+  let rate = guess;
+  for (let step = 0; step < IRR_NEWTON_STEPS; step += 1) {
+    const { value, slope } = presentValue(rate);
+    if (!Number.isFinite(value) || !Number.isFinite(slope) || slope === 0) break;
+    let next = rate - value / slope;
+    // Below -100% the present value is not defined: go halfway there instead.
+    if (!(next > -1)) next = (rate - 1) / 2;
+    if (!Number.isFinite(next)) break;
+    if (Math.abs(next - rate) <= 1e-12 * Math.max(1, Math.abs(rate))) return next;
+    rate = next;
+  }
+  let bracket: readonly [number, number] | undefined;
+  let distance = Number.POSITIVE_INFINITY;
+  let previous: { readonly rate: number; readonly value: number } | undefined;
+  for (const point of IRR_LADDER) {
+    const value = presentValue(point).value;
+    if (!Number.isFinite(value)) continue;
+    if (value === 0) return point;
+    if (previous !== undefined && Math.sign(previous.value) !== Math.sign(value)) {
+      const away =
+        guess < previous.rate ? previous.rate - guess : guess > point ? guess - point : 0;
+      if (away < distance) {
+        distance = away;
+        bracket = [previous.rate, point];
+      }
+    }
+    previous = { rate: point, value };
+  }
+  if (bracket === undefined) return new Error("#NUM!");
+  let [low, high] = bracket;
+  const lowSign = Math.sign(presentValue(low).value);
+  for (let step = 0; step < IRR_BISECTION_STEPS; step += 1) {
+    const middle = (low + high) / 2;
+    if (middle === low || middle === high) break;
+    const value = presentValue(middle).value;
+    if (value === 0) return middle;
+    if (Math.sign(value) === lowSign) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
 }
 
 const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFunction>([
@@ -367,7 +495,7 @@ const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFun
   ["UPPER", adopt(UPPER, "values", 1, 1)],
   ["LOWER", adopt(LOWER, "values", 1, 1)],
   ["PROPER", adopt(PROPER, "values", 1, 1)],
-  ["SUBSTITUTE", adopt(SUBSTITUTE, "values", 3, 4, { guard: substituteGuard })],
+  ["SUBSTITUTE", adopt(substitute, "values", 3, 4)],
   ["REPLACE", adopt(REPLACE, "values", 4, 4)],
   ["REPT", adopt(REPT, "values", 2, 2, { guard: repeatGuard })],
   ["FIND", adopt(FIND, "values", 2, 3)],
@@ -392,7 +520,7 @@ const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFun
   ["NPV", adopt(NPV, "numbers", 2, ANY)],
   ["NPER", adopt(NPER, "numbers", 3, 5)],
   ["RATE", adopt(RATE, "numbers", 3, 6)],
-  ["IRR", adopt(IRR, "numbers", 1, 2)],
+  ["IRR", adopt(internalRateOfReturn, "numbers", 1, 2)],
   ["EFFECT", adopt(EFFECT, "numbers", 2, 2)],
   ["NOMINAL", adopt(NOMINAL, "numbers", 2, 2)],
   ["SLN", adopt(SLN, "numbers", 3, 3)],

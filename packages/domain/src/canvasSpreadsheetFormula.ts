@@ -804,7 +804,12 @@ function tokenizeFormula(
     if (/[0-9.]/.test(ch)) {
       const start = i;
       while (i < source.length && /[0-9.]/.test(source[i] ?? "")) i += 1;
-      if ((source[i] === "e" || source[i] === "E") && /[+-0-9]/.test(source[i + 1] ?? "")) {
+      // An exponent is an E, an optional sign, and at least one digit; an E
+      // without them starts the next token.
+      if (
+        (source[i] === "e" || source[i] === "E") &&
+        /^[-+]?\d/u.test(source.slice(i + 1, i + 3))
+      ) {
         i += 1;
         if (source[i] === "+" || source[i] === "-") i += 1;
         while (i < source.length && /[0-9]/.test(source[i] ?? "")) i += 1;

@@ -46,15 +46,6 @@ export function escapeXlsxText(text: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export function unescapeXlsxText(text: string): string {
-  return text
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
-}
-
 /** Each start tag named `name` in `xml`, whole, in order. */
 function* startTags(xml: string, name: string): Generator<string, void, undefined> {
   for (const tag of ooxmlTags(xml)) {

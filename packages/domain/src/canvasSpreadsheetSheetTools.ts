@@ -113,12 +113,14 @@ function plainText(value: CanvasScalar): string {
  * Text a spreadsheet would read as a formula when it is pasted (one starting
  * with =, +, -, or @ that does not read as a number) leads with an
  * apostrophe, the spreadsheet's own mark for text, as a CSV export's cell
- * does. A sheet here reads the apostrophe the same way.
+ * does. So does text that itself starts with an apostrophe, which a paste
+ * would otherwise read as the mark and drop. A sheet here reads the
+ * apostrophe the same way.
  */
 function pastedAsText(value: CanvasScalar): string {
   const text = plainText(value);
   if (typeof value !== "string") return text;
-  return /^[=+\-@]/u.test(text) && !/^[-+]?\d+(?:\.\d+)?$/u.test(text) ? `'${text}` : text;
+  return /^[=+\-@']/u.test(text) && !/^[-+]?\d+(?:\.\d+)?$/u.test(text) ? `'${text}` : text;
 }
 
 /**

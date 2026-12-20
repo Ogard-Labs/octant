@@ -348,7 +348,9 @@ that names its `color-scheme` or one of Octant's bundled faces (see
 [Looks](#looks)), and at version 36 a choice block's `candidates` (see
 [Choice block](#choice-block); a share drops them and needs no new share
 version), so a document that declares an earlier version and
-carries one is refused as a declared future version. Version 39 (share
+carries one is refused as a declared future version. Versions 37 and 38
+(share versions 23 and 24) are held for the deck work, which brings them in
+its own change. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
 [Finished documents](#finished-documents)); the host's policy, not the
 decode, refuses them in a document that declares an earlier version
@@ -893,7 +895,11 @@ and every export are unchanged.
   text (`malformed-inline-reference`): an autolink, a reference definition,
   or a link naming anything else. Like a cross-reference this is a rule about
   text, checked from its version on rather than as a decode floor, so an
-  earlier document keeps its links as written. A Project file cannot be named
+  earlier document keeps its links as written. Links and addresses are found
+  in one pass over the text: a link that opens inside an address ends where
+  that address ends, so the address is read once for every link in it, and
+  the search for other addresses goes on past each address it reads. A
+  Project file cannot be named
   yet: the host's file surface answers for a thread's own root, and a Canvas
   is read outside any thread.
 - **The agent.** `describe` with `guide: "document"` teaches the link form;
@@ -932,6 +938,17 @@ and the envelope, refused every sheet with a cell.
   factorials, and `LCM` because the library's factors each value by trial
   division, whose steps grow with the value rather than with the arguments; a
   least common multiple at or past 2^53 is no longer exact and reads `#NUM!`.
+  `IRR` is the host's own because the library's search for a change of sign
+  can step without end: Octant's takes at most 64 Newton steps from the guess
+  and then at most 200 bisection steps between neighbouring rates of a fixed
+  ladder (from just above -100% to a billion-fold) where the present value
+  changes sign, nearest the guess, so it costs a few hundred passes over the
+  cash flows whatever the guess; a guess at or below -100% reads `#NUM!`.
+  `SUBSTITUTE` is the host's own because the library's search for one
+  occurrence steps a character at a time and skips one at the very start:
+  Octant's counts occurrences from the start, none overlapping another, and
+  stops at the one asked for. `RATE` stops after a hundred steps and `NPER`
+  is a closed form, so neither needs its own.
   The library loads with a sheet, never at start-up.
 - **Dates in arithmetic.** A date reads as its day count, as a spreadsheet's
   serial does: one date taken from another is the days between them, and
@@ -945,8 +962,12 @@ and the envelope, refused every sheet with a cell.
   continue the series and anything else repeats. Copy writes the range as
   tab-separated text and Cut also clears it; text another spreadsheet would
   read as a formula (=, +, -, or @ first, not a number) leads with an
-  apostrophe, the mark for text that a CSV export also uses, and a sheet here
-  reads a typed or pasted leading apostrophe the same way. Paste writes tab-separated text
+  apostrophe, the mark for text that a CSV export also uses, as does text that
+  itself starts with an apostrophe, and a sheet here reads a typed or pasted
+  leading apostrophe the same way. The editor and the formula bar show text
+  the cell would read as something else (a formula, a number, `TRUE`, or text
+  starting with an apostrophe) with that apostrophe, so committing it
+  unchanged keeps it text. Paste writes tab-separated text
   as it reads from the range's first cell, adding rows past the last one up
   to the sheet's limit, or one value into every selected cell. A formula
   filled or pasted into a range moves its relative references as far as each
@@ -2156,11 +2177,41 @@ sending a Canvas to a drive, are out of scope.
   reader costs what its file's length costs. The OOXML parts are read through
   one tag scanner that finds each `<` and `>` with indexOf and never returns
   to text it has read, and an attribute reader that reads a tag once; no
-  pattern scans to the end of a part from each unclosed tag. A slide the
-  presentation lists twice is read once, and reading stops once the slides
-  hold more parts than a Canvas holds blocks. A Markdown file is at most 1 MB,
-  is parsed as the Canvas's own text is, and is refused when it nests past 32
-  levels, before its tree is walked. Why not a worker with a deadline: the
+  pattern scans to the end of a part from each unclosed tag. Each part is
+  read once whichever slide names it, so a slide the presentation lists twice,
+  or a notes part many slides name, is read once (its notes go with the first
+  slide that names it), every part read counts against what the file may
+  unpack to, and reading stops once the slides hold more parts than a Canvas
+  holds blocks. A Word list is kept as lines and joined once, and text parts
+  join into a block by a running length, never by joining again. A Markdown
+  file is at most 1 MB, is parsed as the Canvas's own text is, and is refused
+  when it nests past 32 levels (a list item counting as its list and itself):
+  quotes and lists are matched line by line against the ones still open, as
+  Markdown reads them, before the file is parsed, so a file built to nest is
+  refused in time that grows with its length, and any deeper nesting is caught
+  before its tree is walked. The parser reads a passage's marks (emphasis,
+  strikethrough, links, code, and inline HTML) in time that can grow with the
+  square of their count, so the file's blocks are read first with those marks
+  left out, in time that grows with its length, and each paragraph, heading,
+  and table cell is costed from its text before the marks are read: each mark
+  that may close emphasis, and each `]`, times the passage's tokens (counted
+  at ASCII punctuation and line ends), at most 8 million across the file; and
+  each run of backticks, `<`, and `](` by how far it may read on, at most 32
+  million; an address written bare (`www.`, `://`, or an `@`) counts in both.
+  A file inside both when read as one passage skips the block reading.
+  A file past either is refused as `too-large`. The longest design document
+  here asks under a tenth of either, and a passage at either bound is read in
+  about half a second. The parser's table reading looks up each edit to a cell
+  among every edit to the file's tables, so a file's tables are refused past
+  6,000 cells (each row counted as one more), counted line by line before any
+  parse from the line above anything that could be a delimiter row to the
+  next blank line; a full Canvas table of four columns, 1,024 rows, fits. Its
+  list reading splices each item in among every token of the file, so a file
+  is refused when its items times the tokens after each pass 200 million,
+  every list marker at a line's start counted, in code or not. These line
+  counts end a line where Markdown does, at a line feed, a carriage return,
+  or both. A workbook's shared strings, cells, sheets, and
+  relationships are read through the same tag scanner. Why not a worker with a deadline: the
   host's workers run a script of plain JavaScript, and these readers are
   typed modules with their own dependencies.
 - **Refusals** are discriminated: `too-large`, `unreadable`,
@@ -2177,8 +2228,9 @@ sending a Canvas to a drive, are out of scope.
   Raw HTML and pictures are taken out and counted (a Markdown picture keeps
   its description as text). A Markdown file is read whole before it is split:
   a reference link takes its definition's address wherever the definition
-  sits, and a footnote's definition moves into the text that first cites it,
-  because a block reads its links and notes from its own text. A passage past a block's length or a table past
+  sits, and a footnote's definition is copied into each block of text that
+  cites it (once a block, where text runs on into one block), because a block
+  reads its links and notes from its own text. A passage past a block's length or a table past
   its bounds is cut and the import goes on; at 128 blocks or the Canvas's text
   budget it stops. The window says what was left out: pictures, pieces of
   HTML, and the part past what one Canvas holds.
@@ -3724,14 +3776,14 @@ keeps an import from adding an unmarked channel to an agent's context.
   `@` menus, and the Markdown view in `RichTextEditor.test.tsx` and
   `apps/web/src/canvas/blocks/TextBlocks.test.tsx`. Inline references: the
   link form in `packages/contracts/src/canvas.test.ts`; names in plain prose,
-  captions, and notes in `canvasDocumentPolicy.test.ts`; the version-37
+  captions, and notes in `canvasDocumentPolicy.test.ts`; the version-40
   refusal in `canvasPolicy.test.ts`; names in a share and in Word in
   `canvasSharePolicy.test.ts` and `canvasDocxExport.test.ts`; and how the
   reader checks and draws them in
   `apps/web/src/canvas/references/InlineReferenceLink.test.tsx`.
 - Finished documents: numbering, references, footnotes, the contents, the
   checks, and the page in `packages/domain/src/canvasDocumentPolicy.test.ts`;
-  the version-36 gate in `packages/contracts/src/canvas.test.ts` and the
+  the version-39 gate in `packages/contracts/src/canvas.test.ts` and the
   share's in `canvasShare.test.ts`; the unknown reference in
   `canvasPolicy.test.ts`; what a share carries in `canvasSharePolicy.test.ts`
   and how the share service draws it in `apps/share/src/shareService.test.ts`;
@@ -3748,7 +3800,7 @@ keeps an import from adding an unmarked channel to an agent's context.
   ranges, fills, validation, totals, data bars, and the checks in
   `canvasSpreadsheetSheetTools.test.ts`; the workbook's parts in
   `canvasSpreadsheetXlsxParts.test.ts` and a styled workbook reopened as the
-  sheet it was in `canvasSpreadsheetIo.test.ts`; the version-38 gate in
+  sheet it was in `canvasSpreadsheetIo.test.ts`; the version-41 gate in
   `packages/contracts/src/canvas.test.ts`; what a share carries in
   `canvasSharePolicy.test.ts`; the warnings in `canvasPreviewWarnings.test.ts`;
   the grid's selection, fills, clipboard, widths, and marks in
@@ -3760,8 +3812,8 @@ keeps an import from adding an unmarked channel to an agent's context.
   `canvasChartSmallMultiples.test.ts` and the export's grid in
   `apps/server/src/canvas/canvasExportChart.test.ts`; the chart checks in
   `canvasChartChecks.test.ts` and `canvasPreviewWarnings.test.ts`; the
-  version-39 fields in `packages/contracts/src/canvas.test.ts`; the filter
-  refusals and the version-39 floor in `canvasPolicy.test.ts`; what a share leaves out in
+  version-42 fields in `packages/contracts/src/canvas.test.ts`; the filter
+  refusals and the version-42 floor in `canvasPolicy.test.ts`; what a share leaves out in
   `canvasSharePolicy.test.ts`; a filtered dashboard and a drill on screen in
   `apps/web/src/canvas/blocks/DashboardBlock.test.tsx` and
   `ChartBlock.test.tsx`; and the visual check's `canvas-dashboard-tools`

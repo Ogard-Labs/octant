@@ -95,11 +95,12 @@ describe("ranges", () => {
             -5,
             "-5",
             { formula: '="=" & "cmd"', cached: "=cmd" },
+            "'90s",
           ],
         },
       ],
     };
-    expect(spreadsheetRangeText(sheet, { top: 0, left: 0, bottom: 0, right: 7 })).toBe(
+    expect(spreadsheetRangeText(sheet, { top: 0, left: 0, bottom: 0, right: 8 })).toBe(
       [
         `'=HYPERLINK("https://example.com")`,
         "'+1 555",
@@ -109,6 +110,7 @@ describe("ranges", () => {
         "-5",
         "-5",
         "'=cmd",
+        "''90s",
       ].join("\t"),
     );
   });

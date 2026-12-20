@@ -280,7 +280,80 @@ export function canvasInlineReferenceHref(reference: CanvasInlineReference): str
   return `octant:${reference.kind}/${reference.id}`;
 }
 
-const INLINE_REFERENCE_LINK = /\[([^[\]\n]*)\]\(\s*(octant:[^\s)]*)(?:\s+"[^"\n]*")?\s*\)/giu;
+/** An inline link to an `octant:` address, where it sits in the text. */
+interface OctantLink {
+  readonly start: number;
+  readonly end: number;
+  readonly label: string;
+  readonly href: string;
+}
+
+const isSpace = (char: string | undefined): boolean => char !== undefined && /\s/u.test(char);
+
+/**
+ * Every inline link to an `octant:` address in text, `[name](octant:…)` with
+ * a title or none, left to right and none inside another. The text is read in
+ * one pass: a name runs from the last `[` to the next `]` on its line, and an
+ * address runs to a space or a `)`. A link that opens inside an address ends
+ * where that address ends, so the address is read once for every link in it,
+ * and when no `)` closes it, each of them is refused at once; many links cost
+ * the text's length.
+ */
+function* octantLinks(text: string): Generator<OctantLink> {
+  let open = -1;
+  /** The last address read: where its text began and where it ended. */
+  let readFrom = -1;
+  let readTo = -1;
+  /** Where the last address that closed no link ended. */
+  let refused = -1;
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === "[") {
+      open = at;
+      continue;
+    }
+    if (char === "\n") open = -1;
+    if (char !== "]") continue;
+    const start = open;
+    open = -1;
+    if (start === -1 || text[at + 1] !== "(") continue;
+    let cursor = at + 2;
+    while (isSpace(text[cursor])) cursor += 1;
+    if (text.slice(cursor, cursor + 7).toLowerCase() !== "octant:") continue;
+    const hrefStart = cursor;
+    cursor += 7;
+    if (cursor < readFrom || cursor > readTo) {
+      readFrom = cursor;
+      readTo = cursor;
+      while (readTo < text.length && text[readTo] !== ")" && !isSpace(text[readTo])) readTo += 1;
+    }
+    const hrefEnd = readTo;
+    if (hrefEnd === refused) continue;
+    cursor = hrefEnd;
+    while (isSpace(text[cursor])) cursor += 1;
+    if (text[cursor] === '"' && cursor > hrefEnd) {
+      let close = cursor + 1;
+      while (close < text.length && text[close] !== '"' && text[close] !== "\n") close += 1;
+      if (text[close] === '"') {
+        let after = close + 1;
+        while (isSpace(text[after])) after += 1;
+        if (text[after] === ")") cursor = after;
+      }
+    }
+    if (text[cursor] !== ")") {
+      refused = hrefEnd;
+      continue;
+    }
+    yield {
+      start,
+      end: cursor + 1,
+      label: text.slice(start + 1, at),
+      href: text.slice(hrefStart, hrefEnd),
+    };
+    at = cursor;
+  }
+}
+
 // Every place Markdown reads a link's address: an inline link, an angle
 // autolink, and a reference definition.
 const OCTANT_ADDRESS = /(?:\]\(\s*<?|<|^ {0,3}\[(?!\^)[^\]\n]+\]:\s*<?)octant:/gimu;
@@ -295,12 +368,12 @@ export function canvasPlainInlineReferences(text: string): string {
   const masked = maskCode(text);
   let out = "";
   let cursor = 0;
-  for (const match of masked.matchAll(INLINE_REFERENCE_LINK)) {
-    if (canvasInlineReference(match[2] ?? "") === undefined) continue;
+  for (const link of octantLinks(masked)) {
+    if (canvasInlineReference(link.href) === undefined) continue;
     out +=
-      text.slice(cursor, match.index) +
-      text.slice(match.index + 1, match.index + 1 + (match[1] ?? "").length);
-    cursor = match.index + match[0].length;
+      text.slice(cursor, link.start) +
+      text.slice(link.start + 1, link.start + 1 + link.label.length);
+    cursor = link.end;
   }
   return out + text.slice(cursor);
 }
@@ -321,14 +394,13 @@ export function canvasMalformedInlineReferences(
     // Each well-formed link is blanked in one pass, so many links cost the text's length.
     let masked = "";
     let cursor = 0;
-    for (const match of code.matchAll(INLINE_REFERENCE_LINK)) {
-      const href = match[2] ?? "";
-      if (canvasInlineReference(href) === undefined) {
-        malformed.push({ blockId: String(block.blockId), href });
+    for (const link of octantLinks(code)) {
+      if (canvasInlineReference(link.href) === undefined) {
+        malformed.push({ blockId: String(block.blockId), href: link.href });
         continue;
       }
-      masked += code.slice(cursor, match.index) + " ".repeat(match[0].length);
-      cursor = match.index + match[0].length;
+      masked += code.slice(cursor, link.start) + " ".repeat(link.end - link.start);
+      cursor = link.end;
     }
     masked += code.slice(cursor);
     const seen = new Set(
@@ -336,10 +408,14 @@ export function canvasMalformedInlineReferences(
         .filter((entry) => entry.blockId === String(block.blockId))
         .map((entry) => entry.href),
     );
+    // Each address is read once: the search goes on after it, so an address
+    // that holds another is not read again from inside.
     const address = /octant:[^\s)>]*/iuy;
-    for (const match of masked.matchAll(OCTANT_ADDRESS)) {
+    const found = new RegExp(OCTANT_ADDRESS.source, OCTANT_ADDRESS.flags);
+    for (let match = found.exec(masked); match !== null; match = found.exec(masked)) {
       address.lastIndex = match.index + match[0].length - "octant:".length;
       const href = address.exec(masked)?.[0] ?? "octant:";
+      found.lastIndex = Math.max(found.lastIndex, address.lastIndex);
       if (seen.has(href)) continue;
       seen.add(href);
       malformed.push({ blockId: String(block.blockId), href });

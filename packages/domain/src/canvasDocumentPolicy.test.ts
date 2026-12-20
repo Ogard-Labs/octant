@@ -376,7 +376,7 @@ describe("code spans", () => {
     for (const text of [
       "`".repeat(200_000),
       "`_".repeat(100_000),
-      `\`${"_\`".repeat(100_000)}`,
+      `\`${"_`".repeat(100_000)}`,
       "[".repeat(200_000),
       "[a".repeat(100_000),
     ]) {
@@ -410,6 +410,49 @@ describe("inline references", () => {
         `\`[kept](octant:canvas/${id})\` and [the site](https://example.com).`,
       ].join("\n"),
     );
+  });
+
+  it("reads a link's title, and a link that opens inside an address no ) closes", () => {
+    const text = [
+      `[a](octant:x [b](octant:canvas/${id}) and [c](octant:canvas/${id} "Its title" ).`,
+      `[d](octant:canvas/${id} "never closed) [e](octant:canvas/${id}) [f](octant:canvas/${id}`,
+    ].join("\n");
+    expect(canvasPlainInlineReferences(text)).toBe(
+      [
+        "[a](octant:x b and c.",
+        `[d](octant:canvas/${id} "never closed) e [f](octant:canvas/${id}`,
+      ].join("\n"),
+    );
+  });
+
+  it("reads many links and addresses, closed or not, in time that grows with their length", () => {
+    const units = [
+      "[](octant:",
+      "<octant:",
+      "](<octant:",
+      "[](octant:x ",
+      `[x](octant:canvas/${id} "`,
+      `[a](octant:canvas/${id})`,
+    ];
+    for (const unit of units) {
+      const long = unit.repeat(Math.ceil(200_000 / unit.length));
+      const started = performance.now();
+      canvasPlainInlineReferences(long);
+      expect(performance.now() - started).toBeLessThan(500);
+      // A block's text has no space at either end.
+      const block = unit.repeat(Math.floor(32_000 / unit.length)).trim();
+      const document = documentOf(
+        ["a", "b", "c", "d"].map((blockId) => ({
+          blockId,
+          schemaVersion: v,
+          kind: "rich-text",
+          text: block,
+        })),
+      );
+      const checked = performance.now();
+      canvasMalformedInlineReferences(document.blocks);
+      expect(performance.now() - checked).toBeLessThan(500);
+    }
   });
 
   it("finds every octant: address that is not a Canvas or a thread named inline", () => {

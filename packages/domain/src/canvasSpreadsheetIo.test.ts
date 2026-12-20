@@ -489,6 +489,36 @@ describe("canvasSpreadsheetIo", () => {
     expect(spreadsheetCellDisplayValue(reimported.block.sheets[2]?.rows[0]?.cells[0])).toBe(42);
   });
 
+  it("reads XLSX parts that open elements they never close in time that grows with their length", () => {
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Open" sheetId="1" r:id="rId1"/></sheets>${"<sheet ".repeat(50_000)}</workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents: `<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/>${"<Relationship ".repeat(50_000)}</Relationships>`,
+        },
+        {
+          path: "xl/sharedStrings.xml",
+          contents: `<sst><si><r><t>Na</t></r><r><t>me</t></r></si>${"<si>".repeat(100_000)}</sst>`,
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1">${["A", "B", "C", "D"].map((column) => `<c r="${column}1" t="inlineStr"><is><t>${column}</t></is></c>`).join("")}</row><row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2">${"<f>".repeat(100_000)}</c><c r="C2" t="inlineStr">${"<is><t>".repeat(50_000)}</c><c r="D2" t="inlineStr"><is><r><t>a &amp; </t></r><r><t>b&#33;</t></r></is></c></row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const started = performance.now();
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "open", title: "Open" });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.rows[0]?.cells).toEqual(["Name", null, null, "a & b!"]);
+  });
+
   it("parses self-closing blank XLSX cells without consuming the next populated cell", () => {
     const fixedDate = new Date("2026-01-01T00:00:00.000Z");
     const workbook = buildSupportBundleZip(

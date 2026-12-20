@@ -169,8 +169,16 @@ export function readCanvasWordImport(
   };
   const body = ooxmlFirstElement(document, "w:body")?.inner ?? "";
   const parts: CanvasImportPart[] = [];
+  // Consecutive list items read as one list, so they are kept as lines and
+  // joined once, without a blank line, when something else comes.
+  let list: string[] = [];
+  const endList = () => {
+    if (list.length > 0) parts.push({ kind: "text", markdown: list.join("\n") });
+    list = [];
+  };
   for (const element of ooxmlElements(body, ["w:p", "w:tbl"])) {
     if (element.tag === "w:tbl") {
+      endList();
       const [header, ...rows] = tableRows(element.xml);
       if (header !== undefined) parts.push({ kind: "table", header, rows });
       continue;
@@ -189,6 +197,7 @@ export function readCanvasWordImport(
     const inline = inlineMarkdown(content, context);
     if (inline.trim().length === 0) continue;
     if (level !== undefined) {
+      endList();
       parts.push({ kind: "heading", level, text: ooxmlTexts(element.xml, "w:t").join("") });
       continue;
     }
@@ -196,22 +205,14 @@ export function readCanvasWordImport(
       ooxmlStartTag(props, "w:numPr") === undefined
         ? undefined
         : Number(ooxmlAttribute(ooxmlStartTag(props, "w:ilvl") ?? "", "w:val") ?? "0");
-    const markdown =
-      listLevel === undefined
-        ? escapeLineStart(inline.trim())
-        : `${"  ".repeat(Math.min(8, Math.max(0, listLevel)))}- ${inline.trim()}`;
-    // Consecutive list items read as one list, so they join without a blank line.
-    const last = parts.at(-1);
-    if (
-      listLevel !== undefined &&
-      last?.kind === "text" &&
-      /^\s*- /.test(last.markdown.split("\n").at(-1) ?? "")
-    ) {
-      parts[parts.length - 1] = { kind: "text", markdown: `${last.markdown}\n${markdown}` };
+    if (listLevel === undefined) {
+      endList();
+      parts.push({ kind: "text", markdown: escapeLineStart(inline.trim()) });
     } else {
-      parts.push({ kind: "text", markdown });
+      list.push(`${"  ".repeat(Math.min(8, Math.max(0, listLevel)))}- ${inline.trim()}`);
     }
   }
+  endList();
   if (parts.length === 0) {
     return { ok: false, reason: "empty", message: "This Word document holds no text to import." };
   }

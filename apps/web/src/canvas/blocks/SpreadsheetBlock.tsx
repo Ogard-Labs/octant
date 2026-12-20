@@ -1,6 +1,5 @@
 import type {
   CanvasBlock,
-  CanvasScalar,
   CanvasSpreadsheetBlock,
   CanvasSpreadsheetCellValue,
   CanvasSpreadsheetColumn,
@@ -91,21 +90,33 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
   // A leading apostrophe marks text, as in other spreadsheets and in a copy
-  // from this one: "'=A1" is the text "=A1", never a formula.
-  if (trimmed.startsWith("'")) return trimmed.length === 1 ? null : trimmed.slice(1);
+  // from this one: "'=A1" is the text "=A1", never a formula, and everything
+  // after the apostrophe is the text, as written.
+  if (trimmed.startsWith("'")) {
+    const text = raw.slice(raw.indexOf("'") + 1);
+    return text.trim() === "" ? null : text;
+  }
   if (trimmed.startsWith("=")) return { formula: trimmed };
   if (trimmed.toUpperCase() === "TRUE") return true;
   if (trimmed.toUpperCase() === "FALSE") return false;
-  if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+  // A number as a cell writes one back, an exponent included (1e+21).
+  if (/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/iu.test(trimmed)) {
     const num = Number(trimmed);
     if (Number.isFinite(num)) return num;
   }
   return raw;
 }
 
+/**
+ * A cell as its editor shows it, so committing it unchanged keeps the cell:
+ * text the editor would read as something else (a formula, a number, a
+ * logical value, or text that itself starts with an apostrophe) leads with
+ * the apostrophe that keeps it text.
+ */
 function rawCellEditorValue(cell: CanvasSpreadsheetCellValue | undefined): string {
   if (cell === undefined || cell === null) return "";
   if (isFormulaCell(cell)) return cell.formula;
+  if (typeof cell === "string") return parseUserCellInput(cell) === cell ? cell : `'${cell}`;
   return String(cell);
 }
 

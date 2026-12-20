@@ -73,6 +73,16 @@ const encoder = new TextEncoder();
 const jsonBytes = (value: unknown): number => encoder.encode(JSON.stringify(value)).byteLength;
 
 /**
+ * Whether text `length` long joins the text block in hand, already `pending`
+ * long (0 for none), or starts the next one: consecutive text shares a block
+ * until it would pass a block's length. A reader that places something in
+ * each block, as Markdown places a footnote's definition, reads the same rule.
+ */
+export function canvasImportTextJoins(pending: number, length: number): boolean {
+  return pending === 0 || pending + 2 + length <= CANVAS_MAX_TEXT_LENGTH;
+}
+
+/**
  * The blocks of an imported document: a heading per heading, consecutive text
  * joined into one block until it would pass a block's length, a table per
  * table, a code block per code block, a slide's notes as an info callout, and
@@ -91,6 +101,8 @@ export function canvasImportBlocks(
   /** Something was cut short or left out, and the rest still came in. */
   let cut = false;
   let pending: string[] = [];
+  /** How long the pending text reads once joined, kept as it grows rather than joined again. */
+  let pendingLength = 0;
   const decoded = (value: Record<string, unknown>): CanvasBlock | undefined => {
     try {
       return decodeCanvasBlock({
@@ -116,6 +128,7 @@ export function canvasImportBlocks(
   const flush = () => {
     const text = pending.join("\n\n").trim();
     pending = [];
+    pendingLength = 0;
     if (text.length === 0) return;
     if (text.length > CANVAS_MAX_TEXT_LENGTH) cut = true;
     add(decoded({ kind: "rich-text", text: bounded(text) }));
@@ -125,8 +138,8 @@ export function canvasImportBlocks(
     if (part.kind === "text") {
       const markdown = part.markdown.trim();
       if (markdown.length === 0) continue;
-      const joined = [...pending, markdown].join("\n\n");
-      if (pending.length > 0 && joined.length > CANVAS_MAX_TEXT_LENGTH) flush();
+      if (!canvasImportTextJoins(pendingLength, markdown.length)) flush();
+      pendingLength += (pending.length === 0 ? 0 : 2) + markdown.length;
       pending.push(markdown);
       continue;
     }

@@ -346,6 +346,44 @@ describe("SpreadsheetBlock", () => {
       expect(lastSheet().rows[2]?.cells.slice(0, 2)).toEqual(['=HYPERLINK("x")', "+1"]);
     });
 
+    it("keeps text the editor would read otherwise as text when it is committed unchanged", () => {
+      const texts = ["=A1", "TRUE", "007", "'90s", "1e5", " =B2"];
+      const block = decodeCanvasSpreadsheetBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId: "texts",
+        kind: "spreadsheet",
+        title: "Texts",
+        sheets: [
+          {
+            sheetId: "texts",
+            name: "Texts",
+            columns: [
+              { id: "text", label: "Text", type: "text" },
+              { id: "number", label: "Number", type: "number" },
+            ],
+            rows: texts.map((text, index) => ({
+              id: `r${String(index + 1)}`,
+              cells: [text, index === 0 ? 1e21 : null],
+            })),
+          },
+        ],
+      });
+      const { cell, getByRole, lastSheet } = editing(block);
+      const bar = getByRole("combobox", { name: "Formula bar" });
+      const shown: string[] = [];
+      for (const [index, text] of texts.entries()) {
+        fireEvent.click(cell(`A${String(index + 1)}`));
+        shown.push((bar as HTMLInputElement).value);
+        fireEvent.keyDown(bar, { key: "Enter" });
+        expect(lastSheet().rows[index]?.cells[0]).toBe(text);
+      }
+      expect(shown).toEqual(["'=A1", "'TRUE", "'007", "''90s", "'1e5", "' =B2"]);
+      fireEvent.click(cell("B1"));
+      expect((bar as HTMLInputElement).value).toBe("1e+21");
+      fireEvent.keyDown(bar, { key: "Enter" });
+      expect(lastSheet().rows[0]?.cells[1]).toBe(1e21);
+    });
+
     it("resizes a column from the keyboard and keeps its width", () => {
       const { getByRole, lastSheet } = editing(ledger());
       const separator = getByRole("separator", { name: "Resize column B" });

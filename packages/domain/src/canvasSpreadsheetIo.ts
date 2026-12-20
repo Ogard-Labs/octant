@@ -18,6 +18,13 @@ import {
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
+import {
+  ooxmlAttribute,
+  ooxmlEachElement,
+  ooxmlTags,
+  ooxmlText,
+  ooxmlTexts,
+} from "./canvasOoxmlArchive";
 import { spreadsheetSheetTotals, spreadsheetTotalsLabel } from "./canvasSpreadsheetSheetTools";
 import {
   escapeXlsxText,
@@ -26,7 +33,6 @@ import {
   readXlsxSheetParts,
   readXlsxStyleClasses,
   readXlsxTotalsRows,
-  unescapeXlsxText,
   xlsxColsXml,
   xlsxConditionalFormattingXml,
   xlsxDataValidationsXml,
@@ -62,7 +68,6 @@ function redactCellText(raw: string): string {
 }
 
 const escapeXml = escapeXlsxText;
-const unescapeXml = unescapeXlsxText;
 
 function csvCell(raw: string): string {
   const safe = redactCellText(raw);
@@ -594,26 +599,32 @@ function rejectUnsafeXml(xml: string): boolean {
   return /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml);
 }
 
+/**
+ * The workbook's shared strings, each its runs' text joined, read in the
+ * scanner's one pass, so a string that never closes costs its length once
+ * rather than once for every string that follows it.
+ */
 function parseSharedStrings(xml: string): ReadonlyArray<string> {
   const result: string[] = [];
-  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  let match: RegExpExecArray | null;
-  while ((match = siRegex.exec(xml)) !== null) {
-    const body = match[1] ?? "";
-    const parts: string[] = [];
-    const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
-    let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRegex.exec(body)) !== null) {
-      parts.push(unescapeXml(tMatch[1] ?? ""));
-    }
-    result.push(parts.join(""));
+  for (const item of ooxmlEachElement(xml, "si")) {
+    result.push(ooxmlTexts(item.inner, "t").join(""));
   }
   return result;
 }
 
-function parseXmlAttr(tag: string, attr: string): string | undefined {
-  const match = new RegExp(`\\b${attr}="([^"]*)"`).exec(tag);
-  return match?.[1] === undefined ? undefined : unescapeXml(match[1]);
+/** Each start tag named `name` in `xml`, whole, in order, read in one pass. */
+function* xmlStartTags(xml: string, name: string): Generator<string, void, undefined> {
+  for (const tag of ooxmlTags(xml)) {
+    if (tag.name === name && tag.kind !== "close") yield xml.slice(tag.start, tag.end);
+  }
+}
+
+/** What a cell's first `name` element holds, as written, or undefined when it has none. */
+function cellPart(body: string, name: string): string | undefined {
+  for (const element of ooxmlEachElement(body, name)) {
+    if (!element.startTag.endsWith("/>")) return element.inner;
+  }
+  return undefined;
 }
 
 /**
@@ -700,12 +711,9 @@ export function parseCanvasSpreadsheetXlsx(
   }
   const relsXml = xmlFiles.get("xl/_rels/workbook.xml.rels") ?? "";
   const relTargets = new Map<string, string>();
-  const relRegex = /<Relationship\b([^>]*)\/?>/g;
-  let relMatch: RegExpExecArray | null;
-  while ((relMatch = relRegex.exec(relsXml)) !== null) {
-    const attrs = relMatch[1] ?? "";
-    const id = parseXmlAttr(attrs, "Id");
-    const target = parseXmlAttr(attrs, "Target");
+  for (const relationship of xmlStartTags(relsXml, "Relationship")) {
+    const id = ooxmlAttribute(relationship, "Id");
+    const target = ooxmlAttribute(relationship, "Target");
     if (id !== undefined && target !== undefined) {
       const resolvedTarget = target.startsWith("/")
         ? target.replace(/^\/+/, "")
@@ -723,12 +731,9 @@ export function parseCanvasSpreadsheetXlsx(
 
   const warnings: string[] = [];
   const sheetSpecs: Array<{ readonly name: string; readonly path: string }> = [];
-  const sheetTagRegex = /<sheet\b([^>]*)\/?>/g;
-  let sheetMatch: RegExpExecArray | null;
-  while ((sheetMatch = sheetTagRegex.exec(workbookXml)) !== null) {
-    const attrs = sheetMatch[1] ?? "";
-    const name = parseXmlAttr(attrs, "name") ?? `Sheet ${String(sheetSpecs.length + 1)}`;
-    const rId = parseXmlAttr(attrs, "r:id");
+  for (const sheetTag of xmlStartTags(workbookXml, "sheet")) {
+    const name = ooxmlAttribute(sheetTag, "name") ?? `Sheet ${String(sheetSpecs.length + 1)}`;
+    const rId = ooxmlAttribute(sheetTag, "r:id");
     const path =
       (rId === undefined ? undefined : relTargets.get(rId)) ??
       `xl/worksheets/sheet${String(sheetSpecs.length + 1)}.xml`;
@@ -786,7 +791,7 @@ export function parseCanvasSpreadsheetXlsx(
       const tagEnd = sheetXml.indexOf(">", openIdx + 2);
       if (tagEnd === -1) break;
       const selfClosing = sheetXml[tagEnd - 1] === "/";
-      const attrs = sheetXml.slice(openIdx + 2, selfClosing ? tagEnd - 1 : tagEnd);
+      const startTag = sheetXml.slice(openIdx, tagEnd + 1);
       let body = "";
       if (selfClosing) {
         cellPos = tagEnd + 1;
@@ -796,7 +801,7 @@ export function parseCanvasSpreadsheetXlsx(
         body = sheetXml.slice(tagEnd + 1, closeIdx);
         cellPos = closeIdx + 4;
       }
-      const refAttr = parseXmlAttr(attrs, "r");
+      const refAttr = ooxmlAttribute(startTag, "r");
       if (refAttr === undefined) continue;
       const refParts = /^([A-Za-z]{1,3})(\d{1,6})$/.exec(refAttr);
       if (refParts === null) continue;
@@ -805,37 +810,39 @@ export function parseCanvasSpreadsheetXlsx(
       if (col < 0 || row < 0) continue;
       if (col >= CANVAS_MAX_SPREADSHEET_COLUMNS || row > CANVAS_MAX_SPREADSHEET_ROWS + 1) continue;
 
-      const type = parseXmlAttr(attrs, "t");
-      const styleIndex = Number.parseInt(parseXmlAttr(attrs, "s") ?? "", 10);
+      const type = ooxmlAttribute(startTag, "t");
+      const styleIndex = Number.parseInt(ooxmlAttribute(startTag, "s") ?? "", 10);
       const format = Number.isInteger(styleIndex) ? styleClasses[styleIndex] : undefined;
-      const formulaMatch = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(body);
-      const valueMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body);
-      const inlineMatch = /<is\b[^>]*>[\s\S]*?<t\b[^>]*>([\s\S]*?)<\/t>[\s\S]*?<\/is>/.exec(body);
+      // The cell's parts are read in the scanner's one pass, so a part that
+      // never closes costs the cell's length once.
+      const formulaText = cellPart(body, "f");
+      const valueText = cellPart(body, "v");
+      const inlineText = cellPart(body, "is");
 
       let scalar: CanvasScalar = null;
-      if (type === "inlineStr" && inlineMatch !== null) {
-        scalar = unescapeXml(inlineMatch[1] ?? "").slice(0, 512);
-      } else if (type === "s" && valueMatch !== null) {
-        const idx = Number.parseInt(valueMatch[1] ?? "-1", 10);
+      if (type === "inlineStr" && inlineText !== undefined) {
+        scalar = ooxmlTexts(inlineText, "t").join("").slice(0, 512);
+      } else if (type === "s" && valueText !== undefined) {
+        const idx = Number.parseInt(valueText, 10);
         scalar = (sharedStrings[idx] ?? "").slice(0, 512);
-      } else if (type === "b" && valueMatch !== null) {
-        scalar = (valueMatch[1] ?? "").trim() === "1";
-      } else if (type === "str" && valueMatch !== null) {
-        scalar = unescapeXml(valueMatch[1] ?? "").slice(0, 512);
-      } else if (type === "e" && valueMatch !== null) {
-        scalar = unescapeXml(valueMatch[1] ?? "").slice(0, 32);
-      } else if (valueMatch !== null) {
-        const rawNum = Number((valueMatch[1] ?? "").trim());
-        scalar = Number.isFinite(rawNum) ? rawNum : unescapeXml(valueMatch[1] ?? "").slice(0, 512);
+      } else if (type === "b" && valueText !== undefined) {
+        scalar = valueText.trim() === "1";
+      } else if (type === "str" && valueText !== undefined) {
+        scalar = ooxmlText(valueText).slice(0, 512);
+      } else if (type === "e" && valueText !== undefined) {
+        scalar = ooxmlText(valueText).slice(0, 32);
+      } else if (valueText !== undefined) {
+        const rawNum = Number(valueText.trim());
+        scalar = Number.isFinite(rawNum) ? rawNum : ooxmlText(valueText).slice(0, 512);
       }
-      if (scalar === null && formulaMatch === null) continue;
+      if (scalar === null && formulaText === undefined) continue;
       maxCol = Math.max(maxCol, col);
       maxRow = Math.max(maxRow, row);
 
       let cellValue: CanvasSpreadsheetCellValue = scalar;
       let hasFormula = false;
-      if (formulaMatch !== null && (formulaMatch[1] ?? "").trim().length > 0) {
-        const rawFormula = `=${xlsxFormulaWithoutPrefixes(unescapeXml(formulaMatch[1] ?? "").trim())}`;
+      if (formulaText !== undefined && formulaText.trim().length > 0) {
+        const rawFormula = `=${xlsxFormulaWithoutPrefixes(ooxmlText(formulaText).trim())}`;
         if (!isValidSpreadsheetFormulaSyntax(rawFormula)) {
           warnings.push(
             `Sheet "${spec.name}" cell ${refAttr}: unsupported formula syntax replaced with its cached value.`,

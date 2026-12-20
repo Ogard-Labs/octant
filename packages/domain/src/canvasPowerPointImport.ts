@@ -105,10 +105,28 @@ export function readCanvasPowerPointImport(
   const found = { images: 0, markup: 0 };
   const parts: CanvasImportPart[] = [];
   const slides = slideOrder(archive.xml);
+  // Each part is read once, whichever slide names it, and every part read is
+  // charged against what the archive may inflate to, so slides that all name
+  // one large notes part cost one reading of it, not one a slide.
+  const read = new Set<string>();
+  let charged = 0;
+  let spent = false;
+  const readPart = (path: string): string | undefined => {
+    if (read.has(path)) return undefined;
+    read.add(path);
+    const xml = archive.xml.get(path);
+    if (xml === undefined) return undefined;
+    charged += xml.length;
+    if (charged > CANVAS_POWERPOINT_IMPORT_LIMITS.maxInflatedBytes) {
+      spent = true;
+      return undefined;
+    }
+    return xml;
+  };
   for (const [index, path] of slides.entries()) {
     // Past this the Canvas could not hold another part, and the import says it stopped.
-    if (parts.length > CANVAS_MAX_BLOCKS) break;
-    const slide = archive.xml.get(path);
+    if (parts.length > CANVAS_MAX_BLOCKS || spent) break;
+    const slide = readPart(path);
     if (slide === undefined) continue;
     const tree = ooxmlFirstElement(slide, "p:spTree")?.inner ?? "";
     let title: string | undefined;
@@ -146,9 +164,9 @@ export function readCanvasPowerPointImport(
     for (const [header, ...rows] of tables) {
       if (header !== undefined) parts.push({ kind: "table", header, rows });
     }
-    const rels = ooxmlRelationships(archive.xml.get(relationshipsPath(path)), path);
+    const rels = ooxmlRelationships(readPart(relationshipsPath(path)), path);
     const notesPath = [...rels.values()].find((rel) => rel.type.endsWith("/notesSlide"))?.target;
-    const notes = notesPath === undefined ? undefined : archive.xml.get(notesPath);
+    const notes = notesPath === undefined ? undefined : readPart(notesPath);
     if (notes !== undefined) {
       const text = ooxmlElements(notes, ["p:sp"])
         .filter(

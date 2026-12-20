@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { canvasImportBlocks } from "./canvasDocumentImport";
-import { CANVAS_MARKDOWN_IMPORT_MAX_BYTES, readCanvasMarkdownImport } from "./canvasMarkdownImport";
+import {
+  CANVAS_MARKDOWN_IMPORT_MAX_BYTES,
+  CANVAS_MARKDOWN_IMPORT_MAX_TABLE_CELLS,
+  readCanvasMarkdownImport,
+} from "./canvasMarkdownImport";
+
+const table = (rows: number, columns = 2) =>
+  [
+    `|${" Head |".repeat(columns)}`,
+    `|${" - |".repeat(columns)}`,
+    ...Array.from({ length: rows }, (_, row) => `|${` ${String(row)} |`.repeat(columns)}`),
+  ].join("\n");
 
 describe("reading a Markdown file", () => {
   it("makes headings, tables, code, and rules their own parts and keeps the rest as Markdown", () => {
@@ -88,10 +99,12 @@ describe("reading a Markdown file", () => {
     expect(blocks[0]).toMatchObject({ kind: "rich-text" });
   });
 
-  it("puts a footnote's definition with the text that first cites it", () => {
+  it("copies a footnote's definition into each block of text that cites it, once a block", () => {
     const read = readCanvasMarkdownImport(
       [
         "Revenue rose.[^1]",
+        "",
+        "Margins held.[^1]",
         "",
         "## Notes",
         "",
@@ -105,10 +118,34 @@ describe("reading a Markdown file", () => {
     if (!read.ok) throw new Error(read.message);
     expect(read.parts).toEqual([
       { kind: "text", markdown: "Revenue rose.[^1]\n\n[^1]: From the ledger." },
+      // Joined into the block above, so the note is there already.
+      { kind: "text", markdown: "Margins held.[^1]" },
       { kind: "heading", level: 2, text: "Notes" },
-      { kind: "text", markdown: "Costs fell.[^1][^2]\n\n[^2]: From the budget." },
+      {
+        kind: "text",
+        markdown: "Costs fell.[^1][^2]\n\n[^1]: From the ledger.\n\n[^2]: From the budget.",
+      },
       { kind: "text", markdown: "[^3]: Never cited." },
     ]);
+    const blocks = canvasImportBlocks(read.parts, read.found).blocks;
+    expect(blocks.map((block) => ("text" in block ? block.text : block.kind))).toEqual([
+      "Revenue rose.[^1]\n\n[^1]: From the ledger.\n\nMargins held.[^1]",
+      "Notes",
+      "Costs fell.[^1][^2]\n\n[^1]: From the ledger.\n\n[^2]: From the budget.\n\n[^3]: Never cited.",
+    ]);
+  });
+
+  it("copies a footnote's definition into the next block when text runs past a block's length", () => {
+    const long = "word ".repeat(4_000).trim();
+    const read = readCanvasMarkdownImport(
+      [`${long}[^1]`, "", `${long}[^1]`, "", "[^1]: From the ledger."].join("\n"),
+    );
+    if (!read.ok) throw new Error(read.message);
+    const texts = canvasImportBlocks(read.parts, read.found).blocks.map((block) =>
+      "text" in block ? block.text : "",
+    );
+    expect(texts).toHaveLength(2);
+    for (const text of texts) expect(text).toContain("[^1]: From the ledger.");
   });
 
   it("refuses a file nested past its bound cleanly, and quickly", () => {
@@ -119,10 +156,131 @@ describe("reading a Markdown file", () => {
     ]) {
       const started = performance.now();
       const read = readCanvasMarkdownImport(text);
-      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(performance.now() - started).toBeLessThan(1_000);
       expect(read).toMatchObject({ ok: false, reason: "too-large" });
     }
     expect(readCanvasMarkdownImport(`${"> ".repeat(8)}quoted`).ok).toBe(true);
+  });
+
+  it("refuses a passage with more marks than Octant reads before reading them", () => {
+    const falling = Array.from({ length: 1_000 }, (_, index) => `${"`".repeat(1_000 - index)} a`);
+    for (const text of [
+      `${"*a ".repeat(3_000)}b${" a*".repeat(3_000)}`,
+      `${"_a ".repeat(3_000)}b${" a_".repeat(3_000)}`,
+      `${"~~a ".repeat(3_000)}b${" a~~".repeat(3_000)}`,
+      `${"[a ".repeat(10_000)}b${"](x)".repeat(10_000)}`,
+      `Text ${falling.join(" ")}`,
+      `Text ${"<!--".repeat(50_000)}`,
+      `Text ${'[x](y "'.repeat(20_000)}`,
+      `| Head |\n| - |\n| ${"*a ".repeat(3_000)}b${" a*".repeat(3_000)} |`,
+      `Text ${"www.a.b ".repeat(64_000)}`,
+      `Text ${"(www.a.b".repeat(64_000)}`,
+      `Text ${"http://a.b ".repeat(32_000)}`,
+      `Text ${"a@b.c ".repeat(32_000)}`,
+    ]) {
+      const started = performance.now();
+      expect(readCanvasMarkdownImport(text)).toMatchObject({
+        ok: false,
+        reason: "too-large",
+        message: expect.stringContaining("more emphasis, links, or code"),
+      });
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+
+  it("refuses tables past their cells before parsing them, however the cells are split", () => {
+    const rowsWithoutPipes = [
+      "| Head |",
+      "| - |",
+      ...Array.from({ length: 6_000 }, (_, row) => `row ${String(row)}`),
+    ].join("\n");
+    for (const text of [
+      table(8_000),
+      table(8_000).split("\n").join("\r"),
+      Array.from({ length: 8 }, () => table(1_000)).join("\n\n"),
+      rowsWithoutPipes,
+      `> ${table(4_000).split("\n").join("\n> ")}`,
+    ]) {
+      const started = performance.now();
+      expect(readCanvasMarkdownImport(text)).toMatchObject({
+        ok: false,
+        reason: "too-large",
+        message: expect.stringContaining(
+          `${CANVAS_MARKDOWN_IMPORT_MAX_TABLE_CELLS.toLocaleString("en-US")} cells`,
+        ),
+      });
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+    // A full Canvas table of four columns, 1,024 rows, is read.
+    expect(readCanvasMarkdownImport(table(1_024, 4)).ok).toBe(true);
+  });
+
+  it("refuses more list items than Octant reads before parsing them, whatever ends their lines", () => {
+    const items = Array.from({ length: 60_000 }, (_, index) => `- item ${String(index)}`);
+    for (const text of [items.join("\n"), items.join("\r"), `> ${items.join("\n> ")}`]) {
+      const started = performance.now();
+      expect(readCanvasMarkdownImport(text)).toMatchObject({
+        ok: false,
+        reason: "too-large",
+        message: expect.stringContaining("more list items"),
+      });
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+
+  it("reads long tables, lists, and markup with marks in every row, and words joined by _", () => {
+    const rows = Array.from(
+      { length: 1_024 },
+      (_, index) =>
+        `| **Name ${String(index)}** | [link](https://example.com/${String(index)}) | \`code\` |`,
+    );
+    const items = Array.from(
+      { length: 4_000 },
+      (_, index) => `- See [item ${String(index)}](https://example.com/${String(index)}), *more*.`,
+    );
+    const markup = Array.from(
+      { length: 2_000 },
+      (_, index) =>
+        `<tr><td><a href="https://example.com/${String(index)}"><b>${String(index)}</b></a></td></tr>`,
+    );
+    for (const text of [
+      ["| Name | Link | Code |", "| - | - | - |", ...rows].join("\n"),
+      items.join("\n"),
+      `Words ${"snake_case_name ".repeat(20_000)}`,
+      ["<table>", ...markup, "</table>", "", "After"].join("\n"),
+    ]) {
+      const started = performance.now();
+      expect(readCanvasMarkdownImport(text).ok).toBe(true);
+      expect(performance.now() - started).toBeLessThan(5_000);
+    }
+  });
+
+  it("refuses deep quotes and lists before parsing them, lazy lines and mixed markers included", () => {
+    const deep = (depth: number) =>
+      Array.from({ length: depth }, (_, level) => `${"  ".repeat(level)}- item\nlazy`).join("\n");
+    for (const text of [
+      deep(600),
+      `${"- > ".repeat(5_000)}deep`,
+      Array.from({ length: 4_000 }, (_, level) => `${"> ".repeat(level)}x`).join("\n"),
+    ]) {
+      const started = performance.now();
+      expect(readCanvasMarkdownImport(text)).toMatchObject({ ok: false, reason: "too-large" });
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+    expect(readCanvasMarkdownImport(deep(12)).ok).toBe(true);
+  });
+
+  it("does not count rules, fenced code, or indented code as nesting", () => {
+    const yaml = Array.from({ length: 40 }, (_, level) => `${"  ".repeat(level)}- key`);
+    for (const text of [
+      ["Before", "", "- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"],
+      ["```yaml", ...yaml, "```", "", "After"],
+      ["- In a list", "", "  ~~~", ...yaml.map((line) => `  ${line}`), "  ~~~"],
+      ["> ```", ...yaml.map((line) => `> ${line}`), "> ```"],
+      ["Code:", "", ...yaml.map((line) => `    ${line}`)],
+    ]) {
+      expect(readCanvasMarkdownImport(text.join("\n")).ok).toBe(true);
+    }
   });
 
   it("refuses a file past its bound or with nothing in it", () => {
@@ -169,6 +327,18 @@ describe("making an imported document's blocks", () => {
       }),
     ]);
     expect(imported.leftOut).toEqual({ images: 2, markup: 0, truncated: false });
+  });
+
+  it("joins many short passages in time that grows with their count", () => {
+    const parts = Array.from({ length: 200_000 }, () => ({
+      kind: "text" as const,
+      markdown: "word",
+    }));
+    const started = performance.now();
+    const imported = canvasImportBlocks(parts, { images: 0, markup: 0 });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(imported.blocks.length).toBeGreaterThan(1);
+    expect(imported.leftOut.truncated).toBe(true);
   });
 
   it("cuts a passage past a block's length and goes on, and stops at the Canvas's text budget", () => {

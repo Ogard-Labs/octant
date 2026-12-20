@@ -69,6 +69,25 @@ describe("reading a Word document", () => {
     ).toMatchObject({ ok: false, reason: "external-reference" });
   });
 
+  it("reads a long list as one part in time that grows with its length", () => {
+    const items = Array.from({ length: 20_000 }, (_, index) =>
+      wordParagraph(`Item ${String(index)}`, { list: index % 3 }),
+    );
+    const bytes = wordFixture([wordParagraph("Before"), ...items, wordParagraph("After")].join(""));
+    const started = performance.now();
+    const read = readCanvasWordImport(bytes, inflate);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.parts).toHaveLength(3);
+    const list = read.parts[1];
+    expect(list?.kind === "text" ? list.markdown.split("\n").slice(0, 3) : []).toEqual([
+      "- Item 0",
+      "  - Item 1",
+      "    - Item 2",
+    ]);
+    expect(read.parts[2]).toEqual({ kind: "text", markdown: "After" });
+  });
+
   it("reads a document whose stored styles repeat an unclosed style in time that grows with its length", () => {
     const styles = `<w:styles>${"<w:style w:styleId='a'><w:name w:val='x'/>".repeat(150_000)}`;
     const body = `${wordParagraph("Read")}<w:p ${"<w:r><w:t>".repeat(50_000)}`;
