@@ -657,23 +657,19 @@ const timer = setInterval(() => {
       (snapshot) => !hasText(snapshot, "Search settings") && hasExactText(snapshot, threadTitle),
     );
     await nativeInput("fixture-thread-target", "click", threadTitle, threadTitle);
-    // The click leaves the pointer on the sidebar row, whose hover card opens
-    // over the start of the transcript. In the hosted runner's window that card
-    // was observed covering the start of the Canvas sentence this stage reads
-    // ("...week running."), so the pointer is moved onto the Canvas first.
+    // The thread opens at the end. On the runner the table and callout can
+    // fill the viewport, leaving the summary above it. Scrolling over the
+    // callout also moves the pointer off the sidebar row and closes its card.
     await observeUntil("fixture-canvas-drawn", (snapshot) => hasText(snapshot, "Worth watching"));
-    await runBoundedCommand(
-      nativeControllerPath,
-      ["hover", String(ownPid), join(artifacts, "fixture-canvas-hover.png"), "Worth watching"],
-      process.env,
-      8000,
-    );
+    await nativeInput("fixture-canvas-scroll", "scroll-top", "Worth watching");
     await observeUntil(
       "fixture-canvas",
       (snapshot) =>
-        hasText(snapshot, "Worth watching") &&
+        hasText(snapshot, "Signups this week") &&
         hasText(snapshot, "Signups grew for the third week running."),
     );
+    // Restore the end that the return from Settings must show.
+    await nativeInput("fixture-canvas-return", "scroll-bottom", "Signups this week");
     await runBoundedCommand(
       nativeControllerPath,
       ["settings", String(ownPid), join(artifacts, "canvas-before-settings.png"), "Settings"],
