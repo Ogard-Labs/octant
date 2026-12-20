@@ -93,6 +93,7 @@
     "./canvas-skill-policy": "./src/canvasSkillPolicy.ts",
     "./canvas-recipe-starter": "./src/canvasRecipeStarter.ts",
     "./canvas-quick-starts": "./src/canvasQuickStarts.ts",
+    "./canvas-pdf-layout": "./src/canvasPdfLayout.ts",
     "./canvas-share-policy": "./src/canvasSharePolicy.ts",
     "./canvas-export-folder-policy": "./src/canvasExportFolderPolicy.ts",
     "./cache-backoff-policy": "./src/cacheBackoffPolicy.ts",

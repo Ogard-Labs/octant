@@ -7201,6 +7201,49 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font-weight: var(--oct-weight-strong);
 }
 
+/* A sheet on paper (a PDF) holds every sheet in full: its columns fit across
+   the page and wrap what does not fit, its header row repeats on each page it
+   runs to, and a row never splits across two pages. It lays out as blocks
+   rather than a grid, so the browser can break it between pages. */
+.canvas-spreadsheet--paper {
+  display: block;
+}
+
+.canvas-spreadsheet--paper > .canvas-spreadsheet__header {
+  margin-bottom: var(--oct-space-2);
+}
+
+.canvas-spreadsheet__paper-sheet + .canvas-spreadsheet__paper-sheet {
+  margin-top: var(--oct-space-4);
+}
+
+.canvas-spreadsheet__paper-name {
+  margin: 0 0 var(--oct-space-1);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-spreadsheet__grid--paper {
+  width: 100%;
+  box-shadow: inset 0 0 0 1px var(--oct-border);
+}
+
+.canvas-spreadsheet__grid--paper thead {
+  position: static;
+  display: table-header-group;
+}
+
+.canvas-spreadsheet__grid--paper th,
+.canvas-spreadsheet__grid--paper td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.canvas-spreadsheet__grid--paper tr {
+  break-inside: avoid;
+}
+
 .canvas-spreadsheet__cell-input,
 .canvas-spreadsheet__list-editor {
   display: block;

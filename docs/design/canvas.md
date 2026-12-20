@@ -2683,7 +2683,19 @@ backgrounds inside frames and flattens blur and large shadows; text in design
 frames is not selectable there. A
 running design is drawn as a single sheet after the preview's settle wait. A
 Canvas with no such frames is drawn as the thread draws it: one PNG (cut off at
-a fixed height) or an A4 PDF the browser paginates. A set is placed like a
+a fixed height) or an A4 PDF laid on paper by what the Canvas shows. A document
+flows over as many upright pages as it needs, or prints on the paper its page
+setup names. A sheet is drawn for paper rather than as its grid, which lays out
+only the rows in view: every row of every sheet, its columns fitted across the
+page in the grid's proportions, its header row repeated on each page, no row
+split across two pages, and its formats, tones, data bars, and totals kept; a
+sheet with more than six columns prints on its side. A Canvas that shows one
+dashboard, or one diagram, beside nothing but headings and dividers is one
+page: it is laid out at the width inside a landscape page's margins and only
+shrunk, never enlarged, to fit, a dashboard on a landscape page and a diagram
+on a page turned to its own shape. Beside its data or a second diagram it
+flows instead, since the rows or drawings would be too small to read on one
+page. A set is placed like a
 single file: the card names which files of the set are already there, approving
 it replaces exactly those, and any other file already taken, including one that
 appeared after the card, is numbered.

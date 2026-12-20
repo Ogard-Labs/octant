@@ -14,6 +14,7 @@ import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
 import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasDocument } from "../canvas/CanvasDocument";
+import { CanvasPaperContext } from "../canvas/canvasPaper";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
 import { chatProvenance } from "../canvas/test-fixtures";
 import {
@@ -25,6 +26,7 @@ import {
   CANVAS_DASHBOARD_TOOLS_SCENE,
   CANVAS_CREATE_STARTS_SCENE,
   CANVAS_DOCUMENT_IMPORT_SCENE,
+  CANVAS_SHEET_PAPER_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -548,6 +550,18 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_CREATE_STARTS_SCENE,
     render: () => <CreateStartsScene />,
     settled: drawn(".canvas-start-from__option"),
+  },
+  {
+    id: CANVAS_SHEET_PAPER_SCENE,
+    render: () => (
+      <CanvasPaperContext.Provider value={true}>
+        <CanvasLookPair blocks={SHEET_BLOCKS} pair={FIGURE_PAIR} />
+      </CanvasPaperContext.Provider>
+    ),
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__grid--paper')();
+      await facesLoaded();
+    },
   },
   {
     id: CANVAS_DOCUMENT_IMPORT_SCENE,

@@ -19,6 +19,7 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { CanvasDocument } from "./CanvasDocument";
 import { installCanvasLookDeclaredFaces } from "./useCanvasLookFaces";
+import { CanvasPaperContext } from "./canvasPaper";
 
 /**
  * The page the host screenshots when an agent previews a Canvas.
@@ -37,6 +38,8 @@ interface CanvasPreviewInput {
   readonly designAssets: DesignAssetRuntime;
   readonly designRun: DesignRunRuntime;
   readonly lookFonts: ReadonlyArray<CanvasDesignFontFaceResolution>;
+  /** Drawn for paper: the host is printing a PDF of this page. */
+  readonly paper: boolean;
 }
 
 // The host resolved each design's images under the thread's authority before
@@ -111,6 +114,7 @@ function readInput(): CanvasPreviewReading {
       readonly designAssets?: unknown;
       readonly designPages?: unknown;
       readonly lookFonts?: unknown;
+      readonly paper?: unknown;
     };
     // The host already validated this document; decoding it again keeps the
     // page from drawing anything the contract would not admit.
@@ -142,7 +146,15 @@ function readInput(): CanvasPreviewReading {
     const lookFonts = decodeLookFonts(record.lookFonts ?? []);
     return {
       kind: "ready",
-      input: { definition, theme, placement, designAssets, designRun, lookFonts },
+      input: {
+        definition,
+        theme,
+        placement,
+        designAssets,
+        designRun,
+        lookFonts,
+        paper: record.paper === true,
+      },
     };
   } catch {
     return { kind: "refused" };
@@ -171,14 +183,16 @@ function CanvasPreviewPage({ input }: { readonly input: CanvasPreviewInput }) {
   }, []);
   return (
     <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: input.theme }}>
-      <main className="canvas-preview-page">
-        <CanvasDocument
-          definition={input.definition}
-          designAssetRuntime={input.designAssets}
-          designRunRuntime={input.designRun}
-          placement={input.placement}
-        />
-      </main>
+      <CanvasPaperContext.Provider value={input.paper}>
+        <main className="canvas-preview-page">
+          <CanvasDocument
+            definition={input.definition}
+            designAssetRuntime={input.designAssets}
+            designRunRuntime={input.designRun}
+            placement={input.placement}
+          />
+        </main>
+      </CanvasPaperContext.Provider>
     </ThemeSettingsProvider>
   );
 }

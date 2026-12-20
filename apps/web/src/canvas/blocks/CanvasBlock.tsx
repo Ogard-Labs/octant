@@ -28,6 +28,8 @@ import type { DesignAssetRuntime, DesignFontRuntime } from "./designDocument";
 import { ImageBlock } from "./ImageBlock";
 import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBlock";
 import { SpreadsheetBlock } from "./SpreadsheetBlock";
+import { SpreadsheetPaper } from "./SpreadsheetPaper";
+import { useCanvasPaper } from "../canvasPaper";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { ChoiceBlock, type CanvasChoiceRuntime } from "./ChoiceBlock";
 import type { CanvasPreviewStressState } from "../canvasPreviewState";
@@ -119,6 +121,7 @@ export function CanvasBlockRenderer({
   /** Comment markers on a mockup's nodes; absent where comments are not journaled. */
   readonly nodeComments?: MockupNodeComments;
 }) {
+  const paper = useCanvasPaper();
   switch (block.kind) {
     case "heading":
     case "rich-text":
@@ -228,7 +231,9 @@ export function CanvasBlockRenderer({
     case "video":
       return <GeneratedVideoBlock block={block} runtime={videoRuntime} />;
     case "spreadsheet":
-      return (
+      return paper ? (
+        <SpreadsheetPaper block={block} />
+      ) : (
         <SpreadsheetBlock
           block={block}
           {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}

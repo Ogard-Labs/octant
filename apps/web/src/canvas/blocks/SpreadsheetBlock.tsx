@@ -46,7 +46,6 @@ import {
   spreadsheetFormulaReads,
   spreadsheetFunctionArguments,
 } from "@octant/domain/canvas-spreadsheet-formula-help";
-import { CHART_SEQUENTIAL_STEPS, chartScaleRoleId } from "@octant/theme";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
@@ -68,6 +67,12 @@ import {
 } from "../../ui/base/OctantListbox";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
+import {
+  SPREADSHEET_BAR_FILL,
+  SPREADSHEET_DEFAULT_COLUMN_PX as DEFAULT_COLUMN_PX,
+  SPREADSHEET_NEGATIVE_BAR_FILL,
+  isSpreadsheetNumericColumn,
+} from "./spreadsheetLook";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
 export interface SpreadsheetBlockProps {
@@ -75,21 +80,12 @@ export interface SpreadsheetBlockProps {
   readonly editRuntime?: CanvasDocumentEditRuntime;
 }
 
-/** A column with no width of its own is drawn this wide. */
-const DEFAULT_COLUMN_PX = 120;
 const MIN_COLUMN_PX = 48;
 const MAX_COLUMN_PX = 480;
 /** The row-number column, which every frozen column is pinned after. */
 const ROW_HEADER_PX = 44;
 /** How far one arrow-key press on a column's edge resizes it. */
 const RESIZE_STEP_PX = 8;
-/**
- * A data bar is a length, drawn in the sequential scale a table's bar column
- * uses; a value below zero takes the low end of the diverging scale, so its
- * bar reads as the other side of the zero line.
- */
-const BAR_FILL = `var(--octant-${chartScaleRoleId("sequential", CHART_SEQUENTIAL_STEPS - 2)})`;
-const NEGATIVE_BAR_FILL = `var(--octant-${chartScaleRoleId("diverging", 0)})`;
 
 function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
   const trimmed = raw.trim();
@@ -102,10 +98,6 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
     if (Number.isFinite(num)) return num;
   }
   return raw;
-}
-
-function isNumericColumn(column: CanvasSpreadsheetColumn): boolean {
-  return column.type === "number" || column.type === "currency" || column.type === "percent";
 }
 
 function rawCellEditorValue(cell: CanvasSpreadsheetCellValue | undefined): string {
@@ -214,7 +206,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
             aria-selected={inSelection}
             className={[
               "canvas-spreadsheet__cell",
-              isNumericColumn(col) ? "canvas-spreadsheet__cell--number" : "",
+              isSpreadsheetNumericColumn(col) ? "canvas-spreadsheet__cell--number" : "",
               inSelection ? "canvas-spreadsheet__cell--selected" : "",
               isActive ? "canvas-spreadsheet__cell--active" : "",
               inFill ? "canvas-spreadsheet__cell--filling" : "",
@@ -266,7 +258,9 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
                       className="canvas-spreadsheet__bar-fill"
                       data-negative={bar.negative ? "true" : undefined}
                       style={{
-                        background: bar.negative ? NEGATIVE_BAR_FILL : BAR_FILL,
+                        background: bar.negative
+                          ? SPREADSHEET_NEGATIVE_BAR_FILL
+                          : SPREADSHEET_BAR_FILL,
                         left: `${String(bar.start * 100)}%`,
                         width: `${String((bar.end - bar.start) * 100)}%`,
                       }}
@@ -1181,7 +1175,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                   <th
                     aria-colindex={col + 2}
                     className={
-                      isNumericColumn(column)
+                      isSpreadsheetNumericColumn(column)
                         ? "canvas-spreadsheet__column canvas-spreadsheet__column--number"
                         : "canvas-spreadsheet__column"
                     }
@@ -1245,7 +1239,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                     <td
                       aria-colindex={col + 2}
                       className={
-                        isNumericColumn(column)
+                        isSpreadsheetNumericColumn(column)
                           ? "canvas-spreadsheet__total canvas-spreadsheet__cell--number"
                           : "canvas-spreadsheet__total"
                       }
