@@ -932,8 +932,12 @@ accepts no other type.
   phone's platform and the phone can show it: a build with push, and on
   Android with Octant's notifications allowed. The **Live status** switch
   stores the person's own on or off. **Turn off for this computer** stores
-  off, because no choice would mean on again. **Turn on for this computer**
-  gives the choice back. A computer the phone does not follow is told to drop
+  off, because no choice would mean on again, and marks that off as going
+  with the notifications. **Turn on for this computer** takes back only a
+  marked off; an off chosen with the switch stays. A computer that signs the
+  phone out takes its **Show thread names** consent and an on with it, and
+  leaves an off the person chose, so live status does not come back on when
+  the pairing returns. A computer the phone does not follow is told to drop
   its registration once a connection. A computer that sends the phone its
   alerts and follows no live status for it says so in its status answer
   (`liveStatus: false`), and the phone treats it as one that cannot send.
@@ -955,6 +959,15 @@ accepts no other type.
   7 hours 45 minutes. Starts are limited to one a minute and six an hour for
   each phone, and every attempt counts, so a refusal is not repeated against
   Apple's own budget.
+- **Names hidden out of reach.** A computer told to show thread names on the
+  cards it starts goes on doing so until it answers a registration without
+  them; in reach, it redraws the card at once. When the person hides them
+  while the computer's list is not current, the phone stops following that
+  computer on the system side until it answers, which ends its cards and any
+  it starts meanwhile. Hidden names come first: the card the computer kept on
+  its channel does not come back, and its next card starts as usual. The
+  phone knows what it told a computer only while Octant runs, as with a card
+  it draws itself.
 - **A card the phone draws.** The Live Activity and the Android ongoing
   notification the phone posts itself follow the computer's rule, so the two
   never disagree: a card starts only for work that is running or waiting,

@@ -122,6 +122,76 @@ describe("the phone's live status choices", () => {
     expect([...storage.map.keys()]).toEqual([]);
   });
 
+  it("marks an off that went with the notifications until the switch or a new choice replaces it", async () => {
+    const storage = memoryStorage();
+    const store = createLiveStatusPreferencesStore(storage);
+    const markedOff = {
+      hostId: hostA,
+      liveStatus: false,
+      offWithNotifications: true,
+      threadTitles: false,
+    };
+
+    await expect(
+      store.set(hostA, { liveStatus: false, offWithNotifications: true, threadTitles: false }),
+    ).resolves.toEqual(markedOff);
+    // Other changes keep the mark, and so does a restart.
+    await expect(store.set(hostA, { threadTitles: true })).resolves.toEqual({
+      ...markedOff,
+      threadTitles: true,
+    });
+    await expect(createLiveStatusPreferencesStore(storage).get(hostA)).resolves.toEqual({
+      ...markedOff,
+      threadTitles: true,
+    });
+
+    // The switch makes the off the person's own.
+    await expect(store.set(hostA, { liveStatus: false })).resolves.toEqual({
+      hostId: hostA,
+      liveStatus: false,
+      threadTitles: true,
+    });
+
+    // Taking the choice back takes the mark with it.
+    await store.set(hostB, { liveStatus: false, offWithNotifications: true });
+    await expect(store.set(hostB, { liveStatus: null })).resolves.toEqual({
+      hostId: hostB,
+      threadTitles: false,
+    });
+
+    // The mark only ever stands beside an off.
+    await expect(
+      store.set(hostB, { liveStatus: true, offWithNotifications: true }),
+    ).resolves.toEqual({ hostId: hostB, liveStatus: true, threadTitles: false });
+    await expect(
+      store.set(hostC, { offWithNotifications: true, threadTitles: true }),
+    ).resolves.toEqual({ hostId: hostC, threadTitles: true });
+  });
+
+  it("writes nothing and tells no one for a change that changes nothing", async () => {
+    const storage = memoryStorage();
+    const setItem = vi.spyOn(storage, "setItem");
+    const deleteItem = vi.spyOn(storage, "deleteItem");
+    const store = createLiveStatusPreferencesStore(storage);
+    const heard = vi.fn();
+    store.subscribe(heard);
+
+    await store.set(hostA, { liveStatus: false, threadTitles: true });
+    expect(heard).toHaveBeenCalledTimes(1);
+    const writes = setItem.mock.calls.length + deleteItem.mock.calls.length;
+
+    await store.set(hostA, { liveStatus: false });
+    await store.set(hostA, { threadTitles: true, offWithNotifications: false });
+    await store.set(hostB, { threadTitles: false });
+    await store.set(hostB, { liveStatus: null });
+
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(setItem.mock.calls.length + deleteItem.mock.calls.length).toBe(writes);
+    await expect(store.list()).resolves.toEqual([
+      { hostId: hostA, liveStatus: false, threadTitles: true },
+    ]);
+  });
+
   it("keeps each computer's choice apart and forgets one computer alone", async () => {
     const store = createLiveStatusPreferencesStore(memoryStorage());
     await store.set(hostA, { liveStatus: true });
@@ -188,6 +258,9 @@ describe("the phone's live status choices", () => {
       JSON.stringify([{ hostId: hostA, liveStatus: "yes", threadTitles: false }]),
       JSON.stringify([{ hostId: "", threadTitles: false }]),
       JSON.stringify([{ hostId: hostA }]),
+      JSON.stringify([
+        { hostId: hostA, liveStatus: false, offWithNotifications: false, threadTitles: false },
+      ]),
     ]) {
       const store = createLiveStatusPreferencesStore(
         memoryStorage({

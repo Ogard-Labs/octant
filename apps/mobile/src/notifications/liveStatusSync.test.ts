@@ -340,8 +340,25 @@ describe("liveStatusSync & preferences", () => {
     await expect(livePrefs.list()).resolves.toEqual([]);
 
     // One that stays paired has live status turned off: with no choice left
-    // it would be on again wherever the computer can send to this phone.
+    // it would be on again wherever the computer can send to this phone. The
+    // off is marked as going with the notifications.
     await livePrefs.set(hostA, { liveStatus: true, threadTitles: true });
+    await forgetPhoneNotificationsForHost({
+      hostId: hostA,
+      permission,
+      book,
+      liveStatusPreferences: livePrefs,
+      liveStatusChoice: "off",
+    });
+    await expect(livePrefs.get(hostA)).resolves.toEqual({
+      hostId: hostA,
+      liveStatus: false,
+      offWithNotifications: true,
+      threadTitles: false,
+    });
+
+    // An off the person chose with the switch stays theirs.
+    await livePrefs.set(hostA, { liveStatus: false, threadTitles: true });
     await forgetPhoneNotificationsForHost({
       hostId: hostA,
       permission,

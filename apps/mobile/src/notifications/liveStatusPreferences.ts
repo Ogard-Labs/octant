@@ -8,6 +8,9 @@ import type { PushRegistrationBookStorage } from "./pushRegistrationBook";
  *   ongoing notification of that computer. Absent until they make one; live
  *   status is then on wherever the computer can send to this phone
  *   (`followsLiveStatus`).
+ * - `offWithNotifications`: set beside an off that Turn off for this computer
+ *   stored along with the alerts, so Turn on for this computer gives back
+ *   only that off. An off chosen with the switch never carries it.
  * - `threadTitles`: opt-in per computer ("Show thread names", off by default).
  *   Governs notifications, the Live Activity, and the Home/Lock Screen widget
  *   even on computers without host push credentials.
@@ -15,6 +18,7 @@ import type { PushRegistrationBookStorage } from "./pushRegistrationBook";
 export interface HostLiveStatusPreference {
   readonly hostId: string;
   readonly liveStatus?: boolean;
+  readonly offWithNotifications?: true;
   readonly threadTitles: boolean;
 }
 
@@ -49,10 +53,18 @@ export function hostSendsLiveStatus(
 export interface LiveStatusPreferencesStore {
   readonly list: () => Promise<ReadonlyArray<HostLiveStatusPreference>>;
   readonly get: (hostId: string) => Promise<HostLiveStatusPreference>;
-  /** A `liveStatus` of null takes the person's choice back, so the default applies again. */
+  /**
+   * A `liveStatus` of null takes the person's choice back, so the default
+   * applies again. A patch that sets `liveStatus` and not
+   * `offWithNotifications` makes the result the person's own choice.
+   */
   readonly set: (
     hostId: string,
-    patch: { readonly liveStatus?: boolean | null; readonly threadTitles?: boolean },
+    patch: {
+      readonly liveStatus?: boolean | null;
+      readonly offWithNotifications?: boolean;
+      readonly threadTitles?: boolean;
+    },
   ) => Promise<HostLiveStatusPreference>;
   readonly remove: (hostId: string) => Promise<void>;
   readonly subscribe: (listener: () => void) => () => void;
@@ -74,6 +86,7 @@ function isEntry(value: unknown): value is HostLiveStatusPreference {
     typeof record.hostId === "string" &&
     record.hostId.length > 0 &&
     (record.liveStatus === undefined || typeof record.liveStatus === "boolean") &&
+    (record.offWithNotifications === undefined || record.offWithNotifications === true) &&
     typeof record.threadTitles === "boolean"
   );
 }
@@ -82,8 +95,28 @@ function entryOf(
   hostId: string,
   liveStatus: boolean | undefined,
   threadTitles: boolean,
+  offWithNotifications = false,
 ): HostLiveStatusPreference {
-  return { hostId, ...(liveStatus === undefined ? {} : { liveStatus }), threadTitles };
+  return {
+    hostId,
+    ...(liveStatus === undefined ? {} : { liveStatus }),
+    // The mark only ever stands beside an off.
+    ...(offWithNotifications && liveStatus === false ? { offWithNotifications: true } : {}),
+    threadTitles,
+  };
+}
+
+/** Whether an entry says anything worth keeping. */
+function saysSomething(entry: HostLiveStatusPreference): boolean {
+  return entry.liveStatus !== undefined || entry.threadTitles;
+}
+
+function sameEntry(first: HostLiveStatusPreference, second: HostLiveStatusPreference): boolean {
+  return (
+    first.liveStatus === second.liveStatus &&
+    first.offWithNotifications === second.offWithNotifications &&
+    first.threadTitles === second.threadTitles
+  );
 }
 
 function parseEntries(raw: string | null): ReadonlyArray<HostLiveStatusPreference> | undefined {
@@ -147,11 +180,20 @@ export function createLiveStatusPreferencesStore(
           hostId,
           patch.liveStatus === undefined ? existing?.liveStatus : (patch.liveStatus ?? undefined),
           patch.threadTitles ?? existing?.threadTitles ?? false,
+          patch.offWithNotifications ??
+            (patch.liveStatus === undefined && existing?.offWithNotifications === true),
         );
+        // A write that changes nothing is not made, so nothing hears of it.
+        if (
+          existing === undefined
+            ? !saysSomething(next)
+            : saysSomething(next) && sameEntry(existing, next)
+        ) {
+          return next;
+        }
         const others = all.filter((entry) => entry.hostId !== hostId);
         // An entry that says nothing is not kept.
-        const updated =
-          next.liveStatus === undefined && !next.threadTitles ? others : [...others, next];
+        const updated = saysSomething(next) ? [...others, next] : others;
         await writeAll(updated);
         notify();
         return next;

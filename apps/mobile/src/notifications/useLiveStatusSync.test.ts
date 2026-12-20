@@ -199,6 +199,8 @@ interface Shown {
   readonly health?: MobileHostHealthKind;
   /** The computer's threads; one at work unless given. */
   readonly rows?: ReadonlyArray<MobileInboxRow>;
+  /** The paired computers; the one computer unless given. */
+  readonly hosts?: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
 }
 
 /** Runs the hook for one paired computer with one thread at work. */
@@ -210,7 +212,7 @@ async function open(
   function Harness(props: Shown) {
     useLiveStatusSync({
       enabled: true,
-      hosts: [{ hostId, label: "Studio Mac" }],
+      hosts: props.hosts ?? [{ hostId, label: "Studio Mac" }],
       hostsLoaded: true,
       widgetFocus: undefined,
       currentLists: new Map([[props.transport, Date.parse(occurredAt)]]),
@@ -518,6 +520,102 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     expect(iphone.endLiveStatus).toHaveBeenCalledWith(hostId);
     expect(liveStatusStarts.get(hostId)).toBeUndefined();
     await expect(preferences.get(hostId)).resolves.toEqual({ hostId, threadTitles: false });
+  });
+
+  it("keeps the person's off for a computer that signed this phone out, so it stays off when the pairing returns", async () => {
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { liveStatus: false, threadTitles: true });
+    const computer = connection({ push: CAN_SEND, delivery: "starts" });
+    const iphone = phone("ios", { startToken: "start-token-1" });
+
+    const { show } = await open(iphone.permission, computer, preferences);
+    await show({ ...computer, health: "unauthorized" });
+
+    // Its thread name consent goes with the pairing; the off stays.
+    await expect(preferences.get(hostId)).resolves.toEqual({
+      hostId,
+      liveStatus: false,
+      threadTitles: false,
+    });
+
+    const paired = connection({ push: CAN_SEND, delivery: "starts" });
+    await show(paired);
+
+    expect(paired.statusReads()).toBe(0);
+    expect(paired.registrations).toEqual([]);
+    expect(paired.clears()).toBe(1);
+    expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([]);
+  });
+
+  it("registers again with a computer that was removed and paired again", async () => {
+    const computer = connection({ push: CAN_SEND, delivery: "starts" });
+    const iphone = phone("ios", { startToken: "start-token-1" });
+
+    const { show } = await open(iphone.permission, computer);
+    expect(computer.registrations).toHaveLength(1);
+
+    await show({ ...computer, hosts: [] });
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([]);
+    expect(liveStatusStarts.get(hostId)).toBeUndefined();
+
+    const paired = connection({ push: CAN_SEND, delivery: "starts" });
+    await show(paired);
+
+    expect(paired.registrations).toEqual([
+      { version: 1, platform: "ios", pushToStartToken: "start-token-1", threadTitles: false },
+    ]);
+    expect(liveStatusStarts.get(hostId)).toBe("starts");
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
+  });
+
+  it("keeps the card of a computer in reach when names are hidden: the computer redraws it without them", async () => {
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { threadTitles: true });
+    const computer = connection({ push: CAN_SEND, delivery: "starts" });
+    const iphone = phone("ios", { startToken: "start-token-1" });
+
+    await open(iphone.permission, computer, preferences);
+    await act(async () => {
+      await preferences.set(hostId, { threadTitles: false });
+    });
+    await settle();
+
+    expect(computer.registrations).toEqual([
+      { version: 1, platform: "ios", pushToStartToken: "start-token-1", threadTitles: true },
+      { version: 1, platform: "ios", pushToStartToken: "start-token-1", threadTitles: false },
+    ]);
+    expect(iphone.setLiveStatusHosts).not.toHaveBeenCalledWith([]);
+    expect(iphone.endLiveStatus).not.toHaveBeenCalled();
+  });
+
+  it("ends the cards of a computer out of reach when names are hidden from it, until it hears", async () => {
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { threadTitles: true });
+    const answers = { push: CAN_SEND as unknown, delivery: "starts" as const, holds: false };
+    const computer = connection(answers);
+    const iphone = phone("ios", { startToken: "start-token-1" });
+
+    const { show } = await open(iphone.permission, computer, preferences);
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
+
+    // Out of reach, its card may go on showing the names: the system side
+    // stops following it, which ends that card and any it starts.
+    answers.holds = true;
+    await show({ ...computer, health: "unavailable" });
+    await act(async () => {
+      await preferences.set(hostId, { threadTitles: false });
+    });
+    await settle();
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([]);
+
+    // Once it answers a registration without them, it is followed again.
+    computer.answer();
+    await settle();
+    expect(computer.registrations.slice(1)).toEqual([
+      { version: 1, platform: "ios", pushToStartToken: "start-token-1", threadTitles: false },
+    ]);
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
   });
 });
 

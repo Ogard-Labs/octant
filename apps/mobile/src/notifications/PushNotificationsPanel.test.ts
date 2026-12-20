@@ -207,7 +207,7 @@ describe("live status in a computer's notification settings", () => {
     });
   });
 
-  it("turns live status off with the computer's notifications, and gives the choice back when they are turned on", async () => {
+  it("turns live status off with the computer's notifications, and gives that off back when they are turned on", async () => {
     const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
     expect(panel.liveStatusOn()).toBe(true);
 
@@ -219,6 +219,7 @@ describe("live status in a computer's notification settings", () => {
     await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
       hostId: liveHostId,
       liveStatus: false,
+      offWithNotifications: true,
       threadTitles: false,
     });
 
@@ -228,6 +229,23 @@ describe("live status in a computer's notification settings", () => {
     expect(panel.liveStatusOn()).toBe(true);
     await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
       hostId: liveHostId,
+      threadTitles: false,
+    });
+  });
+
+  it("keeps an off chosen with the switch when the computer's notifications go off and on again", async () => {
+    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(false);
+
+    await panel.press('[data-testid="mobile-push-clear"]');
+    await panel.press('[data-testid="mobile-push-enable"]');
+
+    expect(panel.container.querySelector('[data-testid="mobile-push-on"]')).toBeTruthy();
+    expect(panel.liveStatusOn()).toBe(false);
+    await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
+      hostId: liveHostId,
+      liveStatus: false,
       threadTitles: false,
     });
   });

@@ -50,6 +50,14 @@ function answeredStartToken(current: StartToken, token: string | undefined): Sta
     : { ready: true, ...(token === undefined ? {} : { token }) };
 }
 
+/** The set without one entry; the same object when it never held it. */
+function without(set: ReadonlySet<string>, entry: string): ReadonlySet<string> {
+  if (!set.has(entry)) return set;
+  const next = new Set(set);
+  next.delete(entry);
+  return next;
+}
+
 /**
  * Keeps the backup-excluded Agent Activity widget snapshot, per-computer Live Activities (iOS), and ongoing
  * notifications (Android) synchronized with the app's live session and
@@ -71,6 +79,10 @@ function answeredStartToken(current: StartToken, token: string | undefined): Sta
  *
  * Revoked, signed-out, or removed computers clear their Live Activity, ongoing
  * notification, live-status token, and widget rows immediately.
+ *
+ * A computer told to show thread names on a card it starts goes on doing so
+ * until it hears otherwise. While one the person has hidden them from cannot
+ * be reached, the system side stops following it, which ends its cards.
  */
 export function useLiveStatusSync(input: {
   readonly collections?: ReadonlyArray<ThreadCollection>;
@@ -128,6 +140,9 @@ export function useLiveStatusSync(input: {
   const [openings, setOpenings] = useState(0);
   // Bumped when a card's quiet time is up, so it is ended with nothing else happening.
   const [idleChecks, setIdleChecks] = useState(0);
+  // Computers told to show thread names on a card they start, until one
+  // answers a registration without them. Kept for this run of the app only.
+  const [namesTold, setNamesTold] = useState<ReadonlySet<string>>(new Set());
 
   const sequenceRef = useRef(0);
   const activeLiveHosts = useRef(new Map<string, { readonly threadTitles: boolean }>());
@@ -168,6 +183,19 @@ export function useLiveStatusSync(input: {
       platform: "ios" | "android",
     ): void => {
       lastSyncedLiveRegRef.current.set(hostId, registration);
+      // Counted from the moment it is sent, since an answer that is lost may
+      // still have been taken.
+      if (registration.startToken !== undefined && registration.threadTitles) {
+        setNamesTold((current) => (current.has(hostId) ? current : new Set(current).add(hostId)));
+      }
+      // An answer to the latest registration says what the computer now
+      // shows; one that refuses it says the computer sends nothing at all.
+      const heard = (refused: boolean) => {
+        if (lastSyncedLiveRegRef.current.get(hostId) !== registration) return;
+        if (refused || !registration.threadTitles) {
+          setNamesTold((current) => without(current, hostId));
+        }
+      };
       void registerMobileLiveStatusToken({
         transport,
         platform,
@@ -179,9 +207,13 @@ export function useLiveStatusSync(input: {
           : { pushToStartToken: registration.startToken }),
         threadTitles: registration.threadTitles,
       })
-        .then((receipt) => receipt.delivery ?? ("unanswered" as const))
+        .then((receipt) => {
+          heard(false);
+          return receipt.delivery ?? ("unanswered" as const);
+        })
         .catch((error: unknown) => {
           if (error instanceof MobileInboxFailure && error.category === "rejected") {
+            heard(true);
             // The computer follows no live status for this phone. Asking again
             // every half minute would change nothing: it is asked once per
             // connection and when the app comes forward, as its status is.
@@ -318,26 +350,49 @@ export function useLiveStatusSync(input: {
       liveTokensByHostRef.current.delete(hostId);
       lastSyncedLiveRegRef.current.delete(hostId);
       retryAtRef.current.delete(hostId);
+      retryAtRef.current.delete(`status ${hostId}`);
+      retryAtRef.current.delete(`clear ${hostId}`);
       askedRef.current.delete(hostId);
       clearedRef.current.delete(hostId);
       refusedRef.current.delete(hostId);
       liveStatusStarts.set(hostId, undefined);
+      setNamesTold((current) => without(current, hostId));
     };
 
-    // Clear any unauthorized or removed computer from Live Activities and widgets.
-    for (const hostId of activeLiveHosts.current.keys()) {
-      if (!activeHostIds.has(hostId)) {
-        activeLiveHosts.current.delete(hostId);
-        forgetSession(hostId);
-        void permission.endLiveStatus?.(hostId);
-        void permission.removeWidgetHost?.(hostId);
-      }
+    // Clear any unauthorized or removed computer from Live Activities and
+    // widgets, and forget what this phone told it, whoever drew its card: a
+    // computer paired again is then registered with at once.
+    const tracked = new Set([
+      ...activeLiveHosts.current.keys(),
+      ...lastSyncedLiveRegRef.current.keys(),
+      ...liveTokensByHostRef.current.keys(),
+      ...askedRef.current.keys(),
+      ...clearedRef.current.keys(),
+      ...refusedRef.current.keys(),
+      ...namesTold,
+    ]);
+    for (const hostId of tracked) {
+      if (activeHostIds.has(hostId)) continue;
+      activeLiveHosts.current.delete(hostId);
+      forgetSession(hostId);
+      void permission.endLiveStatus?.(hostId);
+      void permission.removeWidgetHost?.(hostId);
     }
     for (const hostId of unauthorizedHosts) {
       forgetSession(hostId);
       void permission.endLiveStatus?.(hostId);
       void permission.removeWidgetHost?.(hostId);
-      void preferences.remove(hostId);
+      // Signed out, or told so before the computer proved who it is, which
+      // can pass. Its thread name consent and a choice to follow it go. An off
+      // the person chose stays: with no choice, live status would be on again
+      // when the pairing returns.
+      const pref = prefList?.find((entry) => entry.hostId === hostId);
+      if (pref !== undefined && (pref.threadTitles || pref.liveStatus === true)) {
+        void preferences.set(hostId, {
+          threadTitles: false,
+          ...(pref.liveStatus === true ? { liveStatus: null } : {}),
+        });
+      }
     }
 
     const prefByHost = new Map((prefList ?? []).map((entry) => [entry.hostId, entry]));
@@ -352,12 +407,33 @@ export function useLiveStatusSync(input: {
             permission.available ? sendsByHost.get(hostId) : false,
           );
 
+    // Another computer's refresh or a preference change cannot renew a deadline.
+    const currentHosts = activeHosts.flatMap((host) => {
+      const source = transportForHost(host.hostId);
+      const readAt = source && currentLists.get(source);
+      return readAt !== undefined &&
+        health.some((entry) => entry.hostId === host.hostId && entry.kind === "ready")
+        ? [{ ...host, readAt }]
+        : [];
+    });
+    // A computer told to show thread names on a card it starts, which the
+    // person has hidden them from since, and which cannot be told now.
+    const namesUnheard = (hostId: string) =>
+      namesTold.has(hostId) &&
+      prefByHost.get(hostId)?.threadTitles !== true &&
+      !currentHosts.some((host) => host.hostId === hostId);
+
     if (prefList !== undefined) {
       // A card a computer starts arrives with Octant closed, so the system side
-      // keeps the computers that may have one. Only a choice to turn live
-      // status off, or the computer going, takes a computer out of it.
+      // keeps the computers that may have one. A choice to turn live status
+      // off, or the computer going, takes a computer out of it. So do names
+      // hidden from a computer that cannot be told: the system side then ends
+      // its cards, and any it starts, until it answers. The one it kept on
+      // its channel does not come back; its next card starts as usual.
       const followed = activeHosts
-        .filter((host) => prefByHost.get(host.hostId)?.liveStatus !== false)
+        .filter(
+          (host) => prefByHost.get(host.hostId)?.liveStatus !== false && !namesUnheard(host.hostId),
+        )
         .map((host) => host.hostId);
       followed.sort();
       const followedJson = JSON.stringify(followed);
@@ -485,15 +561,6 @@ export function useLiveStatusSync(input: {
       }
     }
 
-    // Another computer's refresh or a preference change cannot renew a deadline.
-    const currentHosts = activeHosts.flatMap((host) => {
-      const source = transportForHost(host.hostId);
-      const readAt = source && currentLists.get(source);
-      return readAt !== undefined &&
-        health.some((entry) => entry.hostId === host.hostId && entry.kind === "ready")
-        ? [{ ...host, readAt }]
-        : [];
-    });
     const snapshot = buildMobileWidgetSnapshot({
       arrangement,
       viewsByHost,
@@ -651,5 +718,6 @@ export function useLiveStatusSync(input: {
     startToken,
     openings,
     idleChecks,
+    namesTold,
   ]);
 }

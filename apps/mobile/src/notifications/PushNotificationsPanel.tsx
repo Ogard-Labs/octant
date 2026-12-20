@@ -353,9 +353,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       if (result.status === "registered") {
         props.onRegistrationChange?.();
         // Turning notifications off for this computer turned live status off
-        // with them. Turning them on gives the choice back, so live status is
-        // on again unless the switch below is used.
-        if (livePrefs.liveStatus === false) {
+        // with them. Turning them on gives back only that off, so live status
+        // is on again; an off chosen with the switch below stays.
+        const current = await livePrefsStore.get(props.transport.hostId);
+        if (current.liveStatus === false && current.offWithNotifications === true) {
           setLivePrefs(await livePrefsStore.set(props.transport.hostId, { liveStatus: null }));
         }
         // The panel's own "Notifications are on" line replaces Turn on; a
