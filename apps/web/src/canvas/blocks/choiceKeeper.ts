@@ -55,7 +55,7 @@ export function canvasChoiceKeeper(port: {
       ? {}
       : {
           record: async (block, response) => {
-            if (!canvasChoiceChoosesCandidate(block, response)) return [];
+            if (!canvasChoiceChoosesCandidate(block, response)) return undefined;
             const changes = response.answers.flatMap((answer): CanvasChoiceAnswerChange[] => {
               const question = block.questions.find((entry) => entry.id === answer.questionId);
               const choosesCandidate = (block.candidates ?? []).some(
@@ -77,9 +77,11 @@ export function canvasChoiceKeeper(port: {
             });
             // Another window may save an answer between the read and the
             // write; the host refuses that as stale, and this reads again once.
+            // A question an agent changed since the person read it pins
+            // nothing, and they are asked to choose again.
             for (let attempt = 0; attempt < 2; attempt += 1) {
               const before = await load(canvasId);
-              if (before.kind !== "ready") return [];
+              if (before.kind !== "ready") return undefined;
               const result = await revise({
                 kind: "canvas-choice-answers-revise",
                 canvasId,
@@ -88,11 +90,16 @@ export function canvasChoiceKeeper(port: {
               });
               if (result.kind === "accepted") {
                 const after = await load(canvasId);
-                return after.kind === "ready" ? canvasChoiceKeepOffers(block, after.answers) : [];
+                return {
+                  status: "recorded",
+                  offers:
+                    after.kind === "ready" ? canvasChoiceKeepOffers(block, after.answers) : [],
+                };
               }
-              if (result.denialCode !== "stale-version") return [];
+              if (result.denialCode === "question-changed") return { status: "question-changed" };
+              if (result.denialCode !== "stale-version") return undefined;
             }
-            return [];
+            return undefined;
           },
         }),
   };

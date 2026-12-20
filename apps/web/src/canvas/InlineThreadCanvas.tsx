@@ -446,8 +446,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         : {
             keep: {
               keep: async (offer) => (await choiceKeeper()).keep(offer),
-              record: async (block, response) =>
-                (await choiceKeeper()).record?.(block, response) ?? [],
+              record: async (block, response) => (await choiceKeeper()).record?.(block, response),
             },
           }),
       onSend: async (block, response) => {

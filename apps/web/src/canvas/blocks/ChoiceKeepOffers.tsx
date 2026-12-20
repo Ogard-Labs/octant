@@ -24,6 +24,15 @@ export interface CanvasChoiceKeepOffer {
 }
 
 /**
+ * What recording an answer sent whole came to: what it offers to keep, or
+ * that the question changed after the person read it, so nothing was pinned
+ * and they choose again to keep anything.
+ */
+export type CanvasChoiceRecorded =
+  | { readonly status: "recorded"; readonly offers: ReadonlyArray<CanvasChoiceKeepOffer> }
+  | { readonly status: "question-changed" };
+
+/**
  * Keeps what a chosen option stood for in the person's library. It is their
  * own act from their window: the host reads the answer and the Canvas under
  * that window's authority, and an agent never reaches it.
@@ -33,13 +42,14 @@ export interface CanvasChoiceKeep {
   /**
    * Records an answer sent whole as the person's saved answer, so the host
    * pins what its chosen options stand for as they send it, and resolves to
-   * what the recorded answer offers to keep. Absent where the window records
-   * no answers; a form that saves as the person picks needs none.
+   * what the recorded answer offers to keep, or to nothing when nothing was
+   * recorded. Absent where the window records no answers; a form that saves
+   * as the person picks needs none.
    */
   readonly record?: (
     block: CanvasChoiceBlock,
     response: QuestionnaireResponse,
-  ) => Promise<ReadonlyArray<CanvasChoiceKeepOffer>>;
+  ) => Promise<CanvasChoiceRecorded | undefined>;
 }
 
 /**
@@ -49,7 +59,7 @@ export interface CanvasChoiceKeep {
  * what the block's options name now never enters into it.
  */
 export function canvasChoiceKeepOffers(
-  block: Pick<CanvasChoiceBlock, "blockId" | "questions">,
+  block: Pick<CanvasChoiceBlock, "blockId" | "questions" | "candidates">,
   answers: ReadonlyArray<CanvasChoiceAnswer>,
 ): ReadonlyArray<CanvasChoiceKeepOffer> {
   return canvasChoiceFormState(block, answers).questions.flatMap(({ answer }) =>

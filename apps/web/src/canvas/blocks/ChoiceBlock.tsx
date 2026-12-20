@@ -13,7 +13,7 @@ import {
   canvasChoiceKeepOffers,
   ChoiceKeepOffers,
   type CanvasChoiceKeep,
-  type CanvasChoiceKeepOffer,
+  type CanvasChoiceRecorded,
 } from "./ChoiceKeepOffers";
 import { useCanvasChoiceAnswers, type CanvasChoiceAnswersPort } from "./useCanvasChoiceAnswers";
 
@@ -22,6 +22,7 @@ export type {
   CanvasChoiceKeep,
   CanvasChoiceKeepOffer,
   CanvasChoiceKeepResult,
+  CanvasChoiceRecorded,
 } from "./ChoiceKeepOffers";
 
 export type CanvasChoiceSendResult =
@@ -118,13 +119,40 @@ async function recordForKeeping(
   keep: CanvasChoiceKeep | undefined,
   block: CanvasChoiceBlock,
   response: QuestionnaireResponse,
-): Promise<ReadonlyArray<CanvasChoiceKeepOffer>> {
-  if (keep?.record === undefined || !canvasChoiceChoosesCandidate(block, response)) return [];
+): Promise<CanvasChoiceRecorded | undefined> {
+  if (keep?.record === undefined || !canvasChoiceChoosesCandidate(block, response)) {
+    return undefined;
+  }
   try {
     return await keep.record(block, response);
   } catch {
-    return [];
+    return undefined;
   }
+}
+
+/**
+ * What a sent choice offers to keep. When the question changed before the
+ * answer was recorded, nothing was pinned, and a short note says to choose
+ * again rather than leaving the person to wonder why no Keep appears.
+ */
+function SentChoiceKeeps(props: {
+  readonly recorded: CanvasChoiceRecorded | undefined;
+  readonly keep: CanvasChoiceKeep | undefined;
+}) {
+  const { recorded, keep } = props;
+  if (recorded === undefined || keep === undefined) return null;
+  if (recorded.status === "question-changed") {
+    return (
+      <p
+        className="canvas-choice__sent-note"
+        role="status"
+        data-testid="canvas-choice-choose-again"
+      >
+        The options changed before this was sent. Choose again to keep a look or template.
+      </p>
+    );
+  }
+  return <ChoiceKeepOffers offers={recorded.offers} keep={keep} />;
 }
 
 /** A choice sent whole, and once it is sent, the looks and templates it chose. */
@@ -135,9 +163,7 @@ function SendableChoice(props: {
   const { block, runtime } = props;
   // What the recorded answer offers to keep. The host pinned each option's
   // Canvas and version with the answer, so a later revision never changes it.
-  const [sentOffers, setSentOffers] = useState<ReadonlyArray<CanvasChoiceKeepOffer> | undefined>(
-    undefined,
-  );
+  const [recorded, setRecorded] = useState<CanvasChoiceRecorded | undefined>(undefined);
   const questionnaire = { allowComment: false, questions: block.questions };
   return (
     <div className="canvas-choice" data-state="can-send">
@@ -151,16 +177,14 @@ function SendableChoice(props: {
           // The card only enables Send for an answer this same rule admits.
           const validated = validateCanvasChoiceAnswer(questionnaire, encoded);
           if (validated.status === "invalid") return { refused: validated.message };
-          const offers = await recordForKeeping(runtime.keep, block, validated.response);
+          const outcome = await recordForKeeping(runtime.keep, block, validated.response);
           const result = await runtime.onSend(block, validated.response);
           if (result.status !== "sent") return { refused: result.message };
-          setSentOffers(offers);
+          setRecorded(outcome);
           return true;
         }}
       />
-      {sentOffers === undefined || runtime.keep === undefined ? null : (
-        <ChoiceKeepOffers offers={sentOffers} keep={runtime.keep} />
-      )}
+      <SentChoiceKeeps recorded={recorded} keep={runtime.keep} />
     </div>
   );
 }
@@ -181,9 +205,7 @@ function InlineQuickReplyChoice(props: {
   const [customText, setCustomText] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentSummary, setSentSummary] = useState<string | undefined>(undefined);
-  const [sentOffers, setSentOffers] = useState<ReadonlyArray<CanvasChoiceKeepOffer> | undefined>(
-    undefined,
-  );
+  const [recorded, setRecorded] = useState<CanvasChoiceRecorded | undefined>(undefined);
   const [refusedMessage, setRefusedMessage] = useState<string | undefined>(undefined);
 
   const allowCustom = question.allowCustom !== false;
@@ -246,7 +268,7 @@ function InlineQuickReplyChoice(props: {
     setBusy(true);
     setRefusedMessage(undefined);
     try {
-      const offers = await recordForKeeping(runtime.keep, block, validated.response);
+      const outcome = await recordForKeeping(runtime.keep, block, validated.response);
       const result = await runtime.onSend(block, validated.response);
       if (result.status === "sent") {
         const chosenLabels = customOpen
@@ -256,7 +278,7 @@ function InlineQuickReplyChoice(props: {
               .map((option) => option.label)
               .join(", ");
         setSentSummary(chosenLabels || "Sent");
-        setSentOffers(offers);
+        setRecorded(outcome);
       } else {
         setRefusedMessage(result.message);
       }
@@ -351,9 +373,7 @@ function InlineQuickReplyChoice(props: {
           Sent to {runtime.threadLabel}: {sentSummary}
         </p>
       )}
-      {sentOffers === undefined || runtime.keep === undefined ? null : (
-        <ChoiceKeepOffers offers={sentOffers} keep={runtime.keep} />
-      )}
+      <SentChoiceKeeps recorded={recorded} keep={runtime.keep} />
       {refusedMessage === undefined ? null : (
         <OctantAlert tone="warning">{refusedMessage}</OctantAlert>
       )}

@@ -353,7 +353,7 @@ describe("a choice whose options stand for looks and templates", () => {
     const steps: string[] = [];
     const record = vi.fn(async () => {
       steps.push("record");
-      return [calmOffer("look"), calmOffer("template")];
+      return { status: "recorded" as const, offers: [calmOffer("look"), calmOffer("template")] };
     });
     const keep = vi.fn(async (offer: CanvasChoiceKeepOffer) => ({
       status: "kept" as const,
@@ -395,7 +395,10 @@ describe("a choice whose options stand for looks and templates", () => {
       kind: "can-send" as const,
       threadLabel: "the Chat thread",
       onSend: async () => ({ status: "sent" as const }),
-      keep: { keep, record: async () => [calmOffer("look")] },
+      keep: {
+        keep,
+        record: async () => ({ status: "recorded" as const, offers: [calmOffer("look")] }),
+      },
     };
     const { rerender } = render(<ChoiceBlock block={looks} runtime={runtime} />);
     await user.click(screen.getByRole("radio", { name: /Calm/ }));
@@ -463,7 +466,7 @@ describe("a choice whose options stand for looks and templates", () => {
           kind: "can-send",
           threadLabel: "the Chat thread",
           onSend: async () => ({ status: "sent" }),
-          keep: { keep, record: async () => [bold] },
+          keep: { keep, record: async () => ({ status: "recorded" as const, offers: [bold] }) },
         }}
       />,
     );
@@ -474,6 +477,34 @@ describe("a choice whose options stand for looks and templates", () => {
     await user.click(screen.getByRole("button", { name: "Keep this look" }));
     expect(await screen.findByText("That look does not pass its checks.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep this look" })).toBeEnabled();
+  });
+
+  it("sends, and says to choose again, when the options changed before the answer was recorded", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => ({ status: "sent" as const }));
+    const runtime = {
+      kind: "can-send" as const,
+      threadLabel: "the Chat thread",
+      onSend,
+      keep: { keep: vi.fn(), record: async () => ({ status: "question-changed" as const }) },
+    };
+    const note =
+      "The options changed before this was sent. Choose again to keep a look or template.";
+    const { unmount } = render(<ChoiceBlock block={looks} runtime={runtime} />);
+    await user.click(screen.getByRole("radio", { name: /Calm/ }));
+    await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+    expect(await screen.findByText(note)).toHaveAttribute("role", "status");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("list", { name: "Keep what you chose" })).not.toBeInTheDocument();
+    unmount();
+
+    render(<ChoiceBlock block={looks} placement="thread" runtime={runtime} />);
+    await user.click(screen.getByTestId("canvas-choice-option-calm"));
+    await user.click(screen.getByTestId("canvas-choice-send"));
+    expect(await screen.findByText(note)).toHaveAttribute("role", "status");
+    expect(onSend).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("canvas-choice-sent")).toHaveTextContent("Sent to the Chat thread");
+    expect(screen.queryByRole("list", { name: "Keep what you chose" })).not.toBeInTheDocument();
   });
 
   it("offers from the saved answers' pins after a remount, for questions as they read now", async () => {
@@ -608,10 +639,10 @@ describe("a choice whose options stand for looks and templates", () => {
       version: 1,
       answers: [{ questionId: "look", selectedOptionIds: ["calm"] }],
     };
-    expect(await keeper.record?.(looks, response)).toEqual([
-      calmOffer("look"),
-      calmOffer("template"),
-    ]);
+    expect(await keeper.record?.(looks, response)).toEqual({
+      status: "recorded",
+      offers: [calmOffer("look"), calmOffer("template")],
+    });
     expect(revise).toHaveBeenCalledTimes(2);
     expect(revise).toHaveBeenLastCalledWith({
       kind: "canvas-choice-answers-revise",
@@ -637,6 +668,20 @@ describe("a choice whose options stand for looks and templates", () => {
         message: "This question changed.",
       }),
     });
-    expect(await refusing.record?.(looks, response)).toEqual([]);
+    // The question changed after the person read it: nothing was pinned, so
+    // they are asked to choose again.
+    expect(await refusing.record?.(looks, response)).toEqual({ status: "question-changed" });
+    const declining = canvasChoiceKeeper({
+      canvasId: formId,
+      change: vi.fn() as never,
+      load: async () => savedAnswers([]),
+      revise: async () => ({
+        kind: "denied",
+        denialCode: "invalid-answer",
+        message: "Choose one option.",
+      }),
+    });
+    // Any other refusal records nothing and offers nothing.
+    expect(await declining.record?.(looks, response)).toBeUndefined();
   });
 });
