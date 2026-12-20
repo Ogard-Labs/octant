@@ -769,7 +769,9 @@ happens to run in. These commands are the program's own management commands, run
 variable and the same pass-through list the account's launch uses, no inherited
 provider keys), no input, a 45 second limit for a list and 120 seconds for a
 change, and 64 KiB of output, scrubbed of the secret before it is returned or
-logged.
+logged. A successful list reads only standard output so a warning on standard
+error cannot corrupt a valid provider response. Failed lists and change
+commands retain diagnostics from both streams.
 
 For an enabled Codex HTTP server that reports `not_logged_in`, the person can
 review `codex mcp login <name>` in that same account and choose **Continue in
