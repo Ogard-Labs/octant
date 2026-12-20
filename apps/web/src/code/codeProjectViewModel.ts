@@ -1,3 +1,4 @@
+import type { ProjectType } from "@octant/contracts/projects";
 import type { MobileThreadViews } from "@octant/contracts/shell";
 import {
   DEFAULT_PROJECT_VIEW_FILTERS,
@@ -38,6 +39,7 @@ export type {
 
 export const CODE_PROJECT_VIEWS_STORAGE_KEY = "octant.code.project-views.v1";
 export const WORK_PROJECT_VIEWS_STORAGE_KEY = "octant.work.project-views.v1";
+export const ALL_PROJECT_VIEWS_STORAGE_KEY = "octant.all.project-views.v1";
 export const ALL_CODE_PROJECTS_VIEW_ID = "all";
 export const ALL_CODE_PROJECTS_VIEW_NAME = "All Projects";
 
@@ -84,6 +86,7 @@ export const DEFAULT_CODE_PROJECT_VIEW_COLOR: CodeProjectViewColor = "neutral";
 
 export const CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY = "octant.code.project-view-preferences.v1";
 export const WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY = "octant.work.project-view-preferences.v1";
+export const ALL_PROJECT_VIEW_PREFERENCES_STORAGE_KEY = "octant.all.project-view-preferences.v1";
 
 export interface CodeProjectView {
   readonly id: string;
@@ -91,6 +94,8 @@ export interface CodeProjectView {
   readonly projectIds: ReadonlyArray<string>;
   readonly icon: CodeProjectViewIcon;
   readonly color: CodeProjectViewColor;
+  /** Supplied by the host, independently of its explicit Project selection. */
+  readonly sharedMode?: ProjectType | "all";
   /** Omitted on legacy views; readers apply DEFAULT_PROJECT_VIEW_FILTERS. */
   readonly filters?: ProjectViewFilters;
 }
@@ -118,7 +123,7 @@ export interface ProjectViewPreferences {
   readonly filters: ProjectViewFilters;
 }
 
-export type ProjectViewMode = "code" | "work";
+export type ProjectViewMode = "code" | "work" | "all";
 
 export interface SharedProjectViews {
   readonly views: MobileThreadViews | undefined;
@@ -126,6 +131,79 @@ export interface SharedProjectViews {
 }
 
 export const SHARED_VIEW_PREFIX = "shared:";
+
+// Use the host's name comparison. Suffixes belong to this list, never to a
+// shared filter on a paired device.
+function projectViewNames() {
+  const used = new Map([[ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase(), 1]]);
+  return (name: string, shared = false) => {
+    const key = name.normalize().toLowerCase();
+    const base = shared && used.has(key) ? name + " · Shared" : name;
+    const stem = base.normalize().toLowerCase();
+    let count = (used.get(stem) ?? 0) + 1;
+    if (count > 1) {
+      while (used.has(`${stem} (${count})`)) count++;
+      used.set(`${stem} (${count})`, 1);
+    }
+    used.set(stem, count);
+    return count === 1 ? base : `${base} (${count})`;
+  };
+}
+
+function combineSharedPresentation(
+  preferred: CodeProjectView,
+  other: CodeProjectView,
+): CodeProjectView {
+  const filters =
+    preferred.filters && other.filters
+      ? combineProjectViewFilters(preferred.filters, other.filters)
+      : (preferred.filters ?? other.filters);
+  return {
+    ...preferred,
+    icon: preferred.icon === DEFAULT_CODE_PROJECT_VIEW_ICON ? other.icon : preferred.icon,
+    color: preferred.color === DEFAULT_CODE_PROJECT_VIEW_COLOR ? other.color : preferred.color,
+    ...(filters ? { filters } : {}),
+  };
+}
+
+function combineProjectViews(
+  code: CodeProjectViewState,
+  work: CodeProjectViewState,
+): CodeProjectViewState {
+  const views = new Map<string, CodeProjectView>();
+  const ids = new Set([...code.views, ...work.views].map((view) => view.id));
+  const nameFor = projectViewNames();
+  const selected = new Set<string>();
+  for (const source of [code, work]) {
+    for (const view of source.views) {
+      let id = view.id;
+      const active = source.activeViewId === id;
+      const existing = views.get(id);
+      if (id.startsWith(SHARED_VIEW_PREFIX)) {
+        // One host filter can have a local presentation in both stores.
+        if (!existing) views.set(id, view);
+        else if (active && !selected.has(id)) {
+          views.set(id, combineSharedPresentation(view, existing));
+        } else views.set(id, combineSharedPresentation(existing, view));
+      } else {
+        if (existing) {
+          do {
+            id = "work:" + id;
+          } while (ids.has(id));
+          ids.add(id);
+        }
+        views.set(id, { ...view, id, name: nameFor(view.name) });
+      }
+      if (active) selected.add(id);
+    }
+  }
+  // Neither old selection wins when both lists had a different view open.
+  const [only] = selected;
+  return {
+    activeViewId: selected.size === 1 && only ? only : ALL_CODE_PROJECTS_VIEW_ID,
+    views: [...views.values()],
+  };
+}
 
 // Only the computer supplies the names and membership of its shared views.
 // A local copy holds the selection, swatch, icon and extra sidebar filters.
@@ -137,16 +215,17 @@ export function withSharedProjectViews(
 ): CodeProjectViewState {
   const views: CodeProjectView[] = [];
   const presentations = new Map<string, CodeProjectView>();
+  const nameFor = mode === "all" ? projectViewNames() : undefined;
   for (const view of local.views) {
     if (view.id.startsWith(SHARED_VIEW_PREFIX)) presentations.set(view.id, view);
-    else views.push(view);
+    else views.push(nameFor ? { ...view, name: nameFor(view.name) } : view);
   }
-  // A mixed view can appear in both lists. Match membership against this
-  // list, but retain the host's complete set of Projects for editing.
+  // Match membership against this list, but retain the host's complete
+  // selection for editing, including Projects this window cannot list.
   let projectIds: ReadonlySet<string> | undefined;
   for (const filter of shared?.filters ?? []) {
     if (!filter.id || !filter.projectIds.length || filter.mode === "coordinators") continue;
-    if (filter.mode === "all") {
+    if (mode === "all" || filter.mode === "all") {
       const available = (projectIds ??= new Set(projects.map((project) => project.id)));
       if (!filter.projectIds.some((id) => available.has(id))) continue;
     } else if ((filter.mode === "code") !== (mode === "code")) continue;
@@ -156,11 +235,13 @@ export function withSharedProjectViews(
       color: DEFAULT_CODE_PROJECT_VIEW_COLOR,
       ...presentations.get(id),
       id,
-      name:
-        filter.name.toLowerCase() === ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase()
+      name: nameFor
+        ? nameFor(filter.name, true)
+        : filter.name.toLowerCase() === ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase()
           ? filter.name + " · Shared"
           : filter.name,
       projectIds: filter.projectIds,
+      ...(mode === "all" ? { sharedMode: filter.mode } : {}),
     });
   }
   return {
@@ -172,13 +253,24 @@ export function withSharedProjectViews(
 }
 
 function projectViewStorageKey(mode: ProjectViewMode): string {
+  if (mode === "all") return ALL_PROJECT_VIEWS_STORAGE_KEY;
   return mode === "code" ? CODE_PROJECT_VIEWS_STORAGE_KEY : WORK_PROJECT_VIEWS_STORAGE_KEY;
 }
 
 function projectViewPreferencesStorageKey(mode: ProjectViewMode): string {
+  if (mode === "all") return ALL_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
   return mode === "code"
     ? CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY
     : WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
+}
+
+function readStoredValue(storage: Pick<Storage, "getItem">, key: string): unknown {
+  try {
+    const raw = storage.getItem(key);
+    return raw ? JSON.parse(raw) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function defaultCodeProjectViewState(): CodeProjectViewState {
@@ -196,13 +288,18 @@ export function readProjectViewState(
   storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
 ): CodeProjectViewState {
   if (storage === undefined) return defaultCodeProjectViewState();
-  try {
-    const raw = storage.getItem(projectViewStorageKey(mode));
-    if (raw === null || raw.trim() === "") return defaultCodeProjectViewState();
-    return normalizeCodeProjectViewState(JSON.parse(raw));
-  } catch {
-    return defaultCodeProjectViewState();
+  const saved = readStoredValue(storage, projectViewStorageKey(mode));
+  // Reads are side-effect free. Even a deliberately empty list wins once saved.
+  if (
+    mode !== "all" ||
+    (saved && typeof saved === "object" && "views" in saved && Array.isArray(saved.views))
+  ) {
+    return normalizeCodeProjectViewState(saved);
   }
+  return combineProjectViews(
+    readProjectViewState("code", storage),
+    readProjectViewState("work", storage),
+  );
 }
 
 export function writeCodeProjectViewState(
@@ -226,7 +323,7 @@ export function writeProjectViewState(
           ...state,
           views: state.views.map((view) =>
             view.id.startsWith(SHARED_VIEW_PREFIX)
-              ? { ...view, name: "Shared", projectIds: [] }
+              ? { ...view, name: "Shared", projectIds: [], sharedMode: undefined }
               : view,
           ),
         }),
@@ -241,21 +338,46 @@ export function defaultProjectViewPreferences(): ProjectViewPreferences {
   return { filters: DEFAULT_PROJECT_VIEW_FILTERS };
 }
 
+function combineProjectViewFilters(
+  preferred: ProjectViewFilters,
+  other: ProjectViewFilters,
+): ProjectViewFilters {
+  // Carry across non-default choices from either list. A multi-selection
+  // keeps both sets, while a single sort or grouping needs one winner.
+  const defaults = DEFAULT_PROJECT_VIEW_FILTERS;
+  const activitySource =
+    preferred.activity === defaults.activity &&
+    (other.activity !== defaults.activity || !preferred.activityRange)
+      ? other
+      : preferred;
+  return normalizeProjectViewFilters({
+    lifecycle: preferred.lifecycle === defaults.lifecycle ? other.lifecycle : preferred.lifecycle,
+    environmentIds: [...preferred.environmentIds, ...other.environmentIds],
+    statuses: [...(preferred.statuses ?? []), ...(other.statuses ?? [])],
+    showEmptyProjects: preferred.showEmptyProjects && other.showEmptyProjects,
+    grouping: preferred.grouping === defaults.grouping ? other.grouping : preferred.grouping,
+    sorting: preferred.sorting === defaults.sorting ? other.sorting : preferred.sorting,
+    activity: activitySource.activity,
+    activityRange: activitySource.activityRange,
+  });
+}
+
 export function readProjectViewPreferences(
   mode: ProjectViewMode,
   storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
 ): ProjectViewPreferences {
   if (storage === undefined) return defaultProjectViewPreferences();
-  try {
-    const raw = storage.getItem(projectViewPreferencesStorageKey(mode));
-    if (raw === null || raw.trim() === "") return defaultProjectViewPreferences();
-    const value: unknown = JSON.parse(raw);
-    if (value === null || typeof value !== "object") return defaultProjectViewPreferences();
-    const record = value as { readonly filters?: unknown };
-    return { filters: normalizeProjectViewFilters(record.filters) };
-  } catch {
-    return defaultProjectViewPreferences();
+  const saved = readStoredValue(storage, projectViewPreferencesStorageKey(mode));
+  if (saved && typeof saved === "object" && "filters" in saved) {
+    return { filters: normalizeProjectViewFilters(saved.filters) };
   }
+  if (mode !== "all") return defaultProjectViewPreferences();
+  return {
+    filters: combineProjectViewFilters(
+      readProjectViewPreferences("code", storage).filters,
+      readProjectViewPreferences("work", storage).filters,
+    ),
+  };
 }
 
 export function writeProjectViewPreferences(
@@ -349,7 +471,7 @@ export function selectCodeProjectView(
   });
 }
 
-export function visibleCodeProjects<T extends { readonly id: string }>(
+export function visibleCodeProjects<T extends { readonly id: string; readonly type?: string }>(
   projects: ReadonlyArray<T>,
   state: CodeProjectViewState,
 ): ReadonlyArray<T> {
@@ -358,7 +480,12 @@ export function visibleCodeProjects<T extends { readonly id: string }>(
   const active = normalized.views.find((view) => view.id === normalized.activeViewId);
   if (active === undefined) return projects;
   const allowed = new Set(active.projectIds);
-  return projects.filter((project) => allowed.has(String(project.id)));
+  const mode = active.sharedMode;
+  return projects.filter(
+    (project) =>
+      allowed.has(String(project.id)) &&
+      (mode === undefined || mode === "all" || project.type === undefined || project.type === mode),
+  );
 }
 
 /**
@@ -442,6 +569,7 @@ function normalizeView(value: unknown): CodeProjectView | undefined {
     readonly id?: unknown;
     readonly name?: unknown;
     readonly projectIds?: unknown;
+    readonly sharedMode?: unknown;
     readonly icon?: unknown;
     readonly color?: unknown;
     readonly filters?: unknown;
@@ -498,12 +626,17 @@ function normalizeView(value: unknown): CodeProjectView | undefined {
           activityRange: record.activityRange,
         });
   const filters = normalizeProjectViewFilters(legacyFilters);
+  const mode = record.sharedMode;
   return {
     id: record.id,
     name,
     projectIds,
     icon: icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
     color: color ?? DEFAULT_CODE_PROJECT_VIEW_COLOR,
+    ...(record.id.startsWith(SHARED_VIEW_PREFIX) &&
+    (mode === "all" || mode === "code" || mode === "work" || mode === "chat")
+      ? { sharedMode: mode }
+      : {}),
     ...(legacyFilters === undefined ? {} : { filters }),
   };
 }
