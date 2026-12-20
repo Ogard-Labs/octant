@@ -5169,8 +5169,12 @@ and the existing persistent private-listener workflow is preserved unchanged).
   Concurrent opens for the same server share one runtime.
 - **Forwarding & disconnect lifecycle:** Each session exposes a fixed local
   `127.0.0.1` port forwarded exclusively to `127.0.0.1:<remotePort>` over SSH
-  (`ssh -W`), tracking all spawned child processes and tearing down both tunnel
-  and temporary directory on interrupted bootstrap. On disconnect:
+  (`ssh -W`). HTTP requests and WebSocket upgrades must use the advertised
+  local address and port in a single `Host` header. The forward substitutes
+  the verified remote loopback address and port for that header. The target
+  still checks the listener address, origin and credentials. The session tracks
+  its SSH processes and removes the tunnel and temporary directory on
+  interrupted bootstrap. On disconnect:
   - Remaining attached clients keep the session connected.
   - A `pre-existing` host is **never** stopped; only the local forward closes.
   - A `temporary-ssh` runtime is **never** killed while `activeAgentCount > 0`;
