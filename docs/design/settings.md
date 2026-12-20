@@ -1677,7 +1677,9 @@ the count it qualifies (on a line of its own it read as a stray note); when ever
 request was exact it says **All measured exactly**, since "4 exact" alone left the
 reader to ask of what. Requests' filters read their empty value as **Any
 provider**, **Any model**, **Any computer** (an id placeholder asked for a value
-nobody knows), and its dates use the app's one date field. The state of a read rides
+nobody knows), and its dates use the app's one date field. Each filter is a field at
+the page's 28px with the field's own inset, as every Settings field is; at 34px with
+a 16px inset they were the one place on the page a control stood over the rest. The state of a read rides
 on one line in the 24px between the toolbar and Overview, so an empty state
 leaves no gap there. A period change replaces the query, cancels the previous read, and cannot
 render a late result under the new period. A refresh keeps the previous reading
@@ -1722,7 +1724,9 @@ other three tabs kept the page kit's grey label. A
 section's own actions (**Refresh**, **Import suite**) end on the rows' control
 edge too. Filters that match nothing keep the filters where they stand and say
 **No usage matches.** in the line where the tables were, with **Clear filters**
-as its link, as every no-match does; a titled empty state with a sentence and an
+as its link, as every no-match in Settings does: one grey line as a one-row group,
+the link beside the sentence (under it on a line of its own, the link read as a
+second, indented paragraph); a titled empty state with a sentence and an
 outline button was an older look. A dated reading (Provider limits' last update, Octant health's peaks)
 uses the short date, the full date in the tooltip. History leads with the total and provider
 list beside a daily chart. A period with no recorded request says so once, as

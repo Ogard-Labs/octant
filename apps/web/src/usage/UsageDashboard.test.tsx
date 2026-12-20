@@ -384,8 +384,14 @@ describe("UsageDashboard", () => {
     expect(screen.getByText("Refreshing usage data…")).toBeInTheDocument();
     resolveNext?.(emptyResponse());
     await waitFor(() => expect(screen.getByText("No usage matches.")));
-    // The one way back is the line's link, and it clears every filter.
-    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+    // The line is the one every no-match in Settings draws, and the one way
+    // back is the link inside it, which clears every filter.
+    const line = screen.getByText("No usage matches.");
+    expect(line).toHaveClass("setempty");
+    expect(within(line).getByRole("button", { name: "Clear filters" })).toHaveAttribute(
+      "data-variant",
+      "link",
+    );
   });
 
   it("does not let an older filter response overwrite the newest result", async () => {

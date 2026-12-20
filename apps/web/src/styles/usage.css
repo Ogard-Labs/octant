@@ -54,14 +54,15 @@
   font-size: var(--oct-text-detail);
 }
 
-/* The .input/.select recipes paint the filter controls; the dense filter
-   grid keeps the small control height and type size. */
+/* A filter is a field like any other on the page: the shared field's own
+   height and inset, at the size every Settings field reads at. The grid only
+   gives it its column. The older recipe classes drew these eleven at 34px
+   with a 16px inset, the one place on the page a control stood over 28px. */
 .usage-dashboard__text-input,
 .usage-dashboard__select {
   min-width: 0;
   width: 100%;
-  min-height: var(--oct-control-height-sm);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
 /* ── Totals: one row of labelled numbers, not tiles ─────────────────── */

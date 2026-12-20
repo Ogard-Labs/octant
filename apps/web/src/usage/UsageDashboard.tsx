@@ -30,7 +30,7 @@ import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { SettingsFold } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
 import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
@@ -373,17 +373,16 @@ export function UsageDashboard(props: UsageDashboardProps) {
         data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? (
           hasFilter ? (
             // Filters with no match keep the filters where they stand and say
-            // so in one line, with the one way back as a link, as every
-            // no-match does.
-            <OctantEmpty
-              layout="line"
-              action={
+            // so as every no-match in Settings does: one grey line as a
+            // one-row group, the one way back as the link in it.
+            <div className="settings-card-section settings-card-section--open">
+              <SettingsEmptyRow>
+                No usage matches.{" "}
                 <OctantButton onClick={() => setFilter({})} type="button" variant="link">
                   Clear filters
                 </OctantButton>
-              }
-              title="No usage matches."
-            />
+              </SettingsEmptyRow>
+            </div>
           ) : (
             <OctantEmpty
               layout="line"
@@ -616,7 +615,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Provider</span>
         <OctantInput
           aria-label="Filter by provider instance id"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) =>
             update(
               "providerInstanceId",
@@ -634,7 +633,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Model</span>
         <OctantInput
           aria-label="Filter by model id"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) =>
             update(
               "modelId",
@@ -652,7 +651,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Computer</span>
         <OctantInput
           aria-label="Filter by computer ID"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) =>
             update(
               "hostId",
@@ -670,7 +669,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Mode</span>
         <OctantSelectField
           aria-label="Filter by mode"
-          className="usage-dashboard__select select window-no-drag"
+          className="usage-dashboard__select window-no-drag"
           onValueChange={(value) =>
             update("mode", value === "" ? undefined : (value as UsageQueryFilter["mode"]))
           }
@@ -685,7 +684,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Project</span>
         <OctantInput
           aria-label="Filter by project id"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) =>
             update(
               "projectId",
@@ -703,7 +702,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Thread</span>
         <OctantInput
           aria-label="Filter by thread id"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) => {
             const value = event.currentTarget.value.trim();
             if (value === "") {
@@ -724,7 +723,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Request shape</span>
         <OctantInput
           aria-label="Filter by request shape"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) =>
             update(
               "requestShape",
@@ -742,7 +741,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Quality</span>
         <OctantSelectField
           aria-label="Filter by measurement quality"
-          className="usage-dashboard__select select window-no-drag"
+          className="usage-dashboard__select window-no-drag"
           onValueChange={(value) =>
             update("quality", value === "" ? undefined : (value as UsageQueryFilter["quality"]))
           }
@@ -757,7 +756,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>Category</span>
         <OctantSelectField
           aria-label="Filter by context category"
-          className="usage-dashboard__select select window-no-drag"
+          className="usage-dashboard__select window-no-drag"
           onValueChange={(value) =>
             update("category", value === "" ? undefined : (value as ContextEntryCategory))
           }
@@ -775,7 +774,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>From date</span>
         <OctantInput
           aria-label="Usage from date"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) => updateDate("from", event.currentTarget.value)}
           type="date"
           value={dateInputValue(filter.from)}
@@ -785,7 +784,7 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <span>To date</span>
         <OctantInput
           aria-label="Usage to date"
-          className="usage-dashboard__text-input input window-no-drag"
+          className="usage-dashboard__text-input window-no-drag"
           onChange={(event) => updateDate("to", event.currentTarget.value)}
           type="date"
           value={dateInputValue(filter.to)}
