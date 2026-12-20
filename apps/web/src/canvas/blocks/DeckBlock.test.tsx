@@ -81,7 +81,7 @@ describe("deck", () => {
     const user = userEvent.setup();
     render(<CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }} />);
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     expect(within(player).getByText("1 / 2")).toBeInTheDocument();
     expect(within(player).getByRole("tree", { name: "Search" })).toBeInTheDocument();
     // The first slide's notes, once the presenter turns them on.
@@ -107,7 +107,7 @@ describe("deck named by its document", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck review" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck review" });
     expect(within(player).getByText("Launch deck review")).toBeInTheDocument();
   });
 });
@@ -117,7 +117,7 @@ describe("deck keys and edges", () => {
     const user = userEvent.setup();
     render(<CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }} />);
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.click(within(player).getByRole("button", { name: "Next slide" }));
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
     await user.keyboard("{ArrowLeft}");
@@ -142,7 +142,7 @@ describe("deck keys and edges", () => {
       </div>,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.keyboard("{ArrowRight}");
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
   });
@@ -156,7 +156,7 @@ describe("deck keys and edges", () => {
       </>,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     const field = screen.getByRole("textbox", { name: "Search the page", hidden: true });
     // The key goes to the field itself. Focusing the field and then typing
     // left the outcome to whether the open player had taken focus back yet:
@@ -209,7 +209,7 @@ describe("deck slide variants", () => {
     // The list names the variant the slide shows, not just the block's title.
     expect(screen.getByText("Search — Empty")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     // The presented tree is the Empty variant's own nodes.
     expect(within(player).getByRole("tree", { name: "Empty: Search" })).toBeInTheDocument();
   });
@@ -276,7 +276,7 @@ describe("deck builds and transitions", () => {
       <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     expect(within(player).getByText("Build 0 of 1")).toBeInTheDocument();
     expect(shownSeries(player)).toHaveAttribute("data-build-state", "hidden");
     await user.click(within(player).getByRole("button", { name: "Next slide" }));
@@ -300,7 +300,7 @@ describe("deck builds and transitions", () => {
       <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    let player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    let player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.keyboard(" ");
     await user.keyboard(" ");
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
@@ -316,7 +316,7 @@ describe("deck builds and transitions", () => {
       <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.keyboard(" ");
     await user.keyboard(" ");
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
@@ -353,7 +353,7 @@ describe("deck presenter view", () => {
       <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.click(within(player).getByRole("button", { name: "Presenter view" }));
     expect(open).toHaveBeenCalledWith("", "octant-present-audience", expect.any(String));
     expect(within(player).getByRole("button", { name: "Presenter view" })).toHaveAttribute(
@@ -380,7 +380,7 @@ describe("deck presenter view", () => {
       <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, dressedDeck] }} />,
     );
     await user.click(screen.getByRole("button", { name: /Present/ }));
-    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.click(within(player).getByRole("button", { name: "Presenter view" }));
     expect(within(player).getByRole("status")).toHaveTextContent(
       "The audience window could not open.",
