@@ -333,7 +333,22 @@
   white-space: nowrap;
 }
 
-.usage-dashboard__table tbody tr {
+/* The line over a row is each cell's own top edge, on separate borders. A
+   collapsed row border is painted in runs that are not snapped to the pixel
+   grid: in a row that starts between two pixels the hairline was two faint
+   pixels tall, and where the Model column ended between two pixels the runs
+   met in a darker dot. The thread table keeps the row's own border, which its
+   narrow layout draws on a block row. */
+.usage-dashboard__table:not(.usage-thread-metrics) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.usage-dashboard__table:not(.usage-thread-metrics) tbody tr > * {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.usage-thread-metrics tbody tr {
   border-top: 1px solid var(--oct-hairline);
 }
 

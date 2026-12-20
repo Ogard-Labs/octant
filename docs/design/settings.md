@@ -1717,7 +1717,10 @@ them carry no rule, as Settings labels have none, and every section label on the
 four tabs is a Settings section head in the primary ink, as Spending's were; the
 other three tabs kept the page kit's grey label. A
 section's own actions (**Refresh**, **Import suite**) end on the rows' control
-edge too. A dated reading (Provider limits' last update, Octant health's peaks)
+edge too. Filters that match nothing keep the filters where they stand and say
+**No usage matches.** in the line where the tables were, with **Clear filters**
+as its link, as every no-match does; a titled empty state with a sentence and an
+outline button was an older look. A dated reading (Provider limits' last update, Octant health's peaks)
 uses the short date, the full date in the tooltip. History leads with the total and provider
 list beside a daily chart. A period with no recorded request says so once, as
 one quiet line (**No usage in this period**) in place of the total, Totals and

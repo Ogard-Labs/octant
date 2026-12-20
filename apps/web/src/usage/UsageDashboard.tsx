@@ -371,29 +371,26 @@ export function UsageDashboard(props: UsageDashboardProps) {
 
       {isEmpty ? (
         data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? (
-          <OctantEmpty
-            layout="line"
-            {...(hasFilter
-              ? {
-                  action: (
-                    <OctantButton
-                      onClick={() => setFilter({})}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Clear filters
-                    </OctantButton>
-                  ),
-                }
-              : {})}
-            detail={
-              hasFilter
-                ? "Clear or adjust the active filters to see other usage."
-                : "Usage appears after an agent completes a provider request."
-            }
-            title={hasFilter ? "No usage matches these filters" : "No usage recorded yet"}
-          />
+          hasFilter ? (
+            // Filters with no match keep the filters where they stand and say
+            // so in one line, with the one way back as a link, as every
+            // no-match does.
+            <OctantEmpty
+              layout="line"
+              action={
+                <OctantButton onClick={() => setFilter({})} type="button" variant="link">
+                  Clear filters
+                </OctantButton>
+              }
+              title="No usage matches."
+            />
+          ) : (
+            <OctantEmpty
+              layout="line"
+              detail="Usage appears after an agent completes a provider request."
+              title="No usage recorded yet"
+            />
+          )
         ) : null
       ) : (
         <>
