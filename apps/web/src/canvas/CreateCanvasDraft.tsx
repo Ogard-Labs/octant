@@ -7,7 +7,10 @@ import type {
 } from "@octant/contracts/canvas-cards";
 import type { CanvasSourceManifest } from "@octant/contracts/canvas";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
-import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
+import type {
+  CanvasContributedTemplateSummary,
+  CanvasLibraryTemplateSummary,
+} from "@octant/contracts/canvas-library";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -52,6 +55,8 @@ export interface CreateCanvasDraftProps {
   readonly recipes?: ReadonlyArray<CanvasDocumentRecipe>;
   /** The templates the person kept in their library on this host. */
   readonly libraryTemplates?: ReadonlyArray<CanvasLibraryTemplateSummary>;
+  /** The templates trusted, enabled skills offer; the host reads them from the skill. */
+  readonly skillTemplates?: ReadonlyArray<CanvasContributedTemplateSummary>;
   /** Takes one of the person's templates out of their library. */
   readonly onRemoveLibraryTemplate?: (template: CanvasLibraryTemplateSummary) => Promise<void>;
   /**
@@ -72,6 +77,7 @@ export function CreateCanvasDraft({
   onSettled,
   recipes = [],
   libraryTemplates = [],
+  skillTemplates = [],
   onRemoveLibraryTemplate,
   onAskAgentToFill,
   onCancel,
@@ -91,6 +97,14 @@ export function CreateCanvasDraft({
   const libraryTemplate = libraryTemplates.find(
     (candidate) => libraryStartValue(String(candidate.templateId)) === startFrom,
   );
+  const skillTemplate =
+    libraryTemplate === undefined
+      ? skillTemplates.find(
+          (candidate) => libraryStartValue(String(candidate.templateId)) === startFrom,
+        )
+      : undefined;
+  // Either kind starts the same way: the host reads it by id, never from the window.
+  const keptTemplate = libraryTemplate ?? skillTemplate;
   const willAskAgent = recipe !== undefined && onAskAgentToFill !== undefined && askAgent;
 
   const handleSubmit = useCallback(async () => {
@@ -103,12 +117,13 @@ export function CreateCanvasDraft({
         schemaVersion: 1,
         kind: "canvas-create",
         requestId: crypto.randomUUID(),
-        // A Canvas from one of the person's templates starts blank and takes
-        // the template's blocks and look; the host reads them from its library.
+        // A Canvas from one of the person's templates, or one a skill
+        // offers, starts blank and takes the template's blocks and look; the
+        // host reads them from its library or from the skill.
         intent:
           recipe !== undefined
             ? "template"
-            : libraryTemplate !== undefined
+            : keptTemplate !== undefined
               ? "blank"
               : prompt
                 ? "prompt"
@@ -117,13 +132,13 @@ export function CreateCanvasDraft({
         mode: context.mode,
         workspace: context.workspace,
         originThreadId: context.originThreadId,
-        title: title.trim() || recipe?.title || libraryTemplate?.title || "Untitled canvas",
+        title: title.trim() || recipe?.title || keptTemplate?.title || "Untitled canvas",
         sourceManifest: context.sourceManifest,
         requestedAuthority: context.requestedAuthority,
       };
       if (recipe !== undefined) request.templateId = String(recipe.id);
-      else if (libraryTemplate !== undefined) {
-        request.libraryTemplateId = String(libraryTemplate.templateId);
+      else if (keptTemplate !== undefined) {
+        request.libraryTemplateId = String(keptTemplate.templateId);
       } else if (prompt) request.prompt = prompt;
       const result = await onCreate(request as CanvasCreateRequest);
       if (!result) {
@@ -151,7 +166,7 @@ export function CreateCanvasDraft({
     title,
     prompt,
     recipe,
-    libraryTemplate,
+    keptTemplate,
     notes,
     willAskAgent,
     onAskAgentToFill,
@@ -185,11 +200,12 @@ export function CreateCanvasDraft({
         if (!busy) void handleSubmit();
       }}
     >
-      {recipes.length === 0 && libraryTemplates.length === 0 ? null : (
+      {recipes.length === 0 && libraryTemplates.length === 0 && skillTemplates.length === 0 ? null : (
         <StartFromChooser
           libraryTemplates={libraryTemplates}
           onChange={setStartFrom}
           recipes={recipes}
+          skillTemplates={skillTemplates}
           value={startFrom}
         />
       )}
@@ -199,14 +215,16 @@ export function CreateCanvasDraft({
       <OctantInput
         data-testid="title-input"
         id={`${fieldId}-title`}
-        placeholder={recipe?.title ?? libraryTemplate?.title ?? "Untitled canvas"}
+        placeholder={recipe?.title ?? keptTemplate?.title ?? "Untitled canvas"}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       {/* What follows Title changes with the choice; the dialog holds room for
           the tallest, so choosing a template does not resize it. */}
       <div className="canvas-create__details">
-        {libraryTemplate !== undefined ? (
+        {skillTemplate !== undefined ? (
+          <p className="canvas-start-from__note">{skillTemplateNote(skillTemplate)}</p>
+        ) : libraryTemplate !== undefined ? (
           <>
             <p className="canvas-start-from__note">{libraryTemplateNote(libraryTemplate)}</p>
             {onRemoveLibraryTemplate === undefined ? null : (
@@ -309,6 +327,7 @@ export function CreateCanvasDraft({
 function StartFromChooser(props: {
   readonly recipes: ReadonlyArray<CanvasDocumentRecipe>;
   readonly libraryTemplates: ReadonlyArray<CanvasLibraryTemplateSummary>;
+  readonly skillTemplates: ReadonlyArray<CanvasContributedTemplateSummary>;
   readonly value: string;
   readonly onChange: (value: string) => void;
 }) {
@@ -330,6 +349,11 @@ function StartFromChooser(props: {
       value: libraryStartValue(String(template.templateId)),
       title: template.title,
       description: `${blockCount(template.blockCount)}${template.lookName === undefined ? "" : `, in ${template.lookName}`}`,
+    })),
+    props.skillTemplates.map((template) => ({
+      value: libraryStartValue(String(template.templateId)),
+      title: template.title,
+      description: `From ${template.skill}: ${template.summary ?? `${blockCount(template.blockCount)}${template.lookName === undefined ? "" : `, in ${template.lookName}`}`}`,
     })),
   );
   const shown =
@@ -417,6 +441,16 @@ function StartFromChooser(props: {
 
 function blockCount(count: number): string {
   return count === 1 ? "1 block" : `${String(count)} blocks`;
+}
+
+/** What a Canvas from a template a skill offers opens with. */
+function skillTemplateNote(template: CanvasContributedTemplateSummary): string {
+  const look = template.lookName === undefined ? "" : `, in ${template.lookName}`;
+  const leftOut =
+    template.omitted.length === 0
+      ? ""
+      : " A note marks each picture, file, or source it could not bring.";
+  return `Opens with the ${template.skill} skill's ${blockCount(template.blockCount)}${look}.${leftOut}`;
 }
 
 /** What a Canvas from one of the person's templates opens with. */

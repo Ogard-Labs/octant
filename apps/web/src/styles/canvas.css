@@ -6459,6 +6459,30 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   color: var(--oct-muted);
 }
 
+/* Under a choice whose options stand for looks or templates: one row for each
+   chosen option, with the person's own Keep. */
+.canvas-choice__keep {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: var(--oct-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-choice__keep-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.canvas-choice__keep-label {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--oct-text-sm);
+}
+
 .canvas-print-frame {
   position: fixed;
   inset: 0;

@@ -1,6 +1,17 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CanvasBlockKind, CanvasDesignSize, CanvasSourceKind } from "./canvas";
+import {
+  CANVAS_MAX_BLOCKS,
+  CANVAS_MAX_DESIGN_FONTS,
+  CanvasBlock,
+  CanvasBlockKind,
+  CanvasDesignBrand,
+  CanvasDesignFont,
+  CanvasDesignSize,
+  CanvasPresentation,
+  CanvasSchemaVersion,
+  CanvasSourceKind,
+} from "./canvas";
 import { CanvasCardSchemaVersion } from "./canvasCards";
 import {
   ExtensionContentDigest,
@@ -12,7 +23,8 @@ import {
 
 // A Canvas skill contribution is the schema-only, provider-neutral description
 // of what a *trusted and enabled* skill offers: reusable layouts, the source
-// *kinds* it can present, declarative presentation rules, and document recipes.
+// *kinds* it can present, declarative presentation rules, document recipes,
+// and looks and templates the person can start a Canvas from.
 // It deliberately carries no authority, capabilities, concrete source
 // references, hosts, projects, credentials, queries, or executable code. A
 // contribution therefore cannot grant authority: installing, selecting, or
@@ -30,6 +42,9 @@ export const CANVAS_DOCUMENT_RECIPE_SKELETON_MAX = 12;
 export const CANVAS_DOCUMENT_RECIPE_WHEN_MAX_CHARS = 280;
 export const CANVAS_DOCUMENT_RECIPE_ROLE_MAX_CHARS = 120;
 export const CANVAS_DOCUMENT_RECIPE_SUMMARY_MAX_CHARS = 140;
+/** The most looks, and the most templates, one skill may offer. */
+export const CANVAS_SKILL_MAX_LOOKS = 8;
+export const CANVAS_SKILL_MAX_TEMPLATES = 8;
 
 const boundedToken = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.Trimmed.pipe(
@@ -134,6 +149,54 @@ export const CanvasDocumentRecipe = Schema.Struct({
 });
 export type CanvasDocumentRecipe = typeof CanvasDocumentRecipe.Type;
 
+export const CanvasSkillLookId = boundedToken("CanvasSkillLookId");
+export type CanvasSkillLookId = typeof CanvasSkillLookId.Type;
+export const CanvasSkillTemplateId = boundedToken("CanvasSkillTemplateId");
+export type CanvasSkillTemplateId = typeof CanvasSkillTemplateId.Type;
+
+/**
+ * A look's tokens as a skill writes them: its name, a brand that names its
+ * scheme and every look token, and any faces it declares. The host holds it
+ * to the same checks as a look the person keeps before it offers it.
+ */
+export const CanvasSkillLookTokens = Schema.Struct({
+  name: boundedText(128),
+  brand: CanvasDesignBrand,
+  fonts: Schema.optional(
+    Schema.Array(CanvasDesignFont).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_FONTS)),
+  ),
+});
+export type CanvasSkillLookTokens = typeof CanvasSkillLookTokens.Type;
+
+/** A look a skill offers, under an id unique within the skill. */
+export const CanvasSkillLook = Schema.Struct({
+  id: CanvasSkillLookId,
+  ...CanvasSkillLookTokens.fields,
+});
+export type CanvasSkillLook = typeof CanvasSkillLook.Type;
+
+/**
+ * A template a skill offers: a Canvas's blocks, presentation, and look, as a
+ * kept template holds them. It names no source, Project, or thread; anything
+ * that would resolve only under one is left out, as when the person saves a
+ * template, and the rest must be a Canvas the host would admit.
+ */
+export const CanvasSkillTemplate = Schema.Struct({
+  id: CanvasSkillTemplateId,
+  title: boundedText(CANVAS_SKILL_LABEL_MAX_CHARS),
+  /** One line the New Canvas chooser shows under the title. */
+  summary: Schema.optional(boundedText(CANVAS_DOCUMENT_RECIPE_SUMMARY_MAX_CHARS)),
+  /** The Canvas schema version the blocks were written in. */
+  schemaVersion: CanvasSchemaVersion,
+  blocks: Schema.Array(CanvasBlock).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_BLOCKS),
+  ),
+  presentation: Schema.optional(CanvasPresentation),
+  look: Schema.optional(CanvasSkillLookTokens),
+});
+export type CanvasSkillTemplate = typeof CanvasSkillTemplate.Type;
+
 /**
  * The recipes a host offers a person starting a Canvas: the in-tree catalog
  * and what admitted skills add, the same list describe gives an agent.
@@ -170,6 +233,27 @@ export const CanvasSkillContribution = Schema.Struct({
       Schema.makeFilter(
         (recipes) => new Set(recipes.map((recipe) => String(recipe.id))).size === recipes.length,
         { message: "Canvas document recipe ids must be unique." },
+      ),
+    ),
+  ),
+  /** Looks the person may wear, beside Octant's and their own. */
+  looks: Schema.optional(
+    Schema.Array(CanvasSkillLook).check(
+      Schema.isMaxLength(CANVAS_SKILL_MAX_LOOKS),
+      Schema.makeFilter(
+        (looks) => new Set(looks.map((look) => String(look.id))).size === looks.length,
+        { message: "Canvas skill look ids must be unique." },
+      ),
+    ),
+  ),
+  /** Templates the person may start a Canvas from, beside their own. */
+  templates: Schema.optional(
+    Schema.Array(CanvasSkillTemplate).check(
+      Schema.isMaxLength(CANVAS_SKILL_MAX_TEMPLATES),
+      Schema.makeFilter(
+        (templates) =>
+          new Set(templates.map((template) => String(template.id))).size === templates.length,
+        { message: "Canvas skill template ids must be unique." },
       ),
     ),
   ),
@@ -238,6 +322,14 @@ export const decodeCanvasDocumentRecipe = Schema.decodeUnknownSync(
 );
 export const decodeCanvasDocumentRecipeCatalog = Schema.decodeUnknownSync(
   CanvasDocumentRecipeCatalog,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSkillLook = Schema.decodeUnknownSync(
+  CanvasSkillLook,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSkillTemplate = Schema.decodeUnknownSync(
+  CanvasSkillTemplate,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCanvasSkillContribution = Schema.decodeUnknownSync(

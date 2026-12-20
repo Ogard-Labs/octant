@@ -10,9 +10,13 @@ import {
   type CanvasLookChoice,
   type CanvasSavedLookChoice,
 } from "@octant/contracts/canvas";
-import type { CanvasLibraryLook, CanvasLibraryResult } from "@octant/contracts/canvas-library";
+import type {
+  CanvasContributedLook,
+  CanvasLibraryLook,
+  CanvasLibraryResult,
+} from "@octant/contracts/canvas-library";
 import { CANVAS_LOOKS, canvasLookOf } from "@octant/domain/canvas-looks";
-import { canvasSavedLookOf } from "@octant/domain/canvas-library-policy";
+import { canvasContributedLookOf, canvasSavedLookOf } from "@octant/domain/canvas-library-policy";
 import type { DesignSystemList, DesignSystemLocation } from "@octant/contracts/design-systems";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
@@ -62,6 +66,8 @@ type Listed =
  * by switching back. Typed blocks and brand designs redraw at once. The look
  * a Canvas wears can be kept in the person's library or saved as a look file,
  * and a look file can be brought in; the host checks every one it keeps.
+ * Looks trusted, enabled skills offer are listed after the person's own:
+ * they can be worn and saved as a look file, and leave with their skill.
  */
 export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
   const hasProject = props.hasProject ?? true;
@@ -75,8 +81,9 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
   const { client, canvasId } = props;
   const wornLook = canvasLookOf(props.current);
   const wornScheme = canvasBrandScheme(props.current?.brand);
-  const wornSavedLook = canvasSavedLookOf(props.current);
+  const wornSavedLook = canvasSavedLookOf(props.current) ?? canvasContributedLookOf(props.current);
   const [savedLooks, setSavedLooks] = useState<ReadonlyArray<CanvasLibraryLook>>([]);
+  const [skillLooks, setSkillLooks] = useState<ReadonlyArray<CanvasContributedLook>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -85,7 +92,10 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
     if (read === undefined) return;
     read()
       .then((result) => {
-        if (alive && result.kind === "canvas-library") setSavedLooks(result.library.looks);
+        if (alive && result.kind === "canvas-library") {
+          setSavedLooks(result.library.looks);
+          setSkillLooks(result.library.contributed?.looks ?? []);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -112,6 +122,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
     }
     if (result.kind === "canvas-library") {
       setSavedLooks(result.library.looks);
+      setSkillLooks(result.library.contributed?.looks ?? []);
       // A face read from a Project file stays with its Project.
       const faces = (result.omitted ?? []).map((omission) => omission.label);
       setMessage(
@@ -262,70 +273,46 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
       {savedLooks.length === 0 ? null : (
         <ul aria-label="Your looks" className="canvas-look-list">
           {savedLooks.map((saved) => {
-            const brand = saved.designSystem.brand;
-            const scheme = canvasBrandScheme(brand) ?? "light";
             const name = saved.designSystem.name;
-            const worn = wornSavedLook === String(saved.lookId);
             return (
-              <li className="canvas-look-list__item" key={String(saved.lookId)}>
-                <span className="canvas-look-list__name">{name}</span>
-                <span className="canvas-look-list__character">
-                  {scheme === "dark" ? "Dark" : "Light"}
-                </span>
-                <span className="canvas-look-list__schemes">
-                  <OctantButton
-                    aria-label={`${name}, ${scheme}`}
-                    aria-pressed={worn}
-                    disabled={pending}
-                    onClick={() =>
-                      void apply({ savedLook: saved.lookId }, `This Canvas now wears ${name}.`)
-                    }
-                    size="sm"
-                    type="button"
-                    variant={worn ? "secondary" : "ghost"}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="canvas-look-swatch"
-                      style={{ background: brand["color-background"] }}
-                    >
-                      {["color-primary", "color-chart-2", "color-chart-3"].map((token) => (
-                        <span
-                          className="canvas-look-swatch__chip"
-                          key={token}
-                          style={{ background: brand[token] }}
-                        />
-                      ))}
-                    </span>
-                    Wear
-                  </OctantButton>
-                  <OctantButton
-                    aria-label={`Save ${name} as a look file`}
-                    disabled={pending}
-                    onClick={() => saveFile(saved.designSystem)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    File
-                  </OctantButton>
-                  <OctantButton
-                    aria-label={`Remove ${name} from your looks`}
-                    disabled={pending}
-                    onClick={() =>
-                      void changeLibrary(
-                        { kind: "remove-look", lookId: saved.lookId },
-                        `${name} is no longer in your looks.`,
-                      )
-                    }
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Remove
-                  </OctantButton>
-                </span>
-              </li>
+              <LibraryLookRow
+                designSystem={saved.designSystem}
+                detail={undefined}
+                key={String(saved.lookId)}
+                onFile={() => saveFile(saved.designSystem)}
+                onRemove={() =>
+                  void changeLibrary(
+                    { kind: "remove-look", lookId: saved.lookId },
+                    `${name} is no longer in your looks.`,
+                  )
+                }
+                onWear={() =>
+                  void apply({ savedLook: saved.lookId }, `This Canvas now wears ${name}.`)
+                }
+                pending={pending}
+                worn={wornSavedLook === String(saved.lookId)}
+              />
+            );
+          })}
+        </ul>
+      )}
+      {skillLooks.length === 0 ? null : (
+        <ul aria-label="Looks from skills" className="canvas-look-list">
+          {skillLooks.map((offered) => {
+            const name = offered.designSystem.name;
+            return (
+              <LibraryLookRow
+                designSystem={offered.designSystem}
+                detail={`from ${offered.skill}`}
+                key={String(offered.lookId)}
+                onFile={() => saveFile(offered.designSystem)}
+                onRemove={undefined}
+                onWear={() =>
+                  void apply({ savedLook: offered.lookId }, `This Canvas now wears ${name}.`)
+                }
+                pending={pending}
+                worn={wornSavedLook === String(offered.lookId)}
+              />
             );
           })}
         </ul>
@@ -457,5 +444,81 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * One look kept on this host, the person's or a skill's: its name and
+ * scheme, Wear with its own colours as the swatch, File, and Remove for the
+ * person's own.
+ */
+function LibraryLookRow(props: {
+  readonly designSystem: Pick<CanvasDesignSystem, "name" | "brand">;
+  /** Where it came from, after its scheme; undefined for the person's own. */
+  readonly detail: string | undefined;
+  readonly worn: boolean;
+  readonly pending: boolean;
+  readonly onWear: () => void;
+  readonly onFile: () => void;
+  readonly onRemove: (() => void) | undefined;
+}) {
+  const { brand, name } = props.designSystem;
+  const scheme = canvasBrandScheme(brand) ?? "light";
+  const schemeName = scheme === "dark" ? "Dark" : "Light";
+  return (
+    <li className="canvas-look-list__item">
+      <span className="canvas-look-list__name">{name}</span>
+      <span className="canvas-look-list__character">
+        {props.detail === undefined ? schemeName : `${schemeName}, ${props.detail}`}
+      </span>
+      <span className="canvas-look-list__schemes">
+        <OctantButton
+          aria-label={`${name}, ${scheme}`}
+          aria-pressed={props.worn}
+          disabled={props.pending}
+          onClick={props.onWear}
+          size="sm"
+          type="button"
+          variant={props.worn ? "secondary" : "ghost"}
+        >
+          <span
+            aria-hidden="true"
+            className="canvas-look-swatch"
+            style={{ background: brand["color-background"] }}
+          >
+            {["color-primary", "color-chart-2", "color-chart-3"].map((token) => (
+              <span
+                className="canvas-look-swatch__chip"
+                key={token}
+                style={{ background: brand[token] }}
+              />
+            ))}
+          </span>
+          Wear
+        </OctantButton>
+        <OctantButton
+          aria-label={`Save ${name} as a look file`}
+          disabled={props.pending}
+          onClick={props.onFile}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          File
+        </OctantButton>
+        {props.onRemove === undefined ? null : (
+          <OctantButton
+            aria-label={`Remove ${name} from your looks`}
+            disabled={props.pending}
+            onClick={props.onRemove}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Remove
+          </OctantButton>
+        )}
+      </span>
+    </li>
   );
 }

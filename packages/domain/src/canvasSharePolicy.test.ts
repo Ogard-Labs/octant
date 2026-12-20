@@ -505,6 +505,53 @@ describe("Canvas share policy", () => {
     ]);
   });
 
+  it("shares a choice whose options stand for looks without the Canvases they name", () => {
+    const question = {
+      id: "look",
+      prompt: "Which look should we keep?",
+      selection: "single",
+      options: [{ id: "harbour", label: "Harbour" }],
+    } as const;
+    const offer = decodeCanvasBlock({
+      blockId: "offer",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "choice",
+      prompt: "Looks",
+      questions: [question],
+      candidates: [
+        {
+          questionId: "look",
+          optionId: "harbour",
+          canvasId: "abababab-abab-4bab-8bab-abababababab",
+          keep: "look",
+        },
+      ],
+    });
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [offer],
+        },
+      }),
+      context,
+    });
+    expect(decodeCanvasStaticExportDocument(receipt.document).blocks).toEqual([
+      {
+        blockId: "offer",
+        schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+        kind: "choice",
+        prompt: "Looks",
+        questions: [question],
+      },
+    ]);
+    expect(JSON.stringify(receipt.document)).not.toContain("abababab-abab-4bab-8bab-abababababab");
+  });
+
   it("shares every block an agent is shown as an example, and a design only once its markup is acknowledged", () => {
     const atCurrentVersion = (blocks: ReadonlyArray<unknown>) => ({
       ...current,

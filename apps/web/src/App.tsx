@@ -10413,6 +10413,53 @@ function LaunchedShell(
     }
   }
 
+  /** The Work or Code Project on screen, which the generator may start in. */
+  function canvasGeneratorProject():
+    | import("./canvas/CanvasGeneratorDialog").CanvasGeneratorProject
+    | undefined {
+    if (activeMode === "chat") return undefined;
+    const project = projectController.projects.find(
+      (candidate) =>
+        candidate.id === activeProjectId &&
+        candidate.type === activeMode &&
+        candidate.lifecycle === "active",
+    );
+    if (project === undefined) return undefined;
+    return {
+      mode: activeMode,
+      projectId: project.id,
+      name: project.name,
+      groups:
+        project.type === "code"
+          ? providerGroupsForProject(project, codeProviderGroups)
+          : workProviderGroups,
+      ...(visibleDraftSelection === undefined ? {} : { preferred: visibleDraftSelection }),
+    };
+  }
+
+  /** The person's generated pictures, read when the generator lists them. */
+  const canvasGeneratorPictures = useMemo(() => {
+    const capability = props.projectWindowCapability;
+    const images = imageGenerationClient;
+    if (capability === undefined || images === undefined) return undefined;
+    return {
+      list: async () => {
+        const { loadArtifactLibrary } = await import(
+          "@octant/client-runtime/artifact-library-client"
+        );
+        const listing = await loadArtifactLibrary(
+          { baseUrl: props.launch.serverUrl, fetch: globalThis.fetch, windowCapability: capability },
+          { tab: "all", source: "image" },
+        );
+        return listing.images ?? [];
+      },
+      read: (entry: import("@octant/contracts/artifact-library").ArtifactLibraryImageEntry) =>
+        images.artifact(entry.jobId, entry.attachmentId),
+    };
+  }, [imageGenerationClient, props.launch.serverUrl, props.projectWindowCapability]);
+  const canvasGeneratorPlace =
+    canvasGeneratorKind === undefined ? undefined : canvasGeneratorProject();
+
   /** Start the generator's thread; the code that does it loads on first use. */
   async function startCanvasGenerator(
     request: import("./canvas/CanvasGeneratorDialog").CanvasGeneratorRequest,
@@ -10423,6 +10470,7 @@ function LaunchedShell(
         : activePaneContext(controller.workspace, "chat").projectId;
     const { startCanvasGeneratorThread } = await import("./canvas/canvasGeneratorStart");
     return startCanvasGeneratorThread(request, {
+      projectDraft: { actions, drafts: newTaskDrafts, setLinkedModels },
       chat: chatController,
       chatProjectId: projectController.projects.some(
         (project) =>
@@ -13787,6 +13835,12 @@ function LaunchedShell(
                                               <CanvasGeneratorDialog
                                                 groups={chatProviderGroups}
                                                 initialKind={canvasGeneratorKind}
+                                                {...(canvasGeneratorPictures === undefined
+                                                  ? {}
+                                                  : { pictures: canvasGeneratorPictures })}
+                                                {...(canvasGeneratorPlace === undefined
+                                                  ? {}
+                                                  : { project: canvasGeneratorPlace })}
                                                 onClose={() => setCanvasGeneratorKind(undefined)}
                                                 onOpenProviderSettings={() =>
                                                   void controller.openSettings({

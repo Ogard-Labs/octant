@@ -301,6 +301,25 @@ describe("the artifact gallery", () => {
 
     expect(screen.queryByRole("button", { name: "New artifact" })).not.toBeInTheDocument();
   });
+
+  it("asks an agent for a new look or template from the header, where the window offers one", async () => {
+    const user = userEvent.setup();
+    const onNewLook = vi.fn();
+    const onNewTemplate = vi.fn();
+    view({ onNewLook, onNewTemplate });
+
+    await user.click(screen.getByRole("button", { name: "New look…" }));
+    expect(onNewLook).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "New template…" }));
+    expect(onNewTemplate).toHaveBeenCalledOnce();
+  });
+
+  it("offers no generator where the window has none", () => {
+    view();
+
+    expect(screen.queryByRole("button", { name: "New look…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New template…" })).not.toBeInTheDocument();
+  });
 });
 
 describe("choosing how the page reads", () => {

@@ -25,6 +25,7 @@ import { useCanvasDefinition } from "./useCanvasDefinition";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
+import { canvasChoiceKeeper } from "./blocks/ChoiceKeepOffers";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
@@ -414,6 +415,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     };
   }, [card.canvasId, client.mapTile]);
   const unconfirmedChoiceSends = useRef<Map<string, string>>(new Map());
+  const changeLibrary = client.changeLibrary;
   const choiceRuntime = useMemo<CanvasChoiceRuntime | undefined>(() => {
     const thread = props.thread;
     if (loaded.kind !== "ready" || thread === undefined) return undefined;
@@ -427,6 +429,8 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     return {
       kind: "can-send",
       threadLabel: `the ${INLINE_CHOICE_MODE_NAMES[thread.mode]} thread`,
+      // A chosen look or template is kept through the person's own library.
+      ...(changeLibrary === undefined ? {} : { keep: canvasChoiceKeeper(changeLibrary) }),
       onSend: async (block, response) => {
         const key = [String(card.canvasId), String(block.blockId), JSON.stringify(response)].join(
           ":",
@@ -461,7 +465,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         return sent;
       },
     };
-  }, [card.canvasId, loaded, props.thread]);
+  }, [card.canvasId, changeLibrary, loaded, props.thread]);
   const [clipped, setClipped] = useState(false);
   const [wheelInCanvas, setWheelInCanvas] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);

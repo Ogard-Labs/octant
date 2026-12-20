@@ -6,11 +6,14 @@ import {
 } from "@octant/contracts";
 import type { CanvasRefreshRequest, CanvasRefreshSkill } from "@octant/contracts/canvas-refresh";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
+import { canvasLookDesignSystem } from "@octant/domain";
 import { createCanvasSkillContributionResolver } from "./canvasSkillContributionResolver";
 import {
+  canvasSkillItemId,
   canvasSkillTrustFactsFromRecord,
   createCanvasSkillContributionLookup,
   offeredCanvasDocumentRecipes,
+  offeredCanvasSkillLooksAndTemplates,
 } from "./canvasSkillContributionLoader";
 
 const digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
@@ -304,5 +307,164 @@ describe("offeredCanvasDocumentRecipes", () => {
       }),
     ]);
     expect(offered.map((recipe) => String(recipe.id))).not.toContain("field-notes");
+  });
+});
+
+describe("offeredCanvasSkillLooksAndTemplates", () => {
+  const studio = canvasLookDesignSystem("studio", "dark")!.brand;
+  const harbour = { id: "harbour", name: "Harbour", brand: { ...studio, "color-primary": "#7dd3fc" } };
+  const brief = {
+    id: "brief",
+    title: "Launch brief",
+    summary: "A one-page brief with a picture of the launch.",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blocks: [
+      { blockId: "title", schemaVersion: 1, kind: "heading", level: 1, text: "Launch" },
+      {
+        blockId: "photo",
+        schemaVersion: 1,
+        kind: "image",
+        browserCaptureId: "abababab-abab-4bab-8bab-abababababab",
+        alt: "The checkout page",
+      },
+    ],
+    look: { name: harbour.name, brand: harbour.brand },
+  };
+  const offering = (extras: Record<string, unknown>) => ({ ...contributionDocument, ...extras });
+
+  it("offers a trusted, enabled skill's looks and templates under the host's own ids", () => {
+    const offers = offeredCanvasSkillLooksAndTemplates([
+      record({ canvasContribution: offering({ looks: [harbour], templates: [brief] }) }),
+    ]);
+    expect(offers.looks).toHaveLength(1);
+    const [look] = offers.looks;
+    expect(look?.skill).toBe("Review");
+    expect(look?.designSystem.name).toBe("Harbour");
+    expect(String(look?.lookId)).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    // The same skill and item always name the same id, and a look and a
+    // template with the same id in the skill never share one.
+    expect(String(look?.lookId)).toBe(
+      canvasSkillItemId({ qualifiedId } as never, "look", "harbour"),
+    );
+    expect(canvasSkillItemId({ qualifiedId } as never, "template", "harbour")).not.toBe(
+      String(look?.lookId),
+    );
+
+    const [template] = offers.templates;
+    expect(template?.summary).toMatchObject({
+      skill: "Review",
+      title: "Launch brief",
+      summary: "A one-page brief with a picture of the launch.",
+      blockCount: 2,
+      lookName: "Harbour",
+    });
+    // What resolves only under a thread leaves as it does from a kept template.
+    expect(template?.summary.omitted.map((omission) => omission.what)).toEqual([
+      "browser-capture",
+    ]);
+    expect(template?.template.blocks[1]?.kind).toBe("callout");
+    expect(template?.template.designSystem?.name).toBe("Harbour");
+  });
+
+  it("offers nothing from a skill that is untrusted, turned off, not in effect, or scoped", () => {
+    const document = offering({ looks: [harbour], templates: [brief] });
+    for (const overrides of [
+      { reviewed: false },
+      { desiredEnabled: false },
+      { effectiveState: { kind: "blocked", reason: "mode-prohibited" } },
+      {
+        scope: {
+          mode: "code",
+          projectId: ids.project,
+          threadRef: ids.thread,
+        },
+      },
+      { projectScope: { mode: "code", projectId: ids.project } },
+    ] as ReadonlyArray<Partial<StandaloneSkillRecord>>) {
+      expect(
+        offeredCanvasSkillLooksAndTemplates([record({ ...overrides, canvasContribution: document })]),
+      ).toEqual({ looks: [], templates: [] });
+    }
+  });
+
+  it("offers nothing a skill publishes under another skill's identity", () => {
+    const other = `agents-skills-directory:project:other:${digest}`;
+    expect(
+      offeredCanvasSkillLooksAndTemplates([
+        record({ canvasContribution: offering({ qualifiedId: other, looks: [harbour] }) }),
+      ]).looks,
+    ).toEqual([]);
+  });
+
+  it("holds each look and template to the checks a kept one passes, and never replaces a preset", () => {
+    const { ["color-danger"]: _danger, ...missing } = harbour.brand;
+    const offers = offeredCanvasSkillLooksAndTemplates([
+      record({
+        canvasContribution: offering({
+          looks: [
+            harbour,
+            { id: "faint", name: "Faint", brand: { ...harbour.brand, "color-text": "#2a2a2a" } },
+            { id: "partial", name: "Partial", brand: missing },
+            { id: "named", name: "quiet", brand: harbour.brand },
+            { id: "quiet", name: "Not quiet", brand: harbour.brand },
+          ],
+          templates: [
+            brief,
+            { ...brief, id: "implementation-plan", title: "Plan of mine" },
+            { ...brief, id: "own-plan", title: "Implementation plan" },
+            { ...brief, id: "faint", title: "Faint brief", look: { name: "Faint", brand: { ...harbour.brand, "color-text": "#2a2a2a" } } },
+          ],
+        }),
+      }),
+    ]);
+    expect(offers.looks.map((look) => look.designSystem.name)).toEqual(["Harbour"]);
+    expect(offers.templates.map((template) => template.summary.title)).toEqual(["Launch brief"]);
+  });
+
+  it("keeps a template's choice without its candidates, and drops one its schema cannot hold", () => {
+    const { look: _look, ...plain } = brief;
+    const offers = offeredCanvasSkillLooksAndTemplates([
+      record({
+        canvasContribution: offering({
+          templates: [
+            // A look names its scheme, which needs a newer schema than 34.
+            { ...brief, id: "early", title: "Early brief", schemaVersion: 34 },
+            {
+              ...plain,
+              schemaVersion: 34,
+              blocks: [
+                {
+                  blockId: "pick",
+                  schemaVersion: 1,
+                  kind: "choice",
+                  prompt: "Pick",
+                  questions: [
+                    {
+                      id: "q",
+                      prompt: "Which?",
+                      selection: "single",
+                      options: [{ id: "a", label: "A" }],
+                    },
+                  ],
+                  candidates: [
+                    { questionId: "q", optionId: "a", canvasId: ids.thread, keep: "look" },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    ]);
+    // Its candidates name a Canvas, which a template leaves behind, so what
+    // it keeps is a plain choice the host admits.
+    expect(offers.templates.map((template) => template.summary.title)).toEqual([
+      "Launch brief",
+    ]);
+    expect(offers.templates[0]?.summary.omitted.map((omission) => omission.what)).toEqual([
+      "thread-link",
+    ]);
   });
 });

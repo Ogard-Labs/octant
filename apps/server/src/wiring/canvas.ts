@@ -97,6 +97,7 @@ import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillCont
 import {
   createCanvasSkillContributionLookup,
   offeredCanvasDocumentRecipes,
+  offeredCanvasSkillLooksAndTemplates,
 } from "../canvas/canvasSkillContributionLoader";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { isProtectedSecretPath } from "../process/secretGuard";
@@ -740,7 +741,13 @@ export function wireCanvas(deps: CanvasDependencies) {
       // offers an agent: in-tree, plus those admitted skills contribute.
       documentRecipes: () =>
         offeredCanvasDocumentRecipes(extensionApiService.snapshot().skills ?? []),
-      libraryTemplate: (templateId) => canvasLibrary.template(templateId),
+      // The person's own template first; then one a trusted, enabled skill
+      // offers, read again from the skills so a skill turned off offers none.
+      libraryTemplate: (templateId) =>
+        canvasLibrary.template(templateId) ??
+        offeredCanvasSkillLooksAndTemplates(
+          extensionApiService.snapshot().skills ?? [],
+        ).templates.find((offer) => String(offer.summary.templateId) === templateId)?.template,
       refreshSource: createCanvasRefreshSourceResolver({
         clock: () => new Date().toISOString() as never,
         artifactState: (projectId, opaqueRef) => {
@@ -1608,6 +1615,8 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasMapTileService,
     resolveDesignFonts,
     canvasLibrary,
+    canvasSkillOffers: () =>
+      offeredCanvasSkillLooksAndTemplates(extensionApiService.snapshot().skills ?? []),
     canvasCarriesOutsideContent: (canvasId) =>
       canvasOutsideContentWriters(persistence.journal, canvasId).length > 0,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },

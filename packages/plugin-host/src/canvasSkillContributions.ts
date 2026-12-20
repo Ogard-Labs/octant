@@ -3,6 +3,8 @@ import type {
   CanvasSkillContribution,
   CanvasSkillContributionDenialCode,
   CanvasSkillContributionResolution,
+  CanvasSkillLook,
+  CanvasSkillTemplate,
 } from "@octant/contracts/canvas-skill";
 import type {
   ExtensionContentDigest,
@@ -151,6 +153,86 @@ export function canvasDocumentRecipesFromAdmitted(
       if (seen.has(id)) continue;
       seen.add(id);
       offered.push(recipe);
+    }
+  }
+  return offered;
+}
+
+/** A look or a template one admitted skill offers, with the skill it came from. */
+export interface CanvasSkillOffer<Item, Accepted> {
+  readonly contribution: CanvasSkillContribution;
+  readonly item: Item;
+  /** What the caller's check made of the item: a checked look, or a kept template. */
+  readonly accepted: Accepted;
+}
+
+export interface CanvasSkillOfferOptions<Item, Accepted> {
+  /**
+   * The ids of Octant's own presets of this kind. A skill's item that takes
+   * one is dropped, so a skill can add to them but never replace one.
+   */
+  readonly reservedIds: ReadonlyArray<string>;
+  /**
+   * The checks an item must pass before it is offered: the same the person's
+   * own looks and templates pass. Returns what is offered, or undefined to
+   * leave the item out. `@octant/plugin-host` holds the gates; the caller
+   * brings the checks, which live with the Canvas rules.
+   */
+  readonly accept: (item: Item) => Accepted | undefined;
+  /** The most items every skill together may offer. */
+  readonly max: number;
+}
+
+/**
+ * Looks the admitted skills offer. A skill that is untrusted, not enabled,
+ * or not effective offers none, and one scoped to a thread or a Project
+ * offers none either: the person's looks belong to the whole host, so a
+ * scoped look would leak past its scope. Each look passes `accept` or is
+ * left out, and one with a preset's id is left out.
+ */
+export function canvasSkillLooksFromAdmitted<Accepted>(
+  candidates: ReadonlyArray<AdmitCanvasSkillContributionInput>,
+  options: CanvasSkillOfferOptions<CanvasSkillLook, Accepted>,
+): ReadonlyArray<CanvasSkillOffer<CanvasSkillLook, Accepted>> {
+  return offersFromAdmitted(candidates, (contribution) => contribution.looks ?? [], options);
+}
+
+/**
+ * Templates the admitted skills offer, under the same gates as looks. A
+ * template that does not pass `accept` (its look fails the checks, or what it
+ * keeps is not a Canvas the host would admit) is left out.
+ */
+export function canvasSkillTemplatesFromAdmitted<Accepted>(
+  candidates: ReadonlyArray<AdmitCanvasSkillContributionInput>,
+  options: CanvasSkillOfferOptions<CanvasSkillTemplate, Accepted>,
+): ReadonlyArray<CanvasSkillOffer<CanvasSkillTemplate, Accepted>> {
+  return offersFromAdmitted(candidates, (contribution) => contribution.templates ?? [], options);
+}
+
+function offersFromAdmitted<Item extends { readonly id: string }, Accepted>(
+  candidates: ReadonlyArray<AdmitCanvasSkillContributionInput>,
+  itemsOf: (contribution: CanvasSkillContribution) => ReadonlyArray<Item>,
+  options: CanvasSkillOfferOptions<Item, Accepted>,
+): ReadonlyArray<CanvasSkillOffer<Item, Accepted>> {
+  const reserved = new Set(options.reservedIds);
+  const offered: Array<CanvasSkillOffer<Item, Accepted>> = [];
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    if (offered.length >= options.max) break;
+    if (candidate.contribution.scope !== undefined) continue;
+    const resolution = admitCanvasSkillContribution(candidate);
+    if (resolution.kind !== "admitted") continue;
+    const { contribution } = resolution;
+    for (const item of itemsOf(contribution)) {
+      if (offered.length >= options.max) break;
+      const id = String(item.id);
+      if (reserved.has(id)) continue;
+      const key = `${String(contribution.qualifiedId)}\u0000${id}`;
+      if (seen.has(key)) continue;
+      const accepted = options.accept(item);
+      if (accepted === undefined) continue;
+      seen.add(key);
+      offered.push({ contribution, item, accepted });
     }
   }
   return offered;

@@ -431,3 +431,64 @@
 .canvas-export__ask > :is(.ask-card__head, .ask-card__body, .ask-card__foot) {
   padding-inline: 0;
 }
+
+/* The look and template generator's references: what the person chose, the
+   pictures they generated to choose from, and a Project picture's path. */
+
+.canvas-generator__references {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.canvas-generator__chosen,
+.canvas-generator__pictures {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-generator__pictures {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.canvas-generator__chosen-item,
+.canvas-generator__file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.canvas-generator__file-row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.canvas-generator__thumb {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  object-fit: cover;
+}
+
+.canvas-generator__chosen-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--oct-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-generator__picture {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  gap: var(--oct-space-2);
+}

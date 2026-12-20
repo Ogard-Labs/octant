@@ -1,6 +1,10 @@
 import type { CanvasChoiceBlock } from "@octant/contracts/canvas";
 import type { CanvasChoiceAnswer, QuestionnaireResponse } from "@octant/contracts";
-import { isCompactInlineChoice, validateCanvasChoiceAnswer } from "@octant/domain";
+import {
+  canvasChoiceFormState,
+  isCompactInlineChoice,
+  validateCanvasChoiceAnswer,
+} from "@octant/domain";
 import { useState } from "react";
 import { Check } from "../../ui/icons";
 import { OctantAlert } from "../../ui/base/OctantAlert";
@@ -8,9 +12,15 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { QuestionnaireCard } from "../../transcript/QuestionnaireCard";
 import { DecisionForm } from "./DecisionForm";
+import {
+  canvasChoiceChosenCandidates,
+  ChoiceKeepOffers,
+  type CanvasChoiceKeep,
+} from "./ChoiceKeepOffers";
 import { useCanvasChoiceAnswers, type CanvasChoiceAnswersPort } from "./useCanvasChoiceAnswers";
 
 export type { CanvasChoiceAnswersPort } from "./useCanvasChoiceAnswers";
+export type { CanvasChoiceKeep, CanvasChoiceKeepResult } from "./ChoiceKeepOffers";
 
 export type CanvasChoiceSendResult =
   | { readonly status: "sent" }
@@ -41,12 +51,16 @@ export type CanvasChoiceRuntime =
         block: CanvasChoiceBlock,
         answers: ReadonlyArray<CanvasChoiceAnswer>,
       ) => Promise<CanvasChoiceSendResult>;
+      /** Keeps the look or template behind a chosen option; absent where the window keeps none. */
+      readonly keep?: CanvasChoiceKeep;
     }
   | {
       readonly kind: "read-only";
       readonly reason: string;
       /** Saved answers are still shown, read only, where the host serves them. */
       readonly answers?: CanvasChoiceAnswersPort;
+      /** Keeping needs no send: the person's library is theirs whatever the thread can take. */
+      readonly keep?: CanvasChoiceKeep;
     };
 
 /**
@@ -89,6 +103,16 @@ export function ChoiceBlock(props: {
   if (singleQuestion !== undefined) {
     return <InlineQuickReplyChoice block={block} question={singleQuestion} runtime={runtime} />;
   }
+  return <SendableChoice block={block} runtime={runtime} />;
+}
+
+/** A choice sent whole, and once it is sent, the looks and templates it chose. */
+function SendableChoice(props: {
+  readonly block: CanvasChoiceBlock;
+  readonly runtime: Extract<CanvasChoiceRuntime, { readonly kind: "can-send" }>;
+}) {
+  const { block, runtime } = props;
+  const [sent, setSent] = useState<QuestionnaireResponse | undefined>(undefined);
   const questionnaire = { allowComment: false, questions: block.questions };
   return (
     <div className="canvas-choice" data-state="can-send">
@@ -103,9 +127,17 @@ export function ChoiceBlock(props: {
           const validated = validateCanvasChoiceAnswer(questionnaire, encoded);
           if (validated.status === "invalid") return { refused: validated.message };
           const result = await runtime.onSend(block, validated.response);
-          return result.status === "sent" ? true : { refused: result.message };
+          if (result.status !== "sent") return { refused: result.message };
+          setSent(validated.response);
+          return true;
         }}
       />
+      {sent === undefined || runtime.keep === undefined ? null : (
+        <ChoiceKeepOffers
+          chosen={canvasChoiceChosenCandidates(block, sent.answers)}
+          keep={runtime.keep}
+        />
+      )}
     </div>
   );
 }
@@ -126,6 +158,7 @@ function InlineQuickReplyChoice(props: {
   const [customText, setCustomText] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentSummary, setSentSummary] = useState<string | undefined>(undefined);
+  const [sentResponse, setSentResponse] = useState<QuestionnaireResponse | undefined>(undefined);
   const [refusedMessage, setRefusedMessage] = useState<string | undefined>(undefined);
 
   const allowCustom = question.allowCustom !== false;
@@ -197,6 +230,7 @@ function InlineQuickReplyChoice(props: {
               .map((option) => option.label)
               .join(", ");
         setSentSummary(chosenLabels || "Sent");
+        setSentResponse(validated.response);
       } else {
         setRefusedMessage(result.message);
       }
@@ -291,6 +325,12 @@ function InlineQuickReplyChoice(props: {
           Sent to {runtime.threadLabel}: {sentSummary}
         </p>
       )}
+      {sentResponse === undefined || runtime.keep === undefined ? null : (
+        <ChoiceKeepOffers
+          chosen={canvasChoiceChosenCandidates(block, sentResponse.answers)}
+          keep={runtime.keep}
+        />
+      )}
       {refusedMessage === undefined ? null : (
         <OctantAlert tone="warning">{refusedMessage}</OctantAlert>
       )}
@@ -311,7 +351,18 @@ function SavedChoiceForm(props: {
   const sender =
     runtime.kind === "can-send" && runtime.onSendForm !== undefined ? runtime : undefined;
   const onSendForm = sender?.onSendForm;
-  return (
+  // Only this block's answers to its questions as they read now: an answer
+  // to a question an agent has since changed offers nothing.
+  const chosen =
+    runtime.keep === undefined || state.status !== "ready"
+      ? []
+      : canvasChoiceChosenCandidates(
+          block,
+          canvasChoiceFormState(block, state.answers).questions.flatMap((entry) =>
+            entry.answer === undefined ? [] : [entry.answer],
+          ),
+        );
+  const form = (
     <DecisionForm
       block={block}
       answers={state.status === "ready" ? state.answers : []}
@@ -332,6 +383,14 @@ function SavedChoiceForm(props: {
             }
       }
     />
+  );
+  if (chosen.length === 0 || runtime.keep === undefined) return form;
+  // The saved answers say what was chosen, so the offer stands as they change.
+  return (
+    <>
+      {form}
+      <ChoiceKeepOffers chosen={chosen} keep={runtime.keep} />
+    </>
   );
 }
 

@@ -564,6 +564,49 @@ describe("Start a Canvas from a recipe", () => {
     expect(request).not.toHaveProperty("prompt");
   });
 
+  it("starts a Canvas from a template a skill offers, by its id alone", async () => {
+    const user = userEvent.setup();
+    const offered = {
+      templateId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      skill: "Brand kit",
+      title: "Launch brief",
+      summary: "A one-page launch brief in the brand's look.",
+      blockCount: 4,
+      lookName: "Harbor",
+      omitted: [],
+    };
+    const client = {
+      ...recipeClient(),
+      library: vi.fn().mockResolvedValue({
+        kind: "canvas-library",
+        library: { looks: [], templates: [], contributed: { looks: [], templates: [offered] } },
+      }),
+      changeLibrary: vi.fn(),
+    };
+    render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
+    await user.click(await screen.findByRole("tab", { name: "From skills" }));
+    const brief = await screen.findByRole("radio", { name: "Launch brief" });
+    expect(brief).toHaveAccessibleDescription(
+      "From Brand kit: A one-page launch brief in the brand's look.",
+    );
+    await user.click(brief);
+    expect(
+      screen.getByText("Opens with the Brand kit skill's 4 blocks, in Harbor."),
+    ).toBeInTheDocument();
+    // Nothing to take out: the template leaves with its skill.
+    expect(screen.queryByRole("button", { name: /Remove from your templates/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
+    const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(request).toMatchObject({
+      intent: "blank",
+      libraryTemplateId: offered.templateId,
+      title: "Launch brief",
+    });
+    expect(request).not.toHaveProperty("templateId");
+    expect(client.changeLibrary).not.toHaveBeenCalled();
+  });
+
   it("hands New template… to the generator, stepping its own dialog aside", async () => {
     const user = userEvent.setup();
     const open = vi.fn();

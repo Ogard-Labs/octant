@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_SKILL_MAX_LOOKS,
+  CANVAS_SKILL_MAX_TEMPLATES,
   CANVAS_SKILL_MAX_LAYOUTS,
   CANVAS_SKILL_MAX_PRESENTATION_RULES,
   CANVAS_SKILL_MAX_SLOTS,
@@ -239,5 +241,46 @@ describe("CanvasSkillContribution contract", () => {
         recipes: [{ ...recipe, skeleton: [{ kind: "design", size: "poster", role: "A poster." }] }],
       }),
     ).toThrow();
+  });
+
+  it("carries looks and templates a person may start from, as data with unique ids", () => {
+    const look = {
+      id: "harbour",
+      name: "Harbour",
+      brand: { "color-scheme": "dark", "color-background": "#0b1220" },
+    };
+    const template = {
+      id: "brief",
+      title: "Launch brief",
+      summary: "A one-page brief.",
+      schemaVersion: 36,
+      blocks: [{ blockId: "title", schemaVersion: 1, kind: "heading", level: 1, text: "Launch" }],
+      look: { name: "Harbour", brand: look.brand },
+    };
+    const decoded = decodeCanvasSkillContribution({
+      ...contribution,
+      looks: [look],
+      templates: [template],
+    });
+    expect(decoded.looks?.[0]?.name).toBe("Harbour");
+    expect(decoded.templates?.[0]?.blocks).toHaveLength(1);
+    for (const extra of [
+      { looks: [look, look] },
+      { templates: [template, template] },
+      { looks: Array.from({ length: CANVAS_SKILL_MAX_LOOKS + 1 }, (_, i) => ({ ...look, id: `l${String(i)}` })) },
+      {
+        templates: Array.from({ length: CANVAS_SKILL_MAX_TEMPLATES + 1 }, (_, i) => ({
+          ...template,
+          id: `t${String(i)}`,
+        })),
+      },
+      // A template names no source, path, or code, and holds at least one block.
+      { templates: [{ ...template, blocks: [] }] },
+      { templates: [{ ...template, sourceManifest: [] }] },
+      { looks: [{ ...look, source: "/Users/someone/look.json" }] },
+      { looks: [{ ...look, id: "Not A Token" }] },
+    ]) {
+      expect(() => decodeCanvasSkillContribution({ ...contribution, ...extra })).toThrow();
+    }
   });
 });

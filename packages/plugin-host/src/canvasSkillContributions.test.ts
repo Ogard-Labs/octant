@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import {
   admitCanvasSkillContribution,
+  canvasSkillLooksFromAdmitted,
+  canvasSkillTemplatesFromAdmitted,
   filterCanvasSkillContributions,
   type CanvasSkillTrustFacts,
 } from "./canvasSkillContributions";
@@ -129,5 +131,80 @@ describe("admitCanvasSkillContribution", () => {
       { contribution, facts: { ...trusted, trusted: false } },
     ]);
     expect(admitted).toEqual([contribution]);
+  });
+});
+
+describe("looks and templates from admitted skills", () => {
+  const look = (id: string, name: string) =>
+    ({ id, name, brand: { "color-scheme": "light" } }) as unknown as NonNullable<
+      CanvasSkillContribution["looks"]
+    >[number];
+  const template = (id: string) =>
+    ({ id, title: id, schemaVersion: 36, blocks: [] }) as unknown as NonNullable<
+      CanvasSkillContribution["templates"]
+    >[number];
+  const offering: CanvasSkillContribution = {
+    ...contribution,
+    looks: [look("harbour", "Harbour"), look("quiet", "Quiet copy"), look("faint", "Faint")],
+    templates: [template("brief"), template("audit-report")],
+  };
+  const options = {
+    reservedIds: ["quiet", "audit-report"],
+    max: 8,
+    accept: (item: { readonly id: string }) => (String(item.id) === "faint" ? undefined : item.id),
+  };
+
+  it("offers what a trusted, enabled, effective skill offers, past the presets and the checks", () => {
+    const looks = canvasSkillLooksFromAdmitted([{ contribution: offering, facts: trusted }], options);
+    expect(looks.map((offer) => offer.accepted)).toEqual(["harbour"]);
+    expect(looks[0]?.contribution.qualifiedId).toBe(qualifiedId);
+    const templates = canvasSkillTemplatesFromAdmitted(
+      [{ contribution: offering, facts: trusted }],
+      options,
+    );
+    expect(templates.map((offer) => offer.accepted)).toEqual(["brief"]);
+  });
+
+  it("offers nothing from a skill that is untrusted, not enabled, not effective, or scoped", () => {
+    for (const candidate of [
+      { contribution: offering, facts: { ...trusted, trusted: false } },
+      { contribution: offering, facts: { ...trusted, installed: false } },
+      { contribution: offering, facts: { ...trusted, desiredEnabled: false } },
+      {
+        contribution: offering,
+        facts: {
+          ...trusted,
+          effectiveState: { kind: "blocked", reason: "mode-prohibited" },
+        } as CanvasSkillTrustFacts,
+      },
+      {
+        contribution: {
+          ...offering,
+          scope: { mode: "code", projectId: "p", threadRef: "t" },
+        } as unknown as CanvasSkillContribution,
+        facts: trusted,
+      },
+    ]) {
+      expect(canvasSkillLooksFromAdmitted([candidate], options)).toEqual([]);
+      expect(canvasSkillTemplatesFromAdmitted([candidate], options)).toEqual([]);
+    }
+  });
+
+  it("offers each skill's item once and no more than the most every skill may offer", () => {
+    const twice = canvasSkillLooksFromAdmitted(
+      [
+        { contribution: offering, facts: trusted },
+        { contribution: offering, facts: trusted },
+      ],
+      options,
+    );
+    expect(twice.map((offer) => offer.accepted)).toEqual(["harbour"]);
+    const many: CanvasSkillContribution = {
+      ...contribution,
+      looks: ["a", "b", "c"].map((id) => look(id, id)),
+    };
+    expect(
+      canvasSkillLooksFromAdmitted([{ contribution: many, facts: trusted }], { ...options, max: 2 }),
+    ).toHaveLength(2);
   });
 });

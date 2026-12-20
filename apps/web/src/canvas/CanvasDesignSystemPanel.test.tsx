@@ -6,7 +6,10 @@ import {
   type CanvasDesignSystem,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
-import { canvasSavedLookSource } from "@octant/domain/canvas-library-policy";
+import {
+  canvasContributedLookSource,
+  canvasSavedLookSource,
+} from "@octant/domain/canvas-library-policy";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -264,6 +267,55 @@ describe("the person's own looks", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove Dusk from your looks" }));
     expect(fake.changeLibrary).toHaveBeenLastCalledWith({ kind: "remove-look", lookId });
     await waitFor(() => expect(screen.queryByRole("list", { name: "Your looks" })).toBeNull());
+  });
+
+  it("lists the looks skills offer after the person's own, to wear and file but not remove", async () => {
+    const offeredId = "55555555-5555-4555-8555-555555555555" as never;
+    const harbor = { ...dusk, name: "Harbor" };
+    const fake = {
+      ...client(),
+      library: vi.fn(async () => ({
+        kind: "canvas-library" as const,
+        library: {
+          looks: [saved],
+          templates: [],
+          contributed: {
+            looks: [{ lookId: offeredId, skill: "Brand kit", designSystem: harbor }],
+            templates: [],
+          },
+        },
+      })),
+      changeLibrary: vi.fn(),
+    };
+    render(
+      <CanvasDesignSystemPanel
+        canvasId={canvasId}
+        client={fake}
+        current={{ ...harbor, source: canvasContributedLookSource(offeredId) }}
+        expectedSequence={4}
+        hasProject={false}
+        onApplied={vi.fn(async () => undefined)}
+      />,
+    );
+    const offered = await screen.findByRole("list", { name: "Looks from skills" });
+    expect(offered).toHaveTextContent("Harbor");
+    expect(offered).toHaveTextContent("Dark, from Brand kit");
+    expect(screen.getByRole("list", { name: "Your looks" })).toHaveTextContent("Dusk");
+    const wear = screen.getByRole("button", { name: "Harbor, dark" });
+    expect(wear).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Dusk, dark" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Save Harbor as a look file" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Remove Harbor from your looks" })).toBeNull();
+    await userEvent.click(wear);
+    await waitFor(() =>
+      expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
+        expect.objectContaining({ expectedSequence: 4, designSystem: { savedLook: offeredId } }),
+      ),
+    );
+    expect(fake.changeLibrary).not.toHaveBeenCalled();
   });
 
   it("asks an agent for a new look", async () => {

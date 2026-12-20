@@ -1,10 +1,16 @@
-import { decodeCanvasBlock, type CanvasChoiceBlock } from "@octant/contracts/canvas";
-import type { QuestionnaireResponse } from "@octant/contracts";
+import {
+  decodeCanvasActor,
+  decodeCanvasBlock,
+  type CanvasChoiceBlock,
+} from "@octant/contracts/canvas";
+import type { CanvasChoiceAnswer, CanvasId, QuestionnaireResponse } from "@octant/contracts";
+import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { canvasChoiceMessage } from "../canvasChoiceMessage";
 import { CANVAS_CHOICE_DEFAULT_READ_ONLY_REASON, ChoiceBlock } from "./ChoiceBlock";
+import { canvasChoiceChosenCandidates, canvasChoiceKeeper } from "./ChoiceKeepOffers";
 
 const choice = decodeCanvasBlock({
   blockId: "pick-rollout",
@@ -240,5 +246,193 @@ describe("canvasChoiceMessage", () => {
         "- Anything else: written answer: Start with staff.",
       ].join("\n"),
     );
+  });
+});
+
+describe("a choice whose options stand for looks and templates", () => {
+  const calmId = "90000000-0000-4000-8000-0000000000c1";
+  const boldId = "90000000-0000-4000-8000-0000000000b2";
+  const looks = decodeCanvasBlock({
+    blockId: "pick-look",
+    schemaVersion: 36,
+    kind: "choice",
+    prompt: "Which look should the reports wear?",
+    questions: [
+      {
+        id: "look",
+        prompt: "Which look?",
+        selection: "single",
+        options: [
+          { id: "calm", label: "Calm" },
+          { id: "bold", label: "Bold" },
+        ],
+      },
+    ],
+    candidates: [
+      { questionId: "look", optionId: "calm", canvasId: calmId, keep: "look" },
+      { questionId: "look", optionId: "calm", canvasId: calmId, keep: "template" },
+      { questionId: "look", optionId: "bold", canvasId: boldId, keep: "look" },
+    ],
+  }) as CanvasChoiceBlock;
+
+  it("names only the chosen options, in the block's order", () => {
+    expect(
+      canvasChoiceChosenCandidates(looks, [{ questionId: "look", selectedOptionIds: ["calm"] }]),
+    ).toEqual([
+      { candidate: looks.candidates?.[0], label: "Calm" },
+      { candidate: looks.candidates?.[1], label: "Calm" },
+    ]);
+    expect(canvasChoiceChosenCandidates(looks, [])).toEqual([]);
+    expect(
+      canvasChoiceChosenCandidates({ questions: looks.questions }, [
+        { questionId: "look", selectedOptionIds: ["bold"] },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("offers to keep what the person chose once they send it, and keeps it only when they ask", async () => {
+    const user = userEvent.setup();
+    const keep = vi.fn(async (_candidate: unknown, label: string) => ({
+      status: "kept" as const,
+      message: `${label} is in your looks now.`,
+    }));
+    render(
+      <ChoiceBlock
+        block={looks}
+        runtime={{
+          kind: "can-send",
+          threadLabel: "the Chat thread",
+          onSend: async () => ({ status: "sent" }),
+          keep,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("list", { name: "Keep what you chose" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /Calm/ }));
+    await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+    const offers = await screen.findByRole("list", { name: "Keep what you chose" });
+    expect(offers).toHaveTextContent("Calm: a look");
+    expect(offers).toHaveTextContent("Calm: a template");
+    expect(offers).not.toHaveTextContent("Bold");
+    expect(keep).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Keep this look" }));
+    expect(await screen.findByText("Calm is in your looks now.")).toBeInTheDocument();
+    expect(keep).toHaveBeenCalledWith(looks.candidates?.[0], "Calm");
+    expect(screen.queryByRole("button", { name: "Keep this look" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep as a template" })).toBeEnabled();
+  });
+
+  it("offers it from the thread's quick reply too, and says why the library refused", async () => {
+    const user = userEvent.setup();
+    const keep = vi.fn(async () => ({
+      status: "refused" as const,
+      message: "That look does not pass its checks.",
+    }));
+    render(
+      <ChoiceBlock
+        block={looks}
+        placement="thread"
+        runtime={{
+          kind: "can-send",
+          threadLabel: "the Chat thread",
+          onSend: async () => ({ status: "sent" }),
+          keep,
+        }}
+      />,
+    );
+    await user.click(screen.getByTestId("canvas-choice-option-bold"));
+    await user.click(screen.getByTestId("canvas-choice-send"));
+    const offers = await screen.findByRole("list", { name: "Keep what you chose" });
+    expect(offers).toHaveTextContent("Bold: a look");
+    await user.click(screen.getByRole("button", { name: "Keep this look" }));
+    expect(await screen.findByText("That look does not pass its checks.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep this look" })).toBeEnabled();
+  });
+
+  it("offers to keep from the saved answers, only for this block's questions as they read now", async () => {
+    const [question] = looks.questions;
+    if (question === undefined) throw new Error("No question.");
+    const author = decodeCanvasActor({
+      kind: "local-user",
+      actorId: "22222222-2222-4222-8222-222222222222",
+    });
+    const answer = (blockId: string, optionId: string, fingerprint: string) =>
+      ({
+        blockId,
+        questionId: "look",
+        questionFingerprint: fingerprint,
+        selectedOptionIds: [optionId],
+        author,
+        answeredAt: "2026-12-20T10:00:00.000Z",
+      }) as unknown as CanvasChoiceAnswer;
+    const current = canvasChoiceQuestionFingerprint(question);
+    const load = async (answers: ReadonlyArray<CanvasChoiceAnswer>) => ({
+      kind: "ready" as const,
+      canvasId: calmId as unknown as CanvasId,
+      sequence: 2 as never,
+      answers,
+    });
+    const keep = vi.fn();
+    const { unmount } = render(
+      <ChoiceBlock
+        block={looks}
+        runtime={{
+          kind: "read-only",
+          reason: "Answer from a window on the host.",
+          answers: {
+            canvasId: calmId as unknown as CanvasId,
+            load: () => load([answer("pick-look", "calm", current), answer("other", "bold", current)]),
+          },
+          keep,
+        }}
+      />,
+    );
+    const offers = await screen.findByRole("list", { name: "Keep what you chose" });
+    expect(offers).toHaveTextContent("Calm: a look");
+    expect(offers).not.toHaveTextContent("Bold");
+    unmount();
+
+    render(
+      <ChoiceBlock
+        block={looks}
+        runtime={{
+          kind: "read-only",
+          reason: "Answer from a window on the host.",
+          answers: {
+            canvasId: calmId as unknown as CanvasId,
+            load: () => load([answer("pick-look", "calm", "an older question")]),
+          },
+          keep,
+        }}
+      />,
+    );
+    expect(await screen.findByText(/1 changed since you answered/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Keep what you chose" })).not.toBeInTheDocument();
+  });
+
+  it("keeps through the person's library and says what stayed with a template's Canvas", async () => {
+    const change = vi.fn(async (command: { readonly kind: string }) =>
+      command.kind === "save-look"
+        ? { kind: "canvas-library" }
+        : { kind: "canvas-library", omitted: [{}, {}] },
+    );
+    const keep = canvasChoiceKeeper(change as never);
+    const [look, template] = looks.candidates ?? [];
+    if (look === undefined || template === undefined) throw new Error("No candidates.");
+    expect(await keep(look, "Calm")).toEqual({
+      status: "kept",
+      message: "Calm is in your looks now.",
+    });
+    expect(change).toHaveBeenCalledWith({ kind: "save-look", canvasId: calmId });
+    expect(await keep(template, "Calm")).toEqual({
+      status: "kept",
+      message:
+        "Calm is in your templates now. 2 pictures, files, or sources stayed with its Canvas, each marked by a note.",
+    });
+    expect(change).toHaveBeenCalledWith({ kind: "save-template", canvasId: calmId });
+    const refused = canvasChoiceKeeper(
+      (async () => ({ kind: "canvas-library-refused", message: "No." })) as never,
+    );
+    expect(await refused(look, "Calm")).toEqual({ status: "refused", message: "No." });
   });
 });

@@ -2,15 +2,16 @@
  * The groups New Canvas shows its starting points in. A recipe carries no
  * category of its own, so the renderer keeps this small table keyed by the
  * in-tree recipe ids; an id it does not know, such as one a skill adds, goes
- * in the skills group, and the person's own templates in the last group. Each
- * of those shows only when it has something.
+ * in the skills group with the templates skills offer, and the person's own
+ * templates in the last group. Each of those shows only when it has
+ * something.
  */
 
 export const BLANK_START = "blank";
 
 const LIBRARY_START_PREFIX = "library:";
 
-/** The chooser's value for one of the person's own templates. */
+/** The chooser's value for one of the person's own templates, or one a skill offers. */
 export function libraryStartValue(templateId: string): string {
   return `${LIBRARY_START_PREFIX}${templateId}`;
 }
@@ -89,12 +90,14 @@ export interface CanvasStartGroup {
 /**
  * The offered options in their groups, each group in the table's order. An
  * in-tree id the host does not offer is skipped; an option the table does not
- * name keeps the order it was offered in, in the skills group. The person's
- * own templates come last, as the library lists them.
+ * name keeps the order it was offered in, in the skills group, followed by the
+ * templates skills offer. The person's own templates come last, as the
+ * library lists them.
  */
 export function groupCanvasStartOptions(
   options: ReadonlyArray<CanvasStartOption>,
   yours: ReadonlyArray<CanvasStartOption> = [],
+  fromSkills: ReadonlyArray<CanvasStartOption> = [],
 ): ReadonlyArray<CanvasStartGroup> {
   const byValue = new Map(options.map((option) => [option.value, option]));
   const known = new Set(GROUPS.flatMap((group) => group.ids));
@@ -120,7 +123,7 @@ export function groupCanvasStartOptions(
   add(
     SKILLS_GROUP.id,
     SKILLS_GROUP.label,
-    options.filter((option) => !known.has(option.value)),
+    [...options.filter((option) => !known.has(option.value)), ...fromSkills],
   );
   add(YOURS_GROUP.id, YOURS_GROUP.label, yours);
   return groups;
