@@ -12379,6 +12379,7 @@ function LaunchedShell(
           isNarrow={isNarrow}
           linearClient={linearClient}
           nativeBoundsAvailable={nativeHost !== undefined}
+          navigation={navigationModel}
           {...(pendingUsageFilter === undefined ? {} : { pendingUsageFilter })}
           projectNamesById={projectNamesById}
           actProjectNamesById={actProjectNamesById}

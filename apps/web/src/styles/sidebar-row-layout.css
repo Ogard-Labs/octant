@@ -1,52 +1,58 @@
+/* The dialog and Settings › Sidebar › Thread rows draw one editor: the view
+   tabs, the preview, the layout, Row height, then Copy from and Reset. Only
+   the frame differs. The dialog's body scrolls between its title and its
+   answers; the preview keeps its height there instead of shrinking to one
+   row, as it did when the body ran out of room. At 760px the dialog's lines
+   are as wide as the page's, so a line wraps at the same chip in both. The
+   preview shows two whole default rows in the dialog, which must fit a 900px
+   window with Row height in view, and three on the page, which scrolls. */
 .sidebar-row-layout-dialog {
-  --octant-dialog-width: 680px;
-  --octant-dialog-height: 780px;
+  --octant-dialog-width: 760px;
+  --octant-dialog-height: 860px;
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-4);
   overflow: hidden;
 }
 
-.sidebar-row-layout-dialog__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-}
-
-.sidebar-row-layout-dialog__heading {
+.sidebar-row-layout-dialog__body,
+.sidebar-row-layout-page {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-3);
   min-width: 0;
-}
-
-.sidebar-row-layout-dialog__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: 1.25;
-}
-
-.sidebar-row-layout-dialog__subtitle {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  line-height: 1.4;
+  container-type: inline-size;
 }
 
 .sidebar-row-layout-dialog__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-4);
-  min-height: 0;
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding-inline-end: var(--oct-space-1);
+  padding-bottom: var(--oct-space-3);
+}
+
+/* A long editor keeps its answers on a bar with the hairline over it, so a
+   short window scrolls the body under them. */
+.sidebar-row-layout-dialog .octant-dialog__actions {
+  flex: none;
+  margin-top: 0;
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.sidebar-row-layout-views {
+  align-self: flex-start;
+}
+
+.sidebar-row-layout-page__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 .sidebar-row-layout-preview {
+  flex: none;
   display: flex;
   flex-direction: column;
   border-radius: var(--oct-radius-md);
@@ -73,9 +79,13 @@
   display: flex;
   justify-content: center;
   width: 100%;
-  max-height: 248px;
+  max-height: 168px;
   padding-inline: var(--oct-space-4);
   overflow-y: auto;
+}
+
+.sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
+  max-height: 248px;
 }
 
 .sidebar-row-layout-preview__column.project-nav {
@@ -86,7 +96,7 @@
   flex-direction: column;
   width: min(100%, 288px);
   gap: var(--oct-space-1);
-  padding-block: var(--oct-space-3);
+  padding-block: var(--oct-space-2);
   padding-inline: var(--oct-space-2);
   background: var(--oct-surface);
   border-inline: 1px solid var(--oct-hairline);
@@ -105,27 +115,6 @@
 .sidebar-row-layout-editor {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-/* Customize fields is the Settings fold, set at the editor column's edge
-   (no row inset of its own): its chevron under Preset's label, the zones it
-   holds at its title's edge. A 28px line with the chevron at its end read as
-   a different control from every other fold on the page. */
-.sidebar-row-layout-customize {
-  --oct-settings-row-inset: 0px;
-}
-
-.sidebar-row-layout-customize__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-.sidebar-row-layout-customize__actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
@@ -247,11 +236,6 @@
   font-size: var(--oct-text-xs);
 }
 
-.sidebar-row-layout-chip__grip {
-  flex: none;
-  color: var(--oct-muted);
-}
-
 .sidebar-row-layout-chip__icon {
   flex: none;
   color: var(--oct-meta);
@@ -261,32 +245,51 @@
   white-space: nowrap;
 }
 
+/* A chip's moves stand on a small bar over its trailing end while it is
+   pointed at or holds focus, so nothing moves: grown inline, the actions
+   widened the chip by up to 124px and pushed every chip after it along the
+   line and onto the next. The bar sits across the chip's top edge, 8px onto
+   the chip and 16px above it: the pointer keeps the chip's hover on the way
+   up to it, and over a second row of chips it covers the 8px between the
+   rows and the foot of the chip above, under that chip's words. Standing
+   wholly above its chip it covered half of the chip over it. */
+.sidebar-row-layout-chip {
+  position: relative;
+}
+
 .sidebar-row-layout-chip__actions {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  bottom: calc(100% - 8px);
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  max-width: 0;
-  margin-inline-start: 0;
+  padding: 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-float);
+  box-shadow:
+    var(--octant-shadow-sm),
+    inset 0 0 0 1px var(--oct-hairline-strong);
   opacity: 0;
-  overflow: hidden;
-  transition:
-    max-width var(--oct-motion-fast) var(--oct-ease-standard),
-    opacity var(--oct-motion-fast) var(--oct-ease-standard),
-    margin-inline-start var(--oct-motion-fast) var(--oct-ease-standard);
+  pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 .sidebar-row-layout-chip:hover .sidebar-row-layout-chip__actions,
 .sidebar-row-layout-chip:focus-within .sidebar-row-layout-chip__actions {
-  max-width: 124px;
-  margin-inline-start: var(--oct-space-1);
   opacity: 1;
+  pointer-events: auto;
 }
 
 @media (hover: none), (pointer: coarse) {
   .sidebar-row-layout-chip__actions {
-    max-width: 124px;
-    margin-inline-start: var(--oct-space-1);
+    position: static;
+    padding: 0;
+    background: none;
+    box-shadow: none;
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -327,7 +330,7 @@
   white-space: normal;
   height: auto;
   justify-content: flex-start;
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-md);
   background: var(--oct-fill-4);
   box-shadow: inset 0 0 0 1px var(--oct-hairline);
@@ -372,93 +375,6 @@
 .sidebar-row-layout-height__hint {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.sidebar-row-layout-dialog__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.sidebar-row-layout-dialog__footer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-inline-start: auto;
-}
-
-/* Settings › Sidebar › Thread rows: the editor on the page itself. The list
-   it edits and what a reset or a copy acts on stand on one line above it; the
-   layout takes the reading column, and the preview stands beside it at a
-   sidebar's own width, in view while the layout scrolls. Row height spans
-   both under them. */
-.sidebar-row-layout-page {
-  display: grid;
-  min-width: 0;
-  gap: var(--oct-space-4);
-  container-type: inline-size;
-}
-
-.sidebar-row-layout-page__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.sidebar-row-layout-page__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-inline-start: auto;
-}
-
-.sidebar-row-layout-page__columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  align-items: start;
-  gap: var(--oct-space-4);
-}
-
-.sidebar-row-layout-page__layout {
-  display: grid;
-  min-width: 0;
-  gap: var(--oct-space-4);
-}
-
-.sidebar-row-layout-page .sidebar-row-layout-preview {
-  position: sticky;
-  top: var(--oct-space-4);
-}
-
-.sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
-  max-height: min(60vh, 520px);
-}
-
-/* Too narrow for two columns, the preview goes first and keeps the dialog's
-   height, so the layout under it is still on the first screen. */
-@container (width <= max(720px, 48em)) {
-  .sidebar-row-layout-page__columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sidebar-row-layout-page .sidebar-row-layout-preview {
-    position: static;
-    order: -1;
-  }
-
-  .sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
-    max-height: 248px;
-  }
-
-  .sidebar-row-layout-page .sidebar-row-layout-height__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 640px) {

@@ -64,12 +64,13 @@ is one row of the Color scheme group saying so, with an **Open Text** button at
 its end that opens that page (maintainer decision, 2026-12-17; Appearance held a
 second copy of the face and size pickers, so one choice had two places). As a
 section of its own, one pointer sentence in a box read as a setting missing. The Start-screen backdrop still takes one click to toggle. Sidebar's
-Thread rows editor surfaces Compact/Default/Detailed presets beside the live
-preview and keeps custom field zones behind Customize fields, the Settings
-fold at the editor column's edge with its state at the end, and Row height
-spans the editor and the preview under them, so its two choices read on one
-line each. The preview's sample
-titles are short enough to show whole at a sidebar's width.
+Thread rows editor is the sidebar dialog's editor drawn on the page, part for
+part and word for word: the view tabs, the preview with Sample and Your
+threads, the layout line with Compact/Default/Detailed and + Spacer, the four
+lines open (no fold), Row height, then Copy from and Reset at its foot, with
+no Done (maintainer decision, 2026-12-20: the page's fold, its own caption and
+its preview beside the layout made one editor read as a second one). The
+preview's sample titles are short enough to show whole at a sidebar's width.
 The preview shares the sidebar row, typography and density. Its rows keep their
 natural height and scroll when they need more room. The height choices use
 plain labels with this preview. A disabled suggestion switch names the setting
@@ -455,9 +456,9 @@ the row's new place ("Board moved to position 5 of 13"), **Thread folders** mark
 and off by default—revealing **Let agents propose folders**, on by default, and
 **Auto-file new threads**, off by default, only while enabled, and preserving
 saved folders on disk when turned off—sidebar background, and Thread rows: the slot-based row editor on the page itself, one
-list at a time (Activity & Status, Projects), with Copy from the other list and
-Reset on its first line and a live preview beside the layout at a sidebar's
-width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names
+list at a time (Activity & Status, Projects), drawn as the sidebar's dialog
+draws it, with the live preview above the layout at a sidebar's width and
+Copy from the other list and Reset at its foot). A page names its scope once, under its title, and a row names
 its own only when it differs. Settings folds long choices it does not need
 open: the built-in background pictures sit behind the current one and a
 Change action, and the pattern dials appear only while the pattern is drawn.

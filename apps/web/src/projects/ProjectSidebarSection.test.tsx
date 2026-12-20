@@ -4074,7 +4074,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitem", { name: "View options" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Customize thread rows…" }));
-    await screen.findByRole("heading", { name: "Sidebar thread rows" });
+    await screen.findByRole("heading", { name: "Thread rows" });
   }
 
   it("names an available fork parent in activity thread details", async () => {

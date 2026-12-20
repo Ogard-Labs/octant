@@ -17,6 +17,10 @@ import { UsageWorkspace } from "../shell/deferredSurfaces";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { ShellSettingsSurface } from "../shell/ShellSettingsSurface";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import {
+  SidebarRowPreviewSourceContext,
+  type SidebarRowPreviewSource,
+} from "../settings/sidebarRowPreviewSource";
 import type { useShellController } from "../shell/useShellController";
 import type { useBackgroundImageLibrary } from "../shell/useShellPresentation";
 import type { useThemeController } from "../theme/useThemeController";
@@ -24,6 +28,7 @@ import { UsageNamesProvider } from "../usage/UsageName";
 import type { useWorkSettings } from "../work/useWorkSettings";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
+import type { ShellNavigationModel } from "./shellNavigationModel";
 import type { ShellActions } from "./shellActions";
 import { openUsageSubject as openUsageSubjectThread } from "./usageSubjectOpener";
 
@@ -91,6 +96,8 @@ export interface SettingsContainerProps {
   readonly typography?: ThemeTypography;
   readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
   readonly workSettings: ReturnType<typeof useWorkSettings>;
+  /** The sidebar's rows, so Settings › Sidebar › Thread rows can preview them. */
+  readonly navigation?: ShellNavigationModel;
 }
 
 /**
@@ -293,6 +300,20 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       />
     </Suspense>
   );
+  // The rows the sidebar lists in the mode it shows, for the thread row
+  // editor's Your threads.
+  const activeMode = controller.workspace?.activeMode;
+  const navigation = props.navigation;
+  const sidebarRowPreview = useMemo((): SidebarRowPreviewSource | undefined => {
+    if (navigation === undefined) return undefined;
+    const listed =
+      activeMode === "code"
+        ? navigation.codeSidebarThreads
+        : activeMode === "work"
+          ? navigation.workProjectThreads
+          : navigation.markedChatNavigation;
+    return { threads: listed.map(navigation.withProviderMark), projectNames: projectNamesById };
+  }, [activeMode, navigation, projectNamesById]);
   const settingsSurface = (
     <ShellSettingsSurface
       {...(props.availableFonts === undefined ? {} : { availableFonts: props.availableFonts })}
@@ -431,7 +452,13 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
 
   return (
     <UsageNamesProvider names={usageNames}>
-      {props.surface === "settings" ? settingsSurface : usageSurface}
+      {props.surface === "settings" ? (
+        <SidebarRowPreviewSourceContext.Provider value={sidebarRowPreview}>
+          {settingsSurface}
+        </SidebarRowPreviewSourceContext.Provider>
+      ) : (
+        usageSurface
+      )}
     </UsageNamesProvider>
   );
 });

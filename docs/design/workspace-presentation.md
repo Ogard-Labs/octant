@@ -295,7 +295,22 @@ height** is each view's own layout choice (**Activity & Status** and **Projects*
 edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
 thread rows…** in the sidebar view/filter menu, as a dialog over the app;
 maintainer decision, 2026-11-29; in Settings the editor was a dialog over the
-sheet until 2026-11-30). The customizer
+sheet until 2026-11-30). Both doors open one editor, drawn the same in both,
+named **Thread rows** with one sentence under it: the view tabs, the preview
+with **Sample** and **Your threads** (the threads the sidebar lists), the
+layout line with the presets and **+ Spacer**, the Top, Middle, Bottom and
+Hidden lines with the note under them, **Row height**, then **Copy from …**
+and **Reset** at its foot; only the frame differs, the dialog's title and
+**Done** against the page's section heading (maintainer decision, 2026-12-20:
+drawn as two editors, a fold and a second caption on the page, the preview
+beside it, the two read as two different settings). A layout no preset
+matches presses none, and nothing calls it Custom. The preview hands each row
+what the sidebar does: in Activity & Status every row names its Project, and
+its computer whenever the layout lists Environment, whatever the row height;
+in Projects a row names a computer only when it runs on a server. Every
+sample has a Project and a computer, so the Default preview shows the three
+lines on every row. A chip's moves stand on a small bar over its end while it
+is pointed at or holds focus, so a hover moves no other chip. The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
 layout from the other view (stripping Activity-only Project fields when copying
 into Projects), editable display pickers on hidden chips, half-chip drag
