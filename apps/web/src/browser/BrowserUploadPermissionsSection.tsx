@@ -124,8 +124,8 @@ export function BrowserUploadPermissionsSection(props: {
   const count = permissions.length;
   const failed = !loaded && error !== undefined;
   useEffect(() => {
-    props.part?.onStatus({ loaded, count, blockedReason, failed });
-  }, [loaded, count, blockedReason, failed]);
+    props.part?.onStatus({ loaded, count, blockedReason, failed, pending });
+  }, [loaded, count, blockedReason, failed, pending]);
   if (manage === undefined) return null;
   const chosen = targets.find(
     (row) =>

@@ -117,8 +117,8 @@ export function BrowserSessionGrantsSection(props: {
   const count = grants.length;
   const failed = !loaded && error !== undefined;
   useEffect(() => {
-    props.part?.onStatus({ loaded, count, blockedReason, failed });
-  }, [loaded, count, blockedReason, failed]);
+    props.part?.onStatus({ loaded, count, blockedReason, failed, pending });
+  }, [loaded, count, blockedReason, failed, pending]);
   if (manage === undefined) return null;
   const chosenTarget = targets.find((target) => JSON.stringify(target.grantee) === targetId);
   const recurring = chosenTarget?.grantee.kind === "routine";

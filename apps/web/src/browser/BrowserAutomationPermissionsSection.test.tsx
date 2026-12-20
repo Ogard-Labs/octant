@@ -100,3 +100,22 @@ it("holds New permission and says why in the row's sentence while nothing can ta
   expect(screen.getByRole("button", { name: "New permission…" })).toBeDisabled();
   expect(screen.getByText("No automation permissions.")).toBeVisible();
 });
+
+it("holds back only the kind whose list could not be read", async () => {
+  const user = userEvent.setup();
+  const client = clients(true);
+  client.manageDownloadPermissions.mockRejectedValue(new Error("offline"));
+  render(<BrowserAutomationPermissionsSection client={client} profiles={personal} />);
+  const trigger = screen.getByRole("button", { name: "New permission…" });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  expect(await screen.findByRole("menuitem", { name: "Session permission…" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(screen.getByRole("menuitem", { name: "Download permission…" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(screen.getByText("Could not be read. Refresh to try again.")).toBeVisible();
+});

@@ -21,6 +21,8 @@ export interface AutomationPermissionsStatus {
   readonly blockedReason: string | undefined;
   /** The list could not be read; it says why in its own notice. */
   readonly failed: boolean;
+  /** A grant or a revoke of this kind is under way. */
+  readonly pending: boolean;
 }
 
 /**
@@ -92,7 +94,8 @@ export function BrowserAutomationPermissionsSection(props: {
           previous.loaded === status.loaded &&
           previous.count === status.count &&
           previous.blockedReason === status.blockedReason &&
-          previous.failed === status.failed
+          previous.failed === status.failed &&
+          previous.pending === status.pending
           ? current
           : { ...current, [kind]: status };
       }),
@@ -117,6 +120,17 @@ export function BrowserAutomationPermissionsSection(props: {
     return status?.loaded !== true || status.blockedReason !== undefined;
   };
   const noneOffered = loaded && offered.every(({ kind }) => blocked(kind));
+  // One list that cannot be read holds back its own kind, not the other two.
+  const anyOpen = offered.some(({ kind }) => !blocked(kind));
+  const busy = known.some((status) => status?.pending === true);
+  const heldBecause = (kind: AutomationPermissionKind) => {
+    const status = statuses[kind];
+    if (status?.failed === true) return "Could not be read. Refresh to try again.";
+    if (status?.loaded !== true) return "Reading…";
+    return props.profiles.length === 0
+      ? "No Browser profile on this computer yet"
+      : "Nothing here can take one yet";
+  };
   // Why New permission… stays off, said in the row's own sentence beside it.
   const purpose = "Lets an automation use your sign-ins, or move files, on sites you approve.";
   const blockedReason = !noneOffered
@@ -147,11 +161,7 @@ export function BrowserAutomationPermissionsSection(props: {
               items={offered.map(({ kind, label, description }) => ({
                 value: kind,
                 label,
-                description: !blocked(kind)
-                  ? description
-                  : props.profiles.length === 0
-                    ? "No Browser profile on this computer yet"
-                    : "Nothing here can take one yet",
+                description: blocked(kind) ? heldBecause(kind) : description,
                 disabled: blocked(kind),
               }))}
               onValueChange={(value) => {
@@ -161,12 +171,13 @@ export function BrowserAutomationPermissionsSection(props: {
               selectionMode="action"
               trigger="New permission…"
               triggerClassName={octantButtonClassName({ variant: "secondary" })}
-              triggerDisabled={!loaded || noneOffered}
+              triggerDisabled={!anyOpen || busy}
               triggerLabel="New permission…"
               value=""
             />
             <OctantButton
               aria-label="Refresh automation permissions"
+              disabled={busy}
               onClick={() => setRefreshKey((key) => key + 1)}
               size="sm"
               type="button"
