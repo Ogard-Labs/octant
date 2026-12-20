@@ -83,6 +83,10 @@ describe("Canvas revision UI", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Refine canvas" })).toHaveClass(
       "octant-dialog__title",
     );
+    // The line under the title says what the empty box is for.
+    expect(screen.getByText("Say what to change in this canvas.")).toHaveClass(
+      "octant-dialog__description",
+    );
     const field = screen.getByLabelText("Revision prompt");
     // Nothing to send: the field says so on its own line, and nothing is sent.
     await user.click(screen.getByRole("button", { name: "Revise" }));

@@ -11,8 +11,9 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
-/** The dialog that holds the form names itself by its title. */
+/** The dialog that holds the form names itself by its title and its sentence. */
 export const CANVAS_REFINE_TITLE_ID = "canvas-refine-title";
+export const CANVAS_REFINE_DESCRIPTION_ID = "canvas-refine-description";
 
 export interface ReviseCanvasDraftProps {
   readonly expectedSequence: number;
@@ -69,8 +70,14 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
       }}
     >
       {/* The title names the field, so the field carries no second label
-          that says the same two words in the body's type. */}
-      <OctantDialogHeader title="Refine canvas" titleId={CANVAS_REFINE_TITLE_ID} />
+          that says the same two words in the body's type. The line under it
+          says what the empty box is for. */}
+      <OctantDialogHeader
+        description="Say what to change in this canvas."
+        descriptionId={CANVAS_REFINE_DESCRIPTION_ID}
+        title="Refine canvas"
+        titleId={CANVAS_REFINE_TITLE_ID}
+      />
       <OctantTextarea
         id="canvas-revise-prompt"
         aria-describedby={missing ? "canvas-revise-missing" : undefined}

@@ -4702,6 +4702,13 @@
   gap: var(--oct-space-2);
 }
 
+/* The form's one action stands at its trailing edge at the button's own
+   width, as a dialog's answers do: stretched across the form it was a grey
+   bar. */
+.canvas-share__form > [data-slot="button"] {
+  align-self: flex-end;
+}
+
 .canvas-share__field {
   display: flex;
   flex-direction: column;
@@ -5635,6 +5642,25 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
+}
+
+/* The destinations and what each can do now: the name, its state at the
+   trailing edge, and the reason under the name. Three spans on one wrapping
+   line read as one run of words ("GitHub Gist Not connected This destination
+   is not connected."). */
+.canvas-export__destinations li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-3);
+  row-gap: 0;
+}
+
+.canvas-export__destination-name {
+  color: var(--oct-fg);
+}
+
+.canvas-export__destination-reason {
+  grid-column: 1 / -1;
 }
 
 .canvas-export__link {

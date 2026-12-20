@@ -121,6 +121,7 @@ import {
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
 import {
+  CANVAS_REFINE_DESCRIPTION_ID,
   CANVAS_REFINE_TITLE_ID,
   CanvasVersionHistoryPanel,
   ReviseCanvasDraft,
@@ -3072,6 +3073,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <OctantDialogPresence>
         {dialog === "refine" ? (
           <OctantDialog
+            describedBy={CANVAS_REFINE_DESCRIPTION_ID}
             label="Refine canvas"
             labelledBy={CANVAS_REFINE_TITLE_ID}
             onClose={() => setDialog(undefined)}
@@ -3253,6 +3255,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 folder={exportFolder}
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
+                onClose={() => setDialog(undefined)}
                 onDecide={props.client.decideExport}
                 {...(props.client.dismissExportNotice === undefined
                   ? {}
