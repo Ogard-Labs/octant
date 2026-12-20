@@ -301,6 +301,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   `apps/desktop/dist/${CANVAS_PROTOTYPE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${EXTENSION_BRIDGE_PRELOAD_FILENAME}`,
   "apps/desktop/node_modules/effect/package.json",
+  "apps/desktop/node_modules/tldts/package.json",
   "apps/desktop/resources/icon.icns",
   "apps/desktop/resources/icon.png",
   "apps/desktop/resources/menuBarTemplate.png",
@@ -1370,7 +1371,12 @@ export async function stageDesktopRuntime(
     destinationNodeModules: resolve(stageRoot, "apps/server/node_modules"),
     target,
   });
-  await stageExternalRuntimePackages(repositoryRoot, stageRoot, ["effect"], "desktop");
+  await stageExternalRuntimePackages(
+    repositoryRoot,
+    stageRoot,
+    DESKTOP_RUNTIME_PACKAGES,
+    "desktop",
+  );
   if (target.platform === "darwin")
     await stageExternalRuntimePackages(
       repositoryRoot,
@@ -1378,8 +1384,9 @@ export async function stageDesktopRuntime(
       ["@trycua/cua-driver", "@trycua/cua-driver-darwin-arm64"],
       "desktop",
     );
-  // System passkeys: the native sheet module, loaded by dynamic import only
-  // for a ceremony, and the public-suffix list its relying party check uses.
+  // macOS system passkeys: the native sheet module, loaded by dynamic import
+  // only for a ceremony. The public-suffix list (`tldts`) is staged on every
+  // desktop platform via DESKTOP_RUNTIME_PACKAGES for FIDO RP ID checks.
   if (target.platform === "darwin")
     await stageExternalRuntimePackages(
       repositoryRoot,
@@ -1399,13 +1406,16 @@ export async function stageDesktopRuntime(
 
   validatePackagedPayload(await collectPayloadEntries(stageRoot), target, identity);
   await validatePackagedRuntimeImports(stageRoot);
-  await validatePackagedRuntimeImports(stageRoot, ["effect"], "apps/desktop");
+  await validatePackagedRuntimeImports(stageRoot, DESKTOP_RUNTIME_PACKAGES, "apps/desktop");
   if (target.platform === "darwin")
     await validatePackagedRuntimeImports(stageRoot, SYSTEM_PASSKEY_PACKAGES, "apps/desktop");
 }
 
-/** Desktop dependencies the system passkey ceremony loads at run time. */
-export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn", "tldts"] as const;
+/** Desktop dependencies staged into `apps/desktop/node_modules` on every platform. */
+export const DESKTOP_RUNTIME_PACKAGES = ["effect", "tldts"] as const;
+
+/** macOS-only native desktop dependencies the system passkey sheet loads at run time. */
+export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn"] as const;
 
 // The check loads native modules that were rebuilt moments earlier, and macOS
 // holds the first load of newly written native code before any of it runs. On a

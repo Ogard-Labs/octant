@@ -496,9 +496,9 @@ function base64Url(value: unknown): string | undefined {
 }
 
 /**
- * The macOS ceremonies. `electron-webauthn` and `tldts` are loaded only when
- * a ceremony runs: neither is shipped off macOS, and the native addon stays
- * out of the process until a page asks.
+ * The macOS ceremonies. `electron-webauthn` is loaded only when a ceremony
+ * runs: the native addon is shipped only on macOS and stays out of the
+ * process until a page asks (`tldts` is staged on every desktop platform).
  */
 export function systemPasskeyCeremonies(
   load: () => Promise<{

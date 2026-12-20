@@ -30,7 +30,9 @@ import { describe, expect, it, vi } from "vitest";
 import { desktopIdentity } from "@octant/host-runtime";
 import {
   DESKTOP_PACKAGE_IDENTITY,
+  DESKTOP_RUNTIME_PACKAGES,
   ELECTRON_VERSION,
+  SYSTEM_PASSKEY_PACKAGES,
   DESKTOP_PACKAGE_TARGETS,
   PACKAGED_EXECUTABLE_FILES,
   PACKAGED_ARM64_FILES,
@@ -586,6 +588,7 @@ describe("desktop packaging boundary", () => {
       "apps/desktop/dist/canvasPrototypePreload.cjs",
       "apps/desktop/dist/extensionBridgePreload.cjs",
       "apps/desktop/node_modules/effect/package.json",
+      "apps/desktop/node_modules/tldts/package.json",
       "apps/desktop/resources/icon.icns",
       "apps/desktop/resources/icon.png",
       "apps/desktop/resources/menuBarTemplate.png",
@@ -615,6 +618,8 @@ describe("desktop packaging boundary", () => {
       "apps/server/node_modules/jpeg-js/package.json",
     ]);
     expect(REQUIRED_NIGHTLY_STAGED_PACKAGED_FILES).toEqual(["apps/desktop/dist/nightlyClient.mjs"]);
+    expect(DESKTOP_RUNTIME_PACKAGES).toEqual(["effect", "tldts"]);
+    expect(SYSTEM_PASSKEY_PACKAGES).toEqual(["electron-webauthn"]);
     expect(MAX_DESKTOP_BOOTSTRAP_BYTES).toBe(256 * 1_024);
     expect(REQUIRED_DARWIN_HELPER_FILES).toEqual([
       "Octant.app/Contents/Resources/native/octant-keychain-helper",
