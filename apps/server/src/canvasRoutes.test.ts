@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
+  CANVAS_CHOICE_ANSWER_SET,
   CANVAS_SCHEMA_VERSION,
   CanvasActionReceiptRecorded,
   CanvasCreated,
@@ -63,6 +64,7 @@ import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canv
 import { CanvasDesignRunTickets } from "./canvas/canvasDesignPage";
 import { CanvasShareEventStore, registerCanvasShareEvents } from "./canvas/canvasShareEventStore";
 import {
+  CANVAS_CHOICE_ANSWER_AGGREGATE_TYPE,
   CanvasChoiceAnswerService,
   registerCanvasChoiceAnswerEvents,
 } from "./canvas/canvasChoiceAnswerService";
@@ -5017,10 +5019,11 @@ describe("keeping what a person chose", () => {
       { questionId: "look", optionId: "calm", canvasId: String(canvasId), keep: "template" },
     ],
   };
-  const fixture = () => {
+  const fixture = (journal?: (journal: Journal) => void) => {
     const route = createRevisionRoute(new CanvasProjection(), {
       library: true,
       extraBlocks: [pick],
+      ...(journal === undefined ? {} : { journal }),
     });
     const send = async (path: string, body?: unknown) =>
       JSON.parse(
@@ -5148,6 +5151,65 @@ describe("keeping what a person chose", () => {
     const kept = await keep("calm", "look");
     expect(kept).toMatchObject({ kind: "canvas-library" });
     expect(kept.library.looks[0].designSystem.name).toBe(night.name);
+  });
+
+  it("refuses, and never keeps the Canvas as it is now, when the pinned version can no longer be read", async () => {
+    const handed: { journal?: Journal } = {};
+    const { send, apply, keep } = fixture((journal) => {
+      handed.journal = journal;
+    });
+    const { journal } = handed;
+    if (journal === undefined) throw new Error("No journal.");
+    // The Canvas wears a look now, so falling back to it would keep one.
+    expect(
+      await apply({ look: "editorial", scheme: "dark" }, 1, "44444444-4444-4444-8444-444444444444"),
+    ).toMatchObject({ kind: "accepted" });
+    // An answer whose pin names a version this host does not hold.
+    journal.append({
+      aggregate: {
+        aggregateType: CANVAS_CHOICE_ANSWER_AGGREGATE_TYPE,
+        aggregateId: String(canvasId),
+      },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1",
+          eventName: CANVAS_CHOICE_ANSWER_SET,
+          eventVersion: 1,
+          correlationId: "a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2",
+          actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+          occurredAt: now,
+          payload: {
+            canvasId: String(canvasId),
+            sequence: 1,
+            answer: {
+              blockId: "pick-look",
+              questionId: "look",
+              questionFingerprint: canvasChoiceQuestionFingerprint(look, pick),
+              selectedOptionIds: ["calm"],
+              keeps: [
+                {
+                  optionId: "calm",
+                  label: "Calm",
+                  canvasId: String(canvasId),
+                  versionId: "77777777-7777-4777-8777-777777777777",
+                  keep: "look",
+                },
+              ],
+              author: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+              answeredAt: now,
+            },
+          },
+        },
+      ],
+    });
+    expect(await keep("calm", "look")).toEqual({
+      kind: "canvas-library-refused",
+      reason: "unavailable",
+      message: "What you chose can no longer be read as it was. Choose again, then keep it.",
+    });
+    const library = await send("library");
+    expect(library.library.looks).toEqual([]);
   });
 
   it("refuses, and asks the person to choose again, when nothing was pinned or the option is not chosen now", async () => {
