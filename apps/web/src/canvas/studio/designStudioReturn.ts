@@ -116,16 +116,17 @@ export async function openDesignStudio<
   Row extends DesignStudioThreadRow & { readonly title: string },
 >(opening: DesignStudioOpening<Row>): Promise<void> {
   const returning = designStudioVisitToReturnTo(opening.visit, opening.threads);
-  if (returning !== undefined) {
-    if (await opening.openThread(returning.thread)) opening.showDesign(returning.visit);
+  if (returning !== undefined && (await opening.openThread(returning.thread))) {
+    opening.showDesign(returning.visit);
     return;
   }
+  // A thread that will not open is as good as gone: the studio starts a new
+  // one, as it does with none, and never leaves the press unanswered.
   const named = openDesignStudioThreadByName(opening.threads);
-  if (named === undefined) {
+  if (named === undefined || !(await opening.openThread(named))) {
     await opening.createThread();
     return;
   }
-  if (!(await opening.openThread(named))) return;
   const design = await opening.readDesign(named).catch(() => undefined);
   if (design !== undefined) {
     opening.showDesign(design);

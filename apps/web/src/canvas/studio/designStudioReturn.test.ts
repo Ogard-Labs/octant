@@ -135,4 +135,17 @@ describe("opening Design Studio", () => {
     await openDesignStudio(run.steps);
     expect(run.calls).toEqual(["open thread-1", "show canvas-1"]);
   });
+
+  it("makes a new thread when the studio's thread will not open", async () => {
+    const run = opening([{ threadId: "thread-1", title: "Design Studio" }], undefined, visit);
+    const refused = {
+      ...run.steps,
+      openThread: async (thread: { readonly threadId: string }) => {
+        run.calls.push(`open ${thread.threadId}`);
+        return false;
+      },
+    };
+    await openDesignStudio(refused);
+    expect(run.calls).toEqual(["open thread-1", "open thread-1", "new thread"]);
+  });
 });
