@@ -8,7 +8,11 @@ import type {
   ThreadTurnProgress,
 } from "@octant/contracts";
 import { checkPushLabel } from "@octant/domain/push-label-policy";
-import { LIVE_STATUS_LIMITS, liveStatusProgress } from "@octant/domain/push-notification-policy";
+import {
+  LIVE_STATUS_LIMITS,
+  liveStatusIsActive,
+  liveStatusProgress,
+} from "@octant/domain/push-notification-policy";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 
 const MAX_ROWS = 5;
@@ -218,7 +222,9 @@ export function buildMobileLiveStatusPayload(input: {
     (row) =>
       row.status === "approval-needed" || row.status === "needs-input" || row.status === "failed",
   );
-  const hasActiveTurn = working > 0 || needsYou > 0 || failed > 0;
+  // The computer's own rule, so the phone and the computer start a card for
+  // the same work and agree on when it has rested.
+  const hasActiveTurn = liveStatusIsActive({ needsYou, failed, working, done });
 
   return {
     hasActiveTurn,

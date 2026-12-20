@@ -1,32 +1,71 @@
+import type { MobilePushStatusResult } from "@octant/client-runtime";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import type { PushRegistrationBookStorage } from "./pushRegistrationBook";
 
 /**
  * Per-computer display and live-status preferences on the phone:
- * - `liveStatus`: opt-in per computer (off by default). Controls the iOS Live
- *   Activity / Android ongoing notification for that computer.
+ * - `liveStatus`: the person's own choice for the iOS Live Activity / Android
+ *   ongoing notification of that computer. Absent until they make one; live
+ *   status is then on wherever the computer can send to this phone
+ *   (`followsLiveStatus`).
  * - `threadTitles`: opt-in per computer ("Show thread names", off by default).
  *   Governs notifications, the Live Activity, and the Home/Lock Screen widget
  *   even on computers without host push credentials.
  */
 export interface HostLiveStatusPreference {
   readonly hostId: string;
-  readonly liveStatus: boolean;
+  readonly liveStatus?: boolean;
   readonly threadTitles: boolean;
+}
+
+/**
+ * Whether this phone follows a computer's live status: the person's choice
+ * when they made one, otherwise whether the computer can send to this phone.
+ * Undefined while there is no choice and the computer has not answered yet.
+ */
+export function followsLiveStatus(
+  preference: Pick<HostLiveStatusPreference, "liveStatus"> | undefined,
+  canSend: boolean | undefined,
+): boolean | undefined {
+  return preference?.liveStatus ?? canSend;
+}
+
+/**
+ * Whether a computer can send live status to this platform, from its answer
+ * about phone notifications. Undefined when it could not be reached, which
+ * says nothing either way.
+ */
+export function hostSendsLiveStatus(
+  status: MobilePushStatusResult,
+  platform: "ios" | "android",
+): boolean | undefined {
+  if (status.status === "unavailable") return undefined;
+  if (status.status !== "ready" || status.push.status !== "available") return false;
+  // A computer that sends this phone alerts may still follow no live status for it.
+  if (status.push.liveStatus === false) return false;
+  return status.push.platforms?.[platform] !== false;
 }
 
 export interface LiveStatusPreferencesStore {
   readonly list: () => Promise<ReadonlyArray<HostLiveStatusPreference>>;
   readonly get: (hostId: string) => Promise<HostLiveStatusPreference>;
+  /** A `liveStatus` of null takes the person's choice back, so the default applies again. */
   readonly set: (
     hostId: string,
-    patch: { readonly liveStatus?: boolean; readonly threadTitles?: boolean },
+    patch: { readonly liveStatus?: boolean | null; readonly threadTitles?: boolean },
   ) => Promise<HostLiveStatusPreference>;
   readonly remove: (hostId: string) => Promise<void>;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-const PREFS_KEY = "octant.mobile.live-status-preferences.v1";
+const PREFS_KEY = "octant.mobile.live-status-preferences.v2";
+/**
+ * The list from before live status had a default. It always held a boolean,
+ * and an entry with both flags off was deleted, so its `false` never told a
+ * choice to turn live status off from never having touched it. Only its
+ * `true` is carried over as a choice.
+ */
+const EARLIER_PREFS_KEY = "octant.mobile.live-status-preferences.v1";
 
 function isEntry(value: unknown): value is HostLiveStatusPreference {
   if (typeof value !== "object" || value === null) return false;
@@ -34,9 +73,27 @@ function isEntry(value: unknown): value is HostLiveStatusPreference {
   return (
     typeof record.hostId === "string" &&
     record.hostId.length > 0 &&
-    typeof record.liveStatus === "boolean" &&
+    (record.liveStatus === undefined || typeof record.liveStatus === "boolean") &&
     typeof record.threadTitles === "boolean"
   );
+}
+
+function entryOf(
+  hostId: string,
+  liveStatus: boolean | undefined,
+  threadTitles: boolean,
+): HostLiveStatusPreference {
+  return { hostId, ...(liveStatus === undefined ? {} : { liveStatus }), threadTitles };
+}
+
+function parseEntries(raw: string | null): ReadonlyArray<HostLiveStatusPreference> | undefined {
+  if (raw === null || raw.length === 0) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every(isEntry) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 export function createLiveStatusPreferencesStore(
@@ -59,21 +116,20 @@ export function createLiveStatusPreferencesStore(
     }
   };
   const readAll = async (): Promise<ReadonlyArray<HostLiveStatusPreference>> => {
-    const raw = await storage.getItem(PREFS_KEY);
-    if (raw === null || raw.length === 0) return [];
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return Array.isArray(parsed) && parsed.every(isEntry) ? parsed : [];
-    } catch {
-      return [];
-    }
+    const current = parseEntries(await storage.getItem(PREFS_KEY));
+    if (current !== undefined) return current;
+    const earlier = parseEntries(await storage.getItem(EARLIER_PREFS_KEY)) ?? [];
+    return earlier.flatMap((entry) =>
+      entry.liveStatus === true || entry.threadTitles
+        ? [entryOf(entry.hostId, entry.liveStatus === true ? true : undefined, entry.threadTitles)]
+        : [],
+    );
   };
+  // The first write also retires the earlier list, so it is read at most until then.
   const writeAll = async (entries: ReadonlyArray<HostLiveStatusPreference>): Promise<void> => {
-    if (entries.length === 0) {
-      await storage.deleteItem(PREFS_KEY);
-      return;
-    }
-    await storage.setItem(PREFS_KEY, JSON.stringify(entries));
+    if (entries.length === 0) await storage.deleteItem(PREFS_KEY);
+    else await storage.setItem(PREFS_KEY, JSON.stringify(entries));
+    await storage.deleteItem(EARLIER_PREFS_KEY);
   };
 
   return {
@@ -81,19 +137,21 @@ export function createLiveStatusPreferencesStore(
     get: (hostId) =>
       serialized(async () => {
         const found = (await readAll()).find((entry) => entry.hostId === hostId);
-        return found ?? { hostId, liveStatus: false, threadTitles: false };
+        return found ?? { hostId, threadTitles: false };
       }),
     set: (hostId, patch) =>
       serialized(async () => {
         const all = await readAll();
         const existing = all.find((entry) => entry.hostId === hostId);
-        const next: HostLiveStatusPreference = {
+        const next = entryOf(
           hostId,
-          liveStatus: patch.liveStatus ?? existing?.liveStatus ?? false,
-          threadTitles: patch.threadTitles ?? existing?.threadTitles ?? false,
-        };
+          patch.liveStatus === undefined ? existing?.liveStatus : (patch.liveStatus ?? undefined),
+          patch.threadTitles ?? existing?.threadTitles ?? false,
+        );
         const others = all.filter((entry) => entry.hostId !== hostId);
-        const updated = !next.liveStatus && !next.threadTitles ? others : [...others, next];
+        // An entry that says nothing is not kept.
+        const updated =
+          next.liveStatus === undefined && !next.threadTitles ? others : [...others, next];
         await writeAll(updated);
         notify();
         return next;

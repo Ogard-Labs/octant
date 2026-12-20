@@ -13,10 +13,13 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
+  followsLiveStatus,
+  hostSendsLiveStatus,
   mobileLiveStatusPreferences,
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
+import { liveStatusStarts } from "./liveStatusStarts";
 import type {
   MobileNotificationPermissionPort,
   NotificationPermissionStatus,
@@ -112,10 +115,29 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const livePrefsStore = props.liveStatusPreferences ?? mobileLiveStatusPreferences();
   const [livePrefs, setLivePrefs] = useState<HostLiveStatusPreference>({
     hostId: props.transport?.hostId ?? "",
-    liveStatus: false,
     threadTitles: false,
   });
   const hostId = props.transport?.hostId;
+  // With no choice made, live status is on where this computer can send to
+  // this phone and the phone may show it; the switch shows what is in effect.
+  // Android shows its ongoing notification only with notifications allowed.
+  const liveStatusOn =
+    followsLiveStatus(
+      livePrefs,
+      props.permission.available &&
+        (props.permission.platform === "ios" || permission === "granted") &&
+        hostStatus !== undefined &&
+        hostSendsLiveStatus(hostStatus, props.permission.platform) === true,
+    ) === true;
+  const [liveStatusStart, setLiveStatusStart] = useState(() =>
+    hostId === undefined ? undefined : liveStatusStarts.get(hostId),
+  );
+  useEffect(() => {
+    const read = () =>
+      setLiveStatusStart(hostId === undefined ? undefined : liveStatusStarts.get(hostId));
+    read();
+    return liveStatusStarts.subscribe(read);
+  }, [hostId]);
 
   useEffect(() => {
     let live = true;
@@ -190,11 +212,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     try {
       const updated = await livePrefsStore.set(props.transport.hostId, { threadTitles: value });
       setLivePrefs(updated);
-      if (
-        updated.liveStatus &&
-        props.permission.available &&
-        props.permission.platform === "android"
-      ) {
+      if (liveStatusOn && props.permission.available && props.permission.platform === "android") {
         const token = await props.permission.getDevicePushToken();
         if (token !== undefined) {
           await registerMobileLiveStatusToken({
@@ -334,6 +352,12 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       });
       if (result.status === "registered") {
         props.onRegistrationChange?.();
+        // Turning notifications off for this computer turned live status off
+        // with them. Turning them on gives the choice back, so live status is
+        // on again unless the switch below is used.
+        if (livePrefs.liveStatus === false) {
+          setLivePrefs(await livePrefsStore.set(props.transport.hostId, { liveStatus: null }));
+        }
         // The panel's own "Notifications are on" line replaces Turn on; a
         // message saying it again read twice on the same screen.
         setBookReads((count) => count + 1);
@@ -383,6 +407,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         permission: props.permission,
         book: props.book,
         liveStatusPreferences: livePrefsStore,
+        liveStatusChoice: "off",
         transport: props.transport,
       });
       props.onRegistrationChange?.();
@@ -548,13 +573,18 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 {props.permission.platform === "ios"
                   ? "Show active agents on the Lock Screen and Dynamic Island while a turn runs."
                   : "Show an ongoing notification (Live Update on Android 16+) while agents work."}
+                {props.permission.platform !== "ios" || !liveStatusOn
+                  ? null
+                  : liveStatusStart === "starts"
+                    ? " This computer starts it, with Octant open or closed."
+                    : " It starts while Octant is open."}
               </Text>
             </View>
             <Switch
               accessibilityLabel="Live status"
               disabled={busy}
               onValueChange={(value) => void toggleLiveStatus(value)}
-              value={livePrefs.liveStatus}
+              value={liveStatusOn}
             />
           </View>
           <View style={styles.row} testID="mobile-push-thread-titles">

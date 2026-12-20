@@ -370,6 +370,13 @@ interface ForgetPhoneNotificationsInput {
   readonly permission: MobileNotificationPermissionPort;
   readonly book: PushRegistrationBook;
   readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
+  /**
+   * What becomes of the live status and thread name choices. A computer that
+   * is removed has them forgotten. One that stays paired has live status
+   * turned off: with no choice it would be on again wherever the computer can
+   * send to this phone.
+   */
+  readonly liveStatusChoice?: "forget" | "off";
   readonly transport?: MobileRemoteTransport | undefined;
   /** An unpaired or obsolete computer cannot acknowledge a future retry. */
   readonly retryOnReconnect?: boolean;
@@ -414,7 +421,11 @@ async function clearNotifications(input: ForgetPhoneNotificationsInput) {
   } catch {
     localCleared = false;
   }
-  await input.liveStatusPreferences?.remove(input.hostId).catch(() => undefined);
+  await (
+    input.liveStatusChoice === "off"
+      ? input.liveStatusPreferences?.set(input.hostId, { liveStatus: false, threadTitles: false })
+      : input.liveStatusPreferences?.remove(input.hostId)
+  )?.catch(() => undefined);
   if (localCleared && (clearedOnComputer || input.retryOnReconnect === false)) {
     await input.book.remove(input.hostId);
   } else {
