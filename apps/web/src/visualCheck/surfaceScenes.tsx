@@ -34,6 +34,7 @@ import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
 import { useState, type ReactNode } from "react";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
+import { BrowserPagesContext, type BrowserPages } from "../shell/browserPages";
 import { CodeDiffPane } from "../code/CodeDiffPane";
 import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
@@ -1808,6 +1809,32 @@ function BrowserFindScene() {
 }
 
 /**
+ * The side panel's Browser holding one started page. No page row is drawn for
+ * one page, so the toolbar holds New page, before the profile.
+ */
+const ONE_BROWSER_PAGE: BrowserPages = {
+  pages: [{ id: "browser", title: "Example Domain" }],
+  front: "browser",
+  onSelect: noop,
+  onClose: noop,
+  onNew: noop,
+  keyboardInRow: { current: false },
+  keyboardInAddress: { current: false },
+};
+
+function BrowserNewPageScene() {
+  const [client] = useState(browserLivePageClient);
+  const [hostBridge] = useState(() => browserFindHostBridge(false));
+  return (
+    <ToolPane label="Browser">
+      <BrowserPagesContext.Provider value={ONE_BROWSER_PAGE}>
+        <BrowserWorkspace client={client} hostBridge={hostBridge} tab={BROWSER_TAB} />
+      </BrowserPagesContext.Provider>
+    </ToolPane>
+  );
+}
+
+/**
  * A thread's Browser captures: a recording's tile shows its poster, an older
  * recording kept before posters shows the play mark alone, and a screenshot
  * shows its picture.
@@ -1941,6 +1968,11 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "browser-find",
     render: () => <BrowserFindScene />,
     settled: drawn(".browser-find"),
+  },
+  {
+    id: "browser-new-page",
+    render: () => <BrowserNewPageScene />,
+    settled: drawn('.browser-workspace__chrome button[aria-label="New page"]'),
   },
   {
     id: "browser-captures",

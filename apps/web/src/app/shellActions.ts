@@ -305,6 +305,8 @@ export type ShellActions = {
   /** Opens a search result at its turn and, with `findText`, finds those words there. */
   readonly openSearchResult: (hit: ThreadSearchHit, findText?: string) => void;
   readonly openThreadBrowser: ShellController["openThreadBrowser"];
+  /** Shows one page of a thread's Browser in the side panel, as its picture-in-picture card asks. */
+  readonly openThreadBrowserPage: NonNullable<WorkspaceViewProps["onOpenThreadBrowserPage"]>;
   readonly openWorkThread: ShellController["openWorkThread"];
   /** Opens one of the dock thread's outputs in the tool that shows it. */
   readonly openWrittenDocument: (document: WrittenDocument) => void;

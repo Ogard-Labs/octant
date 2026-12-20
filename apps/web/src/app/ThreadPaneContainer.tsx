@@ -146,6 +146,7 @@ export interface ThreadPaneContainerProps {
     | "openSideChat"
     | "openSurface"
     | "openThreadBrowser"
+    | "openThreadBrowserPage"
     | "openWorkThread"
     | "previewSplitResize"
     | "addProjectExtraFolder"
@@ -221,6 +222,8 @@ export interface ThreadPaneContainerProps {
   readonly availabilityByProject: ProjectController["availabilityByProject"];
   /** The dock's thread while a pane shows its shared Browser tool, else absent. */
   readonly browserToolThreadId?: string;
+  /** The pages of each thread's Browser that the side panel is not showing, for its picture-in-picture cards. */
+  readonly threadBrowserPages: NonNullable<WorkspaceViewProps["threadBrowserPages"]>;
   readonly canOpenCrossContextInNewWindow: boolean;
   readonly canvasRevisionsById?: WorkspaceViewProps["canvasRevisionsById"];
   readonly chatController: ChatController;
@@ -403,6 +406,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     serverUrl,
     settings,
     tabActivation,
+    threadBrowserPages,
     threadStatsSummary,
     welcomeGround,
     windowCapability,
@@ -459,6 +463,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     reviewSubagentChanges,
     openSurface,
     openThreadBrowser,
+    openThreadBrowserPage,
     openWorkThread,
     previewSplitResize,
     refuseUnlessCreatableDestination,
@@ -1196,7 +1201,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       }
                       onRevealBrowserActivity={(input) => revealBrowserActivity(input)}
                       onOpenThreadBrowser={(input) => openThreadBrowser(input)}
+                      onOpenThreadBrowserPage={(input) => openThreadBrowserPage(input)}
                       {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
+                      threadBrowserPages={threadBrowserPages}
                       {...(browserAutomationClient === undefined
                         ? {}
                         : { onOpenLink: (request) => void openLinkInApp(request) })}

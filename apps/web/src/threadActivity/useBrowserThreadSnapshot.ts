@@ -33,6 +33,12 @@ export interface BrowserThreadRead {
   readonly snapshot: BrowserAutomationSnapshot | undefined;
   /** A context read that found the context gone, refused, or stopped: say so, do not wait. */
   readonly unavailable: boolean;
+  /**
+   * The host itself said the context has ended, as against a read that could
+   * not be made. An ended context does not come back, so there is nothing to
+   * ask it again for.
+   */
+  readonly ended: boolean;
 }
 
 /**
@@ -52,7 +58,7 @@ export function useBrowserThreadSnapshot(
 export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): BrowserThreadRead {
   const { client, contextId, enabled, liveOnly, picture, threadId } = options;
   const [snapshot, setSnapshot] = useState<BrowserAutomationSnapshot>();
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState<"ended" | "unread" | false>(false);
   const signature = useRef("");
   const polledActivity = picture && snapshot !== undefined && isBrowserActivity(snapshot);
   const pollIntervalMs = options.pollIntervalMs ?? (polledActivity ? 1_000 : 5_000);
@@ -97,7 +103,7 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
         ) {
           signature.current = "gone";
           setSnapshot(undefined);
-          setUnavailable(true);
+          setUnavailable("ended");
           return true;
         }
         setUnavailable(false);
@@ -116,7 +122,7 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
         setSnapshot(undefined);
         // A page's own context that cannot be read is gone for the preview; the
         // thread's current-context read has nothing to say here.
-        setUnavailable(contextId !== undefined);
+        setUnavailable(contextId !== undefined && "unread");
         return true;
       }
     };
@@ -153,7 +159,8 @@ export function useBrowserThreadRead(options: BrowserThreadSnapshotOptions): Bro
       enabled && snapshot !== undefined && String(snapshot.threadId) === String(threadId)
         ? snapshot
         : undefined,
-    unavailable: enabled && unavailable,
+    unavailable: enabled && unavailable !== false,
+    ended: enabled && unavailable === "ended",
   };
 }
 

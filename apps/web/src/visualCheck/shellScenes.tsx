@@ -5,7 +5,7 @@ import {
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { HostConnectionNotice } from "../host/HostConnectionNotice";
 import { QuitHint } from "../shell/windowNotice";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
@@ -30,6 +30,7 @@ import {
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
+import { ENVIRONMENT_PINNED_STORAGE_KEY } from "../shell/FloatingEnvironment";
 import { isDockToolLaunchable } from "../shell/dockToolAvailability";
 import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
 import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
@@ -54,6 +55,7 @@ import { SplitWorkspace } from "../shell/SplitWorkspace";
 import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
+import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
   CODE_PROJECT,
@@ -85,8 +87,10 @@ import {
 } from "./shellFixtures";
 import { desktopBehindGlass } from "./groundScenes";
 import {
+  BROWSER_CARD_PAGES,
   BROWSER_TAB,
   browserClient,
+  browserPageCardsClient,
   NARROW_TERMINAL_OUTPUT,
   REVIEW_PROJECTION,
   reviewClient,
@@ -141,6 +145,13 @@ interface ShellWindow {
   readonly panelAsked?: boolean;
   /** The pane shows the open Project's own page instead of the thread. */
   readonly projectPage?: boolean;
+  /**
+   * The thread's Browser holds three live pages the side panel is not showing,
+   * so each has its picture-in-picture card.
+   */
+  readonly browserCards?: boolean;
+  /** Environment is pinned to the thread, as the device remembers it. */
+  readonly environmentPinned?: boolean;
   /**
    * The other Project lives on a server, so its row names that computer on
    * its third line; with `headings` the Status list is grouped under its
@@ -297,6 +308,31 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     panelHidden: true,
   },
   {
+    // The same hidden panel over a Browser of three pages: the thread's own
+    // card and one for each other page, in one stack at the thread's trailing
+    // top corner that ends above the composer.
+    id: "shell-browser-cards",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "tabs",
+    projectAction: false,
+    panelHidden: true,
+    browserCards: true,
+  },
+  {
+    // Environment pinned as the thread's column takes those cards at its
+    // foot: one column at its width, flat on its surface.
+    id: "shell-browser-cards-docked",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    browserCards: true,
+    environmentPinned: true,
+  },
+  {
     // The Project's own page in the pane a thread takes: its header names the
     // Project where a thread's does, with the switch between the Project's
     // views in the title's place, and the page starts under it.
@@ -382,6 +418,7 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
 const CLIENTS = {
   automations: threadRoutinesClient(),
   browser: browserClient(),
+  browserCards: browserPageCardsClient(SHELL_THREAD_ID),
   planUsage: planUsageClient(),
   project: codeProjectClient(),
   review: reviewClient(),
@@ -623,6 +660,41 @@ function ShellWindowScene(props: {
   };
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
+  // The pin is remembered per device and read as the card mounts, so it is
+  // written before anything is drawn.
+  useState(() => {
+    if (props.window.environmentPinned !== true) return;
+    try {
+      globalThis.localStorage.setItem(ENVIRONMENT_PINNED_STORAGE_KEY, "true");
+    } catch {
+      // A page with storage blocked draws the card floating instead.
+    }
+  });
+  const environment = (
+    <CodeThreadEnvironment
+      {...bridge}
+      active
+      automationClient={CLIENTS.automations}
+      deliveryOutcome="opened-pr"
+      environmentOpen={dockOnScreen && environmentOpen}
+      onExecute={async () => undefined}
+      onOpenRoutine={noop}
+      onOpenUsageDashboard={noop}
+      openInApplications={knownOpenInApplications(settings.openInApplications)}
+      project={CODE_PROJECT}
+      projectClient={CLIENTS.project}
+      tab={SHELL_THREAD}
+      {...(props.window.dock === "browser"
+        ? {
+            onOpenChanges: noop,
+            threadMove: { hostName: "This computer", isThisComputer: true },
+          }
+        : {})}
+      usageDashboardClient={CLIENTS.usage}
+    >
+      {props.thread}
+    </CodeThreadEnvironment>
+  );
 
   // Review draws its own changes, so a split shows two different tools side
   // by side; drawn as the Terminal, the split read as one shell shown twice.
@@ -799,30 +871,20 @@ function ShellWindowScene(props: {
                     renderSurface={() =>
                       projectPage ? (
                         <ProjectPageScene />
-                      ) : (
-                        <CodeThreadEnvironment
-                          {...bridge}
-                          active
-                          automationClient={CLIENTS.automations}
-                          deliveryOutcome="opened-pr"
-                          environmentOpen={dockOnScreen && environmentOpen}
-                          onExecute={async () => undefined}
-                          onOpenRoutine={noop}
-                          onOpenUsageDashboard={noop}
-                          openInApplications={knownOpenInApplications(settings.openInApplications)}
-                          project={CODE_PROJECT}
-                          projectClient={CLIENTS.project}
-                          tab={SHELL_THREAD}
-                          {...(props.window.dock === "browser"
-                            ? {
-                                onOpenChanges: noop,
-                                threadMove: { hostName: "This computer", isThisComputer: true },
-                              }
-                            : {})}
-                          usageDashboardClient={CLIENTS.usage}
+                      ) : props.window.browserCards === true ? (
+                        // The thread's frame as the workspace mounts it around
+                        // a thread, here over a Browser with pages out of sight.
+                        <ThreadActivityPictureInPicture
+                          browserClient={CLIENTS.browserCards}
+                          browserPages={BROWSER_CARD_PAGES}
+                          onShowBrowser={noop}
+                          onShowBrowserPage={noop}
+                          threadId={SHELL_THREAD_ID as never}
                         >
-                          {props.thread}
-                        </CodeThreadEnvironment>
+                          {environment}
+                        </ThreadActivityPictureInPicture>
+                      ) : (
+                        environment
                       )
                     }
                     showSinglePaneHeader
@@ -945,6 +1007,12 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       // and never settled, in light on one run and dark on the next (2026-12-05).
       if (window.search === true)
         await drawn(".sidebar-search-results__list > .sidebar-search-result:nth-child(2)")();
+      // Each card reads its own page, and the two page cards load with the
+      // first card: the picture waits for the last of the three.
+      if (window.browserCards === true)
+        await drawn(
+          `${window.environmentPinned === true ? ".floating-environment__pictures" : ".thread-activity-pip-stack"} .thread-activity-pip--browser:nth-child(3) img`,
+        )();
       if (window.reader === true || window.navigator === true || window.panelHidden === true)
         return;
       const { tabs } = SHELL_DOCKS[window.dock];

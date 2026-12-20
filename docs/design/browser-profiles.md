@@ -268,9 +268,15 @@ A person can bring the sign-ins they already have in another browser on this Mac
 into one stored profile, so they do not sign in again.
 
 - **Only on the person's pick.** Settings › Data & storage › Browser profiles has
-  "Import cookies…" on each stored profile, and a stored profile's menu in the
-  Browser toolbar offers the same "Import cookies…" action (pre-filling "One
-  website only" with the open page's host when an HTTP(S) page is loaded). The
+  "Import cookies…" on each stored profile, and the profile menu in the
+  Browser toolbar offers the same "Import cookies…" action on every page
+  (pre-filling "One
+  website only" with the open page's host when an HTTP(S) page is loaded). A
+  Private page keeps no cookies of its own, so its dialog also asks which
+  stored profile takes them, Personal first; afterwards the page says to switch
+  to that profile to use them. Why Private offers it: new pages open Private,
+  so the import could not be found from the page that needed it (maintainer
+  request, 2026-12-20). The
   dialog lists the browsers installed on this Mac and each one's profiles by the
   names that browser shows; nothing is read from a cookie store to produce the
   list. The person chooses a browser and one of its profiles and presses Import.
@@ -278,6 +284,25 @@ into one stored profile, so they do not sign in again.
   an agent, a routine, or a plugin asked. A local window sends the command,
   since macOS Keychain and Full Disk Access apply on this Mac; the host refuses
   every paired device before it reads anything (maintainer decision, 2026-11-19).
+- **Importing again.** The desktop app remembers, for each Octant profile, the
+  browser and browser profile it last imported from and whether that import
+  took the whole of it. The dialog opens on that browser and profile while
+  they are still on this Mac. Where the last import took a whole browser
+  profile, the profile's menu in the Browser toolbar also offers **Import
+  again from** that browser and profile ("Import again from Google Chrome ·
+  Person 1"), which repeats it in one press and says what arrived in the
+  page's notice row. That press is the person's pick like the dialog's
+  Import, in a local window, and the host journals it the same way; nothing
+  repeats an import by itself. An import of one website is not repeated this
+  way, because the site it named is kept nowhere: the dialog opens on the same
+  browser and profile and, from a page, on that page's host. What is
+  remembered is a browser's id and name, a profile's id and name and one flag,
+  in the app's own storage on this Mac: no cookie, name, site, or value. A
+  browser or profile that is gone when it is asked for again is forgotten, and
+  a source that needs Full Disk Access opens the dialog, which explains it.
+  Rationale: a sign-in that expired in Octant is usually still fresh in the
+  browser it came from, and choosing the same browser and profile again each
+  time was the whole cost of bringing it back (maintainer request, 2026-12-20).
 - **Which browsers.** Safari, Chromium-family browsers (Chrome, Chromium, Brave,
   Edge, Vivaldi, Arc, Opera, Dia), and Firefox-family browsers (Firefox, Zen,
   LibreWolf) on macOS (maintainer request, 2026-12-09).

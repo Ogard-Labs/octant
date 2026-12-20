@@ -696,6 +696,7 @@ import { useDockReferences } from "./app/dockReferences";
 import { useDockToolCapabilities } from "./shell/useDockToolCapabilities";
 import type { DockToolCapabilities } from "./shell/dockToolAvailability";
 import { restoreBrowserCard } from "./threadActivity/browserCardActivity";
+import { threadBrowserPagesOf, type ThreadBrowserPages } from "./shell/threadBrowserPages";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
@@ -5436,6 +5437,10 @@ function LaunchedShell(
       (tab) =>
         tab.surface === "browser" && (tab.id === "browser" || tab.browserContextId === undefined),
     );
+  // Any page of the thread's Browser in the panel means the rest stand in its
+  // page row, so none of them needs a picture-in-picture card.
+  const browserPagesInDock =
+    dockOpen && !panelHeld && dockShownTabs.some((tab) => tab.surface === "browser");
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
     activeBottomSurface?.id === "browser" &&
@@ -6945,6 +6950,10 @@ function LaunchedShell(
   ]);
 
   function closeDock() {
+    // Hiding the panel that shows the Browser minimizes it: each of its pages
+    // shows its card again, one the person dismissed earlier included. A panel
+    // showing another tool hides no page, so it brings no card back.
+    if (dockThread !== undefined && browserPagesInDock) restoreBrowserCard(dockThread.threadId);
     pendingDockFocus.current = dockOpener.current;
     setPanelAskedIn(undefined);
     setActivePaneDockVisible(false);
@@ -7107,6 +7116,10 @@ function LaunchedShell(
           keepShells &&
           (activeMode === "work" || press.tabIds.some((tabId) => tabId !== surface))
         ) {
+          // The panel goes out of sight with its Browser, as when it is closed.
+          if (dockThread !== undefined && browserPagesInDock) {
+            restoreBrowserCard(dockThread.threadId);
+          }
           setActivePaneDockVisible(false);
           return;
         }
@@ -7164,6 +7177,39 @@ function LaunchedShell(
     widenDockFor(surface);
     setActivePaneDockVisible(true);
     changeDockTiles((state) => openUtilityTabState(state, surface));
+  }
+  /**
+   * Shows one page of a thread's Browser in the side panel, as the page's
+   * picture-in-picture card asks. The panel describes the focused pane's
+   * thread, so a card in another pane of a split focuses its pane first, as
+   * that pane's own buttons do, and its page shows once the panel is that
+   * thread's. A thread the panel cannot describe brings up its Browser the
+   * way its pane always has.
+   */
+  function openThreadBrowserPage(input: {
+    readonly paneId: PaneId;
+    readonly threadId: string;
+    readonly tabId: string;
+  }) {
+    if (String(activePaneId) !== String(input.paneId)) {
+      focusPaneThenShow(input.paneId, { kind: "page", page: input });
+      return;
+    }
+    if (
+      !placeDockBrowser(input.threadId) ||
+      !dockState.tabs.some((tab) => tab.id === input.tabId && tab.surface === "browser")
+    ) {
+      controller.openThreadBrowser({ paneId: input.paneId, threadId: input.threadId });
+      return;
+    }
+    if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
+    // The bottom panel holding a Browser keeps the side panel's pages out of
+    // sight, as when a tool's button opens that tool beside it.
+    closeBottomPanelHolding("browser");
+    widenDockFor("browser");
+    setPanelHeldBack(false);
+    setActivePaneDockVisible(true);
+    selectDockTab(input.tabId);
   }
   /**
    * Hides the Browser from the side panel without closing its tab or ending
@@ -8286,6 +8332,7 @@ function LaunchedShell(
       openThreadSearch,
       openSearchResult: openSearchHit,
       openThreadBrowser: controller.openThreadBrowser,
+      openThreadBrowserPage,
       openWorkThread: controller.openWorkThread,
       openWrittenDocument,
       persistBottomPanelPresentation,
@@ -8694,6 +8741,21 @@ function LaunchedShell(
     (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen)) &&
     !(panelHeld && dockSplit.environmentTabId === undefined);
   const dockEnvironmentOpen = dockSplit.environmentTabId !== undefined;
+  // Each thread's Browser pages for its picture-in-picture cards, without the
+  // thread whose Browser the panel shows now. The list keeps its identity
+  // while no page changes, so a tab choice or a split drag re-renders no
+  // thread pane.
+  const keptThreadBrowserPages = useRef<ThreadBrowserPages>(undefined);
+  const browserPagesShown = dockPresentedOpen && browserPagesInDock ? dockThreadKey : undefined;
+  const threadBrowserPages = useMemo(() => {
+    const next = threadBrowserPagesOf(
+      dockStatesByThread,
+      browserPagesShown,
+      keptThreadBrowserPages.current,
+    );
+    keptThreadBrowserPages.current = next;
+    return next;
+  }, [browserPagesShown, dockStatesByThread]);
   // An existing column can lend its space to inspection. A hidden panel
   // stays hidden, and inspection never opens a modal sheet.
   const dockColumnOpen =
@@ -8781,13 +8843,18 @@ function LaunchedShell(
   // first focuses that pane and then shows Environment or the panel for its
   // thread; it never hides one, because nothing of that thread's was on screen
   // to hide. Focusing a pane is a host command, so the press waits for the pane
-  // to become the active one.
+  // to become the active one. A Browser page's card over such a pane waits the
+  // same way for its page.
   const pendingPaneTool = useRef<{
     readonly paneId: string;
     readonly show:
-      | { readonly kind: "tool"; readonly surface: RightUtilityDockSurfaceId }
-      | { readonly kind: "panel"; readonly panel: ThreadPanel };
-    readonly opener: HTMLElement;
+      | {
+          readonly kind: "tool";
+          readonly surface: RightUtilityDockSurfaceId;
+          readonly opener: HTMLElement;
+        }
+      | { readonly kind: "panel"; readonly panel: ThreadPanel; readonly opener: HTMLElement }
+      | { readonly kind: "page"; readonly page: Parameters<typeof openThreadBrowserPage>[0] };
     readonly at: number;
   }>(undefined);
   const [pendingPaneToolRevision, setPendingPaneToolRevision] = useState(0);
@@ -8809,7 +8876,7 @@ function LaunchedShell(
       else toggleDockTool(surface, opener);
       return;
     }
-    focusPaneThenShow(paneId, { kind: "tool", surface }, opener);
+    focusPaneThenShow(paneId, { kind: "tool", surface, opener });
   }
   /**
    * Shows the bottom panel with the tabs this thread keeps there (an empty
@@ -8865,14 +8932,13 @@ function LaunchedShell(
       else toggleBottomPanel();
       return;
     }
-    focusPaneThenShow(paneId, { kind: "panel", panel }, opener);
+    focusPaneThenShow(paneId, { kind: "panel", panel, opener });
   }
   function focusPaneThenShow(
     paneId: PaneId,
     show: NonNullable<typeof pendingPaneTool.current>["show"],
-    opener: HTMLElement,
   ) {
-    const pending = { paneId: String(paneId), show, opener, at: performance.now() };
+    const pending = { paneId: String(paneId), show, at: performance.now() };
     pendingPaneTool.current = pending;
     setPendingPaneToolRevision((revision) => revision + 1);
     // A focus the host refused leaves nothing waiting: the tool must not open
@@ -8888,9 +8954,11 @@ function LaunchedShell(
     // A pane that took seconds to focus was focused for another reason.
     if (performance.now() - pending.at > 2000) return;
     if (pending.show.kind === "tool") {
-      actions.showDockToolFromRest(pending.show.surface, pending.opener);
+      actions.showDockToolFromRest(pending.show.surface, pending.show.opener);
+    } else if (pending.show.kind === "panel") {
+      actions.showPanelFromRest(pending.show.panel, pending.show.opener);
     } else {
-      actions.showPanelFromRest(pending.show.panel, pending.opener);
+      actions.openThreadBrowserPage(pending.show.page);
     }
   }, [actions, activePaneId, dockToolButtonsKey, pendingPaneToolRevision]);
   // Use the window's existing read. The live thread can signal a new request
@@ -12823,6 +12891,7 @@ function LaunchedShell(
                         : { activeThreadUsageReporting })}
                       agentProfiles={agentProfiles}
                       {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
+                      threadBrowserPages={threadBrowserPages}
                       canvasRevisionsById={canvasRevisionsById}
                       chatController={chatController}
                       chatReadCursorStore={chatReadCursorStore}

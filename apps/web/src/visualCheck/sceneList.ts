@@ -349,6 +349,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-request-gitlab-merge-train" },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
+  // One started page in the side panel: no page row, so New page stands in the toolbar.
+  { id: "browser-new-page" },
   // A recording's poster, an older recording's play mark alone, a screenshot.
   { id: "browser-captures" },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
@@ -379,6 +381,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-menu", open: ".side-panel-bar__add", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
+  // The side panel hidden over a Browser of three pages: a card for each over
+  // the thread, and the same cards at the foot of a pinned Environment column.
+  { id: "shell-browser-cards", waitFor: ".rail-usage-ring" },
+  { id: "shell-browser-cards-docked", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },

@@ -4,22 +4,42 @@ import type {
   CookieImportBrowserId,
   CookieImportSource,
 } from "@octant/contracts/browser-profiles";
+import { browserProfileKey } from "@octant/domain";
 import { useEffect, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { importBrowserCookies } from "./browserCookieImport";
+import { rememberedCookieImport, type RememberedCookieImport } from "./cookieImportMemory";
 import "./browser-cookie-import.css";
 
 export interface BrowserCookieImportDialogProps {
   readonly client: Pick<BrowserAutomationClient, "manageProfiles">;
+  /** The Octant profile that receives the cookies, and the first choice where several are offered. */
   readonly profile: BrowserProfileSummary;
+  /**
+   * The stored profiles the person may import into, `profile` among them. A
+   * Private page keeps no cookies of its own, so its dialog asks which profile
+   * takes them. With one profile or none listed, nothing is asked.
+   */
+  readonly profiles?: ReadonlyArray<BrowserProfileSummary>;
   /** Pre-fills "One website only" when opened from an active Browser page. */
   readonly initialSite?: string | undefined;
+  /**
+   * A browser the host has just refused to read without Full Disk Access, as
+   * when repeating an import was refused for it: the dialog opens on why, and
+   * on how to grant it.
+   */
+  readonly fullDiskAccessFor?: CookieImportBrowserId | undefined;
   /** Native macOS helpers for opening Full Disk Access settings and revealing the app. */
   readonly hostBridge?: Pick<OctantHostBridge, "openFullDiskAccessSettings" | "revealAppInFinder">;
-  readonly onClose: (outcome: string | undefined) => void;
+  /**
+   * Closes the dialog. `outcome` is the sentence to show, absent when the
+   * person cancelled; `imported` says whether cookies arrived.
+   */
+  readonly onClose: (outcome: string | undefined, imported: boolean) => void;
 }
 
 type Sources =
@@ -28,6 +48,20 @@ type Sources =
   | { readonly kind: "unavailable"; readonly message: string };
 
 const FIREFOX_FAMILY = new Set<CookieImportBrowserId>(["firefox", "zen", "librewolf"]);
+
+/** The listed browser a remembered import came from, while its profile is still listed too. */
+function listedSource(
+  sources: ReadonlyArray<CookieImportSource>,
+  remembered: RememberedCookieImport | undefined,
+): CookieImportSource | undefined {
+  return remembered === undefined
+    ? undefined
+    : sources.find(
+        (entry) =>
+          entry.browser === remembered.browser &&
+          entry.profiles.some((profile) => profile.id === remembered.sourceProfile),
+      );
+}
 
 function descriptionFor(
   chosen: CookieImportSource | undefined,
@@ -50,6 +84,8 @@ function descriptionFor(
  * pick. Nothing is read until Import is pressed: the lists show browser and
  * profile names only. Chromium-family browsers trigger macOS's own Keychain
  * prompt; Safari guides the person through optional macOS Full Disk Access.
+ * It opens on the browser and profile this Octant profile last imported from,
+ * while they are still on this Mac.
  */
 export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps) {
   const { client } = props;
@@ -62,8 +98,15 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
     trimmedInitialSite === "" ? "profile" : "site",
   );
   const [site, setSite] = useState(trimmedInitialSite);
-  const [fdaRequiredFor, setFdaRequiredFor] = useState<string>();
+  const [fdaRequiredFor, setFdaRequiredFor] = useState<string | undefined>(props.fullDiskAccessFor);
   const [pending, setPending] = useState(false);
+  const [intoKey, setIntoKey] = useState(() => browserProfileKey(props.profile.profile));
+  const targets =
+    props.profiles !== undefined && props.profiles.length > 1 ? props.profiles : undefined;
+  const into =
+    targets?.find((entry) => browserProfileKey(entry.profile) === intoKey) ?? props.profile;
+  // Read once, as the dialog opens: the import it runs is what changes it.
+  const [remembered] = useState(() => rememberedCookieImport(props.profile.profile));
 
   const openFullDiskAccessSettings =
     props.hostBridge?.openFullDiskAccessSettings ?? window.octantHost?.openFullDiskAccessSettings;
@@ -82,11 +125,17 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
         if (!current) return;
         if (result.kind === "browser-cookie-sources") {
           setSources({ kind: "ready", sources: result.sources });
+          const last = listedSource(result.sources, remembered);
           const first =
+            last ??
             result.sources.find((entry) => entry.access !== "full-disk-access-required") ??
             result.sources[0];
           setBrowser(first?.browser ?? "");
-          setSourceProfile(first?.profiles[0]?.id ?? "");
+          setSourceProfile(
+            last === undefined || remembered === undefined
+              ? (first?.profiles[0]?.id ?? "")
+              : remembered.sourceProfile,
+          );
         } else {
           setSources({
             kind: "unavailable",
@@ -103,7 +152,7 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
     return () => {
       current = false;
     };
-  }, [client, manage]);
+  }, [client, manage, remembered]);
 
   const chosen =
     sources.kind === "ready" ? sources.sources.find((s) => s.browser === browser) : undefined;
@@ -116,6 +165,21 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
     sourceProfile !== "" &&
     (scope === "profile" || site.trim() !== "");
 
+  /**
+   * Another Octant profile takes the cookies: the lists move to the browser
+   * and profile that one last imported from, and stay put when it has none.
+   */
+  function chooseTarget(key: string): void {
+    setIntoKey(key);
+    const target = targets?.find((entry) => browserProfileKey(entry.profile) === key);
+    if (target === undefined || sources.kind !== "ready") return;
+    const last = rememberedCookieImport(target.profile);
+    if (last === undefined || listedSource(sources.sources, last) === undefined) return;
+    setBrowser(last.browser);
+    setSourceProfile(last.sourceProfile);
+    setFdaRequiredFor(undefined);
+  }
+
   async function importCookies(): Promise<void> {
     if (needsFullDiskAccess) {
       if (openFullDiskAccessSettings !== undefined) {
@@ -125,38 +189,22 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
     }
     if (manage === undefined || chosen === undefined) return;
     setPending(true);
-    let outcome: string;
-    try {
-      const result = await manage.call(client, {
-        kind: "import-cookies",
-        profile: props.profile.profile,
-        browser: chosen.browser,
-        sourceProfile,
-        ...(scope === "site" ? { site: site.trim() } : {}),
-      });
-      if (
-        result.kind === "browser-profiles-refused" &&
-        result.reason === "full-disk-access-required"
-      ) {
-        setFdaRequiredFor(chosen.browser);
-        setPending(false);
-        return;
-      }
-      outcome =
-        result.kind === "browser-cookies-imported"
-          ? `Imported ${String(result.imported)} cookies${
-              result.siteOnly === true ? " for that site" : ""
-            } from ${chosen.label} into ${props.profile.label}${
-              result.skipped > 0 ? ` (${String(result.skipped)} left behind)` : ""
-            }.`
-          : result.kind === "browser-profiles-refused"
-            ? result.message
-            : "Nothing was imported.";
-    } catch {
-      outcome = "Nothing was imported.";
-    }
+    const attempt = await importBrowserCookies({
+      client,
+      into,
+      browser: chosen.browser,
+      browserLabel: chosen.label,
+      sourceProfile,
+      sourceProfileLabel:
+        chosen.profiles.find((profile) => profile.id === sourceProfile)?.label ?? sourceProfile,
+      ...(scope === "site" ? { site: site.trim() } : {}),
+    });
     setPending(false);
-    props.onClose(outcome);
+    if (attempt.kind === "full-disk-access-required") {
+      setFdaRequiredFor(chosen.browser);
+      return;
+    }
+    props.onClose(attempt.outcome, attempt.imported);
   }
 
   return (
@@ -167,6 +215,17 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
       details={
         sources.kind === "ready" && sources.sources.length > 0 ? (
           <div className="host-settings__controls">
+            {targets === undefined ? null : (
+              <OctantSelectField
+                aria-label="Octant profile to import into"
+                onValueChange={chooseTarget}
+                options={targets.map((entry) => ({
+                  id: browserProfileKey(entry.profile),
+                  label: `Into ${entry.label}`,
+                }))}
+                value={intoKey}
+              />
+            )}
             <OctantSelectField
               aria-label="Browser to import from"
               onValueChange={(value) => {
@@ -255,10 +314,10 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
           </p>
         )
       }
-      onCancel={() => props.onClose(undefined)}
+      onCancel={() => props.onClose(undefined, false)}
       onConfirm={() => void importCookies()}
       pending={pending}
-      title={`Import cookies into ${props.profile.label}`}
+      title={`Import cookies into ${into.label}`}
     >
       {descriptionFor(chosen, needsFullDiskAccess)}
     </OctantConfirmDialog>

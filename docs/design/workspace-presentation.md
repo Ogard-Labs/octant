@@ -1147,6 +1147,13 @@ The Environment region keeps **Pin Environment to thread** and **Close
 Environment** above one scrolling body. Pin and Unpin preserve the current
 layout and store the choice locally, including while the inspector borrows
 a pane. Close dismisses the inspector without changing that choice.
+Pinned as the pane's column, the region also holds the thread's Browser
+picture-in-picture cards at its foot, under the body and in view while it
+scrolls: one column at the region's width, flat on its surface, taking no more
+than half its height and scrolling on their own past that
+([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)).
+Floating in the column, lent a tool column or shown as the sheet, it holds
+none, and the cards float over the thread.
 A draft's controls stay inside the draft column, even when the header shows
 only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
@@ -1430,8 +1437,10 @@ screen in a split), **Move to bottom panel**, **Minimize to picture-in-picture**
 (Browser tab only), **Move tab left**, **Move tab
 right**, and **Close <tab>**; the Browser's tab never offers **Move to bottom
 panel**, its **Minimize to picture-in-picture** hides the Browser from the panel
-without ending its session and shows the thread's live picture-in-picture card
-immediately, and its **Close Browser** closes every page at once, with no question,
+without ending its session and shows a live picture-in-picture card for each of
+its pages immediately
+([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)), and
+its **Close Browser** closes every page at once, with no question,
 each page's context ending as a page's close always did. A middle press or Delete
 on a tab closes it as its close does, and closing the tab that held the keyboard hands it to the tab now
 in front, else to the +. A tab dragged along the bar marks the place it would
@@ -1471,7 +1480,14 @@ The tabs scroll together when full. Each has a favicon (the globe when it
 has none), an ellipsized title and a reserved close target. The current page
 uses the selected wash. It has no inner outline or underline. A compact + named
 **New page** stays beside the scrolling tabs at every width. It reuses the start page
-when one is open. Restored empty placeholders share one start page in this
+when one is open. With one page open there is no row to hold it, so the
+toolbar draws the same **New page** before the profile icon (see **Browser
+toolbar**): the side panel's own +, which opens the Add tool menu, was the
+only way to a second page and read as a way to add a tool (maintainer request,
+2026-12-20). A page that has not started is the new page already and draws
+none. The page New page brings to the front takes the keyboard in its address,
+from the toolbar and from the row alike, so the next thing typed is where to
+go. Restored empty placeholders share one start page in this
 row. Pages with a context or a live report stay distinct even if their titles
 match. The arrow keys, Home and End move between pages, with Delete,
 Backspace, Mod+W and a middle press closing one. Choosing the Browser's tab
@@ -1836,9 +1852,12 @@ appears only with a page. Empty, its placeholder shortens to **Address** below
 it applies: **Stop recording** while the person records the page, a **status** icon (who may use the page, who holds it, how long it
 idles, or that the agent cannot use it, as its name and tooltip; a spinner while
 the page loads or the agent drives it), **Take over** or **Hand back**, the
-extensions button (when an extension is on in the page's profile), and the
-**profile** icon, a menu button named for the page's profile that also signs out
-of a stored profile. The status icon is not drawn at rest; the availability
+extensions button (when an extension is on in the page's profile), **New
+page** (a +, in the side panel while the Browser holds one started page and so
+draws no page row), and the
+**profile** icon, a menu button named for the page's profile that also imports
+cookies into a stored profile and signs out of one (see
+[Cookie import](browser-profiles.md#cookie-import)). The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
 Browser actions**, which holds Screenshot, Record (Stop recording while the
 person records), Draw on page (only in a Work or Code
@@ -1854,13 +1873,16 @@ itself in the meta ink and extra-small size the dock's cards use, so a page's
 profile is named at rest as it is everywhere else; a bare eye-off glyph for
 Private said nothing until hovered (2026-12-18). The name shortens with an
 ellipsis before the address gives up width, and the icon and tooltip stay. No
-more than three icons trail the field besides More. When there would be more, or
+more than three icons trail the field besides New page and More. When there
+would be more, or
 the address would otherwise be narrower than 120px, the left-most move into More
 (Stop recording first, then status as a non-interactive first line, then Take
-over, then the extensions),
+over, then the extensions, then New page as an item of the same name),
 each counted at its own width (the extensions button grows a count while the
-agent drives). When only the profile is left and the floor still fails, the
-profile's choices and its sign-out move into More as well. Back, forward and
+agent drives). New page takes its width and is not one of the three: it is the
+way to a second page while no row is drawn, so it never pushes another icon out
+by count. When only the profile is left and the floor still fails, the
+profile's choices, its cookie import and its sign-out move into More as well. Back, forward and
 reload always stay. The toolbar has 8px side insets and 8px between groups.
 With no page open the row is the history buttons, the
 empty field and the profile icon. The page below lists recent pages and running

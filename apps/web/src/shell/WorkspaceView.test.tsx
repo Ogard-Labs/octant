@@ -22,6 +22,11 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
+import { threadUtilityDockKey } from "./rightUtilityDockSelection";
+import type { ThreadBrowserPages } from "./threadBrowserPages";
+// The page cards load with a thread's first Browser card. Loaded here, a test
+// waits for the cards and never for the module.
+import "../threadActivity/ThreadBrowserCards";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
@@ -796,6 +801,72 @@ describe("WorkspaceView Code tab registration", () => {
     const restored = await screen.findByRole("group", { name: "Browser preview" });
     expect(restored).toBeVisible();
     expect(within(restored).getByText("Docs page")).toBeVisible();
+  });
+
+  it("gives a page of the thread's Browser its own card, opened by its tab, while the side panel lists it as out of sight", async () => {
+    const user = userEvent.setup();
+    const base = propsFor(codeTab("code-overview", "Browser owner"));
+    const pageContext = "30000000-0000-4000-8000-000000000011";
+    const onOpenThreadBrowserPage = vi.fn();
+    const inspect = vi.fn(async () => ({
+      status: "running",
+      threadId: codeIds.thread,
+      context: {
+        contextId: pageContext,
+        threadId: codeIds.thread,
+        policy: {},
+        state: "active",
+      },
+      observation: {
+        title: "Second page",
+        url: "https://second.example",
+        screenshotDataUrl: "data:image/jpeg;base64,AQID",
+        stale: false,
+      },
+      evidence: [],
+    }));
+    const browserAutomationClient = {
+      inspect,
+      inspectThread: vi.fn(async () => ({
+        status: "ready",
+        threadId: codeIds.thread,
+        evidence: [],
+      })),
+    } as never;
+    const threadBrowserPages: ThreadBrowserPages = new Map([
+      [
+        threadUtilityDockKey("code", String(codeIds.thread)),
+        [{ tabId: "browser" }, { tabId: "page-2", contextId: pageContext }],
+      ],
+    ]);
+    const view = (extra: Partial<WorkspaceViewProps> = {}) => (
+      <WorkspaceView
+        {...base}
+        browserAutomationClient={browserAutomationClient}
+        onOpenThreadBrowserPage={onOpenThreadBrowserPage}
+        threadBrowserPages={threadBrowserPages}
+        {...extra}
+      />
+    );
+
+    const { rerender } = render(view());
+    const card = await screen.findByRole("group", { name: "Browser preview: Second page" });
+    expect(inspect).toHaveBeenCalledWith(
+      expect.objectContaining({ contextId: pageContext, threadId: codeIds.thread }),
+      expect.any(AbortSignal),
+    );
+    await user.click(within(card).getByRole("button", { name: "Open in side panel" }));
+    expect(onOpenThreadBrowserPage).toHaveBeenCalledWith({
+      paneId: ids.pane,
+      threadId: String(codeIds.thread),
+      tabId: "page-2",
+    });
+
+    // The panel shows this thread's Browser: the window lists no page for it.
+    rerender(view({ threadBrowserPages: new Map() }));
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Browser preview: Second page" })).toBeNull(),
+    );
   });
 
   it("offers no Browser card while the dock or bottom panel shows this thread's Browser", async () => {

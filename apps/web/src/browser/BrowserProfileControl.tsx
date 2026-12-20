@@ -1,7 +1,7 @@
 import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { decodeBrowserProfileChoice } from "@octant/contracts/project-browser";
 import type { BrowserProfileChoice } from "@octant/contracts/project-browser";
-import { EyeOff, Folder, KeyRound, LogOut, User, type IconComponent } from "../ui/icons";
+import { EyeOff, Folder, KeyRound, LogOut, RefreshCw, User, type IconComponent } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -37,8 +37,22 @@ export interface BrowserProfileControlProps {
   /** A new number asks for the sign-out confirmation, which the folded menu cannot draw itself. */
   readonly signOutRequest?: number;
   readonly onChange: (choice: BrowserProfileChoice) => void;
-  /** Absent where cookie import is unavailable; the menu then omits the action. */
+  /**
+   * Absent where cookie import is unavailable; the menu then omits the action.
+   * A Private page offers it too: its dialog asks which stored profile takes
+   * the cookies.
+   */
   readonly onImportCookies?: () => void;
+  /**
+   * Repeats the profile's last import of a whole browser profile in one press.
+   * `source` names that browser and its profile; absent where there is no
+   * such import to repeat.
+   */
+  readonly importAgain?: {
+    readonly source: string;
+    readonly disabled?: boolean;
+    readonly onSelect: () => void;
+  };
   /** Absent where the host cannot clear a profile; the menu then omits the action. */
   readonly onSignOut?: () => Promise<void> | void;
 }
@@ -81,6 +95,9 @@ function unavailableReason(inputs: MenuInputs, choice: BrowserProfileChoice): st
   return undefined;
 }
 
+/** The action that repeats a profile's last import, named for where it imports from. */
+export const importAgainLabel = (source: string): string => `Import again from ${source}`;
+
 /** One item per profile the person may choose, with why a profile is unavailable. */
 export function browserProfileMenuItems(inputs: MenuInputs): ReadonlyArray<OctantMenuItem> {
   return choicesOf(inputs).map((choice) => {
@@ -120,30 +137,36 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
     <>
       {props.folded === true ? null : (
         <OctantMenu
-          actions={
-            stored
-              ? [
-                  ...(props.onImportCookies === undefined
-                    ? []
-                    : [
-                        {
-                          icon: <KeyRound aria-hidden="true" size={16} />,
-                          label: "Import cookies…",
-                          onSelect: () => props.onImportCookies?.(),
-                        },
-                      ]),
-                  ...(props.onSignOut === undefined
-                    ? []
-                    : [
-                        {
-                          icon: <LogOut aria-hidden="true" size={16} />,
-                          label: "Sign out of this profile…",
-                          onSelect: () => setConfirmingSignOut(true),
-                        },
-                      ]),
-                ]
-              : []
-          }
+          actions={[
+            ...(props.onImportCookies === undefined
+              ? []
+              : [
+                  {
+                    icon: <KeyRound aria-hidden="true" size={16} />,
+                    label: "Import cookies…",
+                    onSelect: () => props.onImportCookies?.(),
+                  },
+                ]),
+            ...(props.importAgain === undefined
+              ? []
+              : [
+                  {
+                    disabled: props.importAgain.disabled === true,
+                    icon: <RefreshCw aria-hidden="true" size={16} />,
+                    label: importAgainLabel(props.importAgain.source),
+                    onSelect: props.importAgain.onSelect,
+                  },
+                ]),
+            ...(!stored || props.onSignOut === undefined
+              ? []
+              : [
+                  {
+                    icon: <LogOut aria-hidden="true" size={16} />,
+                    label: "Sign out of this profile…",
+                    onSelect: () => setConfirmingSignOut(true),
+                  },
+                ]),
+          ]}
           items={[...browserProfileMenuItems(props)]}
           onValueChange={(value) => {
             props.onChange(decodeBrowserProfileChoice(value));

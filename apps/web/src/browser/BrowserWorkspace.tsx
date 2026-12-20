@@ -36,7 +36,10 @@ import type {
   BrowserProfile,
   BrowserViewportPoint,
 } from "@octant/contracts/browser-automation";
-import type { StoredBrowserProfile } from "@octant/contracts/browser-profiles";
+import type {
+  BrowserProfileSummary,
+  StoredBrowserProfile,
+} from "@octant/contracts/browser-profiles";
 import {
   decodeBrowserProfileChoice,
   type BrowserProfileChoice,
@@ -83,7 +86,7 @@ import {
   Video,
   X,
 } from "../ui/icons";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { moveFocusOut } from "../lib/moveFocusOut";
 import { isApplePlatform } from "../platform";
@@ -105,6 +108,7 @@ import { BrowserMarkupStage, type MarkupNotice } from "./BrowserMarkupStage";
 import { PairedBrowserHoldStage } from "./PairedBrowserHoldStage";
 import { BrowserFindRow } from "./BrowserFindRow";
 import { BrowserPageRow } from "../shell/BrowserPageRow";
+import { BrowserPagesContext } from "../shell/browserPages";
 import {
   MAX_WAITING_OFFERS,
   threadImageOfferKey,
@@ -116,7 +120,18 @@ import { readRecentBrowserPages, recordRecentBrowserPage } from "./recentBrowser
 import { recallPageFavicon, rememberPageFavicon } from "./pageFavicons";
 import { PageFavicon } from "../shell/PageFavicon";
 import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
-import { BrowserProfileControl, browserProfileMenuItems } from "./BrowserProfileControl";
+import {
+  BrowserProfileControl,
+  browserProfileMenuItems,
+  importAgainLabel,
+} from "./BrowserProfileControl";
+import { importBrowserCookies } from "./browserCookieImport";
+import {
+  cookieImportSourceName,
+  rememberedCookieImport,
+  useCookieImportMemory,
+  type RememberedCookieImport,
+} from "./cookieImportMemory";
 import {
   BrowserExtensionsButton,
   extensionMenuItems,
@@ -222,8 +237,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     props.tab.threadId === undefined ? "unavailable" : "ready",
   );
   const [message, setMessage] = useState<string>();
-  // A capture the host declined to keep is said once, apart from `message`,
-  // because every poll of the page rewrites `message`.
+  // A capture the host declined to keep, and what a cookie import did, are
+  // said once, apart from `message`, because every poll of the page rewrites
+  // `message`.
   const [captureNotice, setCaptureNotice] = useState<string>();
   // A confirmation is not a warning: "Added to the message" wears the neutral or
   // success treatment, a refused capture the warning one.
@@ -277,6 +293,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [zoomLeftDefault, setZoomLeftDefault] = useState<string>();
   const [signOutRequest, setSignOutRequest] = useState(0);
   const [importingCookies, setImportingCookies] = useState(false);
+  // The browser a repeated import was refused for without Full Disk Access,
+  // while the dialog that explains it is open.
+  const [importAccessFor, setImportAccessFor] = useState<RememberedCookieImport["browser"]>();
+  // An import repeated from the profile menu, while it runs.
+  const [importingAgain, setImportingAgain] = useState(false);
+  const importAgainInFlight = useRef(false);
   const focusDrawButton = useRef(false);
   const [starting, setStarting] = useState(false);
   const [ownedContextId, setOwnedContextId] = useState<BrowserContextId | undefined>(
@@ -290,6 +312,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [threadHasSharedPage, setThreadHasSharedPage] = useState(false);
   const [nativeSupported, setNativeSupported] = useState(false);
   const accounts = useBrowserAccountProfiles(props.client, nativeSupported);
+  const cookieImportMemory = useCookieImportMemory();
   // Where the next page keeps its site data. A new page opens Private unless the
   // person chose otherwise for this Project, which the control remembers. The
   // Project is the thread's own, asked of the host: not every entry point to a
@@ -298,6 +321,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [profileKey, setProfileKey] = useState<string | undefined>(
     props.projectId === undefined ? undefined : String(props.projectId),
   );
+  // That Project, by its id: a Private page offers its profile to a cookie
+  // import before any page of the thread has started.
+  const [threadProjectId, setThreadProjectId] = useState(props.projectId);
   const [profileChoice, setProfileChoice] = useState<BrowserProfileChoice>(() =>
     props.projectId === undefined
       ? "private"
@@ -438,6 +464,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         if (!current) return;
         const key = String(resolved?.authority.projectId ?? "");
         if (key === "") return;
+        setThreadProjectId(resolved?.authority.projectId);
         setProfileKey(key);
         if (!chosenByPerson.current) setProfileChoice(readRememberedProfileChoice(key));
       })
@@ -2097,6 +2124,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     refreshKey: snapshot?.context === undefined ? undefined : String(snapshot.context.contextId),
   });
   const chromeWidth = useElementWidth(chrome);
+  // The side panel's Browser draws its page row only with two pages or more,
+  // so with one the toolbar holds the way to a second. A page still waiting
+  // for an address is the new page already and offers none.
+  const browserPages = useContext(BrowserPagesContext);
+  const newPage =
+    browserPages !== undefined &&
+    browserPages.pages.length < 2 &&
+    browserPages.front !== browserPages.startPage
+      ? browserPages.onNew
+      : undefined;
+  const keyboardInAddress = browserPages?.keyboardInAddress;
+  const startPageInFront =
+    browserPages !== undefined && browserPages.front === browserPages.startPage;
+  useEffect(() => {
+    if (keyboardInAddress?.current !== true) return;
+    keyboardInAddress.current = false;
+    if (startPageInFront) addressInput.current?.focus();
+  }, [keyboardInAddress, startPageInFront]);
   // One predicate for the more menu's Login permission item and the control that
   // answers it: a live native page or a person-paired device holding a native
   // page in a Work or Code thread has a review to open. A headless page has no
@@ -2275,6 +2320,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           },
         ]
       : []),
+    ...(newPage === undefined ? [] : [{ id: "new-page" as const, width: BROWSER_BUTTON_WIDTH }]),
     { id: "profile" as const, width: BROWSER_BUTTON_WIDTH },
   ];
   const folded = foldedTrailing({
@@ -2307,12 +2353,33 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   };
   const canSignOut =
     !taskProfileApplies && props.client.manageProfiles !== undefined && shownProfile !== "private";
-  const importTargetProfile =
-    storedProfile ?? storedProfileFor(shownProfile, scope?.authority.projectId ?? props.projectId);
+  const profilesProjectId = scope?.authority.projectId ?? threadProjectId;
+  const pageProfile = storedProfile ?? storedProfileFor(shownProfile, profilesProjectId);
+  const summaryOf = (profile: StoredBrowserProfile): BrowserProfileSummary => ({
+    profile,
+    label: browserProfileLabel(profileChoiceOf(profile), accounts),
+    sizeBytes: 0,
+  });
+  // The page's own profile takes imported cookies. A Private page keeps none,
+  // so it offers every stored profile instead, Personal first.
+  const importProfiles: ReadonlyArray<BrowserProfileSummary> =
+    pageProfile !== undefined
+      ? [summaryOf(pageProfile)]
+      : [
+          ...(["personal", "project"] as const).flatMap((choice) => {
+            const profile = storedProfileFor(choice, profilesProjectId);
+            return profile === undefined ? [] : [summaryOf(profile)];
+          }),
+          ...accounts.filter((entry) => entry.profile.kind === "account"),
+        ];
+  const importInto = importProfiles[0];
   const canImportCookies =
-    props.client.manageProfiles !== undefined &&
-    nativeSupported &&
-    importTargetProfile !== undefined;
+    props.client.manageProfiles !== undefined && nativeSupported && importInto !== undefined;
+  // One press repeats the last import that took a whole browser profile into
+  // the page's own profile. One website's import is not repeated: the site it
+  // named is remembered nowhere.
+  const lastImport = rememberedCookieImport(pageProfile, cookieImportMemory);
+  const importAgain = canImportCookies && lastImport?.whole === true ? lastImport : undefined;
   const activePageHost = webHostnameOf(committedAddress);
   const moreItems: ReadonlyArray<OctantMenuItem> = [
     ...(folded.has("status")
@@ -2330,6 +2397,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       ? [{ icon: holdIcon(holdAction.hold), label: holdAction.label, value: holdAction.hold }]
       : []),
     ...(folded.has("extensions") ? extensionMenuItems(extensions) : []),
+    ...(newPage !== undefined && folded.has("new-page")
+      ? [{ icon: <Plus aria-hidden="true" size={16} />, label: "New page", value: "new-page" }]
+      : []),
     ...(folded.has("profile")
       ? [
           ...browserProfileMenuItems(profileInputs).map((item) => ({
@@ -2348,6 +2418,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 },
               ]
             : []),
+          ...(importAgain === undefined
+            ? []
+            : [
+                {
+                  disabled: profileDisabled || importingAgain,
+                  icon: <RefreshCw aria-hidden="true" size={16} />,
+                  label: importAgainLabel(cookieImportSourceName(importAgain)),
+                  value: "profile-import-cookies-again",
+                },
+              ]),
           ...(canSignOut
             ? [
                 {
@@ -2376,6 +2456,52 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     (target?.isConnected === true ? target : moreTrigger.current)?.focus();
   }
 
+  /**
+   * Says what a cookie import did in the pane's notice row: where the cookies
+   * went and how the page comes to use them, or why nothing was imported.
+   */
+  function sayImportOutcome(imported: boolean, outcome: string): void {
+    setMessage(undefined);
+    setCaptureNoticeTone(imported ? "success" : "warning");
+    setCaptureNotice(
+      !imported
+        ? outcome
+        : pageProfile === undefined
+          ? `${outcome} Switch this page to that profile to use them.`
+          : activeContext
+            ? `${outcome} Reload the page to use them.`
+            : outcome,
+    );
+  }
+  async function importCookiesAgain(): Promise<void> {
+    if (importAgain === undefined || importInto === undefined || importAgainInFlight.current) {
+      return;
+    }
+    importAgainInFlight.current = true;
+    setImportingAgain(true);
+    setMessage(undefined);
+    setCaptureNoticeTone("neutral");
+    setCaptureNotice(`Importing cookies from ${cookieImportSourceName(importAgain)}…`);
+    const attempt = await importBrowserCookies({
+      client: props.client,
+      into: importInto,
+      browser: importAgain.browser,
+      browserLabel: importAgain.browserLabel,
+      sourceProfile: importAgain.sourceProfile,
+      sourceProfileLabel: importAgain.sourceProfileLabel,
+    });
+    importAgainInFlight.current = false;
+    setImportingAgain(false);
+    if (attempt.kind === "full-disk-access-required") {
+      // The dialog says how to let Octant read that browser's cookies.
+      setCaptureNotice(undefined);
+      setImportAccessFor(importAgain.browser);
+      setImportingCookies(true);
+      return;
+    }
+    sayImportOutcome(attempt.imported, attempt.outcome);
+  }
+
   function runMoreItem(value: string, modifiers?: { readonly shiftKey: boolean }): void {
     if (value.startsWith("popup:") || value.startsWith("options:")) {
       openBrowserExtension({
@@ -2392,9 +2518,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       return;
     }
     switch (value) {
+      case "new-page":
+        newPage?.();
+        return;
       case "profile-import-cookies":
         if (profileDisabled || !canImportCookies) return;
         setImportingCookies(true);
+        return;
+      case "profile-import-cookies-again":
+        if (profileDisabled) return;
+        void importCookiesAgain();
         return;
       case "profile-sign-out":
         if (profileDisabled) return;
@@ -2479,26 +2612,19 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       }}
     >
       <OctantDialogPresence>
-        {importingCookies && importTargetProfile !== undefined ? (
+        {importingCookies && importInto !== undefined ? (
           <BrowserCookieImportDialog
             client={props.client}
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+            fullDiskAccessFor={importAccessFor}
             initialSite={activePageHost}
-            onClose={(outcome) => {
+            onClose={(outcome, imported) => {
               setImportingCookies(false);
-              if (outcome !== undefined) {
-                setMessage(
-                  activeContext && outcome.startsWith("Imported ")
-                    ? `${outcome} Reload the page to use them.`
-                    : outcome,
-                );
-              }
+              setImportAccessFor(undefined);
+              if (outcome !== undefined) sayImportOutcome(imported, outcome);
             }}
-            profile={{
-              profile: importTargetProfile,
-              label: browserProfileLabel(profileChoiceOf(importTargetProfile), accounts),
-              sizeBytes: 0,
-            }}
+            profile={importInto}
+            profiles={importProfiles}
           />
         ) : null}
       </OctantDialogPresence>
@@ -2667,6 +2793,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               : { onManage: props.onManageExtensions })}
           />
         )}
+        {newPage === undefined || !showsTrailing("new-page") ? null : (
+          <OctantIconButton label="New page" onClick={newPage} size="icon-sm" type="button">
+            <Plus aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
         <BrowserProfileControl
           accounts={accounts}
           {...(showStatus ? {} : { description: agentNote.message })}
@@ -2680,6 +2811,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           signOutRequest={signOutRequest}
           signedInPagesAvailable={nativeSupported}
           {...(canImportCookies ? { onImportCookies: () => setImportingCookies(true) } : {})}
+          {...(importAgain === undefined
+            ? {}
+            : {
+                importAgain: {
+                  source: cookieImportSourceName(importAgain),
+                  disabled: importingAgain,
+                  onSelect: () => void importCookiesAgain(),
+                },
+              })}
           {...(taskProfileApplies || props.client.manageProfiles === undefined
             ? {}
             : { onSignOut: () => signOutOfProfile() })}

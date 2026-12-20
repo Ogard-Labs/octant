@@ -2355,6 +2355,42 @@ one exists, or hiding the panel when Browser is the only tool) and clears any
 prior dismissal or collapse so the live picture-in-picture card appears
 immediately ([Browser for agents: Results](browser-agent-tool.md#results)).
 
+**Every page has a card.** The Browser's other pages in the side panel each
+live in a context of their own, and each has a card of its own while the side
+panel shows none of that thread's Browser pages: the panel is closed, held
+back or showing another tool. The thread's own card comes first and the pages
+follow in the order of the page row, each named for its page. A page still
+waiting for an address has nothing to show and no card; a page whose context
+has ended loses its card and is not asked about again. A session that lives in
+one of those pages is shown once, by that page's card, and by none while that
+Browser is on screen in a pane or the bottom panel. Opening a card brings that
+page to the front of the Browser in the side panel; from a pane of a split
+that is not the focused one it focuses that pane first, as the pane's own
+buttons do, because the panel describes the focused pane's thread. Collapsing
+and dismissing act on that card alone. Hiding a side panel that shows the
+Browser (its toggle, its close, or the terminal's toggle while the Browser is
+beside it) minimizes the Browser as its menu does: every page's card shows, a
+dismissed one included. Hiding a panel that shows another tool hides no page
+and brings no card back. Why: with the panel collapsed the pages ran on with
+no sign of them in the thread, and a card dismissed once stayed away for the
+life of the page (maintainer request, 2026-12-20).
+
+The cards float as one stack at the thread's trailing top corner, with the
+Computer Use card when there is one. A stack of two cards or more ends above
+the composer and scrolls, so nothing lies over what the person is typing; a
+single card stands as it always has. Where the Environment is pinned as a
+column of the thread's own pane, the Browser cards stand at its foot instead
+([Environment](workspace-presentation.md#right-dock-and-bottom-panel)), and
+only the Computer Use card floats; a column pinned in another pane describes
+another thread and takes none. A card keeps its fold when it moves between
+the two. In the desktop app each expanded card takes its own picture from the
+window's view of its page, about every three seconds; elsewhere the page
+cards share the host's pictures, about one a second between those that are
+open, beside the thread's own card, which keeps the pace it has always had. A
+card that is folded or dismissed takes none. The page cards and their docking load with a
+thread's first Browser card, and a window that cannot load them keeps the
+thread's own card floating alone.
+
 ## Active work
 
 Agents opens on **Active work**: everything that is not Done on every computer

@@ -536,7 +536,9 @@ transparent desktop window can skip that blur.
   maintainer saw menus and popovers that "still had glass" (a white ring, a lit
   top line and a drop) beside cards that wear one outline. The surfaces that
   kept a glass rim after that wear the same outline: the activity
-  picture-in-picture (its own drop under it), Zen's panes and bars (one outline
+  picture-in-picture (its own drop under it; docked at the foot of a pinned
+  Environment column it keeps the outline alone, flat on that surface), Zen's
+  panes and bars (one outline
   at the ink's 20%, their long soft shadow under it) and a composer notice (its
   soft float shadow under it).
   None draws a lit inner line or a brighter border, under Glass or anywhere
@@ -2586,7 +2588,8 @@ Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. The selected page has a quiet fill and
 a faint inset edge. Other pages rest on the toolbar. A persistent **+** opens
-**New page**, separate from **Add tool**. Pages share the row equally up to 176px. In a narrow pane
+**New page**, separate from **Add tool**; with one page open there is no strip
+and the same **+** stands in the toolbar, before the profile. Pages share the row equally up to 176px. In a narrow pane
 inactive tabs can shrink to 88px. The current page keeps 112px or more to
 leave room for its close control.
 In the Files pane, a top-level file already named in the pane's tab bar does not
@@ -3518,7 +3521,8 @@ arranged board and widget gallery, each from the real page over fixed answers, a
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its
-chrome over the start page, with nothing from the web). The page scenes
+chrome over the start page, with nothing from the web, and once more over one
+started page in the side panel, where its toolbar holds New page). The page scenes
 (`pageScenes.tsx`) draw Linear and Issues on their one list, each with its
 first issue open in the reading column (a long title that wraps, the named
 filters, a description with a table or code, and comments), and the Git pane
@@ -3532,7 +3536,10 @@ page (Inbox, with assigned work in separate tabs), and
 that page again scrolled under Glass with the sidebar hidden, where a pinned header's
 fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
 search holding text, its results in the list's place with the open thread's row
-and, under the resting pointer, the row the keyboard is on. macOS draws the window
+and, under the resting pointer, the row the keyboard is on; and a thread whose
+hidden side panel holds a Browser of three pages, with a picture-in-picture
+card for each stacked over the thread, and with the same cards at the foot of
+a pinned Environment column. macOS draws the window
 buttons, so their room is empty in a picture. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level

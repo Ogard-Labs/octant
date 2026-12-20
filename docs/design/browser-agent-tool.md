@@ -223,8 +223,12 @@ the page, the workspace, or the person is reached.
   **Collapse Browser preview** folds the card to a compact pill with the live
   pulse, page title, and expand button; **Dismiss Browser preview** hides the
   card for the current session without stopping or closing the Browser session,
-  and choosing **Minimize to picture-in-picture** from the Browser tab brings it
-  back expanded immediately. A person's own action from the Browser pane or a
+  and choosing **Minimize to picture-in-picture** from the Browser tab, or
+  hiding a side panel that shows the Browser, brings it
+  back expanded immediately. The Browser's other pages have cards of their own
+  beside it, and the cards dock in a pinned Environment column
+  ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)). A
+  person's own action from the Browser pane or a
   paired device still brings a picture back, because a headless page is seen
   only as one, and so does opening a page in the thread-less Project browser.
 - A preview's picture of the same page (same address and title) keeps the
