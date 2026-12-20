@@ -77,7 +77,7 @@ it exactly that one tool family, as that thread, and nothing wider.
 - **Stored profiles need a separate permission.** The transport switch lends
   only the existing Private-page workflow. A local person may separately review
   one running terminal grant, task/model/authority, profile, exact HTTPS origins
-  and bounded expiry in Settings › Data & storage › Browser session permissions.
+  and bounded expiry in Settings › Browser › Browser session permissions.
   That grant opens an independent native context, not the managed turn's profile
   page. It ends with this terminal session, including switch-off, task/window
   revocation and host stop; a replacement terminal inherits nothing. Changed

@@ -812,7 +812,7 @@ describe("GitHubIssueBrowser", () => {
     expect(notice).toHaveTextContent("GitHub reported a rate limit. Try again in 15 minutes.");
     expect(notice).not.toHaveTextContent("octant/repo-1");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.queryByText("No issues match")).not.toBeInTheDocument();
+    expect(screen.queryByText("No issues match.")).not.toBeInTheDocument();
   });
 
   it("says the rows under a failed refresh are old and offers no reader prompt beside an empty list", async () => {
@@ -1082,7 +1082,7 @@ describe("GitHubIssueBrowser", () => {
           );
         }
       });
-      expect(await screen.findByText("No issues match")).toBeVisible();
+      expect(await screen.findByText("No issues match.")).toBeVisible();
     });
   });
 

@@ -1046,6 +1046,27 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: none;
 }
 
+/* Under the destination rows, where the rail folds into the list, 12px and a
+   hairline part the places from the threads the scope row names. */
+.sidebar-navigation > .sidebar__head-scope {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+/* There the Inbox row ends with the rail's own 6px dot (its badge, placed at
+   the row's end), not a number: one fact, one form at every width. Home in
+   the head takes the rail's current face. */
+.sidebar-item__dot {
+  position: static;
+  margin-inline-start: auto;
+}
+
+.sidebar__head-mode [data-navigation-id="home"][aria-current="page"] {
+  background: var(--oct-wash-selected);
+  color: var(--oct-fg-strong);
+}
+
 /* Row 1 of the sidebar head: mode switcher on the left, Search (and Home when
    no rail stands beside) on the right so neither floats with empty space
    across from it. */
@@ -1437,13 +1458,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     }
   }
 
-  /* A line that holds the title is not one of these: the mark that ends it
-     keeps its own width, and the buttons cover the title's end while they
-     show, as they do on a row without the mark. Measured with the buttons'
-     room kept there, a 232px line gave the title 174px and a long one read
-     "Why doe… arrive…". */
   .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
-    .sidebar-navigation__thread-context:not(:has(> .sidebar-navigation__thread-title))
+    .sidebar-navigation__thread-context
     > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
     justify-content: flex-end;
@@ -1791,14 +1807,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   margin-inline-start: var(--oct-space-1);
 }
 
-/* The mark that ends the title's line stands at the line's end, whatever the
-   title's length. */
-.sidebar-navigation__thread-copy[data-custom-layout="true"]
-  .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-title)
-  > .sidebar-navigation__thread-provider:last-child {
-  margin-inline-start: auto;
-}
-
 .sidebar-navigation__thread-title[data-title-lines="two-lines"] {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2040,40 +2048,20 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
-/* The ending is whole and unwrapped; the start gives up whole words, down to
-   the ellipsis alone, which the title draws: a browser keeps a first letter
-   (`fitTitleWords`). Held to a share of the title, which the fit narrows, the
+/* The ending is whole and unwrapped; the start gives up letters at its end,
+   down to three (`fitTitleWords`). Held to a share of the title, the
    ending lost letters ("…ocument size)"). */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
   max-width: 100%;
 }
 
-.sidebar-navigation__thread-title[data-head-gone]::before {
-  content: "\2026";
-}
-
-/* A bracketed ending stands against that ellipsis with no space, and one too
-   long beside it gives up its first letters under its own ellipsis in place
-   of the title's (`fitHeadWords`): clipped, it lost its last letter unmarked.
-   A plain last word gives way to the start instead ("Keep the…", not
-   "… modes."). */
-.sidebar-navigation__thread-title:is([data-head-gone="tight"], [data-head-gone="cut"])
-  > .middle-truncated-text__tail {
-  white-space: nowrap;
-}
-
-.sidebar-navigation__thread-title[data-head-gone="cut"]::before {
-  content: none;
-}
-
-.sidebar-navigation__thread-title[data-head-gone="cut"] > .middle-truncated-text__tail {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: calc(100% - 1em);
+/* With no room for those, the ending gives way: one run cut at its end. */
+.sidebar-navigation__thread-title[data-ending-gone] {
+  display: block;
 }
 
 .sidebar-navigation__thread-title[data-ending-gone] > .middle-truncated-text__tail {
-  max-width: 0;
+  direction: ltr;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark
@@ -2562,11 +2550,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 /* Thread menus are action palettes, not generic context popups. The menu is
    as wide as its longest row up to a bound, so a checked switch's tick widens
    the menu instead of cutting its label (a fixed 248px showed "Wake when a
-   message arr..." once checked). The positioner's available width keeps a
+   message arr..." once checked). Its floor holds Code's longest row, so a
+   menu and its More stand one width in every mode (Code's More drew 242px
+   beside Chat's 224). The positioner's available width keeps a
    submenu on screen when neither side of its parent has room. */
 .thread-row-context-menu {
   width: max-content;
-  min-width: min(224px, calc(100vw - 24px));
+  min-width: min(248px, calc(100vw - 24px));
   max-width: min(320px, var(--available-width, 100vw), calc(100vw - 24px));
 }
 
@@ -3087,6 +3077,18 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     padding-top: var(--oct-pane-header-h);
   }
 
+  /* That row is part of the column's distance from the sheet's top. Counted
+     twice, Chat's welcome, the one start screen with no tools row, stood the
+     question a row lower than New thread does, and pressing New thread moved
+     the question and the composer 42px. */
+  .shell-frame
+    .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]):not(
+      :has(> .workspace-pane__header)
+    )
+    .welcome {
+    padding-top: calc(var(--oct-welcome-top) - var(--oct-pane-header-h));
+  }
+
   /* The sheet's header, which a tile's bar beside it also takes. No hairline
      is drawn under it: the thread's text runs on from its title. */
   .shell-frame .workspace-pane__header {
@@ -3298,11 +3300,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   flex-direction: column;
   color: var(--octant-text-primary);
   background: var(--octant-workspace);
-}
-
-.new-thread-welcome__mark {
-  margin-bottom: 4px;
-  color: var(--oct-accent-fg);
 }
 
 /* Worker limits and model routing sit under the composer so the work comes first. */
@@ -3518,18 +3515,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 .draft-thread__context-item svg {
   flex-shrink: 0;
   opacity: 0.7;
-}
-
-.work-composer-adapter__visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 /* Outside a composer frame (the Work overview quick-start form) the chips row

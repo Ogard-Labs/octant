@@ -292,9 +292,10 @@ export function LibraryView(props: LibraryViewProps) {
     setOpenId(item.id);
   };
 
-  const renderRow = (item: LibraryItem) => (
+  const renderRow = (item: LibraryItem, groupTitle: string) => (
     <li key={item.id}>
       <LibraryRow
+        groupTitle={groupTitle}
         item={item}
         onAct={(element) => act(item, element)}
         onOpen={(element) => {
@@ -317,7 +318,7 @@ export function LibraryView(props: LibraryViewProps) {
     return (
       <>
         <ul aria-label={label} className="library__list">
-          {rows.map(renderRow)}
+          {rows.map((item) => renderRow(item, label))}
         </ul>
         {hidden > 0 ? (
           <OctantButton
@@ -609,6 +610,8 @@ function libraryGroupOpen(key: string, filtering: boolean): boolean {
 
 interface LibraryRowProps {
   readonly item: LibraryItem;
+  /** The fold the row is listed under; its category is not repeated on the row. */
+  readonly groupTitle: string;
   readonly onOpen: (element: HTMLElement) => void;
   readonly onAct: (element: HTMLElement) => void;
 }
@@ -649,11 +652,22 @@ function LibraryRow(props: LibraryRowProps) {
         {item.name}
       </OctantButton>
       <span className="library__row-source">
-        {item.category ?? item.source}
+        {item.category === undefined || item.category === props.groupTitle
+          ? item.source
+          : item.category}
         {item.provider === "Every provider" ? "" : ` · ${item.provider}`}
       </span>
       <span className="library__row-foot">
-        <AuthorityDots level={item.authority.level} showWord={item.authority.level === "high"} />
+        {/* Only what asks for a second look is named on a row, in words: a
+            three-dot rating with a word on one row in ten read as a score
+            nobody explained. The detail draws the rating under its heading. */}
+        {item.authority.level === "high" ? (
+          <span className="library__authority-label" data-level="high">
+            High authority
+          </span>
+        ) : (
+          <span className="sr-only">{AUTHORITY_LABEL[item.authority.level]}</span>
+        )}
         {action !== undefined ? (
           <OctantButton
             aria-label={`${action} ${item.name}`}
@@ -750,7 +764,7 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
   );
 }
 
-function AuthorityDots(props: { readonly level: AuthorityLevel; readonly showWord?: boolean }) {
+function AuthorityDots(props: { readonly level: AuthorityLevel }) {
   const filled = AUTHORITY_DOTS[props.level];
   return (
     <span
@@ -763,12 +777,8 @@ function AuthorityDots(props: { readonly level: AuthorityLevel; readonly showWor
           <span className="library__dot" data-on={n <= filled ? "true" : "false"} key={n} />
         ))}
       </span>
-      {props.showWord === false ? null : (
-        <span className="library__authority-label">{AUTHORITY_SHORT[props.level]}</span>
-      )}
-      <span className="sr-only">
-        {props.showWord === false ? `${AUTHORITY_SHORT[props.level]} authority` : " authority"}
-      </span>
+      <span className="library__authority-label">{AUTHORITY_SHORT[props.level]}</span>
+      <span className="sr-only"> authority</span>
     </span>
   );
 }

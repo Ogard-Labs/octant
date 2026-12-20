@@ -260,7 +260,8 @@ A to-do may be started again; each start adds a link.
   Started, Done; Open, the default, includes started to-dos) on the left, each
   button drawing only its word while its accessible name says the count
   ("Open, 3"), so ticking a to-do off never changes the switch's width, and one
-  **Filter** menu on the right. The
+  **Filter** menu on the right, its word ending where the Add button above
+  it ends. The
   menu holds a Project group (this list's Projects and No Project), a Tag group
   once the list has a tag, and Show dropped. Filter shows how many of those
   choices are on (the state switch is not counted), and "Reset filters" clears

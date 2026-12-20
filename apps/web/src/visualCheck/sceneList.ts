@@ -383,6 +383,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  // Environment pinned to the thread: the flush column on the pane's line,
+  // beside `shell-open-no-rail`, which draws the same window's unpinned card.
+  { id: "shell-environment-pinned", waitFor: ".environment-open-in__menu" },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
   // The sidebar's default three-line rows, flat and with headings on, at both

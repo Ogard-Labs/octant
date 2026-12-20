@@ -194,11 +194,14 @@ made with the system's default permissions (0755) read "Octant host path
 validation failed (unsafe-mode)" with only Quit (maintainer request). For that
 one refusal, a folder that is the person's own and only too open, the window
 adds **Make it private**: the one solid button, after an outlined Quit at the
-trailing edge, as a dialog puts its way out before its primary. The reason says
+trailing edge, as a dialog puts its way out before its primary, both 28px as
+the app's buttons are (at 31px they matched none). The reason says
 only what is wrong; the command a person can run themselves (`chmod 700` on the
-quoted path) sits under a folded **Fix it by hand** line below the buttons, in
-the mono face, because a shell command in running text read as the main
-instruction. The fold is marked with the app's chevron, drawn in the window's
+quoted path) sits under a folded **Fix it by hand** line between the reason and
+the buttons, in the mono face, because a shell command in running text read as
+the main instruction. The fold's line is in the reason's ink and size, and
+opening it moves the buttons down with the window's foot: a grey 12px line
+under the buttons read as a footnote, not as another way out. The fold is marked with the app's chevron, drawn in the window's
 own document, which turns down when open; the native disclosure triangle read
 as another program's control. The window is as tall as its page, between 120 and
 480px: it measures the page after each load and when the fold opens or closes,
@@ -207,8 +210,10 @@ stands empty under the closed fold and opening it grows the window. At a fixed
 260px a short reason left an 80px band. A focused button or fold line shows the app's one focus edge
 (2px of the ink at 62%, the solid button's in the page colour) in both schemes,
 where the system ring was orange in light and blue in dark. The running text writes a folder in the home
-folder from `~`, because the whole absolute path filled its first lines; the
-command under the fold keeps the whole path, as it is typed. Every other button in these windows (Quit alone, a notice's
+folder from `~`, because the whole absolute path filled its first lines, and
+the command under the fold writes it the same way, with `~/` left outside the
+quotes so the shell expands it: the whole path there and `~` a few lines above
+read as two folders. Every other button in these windows (Quit alone, a notice's
 Close, the data move's Cancel) is outlined, and the data move's Open Octant is
 solid after Quit. It re-checks the folder on the opened
 directory itself (a real directory, no symbolic link on its path, owned by the
@@ -452,6 +457,15 @@ starts at sign-in through the user's LaunchAgent, including on a Mac running
 the hub role. After a restart, the host is unavailable until sign-in. Headless
 services run without a desktop window or tray. Startup reuses the host's
 existing listener, pairing and thread recovery rules.
+
+Linux headless units use `KillMode=mixed`. On stop, systemd sends SIGTERM
+to the `octant server run` supervisor, which forwards it to the host and
+waits for shutdown. An upgrade can retain a previous user unit that sends
+SIGTERM to both processes. The Linux service handles repeated SIGTERM until
+it releases host ownership so the second signal cannot interrupt cleanup
+with exit status 143. Systemd can still kill remaining processes in the
+control group after the supervisor exits or the stop times out. Unexpected
+failures retain their exit status and the existing restart policy.
 
 When the managed host refuses to start and prints its refusal record, the
 desktop opens a recovery window
@@ -867,19 +881,37 @@ draining, and queued helpers wait until the drain lifts.
 
 Use Node 24 or later with the Bun version pinned in `package.json`. The
 `.node-version` selects Node 24 for local development and CI test jobs. The
-compatibility check repeats each selected web and server unit suite on four
-shards of a pinned Node 26 release. When both suites are selected, all eight
-shards can run in parallel.
+merge queue and manual CI runs repeat the web and server unit suites on
+a pinned Node 26 release, with four parallel shards per suite. Ready pull
+requests repeat affected suites on Node 26 for changes to dependencies,
+tooling, server process, HTTP runtime and SQLite boundaries, host runtime
+or CLI code.
 
-On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs the
-static checks, typechecks and build. [Test selection](../../scripts/ci-scope.ts)
-compares the proposed merge with its base, counts both sides of a move and
-follows workspace dependencies to consumers. Keep direct file reads across
-workspaces and tests of specification text in the selector alongside their
-tests. Ordinary documentation changes need only the static job. Shared
-tooling, dependency manifests, unknown paths and uncertain diffs select the
-full suite. The required check accepts a skipped suite only when the plan
-omitted it. Merge queue and manual runs always select all suites.
+On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs
+the static checks, typechecks and build. It checks commit identities in a
+separate required job on the PR and again on the queued squash.
+[Test selection](../../scripts/ci-scope.ts) verifies that the checkout
+matches the event's merge SHA and its second parent matches the PR head.
+GitHub can merge against a newer base than the event names. Compare the
+merge tree with its actual first parent to exclude unrelated changes on
+`main`. Count both sides of a move and follow workspace dependencies to
+consumers. Keep direct file reads across workspaces and tests of specification
+text in the selector alongside their tests. Ordinary documentation and
+changes to the renderer and prompt budgets or the module wiring check
+are covered by the static job. Baseline PNGs alone need only static checks
+and visual comparison. Shared tooling, dependency manifests, unknown
+paths and uncertain diffs select the full suite. The required check accepts
+a skipped suite only when the plan omitted it. Merge queue and manual CI
+runs always select all suites. The isolated download permission fixture
+uses a synthetic client and runs on changes to its renderer, styles,
+shared packages and tooling.
+
+[Packaged macOS](../../.github/workflows/packaged-macos.yml) builds one
+fresh unsigned app for the selected Browser and Canvas checks. Each uses its
+own copy, data and evidence. A change to shared packaging or the smoke
+launcher runs both checks. A change to the Canvas seed runs Canvas alone.
+Canvas always drives Settings through the native controller. Manual runs
+can select either check or both. Work confinement retains its own workflow.
 
 Whenever the macOS desktop job runs, it exercises the Nightly client and
 the scripts suite across workspace boundaries. Desktop changes add the

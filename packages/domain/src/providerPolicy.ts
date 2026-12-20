@@ -423,6 +423,13 @@ function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
+/**
+ * Whether a compatible endpoint's host is this computer, the one place its
+ * address may use plain HTTP. Shared so a form refuses an address by this
+ * rule and never by a stricter one of its own.
+ */
+export const isEndpointLoopbackHostname: (hostname: string) => boolean = isLoopbackHostname;
+
 export function normalizeOpenAiCompatibleBaseUrl(baseUrl: string): string {
   const normalized = baseUrl.trim();
   if (normalized.includes("?") || normalized.includes("#")) {

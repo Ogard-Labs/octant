@@ -152,19 +152,24 @@ one grid cell and the frame is as tall as the shortest group's rows (or the
 group list, where that is taller), so the dialog keeps its size as the group
 changes, the longer groups scroll inside the frame under its fade, and no
 group shows an empty band: sized to the tallest group, the frame stood about
-140px empty under Documents' last row. Opening a group brings its chosen
+140px empty under Documents' last row. Where the frame's foot would cut
+through a recipe's name, the open list ends in the gap above that row, so no
+name shows as a sliver under the fade. Opening a group brings its chosen
 recipe into view. The
 panels not shown are inert and hidden from assistive technology. In a window
 too short for the whole dialog only the panes scroll, each on its own and
 fading where its list is cut, while Title, the description and the footer stay
 in view: the whole dialog used to scroll, with Title cut at its foot and no
 sign of what lay below. Under about 640px of width the groups become a row
-above the list. Then come a labelled title and
-description in the shared field (the fields under Title keep the room of the
+above the list. Then come a labelled title and one field
+under it, "What should it cover?" with "Optional" as its hint, for every
+choice (a blank Canvas's description and the notes for the agent were named
+two ways), in the shared field (the fields under Title keep the room of the
 tallest set, and a shorter set gives its spare room to its field, so Blank's
-description reaches the footer's gap), the thread's Canvases the transcript does not
-place, and a footer with **Import HTML…** as a quiet button at its start and
-Cancel and one acting button at its end. The contract carries no category, so
+description reaches the footer's gap); the ask to the thread's agent is the
+shared 14px square checkbox. Then the thread's Canvases the transcript does
+not place, and the shared dialog footer with **Import HTML…** as a quiet
+button at its start and Cancel and one acting button at its end, all 28px. The contract carries no category, so
 the groups are a renderer table keyed by recipe id. Twenty-seven names in a
 grid read row by row with no summaries took a while to scan and a wrapped
 name broke the grid's pitch; groups with a summary on every row read at a
@@ -847,7 +852,14 @@ and **Directions** where a design can branch), then Comments, **Share** and the
 menu on the right. Attaching the Canvas to the message, pinning it in Zen,
 refining, exports and the other occasional actions wait in the menu. A deck's
 **Present** stays on the deck it plays. The preview and direction tools were
-bars of their own, so a mockup opened under four stacked bars.
+bars of their own, so a mockup opened under four stacked bars. Every control
+in the toolbar is the toolbar's 28px at the 8px control radius (Comments and
+Share stood 24px beside a 28px version and a "…" at 12px). A block's comment
+marker and **Pin to Home** are 28px ghost icon buttons, painted by the shared
+button with the accent on the glyph alone when a block has comments or is
+pinned, in the gutter right of the block, 4px past its edge, and a Canvas that takes comments keeps that gutter
+40px wide, so they stand 8px inside the pane (at 20 by 28 they hung 4px from
+a side panel's edge).
 
 ## Charts and dashboards
 
@@ -1160,7 +1172,13 @@ Zoom in) either side of the zoom it reads, then Fit. The reading is the
 scale the picture draws at, a board pixel to a screen pixel ("56%" when a
 fitted flow's screens draw at about half their size), so it changes as the
 board's box does; counted from Fit, it read "100%" whatever size the screens
-were drawn at.
+were drawn at. The row is the toolbar's 28px: its segments are 28px buttons
+under one hairline edge, 4px stand between the reading and the buttons beside
+it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
+is as tall as its drawn screens, edges and labels with a 24px margin, at the
+scale a 16:9 box draws the whole layout: a phone screen's layout box is a
+whole phone tall while its mockup is as tall as its content, which left about
+200px empty above and below the cards.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
@@ -1258,8 +1276,11 @@ and HTML export read the deck's title and then each shown block, and the
 artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
-The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks. A name shows once: a
+The deck lists its slides as small pictures: each slide drawn as Present
+draws it, in a 160px 16:9 thumbnail, with its number and name beside it and
+its notes under the name (two bare rows with the notes pushed to the far edge
+left a 1000px row empty in its middle). **Present** walks the set across
+blocks. A name shows once: a
 deck or design whose title is the Canvas's name, or that name less its last
 word ("Launch review" in "Launch review deck"), leaves its own title out of
 its header and keeps its count and actions under the Canvas's title; the
@@ -1273,9 +1294,11 @@ Present is the plain icon and label in both places, as a flow's Play is: a
 grey fill on the opened deck and none on the card read as two actions.
 Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
-window: a bar with the title, the slide count, previous, next, fullscreen and
-Stop presenting, then a stage holding the largest 16:9 slide the window
-allows. A mockup slide draws the variant the deck names and a design slide its
+window: a bar with the title, the slide count, Notes, and previous, next,
+fullscreen and Stop presenting as 28px icon buttons, then a stage holding the
+largest 16:9 slide the window allows. A data slide lays out at its own width
+(at most a page's 720px) before it scales, so a single figure fills the slide
+rather than standing at the left of a tile 1150px wide. A mockup slide draws the variant the deck names and a design slide its
 named frame, each scaled to fill the slide; Escape leaves. It opened as a
 420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered
@@ -1955,21 +1978,22 @@ the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
 The comments drawer takes its own room at the Canvas's right edge when the
-Canvas is at least 600px wide (a full tab beside the sidebar, the window 900
-wide included): 360px, narrowing to 300px as the Canvas does, and the document
+Canvas is at least 960px wide (a full tab beside the sidebar in a wide
+window): 360px, narrowing to 300px as the Canvas does, and the document
 and its boards reflow into the rest, a board fitting its whole picture to the
 narrower column and filling the width again when the drawer closes. Beside the
 drawer a board's box takes its picture's own proportions, as it does in a
 thread, up to 70% of the window's height: a 16:9 box in that column bounds the
 picture by its height, so a flow's two phone screens drew 64px wide in a
 900-wide window with the column empty under them. Opened on
-a block, the drawer brings that block back into view after the reflow. Laid
-over the board in a 900-wide window, the drawer hid a flow's second screen and
-cut the first, so the thing being commented on was out of sight; smaller
-screens that are all in view serve the comment better. A narrower Canvas, such
-as the dock's, keeps the drawer laid over it. The drawer's one action,
-Comment, is a solid button of its own width at the end of the comment box's
-row, held back while the box is empty. A thread reads what it is on, its
+a block, the drawer brings that block back into view after the reflow. A
+narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
+over it as a sheet, and the board keeps its size and can be panned out from
+under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
+words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
+segmented control. Its one action, Comment, is a solid 28px button of its own
+width at the end of the comment box's row, 12px under the box, held back while
+the box is empty. A thread reads what it is on, its
 author and its state in the meta ink of the interface face, then its words and
 replies; its reply field, one line tall until something is typed, shares its
 row with Reply, and Send to agent, Resolve and Delete follow on a row of their
@@ -2078,10 +2102,14 @@ beside the thread rather than in a tab. A Chat Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open
 artifact has one bar under the dock's tabs: its name, version and **All
 artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
-second bar of tools above or below it. The name takes the bar's room first:
-where name, version and tools do not fit on one row, the tools move whole to a
-second row inside the same bar rather than cut the name, so only a name wider
-than the panel itself is shortened. An artifact with nothing in it shows
+second bar of tools above or below it. Comments and Share show their words and
+carry no tooltip (a "Comments" chip under the word "Comments" said it twice);
+a held Share says why in its title. The bar has one layout at every
+width: the name, its version right after it on the first row, and the tools
+at the row's end where they fit, else whole on a second row inside the same
+bar. The name leaves the version its room, so it is shortened only where it is
+longer than the rest of the row (the bar once drew the version beside the name
+at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
 the shared empty card inside the panel. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past
@@ -2110,7 +2138,16 @@ ink, so an artifact's white page is never the brightest
 thing on the page, and its drawing keeps its own colours (an inset dark well
 read as a second frame only the dark theme had). A card keeps room for two title lines
 whatever its title, so the facts under the titles of one row stand level, and
-on a narrow card the edited age takes its own line rather than breaking.
+on a narrow card the edited age takes its own line rather than breaking. In
+List a row keeps a slot for its own actions (adding a tag, **Export…**,
+**Versions…**, 28px) and shows them on the row under the pointer or holding
+focus, as a pull request row does; on every row at once the list read as a
+column of buttons. A search or filter that matches nothing keeps the header,
+the search and the toolbar where they stand and says "No artifacts match." in
+the line where the cards were, with **Clear search** (or **Clear filters**
+when more than the search narrows the view) as a link, the one no-match the
+pages share. The header's buttons and File mirroring's **Configure** are the
+28px controls of every page, Configure in the page's type.
 
 **Tags** are the person's own filing on top of provenance: a short label a
 person puts on a Canvas from the library to find it again. A tag is a
@@ -3382,8 +3419,15 @@ agent co-editing cues without widening frame isolation.
   the Design Studio thread and design it last made while that thread is still
   listed and neither settled nor snoozed. A window that remembers none (another
   window, a cleared profile) returns to the newest open thread named "Design
-  Studio" that holds a design; otherwise they ask the host for a new thread
-  beside a blank artboard. A second design is made with **New design**.
+  Studio", opened first and its design read after, with a blank artboard drawn
+  beside it when it holds none; only with no such thread do they ask the host
+  for a new thread beside a blank artboard. Read before the switch to Work, from
+  Code mode, the design was not found and every visit made another "Design
+  Studio" thread. A second design is made with **New design**. At 960px and
+  under, where the side panel is a sheet over the thread, the sheet holding the
+  studio takes the stage's whole width: the person switches between the
+  conversation and the canvas with the sheet's Close and the side panel button,
+  where the sheet over half the conversation cut its words mid-way.
   The Studio's own bar names no frame: each frame's caption on the board names
   it, and a second name in the bar said "Frame 1" twice. With several frames
   the bar offers a frame picker that counts them; the expanded Studio, which

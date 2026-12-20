@@ -775,7 +775,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 if (back !== undefined) goTo(back);
               }}
               type="button"
-              variant="secondary"
+              variant="outline"
             >
               <ArrowLeft aria-hidden="true" size={16} /> Back
             </OctantButton>
@@ -785,7 +785,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             disabled={busy || blocked || importingProjects}
             onClick={skip}
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
           </OctantButton>

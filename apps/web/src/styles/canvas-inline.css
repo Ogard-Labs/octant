@@ -125,7 +125,7 @@
   justify-content: center;
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
 }
 
@@ -284,6 +284,15 @@
   transform-origin: top left;
 }
 
+/* A miniature is a picture and takes no pointer, so nothing in it scrolls
+   sideways: a table's wrap in a Chat reply's card scrolled 284px of table in
+   272. Clipped rather than hidden, a box that only overflowed stays visible
+   up and down. */
+.canvas-ref .canvas-ref__preview .canvas-ref__preview-page *,
+figure.canvas-preview-shot .canvas-preview-shot__page * {
+  overflow-x: clip;
+}
+
 /* A Canvas the author asked to show inline that holds a plan, a mockup, or a
    device-size design: the row becomes a card whose miniature spans the
    column above its title. The page is laid out at twice the card's width and
@@ -438,9 +447,6 @@
   position: relative;
   z-index: 2;
   flex: none;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
 }
 
 /* A deck's card carries Present in words above the row's open control; the

@@ -205,7 +205,7 @@ describe("SidebarThreadRowContent", () => {
   });
 
   it("puts the provider at the end of the quiet line, or of the title line when the row has none", () => {
-    const provider = { displayName: "Codex", driverKind: "codex-cli" } as never;
+    const provider = { displayName: "Codex", driverKind: "codex" } as never;
     const { container, rerender } = render(
       <SidebarThreadRowContent provider={provider} title="Fix the editor return key" />,
     );
@@ -317,6 +317,26 @@ describe("SidebarThreadRowContent counted marks", () => {
     expect(mark).toHaveAttribute("data-pr-state", "open");
     expect(mark).toHaveTextContent(/^#1205\+21$/);
     expect(mark).toHaveAttribute("title", "Pull request #1205 · open and 21 more pull requests");
+  });
+
+  it("says a pull request's checks in the pull request list's words in its tooltip", () => {
+    for (const [checks, words] of [
+      ["passing", "checks passing"],
+      ["failing", "checks failing"],
+      ["pending", "checks pending"],
+    ] as const) {
+      const { unmount } = render(
+        <SidebarThreadRowContent
+          pullRequest={{ identity: { number: 1205 }, state: "open", checks } as never}
+          title="Phone app"
+        />,
+      );
+      expect(screen.getByRole("img", { name: "pull request #1205 open" })).toHaveAttribute(
+        "title",
+        `Pull request #1205 · open · ${words}`,
+      );
+      unmount();
+    }
   });
 
   it("shows a thread's touched issues as a count, and folds the key of the issue it belongs to into the same chip", () => {
@@ -472,15 +492,21 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
-  it("ends the title's line with the provider's mark when nothing else would open a third line", () => {
-    const { container } = defaultRow({});
-    expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
-    const middle = container.querySelector('[data-line="middle"]');
-    expect(middle).toHaveTextContent("Tighten the sidebar");
-    expect(middle?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+  it("draws three lines whatever the row carries: the Project and time, the title, the computer and the provider's mark", () => {
+    const { container } = defaultRow({ environment: { label: "Studio", kind: "local" } });
+    const lines = [...container.querySelectorAll("[data-line]")];
+    expect(lines.map((line) => line.getAttribute("data-line"))).toEqual([
+      "top",
+      "middle",
+      "bottom",
+    ]);
+    expect(lines[0]).toHaveTextContent(/Harbor.*3h/);
+    expect(lines[1]).toHaveTextContent("Tighten the sidebar");
+    expect(lines[2]).toHaveTextContent("Studio");
+    expect(lines[2]?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
-  it("puts the title beside the time when the row names no Project", () => {
+  it("keeps the title on its own line when the row names no Project", () => {
     const { container } = render(
       <SidebarThreadRowContent
         age={{ label: "5h" }}
@@ -489,14 +515,12 @@ describe("SidebarThreadRowContent default layout", () => {
         title="Keep the sidebar steady while switching modes"
       />,
     );
-    const lines = container.querySelectorAll("[data-line]");
-    expect(lines).toHaveLength(1);
-    const top = lines[0];
-    expect(top?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
-      "Keep the sidebar steady while switching modes",
-    );
-    expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
-    expect(top?.querySelector(".sidebar-navigation__thread-provider")).not.toBeNull();
+    const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toBeNull();
+    expect(line("middle")).toHaveTextContent("Keep the sidebar steady while switching modes");
+    expect(line("middle")?.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+    expect(line("bottom")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
   });
 
   it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
@@ -520,27 +544,17 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(" modes.");
   });
 
-  it("cuts a long title with no look-alike at its end, on a whole word", () => {
-    const resizes: Array<() => void> = [];
+  it("cuts a long title with no look-alike at the end of its line, with no width of its own", () => {
+    const observed = vi.fn();
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(callback: () => void) {
-          resizes.push(callback);
+        observe() {
+          observed();
         }
-        observe() {}
         disconnect() {}
       },
     );
-    // Eight pixels a character; with no canvas here the ellipsis measures 0.
-    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
-    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
-      configurable: true,
-      value(this: Range) {
-        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
-      },
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     try {
       const { container } = defaultRow({
         title: "Keep the sidebar scroll position when switching modes.",
@@ -548,14 +562,11 @@ describe("SidebarThreadRowContent default layout", () => {
       const title = container.querySelector<HTMLElement>(".sidebar-navigation__thread-title");
       if (title === null) throw new Error("Missing the title");
       expect(title.querySelector(".middle-truncated-text__tail")).toBeNull();
-      // Room for "Keep the sid": the line ends after "Keep the".
-      Object.defineProperty(title, "clientWidth", { value: 100 });
-      for (const resize of resizes) resize();
-      expect(title.style.maxWidth).toBe("65px");
+      // The line's own end cut runs the title up to the gap before its age:
+      // nothing narrows it to a whole word.
+      expect(observed).not.toHaveBeenCalled();
+      expect(title.style.maxWidth).toBe("");
     } finally {
-      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
-      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
-      vi.restoreAllMocks();
       vi.unstubAllGlobals();
     }
   });
@@ -591,61 +602,18 @@ describe("SidebarThreadRowContent default layout", () => {
   });
 
   it.each([
-    // The start's room in pixels (eight a character), and the start it shows:
-    // "0px" is the ellipsis alone, which the title draws.
-    ["Cart prototype (phone size)", 20, "0px"],
-    ["Cart prototype (phone size)", 200, ""],
-    ["Cart prototype (document size)", 20, "0px"],
-    ["Cart prototype (document size)", 100, "33px"],
-    ["Keep the sidebar scroll position when switching modes.", 100, "65px"],
-    ["Keep the sidebar scroll position when switching modes.", 40, "33px"],
-  ])("cuts %j on whole words, or to the ellipsis alone, in %ipx", (title, room, maxWidth) => {
-    const resizes: Array<() => void> = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: () => void) {
-          resizes.push(callback);
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    // Eight pixels a character; with no canvas here the ellipsis measures 0.
-    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
-    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
-      configurable: true,
-      value(this: Range) {
-        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
-      },
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    try {
-      const { container } = defaultRow({ similarTitle: true, title });
-      const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
-      if (head === null) throw new Error("Missing the title's start");
-      Object.defineProperty(head, "clientWidth", { value: room });
-      for (const resize of resizes) resize();
-      expect(head.style.maxWidth).toBe(maxWidth);
-      expect(head.parentElement?.hasAttribute("data-head-gone")).toBe(maxWidth === "0px");
-    } finally {
-      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
-      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it.each([
-    // What the title measures with the space before its ending, without it,
-    // and the fit it settles on in a 127px line. A bracketed ending never
-    // keeps the space.
-    ["Cart prototype (phone size)", 104, 100, "tight"],
-    ["Cart prototype (document size)", 130, 127, "tight"],
-    ["Cart prototype (document size)", 150, 146, "cut"],
+    // The start's room in pixels beside its ending (eight a character),
+    // whether the ending gives way, and the start's width: its last whole
+    // letters that fit, never a space before its ellipsis, three at least.
+    ["Cart prototype (phone size)", 200, false, ""],
+    ["Cart prototype (document size)", 40, false, "32px"],
+    ["Cart prototype (phone size)", 28, false, "24px"],
+    ["Cart prototype (phone size)", 20, true, ""],
+    ["Cart prototype (document size)", 0, true, ""],
+    ["Keep the sidebar scroll position when switching modes.", 20, true, ""],
   ])(
-    "never clips the kept ending of %j, %ipx wide (%ipx without its space), in a 127px line",
-    (name, spaced, tight, fit) => {
+    "keeps the start of %j, three letters at least, beside its ending in %ipx, or cuts it at its end",
+    (name, room, gone, width) => {
       const resizes: Array<() => void> = [];
       vi.stubGlobal(
         "ResizeObserver",
@@ -657,6 +625,7 @@ describe("SidebarThreadRowContent default layout", () => {
           disconnect() {}
         },
       );
+      // Eight pixels a character; with no canvas here the ellipsis measures 0.
       const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
       Object.defineProperty(Range.prototype, "getBoundingClientRect", {
         configurable: true,
@@ -670,15 +639,11 @@ describe("SidebarThreadRowContent default layout", () => {
         const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
         const title = head?.parentElement;
         if (!head || !title) throw new Error("Missing the title's start");
-        // The ending takes the whole line, so the start has no room.
-        Object.defineProperty(head, "clientWidth", { value: 0 });
-        Object.defineProperty(title, "clientWidth", { value: 127 });
-        Object.defineProperty(title, "scrollWidth", {
-          get: () => (title.getAttribute("data-head-gone") === "" ? spaced : tight),
-        });
+        Object.defineProperty(head, "clientWidth", { value: room });
+        Object.defineProperty(title, "clientWidth", { value: 160 });
         for (const resize of resizes) resize();
-        expect(head.style.maxWidth).toBe("0px");
-        expect(title.getAttribute("data-head-gone")).toBe(fit);
+        expect(title.hasAttribute("data-ending-gone")).toBe(gone);
+        expect(head.style.maxWidth).toBe(width);
       } finally {
         if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
         else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
@@ -688,52 +653,18 @@ describe("SidebarThreadRowContent default layout", () => {
     },
   );
 
-  it.each([
-    // The line the start has once the ending gave way (eight pixels a
-    // character), and the start it shows: whole words, or one word a pixel
-    // short of whole so the ellipsis still marks the cut.
-    ["Keep the sidebar scroll position when switching modes.", 80, "65px"],
-    ["Keep the sidebar scroll position when switching modes.", 20, ""],
-    ["Supercalifragilistic expialidocious", 200, "159px"],
-  ])("gives up a plain last word before the start of %j in a %ipx line", (name, line, maxWidth) => {
-    const resizes: Array<() => void> = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: () => void) {
-          resizes.push(callback);
-        }
-        observe() {}
-        disconnect() {}
-      },
+  it("keeps the provider's empty place for a provider with no drawn logo", () => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        age={{ label: "1d" }}
+        provider={{ displayName: "Atlas", driverKind: "atlas-stand-in" }}
+        title="Why does the sidebar jump"
+      />,
     );
-    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
-    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
-      configurable: true,
-      value(this: Range) {
-        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
-      },
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    try {
-      const { container } = defaultRow({ similarTitle: true, title: name });
-      const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
-      const title = head?.parentElement;
-      if (!head || !title) throw new Error("Missing the title's start");
-      // Beside its ending the start has room for no word; without it, the line.
-      Object.defineProperty(head, "clientWidth", {
-        get: () => (title.hasAttribute("data-ending-gone") ? line : 10),
-      });
-      for (const resize of resizes) resize();
-      expect(title.hasAttribute("data-ending-gone")).toBe(true);
-      expect(title.hasAttribute("data-head-gone")).toBe(false);
-      expect(head.style.maxWidth).toBe(maxWidth);
-    } finally {
-      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
-      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-    }
+    const mark = container.querySelector(".sidebar-navigation__thread-provider");
+    expect(mark).not.toBeNull();
+    expect(mark).toBeEmptyDOMElement();
+    expect(mark).not.toHaveAttribute("title");
   });
 
   it("cuts a title that was stored cut short at its end, once", () => {

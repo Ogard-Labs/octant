@@ -196,17 +196,17 @@ export function WorkSettingsView(props: {
           />
         </SettingRow>
         <SettingRow
-          description="When Octant stops in the middle of a turn, the thread picks it up by itself when Octant opens again."
+          description="A Work thread that Octant stopped in the middle of a turn picks the turn up when Octant opens again."
           more="Octant may have stopped from a crash, a quit, or a restart of this computer. This applies to every Work thread, not only new ones. A thread can turn this off from its menu."
           focused={props.focusedSetting === "work-restart-continuation"}
-          label="Continue after restart"
+          label="Continue Work threads after restart"
           scope="mode"
           settingId="work-restart-continuation"
         >
           <OctantSwitch
             checked={settings.restartContinuation !== false}
             disabled={props.controller.busy}
-            label="Continue after restart"
+            label="Continue Work threads after restart"
             onCheckedChange={(checked) =>
               void props.controller.update({ restartContinuation: checked })
             }

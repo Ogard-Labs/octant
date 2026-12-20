@@ -491,12 +491,37 @@ describe("AppBackgroundSettings", () => {
         onChange={vi.fn()}
       />,
     );
-    const catalog = document.querySelector("details.settings-app-background__catalog");
+    // The catalog is the first group's fold, so it stands in the card with
+    // the Source row and names the picture in use on its closed row.
+    const catalog = document.querySelector(".setgroup > details.settings-app-background__catalog");
+    expect(catalog?.querySelector("summary")).toHaveTextContent("Built-in backgrounds");
     expect(catalog?.querySelector("summary")).toHaveTextContent("Warm walnut");
     expect(catalog).not.toHaveAttribute("open");
-    await user.click(screen.getByText("Change"));
+    await user.click(screen.getByText("Built-in backgrounds"));
     expect(catalog).toHaveAttribute("open");
     expect(screen.getByRole("radio", { name: "Warm walnut" })).toBeChecked();
+  });
+
+  it("gives a still picture's tile no caption line, and a moving one the word Animated", () => {
+    render(
+      <AppBackgroundSettings
+        background={{
+          ...DEFAULT_APP_BACKGROUND,
+          kind: "builtin",
+          presetId: "warm-walnut-planks" as never,
+        }}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    // An empty caption under every still tile made the tile taller than what
+    // it holds, and the chosen tile's ground ran far below its name.
+    const still = screen.getByRole("radio", { name: "Warm walnut" });
+    expect(still.querySelector(".settings-app-background__preset-motion")).toBeNull();
+    const moving = screen.getByRole("radio", { name: "Waving dots animated" });
+    expect(moving.querySelector(".settings-app-background__preset-motion")).toHaveTextContent(
+      "Animated",
+    );
   });
 
   it("starts a fresh install on the Ridges pixel ground", () => {

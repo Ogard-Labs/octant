@@ -348,12 +348,7 @@ describe("SettingsView", () => {
       within(page)
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual([
-      "When the window fills",
-      "When a thread goes quiet",
-      "Near a usage limit",
-      "Background compaction",
-    ]);
+    ).toEqual(["When the window fills", "When a thread goes quiet", "Other rules"]);
     unmount();
     renderSettings();
     expect(screen.queryByRole("combobox", { name: "Compact quiet threads" })).toBeNull();
@@ -423,7 +418,9 @@ describe("SettingsView", () => {
     const quiet = within(claudeRow).getByRole("combobox", {
       name: "When a thread goes quiet for Claude work",
     });
-    expect(quiet).toHaveTextContent("Use default (Never)");
+    expect(quiet).toHaveTextContent("Use default");
+    // The default the choice follows is said in its row, so the choice fits the select.
+    expect(quiet.closest("[data-setting-id]")).toHaveTextContent("Default: Never.");
     await user.click(quiet);
     await user.click(await screen.findByRole("option", { name: "After 15 minutes" }));
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({
@@ -441,9 +438,9 @@ describe("SettingsView", () => {
     expect(codexQuiet).toHaveTextContent("After 1 hour");
     expect(
       within(codexRow).getByRole("combobox", { name: "Background compaction for Codex" }),
-    ).toHaveTextContent("Use default (Off)");
+    ).toHaveTextContent("Use default");
     await user.click(codexQuiet);
-    await user.click(await screen.findByRole("option", { name: "Use default (Never)" }));
+    await user.click(await screen.findByRole("option", { name: "Use default" }));
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({ accountCompaction: {} });
   });
 
@@ -909,7 +906,7 @@ describe("SettingsView", () => {
     });
     expect(screen.getByRole("heading", { level: 1, name: "Computer use" })).toBeVisible();
     expect(
-      screen.getByRole("group", { name: "Check device tools for updates setting" }),
+      screen.getByRole("group", { name: "Device tools update check setting" }),
     ).toHaveAttribute("data-focused", "true");
     // Each row on the page has a name no other row has.
     const names = screen.getAllByTestId("setting-row").map((row) => row.getAttribute("aria-label"));
@@ -1019,6 +1016,16 @@ describe("SettingsView", () => {
 
     expect(onSearchChange).toHaveBeenLastCalledWith("");
     expect(search).toHaveFocus();
+  });
+
+  it("returns focus to the search field from No settings match's Clear search", async () => {
+    const user = userEvent.setup();
+    const { onSearchChange } = renderSettingsWithSearch("qqqzzz");
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
   });
 
   it("clears the search on Escape without letting Escape leave Settings", async () => {
@@ -2240,10 +2247,10 @@ describe("SettingsView", () => {
     expect(headings()).toEqual([
       "Color scheme",
       "Window",
-      "Fonts",
       "Accessibility",
       "Import or export theme",
     ]);
+    expect(screen.getByRole("button", { name: "Open Text" })).toBeVisible();
     navigateTo("Text");
     expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });
@@ -2335,9 +2342,9 @@ describe("SettingsView", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "This computer" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reset active mode layout" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveFocus();
     expect(
-      screen.getByText("Resets this mode's panes, sidebar, and dock to defaults."),
+      screen.getByText("Puts this mode's panes, sidebar and dock back to their defaults."),
     ).toBeVisible();
     expect(screen.getByText("Threads and data are kept.")).toBeInTheDocument();
     expect(onDeepLinkApplied).toHaveBeenCalledOnce();
@@ -2346,9 +2353,9 @@ describe("SettingsView", () => {
   it("hides native-only controls in browser mode and shows them in native mode", () => {
     const { rerender } = renderSettings({ nativeBoundsAvailable: false });
     navigateTo("This computer");
-    expect(screen.getByRole("button", { name: "Reset active mode layout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Reset native window bounds" }),
+      screen.queryByRole("button", { name: "Reset window size and position" }),
     ).not.toBeInTheDocument();
 
     rerender(
@@ -2364,7 +2371,9 @@ describe("SettingsView", () => {
       />,
     );
     navigateTo("This computer");
-    expect(screen.getByRole("button", { name: "Reset native window bounds" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset window size and position" }),
+    ).toBeInTheDocument();
   });
 
   it("announces no results when a search matches nothing", () => {
@@ -3395,7 +3404,8 @@ describe("SettingsView", () => {
       `#${updates.id}`,
     );
 
-    navigateTo("Chat & Work");
+    // Sidebar has three sections, so it has no row.
+    navigateTo("Sidebar");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
     // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");
@@ -3486,10 +3496,10 @@ describe("SettingsView", () => {
     fireEvent.click(within(modeSwitcher).getByRole("button", { name: "Dropdown" }));
     expect(onSettingsChange).toHaveBeenCalledWith({ modeSwitcherPresentation: "dropdown" });
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
-    expect(screen.getByRole("button", { name: "Reset active mode layout" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveClass(
       "settings-view__action",
     );
-    expect(screen.getByRole("button", { name: "Reset native window bounds" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Reset window size and position" })).toHaveClass(
       "settings-view__action",
     );
   });
@@ -3510,7 +3520,7 @@ describe("SettingsView", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
-    await user.click(screen.getByRole("button", { name: "Reset active mode layout" }));
+    await user.click(screen.getByRole("button", { name: "Reset this mode's layout" }));
     expect(onResetLayout).toHaveBeenCalledOnce();
   });
 

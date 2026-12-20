@@ -28,6 +28,7 @@ import {
 } from "@octant/domain";
 import { CircleCheck, ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ProviderFact } from "./ProviderFact";
 import { ProviderToolVerification } from "./ProviderToolVerification";
 import { AccountSignIn, signsInWithOwnCli } from "./AccountSignIn";
 import { ClaudeArtifactDeliverySetting } from "./ClaudeArtifactDeliverySetting";
@@ -43,12 +44,17 @@ import { hostCredentialStore, thisComputerName, useHostPlatform } from "../platf
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
-import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
+import {
+  SettingRow,
+  SettingsEmptyRow,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
+import { readableModelId } from "./providerModelLabel";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import { ProviderGlyph } from "./ProviderGlyph";
 import {
@@ -523,8 +529,17 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
                 className="provider-settings__summary"
                 role="status"
               >
-                {readinessSummary.ready} ready · {readinessSummary.needsSetup} needs setup ·{" "}
-                {readinessSummary.off} off
+                {/* Only what is there: "1 ready · 0 needs setup · 0 off" spent
+                    two counts on nothing. */}
+                {[
+                  readinessSummary.ready === 0 ? undefined : `${readinessSummary.ready} ready`,
+                  readinessSummary.needsSetup === 0
+                    ? undefined
+                    : `${readinessSummary.needsSetup} ${readinessSummary.needsSetup === 1 ? "needs" : "need"} setup`,
+                  readinessSummary.off === 0 ? undefined : `${readinessSummary.off} off`,
+                ]
+                  .filter((part): part is string => part !== undefined)
+                  .join(" · ")}
               </span>
             )}
           </>
@@ -689,69 +704,71 @@ function AgentEligibleModelsControls(props: {
             ? "None chosen"
             : `${selected.length} ${selected.length === 1 ? "model" : "models"}`
         }
+        settingId="agent-eligible-models"
         title="Agent-eligible models"
       >
-        <div className="agent-eligible-models__body" id="agent-eligible-models-list">
-          <p className="provider-settings__hint">
-            Default pool offered by the composer&apos;s multi-model control. Membership never
-            configures credentials, activates a provider, or widens authority — composers can only
-            narrow this pool, and routing re-checks each model at send time.
-          </p>
-          {available.length === 0 && stale.length === 0 ? (
-            <p className="agent-eligible-models__empty">
-              No configured, ready models are available. Run a connection check on an enabled
-              provider to list its models.
-            </p>
-          ) : (
-            <ul className="agent-eligible-models__list">
-              {available.map((row) => {
-                const ref: AgentEligibleModelRef = {
-                  providerInstanceId: row.providerInstanceId,
-                  modelId: row.modelId,
-                };
-                const key = agentEligibleModelKey(ref);
-                return (
-                  <li className="agent-eligible-models__item" key={key}>
-                    <label className="agent-eligible-models__option">
-                      <OctantCheckbox
-                        aria-label={`${row.providerName} — ${row.modelName}`}
-                        checked={selectedKeys.has(key)}
-                        className="window-no-drag"
-                        disabled={props.busy}
-                        onChange={(event) => toggle(ref, event.currentTarget.checked)}
-                      />
-                      <span>
-                        {row.providerName} — {row.modelName}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-              {stale.map((ref) => {
-                const providerName =
-                  props.instances.find((instance) => instance.id === ref.providerInstanceId)
-                    ?.displayName ?? String(ref.providerInstanceId);
-                const key = agentEligibleModelKey(ref);
-                return (
-                  <li className="agent-eligible-models__item" key={key}>
-                    <label className="agent-eligible-models__option agent-eligible-models__option--unavailable">
-                      <OctantCheckbox
-                        aria-label={`${providerName} — ${ref.modelId} (unavailable)`}
-                        checked
-                        className="window-no-drag"
-                        disabled={props.busy}
-                        onChange={() => toggle(ref, false)}
-                      />
-                      <span>
-                        {providerName} — {String(ref.modelId)} (unavailable)
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+        {/* One sentence, then the models as rows with switches named in
+            words, as Models on a provider's page: a paragraph of routing
+            terms over native checkboxes reading "Atlas — atlas-large" was a
+            form of its own. The id stays in the name's tooltip. */}
+        <p className="provider-settings__hint" id="agent-eligible-models-list">
+          The models the composer offers when one message goes to several. Choosing one turns
+          nothing on.
+        </p>
+        {available.length === 0 && stale.length === 0 ? (
+          <SettingsEmptyRow>
+            No ready models yet. Check an enabled provider&apos;s connection to list its models.
+          </SettingsEmptyRow>
+        ) : null}
+        {available.map((row) => {
+          const ref: AgentEligibleModelRef = {
+            providerInstanceId: row.providerInstanceId,
+            modelId: row.modelId,
+          };
+          const key = agentEligibleModelKey(ref);
+          const name = readableModelId(row.modelName);
+          return (
+            <SettingRow
+              accessibleLabel={name}
+              description={row.providerName}
+              key={key}
+              label={<span title={String(row.modelId)}>{name}</span>}
+              scope="host"
+              settingId={`agent-eligible-${key}`}
+            >
+              <OctantSwitch
+                checked={selectedKeys.has(key)}
+                disabled={props.busy}
+                label={`${name} from ${row.providerName}`}
+                onCheckedChange={(checked) => toggle(ref, checked)}
+              />
+            </SettingRow>
+          );
+        })}
+        {stale.map((ref) => {
+          const providerName =
+            props.instances.find((instance) => instance.id === ref.providerInstanceId)
+              ?.displayName ?? String(ref.providerInstanceId);
+          const key = agentEligibleModelKey(ref);
+          const name = readableModelId(String(ref.modelId));
+          return (
+            <SettingRow
+              accessibleLabel={name}
+              description={`${providerName} · No longer offered`}
+              key={key}
+              label={<span title={String(ref.modelId)}>{name}</span>}
+              scope="host"
+              settingId={`agent-eligible-${key}`}
+            >
+              <OctantSwitch
+                checked
+                disabled={props.busy}
+                label={`${name} from ${providerName}, no longer offered`}
+                onCheckedChange={() => toggle(ref, false)}
+              />
+            </SettingRow>
+          );
+        })}
       </SettingsFold>
     </section>
   );
@@ -1421,7 +1438,7 @@ function ProviderRow(props: ProviderRowProps) {
                   onValueChange={() => undefined}
                   selectionMode="action"
                   trigger={<Ellipsis aria-hidden="true" size={16} />}
-                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
                   triggerLabel={`More actions for ${name}`}
                   triggerTooltip="More actions"
                   value=""
@@ -1465,18 +1482,26 @@ function ProviderRow(props: ProviderRowProps) {
                   scope="host"
                   settingId={`provider-${props.instance.id}-display-name`}
                 >
-                  <OctantInput
-                    aria-label={`Display name for ${props.instance.displayName}`}
-                    className="settings-view__text-input"
-                    defaultValue={props.instance.displayName}
-                    id={`provider-${props.instance.id}-display-name-control`}
-                    name="displayName"
-                    onChange={() => setRenameSaved(false)}
-                    required
-                  />
-                </SettingRow>
-                <div className="provider-card__edit-actions">
+                  {/* Save sits beside the name it saves. On a line of its own
+                      under the field it was an orphan halfway across the row. */}
                   <span className="provider-card__rename-actions">
+                    <span
+                      aria-label="Rename status"
+                      aria-live="polite"
+                      className="oct-meta provider-card__saved"
+                      role="status"
+                    >
+                      {renameSaved ? "Saved" : ""}
+                    </span>
+                    <OctantInput
+                      aria-label={`Display name for ${props.instance.displayName}`}
+                      className="settings-view__text-input"
+                      defaultValue={props.instance.displayName}
+                      id={`provider-${props.instance.id}-display-name-control`}
+                      name="displayName"
+                      onChange={() => setRenameSaved(false)}
+                      required
+                    />
                     <OctantButton
                       disabled={disabled}
                       type="submit"
@@ -1486,16 +1511,8 @@ function ProviderRow(props: ProviderRowProps) {
                     >
                       Save
                     </OctantButton>
-                    <span
-                      aria-label="Rename status"
-                      aria-live="polite"
-                      className="oct-meta provider-card__saved"
-                      role="status"
-                    >
-                      {renameSaved ? "Saved" : ""}
-                    </span>
                   </span>
-                </div>
+                </SettingRow>
               </form>
               {isCli && props.instance.configuration.serverUrl !== undefined ? (
                 <SettingRow
@@ -1526,26 +1543,26 @@ function ProviderRow(props: ProviderRowProps) {
                     scope="host"
                     settingId={`provider-${props.instance.id}-binary-path`}
                   >
-                    <OctantInput
-                      aria-label={`Binary path for ${props.instance.displayName}`}
-                      className="settings-view__text-input"
-                      defaultValue={props.instance.configuration.binaryPath}
-                      id={`provider-${props.instance.id}-binary-path-control`}
-                      name="binaryPath"
-                      required
-                    />
+                    <span className="provider-card__rename-actions">
+                      <OctantInput
+                        aria-label={`Binary path for ${props.instance.displayName}`}
+                        className="settings-view__text-input"
+                        defaultValue={props.instance.configuration.binaryPath}
+                        id={`provider-${props.instance.id}-binary-path-control`}
+                        name="binaryPath"
+                        required
+                      />
+                      <OctantButton
+                        disabled={disabled}
+                        type="submit"
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Save binary path for ${props.instance.displayName}`}
+                      >
+                        Save
+                      </OctantButton>
+                    </span>
                   </SettingRow>
-                  <div className="provider-card__edit-actions">
-                    <OctantButton
-                      disabled={disabled}
-                      type="submit"
-                      variant="secondary"
-                      size="sm"
-                      aria-label={`Save binary path for ${props.instance.displayName}`}
-                    >
-                      Save
-                    </OctantButton>
-                  </div>
                 </form>
               ) : isClaude ? (
                 <ClaudeConfigurationForm
@@ -1756,7 +1773,9 @@ function ProviderRow(props: ProviderRowProps) {
                       ? "No models"
                       : modelSearch === ""
                         ? `${props.observed.models.length} model${props.observed.models.length === 1 ? "" : "s"} · ${shownModelCount} shown`
-                        : `${visibleModelRows.length} match${visibleModelRows.length === 1 ? "" : "es"} · ${shownModelCount} shown`}
+                        : visibleModelRows.length === 0
+                          ? ""
+                          : `${visibleModelRows.length} of ${props.observed.models.length} · ${shownModelCount} shown`}
                   </span>
                 </div>
                 {props.observed.models.length === 0 ? null : (
@@ -1849,12 +1868,17 @@ function ProviderRow(props: ProviderRowProps) {
                   </ul>
                 )}
                 {props.observed.models.length > 0 && visibleModelRows.length === 0 ? (
-                  <p className="oct-row-detail">No models match this filter.</p>
+                  <p className="provider-model-visibility__empty" role="status">
+                    No models match.{" "}
+                    <OctantButton onClick={() => setModelQuery("")} type="button" variant="link">
+                      Clear search
+                    </OctantButton>
+                  </p>
                 ) : null}
               </section>
             </div>
           )}
-          {/* The shared fold row, as Runtime details inside it and Agent-eligible
+          {/* The shared fold row, as Runtime details after it and Agent-eligible
               models are: a filled pill when open was another fold style. */}
           <SettingsFold
             className="provider-details__fold"
@@ -1867,11 +1891,14 @@ function ProviderRow(props: ProviderRowProps) {
             >
               {props.observed === undefined ? null : (
                 <div className="provider-card__facts">
-                  <span>Process: {titleCase(props.observed.processState)}</span>
-                  <span>Version: {props.observed.detectedVersion ?? "Unavailable"}</span>
-                  <span>Models: {props.observed.models.length}</span>
-                  <span>
-                    Last check:{" "}
+                  <ProviderFact label="Process">
+                    {titleCase(props.observed.processState)}
+                  </ProviderFact>
+                  <ProviderFact label="Version">
+                    {props.observed.detectedVersion ?? "Unavailable"}
+                  </ProviderFact>
+                  <ProviderFact label="Models">{props.observed.models.length}</ProviderFact>
+                  <ProviderFact label="Last check">
                     {props.observed.lastSuccessfulProbeAt === undefined ? (
                       "No successful check"
                     ) : (
@@ -1879,45 +1906,45 @@ function ProviderRow(props: ProviderRowProps) {
                         {formatProbeTimestamp(props.observed.lastSuccessfulProbeAt)}
                       </time>
                     )}
-                  </span>
+                  </ProviderFact>
                 </div>
               )}
               {providerBinaryPath(props.instance) === undefined ? null : (
                 <div className="provider-card__facts provider-card__facts--cli-update">
-                  <span>
-                    CLI updates:{" "}
+                  <ProviderFact label="CLI updates">
                     {isCli
                       ? "Install or update Octant’s copy under OpenCode in Providers and Models"
                       : supportsProviderCliUpdate(props.instance.driverKind)
                         ? "Provider-owned update available on this computer"
                         : "Manual installation required on this computer"}
-                  </span>
+                  </ProviderFact>
                 </div>
               )}
               {props.observed?.readiness === "incompatible" ? null : (
                 <div className="provider-card__facts provider-card__facts--diagnostic">
                   {providerProcessDiagnosticFacts(props.observed).map((fact) => (
-                    <span key={fact.label}>
-                      {fact.label}: {fact.value}
-                    </span>
+                    <ProviderFact key={fact.label} label={fact.label}>
+                      {fact.value}
+                    </ProviderFact>
                   ))}
                 </div>
               )}
               {!isHttp ? null : (
                 <div className="provider-card__facts provider-card__facts--http">
-                  <span>{props.instance.configuration.baseUrl}</span>
-                  <span>
-                    Configured protocol: {protocolLabel(props.instance.configuration.protocol)}
-                  </span>
-                  <span>
-                    Observed protocol:{" "}
+                  <ProviderFact label="Address">
+                    {props.instance.configuration.baseUrl}
+                  </ProviderFact>
+                  <ProviderFact label="Configured protocol">
+                    {protocolLabel(props.instance.configuration.protocol)}
+                  </ProviderFact>
+                  <ProviderFact label="Observed protocol">
                     {props.observed?.observedProtocol === undefined
                       ? "Not observed by a real turn"
                       : protocolLabel(props.observed.observedProtocol)}
-                  </span>
-                  <span>
-                    Authentication: {titleCase(props.instance.configuration.authentication)}
-                  </span>
+                  </ProviderFact>
+                  <ProviderFact label="Authentication">
+                    {titleCase(props.instance.configuration.authentication)}
+                  </ProviderFact>
                   <ProviderToolVerification
                     disabled={disabled || !props.instance.enabled}
                     instance={props.instance}
@@ -1928,14 +1955,18 @@ function ProviderRow(props: ProviderRowProps) {
               )}
               {!isAnthropicHttp ? null : (
                 <div className="provider-card__facts provider-card__facts--http">
-                  <span>{props.instance.configuration.baseUrl}</span>
-                  <span>Protocol version: {props.instance.configuration.protocolVersion}</span>
-                  <span>
-                    Configured protocol: {protocolLabel(props.instance.configuration.protocol)}
-                  </span>
-                  <span>
-                    Authentication: {titleCase(props.instance.configuration.authentication)}
-                  </span>
+                  <ProviderFact label="Address">
+                    {props.instance.configuration.baseUrl}
+                  </ProviderFact>
+                  <ProviderFact label="Protocol version">
+                    {props.instance.configuration.protocolVersion}
+                  </ProviderFact>
+                  <ProviderFact label="Configured protocol">
+                    {protocolLabel(props.instance.configuration.protocol)}
+                  </ProviderFact>
+                  <ProviderFact label="Authentication">
+                    {titleCase(props.instance.configuration.authentication)}
+                  </ProviderFact>
                   <ProviderToolVerification
                     disabled={disabled || !props.instance.enabled}
                     instance={props.instance}
@@ -1946,17 +1977,18 @@ function ProviderRow(props: ProviderRowProps) {
               )}
               {!isFoundry ? null : (
                 <div className="provider-card__facts provider-card__facts--http">
-                  <span>{props.instance.configuration.baseUrl}</span>
-                  <span>
-                    Configured protocol: {protocolLabel(props.instance.configuration.protocol)}
-                  </span>
-                  <span>
-                    Observed protocol:{" "}
+                  <ProviderFact label="Address">
+                    {props.instance.configuration.baseUrl}
+                  </ProviderFact>
+                  <ProviderFact label="Configured protocol">
+                    {protocolLabel(props.instance.configuration.protocol)}
+                  </ProviderFact>
+                  <ProviderFact label="Observed protocol">
                     {props.observed?.observedProtocol === undefined
                       ? "Not observed by a real turn"
                       : protocolLabel(props.observed.observedProtocol)}
-                  </span>
-                  <span>Authentication: API key</span>
+                  </ProviderFact>
+                  <ProviderFact label="Authentication">API key</ProviderFact>
                   <ProviderToolVerification
                     disabled={disabled || !props.instance.enabled}
                     instance={props.instance}
@@ -1967,22 +1999,22 @@ function ProviderRow(props: ProviderRowProps) {
               )}
               {outsideInstance === undefined ? null : (
                 <div className="provider-card__facts provider-card__facts--http">
-                  <span>{outsideInstance.configuration.baseUrl}</span>
-                  <span>
-                    Key:{" "}
+                  <ProviderFact label="Address">
+                    {outsideInstance.configuration.baseUrl}
+                  </ProviderFact>
+                  <ProviderFact label="Key">
                     {outsideInstance.configuration.key === undefined
                       ? "None"
                       : outsideInstance.configuration.key.scheme === "Bearer"
                         ? `Bearer token in ${outsideInstance.configuration.key.header}`
                         : `In the ${outsideInstance.configuration.key.header} header`}
-                  </span>
-                  <span>
-                    Driver: outside driver {String(outsideInstance.configuration.driver.version)},
-                    digest{" "}
+                  </ProviderFact>
+                  <ProviderFact label="Driver">
+                    outside driver {String(outsideInstance.configuration.driver.version)}, digest{" "}
                     <span className="oct-meta--mono">
                       {String(outsideInstance.configuration.driver.digest)}
                     </span>
-                  </span>
+                  </ProviderFact>
                   {outsideInstance.driverKind === "outside-harness-endpoint" ? (
                     <ProviderToolVerification
                       disabled={disabled || !props.instance.enabled}
@@ -1991,21 +2023,22 @@ function ProviderRow(props: ProviderRowProps) {
                       onVerify={props.onVerifyModelTools}
                     />
                   ) : (
-                    <span>
-                      Models: {outsideInstance.configuration.modelAllowlist.join(", ")} (default{" "}
+                    <ProviderFact label="Models">
+                      {outsideInstance.configuration.modelAllowlist.join(", ")} (default{" "}
                       {String(outsideInstance.configuration.defaultModel)})
-                    </span>
+                    </ProviderFact>
                   )}
                 </div>
               )}
               {!isClaude ? null : (
                 <div className="provider-card__facts provider-card__facts--claude">
-                  <span>
-                    Authentication:{" "}
+                  <ProviderFact label="Authentication">
                     {claudeAuthenticationLabel(props.instance.configuration.authentication)}
-                  </span>
+                  </ProviderFact>
                   {props.instance.configuration.gatewayBaseUrl === undefined ? null : (
-                    <span>Gateway: {props.instance.configuration.gatewayBaseUrl}</span>
+                    <ProviderFact label="Gateway">
+                      {props.instance.configuration.gatewayBaseUrl}
+                    </ProviderFact>
                   )}
                   {props.usageLimitsClient === undefined ? null : (
                     <ProviderUsageLimitsPanel
@@ -2067,67 +2100,99 @@ function ProviderRow(props: ProviderRowProps) {
                 <div
                   className={`provider-card__facts provider-card__facts--${acpInstance.driverKind}`}
                 >
-                  <span>Authentication: {acpAuthenticationFact(acpInstance)}</span>
+                  <ProviderFact label="Authentication">
+                    {acpAuthenticationFact(acpInstance)}
+                  </ProviderFact>
                 </div>
               )}
               {!isPi ? null : (
                 <div className="provider-card__facts provider-card__facts--pi">
-                  <span>Authentication: provider-owned Pi credentials</span>
+                  <ProviderFact label="Authentication">provider-owned Pi credentials</ProviderFact>
                 </div>
               )}
               {!isOhMyPi ? null : (
                 <div className="provider-card__facts provider-card__facts--oh-my-pi">
-                  <span>Authentication: provider-owned Oh My Pi credentials</span>
-                  <span>Minimum version: {OH_MY_PI_MINIMUM_VERSION}</span>
+                  <ProviderFact label="Authentication">
+                    provider-owned Oh My Pi credentials
+                  </ProviderFact>
+                  <ProviderFact label="Minimum version">{OH_MY_PI_MINIMUM_VERSION}</ProviderFact>
                 </div>
               )}
               {!isOllama ? null : (
                 <div className="provider-card__facts provider-card__facts--ollama">
-                  <span>{props.instance.configuration.baseUrl}</span>
-                  <span>Authentication: none (loopback only)</span>
-                  <span>Service lifecycle: user-managed</span>
+                  <ProviderFact label="Address">
+                    {props.instance.configuration.baseUrl}
+                  </ProviderFact>
+                  <ProviderFact label="Authentication">none (loopback only)</ProviderFact>
+                  <ProviderFact label="Service lifecycle">user-managed</ProviderFact>
                 </div>
               )}
               {!isOpenAiImage ? null : (
                 <div className="provider-card__facts provider-card__facts--image">
-                  <span>Default model: {props.instance.configuration.defaultModel}</span>
-                  <span>Allowlist: {props.instance.configuration.modelAllowlist.join(", ")}</span>
+                  <ProviderFact label="Default model">
+                    {props.instance.configuration.defaultModel}
+                  </ProviderFact>
+                  <ProviderFact label="Allowlist">
+                    {props.instance.configuration.modelAllowlist.join(", ")}
+                  </ProviderFact>
                   {props.instance.configuration.quality === undefined ? null : (
-                    <span>Quality: {props.instance.configuration.quality}</span>
+                    <ProviderFact label="Quality">
+                      {props.instance.configuration.quality}
+                    </ProviderFact>
                   )}
                   {props.instance.configuration.size === undefined ? null : (
-                    <span>Size: {props.instance.configuration.size}</span>
+                    <ProviderFact label="Size">{props.instance.configuration.size}</ProviderFact>
                   )}
                 </div>
               )}
               {!isGeminiImage ? null : (
                 <div className="provider-card__facts provider-card__facts--image">
-                  <span>Default model: {props.instance.configuration.defaultModel}</span>
-                  <span>Allowlist: {props.instance.configuration.modelAllowlist.join(", ")}</span>
+                  <ProviderFact label="Default model">
+                    {props.instance.configuration.defaultModel}
+                  </ProviderFact>
+                  <ProviderFact label="Allowlist">
+                    {props.instance.configuration.modelAllowlist.join(", ")}
+                  </ProviderFact>
                   {props.instance.configuration.aspectRatio === undefined ? null : (
-                    <span>Aspect ratio: {props.instance.configuration.aspectRatio}</span>
+                    <ProviderFact label="Aspect ratio">
+                      {props.instance.configuration.aspectRatio}
+                    </ProviderFact>
                   )}
                   {props.instance.configuration.resolution === undefined ? null : (
-                    <span>Resolution: {props.instance.configuration.resolution}</span>
+                    <ProviderFact label="Resolution">
+                      {props.instance.configuration.resolution}
+                    </ProviderFact>
                   )}
                 </div>
               )}
               {!isVideoProfile ? null : (
                 <div className="provider-card__facts provider-card__facts--image">
-                  <span>Default model: {props.instance.configuration.defaultModel}</span>
-                  <span>Allowlist: {props.instance.configuration.modelAllowlist.join(", ")}</span>
+                  <ProviderFact label="Default model">
+                    {props.instance.configuration.defaultModel}
+                  </ProviderFact>
+                  <ProviderFact label="Allowlist">
+                    {props.instance.configuration.modelAllowlist.join(", ")}
+                  </ProviderFact>
                 </div>
               )}
               {!isBflImage ? null : (
                 <div className="provider-card__facts provider-card__facts--image">
-                  <span>Default model: {props.instance.configuration.defaultModel}</span>
-                  <span>Allowlist: {props.instance.configuration.modelAllowlist.join(", ")}</span>
+                  <ProviderFact label="Default model">
+                    {props.instance.configuration.defaultModel}
+                  </ProviderFact>
+                  <ProviderFact label="Allowlist">
+                    {props.instance.configuration.modelAllowlist.join(", ")}
+                  </ProviderFact>
                 </div>
               )}
               {!isIdeogramImage ? null : (
                 <div className="provider-card__facts provider-card__facts--image">
-                  <span>Default model: {props.instance.configuration.defaultModel}</span>
-                  <span>Allowlist: {props.instance.configuration.modelAllowlist.join(", ")}</span>
+                  <ProviderFact label="Default model">
+                    {props.instance.configuration.defaultModel}
+                  </ProviderFact>
+                  <ProviderFact label="Allowlist">
+                    {props.instance.configuration.modelAllowlist.join(", ")}
+                  </ProviderFact>
                 </div>
               )}
               {props.instance.driverKind === "codex" ||
@@ -2143,67 +2208,64 @@ function ProviderRow(props: ProviderRowProps) {
               {props.observed === undefined && windowsChatNotice !== undefined ? (
                 <p className="provider-card__authority-note">{windowsChatNotice}</p>
               ) : null}
-              {props.observed === undefined ? null : (
-                <ProviderRuntimeDetails instanceId={String(props.instance.id)}>
-                  <ProviderRuntimeIntegrationFacts
-                    instanceId={String(props.instance.id)}
-                    observed={props.observed}
-                  />
-                  <section
-                    aria-labelledby={`capabilities-${props.instance.id}`}
-                    className="provider-details__section provider-details__section--capabilities"
-                  >
-                    <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
-                      Capabilities
-                    </h4>
-                    <p className="oct-row-detail">Reported by the last connection check.</p>
-                    <dl>
-                      {capabilityLabels.map(([key, label]) => (
-                        <div key={key}>
-                          <dt>{label}</dt>
-                          <dd>{titleCase(props.observed!.capabilities[key] ?? "unsupported")}</dd>
-                        </div>
-                      ))}
-                      <div>
-                        <dt>Session rollback</dt>
-                        <dd>{sessionRollbackLabel(props.observed.capabilities)}</dd>
-                      </div>
-                      {turnModesLabel(props.observed.capabilities) === undefined ? null : (
-                        <div>
-                          <dt>Runs turns in</dt>
-                          <dd>{turnModesLabel(props.observed.capabilities)}</dd>
-                        </div>
-                      )}
-                      {windowsChatNotice === undefined ? null : (
-                        <div>
-                          <dt>Chat on Windows</dt>
-                          <dd>{windowsChatNotice}</dd>
-                        </div>
-                      )}
-                      {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===
-                      undefined ? null : (
-                        <div>
-                          <dt>Own reviewer</dt>
-                          <dd>
-                            {ownReviewerLabel(
-                              props.instance.driverKind,
-                              props.observed.capabilities,
-                            )}
-                          </dd>
-                        </div>
-                      )}
-                      {reviewVerdictsLabel(props.observed.capabilities) === undefined ? null : (
-                        <div>
-                          <dt>Reviewer verdicts</dt>
-                          <dd>{reviewVerdictsLabel(props.observed.capabilities)}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  </section>
-                </ProviderRuntimeDetails>
-              )}
             </div>
           </SettingsFold>
+          {props.observed === undefined ? null : (
+            <ProviderRuntimeDetails instanceId={String(props.instance.id)}>
+              <ProviderRuntimeIntegrationFacts
+                instanceId={String(props.instance.id)}
+                observed={props.observed}
+              />
+              <section
+                aria-labelledby={`capabilities-${props.instance.id}`}
+                className="provider-details__section provider-details__section--capabilities"
+              >
+                <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
+                  Capabilities
+                </h4>
+                <p className="oct-row-detail">Reported by the last connection check.</p>
+                <dl>
+                  {capabilityLabels.map(([key, label]) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>{titleCase(props.observed!.capabilities[key] ?? "unsupported")}</dd>
+                    </div>
+                  ))}
+                  <div>
+                    <dt>Session rollback</dt>
+                    <dd>{sessionRollbackLabel(props.observed.capabilities)}</dd>
+                  </div>
+                  {turnModesLabel(props.observed.capabilities) === undefined ? null : (
+                    <div>
+                      <dt>Runs turns in</dt>
+                      <dd>{turnModesLabel(props.observed.capabilities)}</dd>
+                    </div>
+                  )}
+                  {windowsChatNotice === undefined ? null : (
+                    <div>
+                      <dt>Chat on Windows</dt>
+                      <dd>{windowsChatNotice}</dd>
+                    </div>
+                  )}
+                  {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===
+                  undefined ? null : (
+                    <div>
+                      <dt>Own reviewer</dt>
+                      <dd>
+                        {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities)}
+                      </dd>
+                    </div>
+                  )}
+                  {reviewVerdictsLabel(props.observed.capabilities) === undefined ? null : (
+                    <div>
+                      <dt>Reviewer verdicts</dt>
+                      <dd>{reviewVerdictsLabel(props.observed.capabilities)}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+            </ProviderRuntimeDetails>
+          )}
           {/* Removing is the last thing in a provider's details, apart from
               the routine actions. Beside Check connection and Configure it was
               one slip away from them. */}
@@ -2222,7 +2284,8 @@ function ProviderRow(props: ProviderRowProps) {
 
 /**
  * What the runtime reported about itself (its integration and the capability
- * grid) waits behind one closed button inside Connection details. Open with
+ * list) waits behind one closed fold after Connection details. Inside that
+ * fold, its rows stood a third step in from the provider's edge. Open with
  * them, the grid of fourteen and more cells made a provider that needed a
  * sign-in about four screens long, while the row's state, its fix and the
  * failure facts above it already say what is on and what is failing.
@@ -2629,9 +2692,9 @@ function guidance(
           className="provider-card__facts provider-card__facts--incompatible"
         >
           {incompatibleReadinessFacts(instance, observed).map((fact) => (
-            <span key={fact.label}>
-              {fact.label}: {fact.value}
-            </span>
+            <ProviderFact key={fact.label} label={fact.label}>
+              {fact.value}
+            </ProviderFact>
           ))}
         </div>
       </>

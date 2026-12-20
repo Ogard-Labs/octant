@@ -279,18 +279,56 @@ describe("HubSettingsSection", () => {
     });
 
     const toggle = await screen.findByRole("switch", { name: "Use a Tailscale certificate" });
-    expect(toggle).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText(/certificate-transparency logs/i)).toBeVisible();
+    expect(screen.queryByText(/certificate-transparency logs/i)).toBeNull();
 
-    await user.click(screen.getByRole("checkbox"));
-    expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+    // The switch asks first; leaving the question sends nothing.
     await user.click(toggle);
+    expect(await screen.findByText(/certificate-transparency logs/i)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(calls.filter((call) => call.operation === "certificate")).toEqual([]);
+
+    await user.click(toggle);
+    await user.click(await screen.findByRole("button", { name: "Use the certificate" }));
 
     await waitFor(() =>
       expect(calls.filter((call) => call.operation === "certificate").map((c) => c.body)).toEqual([
         { action: "enable", acknowledgedCertificateTransparency: true },
         { action: "renew" },
       ]),
+    );
+  });
+
+  it("changes nothing when the switch is turned on and the question is left unconfirmed", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: { status: 200, body: statusBody({}) },
+      "certificate-status": {
+        status: 200,
+        body: { enabled: false, domain: "mini.tail1234.ts.net" },
+      },
+      certificate: { status: 200, body: { status: "enabled" } },
+    });
+
+    const toggle = await screen.findByRole("switch", { name: "Use a Tailscale certificate" });
+    const statusReads = calls.filter((call) => call.operation === "certificate-status").length;
+
+    await user.click(toggle);
+    expect(await screen.findByRole("button", { name: "Use the certificate" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Use the certificate" })).toBeNull(),
+    );
+
+    await user.click(toggle);
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Use the certificate" })).toBeNull(),
+    );
+
+    expect(toggle).not.toBeChecked();
+    expect(calls.filter((call) => call.operation === "certificate")).toEqual([]);
+    expect(calls.filter((call) => call.operation === "certificate-status")).toHaveLength(
+      statusReads,
     );
   });
 
@@ -302,8 +340,8 @@ describe("HubSettingsSection", () => {
       certificate: { status: 409, body: { status: "refused", kind: "https-not-enabled" } },
     });
 
-    await user.click(await screen.findByRole("checkbox"));
-    await user.click(screen.getByRole("switch", { name: "Use a Tailscale certificate" }));
+    await user.click(await screen.findByRole("switch", { name: "Use a Tailscale certificate" }));
+    await user.click(await screen.findByRole("button", { name: "Use the certificate" }));
 
     expect(await screen.findByText(/HTTPS certificates are not turned on/i)).toBeVisible();
   });
@@ -319,8 +357,8 @@ describe("HubSettingsSection", () => {
       certificate: { status: 409, body: { status: "refused", kind } },
     });
 
-    await user.click(await screen.findByRole("checkbox"));
-    await user.click(screen.getByRole("switch", { name: "Use a Tailscale certificate" }));
+    await user.click(await screen.findByRole("switch", { name: "Use a Tailscale certificate" }));
+    await user.click(await screen.findByRole("button", { name: "Use the certificate" }));
 
     expect(await screen.findByText(sentence)).toBeVisible();
   });

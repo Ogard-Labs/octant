@@ -81,6 +81,7 @@ import {
 } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import {
   handOffThread,
@@ -93,6 +94,12 @@ import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
+// The steps and their stylesheet load with the question, not with the window.
+const ShareAsLinkSteps = lazy(() =>
+  import("../chat/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
+    default: ShareAsLinkSteps,
+  })),
+);
 const PairedComputersSidebarGroup = lazy(() =>
   import("../projects/PairedComputersSidebarGroup").then((module) => ({
     default: module.PairedComputersSidebarGroup,
@@ -483,8 +490,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       title: "Leaves no trace",
                       detail: `${
                         title.trim() === "" ? "This thread" : `“${title.trim()}”`
-                      } leaves no trace in memory. Undo it in Settings › Memory.`,
+                      } leaves no trace in memory.`,
                       tone: "success",
+                      // Undone where it is kept, so the notice's one button goes there.
+                      action: {
+                        label: "Undo in Settings",
+                        onSelect: () => void actions.openSettings({ section: "memory" }),
+                      },
                     }
                   : couldNotDo(result.message),
               ),
@@ -880,12 +892,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         <OctantConfirmDialog
           title="Share as link"
           confirmLabel="Make a private copy"
+          details={
+            <Suspense fallback={null}>
+              <ShareAsLinkSteps what="thread" />
+            </Suspense>
+          }
           onCancel={() => setSharing(undefined)}
           onConfirm={shareConfirmed}
         >
-          Octant copies the newest messages of this thread, without files or tool records, into a
-          private Canvas and opens it. Nothing leaves this computer: review the copy, then choose
-          Export, then Public link, in the Canvas to share it.
+          {SHARE_AS_LINK_LEAD}
         </OctantConfirmDialog>
       )}
       <ThreadVideoArchiveConfirmation

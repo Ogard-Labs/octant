@@ -361,3 +361,31 @@
 .settings-view .settings-usage-stack .usage-table td.turn-diagnostics__message {
   min-width: 160px;
 }
+
+/* A chart's own data table in Usage reads like the Usage tables beside it: the
+   sans face, headers and names on one line (no "Catego/ry"), figures
+   right-aligned under a right-aligned header, as Benchmarks by model has them. */
+.settings-view .settings-usage-stack .canvas-block__chart-table .ds-table :is(th, td) {
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  letter-spacing: normal;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.settings-view .settings-usage-stack .canvas-block__chart-table .ds-table thead th {
+  color: var(--oct-meta);
+}
+
+.settings-view .settings-usage-stack .canvas-block__chart-table .ds-table td,
+.settings-view .settings-usage-stack .canvas-block__chart-table .ds-table thead th + th {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Turn health's sections stand as far apart as Requests' do (the page's 20px
+   gap above each label's own 12px): stacked with no gap, a heading sat 21px
+   under the card before it and read as that card's caption. */
+.settings-view .turn-diagnostics__report > .surface-section:not(:first-child) {
+  margin-top: var(--oct-space-5);
+}

@@ -2,6 +2,7 @@ import type { ProviderInstance, ProviderModelId, ProviderObservedState } from "@
 import { useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { ProviderFact } from "./ProviderFact";
 import type { ModelToolVerification } from "./useProviderController";
 
 export interface ProviderToolVerificationProps {
@@ -44,14 +45,11 @@ export function ProviderToolVerification(props: ProviderToolVerificationProps) {
   const noun = props.instance.driverKind === "azure-foundry" ? "deployment" : "model";
   return (
     <>
-      <span>
-        Tool support:{" "}
-        <strong>
-          {verified.length > 0
-            ? `Verified (${verified.length} ${noun}${verified.length > 1 ? "s" : ""})`
-            : `Chat only until you verify a ${noun}`}
-        </strong>
-      </span>
+      <ProviderFact label="Tool support">
+        {verified.length > 0
+          ? `Verified (${verified.length} ${noun}${verified.length > 1 ? "s" : ""})`
+          : `Chat only until you verify a ${noun}`}
+      </ProviderFact>
       {modelIds.length === 0 ? (
         <span>
           Verify tools for a model from the model picker, or beside it in Model roles once a role

@@ -7,6 +7,7 @@ import { ModelPicker } from "../providers/ModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -265,7 +266,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
     project === undefined ? undefined : `${project.name} (${MODE_NAMES[project.mode]})`;
   return (
     <OctantDialog
+      describedBy={`${fieldId}-about`}
       label={kind === "look" ? "New look" : "New template"}
+      labelledBy={`${fieldId}-heading`}
       onClose={() => {
         if (!busy) props.onClose();
       }}
@@ -279,11 +282,16 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           void start();
         }}
       >
-        <p className="canvas-start-from__note">
-          {inProject && placeName !== undefined
-            ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in a Canvas you can watch, and you save it from that Canvas when it is right.`
-            : "An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."}
-        </p>
+        <OctantDialogHeader
+          description={
+            inProject && placeName !== undefined
+              ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in a Canvas you can watch, and you save it from that Canvas when it is right.`
+              : "An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
+          }
+          descriptionId={`${fieldId}-about`}
+          title={kind === "look" ? "New look" : "New template"}
+          titleId={`${fieldId}-heading`}
+        />
         <label className="canvas-create__label" htmlFor={`${fieldId}-kind`}>
           What to make
         </label>
@@ -350,7 +358,6 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                       aria-label={`Remove ${picture.label}`}
                       disabled={busy}
                       onClick={() => removePicture(picture.key)}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -365,7 +372,6 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                       aria-label={`Remove ${path}`}
                       disabled={busy}
                       onClick={() => setFiles((current) => current.filter((file) => file !== path))}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -381,7 +387,6 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                   aria-expanded={list.status === "ready" || list.status === "loading"}
                   disabled={busy || chosen.length >= CANVAS_GENERATOR_MAX_IMAGES}
                   onClick={() => void openPictures()}
-                  size="sm"
                   type="button"
                   variant="outline"
                 >
@@ -412,7 +417,6 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                           chosen.length >= CANVAS_GENERATOR_MAX_IMAGES
                         }
                         onClick={() => void addPicture(entry)}
-                        size="sm"
                         type="button"
                         variant="ghost"
                       >
@@ -448,7 +452,6 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                 <OctantButton
                   disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
                   onClick={addFile}
-                  size="sm"
                   type="button"
                   variant="outline"
                 >
@@ -499,24 +502,14 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
             {refusal}
           </OctantAlert>
         )}
-        <div className="octant-dialog__actions canvas-create__actions">
-          <OctantButton
-            disabled={busy}
-            onClick={props.onClose}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
+        <OctantDialogFooter className="canvas-create__actions">
+          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
-          <OctantButton
-            disabled={busy || selection === undefined || unreadable}
-            size="sm"
-            type="submit"
-          >
+          <OctantButton disabled={busy || selection === undefined || unreadable} type="submit">
             {inProject ? "Open the thread" : "Start"}
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

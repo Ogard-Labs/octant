@@ -104,6 +104,11 @@ describe("PublicLinkSettings", () => {
 
     expect(set).not.toHaveBeenCalled();
     expect(await screen.findByText(/must be an https address/)).toBeVisible();
+    // Said under the field it is about, which is marked invalid until it changes.
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(/must be an https address/);
+    await user.type(field, "/");
+    expect(field).not.toHaveAttribute("aria-invalid");
   });
 
   it("saves a self-hosted service address", async () => {

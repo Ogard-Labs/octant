@@ -12,7 +12,6 @@ import {
   modelCarriesAppManagedTools,
 } from "@octant/domain";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
-import { Plus } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
 import { boundSubscriptionOffer } from "../providers/configuration/HttpConfigurationForms";
@@ -558,9 +557,8 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
             onClick={() => openAdd(true)}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
-            <Plus aria-hidden="true" size={16} />
             Add endpoint
           </OctantButton>
         }

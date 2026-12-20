@@ -35,13 +35,18 @@
   gap: 0;
   min-width: 0;
 }
-/* The sent bubble's measure and type, without its fill: a dashed edge says
-   the message has not gone yet. */
+/* The sent bubble's measure, padding and type, without its fill: a dashed
+   edge says the message has not gone yet. A message with nothing more to say
+   is as tall as its text. In a list under about 520px the bubble also leaves
+   the room its four tools take beside it (four 24px buttons and their 4px
+   gap, then 4px clear of the list's edge): the list scrolls, so tools past
+   its leading edge were cut off. */
 .thread-message-queue__bubble {
+  position: relative;
   display: grid;
   gap: var(--oct-space-1);
-  max-width: min(80%, 620px);
-  padding: var(--oct-space-3) var(--oct-space-2) var(--oct-space-1) var(--oct-space-4);
+  max-width: min(80%, 620px, 100% - 4 * var(--oct-space-6) - 2 * var(--oct-space-1));
+  padding: var(--oct-space-3) var(--oct-space-4);
   border: 1px dashed var(--oct-hairline-strong);
   border-radius: var(--oct-radius-md);
   font-family: var(--oct-font-transcript);
@@ -51,18 +56,39 @@
 }
 .thread-message-queue__bubble > p {
   margin: 0;
-  padding-inline-end: var(--oct-space-2);
   white-space: pre-wrap;
   max-height: 8rem;
   overflow: auto;
 }
 /* Inside the bubble at its trailing edge: what the message waits on, then
-   Send now when available and the rest as icons. The controls and their words
-   stay in the interface face and size inside the transcript-sized bubble. */
+   Send now when available. The words stay in the interface face and size
+   inside the transcript-sized bubble. */
 .thread-message-queue__bubble .thread-message-queue__actions {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
   font-family: var(--oct-font-body);
   font-size: var(--oct-text-xs);
   line-height: normal;
+}
+/* Move, Edit and Remove stand beside the bubble's first line, outside it at
+   its leading edge, so they never add a line to the message they act on. */
+.thread-message-queue__tools {
+  position: absolute;
+  /* Centred on the first line of text: the bubble's top padding, then half
+     of what that line is taller than a 24px icon button. */
+  inset-block-start: calc(
+    var(--oct-space-3) +
+      (var(--oct-transcript-font-size) * var(--oct-leading-body) - var(--oct-space-6)) / 2
+  );
+  inset-inline-end: calc(100% + var(--oct-space-1));
+  display: flex;
+  align-items: center;
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-text-xs);
+  line-height: normal;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
+}
+.thread-message-queue__tools:empty {
+  display: none;
 }
 .thread-message-queue__actions,
 .thread-message-queue__state {
@@ -113,7 +139,6 @@
   line-height: 1.3;
 }
 .thread-message-queue__state[data-held="true"] button {
-  min-height: 30px;
   font-size: var(--oct-type-meta);
 }
 /* Held by a stop the person asked for: one quiet line and one Resume. */
@@ -137,10 +162,16 @@
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
 }
-/* Reserve the controls' space so focusing Edit never moves the row. */
+/* The controls keep their room, so showing them moves nothing; touch, with
+   no hover to show them, keeps them in view. */
 @media (hover: hover) and (pointer: fine) {
-  .thread-message-queue li:not(:hover, :focus-within) .thread-message-queue__move {
+  .thread-message-queue li:not(:hover, :focus-within) .thread-message-queue__tools {
     opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread-message-queue__tools {
+    transition: none;
   }
 }
 .thread-message-queue__note {

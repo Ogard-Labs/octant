@@ -6,15 +6,17 @@ import {
   Copy,
   Download,
   Ellipsis,
-  FileDown,
   FolderInput,
   Handshake,
   PanelsTopLeft,
   Share2,
+  Upload,
   UserRoundCog,
 } from "../ui/icons";
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { SHARE_AS_LINK_LEAD } from "./shareAsLink";
+import { ShareAsLinkSteps } from "./ShareAsLinkSteps";
 import {
   prepareThreadSnapshot,
   exportThreadBundle,
@@ -275,7 +277,9 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <FileDown aria-hidden="true" size={16} />,
+            // An outline arrow like Save as Markdown's: the document glyph
+            // carried a filled badge among the menu's thin outlines.
+            icon: <Upload aria-hidden="true" size={16} />,
             label: exporting ? "Exporting…" : "Export…",
             value: "export-thread",
           },
@@ -370,15 +374,16 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           title="Share as link"
           confirmLabel="Make a private copy"
           pending={preparing}
-          {...(refusal === undefined
-            ? {}
-            : { details: <OctantAlert tone="danger">{refusal}</OctantAlert> })}
+          details={
+            <>
+              <ShareAsLinkSteps what="conversation" />
+              {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
+            </>
+          }
           onCancel={closeConfirmation}
           onConfirm={shareSnapshot}
         >
-          Octant copies the newest messages of this conversation, without files or tool records,
-          into a private Canvas and opens it. Nothing leaves this computer: review the copy, then
-          choose Export, then Public link, in the Canvas to share it.
+          {SHARE_AS_LINK_LEAD}
         </OctantConfirmDialog>
       ) : null}
       {confirming === "hand-off" && !inProject && props.moveToProject !== undefined ? (

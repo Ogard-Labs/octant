@@ -193,8 +193,7 @@ import { LOCAL_HOST_ID, decodeHostId, type HostId } from "@octant/contracts/host
 import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
 import { buildCanvasCreationContext } from "./canvas/buildCanvasCreationContext";
 import {
-  designStudioVisitToReturnTo,
-  openDesignStudioThreadByName,
+  openDesignStudio as openDesignStudioFlow,
   readDesignStudioVisit,
   rememberDesignStudioVisit,
 } from "./canvas/studio/designStudioReturn";
@@ -8989,7 +8988,10 @@ function LaunchedShell(
         ? "inbox"
         : todosOpen
           ? "todos"
-          : workBoardOpen || codeBoardOpen
+          : // To review is one of the Board's views, so the Board is the place
+            // shown; without it the rail marked no page there. Chat has no
+            // Board: there To review is Home's (see homeActive).
+            workBoardOpen || codeBoardOpen || (reviewOpen && activeMode !== "chat")
             ? "thread-board"
             : codePullRequestsOpen
               ? "pull-requests"
@@ -10289,128 +10291,120 @@ function LaunchedShell(
     setArtifactLibraryOpen(true);
   }
 
-  // Returns to the last Design Studio thread while it is open; otherwise starts
-  // a fresh thread paired with a blank Design Studio artboard.
+  // Returns to the last Design Studio thread while it is open, else to the
+  // studio's newest open thread; otherwise starts a fresh thread paired with a
+  // blank Design Studio artboard (designStudioReturn.ts holds the order).
   async function openDesignStudio(): Promise<void> {
     closeWorkspaceReaders();
-    const returning = designStudioVisitToReturnTo(
-      readDesignStudioVisit(),
-      chatController.navigation,
-    );
-    if (returning !== undefined) {
-      const { thread, visit } = returning;
-      const reopened = await controller.openChatThread(
-        decodeChatThreadId(thread.threadId),
-        thread.title,
-        ...(thread.projectId === undefined ? [] : [decodeProjectId(thread.projectId)]),
-      );
-      if (reopened) {
-        showCanvasBesideThread("chat", visit.threadId, {
-          canvasId: visit.canvasId,
-          title: visit.title,
-        });
-        return;
+    const createCanvas = canvasClient?.create;
+    // Draws a blank artboard beside a thread that is open and has none.
+    const createDesign = async (threadId: ChatThreadId, projectId: ProjectId | null) => {
+      if (createCanvas === undefined) return;
+      const context = buildCanvasCreationContext({
+        hostId: LOCAL_HOST_ID,
+        mode: "chat",
+        originThreadId: threadId,
+        projectId,
+      });
+      try {
+        const created = await createCanvas(
+          decodeCanvasCreateRequest({
+            schemaVersion: 1,
+            kind: "canvas-create",
+            requestId: globalThis.crypto.randomUUID(),
+            intent: "template",
+            templateId: "design-studio",
+            hostId: context.hostId,
+            mode: context.mode,
+            workspace: context.workspace,
+            originThreadId: context.originThreadId,
+            title: "Untitled design",
+            sourceManifest: context.sourceManifest,
+            requestedAuthority: context.requestedAuthority,
+          }),
+        );
+        if (created.kind === "accepted") {
+          rememberDesignStudioVisit({
+            threadId: String(threadId),
+            canvasId: String(created.card.canvasId),
+            title: created.card.title,
+          });
+          openCanvasInSidebar(created.card);
+        }
+      } catch {
+        // The thread is already open; the person can still prompt the agent to create a design.
       }
-    }
-    const named =
-      returning === undefined ? openDesignStudioThreadByName(chatController.navigation) : undefined;
-    if (named !== undefined && canvasClient !== undefined) {
-      const design = await canvasClient
-        .threadReferenceCards({
-          mode: "chat",
-          threadId: named.threadId,
-          projectId: named.projectId === undefined ? null : decodeProjectId(named.projectId),
-        })
-        .then((outcome) => outcome.cards.find((card) => card.status === "ready"))
-        .catch(() => undefined);
-      if (
-        design !== undefined &&
-        (await controller.openChatThread(
-          decodeChatThreadId(named.threadId),
-          named.title,
-          ...(named.projectId === undefined ? [] : [decodeProjectId(named.projectId)]),
-        ))
-      ) {
-        const visit = {
-          threadId: named.threadId,
-          canvasId: String(design.canvasId),
-          title: design.title,
-        };
+    };
+    await openDesignStudioFlow({
+      visit: readDesignStudioVisit(),
+      threads: chatController.navigation,
+      openThread: (thread) =>
+        controller.openChatThread(
+          decodeChatThreadId(thread.threadId),
+          thread.title,
+          ...(thread.projectId === undefined ? [] : [decodeProjectId(thread.projectId)]),
+        ),
+      readDesign: async (thread) => {
+        const card = await canvasClient
+          ?.threadReferenceCards({
+            mode: "chat",
+            threadId: thread.threadId,
+            projectId: thread.projectId === undefined ? null : decodeProjectId(thread.projectId),
+          })
+          .then((outcome) => outcome.cards.find((candidate) => candidate.status === "ready"));
+        return card === undefined
+          ? undefined
+          : { threadId: thread.threadId, canvasId: String(card.canvasId), title: card.title };
+      },
+      showDesign: (visit) => {
         rememberDesignStudioVisit(visit);
         showCanvasBesideThread("chat", visit.threadId, visit);
-        return;
-      }
-    }
-    const createCanvas = canvasClient?.create;
-    if (createCanvas === undefined) {
-      createChat();
-      return;
-    }
-    const candidateChatProjectId =
-      controller.workspace === undefined
-        ? undefined
-        : activePaneContext(controller.workspace, "chat").projectId;
-    const activeChatProjectId =
-      candidateChatProjectId !== undefined &&
-      candidateChatProjectId !== null &&
-      projectController.projects.some(
-        (candidate) =>
-          candidate.id === candidateChatProjectId &&
-          candidate.type === "chat" &&
-          candidate.lifecycle === "active",
-      )
-        ? candidateChatProjectId
-        : undefined;
-    const createdThread = await chatController.execute({
-      kind: "create-chat-thread",
-      title: "Design Studio",
-      ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
-    });
-    if (createdThread?.kind !== "thread-created") {
-      createChat();
-      return;
-    }
-    const thread = createdThread.thread;
-    const opened = await controller.openChatThread(
-      thread.id,
-      thread.title,
-      ...(thread.projectId === null || thread.projectId === undefined ? [] : [thread.projectId]),
-    );
-    if (!opened) return;
-    const context = buildCanvasCreationContext({
-      hostId: LOCAL_HOST_ID,
-      mode: "chat",
-      originThreadId: thread.id,
-      projectId: thread.projectId ?? null,
-    });
-    try {
-      const created = await createCanvas(
-        decodeCanvasCreateRequest({
-          schemaVersion: 1,
-          kind: "canvas-create",
-          requestId: globalThis.crypto.randomUUID(),
-          intent: "template",
-          templateId: "design-studio",
-          hostId: context.hostId,
-          mode: context.mode,
-          workspace: context.workspace,
-          originThreadId: context.originThreadId,
-          title: "Untitled design",
-          sourceManifest: context.sourceManifest,
-          requestedAuthority: context.requestedAuthority,
-        }),
-      );
-      if (created.kind === "accepted") {
-        rememberDesignStudioVisit({
-          threadId: String(thread.id),
-          canvasId: String(created.card.canvasId),
-          title: created.card.title,
+      },
+      createDesign: (thread) =>
+        createDesign(
+          decodeChatThreadId(thread.threadId),
+          thread.projectId === undefined ? null : decodeProjectId(thread.projectId),
+        ),
+      createThread: async () => {
+        if (createCanvas === undefined) {
+          createChat();
+          return;
+        }
+        const candidateChatProjectId =
+          controller.workspace === undefined
+            ? undefined
+            : activePaneContext(controller.workspace, "chat").projectId;
+        const activeChatProjectId =
+          candidateChatProjectId !== undefined &&
+          candidateChatProjectId !== null &&
+          projectController.projects.some(
+            (candidate) =>
+              candidate.id === candidateChatProjectId &&
+              candidate.type === "chat" &&
+              candidate.lifecycle === "active",
+          )
+            ? candidateChatProjectId
+            : undefined;
+        const createdThread = await chatController.execute({
+          kind: "create-chat-thread",
+          title: "Design Studio",
+          ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
         });
-        openCanvasInSidebar(created.card);
-      }
-    } catch {
-      // The new thread is already open; the person can still prompt the agent to create a design.
-    }
+        if (createdThread?.kind !== "thread-created") {
+          createChat();
+          return;
+        }
+        const thread = createdThread.thread;
+        const opened = await controller.openChatThread(
+          thread.id,
+          thread.title,
+          ...(thread.projectId === null || thread.projectId === undefined
+            ? []
+            : [thread.projectId]),
+        );
+        if (opened) await createDesign(thread.id, thread.projectId ?? null);
+      },
+    });
   }
 
   /** The Work or Code Project on screen, which the generator may start in. */
@@ -12487,6 +12481,7 @@ function LaunchedShell(
           isNarrow={isNarrow}
           linearClient={linearClient}
           nativeBoundsAvailable={nativeHost !== undefined}
+          navigation={navigationModel}
           {...(pendingUsageFilter === undefined ? {} : { pendingUsageFilter })}
           projectNamesById={projectNamesById}
           actProjectNamesById={actProjectNamesById}
@@ -12619,7 +12614,7 @@ function LaunchedShell(
                   coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={homeOpen}
+                  homeActive={homeOpen || (reviewOpen && activeMode === "chat")}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   archivedProjects={projectController.archivedProjects}
@@ -13695,6 +13690,7 @@ function LaunchedShell(
         />
         {windowNotice === undefined ? null : (
           <OctantToast
+            {...(windowNotice.action === undefined ? {} : { action: windowNotice.action })}
             detail={windowNotice.detail}
             // A notice that confirms something done leaves on its own, after the
             // app's passing-notice time; a newer one starts its own timer.

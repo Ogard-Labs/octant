@@ -6,7 +6,7 @@ import {
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { SandboxRestrictionsSettings } from "./SandboxRestrictionsSettings";
+import { SandboxRestrictionsSettings, sandboxScopeLabel } from "./SandboxRestrictionsSettings";
 const threadId = "74000000-0000-4000-8000-000000000001";
 const projectId = "74000000-0000-4000-8000-000000000002";
 const policy = decodeSandboxPolicy({
@@ -120,6 +120,34 @@ describe("sandbox restrictions settings", () => {
     await user.click(screen.getByRole("button", { name: "Remove local service 127.0.0.1:5173" }));
     expect(screen.queryByText("127.0.0.1:5173")).not.toBeInTheDocument();
   });
+  it("names every scope on two lines at most, cutting a long session after a whole word", () => {
+    expect(sandboxScopeLabel("Settings · Code")).toBe("Settings · Code");
+    expect(sandboxScopeLabel("Session · repository")).toBe("Session · repository");
+    expect(
+      sandboxScopeLabel("Session · Keep the sidebar scroll position when switching modes."),
+    ).toBe("Session · Keep the sidebar scroll…");
+    expect(sandboxScopeLabel("Session · Supercalifragilisticexpialidocious and more")).toBe(
+      "Session · Supercalifragilisticexpialido…",
+    );
+    // Two sessions that begin alike stay apart.
+    expect(sandboxScopeLabel("Session · Fix the sidebar scroll jump")).not.toBe(
+      sandboxScopeLabel("Session · Fix the dock tab order when a tool closes"),
+    );
+  });
+
+  it("says why a folder is refused under its own field until the path changes", async () => {
+    const user = userEvent.setup();
+    render(<SandboxRestrictionsSettings client={fixture()} />);
+    const input = await screen.findByRole("textbox", { name: "Allowed folder path" });
+    await user.type(input, "shared/../library");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(/Use an absolute folder path/);
+    await user.type(input, "x");
+    expect(input).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText(/Use an absolute folder path/)).toBeNull();
+  });
+
   it("opens the requested session, explains immutable turns and shows an exact exception before granting", async () => {
     const client = fixture();
     const user = userEvent.setup();

@@ -186,7 +186,7 @@ describe("UsageDashboard", () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     expect(await screen.findByText("Total requests")).toBeInTheDocument();
-    expect(screen.getByText(/^1 exact/)).toBeInTheDocument();
+    expect(screen.getByText("All measured exactly")).toBeInTheDocument();
     expect(screen.getByLabelText("Usage by provider")).toBeInTheDocument();
   });
 
@@ -383,7 +383,15 @@ describe("UsageDashboard", () => {
     expect(screen.getByText("thread-1")).toBeInTheDocument();
     expect(screen.getByText("Refreshing usage data…")).toBeInTheDocument();
     resolveNext?.(emptyResponse());
-    await waitFor(() => expect(screen.getByText("No usage matches these filters")));
+    await waitFor(() => expect(screen.getByText("No usage matches.")));
+    // The line is the one every no-match in Settings draws, and the one way
+    // back is the link inside it, which clears every filter.
+    const line = screen.getByText("No usage matches.");
+    expect(line).toHaveClass("setempty");
+    expect(within(line).getByRole("button", { name: "Clear filters" })).toHaveAttribute(
+      "data-variant",
+      "link",
+    );
   });
 
   it("does not let an older filter response overwrite the newest result", async () => {
@@ -401,10 +409,10 @@ describe("UsageDashboard", () => {
     fireEvent.change(provider, { target: { value: "provider-2" } });
     expect(resolvers).toHaveLength(2);
     resolvers[1]!(emptyResponse());
-    await waitFor(() => expect(screen.getByText("No usage matches these filters")));
+    await waitFor(() => expect(screen.getByText("No usage matches.")));
     resolvers[0]!(seededResponse());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.getByText("No usage matches these filters")).toBeInTheDocument();
+    expect(screen.getByText("No usage matches.")).toBeInTheDocument();
   });
 
   it("renders keyboard-usable custom date range controls", async () => {

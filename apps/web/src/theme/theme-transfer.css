@@ -1,5 +1,0 @@
-/* Opened, the Theme file's buttons end the group at its 16px inset. The
-   import note's status takes no room until an import fills it in. */
-.settings-view .settings-view__theme-transfer > .settings-view__actions {
-  margin-bottom: var(--oct-space-4);
-}

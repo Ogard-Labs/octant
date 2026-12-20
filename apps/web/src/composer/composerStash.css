@@ -43,22 +43,31 @@
     display: inline;
   }
 }
+/* The shared wide dialog's 560px, the width a dialog with a list to search
+   takes (Find in repository, Describe an automation): 508px was a width of
+   its own. */
 .saved-drafts {
-  --octant-dialog-width: 508px;
+  --octant-dialog-width: 560px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
   container-type: inline-size;
 }
-.saved-drafts__header,
+/* With drafts to search, the top stands where the full list would put it, so
+   filtering shortens the list under the field and the dialog does not jump
+   (centred, its top moved from 277 to 323 as the list shrank). */
+.saved-drafts:has(.saved-drafts__search) {
+  align-self: flex-start;
+  margin-top: max(0px, calc((100vh - 48px - 168px - min(48vh, 26rem)) / 2));
+}
+.saved-drafts > .octant-dialog__header {
+  margin-bottom: 0;
+}
 .saved-drafts__list li,
 .saved-drafts__search {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-}
-.saved-drafts__header {
-  justify-content: space-between;
 }
 /* With nothing saved the dialog is its two lines: the page's 48px empty
    inset left about 60px of white under the sentence. */
@@ -74,9 +83,17 @@
   color: var(--oct-meta);
   pointer-events: none;
 }
+/* The shared 28px field; the clear mark is its own 24px control inside it. */
 .saved-drafts__search input {
-  padding-inline-start: 32px;
-  height: max(34px, 2.4rem);
+  padding-inline: 32px;
+}
+.saved-drafts__search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.saved-drafts__search .saved-drafts__clear {
+  position: absolute;
+  inset-inline-end: 2px;
 }
 .saved-drafts__list {
   min-height: min(4rem, 28vh);
@@ -160,9 +177,19 @@
   border-block-start: 1px solid var(--oct-hairline);
   overflow-wrap: anywhere;
 }
+/* No match: one line where the rows were, at the rows' inset, with Clear
+   search after it; the field and the hint stay where they are. */
 .saved-drafts__empty {
-  padding-block: var(--oct-space-4);
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-height: var(--oct-menu-row-h);
+  padding-inline: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+.saved-drafts__empty > p {
+  margin: 0;
 }
 @container (max-width: 24rem) {
   .saved-drafts__list .saved-drafts__open {

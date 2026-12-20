@@ -140,7 +140,7 @@ describe("ProjectThreadRows", () => {
     const row = screen.getByRole("button", { name: /Controller foundation/ });
     expect(within(row).getByText("#12")).toBeVisible();
     expect(within(row).getByText("2h")).toBeVisible();
-    expect(within(row).getByTitle("Pull request #12 · open · checks passed")).toHaveAttribute(
+    expect(within(row).getByTitle("Pull request #12 · open · checks passing")).toHaveAttribute(
       "data-state",
       "open",
     );
@@ -167,7 +167,7 @@ describe("ProjectThreadRows", () => {
 
     const row = screen.getByRole("button", { name: /Controller foundation/ });
     const chip = within(row).getByTitle(
-      "Pull request #327 · open · checks passed and 15 more pull requests",
+      "Pull request #327 · open · checks passing and 15 more pull requests",
     );
     expect(chip).toHaveTextContent(/^#327\+15$/);
     expect(row).toHaveAccessibleName(

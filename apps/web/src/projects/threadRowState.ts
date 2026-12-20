@@ -29,17 +29,15 @@ export const THREAD_STATUS_NAME: Readonly<Record<SidebarThreadStatus, string>> =
 };
 
 /**
- * What a thread's own row, its tooltip, its accessible name, its hover card
- * and its Project page row say of a turn that ended unread. "Ready for
- * review" stays the name of the group such threads are listed under and of
- * the filter that keeps them: said on a row too, one thread read "Finished"
- * in the sidebar and "Ready for review" in the card beside it.
+ * The one word for a turn that ended and waits for the person: its row, the
+ * row's tooltip and accessible name, its hover card, its Project page row, the
+ * Status heading and the filter all say it (maintainer decision, 2026-12-20).
  */
-export const THREAD_FINISHED_WORD = "Finished";
+export const THREAD_FINISHED_WORD = SIDEBAR_THREAD_STATUS_LABEL.unread;
 
 /** A status as a row names it, alone or among the thread's other states. */
 function rowStatusName(status: SidebarThreadStatus): string {
-  return status === "unread" ? THREAD_FINISHED_WORD : SIDEBAR_THREAD_STATUS_LABEL[status];
+  return SIDEBAR_THREAD_STATUS_LABEL[status];
 }
 
 /**

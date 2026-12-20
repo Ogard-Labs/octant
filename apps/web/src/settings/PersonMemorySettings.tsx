@@ -19,7 +19,14 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsAddField, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsAddField,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
+import "./person-memory-settings.css";
 
 export interface PersonMemorySettingsProps {
   /** Absent where the host does not show memory, such as a paired device. */
@@ -258,7 +265,10 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                 triggerClassName="w-(--oct-settings-control)"
                 value={projectToExclude}
               />
+              {/* One width for both choosers' buttons, so the two selects
+                  start on one edge whichever word the button says. */}
               <OctantButton
+                className="person-memory-settings__choose"
                 disabled={busy || projectToExclude === ""}
                 onClick={() => {
                   const id = projectToExclude;
@@ -326,11 +336,10 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             })}
         title="What Octant remembers"
       >
-        {/* An empty list is the same grey one-line group as every other
-            Settings list with nothing in it. */}
-        {entries.length === 0 ? (
-          <SettingsState kind="empty">Nothing is remembered yet.</SettingsState>
-        ) : (
+        {/* An empty list is one grey line as the first row of the group that
+            follows, Forget everything's: as a group of its own it stood as a
+            second box under one heading. */}
+        {entries.length === 0 ? null : (
           <div className="setgroup">
             {entries.map((entry) => {
               const revision = "revision" in entry ? entry.revision : undefined;
@@ -439,6 +448,9 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           </div>
         )}
         <div className="setgroup">
+          {entries.length === 0 ? (
+            <SettingsEmptyRow>Nothing is remembered yet.</SettingsEmptyRow>
+          ) : null}
           <SettingRow
             description={
               syncing
@@ -620,6 +632,7 @@ function PersonMemorySyncSettings({
                 value={selectedComputer?.id ?? ""}
               />
               <OctantButton
+                className="person-memory-settings__choose"
                 disabled={busy || selectedComputer === undefined}
                 onClick={applySelection}
                 size="sm"

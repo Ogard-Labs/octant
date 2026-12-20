@@ -120,7 +120,7 @@ export function RemoteSetupGuide(props: {
               <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
                   <li>
-                    Register the server's SSH alias and login user under Permissions › Servers.
+                    Register the server's SSH alias and login user under Permissions › Your servers.
                     Registration does not test a connection.
                   </li>
                   <li>

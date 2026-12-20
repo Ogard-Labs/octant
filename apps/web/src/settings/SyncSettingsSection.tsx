@@ -14,9 +14,11 @@ import {
 import { Schema } from "effect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -41,7 +43,7 @@ export const REPLICA_MEMBER_LOCK =
 const STORE_OPTIONS: ReadonlyArray<{ readonly id: StoreKind; readonly label: string }> = [
   { id: "none", label: "None" },
   { id: "synced-folder", label: "Synced folder" },
-  { id: "s3", label: "S3-compatible bucket" },
+  { id: "s3", label: "S3 bucket" },
 ];
 
 /** A command's answer as the page needs it: taken, or the host's reason why not. */
@@ -263,9 +265,7 @@ function SyncStoreSections(
             description={
               locked
                 ? REPLICA_MEMBER_LOCK
-                : nothingSetUp
-                  ? "A folder your sync client watches, or an S3-compatible bucket you own."
-                  : "Changing the store turns sync off."
+                : "A folder your sync client watches, or an S3-compatible bucket you own. Changing it turns sync off."
             }
             focused={props.focusedSetting === "sync-store"}
             label="Where synced files go"
@@ -320,52 +320,50 @@ function SyncStoreSections(
               </div>
             </SettingRow>
           ) : null}
-          {draftKind === "s3" ? (
-            <SettingRow
-              description="The access key and secret are kept in Keychain or Secret Service, never in a file."
-              label="Bucket"
-              scope="host"
-              settingId="sync-bucket"
-            >
-              <BucketForm
-                busy={busy}
-                credentialStoreAvailable={view.credentialStore === "available"}
-                hostProblem={bucketProblem}
-                // Rebuilt from the host's view whenever it moves, so a reload
-                // after a refusal shows what the host holds, not a stale draft.
-                key={view.version}
-                locked={locked}
-                onSave={async (settings, credentials) => {
-                  await run(
-                    {
-                      schemaVersion: 1,
-                      kind: "configure-s3",
-                      settings,
-                      ...(credentials === undefined ? {} : { credentials }),
-                      expectedVersion: view.version,
-                    },
-                    setBucketProblem,
-                  );
-                }}
-                saved={store.kind === "s3" ? store : undefined}
-                syncOn={view.syncOn}
-              />
-            </SettingRow>
-          ) : null}
         </div>
       </SettingsSection>
+
+      {draftKind === "s3" ? (
+        <SettingsSection
+          description="An S3-compatible bucket you own. Its access key and secret are kept in Keychain or Secret Service, never in a file."
+          title="Bucket"
+        >
+          <BucketForm
+            busy={busy}
+            credentialStoreAvailable={view.credentialStore === "available"}
+            hostProblem={bucketProblem}
+            // Rebuilt from the host's view whenever it moves, so a reload
+            // after a refusal shows what the host holds, not a stale draft.
+            key={view.version}
+            locked={locked}
+            onSave={async (settings, credentials) => {
+              await run(
+                {
+                  schemaVersion: 1,
+                  kind: "configure-s3",
+                  settings,
+                  ...(credentials === undefined ? {} : { credentials }),
+                  expectedVersion: view.version,
+                },
+                setBucketProblem,
+              );
+            }}
+            saved={store.kind === "s3" ? store : undefined}
+            syncOn={view.syncOn}
+          />
+        </SettingsSection>
+      ) : null}
 
       {nothingSetUp && !showRest ? null : (
         <SettingsSection
           description={<span id={factId}>{SYNC_PROVIDER_FACT}</span>}
-          title="Sync artifacts"
+          title="Syncing"
         >
           <div className="setgroup">
             <SettingRow
               description="Once joined, sync copies artifact versions and comments to the store and brings in your other computers'."
               focused={props.focusedSetting === "sync-enabled"}
               label="Sync artifacts"
-              labelledBySection
               scope="host"
               settingId="sync-enabled"
             >
@@ -511,9 +509,9 @@ function BucketForm(props: {
   );
   const [accessKeyId, setAccessKeyId] = useState("");
   const [secretAccessKey, setSecretAccessKey] = useState("");
-  const [problem, setProblem] = useState<string>();
-  const problemRef = useRef<HTMLParagraphElement>(null);
-  const shownProblem = problem ?? props.hostProblem;
+  const [problem, setProblem] = useState<BucketProblem>();
+  const hostProblemRef = useRef<HTMLParagraphElement>(null);
+  const formId = useId();
   // The saved key pair belongs to one server: a different endpoint, bucket,
   // or addressing is a different server, and the host asks for a new pair.
   const sameServer =
@@ -527,13 +525,22 @@ function BucketForm(props: {
   const fieldsOff = !props.credentialStoreAvailable;
   const locationOff = fieldsOff || props.locked;
 
+  // A refusal from the host is said under Save, where the person acted, and
+  // takes focus so it is heard; a field's own problem focuses that field.
   useEffect(() => {
-    if (shownProblem !== undefined) problemRef.current?.focus();
-  }, [shownProblem]);
+    if (props.hostProblem !== undefined) hostProblemRef.current?.focus();
+  }, [props.hostProblem]);
+  useEffect(() => {
+    if (problem === undefined) return;
+    document.getElementById(`${formId}-${problem.field}`)?.focus();
+  }, [formId, problem]);
 
   const submit = async () => {
     if (!isHttpsEndpoint(endpoint.trim())) {
-      setProblem("The endpoint must be an https address with no path.");
+      setProblem({
+        field: "endpoint",
+        message: "The endpoint must be an https address with no path.",
+      });
       return;
     }
     let settings: ReplicaStoreS3Settings;
@@ -546,22 +553,29 @@ function BucketForm(props: {
         addressing,
       });
     } catch {
-      setProblem(
-        "Check the region, bucket, and prefix. Virtual-host addressing needs a lowercase bucket name and an endpoint with a DNS name, not an IP address.",
-      );
+      setProblem({
+        field: "bucket",
+        message:
+          "Check the region, bucket, and prefix. Virtual-host addressing needs a lowercase bucket name and an endpoint with a DNS name, not an IP address.",
+      });
       return;
     }
     const typedKey = accessKeyId.trim() !== "" || secretAccessKey !== "";
     if (typedKey && (accessKeyId.trim() === "" || secretAccessKey === "")) {
-      setProblem("Enter both the access key and the secret.");
+      setProblem({
+        field: accessKeyId.trim() === "" ? "access-key" : "secret",
+        message: "Enter both the access key and the secret.",
+      });
       return;
     }
     if (!typedKey && !keyKept) {
-      setProblem(
-        props.saved === undefined
-          ? "Enter the access key and secret for this bucket."
-          : "A different endpoint, bucket, or addressing needs its own access key and secret.",
-      );
+      setProblem({
+        field: "access-key",
+        message:
+          props.saved === undefined
+            ? "Enter the access key and secret for this bucket."
+            : "A different endpoint, bucket, or addressing needs its own access key and secret.",
+      });
       return;
     }
     setProblem(undefined);
@@ -575,147 +589,181 @@ function BucketForm(props: {
     setSecretAccessKey("");
   };
 
+  /** One text field of the bucket as a row: its name, and the field at the row's end. */
+  const field = (row: {
+    readonly id: BucketField;
+    readonly label: string;
+    readonly description?: string;
+    readonly value: string;
+    readonly onChange: (value: string) => void;
+    readonly disabled: boolean;
+    readonly placeholder?: string | undefined;
+    readonly secret?: boolean;
+  }) => {
+    const fieldId = `${formId}-${row.id}`;
+    const wrong = problem?.field === row.id ? problem.message : undefined;
+    return (
+      <SettingRow
+        description={row.description}
+        htmlFor={fieldId}
+        label={row.label}
+        scope="host"
+        settingId={`sync-bucket-${row.id}`}
+      >
+        <OctantInput
+          aria-describedby={wrong === undefined ? undefined : `${fieldId}-error`}
+          aria-invalid={wrong === undefined ? undefined : true}
+          autoComplete={row.secret === true ? "new-password" : "off"}
+          className="settings-view__text-input sync-settings__field"
+          disabled={row.disabled}
+          id={fieldId}
+          onChange={(event) => {
+            row.onChange(event.currentTarget.value);
+            if (problem !== undefined) setProblem(undefined);
+          }}
+          placeholder={row.placeholder}
+          spellCheck={false}
+          type={row.secret === true ? "password" : "text"}
+          value={row.value}
+        />
+        {wrong === undefined ? null : (
+          <OctantFieldError id={`${fieldId}-error`}>{wrong}</OctantFieldError>
+        )}
+      </SettingRow>
+    );
+  };
+
+  // What saving will take, each sentence on its own so both can be said.
+  const needsKey = props.saved?.credentials === "saved" && !sameServer;
+  const turnsOff = props.syncOn && !unchanged;
+  const saveNote =
+    needsKey || turnsOff ? (
+      <>
+        {needsKey ? (
+          <span>
+            A different endpoint, bucket, or addressing needs its own access key and secret.
+          </span>
+        ) : null}
+        {needsKey && turnsOff ? " " : null}
+        {turnsOff ? <span>Saving turns sync off.</span> : null}
+      </>
+    ) : (
+      "Sync can be turned on below once the bucket is saved."
+    );
+
   return (
-    <form
-      aria-label="Bucket connection"
-      className="sync-settings__bucket-form"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
+    <>
       {props.credentialStoreAvailable ? null : (
-        <p className="provider-settings__field-guidance">
+        <OctantAlert tone="warning">
           Octant cannot reach a Keychain or Secret Service on this computer to keep a bucket&apos;s
           access key in, so a bucket cannot be saved here. A synced folder still works.
-        </p>
+        </OctantAlert>
       )}
-      <label>
-        <span>Endpoint</span>
-        <OctantInput
-          aria-label="Endpoint"
-          autoComplete="off"
-          className="settings-view__text-input"
-          disabled={locationOff}
-          onChange={(event) => setEndpoint(event.currentTarget.value)}
-          placeholder="https://s3.eu-north-1.amazonaws.com"
-          spellCheck={false}
-          value={endpoint}
-        />
-      </label>
-      <label>
-        <span>Region</span>
-        <OctantInput
-          aria-label="Region"
-          autoComplete="off"
-          className="settings-view__text-input"
-          disabled={fieldsOff}
-          onChange={(event) => setRegion(event.currentTarget.value)}
-          placeholder="eu-north-1"
-          spellCheck={false}
-          value={region}
-        />
-      </label>
-      <label>
-        <span>Bucket</span>
-        <OctantInput
-          aria-label="Bucket"
-          autoComplete="off"
-          className="settings-view__text-input"
-          disabled={locationOff}
-          onChange={(event) => setBucket(event.currentTarget.value)}
-          spellCheck={false}
-          value={bucket}
-        />
-      </label>
-      <label>
-        <span>Prefix (optional)</span>
-        <OctantInput
-          aria-label="Prefix"
-          autoComplete="off"
-          className="settings-view__text-input"
-          disabled={locationOff}
-          onChange={(event) => setPrefix(event.currentTarget.value)}
-          placeholder="octant"
-          spellCheck={false}
-          value={prefix}
-        />
-      </label>
-      <label>
-        <span>Addressing</span>
-        <OctantSelectField
-          aria-label="Addressing"
-          className="settings-view__select"
-          disabled={locationOff}
-          onValueChange={(value) => {
-            if (value === "path" || value === "virtual-host") setAddressing(value);
-          }}
-          options={[
-            { id: "path", label: "Path-style" },
-            { id: "virtual-host", label: "Virtual-host" },
-          ]}
-          value={addressing}
-        />
-      </label>
-      <label>
-        <span>Access key ID</span>
-        <OctantInput
-          aria-label="Access key ID"
-          autoComplete="off"
-          className="settings-view__text-input"
-          disabled={fieldsOff}
-          onChange={(event) => setAccessKeyId(event.currentTarget.value)}
-          placeholder={keyKept ? "Saved — leave blank to keep" : undefined}
-          spellCheck={false}
-          value={accessKeyId}
-        />
-      </label>
-      <label>
-        <span>Secret access key</span>
-        <OctantInput
-          aria-label="Secret access key"
-          autoComplete="new-password"
-          className="settings-view__text-input"
-          disabled={fieldsOff}
-          onChange={(event) => setSecretAccessKey(event.currentTarget.value)}
-          placeholder={keyKept ? "Saved — leave blank to keep" : undefined}
-          spellCheck={false}
-          type="password"
-          value={secretAccessKey}
-        />
-      </label>
-      {props.saved?.credentials === "saved" && !sameServer ? (
-        <p className="provider-settings__field-guidance">
-          A different endpoint, bucket, or addressing needs its own access key and secret.
-        </p>
-      ) : null}
-      {props.syncOn && !unchanged ? (
-        <p className="provider-settings__field-guidance">Saving turns sync off.</p>
-      ) : null}
-      {shownProblem === undefined ? null : (
-        /* ui-boundary-exception: inline-field-error */
-        <p
-          className="provider-settings__field-guidance"
-          ref={problemRef}
-          role="alert"
-          tabIndex={-1}
+      <form
+        aria-label="Bucket connection"
+        className="setgroup sync-settings__bucket-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        {field({
+          id: "endpoint",
+          label: "Endpoint",
+          description: "An https address with no path.",
+          value: endpoint,
+          onChange: setEndpoint,
+          disabled: locationOff,
+          placeholder: "https://s3.eu-north-1.amazonaws.com",
+        })}
+        {field({
+          id: "region",
+          label: "Region",
+          value: region,
+          onChange: setRegion,
+          disabled: fieldsOff,
+          placeholder: "eu-north-1",
+        })}
+        {field({
+          id: "bucket",
+          label: "Bucket",
+          value: bucket,
+          onChange: setBucket,
+          disabled: locationOff,
+        })}
+        {field({
+          id: "prefix",
+          label: "Prefix",
+          description: "Optional. The folder in the bucket Octant writes under.",
+          value: prefix,
+          onChange: setPrefix,
+          disabled: locationOff,
+          placeholder: "octant",
+        })}
+        <SettingRow
+          description="How the bucket's name is put in its address."
+          label="Addressing"
+          scope="host"
+          settingId="sync-bucket-addressing"
         >
-          {shownProblem}
-        </p>
-      )}
-      <div className="settings-view__actions">
-        <OctantButton
-          disabled={props.busy || fieldsOff}
-          size="sm"
-          type="submit"
-          variant="secondary"
+          <OctantSelectField
+            aria-label="Addressing"
+            className="settings-view__select"
+            disabled={locationOff}
+            onValueChange={(value) => {
+              if (value === "path" || value === "virtual-host") setAddressing(value);
+            }}
+            options={[
+              { id: "path", label: "Path-style" },
+              { id: "virtual-host", label: "Virtual-host" },
+            ]}
+            value={addressing}
+          />
+        </SettingRow>
+        {field({
+          id: "access-key",
+          label: "Access key ID",
+          value: accessKeyId,
+          onChange: setAccessKeyId,
+          disabled: fieldsOff,
+          placeholder: keyKept ? "Saved — leave blank to keep" : undefined,
+        })}
+        {field({
+          id: "secret",
+          label: "Secret access key",
+          value: secretAccessKey,
+          onChange: setSecretAccessKey,
+          disabled: fieldsOff,
+          placeholder: keyKept ? "Saved — leave blank to keep" : undefined,
+          secret: true,
+        })}
+        <SettingRow
+          description={saveNote}
+          label="Save the bucket"
+          scope="host"
+          settingId="sync-bucket"
         >
-          Save
-        </OctantButton>
-      </div>
-    </form>
+          <OctantButton disabled={props.busy || fieldsOff} type="submit" variant="secondary">
+            Save
+          </OctantButton>
+          {props.hostProblem === undefined ? null : (
+            <OctantFieldError ref={hostProblemRef} tabIndex={-1}>
+              {props.hostProblem}
+            </OctantFieldError>
+          )}
+        </SettingRow>
+      </form>
+    </>
   );
+}
+
+type BucketField = "endpoint" | "region" | "bucket" | "prefix" | "access-key" | "secret";
+
+/** What is wrong with the bucket before anything is sent, and the field it is about. */
+interface BucketProblem {
+  readonly field: BucketField;
+  readonly message: string;
 }
 
 /** The folder sits inside home; the home prefix is what the ellipsis would eat. */

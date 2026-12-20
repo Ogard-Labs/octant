@@ -65,7 +65,10 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     topic: "Composer",
     title: "Say what you need",
     body: "Attach files, choose the mode, and see what the agent may do before it does it.",
-    targets: [".composer"],
+    // The surface the person types in: the whole composer also holds the
+    // queued messages over it, which the ring took in though the words
+    // speak only of the box.
+    targets: [".composer .thread-composer__surface", ".composer"],
     sides: ["above", "left"],
   },
   {

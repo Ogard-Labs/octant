@@ -177,6 +177,23 @@
   line-height: var(--oct-line-meta);
 }
 
+/* A row whose chip narrows its line keeps its age whole and cuts the facts
+   before it (HomeTile). */
+.home-tile__row-meta:has(> .home-tile__row-meta-age) {
+  display: flex;
+}
+
+.home-tile__row-meta-lead {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.home-tile__row-meta-age {
+  flex: none;
+  white-space: pre;
+}
+
 .home-board__grid .home-tile__text {
   gap: 0;
 }
@@ -250,6 +267,7 @@
   .home-tile[data-size="small"]
   .home-tile__slot:has(> .home-tile__face):has(+ [data-blank])
   .home-tile__row-meta {
+  display: block;
   white-space: normal;
 }
 
@@ -952,4 +970,21 @@
   min-width: 0;
   min-height: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+/* An outline button rests on the in-page card's fill, a step lighter than the
+   page in dark; on the page's card token it stood darker, a hole in the page. */
+.home-page {
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
+/* Inside a tile such a button rests on the tile's own colour behind a border
+   one shade from it in dark, so "Open" and "Push" read as bare text. There it
+   takes the hairline the tile is edged with. Increased contrast already gives
+   the button a stronger border than the hairline, and keeps it. */
+:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
+  .home-page
+  .octant-card
+  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
+  border-color: var(--oct-hairline);
 }

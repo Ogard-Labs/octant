@@ -24,8 +24,10 @@
   white-space: nowrap;
 }
 
+/* No floor of its own: a 4ch floor held "list" open to 35px and read
+   "list    .ts". The row's width keeps a name readable. */
 .file-name__head {
-  min-width: 4ch;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -85,11 +87,18 @@
   pointer-events: none;
 }
 
-/* The shared field (`oct-field`) at the Pull requests search's size: the
-   field paints itself, so the two neighbouring tools' searches read as one. */
+/* The shared field (`oct-field`) at the toolbar's 28px and the rows' 13px,
+   as the Pull requests search: the field paints itself, so the neighbouring
+   tools' searches read as one. Its own Clear stands in the field, so the
+   platform's cancel mark is hidden: the two drew two crosses. */
 .code-file-explorer__search input {
-  height: 24px;
+  height: 28px;
   padding: 0 28px 0 calc(var(--oct-space-8) - 2px);
+  font-size: var(--oct-text-detail);
+}
+
+.code-file-explorer__search input::-webkit-search-cancel-button {
+  appearance: none;
 }
 
 .code-file-explorer__search-clear {
@@ -190,8 +199,14 @@
   pointer-events: none;
 }
 
-.code-file-explorer__entry > svg {
-  flex: 0 0 auto;
+/* One 16px lead per row: a folder's chevron or a file's glyph. Names at one
+   level share one left edge; a file row kept a chevron's slot before its
+   glyph and its name stood 20px right of its sibling folders'. */
+.code-file-explorer__lead {
+  display: inline-flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
   color: var(--oct-muted);
 }
 
@@ -241,18 +256,10 @@
   white-space: nowrap;
 }
 
-/* A file row holds the chevron's place, so a file's glyph stands under its
-   sibling folders' glyphs. */
-.code-file-explorer__chevron-slot {
-  flex: 0 0 12px;
-  width: 12px;
-  height: 12px;
-}
-
 /* Source and config glyphs keep the muted ink, which is all of them under Mono
    and Increased contrast; the Colour style gives each kind its hue at the end
    of this file. */
-.code-file-explorer__entry
+.code-file-explorer__lead
   > svg:is(
     [data-file-kind="code"],
     [data-file-kind="typescript"],
@@ -515,12 +522,25 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   margin: 0;
   padding: var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
   text-align: center;
+}
+
+/* The mark, a title and one muted line, as every tool's empty state draws
+   them: the sentence alone was the one empty state with no title. */
+.code-files-viewer__empty > svg {
+  margin-bottom: var(--oct-space-1);
+  color: var(--oct-muted);
+}
+
+.code-files-viewer__empty > strong {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* 260px, narrowing with the pane to 192px (28% of it), so a narrow window

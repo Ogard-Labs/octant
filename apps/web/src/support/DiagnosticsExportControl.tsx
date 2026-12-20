@@ -103,6 +103,11 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
         open={open}
         pending={state.kind === "pending"}
         problem={problem}
+        reason={
+          !isCorrelationId(correlationId.trim())
+            ? "Paste the failed operation's correlation ID."
+            : "Describe what happened."
+        }
         restoreFocus={opener}
         submitDisabled={summary.trim().length === 0 || !isCorrelationId(correlationId.trim())}
         submitLabel={state.kind === "pending" ? "Exporting…" : "Export diagnostics"}

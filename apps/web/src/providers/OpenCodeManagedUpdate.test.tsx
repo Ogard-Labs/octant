@@ -100,7 +100,10 @@ describe("OpenCode managed update", () => {
         onChangeBinary={onChangeBinary}
       />,
     );
-    const adopt = await screen.findByRole("button", { name: "Use Octant's copy" });
+    const adopt = await screen.findByRole("button", {
+      name: "Use Octant's copy for OpenCode local",
+    });
+    // The switch waits for the person's agreement.
     expect(adopt).toBeDisabled();
     expect(
       screen.getByText(/never replaces an OpenCode you installed somewhere else/),
@@ -109,6 +112,7 @@ describe("OpenCode managed update", () => {
       screen.getByRole("checkbox", { name: "Consent to use Octant's OpenCode for OpenCode local" }),
     );
     expect(adopt).toBeEnabled();
+    expect(onChangeBinary).not.toHaveBeenCalled();
     await user.click(adopt);
     expect(onChangeBinary).toHaveBeenCalledWith(id, executablePath);
     expect(onChangeBinary).not.toHaveBeenCalledWith(id, outside);

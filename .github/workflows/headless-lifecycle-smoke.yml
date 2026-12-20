@@ -2,17 +2,13 @@ name: Headless lifecycle smoke
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # The rehearsal serves its own CLI fixture and exercises the shell installer.
     paths:
       - "scripts/install-headless.sh"
       - "scripts/package-headless.ts"
       - "scripts/sign-headless-artifact.ts"
       - "scripts/rehearse-headless-lifecycle.ts"
-      - "packages/host-runtime/src/installOwnership.ts"
-      - "packages/host-runtime/src/hostUpdatePolicyStore.ts"
-      - "packages/host-runtime/src/headlessFeedClient.ts"
-      - "packages/cli/src/**"
-      - "apps/server/src/hostUpdate*.ts"
-      - "apps/server/src/hostAutoUpdateScheduler.ts"
       - ".github/workflows/release-headless.yml"
       - ".github/workflows/headless-lifecycle-smoke.yml"
   workflow_dispatch:
@@ -26,6 +22,7 @@ concurrency:
 
 jobs:
   rehearse:
+    if: github.event.pull_request.draft != true
     name: Rehearse (${{ matrix.target }})
     strategy:
       fail-fast: false

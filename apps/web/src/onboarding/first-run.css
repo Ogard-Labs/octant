@@ -15,21 +15,13 @@
   flex-direction: column;
   /* Borrow up to 12px from each outer gutter before wrapping the footer. */
   min-inline-size: min(19rem, calc(100vw - 24px));
-  /* As tall as its step, its top where the tallest step's would be, so the
-     title stays put and a short step leaves no empty band above the footer.
-     The least height is the rail's: its title and steps, never more, so the
-     first step's few lines end just above the footer. */
-  min-block-size: min(22rem, 100%);
-  align-self: start;
-  margin-block-start: calc((100dvh - 48px - min(var(--octant-dialog-height), 100dvh - 48px)) / 2);
+  /* One height on every step, the tallest step's, its content from the top
+     and the body scrolling: as tall as each step, the dialog grew at every
+     Continue and the footer, with Continue, jumped down under the pointer. */
+  block-size: min(var(--octant-dialog-height), 100dvh - 48px);
   padding: 0;
   overflow-y: auto;
   background: var(--oct-bg);
-}
-
-/* A fifth step (Model) makes the rail taller. */
-.octant-dialog__popup.first-run:has(.first-run__rail-list > :nth-child(5)) {
-  min-block-size: min(25.5rem, 100%);
 }
 
 /* Show a single set of steps and actions while adding an account. */
@@ -53,17 +45,19 @@
   }
 }
 
-/* Signal more below without fading the last visible provider into the footer. */
+/* More below: the last 16px fade into a hairline over the footer. The line
+   alone cut through a half-shown row as if the list ended there. */
 @container scroll-state(scrollable: bottom) {
   .first-run__body::after {
     content: "";
     display: block;
     position: sticky;
     inset-block-end: 0;
-    block-size: 1px;
-    margin-block-start: -1px;
+    block-size: var(--oct-space-4);
+    margin-block-start: calc(-1 * var(--oct-space-4));
     margin-inline-start: var(--setup-rail-width);
-    background: var(--oct-hairline);
+    border-block-end: 1px solid var(--oct-hairline);
+    background: linear-gradient(transparent, var(--oct-bg));
     pointer-events: none;
   }
 }
@@ -479,10 +473,6 @@
   }
 }
 
-.first-run__rescan {
-  margin-inline-start: auto;
-}
-
 .first-run__choices {
   display: grid;
   gap: var(--oct-space-3);
@@ -776,11 +766,6 @@ button.first-run__fact-action {
 .first-run__discovered-footer > button,
 .first-run__button-row > button {
   min-height: 28px;
-  padding-inline: var(--oct-space-3);
-}
-
-.first-run__buttons > button {
-  min-height: 32px;
   padding-inline: var(--oct-space-3);
 }
 

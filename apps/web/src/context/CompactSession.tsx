@@ -1,7 +1,7 @@
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
 import { useId, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ChevronsDownUp } from "../ui/icons";
+import { ChevronRight, ChevronsDownUp } from "../ui/icons";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import type { ComposerCompaction } from "./composerContextMeterScope";
 import {
@@ -74,12 +74,22 @@ export function CompactSessionButton(props: {
           disabled={reason !== undefined || props.starting}
           focusableWhenDisabled
           onClick={props.onRequest}
-          size="sm"
+          {...(props.variant === "ghost" ? {} : { size: "sm" as const })}
           title={reason}
           type="button"
           variant={props.variant ?? "secondary"}
         >
-          Compact session
+          {props.variant === "ghost" ? (
+            // A row among the popover's rows: the same height and the same
+            // chevron as View usage and Turn details, since it opens the
+            // confirmation rather than acting at once.
+            <>
+              <span>Compact session</span>
+              <ChevronRight aria-hidden="true" size={16} />
+            </>
+          ) : (
+            "Compact session"
+          )}
         </OctantButton>
       )}
       {reason === undefined ? null : (

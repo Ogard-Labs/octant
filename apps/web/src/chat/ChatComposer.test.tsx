@@ -447,6 +447,7 @@ describe("ChatComposer", () => {
 
   it("tells assistive technology what Send does while a turn runs, as the send button does", () => {
     const { unmount } = renderComposer({
+      draft: "Also check the footer",
       isSending: true,
       onStop: vi.fn(),
       whileTurnRuns: "steer",
@@ -457,7 +458,12 @@ describe("ChatComposer", () => {
     expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeVisible();
     unmount();
 
-    renderComposer({ isSending: true, onStop: vi.fn(), whileTurnRuns: "queue" });
+    renderComposer({
+      draft: "Also check the footer",
+      isSending: true,
+      onStop: vi.fn(),
+      whileTurnRuns: "queue",
+    });
     expect(screen.getByRole("status")).toHaveTextContent(
       "Response is streaming. Sending queues your message for the next turn.",
     );
@@ -992,6 +998,20 @@ describe("ChatComposer slash commands", () => {
     expect(screen.queryByRole("listbox", { name: "Commands you can run" })).not.toBeInTheDocument();
     expect(newChat).not.toHaveBeenCalled();
     expect(draft).toHaveValue("/new");
+  });
+
+  it("says no commands match a slash word it does not know and leaves it as text", async () => {
+    const user = userEvent.setup();
+    render(<SlashHarness commands={hostCommands()} />);
+
+    const draft = screen.getByLabelText("Message");
+    await user.type(draft, "/zzq");
+
+    expect(screen.getByText("No commands match. Leaving this as ordinary text.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(draft).toHaveValue("/zzq");
   });
 
   it("keeps skills out of the slash list even when the host can resolve them", async () => {

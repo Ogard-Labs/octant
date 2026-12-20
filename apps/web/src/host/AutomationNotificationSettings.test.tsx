@@ -51,7 +51,9 @@ describe("AutomationNotificationSettings", () => {
     const toggle = await screen.findByRole("switch", { name: "Automation notifications" });
     expect(toggle).not.toBeChecked();
     expect(screen.getByText(/Push notifications are not set up on this computer/i)).toBeTruthy();
-    expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(1);
+    // One Delivery row says it, not a provider row and a delivery row both.
+    expect(screen.getByText("Not set up")).toBeVisible();
+    expect(screen.queryByText("Provider delivery")).toBeNull();
     await user.click(toggle);
     expect(client.update).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true, expectedVersion: 0 }),

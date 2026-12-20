@@ -54,9 +54,17 @@
   font-size: var(--oct-text-xs);
 }
 
+/* A rate's history keeps its 20px from the first draw, over a hairline
+   baseline, so the row is one height before and after its line arrives. */
+.vitals__history {
+  height: 20px;
+  box-shadow: inset 0 -1px 0 var(--oct-hairline);
+}
+
 .vitals__chart {
+  display: block;
   width: 100%;
-  height: 36px;
+  height: 100%;
 }
 
 .vitals__line {

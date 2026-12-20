@@ -517,6 +517,9 @@
   display: grid;
   gap: var(--oct-space-4);
   min-width: 0;
+  /* Its selects take the Settings control height, 28px like the fields
+     beside them; outside a Settings page they stood at 31. */
+  --oct-settings-control-height: 28px;
 }
 
 .endpoint-flow__steps {
@@ -606,6 +609,14 @@
   gap: var(--oct-space-1);
   min-width: 0;
   font-size: var(--oct-text-sm);
+}
+
+/* The dialog field label, 15/500 in the reading ink, as Add provider's own
+   steps draw theirs. */
+.endpoint-flow__field > label,
+.endpoint-flow__field > span:first-child {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .endpoint-flow__hint {
@@ -801,25 +812,35 @@
   gap: var(--oct-space-6);
 }
 
-/* Back is the shared header's icon control on the title's row, its glyph on
-   the column's edge; above the title it put the title 48px below every other
-   page's. */
+/* Back is the shared header's icon control on the title's row, standing in
+   the margin before the column so the title starts where every other page's
+   does; above the title it put the title 48px below every other page's, and
+   on the column's edge it pushed the title 38px in. Check now ends on the
+   controls' edge, 16px inside the column, as the rows' controls do. */
 .endpoint-detail__head {
-  column-gap: var(--oct-space-2);
+  position: relative;
 }
 
 .endpoint-detail__back {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% + var(--oct-space-2));
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
-  flex: 0 0 auto;
-  align-self: flex-start;
-  margin-inline-start: -6px;
+}
+
+.endpoint-detail__head > .settings-view__header-action {
+  margin-inline-end: var(--oct-settings-row-inset);
 }
 
 /* The state line under the page title: the state's dot and word, then its
-   facts, in the description's ink. */
+   facts, all in the description's size. */
 .endpoint-detail__state {
   align-items: center;
+}
+
+.endpoint-detail__state > .endpoint-state {
+  font-size: inherit;
 }
 
 .endpoint-detail__rename {
@@ -843,17 +864,17 @@
   position: absolute;
 }
 
-/* The address, its sign-in method and its key are long values: they take a
-   wider control than the 180px column so they read whole, and every other
-   field and select of the group takes the same width, so Connection has one
-   control edge rather than four (174, 320, 180, 320). */
+/* The address, its sign-in method and its key are long values: they take the
+   wide column, 288px, so they read whole, and every other field and select
+   of the group takes the same width, so Connection has one control edge
+   rather than four (174, 320, 180, 320). */
 .settings-view .endpoint-connection .setrow-control .endpoint-connection__wide,
 .settings-view .endpoint-connection .setrow-control .endpoint-detail__rename > input,
 .settings-view
   .endpoint-connection
   .setrow-control
   :is(.settings-view__select, [data-slot="select-trigger"]) {
-  width: 320px;
+  width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 
@@ -930,13 +951,15 @@
   list-style: none;
 }
 
+/* In the shared fold the list starts at the fold's title and ends on the
+   controls' edge, so its rows take no inset of their own. */
 .endpoint-data__models > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   min-height: 44px;
-  padding: var(--oct-space-1) var(--oct-space-4);
+  padding: var(--oct-space-1) 0;
 }
 
 /* Name, tags, the optional context-window box, then the shown switch: a row
@@ -950,8 +973,9 @@
   padding: var(--oct-space-2) var(--oct-space-4);
 }
 
+/* The context-window field is a picker's width, the 180px column. */
 .endpoint-model > .provider-model-visibility__context-window {
-  width: 13rem;
+  width: var(--oct-settings-control);
   max-width: 100%;
 }
 
@@ -976,6 +1000,11 @@
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
+}
+
+.endpoint-data__models > li + li {
+  background-position: 0 0;
+  background-size: 100% 1px;
 }
 
 .endpoint-tag[data-kind="chat-only"] {
@@ -1168,16 +1197,76 @@
 
 /* Connection details and Runtime details are the shared fold row. A
    provider's details already stand on the content edge, so the fold takes no
-   second inset; the hairline above it is the section's before it. */
+   second inset; the hairline above it is the section's before it. What a
+   fold holds starts at its title's text, the one step in a provider's
+   details takes: rows, facts and notes at five edges (472, 488, 496, 512 and
+   536 at 1440) read as five levels of nesting. */
 .prov-details .provider-details__fold > .setfold__head {
   padding-inline: 0;
 }
 
 .prov-details .provider-details__fold > .setfold__body {
-  padding-inline: 0;
+  padding-inline: calc(16px + var(--oct-space-2)) 0;
   padding-bottom: 0;
   background-position: 0 0;
   background-size: 100% 1px;
+}
+
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .prov-details
+  .provider-details__connection-body
+  > .setrow,
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .prov-details
+  .provider-details__section--configuration
+  .setrow:not(.setfold__body .setrow) {
+  padding-inline: 0;
+}
+
+/* Configure's fields hold paths and names, so they take the wide column,
+   288px; at the 180px column a binary path showed 20 characters. */
+.prov-details .provider-details__section--configuration .setrow-control input[data-slot="input"] {
+  width: calc(1.6 * var(--oct-settings-control));
+}
+
+/* One fact layout for a provider's details: the name at the start in the
+   secondary ink, the value on the content edge. */
+.prov-details .provider-card__facts,
+.prov-details .provider-details__connection-body > .provider-card__facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  margin: 0;
+  font-size: var(--oct-text-detail);
+}
+
+.provider-card__fact,
+.provider-details__section--capabilities dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-4);
+  min-width: 0;
+  font-size: var(--oct-text-detail);
+}
+
+.provider-card__fact-label,
+.provider-details__section--capabilities dt {
+  flex: none;
+  color: var(--octant-text-secondary);
+}
+
+.provider-card__fact-value,
+.provider-details__section--capabilities dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--octant-text-primary);
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 /* A provider's actions are a row of their own under its name, Connection,
@@ -1237,8 +1326,9 @@
 
 .provider-details__section--capabilities dl {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-1) var(--oct-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  margin: 0;
 }
 
 .provider-model-visibility {
@@ -1302,11 +1392,19 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* A model is a row's name: the row label's size and weight. */
 .provider-model-visibility li > .provider-model-visibility__name {
   min-width: 0;
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.provider-model-visibility__empty {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
 }
 
 .provider-model-visibility li > .octant-switch {
@@ -1320,24 +1418,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.provider-details__section--capabilities dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-}
-
 .provider-details__section--capabilities {
   gap: var(--oct-space-2);
 }
 
 .provider-details__section--capabilities > .oct-row-detail {
   margin: 0;
-}
-
-.provider-details__section--capabilities dd {
-  color: var(--octant-text-secondary);
 }
 
 /* Runtime details: the integration facts and the capability grid behind one
@@ -1377,45 +1463,35 @@
 
 .provider-details__section--integration dl {
   display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-  gap: var(--oct-space-2) var(--oct-space-3);
+  gap: var(--oct-space-2);
   margin: 0;
 }
 
+/* The same fact layout, with the reason under the fact's name. */
 .provider-details__section--integration dl div {
-  display: contents;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--oct-space-4);
+  font-size: var(--oct-text-detail);
 }
 
 .provider-details__section--integration dt {
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
 }
 
 .provider-details__section--integration dd {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
+  display: contents;
 }
 
 .provider-integration__value {
+  grid-area: 1 / 2;
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-detail);
+  text-align: end;
 }
 
 .provider-integration__detail {
+  grid-column: 1 / -1;
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-}
-
-@media (max-width: 520px) {
-  .provider-details__section--integration dl {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .provider-details__section--integration dd {
-    margin-bottom: var(--oct-space-1);
-  }
 }
 
 @container provider-settings (max-width: 640px) {
@@ -1438,10 +1514,6 @@
     align-items: stretch;
     flex-direction: column;
   }
-
-  .provider-details__section--capabilities dl {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 680px) {
@@ -1463,10 +1535,6 @@
   .provider-settings__field-guidance {
     grid-column: 1;
   }
-
-  .provider-details__section--capabilities dl {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Voice & images: Add image provider and Add video provider end on the
@@ -1478,4 +1546,24 @@
   .provider-settings__manual
   > [data-slot="button"] {
   justify-self: end;
+}
+
+/* Agent-eligible models' rows stand where the fold's sentence does, one
+   title step in, with their switches on the content edge. The group sits
+   outside a card section, so the shared fold rule does not reach it. */
+.settings-view .agent-eligible-models .setfold__body > .setrow {
+  padding-inline: var(--oct-settings-row-start) var(--oct-settings-row-inset);
+  border-top: 0;
+}
+
+/* Add image source ends its group on the controls' edge, as Add image
+   provider and Add video provider end theirs; a reason it is held stands
+   before it. */
+.image-sources__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }

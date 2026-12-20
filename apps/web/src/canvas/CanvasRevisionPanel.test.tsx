@@ -68,6 +68,42 @@ describe("Canvas revision UI", () => {
     );
   });
 
+  it("reads as a dialog: a title, the field's own error line, and Cancel beside Revise", async () => {
+    const user = userEvent.setup();
+    const onRevise = vi.fn(async () => true);
+    const onCancel = vi.fn();
+    render(
+      <ReviseCanvasDraft
+        expectedSequence={1}
+        onCancel={onCancel}
+        onRevise={onRevise}
+        requestBase={{} as never}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Refine canvas" })).toHaveClass(
+      "octant-dialog__title",
+    );
+    // The line under the title says what the empty box is for.
+    expect(screen.getByText("Say what to change in this canvas.")).toHaveClass(
+      "octant-dialog__description",
+    );
+    const field = screen.getByLabelText("Revision prompt");
+    // Nothing to send: the field says so on its own line, and nothing is sent.
+    await user.click(screen.getByRole("button", { name: "Revise" }));
+    expect(onRevise).not.toHaveBeenCalled();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a refinement prompt.");
+    // The line goes as soon as there is something to send.
+    await user.type(field, "Shorter");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-invalid");
+    // The answers stand in the shared footer: the quiet one first.
+    const foot = screen.getByRole("button", { name: "Revise" }).closest(".octant-dialog__actions");
+    expect(foot).toContainElement(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it("lists version history entries and selects a prior version", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

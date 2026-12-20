@@ -21,7 +21,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldX,
-  Square,
   Wrench,
   X,
 } from "../ui/icons";
@@ -226,6 +225,14 @@ function stoppedTool(row: DisclosureRow): boolean {
   return row.kind === "tool" && row.state === "failed" && row.summary?.trim() === STOPPED_CALL;
 }
 
+/** A call's timing in the meta ink, and "stopped" after it when Stop ended the call. */
+function callTimingLine(row: Extract<DisclosureRow, { readonly kind: "tool" }>): string {
+  const timing =
+    row.durationMs === undefined ? undefined : callTimingLabel(row.durationMs, row.waitedMs);
+  if (!stoppedTool(row)) return timing ?? "";
+  return timing === undefined ? "Stopped" : `${timing} · stopped`;
+}
+
 function outcomeLabel(row: DisclosureRow, settled = false): string {
   if (unfinishedTool(row, settled)) return "unfinished";
   if (stoppedTool(row)) return "stopped";
@@ -252,10 +259,10 @@ function outcomeLabel(row: DisclosureRow, settled = false): string {
  * so a running tool and a running turn spin the same way and a finished one
  * carries the same check.
  */
-function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "running" {
-  // A call Stop ended wears the stop mark: an empty circle beside it read as
-  // waiting, not as stopped.
-  if (stoppedTool(row)) return Square;
+function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "running" | undefined {
+  // A call Stop ended says so in words after its timing: an empty circle read
+  // as waiting, and a stop square as an unticked checkbox.
+  if (stoppedTool(row)) return undefined;
   if (unfinishedTool(row, settled)) return Circle;
   switch (row.state) {
     case "started":
@@ -273,7 +280,8 @@ function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "run
 }
 
 /** The status slot's mark: the one spinner while running, else the outcome's glyph. */
-function StatusMark(props: { readonly icon: IconComponent | "running" }) {
+function StatusMark(props: { readonly icon: IconComponent | "running" | undefined }) {
+  if (props.icon === undefined) return null;
   if (props.icon === "running") {
     return <OctantSpinner className="turn-activity__status-icon" size={16} />;
   }
@@ -1037,10 +1045,8 @@ function ActivityDisclosure(props: {
         ) : null}
         {props.turnStartedAt !== undefined ? (
           <TurnElapsed startedAt={props.turnStartedAt} />
-        ) : row.kind === "tool" && row.durationMs !== undefined ? (
-          <span className="turn-activity__duration">
-            {callTimingLabel(row.durationMs, row.waitedMs)}
-          </span>
+        ) : row.kind === "tool" && (row.durationMs !== undefined || stoppedTool(row)) ? (
+          <span className="turn-activity__duration">{callTimingLine(row)}</span>
         ) : null}
         {/* One reserved slot, so a row that finishes changes its mark and
             nothing beside it moves. The word is for assistive technology. */}

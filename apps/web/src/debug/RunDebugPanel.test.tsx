@@ -514,7 +514,9 @@ describe("Run and debug panel", () => {
         threadId={threadId}
       />,
     );
-    expect(await screen.findByText("No debug adapter is switched on for Code.")).toBeVisible();
+    expect(
+      await screen.findByText("Switch one on in Skills & Extensions, then check again."),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
     expect(onOpenExtensions).toHaveBeenCalledTimes(1);
     const before = vi.mocked(client.configurations).mock.calls.length;

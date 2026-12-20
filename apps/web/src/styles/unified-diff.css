@@ -12,6 +12,14 @@
   padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-6);
 }
 
+/* In dark 13% of the ink sat hardly apart from the ground: an added line
+   measured 1.25:1 against it. Both tints take 20% there, so the pair keeps
+   one strength and an added line reads apart (about 1.45:1). */
+:root[data-octant-theme-mode="dark"] .unified-diff {
+  --unified-diff-added: color-mix(in oklab, var(--oct-success-fg) 20%, transparent);
+  --unified-diff-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
+}
+
 .unified-diff--virtualized {
   gap: 0;
 }
@@ -162,7 +170,8 @@
 
 /* A narrow header keeps its change, Open and Discard on one row under the
    path: Attribute lines moves into the file's "…" menu, which shows only
-   then unless it also holds Continue on phone. */
+   then unless it also holds Continue on phone. The wide row needs about
+   500px: between 400 and 500 it wrapped Discard alone under the rest. */
 .unified-diff__wide-only {
   display: contents;
 }
@@ -171,7 +180,7 @@
   display: none;
 }
 
-@container unified-diff (max-width: 399px) {
+@container unified-diff (max-width: 499px) {
   .unified-diff__path {
     flex-basis: 100%;
     padding-top: var(--oct-space-1);

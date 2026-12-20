@@ -16,7 +16,7 @@ export function WorkflowsSwitchRow(props: {
   const unsupported = useHostPlatform() === "win32";
   return (
     <SettingsSection
-      actions={<OctantBadge variant="secondary">Experimental</OctantBadge>}
+      badge={<OctantBadge variant="secondary">Experimental</OctantBadge>}
       id="settings-workflows"
       title="Workflows"
     >

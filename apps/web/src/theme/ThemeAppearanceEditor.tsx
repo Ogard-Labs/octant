@@ -28,16 +28,11 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import {
-  SettingRow,
-  SettingsDisclosure,
-  SettingsFold,
-  SettingsSection,
-} from "../settings/primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { AppearancePreview } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
-import "./theme-transfer.css";
+import "../settings/settings-json-block.css";
 import {
   ACCENT_SWATCHES,
   type AccentSwatchId,
@@ -496,6 +491,26 @@ export function ThemeAppearanceEditor(props: {
                   <OctantToggleGroupItem value="plain">Plain</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
+              {/* The fonts live on Text alone; a pointer row here, not a
+                  section of one sentence in a box of its own. */}
+              {props.onOpenText === undefined ? null : (
+                <SettingRow
+                  description="Faces and sizes for the interface, code and terminals."
+                  focused={focusedSetting === "appearance.fonts"}
+                  label="Fonts and sizes"
+                  scope="app"
+                  settingId="appearance.fonts"
+                >
+                  <OctantButton
+                    onClick={props.onOpenText}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Open Text
+                  </OctantButton>
+                </SettingRow>
+              )}
               {/* The theme's own last row, not a page action: in the header it
                   sat beside the title as if it reset the whole page. It discards
                   a person's choices, so a changed theme asks first. */}
@@ -541,23 +556,6 @@ export function ThemeAppearanceEditor(props: {
             ) : null}
           </OctantDialogPresence>
           {props.afterScheme}
-          {/* The fonts live on Text alone. Appearance carried a second copy of
-              the face and size pickers, so one choice had two places. */}
-          {props.onOpenText === undefined ? null : (
-            <SettingsSection
-              className="settings-theme-editor__fonts"
-              id="settings-appearance-fonts"
-              title="Fonts"
-            >
-              <p className="settings-section-line">
-                Faces and sizes for the interface, code and terminals are set on{" "}
-                <OctantButton onClick={props.onOpenText} type="button" variant="link">
-                  Text
-                </OctantButton>
-                .
-              </p>
-            </SettingsSection>
-          )}
           <SettingsSection
             className="settings-theme-editor__accessibility"
             id="settings-accessibility"
@@ -602,13 +600,15 @@ export function ThemeAppearanceEditor(props: {
               </SettingRow>
             </div>
           </SettingsSection>
-          {/* A row in a group like its neighbours: a bare disclosure on the
-            page ground read as a stray grey line under the last card. */}
-          <SettingsSection title="Import or export theme">
+          {/* The Settings fold, a row of its group like its neighbours; what
+            it is for is the section's line, not a second line on its row. */}
+          <SettingsSection
+            description="Copy this theme as text, or paste one to use it here."
+            title="Import or export theme"
+          >
             <div className="setgroup">
-              <SettingsDisclosure
+              <SettingsFold
                 defaultOpen={focusedSetting === "appearance.theme-import-export"}
-                description="Copy this theme as text, or paste one to use it here."
                 title="Theme file"
               >
                 <ThemeTransfer
@@ -616,7 +616,7 @@ export function ThemeAppearanceEditor(props: {
                   focused={focusedSetting === "appearance.theme-import-export"}
                   photoLibrary={props.photoLibrary}
                 />
-              </SettingsDisclosure>
+              </SettingsFold>
             </div>
           </SettingsSection>
         </>
@@ -953,13 +953,17 @@ function ThemeTransfer(props: {
 }) {
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
+  // Why the last import was refused, under the field it came from: the page's
+  // own notice slot is a screen above, where a refusal went unseen.
+  const [refusal, setRefusal] = useState<string>();
+  const refusalId = useId();
   // Each import reads the photo library first; only the newest click may
   // apply, or a slow first read would let an older theme overwrite a newer one.
   const latestImport = useRef(0);
   const [dropped, setDropped] = useState<ReadonlyArray<string>>([]);
   const pluginThemes = usePluginThemes();
   return (
-    <div className="settings-view__theme-transfer">
+    <div className="settings-json-block">
       {dropped.length === 0 ? null : (
         <OctantAlert className="settings-view__error" tone="danger">
           {`The export left out ${String(dropped.length)} override this theme does not accept: ${[...new Set(dropped)].join(", ")}.`}
@@ -972,82 +976,105 @@ function ThemeTransfer(props: {
         settingId="appearance.theme-import-export"
       >
         <OctantTextarea
+          aria-describedby={refusal === undefined ? undefined : refusalId}
+          aria-invalid={refusal === undefined ? undefined : true}
           aria-label="Theme JSON"
           className="textarea settings-view__textarea"
-          onChange={(event) => setValue(event.currentTarget.value)}
+          onChange={(event) => {
+            setValue(event.currentTarget.value);
+            setRefusal(undefined);
+          }}
           value={value}
         />
+        {refusal === undefined ? null : (
+          <OctantFieldError id={refusalId}>{refusal}</OctantFieldError>
+        )}
       </SettingRow>
+      {/* Four answers in two pairs: a width that cannot hold all four breaks
+        them two and two, never three and one. Under the row "Theme JSON" the
+        theme's two answers leave the word out of what is drawn and keep it in
+        their names, so the four fit one line on a wide window. */}
       <div className="settings-view__actions">
-        <OctantButton
-          onClick={() => {
-            setNote("");
-            latestImport.current += 1;
-            const thisImport = latestImport.current;
-            const text = value;
-            // The library listing the Background settings already read. When it
-            // cannot be read the theme is imported as it is.
-            const listed = props.photoLibrary?.list().then(
-              (photos) => new Set(photos.map((photo) => String(photo.id))),
-              () => undefined,
-            );
-            void Promise.resolve(listed).then((photoIds) => {
-              if (thisImport !== latestImport.current) return;
-              const outcome = props.controller.importJson(
-                text,
-                photoIds === undefined ? undefined : { photoIds },
+        <span className="settings-json-block__pair">
+          <OctantButton
+            aria-label="Export theme JSON"
+            onClick={() => {
+              const exported = props.controller.exportJson();
+              if (exported !== undefined) setValue(exported);
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Export theme
+          </OctantButton>
+          {/* Design tokens, for a project outside Octant to consume. Both
+            readings of the theme are written, and an override the theme refused
+            is reported rather than exported as if it had been kept. */}
+          <OctantButton
+            onClick={() => {
+              const exported = props.controller.exportTokens("css", pluginThemes);
+              if (exported === undefined) return;
+              setValue(exported.content);
+              setDropped(exported.droppedOverrides.map((entry) => entry.role));
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Export design tokens (CSS)
+          </OctantButton>
+        </span>
+        <span className="settings-json-block__pair">
+          <OctantButton
+            onClick={() => {
+              const exported = props.controller.exportTokens("json", pluginThemes);
+              if (exported === undefined) return;
+              setValue(exported.content);
+              setDropped(exported.droppedOverrides.map((entry) => entry.role));
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Export design tokens (JSON)
+          </OctantButton>
+          <OctantButton
+            aria-label="Import theme JSON"
+            onClick={() => {
+              setNote("");
+              setRefusal(undefined);
+              latestImport.current += 1;
+              const thisImport = latestImport.current;
+              const text = value;
+              // The library listing the Background settings already read. When it
+              // cannot be read the theme is imported as it is.
+              const listed = props.photoLibrary?.list().then(
+                (photos) => new Set(photos.map((photo) => String(photo.id))),
+                () => undefined,
               );
-              if (outcome.status === "imported" && outcome.missing.length > 0) {
-                setNote(outcome.missing.map((missing) => MISSING_PHOTO_NOTES[missing]).join(" "));
-              }
-            });
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Import theme JSON
-        </OctantButton>
-        <OctantButton
-          onClick={() => {
-            const exported = props.controller.exportJson();
-            if (exported !== undefined) setValue(exported);
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Export theme JSON
-        </OctantButton>
-        {/* Design tokens, for a project outside Octant to consume. Both
-          readings of the theme are written, and an override the theme refused
-          is reported rather than exported as if it had been kept. */}
-        <OctantButton
-          onClick={() => {
-            const exported = props.controller.exportTokens("css", pluginThemes);
-            if (exported === undefined) return;
-            setValue(exported.content);
-            setDropped(exported.droppedOverrides.map((entry) => entry.role));
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Export design tokens (CSS)
-        </OctantButton>
-        <OctantButton
-          onClick={() => {
-            const exported = props.controller.exportTokens("json", pluginThemes);
-            if (exported === undefined) return;
-            setValue(exported.content);
-            setDropped(exported.droppedOverrides.map((entry) => entry.role));
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Export design tokens (JSON)
-        </OctantButton>
+              void Promise.resolve(listed).then((photoIds) => {
+                if (thisImport !== latestImport.current) return;
+                const outcome = props.controller.importJson(
+                  text,
+                  photoIds === undefined ? undefined : { photoIds },
+                );
+                if (outcome.status === "refused") {
+                  setRefusal(outcome.reason ?? "This theme could not be imported.");
+                  return;
+                }
+                if (outcome.missing.length > 0) {
+                  setNote(outcome.missing.map((missing) => MISSING_PHOTO_NOTES[missing]).join(" "));
+                }
+              });
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Import theme
+          </OctantButton>
+        </span>
       </div>
       {/* The status is there from the first paint, so a note an import fills
         in is announced; empty, it takes no room, and the group ends at its
@@ -1067,6 +1094,7 @@ function ThemeTransfer(props: {
 
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 

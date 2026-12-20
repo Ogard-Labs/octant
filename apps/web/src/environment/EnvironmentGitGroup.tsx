@@ -135,10 +135,16 @@ function ChangeCount(props: {
   // The label beside the count already says clean or uncommitted.
   if (props.observation.changes === "clean") return null;
   if (insertions === undefined || deletions === undefined) return null;
+  // A side with nothing on it keeps the row's muted ink: a red "−0" read as
+  // lines removed.
   return (
     <span className="environment-git-group__diffstat">
-      <span className="environment-git-group__insertions">{`+${insertions.toLocaleString("en")}`}</span>
-      <span className="environment-git-group__deletions">{`\u2212${deletions.toLocaleString("en")}`}</span>
+      <span {...(insertions === 0 ? {} : { className: "environment-git-group__insertions" })}>
+        {`+${insertions.toLocaleString("en")}`}
+      </span>
+      <span {...(deletions === 0 ? {} : { className: "environment-git-group__deletions" })}>
+        {`\u2212${deletions.toLocaleString("en")}`}
+      </span>
     </span>
   );
 }

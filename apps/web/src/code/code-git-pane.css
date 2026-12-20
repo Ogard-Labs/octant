@@ -136,11 +136,15 @@
   background: var(--oct-selection);
 }
 
-/* The path is the row's button: it shows that file's diff below. */
+/* The path is the row's button: it shows that file's diff below. Its keyboard
+   ring is rounded and stands 4px off the name; square and tight on the text
+   it read as a selection box. */
 button.code-git-pane__path {
   height: auto;
   justify-content: flex-start;
-  padding: 0;
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
   font: inherit;
   text-align: left;
 }

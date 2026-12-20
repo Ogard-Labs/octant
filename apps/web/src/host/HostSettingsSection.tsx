@@ -28,14 +28,21 @@ import {
 import { purgeComposerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
-import { HostPrivacyExport } from "./HostPrivacyExport";
+import {
+  HostPrivacyExportOutcome,
+  HostPrivacyExportRow,
+  useHostPrivacyExport,
+} from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
   SettingRow,
+  SettingsAddField,
   SettingsFold,
   SettingsPanel,
   SettingsSection,
@@ -152,14 +159,16 @@ export function capabilityLabel(capability: string): string {
 }
 
 const policyUpdatedFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
+  month: "short",
+  day: "numeric",
 });
 
 /**
- * When the startup policy last changed, as a person would say it. The row used
- * to print the host's ISO timestamp as it arrived ("2026-08-11T12:00:00.000Z").
- * A value that is not a date is shown as it is rather than hidden.
+ * When the startup policy last changed, as a person would say it: the short
+ * date the rest of the app writes ("Aug 11"). The row used to print the host's
+ * ISO timestamp as it arrived ("2026-08-11T12:00:00.000Z"), then a long date
+ * with the year and the minute. A value that is not a date is shown as it is
+ * rather than hidden.
  */
 function policyUpdatedLabel(updatedAt: string): string {
   const date = new Date(updatedAt);
@@ -354,15 +363,17 @@ export function HostSettingsSection({
           {status.capabilities.length === 0 ? (
             <SettingsState kind="empty">No platform capabilities reported.</SettingsState>
           ) : (
-            <ul className="setgroup host-settings__capabilities">
-              {status.capabilities.map((capability) => (
-                <li className="setrow" key={capability}>
-                  <span className="setrow-label" title={capability}>
-                    {capabilityLabel(capability)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            // One row of tags in one card: as a row each, six names took six
+            // 52px rows with nothing at their end.
+            <div className="setgroup">
+              <ul aria-label="Capabilities" className="host-settings__capability-tags">
+                {status.capabilities.map((capability) => (
+                  <li key={capability}>
+                    <OctantBadge title={capability}>{capabilityLabel(capability)}</OctantBadge>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </SettingsSection>
         <Fragment key="data-map">{dataMap}</Fragment>
@@ -407,11 +418,7 @@ export function HostSettingsSection({
           <SettingRow
             description={
               policy.kind === "known" ? (
-                policy.enabled ? (
-                  `Automatic startup is enabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                ) : (
-                  `Automatic startup is disabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                )
+                `${policy.enabled ? "On" : "Off"} since ${policyUpdatedLabel(policy.updatedAt)}.`
               ) : (
                 <>
                   Startup policy is unavailable. <CommandWords text={policy.reason} />
@@ -422,17 +429,23 @@ export function HostSettingsSection({
             scope="host"
             settingId="host-automatic-startup"
           >
+            {/* The button says only the action: the row's label already
+                names what it acts on, and "Disable automatic startup" beside
+                "Automatic startup" said it twice. The spoken name keeps it. */}
             <OctantButton
               aria-describedby="host-automatic-startup-description"
+              aria-label={
+                policyToggleAction === "disable"
+                  ? "Disable automatic startup"
+                  : "Enable automatic startup"
+              }
               disabled={lifecycleBusy || policyToggle.kind === "unavailable"}
               onClick={() => void runLifecycle(policyToggleAction)}
               size="sm"
               type="button"
               variant="secondary"
             >
-              {policyToggleAction === "disable"
-                ? "Disable automatic startup"
-                : "Enable automatic startup"}
+              {policyToggleAction === "disable" ? "Disable" : "Enable"}
             </OctantButton>
           </SettingRow>
         </div>
@@ -473,22 +486,24 @@ export function HostSettingsSection({
           >
             <div className="host-settings__controls">
               <OctantButton
+                aria-label="Stop service"
                 disabled={lifecycleBusy || status.lifecycle.stop.kind === "unavailable"}
                 onClick={() => void runLifecycle("stop")}
                 size="sm"
                 type="button"
                 variant="secondary"
               >
-                Stop service
+                Stop
               </OctantButton>
               <OctantButton
+                aria-label="Restart service"
                 disabled={lifecycleBusy || status.lifecycle.restart.kind === "unavailable"}
                 onClick={() => void runLifecycle("restart")}
                 size="sm"
                 type="button"
                 variant="secondary"
               >
-                Restart service
+                Restart
               </OctantButton>
             </div>
           </SettingRow>
@@ -528,10 +543,16 @@ export function HostSettingsSection({
  */
 export function HostDataSettingsSection({
   client,
+  dataFolder,
+  dataFolderNotice,
   focusedSetting,
   threads = [],
 }: {
   readonly client: HostControlClient;
+  /** The data folder's rows, first in Your data; absent where it cannot be moved. */
+  readonly dataFolder?: ReactNode;
+  /** The data folder's notice and dialogs, after Your data's group. */
+  readonly dataFolderNotice?: ReactNode;
   readonly focusedSetting?: string | undefined;
   readonly threads?: ReadonlyArray<PrivacyTarget>;
 }) {
@@ -553,6 +574,7 @@ export function HostDataSettingsSection({
   const [backupLabel, setBackupLabel] = useState("");
   const [backupState, setBackupState] = useState<BackupState>({ kind: "idle" });
   const [restoreOutcome, setRestoreOutcome] = useState<HostRestoreOutcome>();
+  const exporter = useHostPrivacyExport(() => client.exportHost());
 
   useEffect(() => {
     let current = true;
@@ -608,18 +630,37 @@ export function HostDataSettingsSection({
 
   return (
     <section aria-label="Data & privacy" className="host-settings" id="settings-data">
-      <SettingsSection title="Backup">
+      {/* Where the data is, a copy of it, putting a copy back and taking it
+          away are four rows of one section: as four sections of one row each
+          they cost a screen and named the export three ways. */}
+      <SettingsSection
+        description="Where Octant keeps your threads, their history, settings and caches, and copies of them."
+        id="settings-your-data"
+        title="Your data"
+      >
         <div className="setgroup">
+          {dataFolder}
           <SettingRow
             description="Create a named snapshot before risky changes."
-            label="Snapshot"
+            label="Backup"
             scope="host"
             settingId="host-backup"
           >
-            <div className="host-settings__controls">
+            <SettingsAddField
+              error={
+                backupLabelValid ? undefined : (
+                  <OctantFieldError id={`${backupLabelId}-error`}>
+                    Use lowercase letters and digits, with dots, dashes or underscores after the
+                    first.
+                  </OctantFieldError>
+                )
+              }
+            >
               <OctantInput
                 aria-label="Backup label"
-                className="settings-view__text-input"
+                {...(backupLabelValid
+                  ? {}
+                  : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
                 id={backupLabelId}
                 maxLength={64}
                 onChange={(event) => setBackupLabel(event.target.value)}
@@ -635,17 +676,8 @@ export function HostDataSettingsSection({
               >
                 {backupState.kind === "pending" ? "Creating backup…" : "Create backup"}
               </OctantButton>
-            </div>
+            </SettingsAddField>
           </SettingRow>
-        </div>
-        {backupState.kind === "done" ? <BackupOutcomeView outcome={backupState.outcome} /> : null}
-        {backupState.kind === "error" ? (
-          <SettingsState kind="error">{backupState.message}</SettingsState>
-        ) : null}
-      </SettingsSection>
-
-      <SettingsSection title="Recovery">
-        <div className="setgroup">
           <SettingRow
             description="Restore replaces the live data and runs only while Octant is stopped."
             label="Restore"
@@ -661,13 +693,18 @@ export function HostDataSettingsSection({
               Restore from backup
             </OctantButton>
           </SettingRow>
+          <HostPrivacyExportRow exporter={exporter} />
         </div>
+        {dataFolderNotice}
+        {backupState.kind === "done" ? <BackupOutcomeView outcome={backupState.outcome} /> : null}
+        {backupState.kind === "error" ? (
+          <SettingsState kind="error">{backupState.message}</SettingsState>
+        ) : null}
         {restoreOutcome === undefined ? null : (
           <SettingsState kind="loading">{restoreOutcome.guidance}</SettingsState>
         )}
+        <HostPrivacyExportOutcome exporter={exporter} />
       </SettingsSection>
-
-      <HostPrivacyExport exportHost={() => client.exportHost()} />
 
       {/* Purging history is the page's destructive group, so it sits last. */}
       <div ref={retentionRef}>

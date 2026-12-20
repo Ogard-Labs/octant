@@ -1,0 +1,246 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/mobile-ci.yml
+      - scripts/ci-native-scope.ts
+      - apps/mobile/**
+      - "!apps/mobile/**/*.test.ts"
+      - "!apps/mobile/**/*.test.tsx"
+      - "!apps/mobile/**/*.md"
+      - "!apps/mobile/modules/*/test/**"
+      - scripts/mobile-ios-native/**
+      - bun.lock
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Checks to run
+        type: choice
+        default: all
+        options: [all, android-modules, ios-modules, ios-acceptance]
+      keep_app:
+        description: Keep the built Simulator app and test runner with the evidence, to look at it on another Mac
+        type: boolean
+        default: false
+      drive_steps:
+        description: Instead of the scenarios, drive the offline demo through these steps (see testDriveByHand) and keep its screenshots
+        type: string
+        default: ""
+      drive_devices:
+        description: Where to drive it, iphone, ipad or iphone,ipad
+        type: string
+        default: iphone
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.suite }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/ci-scope.yml
+
+  android-modules:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'android-modules') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'android-modules')
+    name: Compile the Android modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: "1"
+      NODE_ENV: production
+      EAS_BUILD_PROFILE: production
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_NO_TELEMETRY_DETACH: "1"
+      EXPO_OFFLINE: "1"
+      OCTANT_MOBILE_PUSH: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/modules/**', 'apps/mobile/plugins/**') }}
+          restore-keys: android-gradle-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Generate the native Android project
+        working-directory: apps/mobile
+        run: node ../../node_modules/expo/bin/cli prebuild --platform android --no-install --skip-dependency-update react,react-native,expo,react-native-web
+      - name: Compile the modules without signing or a Firebase project
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew --no-daemon --max-workers=2
+          :octant-device-protection:compileReleaseKotlin
+          :octant-native-ui:compileReleaseKotlin
+          :octant-pinned-tls:compileReleaseKotlin
+          :octant-push:compileReleaseKotlin
+          :octant-share:compileReleaseKotlin
+
+  ios-modules:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'ios-modules') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'ios-modules')
+    name: Compile the iOS modules (macOS)
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ios-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/app.config.ts') }}
+          restore-keys: ios-cocoapods-${{ runner.os }}-
+      # The Expo version the app pins builds a Swift package that needs Swift
+      # tools 6.2 and C++ interop that Xcode 26.3 rejects (the first run on
+      # macos-15 stopped at package resolution, the second at
+      # RuntimeScheduler.h). Pick the newest installed release Xcode and print
+      # what the image has, so a failure names the version.
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcode=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -vi 'beta\|rc' | sort -V | tail -1)
+          if [ -z "$xcode" ]; then
+            echo "No release Xcode 26 or later on this runner image:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      # Built with the push capability on, so the notification service
+      # extension target exists to be compiled.
+      - name: Generate the native iOS project
+        working-directory: apps/mobile
+        env:
+          OCTANT_MOBILE_PUSH: "1"
+        run: bunx expo prebuild --platform ios --no-install
+      - name: Install the pods
+        working-directory: apps/mobile/ios
+        run: pod install
+      - name: Build the module targets for the Simulator
+        working-directory: apps/mobile/ios
+        run: |
+          for scheme in OctantDeviceProtection OctantNativeUi OctantPinnedTls OctantPush OctantShare OctantVideoSave; do
+            xcodebuild build \
+              -workspace Octant.xcworkspace \
+              -scheme "$scheme" \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -configuration Debug \
+              CODE_SIGNING_ALLOWED=NO
+          done
+      # The notification service, status widget, and share extensions are targets
+      # of the app project, added by its config plugins, so they are built from it.
+      - name: Build the notification service extension for the Simulator
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild build \
+            -project Octant.xcodeproj \
+            -target OctantNotificationService \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build the status widget and Live Activity extension for the Simulator
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild build \
+            -project Octant.xcodeproj \
+            -target OctantStatusWidgetExtension \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build the share extension for the Simulator
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild build \
+            -project Octant.xcodeproj \
+            -target OctantShareExtension \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO
+
+  ios-acceptance:
+    needs: scope
+    if: >-
+      contains(fromJSON(needs.scope.outputs.native), 'ios-acceptance') &&
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'ios-acceptance')
+    name: Exercise the offline demo on an owned iOS Simulator
+    runs-on: macos-26
+    # One build and three scenarios; a slow runner needs most of it.
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ios-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/app.config.ts') }}
+          restore-keys: ios-cocoapods-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Build and exercise the Release app without accounts or store signing
+        env:
+          OCTANT_KEEP_SIMULATOR_APP: ${{ inputs.keep_app && '1' || '' }}
+          OCTANT_DRIVE_STEPS: ${{ inputs.drive_steps }}
+          OCTANT_DRIVE_DEVICES: ${{ inputs.drive_devices || 'iphone' }}
+        run: python3 scripts/mobile-ios-native/run.py
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'pull_request'
+        with:
+          name: octant-ios-offline-native-acceptance
+          path: |
+            ${{ runner.temp }}/octant-ios-native-acceptance/acceptance.json
+            ${{ runner.temp }}/octant-ios-native-acceptance/cleanup.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled() || github.event_name == 'workflow_dispatch'
+        with:
+          name: octant-ios-offline-native-acceptance
+          path: ${{ runner.temp }}/octant-ios-native-acceptance
+          if-no-files-found: warn
+          retention-days: 7

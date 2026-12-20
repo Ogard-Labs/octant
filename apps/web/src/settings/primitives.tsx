@@ -57,8 +57,12 @@ export function ScopeIndicator({ scope, id }: ScopeIndicatorProps) {
   );
 }
 
-/** Sent to a folded section so a deep link or an index link opens it. */
-const SETTINGS_REVEAL_EVENT = "settings-reveal";
+/**
+ * Sent to a folded section so a deep link or an index link opens it. A part
+ * that folds on its own (a Keybindings area, an integration's card) listens
+ * for it too.
+ */
+export const SETTINGS_REVEAL_EVENT = "settings-reveal";
 
 /**
  * Opens every closed disclosure and folded section that holds `element`, so a
@@ -158,6 +162,12 @@ export interface SettingRowProps {
    * takes no room, so an unseen note never narrows the row's sentence.
    */
   readonly atDefault?: boolean;
+  /**
+   * The row only matters while another row's switch or choice above it is on
+   * (In Chat under Suggest my next message). It stands one step in, under
+   * that row's label, and reads in the secondary ink while it is `inactive`.
+   */
+  readonly dependent?: "active" | "inactive";
   readonly children: ReactNode;
 }
 
@@ -189,6 +199,7 @@ export function SettingRow({
   more,
   defaultValue,
   atDefault = false,
+  dependent,
   children,
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -225,6 +236,7 @@ export function SettingRow({
           : `${settingId}-description ${settingId}-default`
       }
       className="setrow"
+      data-dependent={dependent}
       data-focused={focused ? "true" : "false"}
       data-setting-id={settingId}
       data-testid="setting-row"
@@ -428,6 +440,12 @@ export interface SettingsSectionProps {
   /** Ghost actions that act on the whole section, on the label's own line. */
   readonly actions?: ReactNode;
   /**
+   * A badge for the whole section ("Experimental"), right after its label, as
+   * a row's `badge` follows the row's label: one at the heading's far end and
+   * one after a row's label read as two kinds of mark.
+   */
+  readonly badge?: ReactNode;
+  /**
    * The region's accessible name when it differs from the visible label: the
    * provider list is labelled "Configured providers" and named "Providers".
    */
@@ -461,6 +479,7 @@ export function SettingsSection({
   className,
   tone,
   actions,
+  badge,
   ariaLabel,
   collapse,
 }: SettingsSectionProps) {
@@ -518,12 +537,17 @@ export function SettingsSection({
             <div className="settings-section-head__actions">{actions}</div>
           )}
         </div>
-      ) : actions === undefined ? (
+      ) : actions === undefined && badge === undefined ? (
         <h2 id={titleId}>{title}</h2>
       ) : (
         <div className="settings-section-head">
           <h2 id={titleId}>{title}</h2>
-          <div className="settings-section-head__actions">{actions}</div>
+          {badge === undefined ? null : (
+            <span className="settings-section-head__badge">{badge}</span>
+          )}
+          {actions === undefined ? null : (
+            <div className="settings-section-head__actions">{actions}</div>
+          )}
         </div>
       )}
       {description === undefined ? null : <p className="settings-section-note">{description}</p>}
@@ -575,10 +599,25 @@ export function SettingsFactList(props: {
   );
 }
 
+/**
+ * What a list says while it has nothing: one grey line where its rows would
+ * be, at the row's inset, in the row label's size. Put it as the group's
+ * first row; on its own in a section it draws as a one-row group. Every empty
+ * list in Settings says it this way, never in a box or centred.
+ */
+export function SettingsEmptyRow(props: { readonly children: ReactNode }) {
+  return (
+    <p className="settings-state settings-state--empty setempty" role="status">
+      {props.children}
+    </p>
+  );
+}
+
 export function SettingsState(props: {
   readonly kind: "empty" | "loading" | "error" | "success";
   readonly children: ReactNode;
 }) {
+  if (props.kind === "empty") return <SettingsEmptyRow>{props.children}</SettingsEmptyRow>;
   if (props.kind === "error") {
     return (
       <OctantAlert className="settings-state settings-state--error" tone="danger">

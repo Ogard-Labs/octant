@@ -33,14 +33,14 @@ describe("arranging a mode's threads on the phone", () => {
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned-and-asks"]],
       ["Needs you", ["asks"]],
-      ["Ready for review", ["finished"]],
+      ["Finished", ["finished"]],
       ["Waiting", ["waits"]],
       ["Idle", ["idle"]],
       ["Working", ["running"]],
     ]);
   });
 
-  it("lists a finished turn under Ready for review until it is opened, and under Idle after", () => {
+  it("lists a finished turn under Finished until it is opened, and under Idle after", () => {
     const status = (unread: boolean) =>
       names(
         arrangeMobileThreads({
@@ -49,7 +49,7 @@ describe("arranging a mode's threads on the phone", () => {
           rows: [row("turn", { unread })],
         }),
       );
-    expect(status(true)).toEqual([["Ready for review", ["turn"]]]);
+    expect(status(true)).toEqual([["Finished", ["turn"]]]);
     expect(status(false)).toEqual([["Idle", ["turn"]]]);
   });
 
@@ -226,7 +226,7 @@ describe("flattening grouped threads into one virtualized list", () => {
 });
 
 describe("settling a whole heading", () => {
-  it("offers Settle all on Ready for review and Idle, with the threads it would settle", () => {
+  it("offers Settle all on Finished and Idle, with the threads it would settle", () => {
     const groups = arrangeMobileThreads({
       arrangement: "status",
       projectName: () => undefined,
@@ -255,7 +255,7 @@ describe("settling a whole heading", () => {
 });
 
 describe("offering Settle all on the first Status group", () => {
-  it("offers it on Ready for review or Idle, which Status may put first, when there is more than one thread", () => {
+  it("offers it on Finished or Idle, which Status may put first, when there is more than one thread", () => {
     expect(offersSettleAll("ready-for-review", 2)).toBe(true);
     expect(offersSettleAll("idle", 5)).toBe(true);
     expect(offersSettleAll("idle", 1)).toBe(false);

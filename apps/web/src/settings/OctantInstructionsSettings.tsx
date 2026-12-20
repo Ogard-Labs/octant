@@ -136,7 +136,6 @@ export function InstructionsField(props: InstructionsFieldProps) {
               <OctantButton
                 disabled={props.busy || !changed || !fits}
                 onClick={() => props.onSave(draft)}
-                size="sm"
                 type="button"
                 variant="secondary"
               >

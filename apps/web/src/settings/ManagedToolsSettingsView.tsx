@@ -180,7 +180,7 @@ export function ManagedToolsSettingsView(props: {
           <SettingRow
             focused={props.focusedSetting === "managed-tools-update-check"}
             settingId="managed-tools-update-check"
-            label="Check device tools for updates"
+            label="Device tools update check"
             description={
               // The answer reads under the row's name, where it has the row's
               // width; beside the button it squeezed the name into two lines.
@@ -203,7 +203,7 @@ export function ManagedToolsSettingsView(props: {
               disabled={busy || !supported || bridge?.checkManagedToolUpdates === undefined}
               onClick={() => void run(bridge?.checkManagedToolUpdates)}
             >
-              Check for updates
+              Check device tools
             </OctantButton>
           </SettingRow>
         </div>

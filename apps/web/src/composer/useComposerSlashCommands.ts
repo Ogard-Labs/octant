@@ -162,7 +162,7 @@ export function ComposerSlashTypeahead(props: {
       ? createElement(
           "p",
           { className: "chat-composer__command-empty", role: "status" },
-          "No matching command. Leaving this as ordinary text.",
+          "No commands match. Leaving this as ordinary text.",
         )
       : createElement(
           OctantListbox,

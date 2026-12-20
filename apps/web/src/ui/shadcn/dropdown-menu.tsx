@@ -213,9 +213,12 @@ export function DropdownMenuSwitchItem({
       {...props}
     >
       {children}
+      {/* The 22px switch stands in the row's 4px padding, not on it: added
+          to it, a one-line switch row stood 30px among 28px rows. A row with
+          a second line keeps its 44px. */}
       <MenuPrimitive.CheckboxItemIndicator
         aria-hidden="true"
-        className="octant-switch ml-auto inline-flex shrink-0 items-center"
+        className="octant-switch ml-auto -my-1 inline-flex shrink-0 items-center"
         data-slot="switch"
         keepMounted
       >

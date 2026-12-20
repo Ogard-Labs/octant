@@ -248,6 +248,9 @@ describe("OctantMenu", () => {
     const quiet = screen.getByRole("menuitemcheckbox", { name: "Quiet" });
     await waitFor(() => expect(quiet).toHaveFocus());
     expect(quiet).toHaveAccessibleDescription("From this Project");
+    // The 22px switch stands in the row's padding, so a one-line switch row is
+    // the 28px menu row, not 30px.
+    expect(quiet.querySelector('[data-slot="switch"]')).toHaveClass("-my-1");
     await user.keyboard(" ");
     expect(onCheckedChange).toHaveBeenCalledWith(true);
     expect(trigger).toHaveAttribute("aria-expanded", "true");

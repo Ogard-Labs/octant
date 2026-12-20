@@ -9,6 +9,16 @@
   padding: var(--oct-space-6);
 }
 
+/* In dark a card here is the in-page card's fill, a step lighter than the
+   page, and an outline button rests on it, as on To-dos (the Studio keeps its own ground): the card token is
+   mixed from the darker window colour and stood below the page, a hole in
+   it. Light keeps its fill. */
+:root[data-octant-theme-mode="dark"] .canvas-view:not(.canvas-view--studio) {
+  --octant-card: var(--octant-card-surface);
+  --oct-surface: var(--octant-card-surface);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
 /* Prose keeps a reading measure: a conversation saved as a Canvas ran its
    lines the full 1025px of a wide tab. Boards, tables, decks and designs keep
    the width they are given, and a callout spans the width of what it sits
@@ -1990,8 +2000,11 @@
   cursor: default;
 }
 
+/* Columns opens a list under it as No grouping beside it does, so it ends
+   in the same down chevron rather than a disclosure's right-pointing one. */
 .canvas-block__table-columns-summary > svg {
   color: var(--oct-muted);
+  rotate: 90deg;
 }
 
 .canvas-block__table-columns ul {
@@ -2574,11 +2587,23 @@
   align-items: center;
 }
 
+/* The group is the toolbar's 28px: its segments are 28px buttons and its
+   edge is drawn over them rather than around them, which stood it 26px tall
+   on 24px segments. */
 .canvas-board__zoom-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
+}
+
+.canvas-board__zoom-group::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oct-border);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .canvas-board__zoom-group > button {
@@ -2603,6 +2628,7 @@
 
 .canvas-board__zoom {
   min-width: 4ch;
+  padding-inline: var(--oct-space-1);
   font-size: var(--oct-text-xs);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -2623,6 +2649,17 @@
    proportions so a tall flow is not reduced into a widescreen thumbnail. */
 
 .canvas-view--thread .canvas-board__svg {
+  aspect-ratio: var(--octant-diagram-aspect-ratio);
+}
+
+/* A flow board is as tall as its drawn screens and their margin, at the scale
+   a 16:9 box draws the whole layout (FlowBoard measures the ratio); in a
+   thread it keeps the picture's own proportions. */
+.canvas-flow-board > .canvas-board__svg {
+  aspect-ratio: var(--canvas-flow-crop-ratio, 16 / 9);
+}
+
+.canvas-view--thread .canvas-flow-board > .canvas-board__svg {
   aspect-ratio: var(--octant-diagram-aspect-ratio);
 }
 
@@ -2735,6 +2772,7 @@
    comment box's row, held back (and so quiet) while the box is empty. */
 .canvas-comments__submit {
   justify-self: end;
+  margin-top: var(--oct-space-1);
 }
 
 .canvas-comments__field {
@@ -2873,11 +2911,34 @@
 
 .canvas-deck__slide {
   display: flex;
-  gap: var(--oct-space-2);
-  align-items: baseline;
-  padding: var(--oct-space-1) var(--oct-space-2);
+  gap: var(--oct-space-3);
+  align-items: center;
+  padding: var(--oct-space-2);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
+}
+
+/* Each slide in the list is a small picture of itself, drawn as Present
+   draws it; two bare rows with the notes at the far edge left the deck's
+   1000px rows empty in their middle. */
+.canvas-deck__thumb {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-inset);
+  background: var(--oct-surface);
+  pointer-events: none;
+}
+
+.canvas-deck__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
 .canvas-deck__index {
@@ -2889,7 +2950,6 @@
 .canvas-deck__notes {
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
-  margin-left: auto;
 }
 
 /* Present fills the window: the bar, a stage holding the largest 16:9 slide
@@ -2972,6 +3032,13 @@
 .canvas-deck-player__data {
   flex: none;
   width: 720px;
+}
+
+/* A data slide lays out at its own width, up to a page's: at 720px a single
+   figure's tile stretched across the slide with its number at the left. */
+.canvas-deck-player__data {
+  width: max-content;
+  max-width: 720px;
 }
 
 .canvas-deck-player__mockup[data-device="phone"] {
@@ -3770,7 +3837,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
 }
 
@@ -3924,14 +3991,13 @@
   display: none;
 }
 
-/* Where the Canvas is wide enough to share (a full tab beside the sidebar,
-   the window 900 wide included), the open drawer takes its own room, 360px
-   narrowing to 300px, and the document, boards included, reflows into the
-   rest, a board fitting itself to the narrower column. Laid over a 900-wide
-   tab, the drawer hid a flow's second screen and cut the first, so the thing
-   commented on was out of sight. A narrower Canvas, such as the dock's, keeps
-   the drawer laid over it. */
-@container canvas-workspace-body (min-width: 600px) {
+/* Where the Canvas is wide enough to share (a full tab beside the sidebar in
+   a wide window), the open drawer takes its own room, 360px narrowing to
+   300px, and the document, boards included, reflows into the rest, a board
+   fitting itself to the narrower column. A narrower Canvas, the 900-wide
+   window's and the dock's, keeps the drawer laid over it as a sheet: sharing
+   a 600px tab, a flow's screens drew at 55% with their words about 6px. */
+@container canvas-workspace-body (min-width: 960px) {
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
     > :not(.canvas-workspace-tab__drawer) {
     margin-right: clamp(300px, 40cqi, 360px);
@@ -4008,6 +4074,7 @@
   padding-left: calc(
     var(--oct-space-2) + var(--oct-rail-button-h) + 2 * var(--oct-space-1) + var(--oct-space-4)
   );
+  padding-right: calc(var(--oct-rail-button-h) + var(--oct-space-3));
 }
 
 /* The rail belongs to the content: 16px left of it. A document of prose
@@ -4020,8 +4087,9 @@
     var(--oct-space-2) +
       max(
         0px,
-        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-space-6) - var(--oct-space-2) -
-            var(--oct-rail-button-h) - 2 * var(--oct-space-1) - var(--oct-space-4)) /
+        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-rail-button-h) - var(--oct-space-3) -
+            var(--oct-space-2) - var(--oct-rail-button-h) - 2 * var(--oct-space-1) -
+            var(--oct-space-4)) /
           2
       )
   );
@@ -4212,22 +4280,31 @@
   --octant-dialog-width: 560px;
 }
 
+/* Share holds its panel and this computer's public links, or its title and
+   the links alone. Either way it is one column at the panel's own gap, so
+   the links' line stands off the line above it as every other one does.
+   Export wears this class for its width and holds one panel, which a column
+   lays out as a block does. */
+.octant-dialog__popup.canvas-workspace-tab__share-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-4);
+}
+
 .canvas-block {
   position: relative;
 }
 
+/* A block's comment marker and Pin to Home are 28px icon buttons in the
+   gutter right of the block, 4px past its edge; the view keeps that gutter
+   wide enough to hold them 8px inside the pane (see the tool rail's padding
+   below). At 20 by 28 they hung 4px from a side panel's edge. */
 .canvas-block__comment-marker {
   position: absolute;
   top: 0;
-  right: calc(-1 * var(--oct-space-5));
-  display: inline-flex;
-  align-items: center;
+  right: calc(-1 * (var(--oct-rail-button-h) + var(--oct-space-1)));
   gap: 2px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   cursor: default;
   opacity: 0;
@@ -4239,18 +4316,11 @@
   opacity: 1;
 }
 
-.canvas-block__comment-marker[data-has-comments="true"] {
+/* The ghost button paints both, hover and focus ring included; a marker with
+   comments and a pinned block mark their state in the glyph and count. */
+.canvas-block__comment-marker[data-has-comments="true"] > *,
+.canvas-block__pin-home[data-pinned="true"] > svg {
   color: var(--oct-accent-fg);
-}
-
-/* Focus takes the hover fill: a marker that already shows its count has no
-   other cue, so keyboard focus on it was invisible. The fill is translucent
-   ink because the marker overlaps the edge of a card drawn in the surface
-   colour, where a surface fill does not show. */
-
-.canvas-block__comment-marker:hover,
-.canvas-block__comment-marker:focus-visible {
-  background: var(--oct-fill-2);
 }
 
 @media (hover: none) {
@@ -4296,29 +4366,16 @@
    first line of the text. */
 .canvas-block__pin-home {
   position: absolute;
-  top: var(--oct-space-5);
-  right: calc(-1 * var(--oct-space-5));
+  top: calc(var(--oct-rail-button-h) + var(--oct-space-1));
+  right: calc(-1 * (var(--oct-rail-button-h) + var(--oct-space-1)));
   z-index: 2;
-  display: inline-flex;
-  padding: 2px 4px;
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-muted);
   opacity: 0;
-}
-
-.canvas-block__pin-home:hover,
-.canvas-block__pin-home:focus-visible {
-  background: var(--oct-fill-2);
-}
-
-.canvas-block__pin-home[data-pinned="true"] {
-  color: var(--oct-accent-fg);
 }
 
 /* Inside a dashboard cell the comment marker moves into the corner; the pin
    stays under it. */
 .canvas-dashboard__cell > .canvas-block > .canvas-block__pin-home {
-  top: calc(var(--oct-space-1) + var(--oct-space-5));
+  top: calc(2 * var(--oct-space-1) + var(--oct-rail-button-h));
   right: var(--oct-space-1);
 }
 
@@ -4335,7 +4392,10 @@
   }
 }
 
-.canvas-comments__filters,
+.canvas-comments__filters {
+  justify-self: start;
+}
+
 .canvas-comments__scope {
   display: flex;
   align-items: center;
@@ -4530,15 +4590,26 @@
   gap: var(--oct-space-2);
 }
 
-.canvas-refresh__title {
-  font-size: var(--oct-text-sm);
+/* Refresh, Share and Export name themselves in the dialog title role with
+   their sentence in the detail role under it, as every other dialog does. At
+   the body's size and weight the title was one more line of the text. */
+.canvas-refresh__title,
+.canvas-share__title,
+.canvas-export__title {
   margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.35;
 }
 
-.canvas-refresh__description {
-  font-size: var(--oct-text-xs);
+.canvas-refresh__description,
+.canvas-share__description,
+.canvas-export__description {
   margin: 0;
-  color: var(--oct-muted);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .canvas-refresh__row {
@@ -4631,12 +4702,6 @@
   gap: var(--oct-space-2);
 }
 
-.canvas-share__title {
-  font-size: var(--oct-text-sm);
-  margin: 0;
-}
-
-.canvas-share__description,
 .canvas-share__note {
   font-size: var(--oct-text-xs);
   margin: 0;
@@ -4647,6 +4712,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
+}
+
+/* The form's one action stands at its trailing edge at the button's own
+   width, as a dialog's answers do: stretched across the form it was a grey
+   bar. */
+.canvas-share__form > [data-slot="button"] {
+  align-self: flex-end;
 }
 
 .canvas-share__field {
@@ -5555,12 +5627,6 @@
   }
 }
 
-.canvas-export__title {
-  font-size: var(--oct-text-sm);
-  margin: 0;
-}
-
-.canvas-export__description,
 .canvas-export__note {
   font-size: var(--oct-text-xs);
   margin: 0;
@@ -5588,6 +5654,25 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
+}
+
+/* The destinations and what each can do now: the name, its state at the
+   trailing edge, and the reason under the name. Three spans on one wrapping
+   line read as one run of words ("GitHub Gist Not connected This destination
+   is not connected."). */
+.canvas-export__destinations li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-3);
+  row-gap: 0;
+}
+
+.canvas-export__destination-name {
+  color: var(--oct-fg);
+}
+
+.canvas-export__destination-reason {
+  grid-column: 1 / -1;
 }
 
 .canvas-export__link {
@@ -6539,14 +6624,90 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   }
 }
 
-/* The Look panel: each look on a row, with a swatch of its own colours in
-   each scheme. The swatch shows the look, not the app, so it keeps the look's
-   colours whatever theme the app is in. */
+/* The Look dialog: the title block says what the Canvas wears; Octant's
+   looks, the person's own and the Project's design systems are parts under
+   it, each after the first under its own label; Done closes it. Drawn as one
+   run of body text, the sentence at the top and the note at the foot read as
+   rows of the list between them. The parts scroll between the title and the
+   answers, which stay in view. */
+.octant-dialog__popup.canvas-look-dialog {
+  --octant-dialog-width: 480px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.canvas-design-system-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+.canvas-design-system-panel__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--oct-space-4);
+  margin: 0 -2px;
+  padding: var(--oct-space-1) 2px 2px;
+  overflow-y: auto;
+}
+
+.canvas-design-system-panel__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.canvas-design-system-panel__note,
+.canvas-design-system-panel__status {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.canvas-design-system-panel > .canvas-design-system-panel__status {
+  margin-top: var(--oct-space-3);
+}
+
+/* A Project's design systems: the file's name is the choice, its path beside it. */
+.canvas-design-system-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-design-system-panel__list > li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.canvas-design-system-panel__path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Each look on a row, with a swatch of its own colours in each scheme. The
+   swatch shows the look, not the app, so it keeps the look's colours whatever
+   theme the app is in. */
 
 .canvas-look-list {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6568,6 +6729,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 .canvas-look-list__character {
   grid-column: 1;
   font-size: var(--oct-text-xs);
+  line-height: 1.4;
   color: var(--oct-muted);
 }
 

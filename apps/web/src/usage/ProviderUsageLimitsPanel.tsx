@@ -1350,6 +1350,21 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/**
+ * The app's short date ("Dec 17, 10:37 PM", the year only when it is not this
+ * year): a reading is minutes old, and the full style's year said nothing.
+ */
 function formatTime(value: string, timestampFormat?: TimestampFormatPreference): string {
-  return formatDateTime(value, { dateStyle: "medium", timeStyle: "short" }, timestampFormat);
+  const thisYear = new Date(value).getFullYear() === new Date().getFullYear();
+  return formatDateTime(
+    value,
+    {
+      month: "short",
+      day: "numeric",
+      ...(thisYear ? {} : { year: "numeric" }),
+      hour: "numeric",
+      minute: "2-digit",
+    },
+    timestampFormat,
+  );
 }

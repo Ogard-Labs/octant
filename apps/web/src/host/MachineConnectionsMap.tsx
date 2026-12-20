@@ -11,12 +11,11 @@ import {
 } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { failureMessage } from "../lib/failureMessage";
-import { SettingsSection, SettingsState } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { HubAdministrationBridge, PrivateListenerPublicStatus } from "../shell/hostBridge";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { Maximize, Minus, Plus } from "../ui/icons";
@@ -523,16 +522,14 @@ export function MachineConnectionsMap({
       title="Connections"
     >
       {alone ? (
-        <div className="settings-panel__body" data-setting-id="machine-connections-map">
-          <OctantEmpty
-            detail={
-              onStartDirectPairing === undefined
-                ? "Computers paired with this one appear here with how they connect."
-                : "Add a computer to pair with it; it appears here with how they connect."
-            }
-            layout="line"
-            title="No other computers"
-          />
+        // The one empty line of Settings, as the group's first row: a bold
+        // title over a sentence read as a fourth empty style on this page.
+        <div className="setgroup" data-setting-id="machine-connections-map">
+          <SettingsEmptyRow>
+            {onStartDirectPairing === undefined
+              ? "No other computers. Computers paired with this one appear here with how they connect."
+              : "No other computers. Add one to pair with it and see here how they connect."}
+          </SettingsEmptyRow>
         </div>
       ) : null}
       {alone && !(hub && localNode && !fixture) ? null : (

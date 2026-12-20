@@ -1771,14 +1771,41 @@ describe("CanvasWorkspaceTab", () => {
     expect(share).toHaveAccessibleDescription("Loading this version…");
   });
 
-  it("shows keyboard focus on a block's comment marker with the hover fill", () => {
-    // A marker with open threads is always visible, so revealing it on focus
-    // is no cue; without a fill, focus on it could not be seen at all.
-    const focus = cssDeclarations(".canvas-block__comment-marker:focus-visible");
-    expect(focus.background).toBe(
-      cssDeclarations(".canvas-block__comment-marker:hover").background,
+  it("names Share by a title a person can see when only the public links stand in it", async () => {
+    const client = createCanvasClient(readyVersion, undefined, {
+      publicShares: vi.fn(async () => ({
+        schemaVersion: 1,
+        kind: "canvas-public-share-list",
+        canvasId: quarterlyCanvasId,
+        enabled: false,
+        serviceUrl: "https://canvas.octant.sh",
+        shares: [],
+      })),
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+
+    // No share panel is drawn, so the dialog draws the title itself: the
+    // name it is called by resolves to words on the screen, and it points at
+    // no description that is not there.
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(within(dialog).getByRole("heading", { name: "Share" })).toHaveAttribute(
+      "id",
+      dialog.getAttribute("aria-labelledby"),
     );
-    expect(focus.background).toBe("var(--oct-fill-2)");
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+    expect(await within(dialog).findByTestId("canvas-public-links-off")).toBeInTheDocument();
+  });
+
+  it("leaves a block's comment marker to the ghost button's hover fill and focus ring", () => {
+    // Focus shows the marker; the shared ghost button draws its fill and ring,
+    // so the canvas stylesheet paints neither.
+    const focus = cssDeclarations(".canvas-block__comment-marker:focus-visible");
+    expect(focus.opacity).toBe("1");
+    expect(focus.background).toBeUndefined();
+    expect(cssDeclarations(".canvas-block__comment-marker:hover", canvasCss, false)).toEqual({});
   });
 
   it("holds Compare until a version just picked has loaded, then compares that version", async () => {
