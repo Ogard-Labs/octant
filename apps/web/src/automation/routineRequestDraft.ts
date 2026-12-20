@@ -266,12 +266,16 @@ function zoneOffsetMs(instantMs: number, timeZone: string): number {
  * instruction the host has already carried out.
  */
 function withoutSchedulePhrase(text: string): string {
-  const stripped = text
-    .replace(
-      /^\s*(every\s+\d*\s*(minute|minutes|hour|hours|day|days|weekday|weekdays|weekend|weekends|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening)s?|daily|tomorrow|today)\b/i,
-      "",
-    )
-    .replace(/^\s*(morning|evening)\b/i, "")
+  const afterWhen = text.replace(
+    /^\s*(every\s+\d*\s*(minute|minutes|hour|hours|day|days|weekday|weekdays|weekend|weekends|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening)s?|daily|tomorrow|today)\b/i,
+    "",
+  );
+  // A part of the day is the schedule's only after a word that says when
+  // ("tomorrow morning", "every Monday evening"). At the request's own start
+  // it is the work's: "Morning standup notes every day at 9:00".
+  const afterPartOfDay =
+    afterWhen === text ? afterWhen : afterWhen.replace(/^\s*(morning|evening)\b/i, "");
+  const stripped = afterPartOfDay
     .replace(/^\s*(at\s+\d{1,2}(?::\d{2})?\s*(am|pm)?)\b/i, "")
     .replace(/^[\s,;:-]+/, "");
   return stripped.length === 0 ? text.trim() : stripped.trim();

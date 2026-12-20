@@ -149,6 +149,16 @@ describe("drafting a routine from a plain-English request", () => {
     ).toBeUndefined();
   });
 
+  it("keeps a part of the day that opens the work itself", () => {
+    const draft = draftRoutineFromRequest("Morning standup notes every day at 9:00", context);
+
+    expect(draft.prompt).toBe("Morning standup notes every day at 9:00");
+    expect(draft.name).toBe("Morning standup notes every day at 9:00");
+    expect(draftRoutineFromRequest("Evening digest of new issues", context).prompt).toBe(
+      "Evening digest of new issues",
+    );
+  });
+
   it("asks for a schedule rather than guessing one it could not read", () => {
     const draft = draftRoutineFromRequest("Keep an eye on the deploy queue", context);
 
