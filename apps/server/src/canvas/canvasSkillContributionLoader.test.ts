@@ -10,10 +10,12 @@ import { canvasLookDesignSystem } from "@octant/domain";
 import { createCanvasSkillContributionResolver } from "./canvasSkillContributionResolver";
 import {
   canvasSkillItemId,
+  canvasSkillLeftOutReporter,
   canvasSkillTrustFactsFromRecord,
   createCanvasSkillContributionLookup,
   offeredCanvasDocumentRecipes,
   offeredCanvasSkillLooksAndTemplates,
+  type CanvasSkillLeftOutReport,
 } from "./canvasSkillContributionLoader";
 
 const digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
@@ -518,6 +520,37 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
         entry.what,
       ).toBeDefined();
     }
+  });
+
+  it("reports each entry it leaves out once, by skill and reason, never by what it holds", () => {
+    const reports: CanvasSkillLeftOutReport[] = [];
+    const reportOnce = canvasSkillLeftOutReporter((entry) => reports.push(entry));
+    const typo = {
+      ...harbour,
+      id: "typo",
+      brand: { ...harbour.brand, "colour-primary": "#0f0f0f" },
+    };
+    const skills = [
+      record({
+        canvasContribution: offering({
+          looks: [typo, harbour, harbour],
+          templates: [{ ...brief, id: "newer", schemaVersion: CANVAS_SCHEMA_VERSION + 1 }],
+        }),
+      }),
+    ];
+    const offers = offeredCanvasSkillLooksAndTemplates(skills);
+    expect(reportOnce(offers)).toBe(offers);
+    // The offers are read again for each listing; nothing is reported twice.
+    reportOnce(offeredCanvasSkillLooksAndTemplates(skills));
+    expect(reports).toEqual([
+      { skill: qualifiedId, kind: "look", index: 0, reason: "unreadable" },
+      { skill: qualifiedId, kind: "look", index: 2, id: "harbour", reason: "duplicate" },
+      { skill: qualifiedId, kind: "template", index: 0, reason: "unreadable" },
+    ]);
+    const logged = JSON.stringify(reports);
+    expect(logged).not.toContain("colour-primary");
+    expect(logged).not.toContain("#0f0f0f");
+    expect(logged).not.toContain(brief.title);
   });
 
   it("takes eight looks from one skill, and reads no more than thirty-two of its entries", () => {

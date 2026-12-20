@@ -34,6 +34,7 @@ import {
   canvasSkillTemplatesFromAdmitted,
   type AdmitCanvasSkillContributionInput,
   type CanvasSkillOfferLeftOut,
+  type CanvasSkillOfferLeftOutReason,
   type CanvasSkillTrustFacts,
 } from "@octant/plugin-host/canvas-skill-contributions";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";
@@ -163,6 +164,53 @@ export interface CanvasSkillOffers {
   readonly leftOut?: {
     readonly looks: ReadonlyArray<CanvasSkillOfferLeftOut>;
     readonly templates: ReadonlyArray<CanvasSkillOfferLeftOut>;
+  };
+}
+
+/** A look or template a skill listed and the host left out: who and why, never what it holds. */
+export interface CanvasSkillLeftOutReport {
+  /** The skill's qualified id. */
+  readonly skill: string;
+  readonly kind: "look" | "template";
+  /** Where it sits in the skill's list, from zero. */
+  readonly index: number;
+  /** Its id, when the host could read one. */
+  readonly id?: string;
+  readonly reason: CanvasSkillOfferLeftOutReason;
+}
+
+/**
+ * Hand each look or template the offers leave out to `report` once, by its
+ * skill, kind, place in the skill's list, id, and reason. The offers are read
+ * again for every listing, so without this one bad entry would be reported on
+ * each. What the entry holds, and what the host could not read in it, is never
+ * reported: that is the skill's text.
+ */
+export function canvasSkillLeftOutReporter(
+  report: (entry: CanvasSkillLeftOutReport) => void,
+): (offers: CanvasSkillOffers) => CanvasSkillOffers {
+  const reported = new Set<string>();
+  return (offers) => {
+    const kinds = [
+      ["look", offers.leftOut?.looks ?? []],
+      ["template", offers.leftOut?.templates ?? []],
+    ] as const;
+    for (const [kind, entries] of kinds) {
+      for (const entry of entries) {
+        const line: CanvasSkillLeftOutReport = {
+          skill: String(entry.qualifiedId),
+          kind,
+          index: entry.index,
+          ...(entry.id === undefined ? {} : { id: entry.id }),
+          reason: entry.reason,
+        };
+        const key = JSON.stringify(line);
+        if (reported.has(key)) continue;
+        reported.add(key);
+        report(line);
+      }
+    }
+    return offers;
   };
 }
 

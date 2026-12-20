@@ -576,7 +576,12 @@ may start from ([Canvas: Your looks and templates](canvas.md#your-looks-and-temp
   template it cannot read (an unknown token, a block kind, or a schema version
   newer than the host's) never withholds the skill's other looks, templates,
   recipes, layouts, or presentation rules, or its part in a refresh. The
-  host reads at most 32 entries of each kind from one skill.
+  host reads at most 32 entries of each kind from one skill. Because the
+  contribution's own decoder takes any entry in those lists, an author checks
+  each one with `decodeCanvasSkillLook` and `decodeCanvasSkillTemplate` from
+  `@octant/plugin-api/canvas-skill`, which hold it to the schema the host
+  reads it with, so a misspelt token fails for the author rather than going
+  missing.
 - **Looks and templates pass the person's checks.** `canvasSkillLooksFromAdmitted`
   and `canvasSkillTemplatesFromAdmitted` take each look and template of the
   admitted skills, skip one that takes the id of one of Octant's own looks or
@@ -589,7 +594,9 @@ may start from ([Canvas: Your looks and templates](canvas.md#your-looks-and-temp
   template's own schema version, and refuses a template with a recipe's
   title. What fails, and what is past a limit, is left out with its reason
   (`unreadable`, `duplicate`, `reserved`, `failed-checks`, or `over-limit`),
-  so one bad entry does not withhold the rest.
+  so one bad entry does not withhold the rest. The server logs each entry it
+  leaves out once, by its skill, kind, place in the list, id, and reason,
+  never what the entry holds.
 - **Nothing is kept for the skill.** Offered looks and templates are never
   journaled. The host re-reads them for each library listing under ids
   derived from the skill and the entry's own id, so turning the skill off,
