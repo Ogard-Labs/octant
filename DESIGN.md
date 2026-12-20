@@ -2946,7 +2946,9 @@ The kit is `settings/primitives.tsx`; contents are in
   **More** only where it has more to say than its sentence. An empty list or
   state is one grey line (`SettingsEmptyRow`) as the group's first row, at the
   row's inset in the row label's size, never a grey box under the section's
-  note. A notice about the section is `OctantAlert` at the group's width. A
+  note; in a fold that holds no rows it stands on the fold's content edge
+  under the fold's sentence (with its own inset added it stood 16px right of
+  that sentence). A notice about the section is `OctantAlert` at the group's width. A
   section's badge ("Experimental") follows its title, as a row's badge
   follows the row's label.
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
@@ -2967,7 +2969,9 @@ The kit is `settings/primitives.tsx`; contents are in
   row is off. A folded
   section's title reads at the row label's size and regular weight, as every
   other fold's does. A compact row is
-  36px, one line. The detail is one sentence; what the row has to say beyond it
+  36px, one line. The detail is one sentence, wrapped so no word stands alone
+  on its last line (with More beside it the sentence is inline and the page's
+  paragraph rule did not reach it); what the row has to say beyond it
   (the mechanism, an exception, the rest of a safety condition) waits behind
   **More**, a quiet disclosure at the end of the sentence's last line (it
   takes a line of its own only when the sentence fills the line), which opens

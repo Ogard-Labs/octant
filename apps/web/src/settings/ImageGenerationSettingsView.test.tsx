@@ -206,6 +206,10 @@ describe("ImageGenerationSettingsView", () => {
 
     await user.click(within(form).getByRole("button", { name: "Add image source" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a label.");
+    // Said under the label field, which is marked invalid until it changes.
+    const labelField = within(form).getByRole("textbox", { name: "Image source label" });
+    expect(labelField).toHaveAttribute("aria-invalid", "true");
+    expect(labelField).toHaveAccessibleDescription("Enter a label.");
     expect(onSettingsChange).not.toHaveBeenCalled();
 
     await user.type(within(form).getByRole("textbox", { name: "Image source label" }), "Recraft");

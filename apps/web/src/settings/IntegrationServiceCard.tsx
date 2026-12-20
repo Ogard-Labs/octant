@@ -1,10 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingsOutlineRegistration, SettingsSection } from "./primitives";
-
-/** The event a deep link sends to a closed fold that holds its row (see `revealSettingsAncestors`). */
-const SETTINGS_REVEAL_EVENT = "settings-reveal";
+import { SETTINGS_REVEAL_EVENT, SettingsOutlineRegistration, SettingsSection } from "./primitives";
 
 export interface IntegrationServiceCardProps {
   /** The anchor other surfaces link to, such as `settings-github`. */

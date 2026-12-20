@@ -1438,7 +1438,7 @@ function ProviderRow(props: ProviderRowProps) {
                   onValueChange={() => undefined}
                   selectionMode="action"
                   trigger={<Ellipsis aria-hidden="true" size={16} />}
-                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
                   triggerLabel={`More actions for ${name}`}
                   triggerTooltip="More actions"
                   value=""

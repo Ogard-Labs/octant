@@ -450,6 +450,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           problem={
             problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
           }
+          reason="Fill in all four fields."
           restoreFocus={appleOpener}
           submitDisabled={
             appleDraft.keyId.trim() === "" ||
@@ -520,6 +521,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           problem={
             problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
           }
+          reason="Paste the service account's JSON."
           restoreFocus={googleOpener}
           submitDisabled={googleDraft.trim() === ""}
           submitLabel={status.android ? "Replace service account" : "Store service account"}

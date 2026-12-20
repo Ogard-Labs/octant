@@ -906,7 +906,7 @@ describe("SettingsView", () => {
     });
     expect(screen.getByRole("heading", { level: 1, name: "Computer use" })).toBeVisible();
     expect(
-      screen.getByRole("group", { name: "Check device tools for updates setting" }),
+      screen.getByRole("group", { name: "Device tools update check setting" }),
     ).toHaveAttribute("data-focused", "true");
     // Each row on the page has a name no other row has.
     const names = screen.getAllByTestId("setting-row").map((row) => row.getAttribute("aria-label"));

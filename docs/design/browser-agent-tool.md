@@ -921,7 +921,7 @@ runs, not when it was recorded.
   They are not in a thread export, the host-wide data export that embeds one,
   or replica sync: those carry a thread's and a Canvas's records, and a Project's
   Browser records (profiles, approvals) travel in none of them.
-- **The person's view.** Settings › Data & storage › Browser flows lists every
+- **The person's view.** Settings › Browser › Browser flows lists every
   Project's flows with step count and first address and deletes one after a
   confirmation, from a local window or a person-paired device (`/api/browser/flows`;
   maintainer decision, 2026-11-12; built under

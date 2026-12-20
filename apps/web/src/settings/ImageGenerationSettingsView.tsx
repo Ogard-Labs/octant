@@ -382,7 +382,19 @@ function CustomImageSourceForm(props: {
   readonly onClose: () => void;
 }) {
   const fieldId = useId();
-  const [problem, setProblem] = useState<string | undefined>(undefined);
+  // A wrong or missing value is said under its own field, which is marked
+  // invalid until it changes.
+  const [problem, setProblem] = useState<
+    { readonly field: "label" | "provider" | "model"; readonly text: string } | undefined
+  >(undefined);
+  const invalid = (field: "label" | "model") =>
+    problem?.field === field
+      ? { "aria-describedby": `${fieldId}-${field}-error`, "aria-invalid": true as const }
+      : {};
+  const fieldError = (field: "label" | "provider" | "model") =>
+    problem?.field === field ? (
+      <OctantFieldError id={`${fieldId}-${field}-error`}>{problem.text}</OctantFieldError>
+    ) : null;
   const options = props.eligible.map((instance) => ({
     id: String(instance.id),
     label: instance.displayName,
@@ -403,13 +415,7 @@ function CustomImageSourceForm(props: {
         props.onClose();
       }}
       open={props.open}
-      problem={
-        problem === undefined ? undefined : (
-          <OctantFieldError className="provider-settings__field-guidance">
-            {problem}
-          </OctantFieldError>
-        )
-      }
+      reason="Add an OpenAI-compatible custom endpoint first."
       submitDisabled={!canAdd}
       submitLabel="Add image source"
       title="Add image source"
@@ -418,19 +424,22 @@ function CustomImageSourceForm(props: {
         const trimmedProviderId = resolvedProviderId.trim();
         const trimmedModelId = modelId.trim();
         if (trimmedLabel.length === 0) {
-          setProblem("Enter a label.");
+          setProblem({ field: "label", text: "Enter a label." });
           return;
         }
         if (trimmedLabel.length > MAX_LABEL_LENGTH) {
-          setProblem(`The label must be ${MAX_LABEL_LENGTH} characters or fewer.`);
+          setProblem({
+            field: "label",
+            text: `The label must be ${MAX_LABEL_LENGTH} characters or fewer.`,
+          });
           return;
         }
         if (trimmedProviderId.length === 0) {
-          setProblem("Choose a provider.");
+          setProblem({ field: "provider", text: "Choose a provider." });
           return;
         }
         if (trimmedModelId.length === 0) {
-          setProblem("Enter a model ID.");
+          setProblem({ field: "model", text: "Enter a model ID." });
           return;
         }
         const isDuplicate = props.existing.some(
@@ -439,7 +448,10 @@ function CustomImageSourceForm(props: {
             String(source.modelId) === trimmedModelId,
         );
         if (isDuplicate) {
-          setProblem("This provider and model is already a custom image source.");
+          setProblem({
+            field: "model",
+            text: "This provider and model is already a custom image source.",
+          });
           return;
         }
         setProblem(undefined);
@@ -456,41 +468,58 @@ function CustomImageSourceForm(props: {
         <OctantFieldLabel htmlFor={`${fieldId}-label`}>Label</OctantFieldLabel>
         <OctantInput
           aria-label="Image source label"
+          {...invalid("label")}
           className="window-no-drag"
           id={`${fieldId}-label`}
           maxLength={MAX_LABEL_LENGTH}
           name="label"
-          onChange={(event) => setLabel(event.currentTarget.value)}
+          onChange={(event) => {
+            setLabel(event.currentTarget.value);
+            if (problem?.field === "label") setProblem(undefined);
+          }}
           placeholder="Recraft"
           spellCheck={false}
           value={label}
         />
+        {fieldError("label")}
       </OctantField>
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
         <OctantSelectField
           aria-label="Image source provider"
+          {...(problem?.field === "provider"
+            ? { "aria-describedby": `${fieldId}-provider-error` }
+            : {})}
           className="settings-view__select window-no-drag"
           disabled={!canAdd}
           id={`${fieldId}-provider`}
           name="providerInstanceId"
-          onValueChange={setProviderInstanceId}
+          onValueChange={(value) => {
+            setProviderInstanceId(value);
+            if (problem?.field !== "label") setProblem(undefined);
+          }}
           options={canAdd ? options : [{ id: "", label: "No eligible provider" }]}
           value={resolvedProviderId}
         />
+        {fieldError("provider")}
       </OctantField>
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-model`}>Model</OctantFieldLabel>
         <OctantInput
           aria-label="Image source model"
+          {...invalid("model")}
           className="window-no-drag"
           id={`${fieldId}-model`}
           name="modelId"
-          onChange={(event) => setModelId(event.currentTarget.value)}
+          onChange={(event) => {
+            setModelId(event.currentTarget.value);
+            if (problem?.field === "model") setProblem(undefined);
+          }}
           placeholder="Any model ID the endpoint accepts"
           spellCheck={false}
           value={modelId}
         />
+        {fieldError("model")}
       </OctantField>
     </SettingsFormDialog>
   );

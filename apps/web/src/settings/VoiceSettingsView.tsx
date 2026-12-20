@@ -676,7 +676,11 @@ type SpeechEndpointFormProps = {
  * from its row: the row says what is set, and the form waits until asked for.
  */
 function SpeechEndpointForm(props: SpeechEndpointFormProps) {
-  const [problem, setProblem] = useState<string | undefined>(undefined);
+  // A missing value is said under its own field, which is marked invalid
+  // until it changes.
+  const [problem, setProblem] = useState<
+    { readonly field: "provider" | "model" | "voice"; readonly text: string } | undefined
+  >(undefined);
   const fieldId = useId();
   const label = props.direction === "transcription" ? "Transcription" : "Speech";
   const modelPresets =
@@ -709,6 +713,17 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
     setProblem(undefined);
     props.onClose();
   };
+  const clear = (field: "provider" | "model" | "voice") => {
+    if (problem?.field === field) setProblem(undefined);
+  };
+  const invalid = (field: "provider" | "model" | "voice") =>
+    problem?.field === field
+      ? { "aria-describedby": `${fieldId}-${field}-error`, "aria-invalid": true as const }
+      : {};
+  const fieldError = (field: "provider" | "model" | "voice") =>
+    problem?.field === field ? (
+      <OctantFieldError id={`${fieldId}-${field}-error`}>{problem.text}</OctantFieldError>
+    ) : null;
 
   return (
     <SettingsFormDialog
@@ -724,15 +739,15 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         const modelId = String(data.get("modelId") ?? "").trim();
         const voice = String(data.get("voice") ?? "").trim();
         if (providerInstanceId.length === 0) {
-          setProblem("Choose a provider.");
+          setProblem({ field: "provider", text: "Choose a provider." });
           return;
         }
         if (modelId.length === 0) {
-          setProblem("Enter a model ID.");
+          setProblem({ field: "model", text: "Enter a model ID." });
           return;
         }
         if (props.direction === "synthesis" && voice.length === 0) {
-          setProblem("Enter a voice.");
+          setProblem({ field: "voice", text: "Enter a voice." });
           return;
         }
         setProblem(undefined);
@@ -747,13 +762,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         }
       }}
       open={props.open}
-      problem={
-        problem === undefined ? undefined : (
-          <OctantFieldError className="provider-settings__field-guidance">
-            {problem}
-          </OctantFieldError>
-        )
-      }
+      reason={`No provider you use offers ${label === "Speech" ? "speech" : "transcription"} yet.`}
       submitDisabled={!canSave}
       submitLabel={`Save ${label.toLowerCase()} endpoint`}
       title={`${label} endpoint`}
@@ -762,15 +771,20 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
         <OctantSelectField
           aria-label={`${label} provider`}
+          {...(problem?.field === "provider"
+            ? { "aria-describedby": `${fieldId}-provider-error` }
+            : {})}
           className="settings-view__select window-no-drag"
           defaultValue={currentInstanceId ?? selectOptions[0]?.id ?? ""}
           disabled={selectOptions.length === 0}
           id={`${fieldId}-provider`}
           name="providerInstanceId"
+          onValueChange={() => clear("provider")}
           options={
             selectOptions.length === 0 ? [{ id: "", label: "No eligible provider" }] : selectOptions
           }
         />
+        {fieldError("provider")}
       </OctantField>
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-model`}>Model</OctantFieldLabel>
@@ -778,11 +792,14 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           aria-label={`${label} model`}
           className="window-no-drag"
           defaultValue={props.current?.modelId === undefined ? "" : String(props.current.modelId)}
+          {...invalid("model")}
           id={`${fieldId}-model`}
           name="modelId"
+          onChange={() => clear("model")}
           placeholder={modelPresets[0]}
           spellCheck={false}
         />
+        {fieldError("model")}
       </OctantField>
       {props.direction === "synthesis" ? (
         <OctantField>
@@ -791,11 +808,14 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
             aria-label="Speech voice"
             className="window-no-drag"
             defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
+            {...invalid("voice")}
             id={`${fieldId}-voice`}
             name="voice"
+            onChange={() => clear("voice")}
             placeholder={SPEECH_SYNTHESIS_VOICE_PRESETS[0]}
             spellCheck={false}
           />
+          {fieldError("voice")}
         </OctantField>
       ) : null}
     </SettingsFormDialog>

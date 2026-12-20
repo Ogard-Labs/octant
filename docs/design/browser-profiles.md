@@ -52,8 +52,8 @@ additional named account profiles on the same host:
 
 ### Named account profiles
 
-A person at a local window creates an account profile in Settings → Data &
-privacy → Browser profiles and gives it a label (1–80 characters, at most 64
+A person at a local window creates an account profile in Settings › Browser ›
+Named account profiles and gives it a label (1–80 characters, at most 64
 per host). The native owner assigns an immutable opaque identity and a separate
 persistent partition; labels are display text, never filesystem paths or grants.
 The native registry lives beside the host's profile stores, outside the journal
@@ -153,7 +153,7 @@ Missing or invalid native metadata refuses creation/use without removing stores.
 - On macOS, Chromium encrypts a persistent profile's cookies with a key it keeps
   in the login keychain. Octant adds no second encryption layer.
 - Profiles are declared in the host data map (the desktop app tells the host the
-  folder it keeps them in) and listed in Settings › Data & storage under
+  folder it keeps them in) and listed in Settings › Browser under
   "Browser profiles", each with its size. The size is the space the profile's
   folder occupies; the host never reads a cookie to produce it. The Personal
   profile is always listed; a Project profile is listed once it has a store, by
@@ -267,7 +267,7 @@ fill is implied. See [the credential boundary](credentials.md#linked-secret-stor
 A person can bring the sign-ins they already have in another browser on this Mac
 into one stored profile, so they do not sign in again.
 
-- **Only on the person's pick.** Settings › Data & storage › Browser profiles has
+- **Only on the person's pick.** Settings › Browser › Browser profiles has
   "Import cookies…" on each stored profile, and a stored profile's menu in the
   Browser toolbar offers the same "Import cookies…" action (pre-filling "One
   website only" with the open page's host when an HTTP(S) page is loaded). The
@@ -599,7 +599,7 @@ parent page is substituted.
 
 ### Background native ownership
 
-Settings > Data & storage > **Keep Browser available without windows** is a
+Settings › Browser › **Keep Browser available without windows** is a
 local-person host preference, off by default. Enabling it starts no task and
 upgrades no existing permission. A subsequent local session review states
 whether the permission can continue when windows close. Review and confirmation
@@ -782,7 +782,7 @@ page they are allowed on, including what the agent reads.
 
 ### Importing from another browser
 
-Settings › Data & storage › Browser extensions has "Import from another
+Settings › Browser › Browser extensions has "Import from another
 browser…" beside "Install extension…".
 
 - **Which browsers.** Chromium-family browsers (Chrome, Chromium, Brave, Edge,
@@ -896,7 +896,7 @@ work without it, and takes no extension-support package:
   button carries a count badge, and the site approval card says so ("2
   extensions are on in this profile and can read what the agent reads"),
   because they can read and change what the agent sees.
-- Settings has a Browser extensions list under Data & storage, beside Browser
+- Settings has a Browser extensions list on its Browser page, beside Browser
   profiles: each extension with its version, where it is enabled, Enable per
   profile, and Remove.
 

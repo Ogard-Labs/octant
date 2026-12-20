@@ -1614,7 +1614,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("managed-tools-update-check"),
-          label: "Check device tools for updates",
+          label: "Device tools update check",
           scope: "host",
           keywords: "check updates device tools simulator emulator serve-sim serve-avd",
         },

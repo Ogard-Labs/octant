@@ -59,7 +59,6 @@ import { HostDataMapView } from "./HostDataMap";
 import { HostValueRows } from "./HostValueRows";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
-import "./host-add-field-error.css";
 
 /**
  * The Settings host card for one local or headless

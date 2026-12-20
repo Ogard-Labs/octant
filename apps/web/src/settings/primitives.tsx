@@ -57,8 +57,12 @@ export function ScopeIndicator({ scope, id }: ScopeIndicatorProps) {
   );
 }
 
-/** Sent to a folded section so a deep link or an index link opens it. */
-const SETTINGS_REVEAL_EVENT = "settings-reveal";
+/**
+ * Sent to a folded section so a deep link or an index link opens it. A part
+ * that folds on its own (a Keybindings area, an integration's card) listens
+ * for it too.
+ */
+export const SETTINGS_REVEAL_EVENT = "settings-reveal";
 
 /**
  * Opens every closed disclosure and folded section that holds `element`, so a

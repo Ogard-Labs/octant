@@ -187,6 +187,10 @@ describe("VoiceSettingsView", () => {
     expect(within(form).queryByText("OpenAI Image")).toBeNull();
     await user.click(within(form).getByRole("button", { name: "Save transcription endpoint" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a model ID.");
+    // Said under the model field, which is marked invalid until it changes.
+    const model = within(form).getByRole("textbox", { name: "Transcription model" });
+    expect(model).toHaveAttribute("aria-invalid", "true");
+    expect(model).toHaveAccessibleDescription("Enter a model ID.");
     expect(onSettingsChange).not.toHaveBeenCalled();
 
     await user.type(

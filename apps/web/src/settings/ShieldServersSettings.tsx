@@ -250,10 +250,8 @@ function ServerForm(props: ServerFormProps) {
           </OctantAlert>
         )}
       </div>
+      {/* The answers end the form at the fields' edge, the acting one last. */}
       <div className="shield-servers__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
-          {editing === undefined ? "Add server" : "Save changes"}
-        </OctantButton>
         {editing === undefined && prefill === undefined ? null : (
           <OctantButton
             disabled={props.busy}
@@ -265,6 +263,9 @@ function ServerForm(props: ServerFormProps) {
             Cancel
           </OctantButton>
         )}
+        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
+          {editing === undefined ? "Add server" : "Save changes"}
+        </OctantButton>
       </div>
     </form>
   );
@@ -619,7 +620,7 @@ function ServerKey(props: {
 type Problem = { readonly scope: "account" | "project"; readonly message: string };
 
 /**
- * Settings › Servers: the servers a person registers with Octant Shield, each
+ * Settings › Permissions › Your servers: the servers a person registers with Octant Shield, each
  * with the profile that bounds what a thread may do there without asking, and
  * a Project that keeps a list of its own in their place. Only a local window
  * edits the registry; a refusal from the host is shown beside the form

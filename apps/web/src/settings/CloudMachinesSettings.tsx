@@ -63,7 +63,7 @@ function seen(at: string): string {
 }
 
 /**
- * Settings › Permissions › Servers: machines in the person's own cloud
+ * Settings › Permissions › Your servers: machines in the person's own cloud
  * account. Absent when no cloud machine plugin is offered and nothing is on
  * record, and when this host refuses the list, as it does for a restricted
  * device. Every act is the host's to allow; a refusal is shown as it arrived.
@@ -166,6 +166,17 @@ export function CloudMachinesSettings(props: {
     size.trim() !== "" &&
     region.trim() !== "" &&
     (apiKey.trim() !== "" || credentialReference.trim() !== "");
+  // What Create machine waits for, the first missing value in the form's order.
+  const heldBecause =
+    name.trim() === ""
+      ? "Name the machine and its Project."
+      : !folder.trim().startsWith("/")
+        ? "Give the folder on the machine as a path from /."
+        : image.trim() === "" || size.trim() === "" || region.trim() === ""
+          ? "Fill in the image, size and region."
+          : apiKey.trim() === "" && credentialReference.trim() === ""
+            ? "Paste an API key or a saved reference."
+            : undefined;
 
   async function createMachine() {
     if (!ready || chosenTarget === undefined) return;
@@ -403,6 +414,7 @@ export function CloudMachinesSettings(props: {
               </OctantAlert>
             )
           }
+          reason={heldBecause}
           restoreFocus={createOpener}
           submitDisabled={!ready}
           submitLabel={busy ? "Asking your provider…" : "Create machine"}

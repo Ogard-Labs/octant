@@ -8021,7 +8021,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(
         [...settings.querySelectorAll('[aria-live="polite"]')].some((region) =>
-          region.textContent?.includes("Native window bounds reset."),
+          region.textContent?.includes("Window size and position reset."),
         ),
       ).toBe(true),
     );

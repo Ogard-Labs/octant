@@ -276,14 +276,6 @@
 
 /* Reported capabilities are the rows of a card (the section's .setgroup), so
    the hairline between them comes from the card, inset from its edges. */
-.settings-view .host-settings__capabilities {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .settings-view .github-settings__capabilities {
   display: grid;
   gap: 0;
@@ -412,11 +404,6 @@
   padding: var(--oct-space-3) var(--oct-space-4);
 }
 
-.settings-view .integration-card__mark {
-  flex: 0 0 auto;
-  color: var(--oct-fg);
-}
-
 .settings-view .integration-card__text {
   display: grid;
   flex: 1 1 auto;
@@ -475,9 +462,9 @@
   width: min(440px, calc(100vw - 2 * var(--oct-space-6)));
 }
 
+/* The fields start where the shared title block ends, 8px under it. */
 .settings-form-dialog__fields {
   gap: var(--oct-space-3);
-  margin-top: var(--oct-space-3);
 }
 
 /* Text fields take the column; a checkbox or radio keeps its own size. */

@@ -21,6 +21,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
+  SETTINGS_REVEAL_EVENT,
   SettingRow,
   SettingsEmptyRow,
   SettingsFold,
@@ -28,7 +29,7 @@ import {
 } from "../settings/primitives";
 import { useKeybindings, type KeybindingController } from "./useKeybindings";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import "../theme/theme-transfer.css";
+import "../settings/settings-json-block.css";
 import "./keybinding-settings.css";
 
 type KeybindingAction = (typeof OCTANT_KEYBINDING_ACTIONS)[number];
@@ -308,7 +309,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
             {/* The one JSON block of Settings, as Appearance's theme file draws
                 it: the label over a monospace field, its error line under the
                 field, and the answers ending on the content edge. */}
-            <div className="settings-view__theme-transfer">
+            <div className="settings-json-block">
               <SettingRow
                 focused={props.jsonFocused === true}
                 label="Keybindings JSON"
@@ -411,6 +412,3 @@ function FilteredArea(props: {
     </div>
   );
 }
-
-/** The event `revealSettingsAncestors` sends to a closed section on a link's way in. */
-const SETTINGS_REVEAL_EVENT = "settings-reveal";

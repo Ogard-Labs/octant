@@ -1142,7 +1142,7 @@ hop still signs in to its jump host with their own agent. A configured
 `IdentityFile` cannot be cleared from the command line (OpenSSH adds it to the
 list), so it may still be tried, only after the kept key.
 
-**Who may.** In Settings › Permissions › Servers a registered server's row
+**Who may.** In Settings › Permissions › Your servers a registered server's row
 offers **Make this an Octant computer**. The host decides on its own route
 (`/api/shield/servers/member-install`): a window on this computer, or a device
 its own person paired, journaled as that device. A device the hub's roster

@@ -400,7 +400,7 @@ export interface SettingsViewProps {
   /** Settings › Permissions › Safe networks; absent where the host has no such route. */
   readonly safeNetworksClient?: SafeNetworksClient;
   readonly secretStoresClient?: SecretStoresClient;
-  /** Settings › Permissions › Servers; absent off this computer. */
+  /** Settings › Permissions › Your servers; absent off this computer. */
   readonly shieldServersClient?: ShieldServersClient;
   /** Settings › Skills & Extensions › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;

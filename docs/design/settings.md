@@ -144,7 +144,7 @@ it. The rules are in
 rows' places on General and Providers & Models open them here.
 Each account's row is the Settings fold (`SettingsFold`), its state at the row's end in the meta
 ink; drawn as a compact row it was a filled pill, a second look for the one fold.
-**Computer use** holds the plugin switch, guided setup, driver updates, **Remembered approvals**, one group of two fold rows, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget** and **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget** (each opens when it holds one, and as two folded cards of their own they were a second fold look), and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships, each named for what it is (**iOS Simulator stream**, **Android emulator stream**) with its package in the row's sentence. An update row's answer ("Up to date", each tool's state) reads under the row's name and only its check stands at its end, so the name keeps the row's width: **Check for updates** for the driver and **Check device tools** for the device tools, because one name on two buttons that check different things read as the same action twice; how updates are verified is the automatic-updates row's More. Under **Desktops that bill you**, **Monthly cap** is the shared number field in whole dollars with `USD` in its unit slot, 88px and right-aligned like every number in Settings; it offers 50 while billed desktops are off. Until the host answers, and in a window it does not answer, the row has no field or buttons and the line under it says why, so nothing stands disabled without a reason. When no Cua daemon is detected, the **Cua Spaces** row ends in **Get Cua Spaces**, the ordinary row button, as **Check for updates** is, with the glyph for a page that opens outside Octant; bare link text there read as a stray word.
+**Computer use** holds the plugin switch, guided setup, driver updates, **Remembered approvals**, one group of two fold rows, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget** and **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget** (each opens when it holds one, and as two folded cards of their own they were a second fold look), and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships, each named for what it is (**iOS Simulator stream**, **Android emulator stream**) with its package in the row's sentence. An update row's answer ("Up to date", each tool's state) reads under the row's name and only its check stands at its end, so the name keeps the row's width: **Update check** ending in **Check for updates** for the driver and **Device tools update check** ending in **Check device tools** for the device tools, because one name on two buttons that check different things read as the same action twice, and a row named "Check device tools for updates" over its **Check device tools** said it twice; how updates are verified is the automatic-updates row's More. Under **Desktops that bill you**, **Monthly cap** is the shared number field in whole dollars with `USD` in its unit slot, 88px and right-aligned like every number in Settings; it offers 50 while billed desktops are off. Until the host answers, and in a window it does not answer, the row has no field or buttons and the line under it says why, so nothing stands disabled without a reason. When no Cua daemon is detected, the **Cua Spaces** row ends in **Get Cua Spaces**, the ordinary row button, as **Check for updates** is, with the glyph for a page that opens outside Octant; bare link text there read as a stray word.
 **Integrations** opens on web search (the data policy, then the backends) and
 then draws one card per service an enabled plugin contributes, GitHub, then
 GitLab, then Linear. A card is headed by the service's name and says in one
@@ -807,13 +807,22 @@ inside a section. Everything inside takes the card's 16px inset, including
 content that is not a row. A setting's form that a row opens on demand (an
 endpoint for speech or transcription, a custom image source, an agent grant, a
 cloud machine) opens in a dialog with its fields in one column and its acting
-button last, so the page keeps its rows. A row's small add form (Add folder,
+button last, so the page keeps its rows. That dialog (`SettingsFormDialog`) is
+on the shared title block and footer: the reason a held acting answer waits
+stands at the footer's leading edge, a wrong or missing value is one red line
+under its own field, and only a refusal of the whole answer (the computer said
+no, a save failed) stands above the answers; it drew its own title and said
+every problem in one line under the last field. A row's small add form (Add folder,
 Block a tool, Let a credential through, a service address) is
 `SettingsAddField` in the row's control slot: the row's title and description
 keep the start, and the field (at the controls' 180px), a select when the entry
 needs one (180px, as every select in Settings; sized to its choice a provider
 select stood 121px wide) and the button sit on one line at the row's end, ending on the
-content edge, with a refused entry's reason under them. A form with more than
+content edge, with a refused entry's reason under them: one red line as wide as
+the line, starting at the field's edge, while the row's name and sentence keep
+the row's top (left to its own width the reason stood 0px wide, one word to a
+line, and the name sank to the middle of the row). A path or address the field
+can never hold is that line, never a notice under the section. A form with more than
 two fields opens in `SettingsFormDialog` instead. Stacked under the row or
 running the card's width, these forms read as a page of their own dropped into
 a list of rows. Keybindings have their own
@@ -920,7 +929,10 @@ drew one control two ways. Appearance's **Theme file**, alone in its group, is
 this fold too, its sentence moved to the section's note: a 70px drill-in row with
 a trailing chevron was one more look of a fold. What it opens follows under a
 hairline at the group's inset, its buttons at the end with **Import theme JSON**
-last as the acting one. A pasted theme that is refused (not JSON, too large or
+last as the acting one. The four stand on one line on a wide window and break
+two and two on a narrow one, never three and one: the theme's two are drawn
+as **Export theme** and **Import theme** under the row **Theme JSON** and keep
+the whole phrase as their names. A pasted theme that is refused (not JSON, too large or
 not a theme) says why in one red line under the field, which is marked invalid,
 until the text changes; it said nothing.
 Opened, the Theme file ends at the group's 16px inset under its buttons: the import note's status

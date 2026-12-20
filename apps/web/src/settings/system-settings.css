@@ -140,14 +140,10 @@
   margin: 0;
 }
 
-/* An empty list's line under a sentence, in that block or in a fold that
-   holds no rows, adds no inset of its own: the block or the fold already pads
-   to the content edge, and with the shared line's 16px it stood a step right
-   of the sentence above it. */
-#settings-permissions .shield-servers__block > .setempty,
-:is(#settings-permissions, #settings-computer-use)
-  .setfold__body:not(:has(> :is(.setrow, .setgroup)))
-  > .setempty {
+/* An empty list's line under a sentence in that block adds no inset of its
+   own: the block already pads to the content edge (a fold that holds no rows
+   does the same for its line in settings.css). */
+#settings-permissions .shield-servers__block > .setempty {
   min-height: 0;
   padding: 0;
 }
@@ -169,18 +165,6 @@
 #settings-permissions .protected-files__all {
   padding: 0;
   list-style: none;
-}
-
-/* A refusal under an add line is as wide as the line and wraps under it,
-   and the row's name and sentence stay at its top. The shared error line gives
-   itself no width (`contain: inline-size`), so at the line's end it shrank
-   to one word a line, and the row's name sank to the middle of a tall row. */
-#settings-permissions .setadd > [data-slot="field-error"] {
-  justify-self: stretch;
-}
-
-#settings-permissions .setrow:has(> .setrow-control > .setadd > [data-slot="field-error"]) {
-  grid-template-rows: auto auto 1fr;
 }
 
 /* A field you type a name into and add is 180px on every row of the page,
