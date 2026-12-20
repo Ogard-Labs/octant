@@ -89,6 +89,19 @@ describe("a collection of project views", () => {
     expect(collectionRows(rows, collection, new Map([...views].slice(1)))).toEqual([rows[3]]);
     expect(collectionRows(rows, undefined, views)).toEqual([]);
   });
+  it("counts refreshed copies once while retaining the same thread id across modes and computers", () => {
+    const both = new Map(views);
+    both.set("studio", {
+      hidden: { projects: [], activity: [] },
+      filters: [{ id: "a", name: "Website", mode: "all", projectIds: ["private"] }],
+    });
+    const copies = rows.map((row) => ({ ...row, title: "Earlier copy" }));
+    expect(collectionRows([...rows, ...copies], collection, both)).toEqual([
+      rows[0],
+      rows[1],
+      rows[3],
+    ]);
+  });
   it("drops a collection when its computer is forgotten or replaced, even under the same host ID", () => {
     const stored = JSON.stringify([
       {

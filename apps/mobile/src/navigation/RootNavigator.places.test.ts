@@ -34,6 +34,7 @@ const context = vi.hoisted(() => {
     navigation:
       undefined as import("../appearance/AppearanceStore").AppearancePreferences["navigation"],
     rows: [] as ReadonlyArray<unknown>,
+    older: new Map<string, ReadonlyArray<MobileInboxRow>>(),
     projects: [] as ReadonlyArray<{ readonly projectId: string; readonly name: string }>,
     shortcut: undefined as NativeKeyboardScopeProps["onShortcut"],
     accessReason: undefined as string | undefined,
@@ -51,7 +52,25 @@ const transcriptSearch = vi.hoisted(() =>
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   searchMobileTranscripts: transcriptSearch,
-  listAllHostsMobileInbox: async () => ({ rows: context.rows, failures: [] }),
+  listAllHostsMobileInbox: async (
+    _transports: ReadonlyArray<MobileRemoteTransport>,
+    options: { readonly onHost?: (answer: unknown) => void },
+  ) => {
+    for (const [hostId, older] of context.older) {
+      options.onHost?.({
+        hostId,
+        modes: "all",
+        rows: context.rows.filter((row) => (row as MobileInboxRow).hostId === hostId),
+        olderSettled: { count: older.length, before: "cursor" },
+      });
+    }
+    return { rows: context.rows, failures: [] };
+  },
+  readMobileThreadPage: async ({ hostId }: MobileRemoteTransport) => {
+    const rows = context.older.get(hostId);
+    context.older.delete(hostId);
+    return { rows };
+  },
   readMobileHostInbox: async ({ hostId }: MobileRemoteTransport) => ({
     hostId,
     modes: "all",
@@ -398,6 +417,7 @@ beforeEach(() => {
   context.accessReason = undefined;
   context.placement = undefined;
   context.created = undefined;
+  context.older.clear();
   context.rows = [
     row("code", { live: "working" }),
     row("work", { mode: "work" }),
@@ -756,6 +776,61 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-view-computer")?.textContent).toBe("Laptop");
     } finally {
       act(() => livePlaceListState.threads.keep({ project: "all" }));
+    }
+  });
+
+  it("reaches a saved view's first match on an older page and follows edits by ID", async () => {
+    let mode = "work";
+    const paired: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async ({ path }) => {
+        if (path === "/api/remote/auth/device") return pairedDevice(studio);
+        if (path !== SHELL_SETTINGS_PATH) return Response.json({});
+        return Response.json({
+          version: 4,
+          settings: {
+            ...defaultShellSettings(),
+            mobileThreadViews: {
+              filters: [{ id: laptop, name: "Focus", mode, projectIds: [] }],
+              hidden: { projects: [], activity: [] },
+            },
+          },
+        });
+      },
+    };
+    context.session = {
+      ...session,
+      inboxHostFilter: studio,
+      transports: [paired, transport(laptop)],
+      hosts: session.hosts.map((h) => ({ ...h, keyId: "restored-view" })),
+      health: session.hosts.map((h) => ({ hostId: h.hostId, kind: "ready" })),
+    };
+    context.rows = [row("code", { completedAt: "2026-01-03T00:00:00.000Z" })];
+    context.older.set(studio, [
+      row("work", { mode: "work", completedAt: "2026-01-02T00:00:00.000Z" }),
+    ]);
+    context.older.set(laptop, [row("other", { mode: "work", hostId: laptop })]);
+    const previous = livePlaceListState.threads.read();
+    livePlaceListState.threads.keep({
+      saved: { hostId: studio, id: laptop, name: "Earlier name" },
+    });
+    try {
+      await render();
+      expect(seen("mobile-threads-show-older-settled")?.textContent).toBe("Show older settled");
+      await press("mobile-threads-show-older-settled");
+      expect([...context.older.keys()]).toEqual([laptop]);
+      expect(seen("mobile-threads-show-older-settled")).toBeUndefined();
+      expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+      expect(seen("mobile-home-thread-row-code-code")).toBeUndefined();
+      mode = "code";
+      await press("mobile-thread-views-open");
+      await press("mobile-sheet-close");
+      expect(seen("mobile-home-thread-row-work-work")).toBeUndefined();
+      expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")?.textContent).toBe("code");
+    } finally {
+      act(() => livePlaceListState.threads.keep({ saved: undefined, folded: previous.folded }));
     }
   });
 

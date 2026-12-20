@@ -355,7 +355,10 @@ export const MOBILE_COPY = {
   attachFromLibrary: "Choose photo",
   attachFromFiles: "Choose file",
   needsAttention: "Needs you",
-  showOlderSettled: (count: number) => `Show older settled (${count.toLocaleString("en-US")})`,
+  showOlderSettled: (count?: number) =>
+    count === undefined
+      ? "Show older settled"
+      : `Show older settled (${count.toLocaleString("en-US")})`,
   archivedThreads: "Archived",
   archivedNone: "Nothing archived here. The archive is read on the computer.",
   archivedMore: "Load more",

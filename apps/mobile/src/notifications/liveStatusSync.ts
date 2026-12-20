@@ -1,6 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
-import { filterThreads } from "../inbox/threadFilters";
+import { matchesSavedThread } from "../inbox/threadFilters";
 import type {
   MobileThreadViews,
   LiveStatusCountsV1,
@@ -299,12 +299,8 @@ export function buildMobileWidgetSnapshot(input: {
       const name = input.threadTitlesForHost(hostId)
         ? checkedShortLabel(view.name, MAX_PROJECT_BYTES)
         : undefined;
-      const rows = filterThreads(input.rows, {
-        mode: view.mode,
-        hostId,
-        project: "all",
-        saved: { hostId, projectIds: view.projectIds },
-      });
+      const scope = { ...view, hostId };
+      const rows = input.rows.filter((row) => matchesSavedThread(row, scope));
       return [
         { id: hostId + ":" + view.id, ...(name ? { name } : {}), host: snapshotFor(host, rows) },
       ];
