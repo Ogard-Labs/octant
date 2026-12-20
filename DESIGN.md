@@ -866,6 +866,15 @@ interface size.
   the warning tone at its leading side and keeps its own text. Under forced
   colours each mark is drawn in system colours
   ([Canvas](docs/design/canvas.md#working-a-sheet)).
+- **A dashboard's filters** sit under its title as labelled pickers, the label
+  in muted ink beside each, and wrap rather than squeeze. A cell the filters
+  do not reach says so in a line of meta ink under it. **The rows behind a
+  category** open under the chart over a soft rule, captioned in muted ink
+  with a ghost Close, as a table whose row numbers are meta ink in tabular
+  numerals; a chart that opens them takes the pointer over its marks. **Small
+  multiples** are a grid of equal charts, each titled by its series in muted
+  ink and drawn in its series colour on one shared value axis
+  ([Canvas](docs/design/canvas.md#charts-and-dashboards)).
 - A title is never the size and weight of the text it heads. A fact in a list
   is its name in muted ink and its value in primary ink.
 

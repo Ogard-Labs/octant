@@ -364,6 +364,11 @@ export const CANVAS_INLINE_REFERENCES_SCHEMA_VERSION = 37;
 // declared version: every Canvas contract loads with the app, and the host
 // checks a document before it writes it.
 export const CANVAS_SHEET_TOOLS_SCHEMA_VERSION = 38;
+// Version 39 lets a dashboard name up to three of its sheet's columns as
+// filters, and a line, area, or bar chart draw each series as a small chart.
+// The domain policy refuses them under an older declared version, as it does
+// a sheet's tools.
+export const CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION = 39;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -1446,6 +1451,8 @@ export const CanvasChartBlock = Schema.Struct({
   ),
   /** Writes each bar's reading at its end. */
   valueLabels: Schema.optional(Schema.Literal(true)),
+  /** A line, area, or bar chart draws each series as a small chart, on shared axes. */
+  smallMultiples: Schema.optional(Schema.Literal(true)),
 })
 
   .check(
@@ -4029,6 +4036,13 @@ export const CanvasDashboardBlock = Schema.Struct({
   ),
   cells: Schema.NonEmptyArray(CanvasDashboardCell).check(
     Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS),
+  ),
+  /**
+   * Columns of the one sheet the cells' charts draw from, each a filter the
+   * reader sets; the policy refuses cells drawn from two sheets.
+   */
+  filters: Schema.optional(
+    Schema.NonEmptyArray(CanvasSpreadsheetColumn.fields.id).check(Schema.isMaxLength(3)),
   ),
 });
 export type CanvasDashboardBlock = typeof CanvasDashboardBlock.Type;

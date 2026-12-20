@@ -8,6 +8,7 @@ import {
   CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
   CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
+  CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_BAR_LIST_ROWS,
@@ -85,6 +86,7 @@ import {
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
+import { canvasDashboardSheets } from "./canvasDashboardFilters";
 import {
   canvasDashboardColumns,
   isCanvasDashboardCellKind,
@@ -219,6 +221,8 @@ export type CanvasPolicyRejectionCode =
   | "dashboard-cell-kind-refused"
   | "duplicate-dashboard-cell"
   | "dashboard-span-exceeds-columns"
+  | "dashboard-filter-refused"
+  | "dashboard-tools-version-refused"
   | "dangling-layout-child"
   | "repeated-layout-child"
   | "nested-layout-group"
@@ -1165,6 +1169,45 @@ function validateDashboards(definition: CanvasDefinition): void {
         );
       }
     }
+    if (block.filters !== undefined) validateDashboardFilters(block, definition);
+  }
+}
+
+/**
+ * A dashboard's filters are columns of the one sheet its charts draw from, so
+ * a reader's pick means the same rows in every chart it reaches. Charts drawn
+ * from no sheet, or from two, leave a filter nothing to agree on, and a column
+ * the sheet does not hold, or one named twice, filters nothing.
+ */
+function validateDashboardFilters(
+  block: Extract<CanvasDefinition["blocks"][number], { readonly kind: "dashboard" }>,
+  definition: CanvasDefinition,
+): void {
+  const sheets = canvasDashboardSheets(block, definition.blocks);
+  const [ref] = sheets;
+  if (ref === undefined || sheets.length > 1) {
+    reject(
+      "dashboard-filter-refused",
+      `Canvas dashboard ${block.blockId} has filters, so its charts must draw from one sheet; they draw from ${String(sheets.length)}.`,
+    );
+  }
+  const sheet = definition.blocks
+    .flatMap((candidate) =>
+      candidate.kind === "spreadsheet" && String(candidate.blockId) === ref.blockId
+        ? candidate.sheets
+        : [],
+    )
+    .find((candidate) => String(candidate.sheetId) === ref.sheetId);
+  const named = new Set<string>();
+  for (const columnId of block.filters ?? []) {
+    const id = String(columnId);
+    if (sheet?.columns.some((column) => String(column.id) === id) !== true || named.has(id)) {
+      reject(
+        "dashboard-filter-refused",
+        `Canvas dashboard ${block.blockId} filters by column ${id}, which its sheet does not hold or which it names twice.`,
+      );
+    }
+    named.add(id);
   }
 }
 
@@ -3011,6 +3054,27 @@ function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
   }
 }
 
+/**
+ * A dashboard's filters and a chart's small multiples need Canvas schema
+ * version 39. The policy refuses them under an older declared version, as it
+ * does a sheet's tools, so the contracts the window loads at start-up do not
+ * grow.
+ */
+function validateDashboardToolsVersion(definition: CanvasDefinition): void {
+  if (definition.schemaVersion >= CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION) return;
+  const block = definition.blocks.find(
+    (candidate) =>
+      (candidate.kind === "dashboard" && candidate.filters !== undefined) ||
+      (candidate.kind === "chart" && candidate.smallMultiples !== undefined),
+  );
+  if (block !== undefined) {
+    reject(
+      "dashboard-tools-version-refused",
+      `Canvas block ${block.blockId}: dashboard filters and small multiples require Canvas schema version ${String(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION)}.`,
+    );
+  }
+}
+
 export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const rawInspection = inspectCanvasPayload(input);
   if (rawInspection.maxDepth > CANVAS_MAX_DEPTH) {
@@ -3025,6 +3089,7 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
 
   const definition = decodeDefinitionOrReject(input);
   validateSpreadsheetSheetTools(definition);
+  validateDashboardToolsVersion(definition);
   const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
   const normalizedBlocks = hasSpreadsheet
     ? definition.blocks.map((block) =>

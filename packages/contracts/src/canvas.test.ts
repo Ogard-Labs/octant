@@ -63,6 +63,7 @@ import {
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
   CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
+  CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_TREEMAP_SCHEMA_VERSION,
@@ -2392,7 +2393,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(36);
     expect(CANVAS_INLINE_REFERENCES_SCHEMA_VERSION).toBe(37);
     expect(CANVAS_SHEET_TOOLS_SCHEMA_VERSION).toBe(38);
-    expect(CANVAS_SCHEMA_VERSION).toBe(38);
+    expect(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION).toBe(39);
+    expect(CANVAS_SCHEMA_VERSION).toBe(39);
   });
 
   it("recognises an inline reference to a Canvas or a thread, and nothing else", () => {
@@ -2594,6 +2596,51 @@ describe("tabs and columns layout groups", () => {
           }),
         ),
       ).toThrow();
+    });
+  });
+
+  describe("dashboard filters and small multiples at version 39", () => {
+    const chart = (schemaVersion: number, fields: Record<string, unknown> = {}) => ({
+      blockId: "regions",
+      schemaVersion,
+      kind: "chart" as const,
+      chartType: "line" as const,
+      title: "Every region grew",
+      series: [
+        { seriesId: "north", label: "North", points: [{ x: "Q1", y: 1 }] },
+        { seriesId: "south", label: "South", points: [{ x: "Q1", y: 2 }] },
+      ],
+      ...fields,
+    });
+    const board = (schemaVersion: number, fields: Record<string, unknown> = {}) => ({
+      blockId: "board",
+      schemaVersion,
+      kind: "dashboard" as const,
+      title: "Regions",
+      cells: [{ blockId: "regions" }],
+      ...fields,
+    });
+    const decode = (schemaVersion: number, blocks: ReadonlyArray<unknown>) =>
+      decodeCanvasDefinition({ ...definition, schemaVersion, blocks });
+
+    it("carries a chart's small multiples and a dashboard's filters", () => {
+      const blocks = [
+        chart(39, { smallMultiples: true }),
+        board(39, { filters: ["region", "month"] }),
+      ];
+      expect(decode(39, blocks).blocks).toEqual(blocks);
+    });
+
+    it("leaves refusing them under an older version to the domain policy", () => {
+      // canvasPolicy.test.ts refuses each under version 38.
+      expect(decode(38, [chart(38, { smallMultiples: true })]).blocks).toHaveLength(1);
+      expect(decode(38, [chart(38), board(38)]).blocks).toHaveLength(2);
+    });
+
+    it("refuses no filters, more than three, and small multiples set to false", () => {
+      expect(() => decode(39, [chart(39), board(39, { filters: [] })])).toThrow();
+      expect(() => decode(39, [chart(39), board(39, { filters: ["a", "b", "c", "d"] })])).toThrow();
+      expect(() => decode(39, [chart(39, { smallMultiples: false })])).toThrow();
     });
   });
 

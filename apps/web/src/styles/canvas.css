@@ -1172,6 +1172,73 @@
   overflow-x: auto;
 }
 
+/* A chart drawn from a sheet opens the rows behind a category under it. Its
+   marks keep the arrow, as every control does; the hand stays for links. The
+   table reads as the sheet's grid does, each row by its number on the sheet
+   in the meta ink. */
+
+.canvas-chart-drill {
+  margin-top: var(--oct-space-2);
+  border-top: 1px solid var(--oct-border-soft);
+  padding-top: var(--oct-space-2);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-chart-drill__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.canvas-chart-drill__caption {
+  margin: 0;
+  color: var(--oct-muted);
+}
+
+.canvas-chart-drill__scroll {
+  max-width: 100%;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.canvas-chart-drill__row-number {
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: inherit;
+}
+
+/* Small multiples: one small chart per series, in as many columns as the
+   domain's layout gives the width; the gap is that layout's 16px. */
+
+.canvas-chart__multiples {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-4);
+}
+
+.canvas-chart__multiples[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.canvas-chart__multiples[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.canvas-chart__multiples[data-columns="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.canvas-chart__multiple {
+  min-width: 0;
+}
+
+.canvas-chart__multiple-title {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
 /* System colours and dash patterns keep series apart when the palette is replaced. */
 
 @media (forced-colors: active) {

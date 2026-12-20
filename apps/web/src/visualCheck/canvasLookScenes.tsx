@@ -17,6 +17,7 @@ import {
   CANVAS_LOOK_BOARDS_SCENE,
   CANVAS_LOOK_PLANS_SCENE,
   CANVAS_SHEET_TOOLS_SCENE,
+  CANVAS_DASHBOARD_TOOLS_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -346,6 +347,73 @@ const SHEET_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
+/**
+ * A dashboard over one sheet: its filters at All under the title, a bar chart
+ * drawn from the sheet, a metric the filters do not reach, and a line chart
+ * of three regions drawn as small multiples on one axis.
+ */
+const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "orders",
+    kind: "spreadsheet",
+    title: "Orders",
+    sheets: [
+      {
+        sheetId: "q4",
+        name: "Q4",
+        columns: [
+          { id: "month", label: "Month", type: "text" },
+          { id: "region", label: "Region", type: "text" },
+          { id: "amount", label: "Amount", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Oct", "North", 120] },
+          { id: "r2", cells: ["Nov", "South", 260] },
+          { id: "r3", cells: ["Dec", "North", 180] },
+        ],
+      },
+    ],
+  },
+  {
+    ...base,
+    blockId: "by-month",
+    kind: "chart",
+    chartType: "bar",
+    title: "November sold most",
+    series: [],
+    sourceSheet: {
+      blockId: "orders",
+      sheetId: "q4",
+      categoryRange: "A1:A3",
+      series: [{ label: "Amount", valueRange: "C1:C3" }],
+    },
+  },
+  { ...base, blockId: "open", kind: "metric", label: "Open orders", value: 42 },
+  {
+    ...base,
+    blockId: "regions",
+    kind: "chart",
+    chartType: "line",
+    title: "Every region grew through the quarter",
+    smallMultiples: true,
+    series: ["North", "South", "East"].map((label, index) => ({
+      seriesId: label.toLowerCase(),
+      label,
+      points: ["Oct", "Nov", "Dec"].map((x, step) => ({ x, y: 40 + index * 25 + step * 18 })),
+    })),
+  },
+  {
+    ...base,
+    blockId: "board",
+    kind: "dashboard",
+    title: "Quarter orders",
+    columns: 2,
+    cells: [{ blockId: "by-month" }, { blockId: "open", span: 1 }, { blockId: "regions" }],
+    filters: ["region"],
+  },
+];
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -401,6 +469,14 @@ export const CANVAS_LOOK_RENDERERS = [
     render: () => <CanvasLookPair blocks={SHEET_BLOCKS} pair={FIGURE_PAIR} />,
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__totals')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DASHBOARD_TOOLS_SCENE,
+    render: () => <CanvasLookPair blocks={DASHBOARD_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-chart__multiples svg')();
       await facesLoaded();
     },
   },

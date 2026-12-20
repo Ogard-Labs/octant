@@ -1583,6 +1583,62 @@ describe("a public link's payload", () => {
     ]);
   });
 
+  it("starts a dashboard unfiltered and draws a chart's series together", () => {
+    const sheet = {
+      blockId: "orders",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Orders",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" as const },
+            { id: "north", label: "North", type: "number" as const },
+            { id: "south", label: "South", type: "number" as const },
+          ],
+          rows: [{ id: "r1", cells: ["Jan", 3, 4] }],
+        },
+      ],
+    };
+    const chart = {
+      blockId: "by-month",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart" as const,
+      chartType: "line" as const,
+      smallMultiples: true as const,
+      series: [],
+      sourceSheet: {
+        blockId: "orders",
+        sheetId: "q1",
+        categoryRange: "A1:A1",
+        series: [
+          { label: "North", valueRange: "B1:B1" },
+          { label: "South", valueRange: "C1:C1" },
+        ],
+      },
+    };
+    const board = {
+      blockId: "board",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "dashboard" as const,
+      title: "Orders",
+      cells: [{ blockId: "by-month" }],
+      filters: ["month"],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([sheet, chart, board]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    const shared = (blockId: string) =>
+      payload.blocks.find((block) => String(block.blockId) === blockId);
+    expect(shared("by-month")).not.toHaveProperty("smallMultiples");
+    expect(shared("board")).not.toHaveProperty("filters");
+    expect(shared("board")).toMatchObject({ cells: [{ blockId: "by-month" }] });
+  });
+
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {
     const look = {
       "color-scheme": "dark",

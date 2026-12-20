@@ -202,7 +202,11 @@ uses:
   first column without one ([Working a sheet](canvas.md#working-a-sheet)). A
   column's validation, banding, and data bars are the grid's tools and stay
   on the host, so a sheet of Canvas version 38 also leaves as version 36 and
-  the share version stays 23.
+  the share version stays 23;
+- a dashboard without its filters and a chart without its small multiples
+  ([Charts and dashboards](canvas.md#charts-and-dashboards)). A share starts
+  unfiltered and draws a chart's series together, so a block of Canvas
+  version 39 leaves as version 36 and the share version stays 23.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

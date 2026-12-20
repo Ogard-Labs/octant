@@ -342,7 +342,10 @@ it adds no field, and a share writes each reference as its name, so shares
 stay at version 23 with blocks up to Canvas version 36. Version 38 adds a
 sheet column's `validation` and `total` and a sheet's `banded` and `dataBars`
 ([Working a sheet](#working-a-sheet)); a share leaves them on the host and
-writes the totals as a row, so it stays at version 23 as well. A share keeps share
+writes the totals as a row, so it stays at version 23 as well. Version 39
+adds a dashboard's `filters` and a chart's `smallMultiples`
+([Charts and dashboards](#charts-and-dashboards)); a share starts unfiltered
+and draws a chart's series together, so it stays at version 23 too. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
 deterministic vector projection with stops and routes tables and no remote tile
@@ -1069,6 +1072,48 @@ tiles. Across every dashboard, tab, and column a block is placed at most once
 cells packed in that order, stopping at the first row the picture cannot hold
 whole), and the Markdown and HTML export (the title as a heading, then each
 placed block) all use it.
+
+From Canvas schema version 39 a dashboard may name `filters`: one to three
+column ids of the one sheet its charts draw from through `sourceSheet`. Each
+is a picker under the title that starts at All. Every chart drawn from that
+sheet then reads only the rows holding the picked values, its readings table
+follows, and every other cell says that the filters do not apply to it. What
+is picked is the reader's view and is never written, so the document, an
+export, and a share draw the dashboard unfiltered. The domain policy refuses
+filters over charts that draw from no sheet or from two, and a column the
+sheet does not hold or that is named twice (`dashboard-filter-refused`), and
+it, not the decode, refuses filters and small multiples in a document that
+declares an earlier version (`dashboard-tools-version-refused`), as it does a
+sheet's tools.
+`canvasDashboardFilters` in `packages/domain` reads a filter's values from the
+sheet as it computes now (at most 64, a blank cell as `(blank)`) and decides
+which rows a chart keeps; a filter reads rows, so it narrows a category range
+that runs down one column.
+
+Selecting a bar, a slice, or a horizontal bar of a chart drawn from a sheet,
+with the pointer or with Enter or Space on a mark, opens the rows behind that
+category in a table under the chart: every row whose category reads the same,
+with all of the sheet's columns as the grid formats them and each row's number
+on the sheet (`canvasChartDrill`). It counts categories over the rows a filter
+keeps, so a new filter closes it, and Close puts the chart back. It is view
+state too. A chart with its own readings has no rows behind it and opens
+nothing.
+
+From version 39 a line, area, or bar chart of two or more series may set
+`smallMultiples: true`. Each series is drawn as its own small chart under its
+name, in its own colour, on the value axis of the whole chart, so the heights
+compare across the grid; the legend still hides a series and drops its small
+chart. The pure layout `canvasChartSmallMultiples` takes as many columns as
+keep each chart at least 180 pixels wide, at most four and never more than
+there are series, with a 16-pixel gap. The screen runs it at the width it
+measured and the static export at its 560, so both draw the grid from the same
+arithmetic. A horizontal chart and the other types draw as one chart.
+
+`preview` reports what a reader of a chart would trip over
+(`canvasChartChecks`): a chart with no title stating its finding, more than six
+series on a chart other than a pie, donut, funnel, or sankey, and a pie or
+donut of more than six slices. A chart drawn from a sheet is checked as it
+reads from the sheet.
 The accessible table lists every reading: a funnel's stages with their share of
 the first stage and of the stage before, a radar's axes by series, and a
 sankey's flows with each one's share of its source. A pie or donut legend
@@ -3383,6 +3428,18 @@ keeps an import from adding an unmarked channel to an agent's context.
   the grid's selection, fills, clipboard, widths, and marks in
   `apps/web/src/canvas/blocks/SpreadsheetBlock.test.tsx`; and the visual
   check's `canvas-sheet-tools` scene.
+- Dashboards: filters, their values, and the rows they keep in
+  `packages/domain/src/canvasDashboardFilters.test.ts`; the rows behind a
+  category in `canvasChartDrill.test.ts`; the small-multiples layout in
+  `canvasChartSmallMultiples.test.ts` and the export's grid in
+  `apps/server/src/canvas/canvasExportChart.test.ts`; the chart checks in
+  `canvasChartChecks.test.ts` and `canvasPreviewWarnings.test.ts`; the
+  version-39 fields in `packages/contracts/src/canvas.test.ts`; the filter
+  refusals and the version-39 floor in `canvasPolicy.test.ts`; what a share leaves out in
+  `canvasSharePolicy.test.ts`; a filtered dashboard and a drill on screen in
+  `apps/web/src/canvas/blocks/DashboardBlock.test.tsx` and
+  `ChartBlock.test.tsx`; and the visual check's `canvas-dashboard-tools`
+  scene.
 - HTML import: the tier, what is taken out, and each refusal in
   `packages/domain/src/canvasHtmlImport.test.ts`; the route, its refusals,
   the create scope check, and a script-bearing page served only under the

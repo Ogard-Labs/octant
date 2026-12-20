@@ -7,6 +7,7 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
 } from "@octant/contracts/canvas";
+import { canvasChartChecks, type CanvasChartCheck } from "@octant/domain/canvas-chart-checks";
 import { layoutCanvasHorizontalBars } from "@octant/domain/canvas-chart-readings";
 import {
   canvasDashboardCellWidth,
@@ -151,7 +152,12 @@ export type CanvasPreviewWarning =
    * What a reader of a sheet would trip over: formula errors, by count and
    * cell, and a column named only by its letter or a placeholder.
    */
-  | CanvasSheetCheck;
+  | CanvasSheetCheck
+  /**
+   * What a reader of a chart would trip over: more than six series, a pie or
+   * donut of more than six slices, and no title stating the finding.
+   */
+  | CanvasChartCheck;
 
 /**
  * What the browser measured in the drawn design frames, as warnings, in the
@@ -265,6 +271,7 @@ export function canvasPreviewWarnings(
   }
   warnings.push(...canvasDocumentChecks(input.definition));
   warnings.push(...canvasSheetChecks(input.definition.blocks));
+  warnings.push(...canvasChartChecks(input.definition.blocks));
   return warnings;
 }
 

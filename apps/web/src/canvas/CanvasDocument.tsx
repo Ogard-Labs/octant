@@ -31,6 +31,7 @@ import { CanvasBlockRenderer, type CanvasAttachElementCallback } from "./blocks/
 import type { CanvasPreviewStressState } from "./canvasPreviewState";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
+import { DashboardFilterNote, DashboardFilters } from "./blocks/DashboardFilters";
 import { FlowBoard } from "./blocks/FlowBoard";
 import { DeckBlock } from "./blocks/DeckBlock";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
@@ -278,14 +279,24 @@ export function CanvasDocument({
       data-block-id={item.dashboard.blockId}
       data-block-kind="dashboard"
     >
-      <DashboardBlock
-        title={item.dashboard.title}
-        columns={item.columns}
-        cells={item.cells}
-        cellKey={(block) => String(block.blockId)}
-        cellKind={(block) => block.kind}
-        renderCell={(block) => blockSection(block)}
-      />
+      <DashboardFilters blocks={definition.blocks} dashboard={item.dashboard}>
+        {(filters) => (
+          <DashboardBlock
+            title={item.dashboard.title}
+            columns={item.columns}
+            cells={item.cells}
+            cellKey={(block) => String(block.blockId)}
+            cellKind={(block) => block.kind}
+            renderCell={(block) => (
+              <>
+                {blockSection(block)}
+                <DashboardFilterNote block={block} />
+              </>
+            )}
+            toolbar={filters}
+          />
+        )}
+      </DashboardFilters>
       {commentMarks(item.dashboard)}
     </section>
   );

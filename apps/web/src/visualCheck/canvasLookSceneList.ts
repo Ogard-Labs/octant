@@ -10,6 +10,8 @@ export const CANVAS_FINISHED_DOCUMENT_SCENE = "canvas-finished-document";
 export const CANVAS_DOCUMENT_EDITOR_SCENE = "canvas-document-editor";
 /** A sheet with its tools: formats, a totals row, banding, data bars, and a marked value. */
 export const CANVAS_SHEET_TOOLS_SCENE = "canvas-sheet-tools";
+/** A dashboard with its filters, a chart drawn from its sheet, and small multiples. */
+export const CANVAS_DASHBOARD_TOOLS_SCENE = "canvas-dashboard-tools";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -24,4 +26,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_FINISHED_DOCUMENT_SCENE },
   { id: CANVAS_DOCUMENT_EDITOR_SCENE },
   { id: CANVAS_SHEET_TOOLS_SCENE },
+  { id: CANVAS_DASHBOARD_TOOLS_SCENE },
 ];

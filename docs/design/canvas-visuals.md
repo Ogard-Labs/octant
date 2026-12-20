@@ -244,7 +244,26 @@ the declared columns (one to four, four by default) and spans. A tile takes one
 column and a chart or table two unless the author names a span. Cells never
 leave the order the author listed, so the single column and keyboard focus both
 read in that order. Every placed chart keeps its disclosed data table. Under
-forced colours each cell keeps a CanvasText edge.
+forced colours each cell keeps a CanvasText edge. A dashboard's filters are
+labelled pickers under its title, each label in `--oct-muted` at the xs size,
+that wrap on a narrow grid; a cell they do not reach says so in a line of
+`--oct-meta` under it
+([Canvas](canvas.md#charts-and-dashboards)).
+
+**Drilling into a reading.** Choosing a mark of a chart drawn from a sheet
+keeps the arrow, as every control does. The rows behind its category open
+under the chart, over a
+`--oct-border-soft` rule, captioned with the category, the row count, and the
+sheet in `--oct-muted`, beside a ghost Close. The rows are a table that scrolls
+past 16rem, with each row's number on the sheet in `--oct-meta` tabular
+numerals and every value formatted as the grid formats it.
+
+**Small multiples.** A line, area, or bar chart drawn as small multiples is a
+grid of equal charts, each titled by its series in `--oct-muted` at the xs
+size and drawn in that series' hue, so the legend still keys them. Every small
+chart reads the whole chart's value axis, so their heights compare. The grid
+takes as many columns as keep each chart at least 180 pixels wide, at most
+four, with an `--oct-space-4` gap; the export lays the same grid at its width.
 
 **Tabs and columns.** A long Canvas arranges its blocks with `tabs` and
 `columns`, which hold blocks of the same document. Tabs use the

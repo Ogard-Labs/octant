@@ -576,6 +576,77 @@ describe("funnel, radar, and sankey charts", () => {
   });
 });
 
+describe("drilling into a chart drawn from a sheet", () => {
+  const sheet = decodeCanvasBlock({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blockId: "sales",
+    kind: "spreadsheet",
+    title: "Sales",
+    sheets: [
+      {
+        sheetId: "orders",
+        name: "Orders",
+        columns: [
+          { id: "region", label: "Region", type: "text" },
+          { id: "amount", label: "Amount", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["North", 100] },
+          { id: "r2", cells: ["South", 250] },
+          { id: "r3", cells: ["North", 40] },
+        ],
+      },
+    ],
+  });
+  const bound = (chartType: "bar" | "pie") =>
+    chartBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: `by-region-${chartType}`,
+      kind: "chart",
+      chartType,
+      title: "South leads on orders",
+      series: [],
+      sourceSheet: {
+        blockId: "sales",
+        sheetId: "orders",
+        categoryRange: "A1:A3",
+        series: [{ label: "Amount", valueRange: "B1:B3" }],
+      },
+    });
+
+  it("opens the rows behind a bar's category from the keyboard and closes them again", async () => {
+    const user = userEvent.setup();
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [sheet, bound("bar")] }} />);
+
+    fireEvent.keyDown(screen.getByLabelText("Amount: 40"), { key: "Enter" });
+    const drill = screen.getByRole("region", { name: "Rows behind North" });
+    expect(within(drill).getByText("North: 2 rows on Orders")).toBeVisible();
+    const rows = within(drill).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual(["1North100", "3North40"]);
+
+    await user.click(within(drill).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Rows behind North" })).toBeNull();
+  });
+
+  it("opens the rows behind a slice it is clicked on", async () => {
+    const user = userEvent.setup();
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [sheet, bound("pie")] }} />);
+
+    const slice = document.querySelector(".canvas-block__chart-slice[data-slice='South']");
+    if (slice === null) throw new Error("The South slice was not drawn.");
+    await user.click(slice);
+    const drill = screen.getByRole("region", { name: "Rows behind South" });
+    expect(within(drill).getByText("South: 1 row on Orders")).toBeVisible();
+  });
+
+  it("leaves a chart with its own readings without a drill", () => {
+    const own = chartExampleBlocks().find((block) => block.chartType === "bar");
+    if (own === undefined) throw new Error("Bar example is missing.");
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [own] }} />);
+    expect(document.querySelector(".canvas-block__chart[data-drill]")).toBeNull();
+  });
+});
+
 function chartBlock(value: unknown): CanvasChartBlock {
   const block = decodeCanvasBlock(value);
   if (block.kind !== "chart") {

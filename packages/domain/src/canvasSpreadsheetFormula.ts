@@ -2034,11 +2034,13 @@ function isBoundedSheetRange(
 /**
  * Resolve a chart block's optional `sourceSheet` against the artifact's
  * spreadsheet blocks so linked charts stay synchronized on screen, in exports,
- * and in shared snapshots.
+ * and in shared snapshots. `keepRow`, a dashboard filter's, drops the
+ * categories down a column whose rows it does not keep, with their values.
  */
 export function resolveCanvasChartFromSpreadsheet(
   chart: CanvasChartBlock,
   blocks: ReadonlyArray<CanvasBlock>,
+  keepRow?: (row: number) => boolean,
 ): CanvasChartBlock {
   const source = chart.sourceSheet;
   if (source === undefined) return chart;
@@ -2061,6 +2063,15 @@ export function resolveCanvasChartFromSpreadsheet(
     }
   }
   if (categories.length === 0) return chart;
+  // A filter reads rows, so it applies to categories down one column only.
+  const kept = categories.map(
+    (_category, index) =>
+      keepRow === undefined ||
+      categoryRange.startCol !== categoryRange.endCol ||
+      keepRow(categoryRange.startRow + index),
+  );
+  const shownCategories = categories.filter((_category, index) => kept[index] === true);
+  if (shownCategories.length === 0) return { ...chart, series: [] };
 
   const resolvedSeries: CanvasChartBlock["series"] = source.series.flatMap((binding, seriesIdx) => {
     const valRange = parseRangeRef(binding.valueRange);
@@ -2072,9 +2083,10 @@ export function resolveCanvasChartFromSpreadsheet(
         values.push(typeof display === "number" && Number.isFinite(display) ? display : 0);
       }
     }
-    const points = categories.map((x, index) => ({
+    const shownValues = values.filter((_value, index) => kept[index] === true);
+    const points = shownCategories.map((x, index) => ({
       x: x || `Row ${String(index + 1)}`,
-      y: values[index] ?? 0,
+      y: shownValues[index] ?? 0,
     }));
     const firstPoint = points[0];
     if (firstPoint === undefined) return [];

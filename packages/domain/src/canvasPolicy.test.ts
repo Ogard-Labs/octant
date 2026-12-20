@@ -1621,6 +1621,32 @@ describe("design frames", () => {
     );
   });
 
+  it("refuses a dashboard's filters and a chart's small multiples under a version before 39", () => {
+    const chart = (fields: Readonly<Record<string, unknown>> = {}) => ({
+      blockId: "regions",
+      schemaVersion: 38,
+      kind: "chart",
+      chartType: "line",
+      title: "Every region grew",
+      series: [
+        { seriesId: "north", label: "North", points: [{ x: "Q1", y: 1 }] },
+        { seriesId: "south", label: "South", points: [{ x: "Q1", y: 2 }] },
+      ],
+      ...fields,
+    });
+    const at = (schemaVersion: number, blocks: ReadonlyArray<unknown>) => ({
+      ...baseDefinition,
+      schemaVersion,
+      blocks,
+    });
+    expectPolicyCode(
+      () => validateCanvasDefinition(at(38, [chart({ smallMultiples: true })])),
+      "dashboard-tools-version-refused",
+    );
+    expect(() => validateCanvasDefinition(at(39, [chart({ smallMultiples: true })]))).not.toThrow();
+    expect(() => validateCanvasDefinition(at(38, [chart()]))).not.toThrow();
+  });
+
   it("refuses a sheet's validation, total, banding, or data bars under a version before 38", () => {
     const sheet = (
       schemaVersion: number,
@@ -3193,6 +3219,69 @@ describe("dashboard policy", () => {
           ]),
         ),
       "duplicate-dashboard-cell",
+    );
+  });
+
+  it("accepts filters over the one sheet its charts draw from, and refuses any other", () => {
+    const sheet = (blockId: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: blockId,
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" },
+            { id: "amount", label: "Amount", type: "number" },
+          ],
+          rows: [{ id: "r1", cells: ["Jan", 3] }],
+        },
+      ],
+    });
+    const bound = (blockId: string, sheetBlockId = "orders") => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "bar",
+      title: "January sold",
+      series: [],
+      sourceSheet: {
+        blockId: sheetBlockId,
+        sheetId: "q1",
+        categoryRange: "A1:A1",
+        series: [{ label: "Amount", valueRange: "B1:B1" }],
+      },
+    });
+    const filtered = (filters: ReadonlyArray<string>, cells = ["by-month", "a"]) =>
+      withBlocks([
+        dashboard(
+          cells.map((blockId) => ({ blockId })),
+          { filters },
+        ),
+        sheet("orders"),
+        sheet("returns"),
+        bound("by-month"),
+        bound("returned", "returns"),
+        tile("a"),
+      ]);
+    expect(() => validateCanvasDefinition(filtered(["month"]))).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["month"], ["by-month", "returned"])),
+      "dashboard-filter-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["month"], ["a"])),
+      "dashboard-filter-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["region"])),
+      "dashboard-filter-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["month", "month"])),
+      "dashboard-filter-refused",
     );
   });
 

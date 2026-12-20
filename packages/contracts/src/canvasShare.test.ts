@@ -770,6 +770,10 @@ describe("Canvas share contracts", () => {
         /^sheets\[\]\.(?:banded|dataBars|columns\[\]\.(?:validation|total))(?:$|\[|\.)/.test(
           path,
         )) ||
+      // Filters and small multiples are drawn on the host; a share starts
+      // unfiltered and draws a chart's series together.
+      (kind === "dashboard" && path === "filters") ||
+      (kind === "chart" && path === "smallMultiples") ||
       // Interactive flow state-machine metadata degrades to static links in shares.
       (kind === "flow" &&
         /^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(

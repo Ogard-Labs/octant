@@ -548,9 +548,10 @@ function sanitizeBlock(
       // Share version 11 predates a chart's title, subtitle, and point
       // callouts, and the share service refuses a format it does not know, so
       // a shared chart leaves as its readings and the Canvas around it names it.
-      // An orientation, scale, unit, reference lines, and value labels
-      // arrived after the share service last changed, so they stay behind
-      // too and the shared chart draws its readings upright on a linear axis.
+      // An orientation, scale, unit, reference lines, value labels, and small
+      // multiples arrived after the share service last changed, so they stay
+      // behind too and the shared chart draws its readings upright on a
+      // linear axis, its series together in one chart.
       const withoutCallout = ({ note: _note, emphasis: _emphasis, ...point }: CanvasChartPoint) =>
         point;
       const {
@@ -562,6 +563,7 @@ function sanitizeBlock(
         unit: _unit,
         referenceLines: _referenceLines,
         valueLabels: _valueLabels,
+        smallMultiples: _smallMultiples,
         ...rest
       } = block;
       const shared = {
@@ -574,6 +576,13 @@ function sanitizeBlock(
           };
         }),
       };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared;
+    }
+    case "dashboard": {
+      // Filters arrived after the share service last changed, and a share
+      // starts unfiltered, so a shared dashboard leaves without them.
+      const { filters: _filters, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }

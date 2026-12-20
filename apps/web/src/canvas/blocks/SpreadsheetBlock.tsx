@@ -53,7 +53,7 @@ import {
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
-import { formatCanvasValue } from "../canvasRuntime";
+import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
 export interface SpreadsheetBlockProps {
@@ -88,53 +88,6 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
     if (Number.isFinite(num)) return num;
   }
   return raw;
-}
-
-const currencyFormatters = new Map<string, Intl.NumberFormat | null>();
-
-function getCurrencyFormatter(code: string): Intl.NumberFormat | null {
-  const cached = currencyFormatters.get(code);
-  if (cached !== undefined) return cached;
-  try {
-    const formatter = new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: code,
-      maximumFractionDigits: 2,
-    });
-    currencyFormatters.set(code, formatter);
-    return formatter;
-  } catch {
-    currencyFormatters.set(code, null);
-    return null;
-  }
-}
-
-/**
- * A value as its column draws it: a percent or currency column by its type,
- * and any other number through the column's `format`, the same vocabulary a
- * table's columns use.
- */
-function formatDisplayCell(
-  value: CanvasScalar,
-  column: CanvasSpreadsheetColumn | undefined,
-): string {
-  if (value === null) return "";
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (typeof value === "number") {
-    if (column?.type === "percent") {
-      return `${(value * 100).toFixed(1)}%`;
-    }
-    if (column?.type === "currency") {
-      const code = column.currencyCode ?? "USD";
-      const formatter = getCurrencyFormatter(code);
-      return formatter !== null
-        ? formatter.format(value)
-        : `${column.currencyCode ?? "$"} ${value.toLocaleString()}`;
-    }
-    if (column?.format !== undefined) return formatCanvasValue(value, column.format);
-    return value.toLocaleString();
-  }
-  return value;
 }
 
 function isNumericColumn(column: CanvasSpreadsheetColumn): boolean {
@@ -301,7 +254,9 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
                     />
                   </span>
                 )}
-                <span className="canvas-spreadsheet__value">{formatDisplayCell(display, col)}</span>
+                <span className="canvas-spreadsheet__value">
+                  {formatSpreadsheetCell(display, col)}
+                </span>
                 {cond?.badge === undefined ? null : (
                   <span className="canvas-spreadsheet__badge">{cond.badge}</span>
                 )}
@@ -1147,7 +1102,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                       {column.total !== undefined
                         ? total === undefined
                           ? "—"
-                          : formatDisplayCell(total, column)
+                          : formatSpreadsheetCell(total, column)
                         : totalsLabel?.col === col
                           ? totalsLabel.text
                           : ""}
