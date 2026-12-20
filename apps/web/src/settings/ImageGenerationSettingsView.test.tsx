@@ -313,6 +313,37 @@ describe("ImageGenerationSettingsView", () => {
     expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
   });
 
+  it("leaves the focus where it is when a source can be added later", () => {
+    const settings: ImageGenerationSettings = {
+      customSources: [
+        {
+          providerInstanceId: "00000000-0000-4000-8000-00000000cfff" as never,
+          modelId: "recraftv3" as never,
+          label: "Stale",
+        },
+      ],
+    };
+    const view = render(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
+    // An endpoint arrives while the person is still on the page.
+    view.rerender(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        providerSnapshot={providerSnapshot()}
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Add image source" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
+  });
+
   it("shows an unavailable status for a source whose provider is gone", () => {
     const settings: ImageGenerationSettings = {
       customSources: [

@@ -73,13 +73,11 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
   const [adding, setAdding] = useState(false);
   // A link to the custom sources lands on Add image source. With nothing to
   // add from yet there is no such button, so it lands on the list, whose
-  // first line says what to do.
-  const sourcesRef = useRef<HTMLDivElement>(null);
-  const addRef = useRef<HTMLDivElement>(null);
-  useRevealedFocus(
-    eligible.length === 0 ? sourcesRef : addRef,
-    props.focusedSetting === settingId("custom-image-sources"),
-  );
+  // first line says what to do. One ref, held by whichever of the two is
+  // drawn: with a ref for each, the first endpoint to arrive later moved the
+  // focus a second time, away from whatever the person had gone on to.
+  const landingRef = useRef<HTMLDivElement>(null);
+  useRevealedFocus(landingRef, props.focusedSetting === settingId("custom-image-sources"));
 
   const apply = (customSources: ReadonlyArray<ImageGenerationCustomSource>) =>
     props.onSettingsChange({ imageGeneration: { ...props.settings, customSources } });
@@ -133,7 +131,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
             <div
               className="setgroup"
               data-setting-id="custom-image-sources"
-              ref={sourcesRef}
+              ref={eligible.length === 0 ? landingRef : null}
               tabIndex={-1}
             >
               {resolved.map((resolution, index) => {
@@ -180,7 +178,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                 </SettingsEmptyRow>
               ) : null}
               {eligible.length === 0 ? null : (
-                <div className="image-sources__foot" ref={addRef} tabIndex={-1}>
+                <div className="image-sources__foot" ref={landingRef} tabIndex={-1}>
                   {atLimit ? (
                     <span className="oct-row-detail" id={`${limitId}-reason`}>
                       Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are
