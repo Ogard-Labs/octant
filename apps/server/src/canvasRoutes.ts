@@ -3130,13 +3130,6 @@ async function resolveAuthorizedContext(
 }
 
 /**
- * Authorize a Canvas action for the host's own person: a local window uses its
- * workspace context; a device the host's own person paired has no workspace on
- * the host, so when `resolveAuthorizedContext` has no workspace it falls back
- * to the Canvas's thread read authority. Hub-introduced and restricted devices
- * do not fall back and stay refused.
- */
-/**
  * A library answer with what trusted, enabled skills offer beside the
  * person's own, so every answer lists the same looks and templates.
  */
@@ -3159,6 +3152,13 @@ function withSkillOffers(
   });
 }
 
+/**
+ * Authorize a Canvas action for the host's own person: a local window uses its
+ * workspace context; a device the host's own person paired has no workspace on
+ * the host, so when `resolveAuthorizedContext` has no workspace it falls back
+ * to the Canvas's thread read authority. Hub-introduced and restricted devices
+ * do not fall back and stay refused.
+ */
 function libraryRefused(
   reason: Extract<CanvasLibraryResult, { readonly kind: "canvas-library-refused" }>["reason"],
   message: string,

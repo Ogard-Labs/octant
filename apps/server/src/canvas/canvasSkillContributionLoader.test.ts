@@ -312,7 +312,11 @@ describe("offeredCanvasDocumentRecipes", () => {
 
 describe("offeredCanvasSkillLooksAndTemplates", () => {
   const studio = canvasLookDesignSystem("studio", "dark")!.brand;
-  const harbour = { id: "harbour", name: "Harbour", brand: { ...studio, "color-primary": "#7dd3fc" } };
+  const harbour = {
+    id: "harbour",
+    name: "Harbour",
+    brand: { ...studio, "color-primary": "#7dd3fc" } as typeof studio,
+  };
   const brief = {
     id: "brief",
     title: "Launch brief",

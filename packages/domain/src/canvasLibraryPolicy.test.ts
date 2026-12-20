@@ -294,7 +294,10 @@ describe("what a choice that offers looks keeps", () => {
 
 describe("looks and templates a skill offers", () => {
   const studio = canvasLookDesignSystem("studio", "dark")!.brand;
-  const harbour = { name: "Harbour", brand: { ...studio, "color-primary": "#7dd3fc" } };
+  const harbour = {
+    name: "Harbour",
+    brand: { ...studio, "color-primary": "#7dd3fc" } as typeof studio,
+  };
 
   it("admits a look that passes a kept look's checks, and names it by its own source", () => {
     expect(canvasContributedLook(harbour)).toEqual({ kind: "look", designSystem: harbour });
