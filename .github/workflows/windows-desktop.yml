@@ -20,6 +20,7 @@ on:
       - scripts/**
       - patches/**
       - .node-version
+      - LICENSE
       - bunfig.toml
       - tsconfig.base.json
       - bun.lock

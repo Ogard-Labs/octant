@@ -64,6 +64,8 @@ describe("pull request checks", () => {
     [["apps/web/src/App.test.tsx"], []],
     [["apps/server/src/server.test.ts"], []],
     [["apps/web/vitest.config.ts"], ["web"]],
+    [["apps/server/src/nodeServe.ts"], ["server"]],
+    [["apps/server/src/serveRuntime.ts"], ["server"]],
     [["apps/server/src/persistence/sqlitePort.ts"], ["server"]],
     [["apps/mobile/src/App.tsx"], []],
     [
@@ -101,21 +103,42 @@ describe("pull request checks", () => {
       "apps/web/src/App.tsx",
       "packages/theme/src/color.ts",
       "apps/server/src/chat/chatService.ts",
+      "apps/server/src/serverConfig.test.ts",
+      "apps/server/src/push/remotePushRateWindows.ts",
+      "apps/web/src/debug/codeDebugWindowState.ts",
+      "apps/web/src/context/composerLimitWindows.ts",
+      "docs/design/windows-platform.md",
+      ".github/workflows/windows-native.yml",
+      "apps/mobile/package.json",
+      "apps/share/package.json",
       "scripts/initial-renderer-budget.json",
       "scripts/package-linux-deb.ts",
     ]) {
-      expect(selectCiScope([path, "docs/design/workspace.md"]).windows, path).toBe(false);
+      expect(selectCiScope([path, "apps/server/src/chat/chatService.ts"]).windows, path).toBe(
+        false,
+      );
     }
     for (const path of [
       "apps/desktop/src/main.ts",
       "scripts/package-desktop.ts",
       "scripts/windows-installer/install-nsis.ps1",
       "apps/server/native/foo.cc",
+      "apps/server/src/providers/codexWindowsStrictSandbox.ts",
+      "packages/domain/src/windowsConfinementPolicy.ts",
+      "packages/contracts/package.json",
       "packages/host-runtime/src/windowsCredentialStore.ts",
+      "LICENSE",
       "bun.lock",
       "apps/web/package.json",
       "apps/server/src/main.ts",
       "apps/server/src/bootstrap.ts",
+      "apps/server/src/serverConfig.ts",
+      "apps/server/src/desktopParentWatch.ts",
+      "apps/server/src/startupArtifactInspection.ts",
+      "apps/server/src/startupFailureReason.ts",
+      "apps/server/src/serveRuntime.ts",
+      "apps/server/src/nodeServe.ts",
+      "apps/server/src/bunServe.ts",
       "apps/web/index.html",
       "apps/web/canvas-preview.html",
       "apps/web/src/canvas/canvasPreviewPage.tsx",
@@ -127,14 +150,23 @@ describe("pull request checks", () => {
   });
 
   it("separates the two native macOS proofs unless the package inputs are shared", () => {
-    expect(selectCiScope(["scripts/native/canvas-smoke-control.swift"]).packaged).toEqual([
-      "canvas",
-    ]);
+    for (const path of [
+      "scripts/native/canvas-smoke-control.swift",
+      "scripts/seed-canvas-fixtures.ts",
+    ]) {
+      expect(selectCiScope([path]).packaged, path).toEqual(["canvas"]);
+    }
     expect(selectCiScope(["scripts/smoke-packaged-browser-owner-native.ts"]).packaged).toEqual([
       "browser",
     ]);
-    for (const paths of [[], ["scripts/desktop-node-runtime.ts"], ["scripts/package-desktop.ts"]]) {
-      expect(selectCiScope(paths).packaged).toEqual(["browser", "canvas"]);
+    for (const paths of [
+      [],
+      ["scripts/desktop-node-runtime.ts"],
+      ["scripts/desktop-client-runtime.ts"],
+      ["scripts/packaged-smoke-process.ts"],
+      ["scripts/package-desktop.ts"],
+    ]) {
+      expect(selectCiScope(paths).packaged, paths[0]).toEqual(["browser", "canvas"]);
     }
     expect(selectCiScope(["docs/architecture.md"]).packaged).toEqual([]);
   });

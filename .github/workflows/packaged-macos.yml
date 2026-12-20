@@ -12,10 +12,13 @@ on:
       - scripts/packaged-browser-owner-electron-cache.ts
       - scripts/packaged-browser-owner-electron-cache.test.ts
       - scripts/package-desktop.ts
+      - scripts/desktop-client-runtime.ts
       - scripts/desktop-node-runtime.ts
+      - scripts/packaged-smoke-process.ts
       - scripts/packaged-browser-owner-driver-cache.ts
       - scripts/packaged-browser-owner-driver-cache.test.ts
       - scripts/smoke-packaged-canvas-native.ts
+      - scripts/seed-canvas-fixtures.ts
       - scripts/native/canvas-smoke-control.swift
   workflow_dispatch:
     inputs:

@@ -29,12 +29,18 @@ on:
       - packages/host-runtime/src/credentialBroker*
       - apps/server/src/providers/credentialBrokerClient*
       - apps/server/src/replica/replicaDeviceKeyService*
-      - packages/host-runtime/src/windowsHostOwner*
-      - packages/host-runtime/src/windowsHostProfile*
+      - packages/host-runtime/src/windowsSqliteStore*
+      - packages/host-runtime/src/desktopIdentity.ts
       - packages/host-runtime/src/windowsServerIdentity*
       - packages/host-runtime/src/windowsListenerTls*
       - packages/host-runtime/src/windowsRosterSigningKey*
       - packages/host-runtime/src/windowsAuthorityState*
+      - apps/server/src/defaultFolder.ts
+      - apps/server/src/persistence/dataLifecycleErrors.ts
+      - apps/server/src/persistence/migrationBackup.ts
+      - apps/server/src/persistence/migrations.ts
+      - apps/server/src/persistence/sqlitePort*
+      - apps/server/src/persistence/storeBackup.ts
       - apps/server/src/hub/*StateStore*
       - apps/server/src/hub/nativeAuthorityState*
       - apps/server/src/hub/tailscaleCertificate*

@@ -24,8 +24,8 @@ permissions:
 
 jobs:
   commit-identities:
-    name: Commit identities
-    # Branch protection requires this name on both the PR and the queued squash.
+    # Reserve the required name for the PR and the queued squash.
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Commit identities (not requested)' || 'Commit identities' }}
     if: github.event_name != 'workflow_dispatch' && github.event.pull_request.draft != true
     permissions:
       contents: read

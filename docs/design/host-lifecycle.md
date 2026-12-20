@@ -870,7 +870,8 @@ Use Node 24 or later with the Bun version pinned in `package.json`. The
 merge queue and manual CI runs repeat the web and server unit suites on
 a pinned Node 26 release, with four parallel shards per suite. Ready pull
 requests repeat affected suites on Node 26 for changes to dependencies,
-tooling, server process and SQLite boundaries, host runtime or CLI code.
+tooling, server process, HTTP runtime and SQLite boundaries, host runtime
+or CLI code.
 
 On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs
 the static checks, typechecks and build. It checks commit identities in a
@@ -893,7 +894,8 @@ shared packages and tooling.
 
 [Packaged macOS](../../.github/workflows/packaged-macos.yml) builds one
 fresh unsigned app for the selected Browser and Canvas checks. Each uses its
-own copy, data and evidence. A shared packaging change runs both checks.
+own copy, data and evidence. A change to shared packaging or the smoke
+launcher runs both checks. A change to the Canvas seed runs Canvas alone.
 Canvas always drives Settings through the native controller. Manual runs
 can select either check or both. Work confinement retains its own workflow.
 

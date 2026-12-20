@@ -171,7 +171,8 @@ jobs:
   result:
     # The required check. Skipped parts (a pull request that cannot change
     # the screens, or a draft) pass, as the single job's skip did before.
-    name: Visual check
+    # A manual paired-only run skips comparison and has its own check name.
+    name: ${{ inputs.suite == 'paired' && 'Screen comparison (not requested)' || 'Visual check' }}
     needs: [scope, visual]
     # A draft runs nothing, as the single job did; ready_for_review starts it.
     # It runs after a failed or skipped part (the default `success()` would

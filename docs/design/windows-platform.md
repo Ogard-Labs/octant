@@ -18,9 +18,10 @@ before the path has been exercised on a real image. Windows x64 QA packaging use
 ZIP through `OCTANT_PACKAGE_TARGET=win32-x64`. The hosted Windows job rebuilds
 native dependencies and verifies them inside the packaged Electron runtime.
 Ready pull requests exercise the package on desktop, Windows, host runtime,
-native, server startup and process, web startup, build and public asset, packaging,
-toolchain or dependency changes. Ordinary renderer and server feature edits,
-unit tests and baseline pictures alone skip the package. Uncertain diffs in
+native, server launch and process handling, web startup, build and public
+assets, packaging, the bundled license, toolchain or dependency changes.
+Ordinary renderer and server feature edits, unit tests and baseline
+pictures alone skip the package. Uncertain diffs in
 the workflow always build. A weekly run on `main` covers interactions across
 the full tree. Manual runs retain the installer-only option.
 The archive builds the existing native Windows owner and credential helper
@@ -470,6 +471,7 @@ refuse by name on Windows.
 **Windows native** selects the CLI, host owner, credential and confinement
 checks independently by changed path. A manual run can choose one suite or
 all four. The confinement suite runs both the native fixture and the launcher.
+The host owner suite covers foreground startup, SQLite, backup and restore.
 The credential checks exercise the helper, stores and broker directly.
 Changes to the desktop entry point alone exercise startup and the packaged
 credential helper in **Windows desktop package**.

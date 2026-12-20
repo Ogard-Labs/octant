@@ -154,7 +154,9 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
 function nodeCompatibilityInput(path: string): boolean {
   return (
     /\/(vite|vitest|tsdown|tsconfig)[.]/.test(path) ||
-    /^apps\/server\/(native\/|src\/(process\/|persistence\/sqlite|bunServe|main\.))/.test(path) ||
+    /^apps\/server\/(native\/|src\/(process\/|persistence\/sqlite|bunServe|nodeServe|serveRuntime|main\.))/.test(
+      path,
+    ) ||
     /^packages\/(host-runtime|cli)\//.test(path)
   );
 }
@@ -212,6 +214,7 @@ function windowsPackageInput(path: string): boolean {
       "bun.lock",
       "bunfig.toml",
       ".node-version",
+      "LICENSE",
       "package.json",
       "tsconfig.base.json",
       "apps/web/index.html",
@@ -219,19 +222,28 @@ function windowsPackageInput(path: string): boolean {
       "apps/web/src/canvas/canvasPreviewPage.tsx",
       "apps/web/src/main.tsx",
       "apps/server/src/bootstrap.ts",
+      "apps/server/src/bunServe.ts",
+      "apps/server/src/desktopParentWatch.ts",
+      "apps/server/src/nodeServe.ts",
+      "apps/server/src/serverConfig.ts",
+      "apps/server/src/serveRuntime.ts",
+      "apps/server/src/startupArtifactInspection.ts",
+      "apps/server/src/startupFailureReason.ts",
       "scripts/run-verification.ts",
       ".github/workflows/windows-desktop.yml",
       ".github/workflows/ci-scope.yml",
       "scripts/ci-scope.ts",
     ].includes(path) ||
-    path.endsWith("/package.json") ||
+    /^(apps\/(desktop|server|web)|packages\/[^/]+|scripts)\/package\.json$/.test(path) ||
     path.startsWith("patches/") ||
     path.startsWith("apps/desktop/") ||
     path.startsWith("packages/host-runtime/") ||
     /^apps\/server\/(native\/|src\/(main\.|host|windows|process\/)|tsdown\.)/.test(path) ||
     /^apps\/web\/(public\/|vite\.)/.test(path) ||
     /^scripts\/(package-desktop|desktop-|ensure-ci-electron)/.test(path) ||
-    /windows|win32/i.test(path)
+    // A PR can also contain Windows docs, UI window state or rate windows.
+    (/^(apps\/server|packages|scripts)\//.test(path) &&
+      (/[./_-]windows/i.test(path) || /Windows[A-Z]|[Ww]in32/.test(path)))
   );
 }
 
@@ -242,7 +254,9 @@ function packagedMacChecks(files: ReadonlyArray<string>) {
       [
         ".github/workflows/packaged-macos.yml",
         "scripts/package-desktop.ts",
+        "scripts/desktop-client-runtime.ts",
         "scripts/desktop-node-runtime.ts",
+        "scripts/packaged-smoke-process.ts",
         "scripts/packaged-browser-owner-driver-cache.ts",
         "scripts/packaged-browser-owner-electron-cache.ts",
       ].includes(path),
@@ -262,6 +276,7 @@ function packagedMacChecks(files: ReadonlyArray<string>) {
     files.some(
       (path) =>
         path === "scripts/smoke-packaged-canvas-native.ts" ||
+        path === "scripts/seed-canvas-fixtures.ts" ||
         path === "scripts/native/canvas-smoke-control.swift",
     )
   )
