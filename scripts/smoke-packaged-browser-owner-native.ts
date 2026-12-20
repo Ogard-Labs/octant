@@ -69,6 +69,12 @@ export const accountMenuName = (snapshot: string): string | undefined => {
   );
   return row === undefined ? undefined : controlName(row);
 };
+// After the first-run dialog closes, AX can expose just the three window
+// buttons even though the workspace is drawn. No renderer control is ready.
+export const windowButtonsOnly = (snapshot: string): boolean => {
+  const rows = snapshot.split("\n");
+  return rows.length === 3 && rows.every((row) => row === "AXButton |  |  | ");
+};
 // With no saved Projects, New thread opens the Code composer directly.
 // Chat can show the same picker while its starter ideas are still on screen.
 const noProjectPicker = "Project: No project";
@@ -1004,8 +1010,8 @@ end run`;
         return wait("visible-preference", (s) => s.includes(preference));
       };
       try {
-        // Accessibility initialization can rebuild Electron's AX tree. Do it
-        // once after process registration; observations must let that tree settle.
+        // Accessibility initialization can rebuild Electron's AX tree.
+        // Let the onboarding controls settle before dispatching Skip setup.
         const registrationDeadline = Date.now() + 12_000;
         let registered = false;
         while (!controller.signal.aborted && Date.now() < registrationDeadline) {
@@ -1024,11 +1030,22 @@ end run`;
         if (phase !== "restart") {
           await wait(
             "onboarding",
-            (s) => s.includes("AXButton") && s.includes("Skip setup"),
+            (s) => hasNamedControl(s, "AXButton", "Skip setup"),
             45_000,
+            500,
           );
           await native("click", "Skip setup");
-          await wait("skip", (s) => s.includes("AXButton") && !s.includes("Skip setup"));
+          const afterSkip = await wait(
+            "skip",
+            (s) =>
+              !s.includes("Skip setup") &&
+              (accountMenuName(s) !== undefined || windowButtonsOnly(s)),
+            12_000,
+            500,
+          );
+          // Request the renderer tree once more only if the window controls
+          // persist alone. openSettings still requires the actual account menu.
+          if (windowButtonsOnly(afterSkip)) await native("initialize");
         } else await wait("restarted-window", (s) => accountMenuName(s) !== undefined, 45_000);
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");

@@ -16,6 +16,7 @@ import {
   noProjectPickerReady,
   ownedProjectBindingEvidence,
   projectFolderOptionShown,
+  windowButtonsOnly,
 } from "./smoke-packaged-browser-owner-native";
 
 // The macOS job builds several Swift helpers at once, and on 2026-12-15 a cold
@@ -124,6 +125,16 @@ describe("packaged Browser owner native smoke", () => {
     expect(accountMenuName("AXPopUpButton | Settings | Account menu, Set your name | ")).toBe(
       undefined,
     );
+  });
+
+  it("recognizes only the three anonymous window buttons as a missing renderer after Skip setup", () => {
+    const windowRows = Array<string>(3).fill("AXButton |  |  | ").join("\n");
+    expect(windowButtonsOnly(windowRows)).toBe(true);
+    expect(accountMenuName(windowRows)).toBeUndefined();
+    expect(windowButtonsOnly("")).toBe(false);
+    expect(windowButtonsOnly(`${windowRows}\nAXButton | Skip setup |  | `)).toBe(false);
+    expect(windowButtonsOnly(`${windowRows}\nAXPopUpButton |  | Account menu, Ada | `)).toBe(false);
+    expect(windowButtonsOnly(windowRows.replace("AXButton |  |", "AXButton | Home |"))).toBe(false);
   });
 
   it("reads one name from a row whether it is the title, the description, or both", () => {

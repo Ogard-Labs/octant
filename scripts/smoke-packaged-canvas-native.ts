@@ -46,6 +46,16 @@ import {
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+// Vision sometimes drops the first "l" in the small menu label. Keep the
+// observed spelling for the controller's exact row check on the next capture.
+// The approval card still has to name Public link and the owned service exactly.
+export function publicLinkMenuLabel(
+  rows: ReadonlyArray<{ readonly text: string }>,
+): string | undefined {
+  const options = rows.filter((row) => /^Publ?ic link [—-] Ready$/.test(row.text));
+  return options.length === 1 ? options[0]?.text : undefined;
+}
+
 async function freePort(hostname = "127.0.0.1"): Promise<number> {
   const listener = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -766,19 +776,13 @@ const timer = setInterval(() => {
     if (destinationTrigger === undefined)
       throw Error("The observed sharehtml.org destination trigger is absent.");
     await nativeInput("destination-trigger", "click", destinationTrigger.text);
-    const destinationMenu = await observeUntil("destination-menu", (snapshot) =>
-      snapshot.texts.some((row) => /^Public link [—-] Ready$/.test(row.text)),
+    const destinationMenu = await observeUntil(
+      "destination-menu",
+      (snapshot) => publicLinkMenuLabel(snapshot.texts) !== undefined,
     );
-    const publicLinkOption = destinationMenu.texts.find((row) =>
-      /^Public link [—-] Ready$/.test(row.text),
-    );
-    if (publicLinkOption === undefined) throw Error("The observed Public link menu row is absent.");
-    await nativeInput(
-      "destination-public-link",
-      "click",
-      publicLinkOption.text,
-      publicLinkOption.text,
-    );
+    const publicLinkOption = publicLinkMenuLabel(destinationMenu.texts);
+    if (publicLinkOption === undefined) throw Error("Expected one ready Public link menu row.");
+    await nativeInput("destination-public-link", "click", publicLinkOption, publicLinkOption);
     await observeUntil("destination-public-link-selected", (snapshot) =>
       hasText(snapshot, "Canvas page"),
     );
@@ -1451,7 +1455,9 @@ const timer = setInterval(() => {
   );
 }
 
-void main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : "Packaged native smoke failed.");
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  void main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : "Packaged native smoke failed.");
+    process.exitCode = 1;
+  });
+}
