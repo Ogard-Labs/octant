@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { Journal } from "../persistence/journal";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -394,5 +394,328 @@ describe("push registrations on the host", () => {
     expect(pushDestinationStands([{ ...device, expires_at: now }], asked)).toBe(false);
     expect(pushDestinationStands([{ ...device, host_id: "local" }], asked)).toBe(false);
     expect(pushDestinationStands([], asked)).toBe(false);
+  });
+});
+
+describe("live status registrations on the host", () => {
+  const channel = {
+    id: "Y2hhbm5lbC1vbmU=",
+    environment: "production",
+    bundleId: "app.octant.mobile",
+  } as const;
+  const second = { ...channel, id: "Y2hhbm5lbC10d28=" };
+  const startedAt = "2026-10-26T11:30:00.000Z";
+
+  function registered() {
+    const opened = host();
+    const store = opened.open();
+    store.registerLiveStatus({
+      hostId,
+      deviceId: phone,
+      platform: "ios",
+      pushToStartToken: "start-token",
+      threadTitles: true,
+      now,
+    });
+    return { ...opened, store };
+  }
+
+  it("keeps the host's own notes through a new registration from the same phone and across a restart", () => {
+    const { store, open, dataDirectory, journaled } = registered();
+    expect(store.noteLiveStatus({ hostId, deviceId: tablet, startsByPush: true })).toBeUndefined();
+
+    const noted = store.noteLiveStatus({
+      hostId,
+      deviceId: phone,
+      startsByPush: true,
+      broadcastChannel: channel,
+      remoteActivityStartedAt: startedAt,
+    });
+    expect(noted).toEqual({
+      version: 1,
+      hostId,
+      deviceId: phone,
+      platform: "ios",
+      pushToStartToken: "start-token",
+      threadTitles: true,
+      startsByPush: true,
+      broadcastChannel: channel,
+      remoteActivityStartedAt: startedAt,
+      updatedAt: now,
+    });
+    // Saying the same again changes nothing, so it writes nothing.
+    expect(store.noteLiveStatus({ hostId, deviceId: phone, startsByPush: true })).toBe(noted);
+    expect(
+      store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: { ...channel } }),
+    ).toBe(noted);
+
+    // The same phone's words again are no change. New words replace the
+    // phone's fields and leave the host's.
+    const again = { hostId, deviceId: phone, platform: "ios", threadTitles: true, now } as const;
+    expect(store.registerLiveStatus({ ...again, pushToStartToken: "start-token" })).toEqual({
+      result: "already-registered",
+    });
+    expect(
+      store.registerLiveStatus({
+        ...again,
+        activityToken: "activity-token",
+        pushToStartToken: "rotated-start-token",
+      }),
+    ).toEqual({ result: "registered" });
+    expect(store.getLiveStatus({ hostId, deviceId: phone })).toMatchObject({
+      activityToken: "activity-token",
+      pushToStartToken: "rotated-start-token",
+      startsByPush: true,
+      broadcastChannel: channel,
+      remoteActivityStartedAt: startedAt,
+    });
+    // A token the phone stops reporting is dropped, not remembered.
+    store.registerLiveStatus({ ...again, pushToStartToken: "rotated-start-token" });
+    expect(store.getLiveStatus({ hostId, deviceId: phone })?.activityToken).toBeUndefined();
+    expect(store.listRetiredLiveStatusChannels()).toEqual([]);
+
+    const reopened = open();
+    expect(reopened.getLiveStatus({ hostId, deviceId: phone })).toMatchObject({
+      pushToStartToken: "rotated-start-token",
+      startsByPush: true,
+      broadcastChannel: channel,
+      remoteActivityStartedAt: startedAt,
+    });
+    // The channel is a send right: it lives in the owner-only file and never
+    // in the journal.
+    const file = join(dataDirectory, PUSH_REGISTRATIONS_FILE);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8")).toContain(channel.id);
+    expect(JSON.stringify(journaled())).not.toContain(channel.id);
+  });
+
+  it("drops a refused token and ends its own note of a started activity", () => {
+    const { store } = registered();
+    store.registerLiveStatus({
+      hostId,
+      deviceId: phone,
+      platform: "ios",
+      activityToken: "activity-token",
+      pushToStartToken: "start-token",
+      threadTitles: true,
+      now,
+    });
+    store.noteLiveStatus({ hostId, deviceId: phone, remoteActivityStartedAt: startedAt });
+    expect(
+      store.noteLiveStatus({ hostId, deviceId: phone, dropActivityToken: true }),
+    ).toMatchObject({ pushToStartToken: "start-token", remoteActivityStartedAt: startedAt });
+    expect(store.getLiveStatus({ hostId, deviceId: phone })?.activityToken).toBeUndefined();
+    const ended = store.noteLiveStatus({
+      hostId,
+      deviceId: phone,
+      remoteActivityStartedAt: null,
+      dropPushToStartToken: true,
+    });
+    expect(ended?.remoteActivityStartedAt).toBeUndefined();
+    expect(ended?.pushToStartToken).toBeUndefined();
+    expect(ended?.threadTitles).toBe(true);
+  });
+
+  it("retires the channel on every path that lets it go, until the host says it is deleted", () => {
+    const paths: ReadonlyArray<
+      readonly [string, (store: ReturnType<ReturnType<typeof host>["open"]>) => void]
+    > = [
+      [
+        "the phone clears live status",
+        (store) => store.clearLiveStatus({ hostId, deviceId: phone }),
+      ],
+      [
+        "the device is cleared with no alert registration",
+        (store) => store.clear({ hostId, deviceId: phone, reason: "signed-out", now }),
+      ],
+      [
+        "the device is cleared with an alert registration",
+        (store) => {
+          store.register({
+            hostId,
+            deviceId: phone,
+            platform: "ios",
+            token: "alert-token",
+            preferences: allKinds,
+            now,
+          });
+          store.clear({ hostId, deviceId: phone, reason: "device-revoked", now });
+        },
+      ],
+      [
+        "the device loses its standing",
+        (store) => store.clearWithoutStanding({ hasStanding: () => false, now }),
+      ],
+      [
+        "the host forgets the channel",
+        (store) => store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: null }),
+      ],
+      [
+        "the host replaces the channel",
+        (store) => store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: second }),
+      ],
+      [
+        "the phone registers as another platform",
+        (store) =>
+          store.registerLiveStatus({
+            hostId,
+            deviceId: phone,
+            platform: "android",
+            channelId: "octant-live-status",
+            now,
+          }),
+      ],
+    ];
+    for (const [path, act] of paths) {
+      const { store, open } = registered();
+      store.noteLiveStatus({
+        hostId,
+        deviceId: phone,
+        startsByPush: true,
+        broadcastChannel: channel,
+        remoteActivityStartedAt: startedAt,
+      });
+      const told = vi.fn();
+      store.onLiveStatusChannelRetired(told);
+      act(store);
+      // It is kept with what ending its card takes: the computer the card was
+      // started under, and when.
+      const retired = [{ channel, hostId, cardStartedAt: startedAt }];
+      expect(store.listRetiredLiveStatusChannels(), path).toEqual(retired);
+      expect(told, path).toHaveBeenCalledOnce();
+      expect(store.getLiveStatus({ hostId, deviceId: phone })?.broadcastChannel, path).not.toEqual(
+        channel,
+      );
+      // It is still owed its end and its deletion after a restart.
+      const reopened = open();
+      expect(reopened.listRetiredLiveStatusChannels(), path).toEqual(retired);
+      reopened.forgetRetiredLiveStatusChannel({ ...channel });
+      expect(reopened.listRetiredLiveStatusChannels(), path).toEqual([]);
+      expect(open().listRetiredLiveStatusChannels(), path).toEqual([]);
+      expect(told, path).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("retires a channel that had no card without a start time, and tells a listener only of a new one", () => {
+    const { store } = registered();
+    const told = vi.fn();
+    const stop = store.onLiveStatusChannelRetired(told);
+    const broken = vi.fn(() => {
+      throw new Error("a listener that fails");
+    });
+    store.onLiveStatusChannelRetired(broken);
+
+    // Nothing is retired by a note that keeps the channel, or by a write of another kind.
+    store.noteLiveStatus({
+      hostId,
+      deviceId: phone,
+      startsByPush: true,
+      broadcastChannel: channel,
+    });
+    store.noteLiveStatus({ hostId, deviceId: phone, remoteActivityStartedAt: startedAt });
+    store.noteLiveStatus({ hostId, deviceId: phone, remoteActivityStartedAt: null });
+    store.register({
+      hostId,
+      deviceId: tablet,
+      platform: "ios",
+      token: "alert-token",
+      preferences: allKinds,
+      now,
+    });
+    expect(told).not.toHaveBeenCalled();
+
+    // A failing listener neither undoes the write nor keeps the next from hearing.
+    store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: second });
+    expect(store.listRetiredLiveStatusChannels()).toEqual([{ channel, hostId }]);
+    expect(broken).toHaveBeenCalledOnce();
+    expect(told).toHaveBeenCalledOnce();
+
+    // Forgetting one is no retirement, and an unsubscribed listener hears nothing more.
+    store.forgetRetiredLiveStatusChannel(channel);
+    stop();
+    store.clearLiveStatus({ hostId, deviceId: phone });
+    expect(store.listRetiredLiveStatusChannels()).toEqual([{ channel: second, hostId }]);
+    expect(told).toHaveBeenCalledOnce();
+    expect(broken).toHaveBeenCalledTimes(2);
+  });
+
+  it("retires a channel no registration holds, and adds a card's start to one retired without it", () => {
+    const { store, open } = registered();
+    const told = vi.fn();
+    store.onLiveStatusChannelRetired(told);
+
+    // A channel made as its registration went: nothing else would write it down.
+    store.retireLiveStatusChannel({ channel, hostId });
+    expect(store.listRetiredLiveStatusChannels()).toEqual([{ channel, hostId }]);
+    expect(told).toHaveBeenCalledOnce();
+    // Naming it again without a card changes nothing.
+    store.retireLiveStatusChannel({ channel: { ...channel }, hostId });
+    expect(store.listRetiredLiveStatusChannels()).toEqual([{ channel, hostId }]);
+
+    // A card that started on it as it went is added, and is no new retirement.
+    store.retireLiveStatusChannel({ channel, hostId, cardStartedAt: startedAt });
+    const carded = [{ channel, hostId, cardStartedAt: startedAt }];
+    expect(store.listRetiredLiveStatusChannels()).toEqual(carded);
+    expect(open().listRetiredLiveStatusChannels()).toEqual(carded);
+    expect(told).toHaveBeenCalledOnce();
+    // What is on record of a card stands.
+    store.retireLiveStatusChannel({ channel, hostId, cardStartedAt: now });
+    expect(store.listRetiredLiveStatusChannels()).toEqual(carded);
+
+    // A channel a registration holds is that registration's to let go.
+    store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: second });
+    store.retireLiveStatusChannel({ channel: second, hostId, cardStartedAt: startedAt });
+    expect(store.listRetiredLiveStatusChannels()).toEqual(carded);
+    expect(store.getLiveStatus({ hostId, deviceId: phone })?.broadcastChannel).toEqual(second);
+    expect(told).toHaveBeenCalledOnce();
+
+    // One retired with its card straight away is kept whole.
+    const third = { ...channel, id: "Y2hhbm5lbC10aHJlZQ==" };
+    store.retireLiveStatusChannel({ channel: third, hostId, cardStartedAt: now });
+    expect(store.listRetiredLiveStatusChannels()).toEqual([
+      ...carded,
+      { channel: third, hostId, cardStartedAt: now },
+    ]);
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes the file once no registration and no retired channel is left in it", () => {
+    const { store, dataDirectory } = registered();
+    const file = join(dataDirectory, PUSH_REGISTRATIONS_FILE);
+    store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: channel });
+    store.clearLiveStatus({ hostId, deviceId: phone });
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain(channel.id);
+    store.forgetRetiredLiveStatusChannel(second);
+    expect(store.listRetiredLiveStatusChannels()).toEqual([{ channel, hostId }]);
+    store.forgetRetiredLiveStatusChannel(channel);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("keeps the newest retired channels when more are owed a deletion than it holds", () => {
+    const { store } = registered();
+    for (let index = 0; index < 262; index += 1) {
+      store.noteLiveStatus({
+        hostId,
+        deviceId: phone,
+        broadcastChannel: { ...channel, id: `channel-${index}` },
+      });
+    }
+    const retired = store.listRetiredLiveStatusChannels();
+    expect(retired).toHaveLength(256);
+    expect(retired.at(0)?.channel.id).toBe("channel-5");
+    expect(retired.at(-1)?.channel.id).toBe("channel-260");
+    expect(store.getLiveStatus({ hostId, deviceId: phone })?.broadcastChannel?.id).toBe(
+      "channel-261",
+    );
+  });
+
+  it("starts empty from a file that names a field it does not know", () => {
+    const { store, open, dataDirectory } = registered();
+    store.noteLiveStatus({ hostId, deviceId: phone, startsByPush: true });
+    expect(open().listLiveStatusDestinations()).toHaveLength(1);
+    const file = join(dataDirectory, PUSH_REGISTRATIONS_FILE);
+    writeFileSync(file, readFileSync(file, "utf8").replace('"startsByPush"', '"startsAnyway"'));
+    expect(open().listLiveStatusDestinations()).toEqual([]);
   });
 });

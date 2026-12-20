@@ -62,10 +62,12 @@ export interface PushServiceOptions {
   /**
    * This host's own direct push sender (credentials + APNs/FCM delivery). Both
    * the hub and a standing-in standby send only with their own credentials.
+   * Only the plain send: a Live Activity channel is never another computer's
+   * to use.
    */
   readonly direct: {
     readonly enabled: () => boolean;
-    readonly sender: DirectPushSender;
+    readonly sender: Pick<DirectPushSender, "send">;
   };
   /** Re-checks the spoke's labels against this hub's own held secrets before sending. */
   readonly readHeldSecrets: () => Promise<HeldSecretSnapshot>;

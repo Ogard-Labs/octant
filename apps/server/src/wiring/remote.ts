@@ -481,7 +481,7 @@ export type RemoteDependencies = {
     >;
     readonly liveStatusNotifications?: Pick<
       LiveStatusDeliveryService,
-      "endDeviceBestEffort" | "refreshDevice"
+      "endDeviceBestEffort" | "refreshDevice" | "prepareStartByPush" | "endPhoneStartedActivity"
     >;
     /** What this start did with the turns a restart cut off. */
     readonly restartRecovery: () => HostRestartRecovery | undefined;
@@ -887,6 +887,10 @@ export function wireRemote(deps: RemoteDependencies) {
       !hubService.status().enabled && spokeLinkService.status().membership !== "member",
     createGateway: (config) => {
       const services = resolveRemoteGatewayServices();
+      const phonePushStatus: NonNullable<Parameters<typeof createRemoteGateway>[0]["pushStatus"]> =
+        pushSenderService.audience.mode === "on"
+          ? (services.pushStatus ?? (() => computerPush.status()))
+          : (deviceId) => pushSenderService.pushStatusForPhone(false, deviceId);
       const gateway = createRemoteGateway({
         ...services,
         ownerDeviceActsAsPerson: deps.personDevices.ownerDeviceActsAsPerson,
@@ -914,10 +918,7 @@ export function wireRemote(deps: RemoteDependencies) {
             (await peerCredentialRoutes(request)) ??
             hubOwnerRoutes(request)),
         pushAudience: pushSenderService.audience,
-        pushStatus:
-          pushSenderService.audience.mode === "on"
-            ? (services.pushStatus ?? (() => computerPush.status()))
-            : (deviceId) => pushSenderService.pushStatusForPhone(false, deviceId),
+        pushStatus: phonePushStatus,
         pushThreadMode: (id) => deps.threadNotifications.threadMode(id),
         sendPushTest:
           services.sendPushTest ??
@@ -932,6 +933,25 @@ export function wireRemote(deps: RemoteDependencies) {
         onLiveStatusTokenChanged:
           services.onLiveStatusTokenChanged ??
           ((input) => deps.liveStatusNotifications?.refreshDevice({ ...input, forceRedraw: true })),
+        // Starts by push where this host can; otherwise says whether it can
+        // at least update the card the phone starts itself.
+        resolveLiveStatusDelivery: async ({ hostId, deviceId, platform }) => {
+          const starts = await deps.liveStatusNotifications?.prepareStartByPush({
+            hostId: String(hostId),
+            deviceId,
+          });
+          if (starts === true) return "starts";
+          const status = await phonePushStatus(deviceId).catch(() => undefined);
+          return status?.status === "available" &&
+            (status.platforms === undefined || status.platforms[platform])
+            ? "updates"
+            : "none";
+        },
+        onLiveStatusActivityTokenDropped: (input) =>
+          deps.liveStatusNotifications?.endPhoneStartedActivity({
+            ...input,
+            hostId: String(input.hostId),
+          }),
         hubWebOrigin: services.hubWebOrigin ?? (() => spokeLinkService.hubWebOrigin()),
         spokeWebOrigins:
           services.spokeWebOrigins ??

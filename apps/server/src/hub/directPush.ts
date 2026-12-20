@@ -39,7 +39,8 @@ export function createDirectPush(
   options: DirectServiceLink & {
     readonly links: Pick<DirectComputerLinks, "pushPeer" | "pushSender">;
     readonly local: Pick<PushSenderService, "pushStatusForPhone" | "enabled">;
-    readonly sender: DirectPushSender;
+    /** Only the plain send: a Live Activity channel is never another computer's to use. */
+    readonly sender: Pick<DirectPushSender, "send">;
     readonly legacy: Pick<SpokePushService, "granted" | "hand">;
     readonly readHeldSecrets: () => Promise<HeldSecretSnapshot>;
   },

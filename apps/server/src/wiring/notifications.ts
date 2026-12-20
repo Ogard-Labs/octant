@@ -597,6 +597,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     // A long-running turn need not produce a journal or progress event.
     const followClock = setInterval(() => threadNotifications.checkElapsed(), 10_000);
     followClock.unref();
+    // A card this host started before it stopped is still on the phone. Pick it
+    // up once the push credentials have been read, so it is updated or ended
+    // even if nothing happens on this computer for a while.
+    const resumeLiveStatus = setTimeout(() => liveStatusNotifications.refreshAll(), 5_000);
+    resumeLiveStatus.unref();
     const unsubscribeProgress = liveTurns?.subscribeProgress?.(() =>
       liveStatusNotifications.refreshAll(),
     );
@@ -624,6 +629,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       Effect.sync(() => {
         unsubscribe();
         clearInterval(followClock);
+        clearTimeout(resumeLiveStatus);
         unsubscribeProgress?.();
         liveStatusNotifications.stop();
       }),
