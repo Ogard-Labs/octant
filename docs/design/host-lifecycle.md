@@ -453,6 +453,15 @@ the hub role. After a restart, the host is unavailable until sign-in. Headless
 services run without a desktop window or tray. Startup reuses the host's
 existing listener, pairing and thread recovery rules.
 
+Linux headless units use `KillMode=mixed`. On stop, systemd sends SIGTERM
+to the `octant server run` supervisor, which forwards it to the host and
+waits for shutdown. An upgrade can retain a previous user unit that sends
+SIGTERM to both processes. The Linux service handles repeated SIGTERM until
+it releases host ownership so the second signal cannot interrupt cleanup
+with exit status 143. Systemd can still kill remaining processes in the
+control group after the supervisor exits or the stop times out. Unexpected
+failures retain their exit status and the existing restart policy.
+
 When the managed host refuses to start and prints its refusal record, the
 desktop opens a recovery window
 instead of an error dialog and quit. The window is a static page with no

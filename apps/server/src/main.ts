@@ -43,6 +43,7 @@ import {
 } from "./startupFailureReason";
 import { runStartupArtifactInspection } from "./startupArtifactInspection";
 import { watchDesktopParent } from "./desktopParentWatch";
+import { installHostStopSignals } from "./hostStopSignals";
 import { configureSecretGuardLocations } from "./process/secretGuard";
 import { redactHostSecrets, redactHostSecretsInValue } from "./process/secretRedaction";
 
@@ -83,8 +84,7 @@ const stopWatchingDesktopParent = watchDesktopParent({
   input: process.stdin,
   onDisconnect: stop,
 });
-process.once("SIGINT", stop);
-process.once("SIGTERM", stop);
+const removeStopSignals = installHostStopSignals(process, launchConfig.hostServiceMode, stop);
 let owner: HostRuntimeOwner | undefined;
 let diagnostics: (() => HostRuntimeDiagnostics) | undefined;
 let ownerBackup: ((label?: string) => Promise<HostRuntimeBackupOutcome>) | undefined;
@@ -323,17 +323,19 @@ try {
   );
   process.exitCode = startupFailureExitCode(error);
 } finally {
-  process.removeListener("SIGINT", stop);
-  process.removeListener("SIGTERM", stop);
   stopWatchingDesktopParent();
-  if (owner !== undefined && ownerPaths !== undefined) {
-    await clearHostRuntimeProjections(ownerPaths, {
-      instanceId: owner.receipt.instanceId,
-      bridgeSecret: launchConfig.desktopBridgeSecret,
-    }).catch(() => undefined);
-    await owner.release();
+  try {
+    if (owner !== undefined && ownerPaths !== undefined) {
+      await clearHostRuntimeProjections(ownerPaths, {
+        instanceId: owner.receipt.instanceId,
+        bridgeSecret: launchConfig.desktopBridgeSecret,
+      }).catch(() => undefined);
+      await owner.release();
+    }
+  } finally {
+    removeStopSignals();
+    processErrorNet.uninstall();
   }
-  processErrorNet.uninstall();
 }
 
 // A start-up that failed on purpose has already reported and cleaned up, but it
