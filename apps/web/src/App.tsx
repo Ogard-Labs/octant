@@ -2413,18 +2413,15 @@ function LaunchedShell(
         });
         return;
       }
-      // Chat and Work threads share the sidebar's list but not a layout: each
-      // mode keeps its own panes. A row of the other mode cannot be placed in
-      // the pane it was dropped on (the host refuses it as a different mode),
-      // so the drop opens the thread the way its click does and the window
-      // follows it to that mode.
-      if (row !== undefined && activeMode !== "code") {
-        if (source.surface.kind === "work-thread" && activeMode !== "work") {
-          selectWorkThread(row.rowId);
-          return;
-        }
-        if (source.surface.kind === "chat-thread" && activeMode !== "chat") {
-          selectChatThread(row.rowId);
+      // Cross-kind drops open through the row's own route. A pane can
+      // only accept surfaces belonging to its layout.
+      if (row !== undefined) {
+        const mode =
+          row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
+        if (mode !== activeMode) {
+          if (mode === "code") selectCodeThread(row.threadId);
+          else if (mode === "work") selectWorkThread(row.threadId);
+          else selectChatThread(row.threadId);
           return;
         }
       }
@@ -11853,7 +11850,7 @@ function LaunchedShell(
           bindingRevisionId: prepared.bindingRevisionId,
           repositoryId: prepared.checkout.repositoryId,
           checkoutId: prepared.checkout.id,
-          ...(workingFolder ?? {}),
+          ...workingFolder,
           title,
           lifecycle: "active",
           providerInstanceId,

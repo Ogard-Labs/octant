@@ -2231,6 +2231,19 @@ function ThreadListViewMenu(props: {
   );
 }
 
+function activityRowKey(thread: SidebarActivityThread): string {
+  return thread.mode === undefined ? thread.navigationId : thread.mode + ":" + thread.navigationId;
+}
+
+function activityRowKeyForId(
+  threads: ReadonlyArray<SidebarActivityThread>,
+  id: string | undefined,
+): string | undefined {
+  if (id === undefined) return undefined;
+  const row = threads.find((thread) => thread.navigationId === id);
+  return row === undefined ? undefined : activityRowKey(row);
+}
+
 function ActivityThreadList(props: {
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly actions: ThreadListActions;
@@ -2303,7 +2316,7 @@ function ActivityThreadList(props: {
           if (renamingId === thread.navigationId && commands.onStartRenameThread !== undefined) {
             return (
               <ThreadRenameField
-                key={thread.navigationId}
+                key={activityRowKey(thread)}
                 title={thread.title}
                 onCancel={() => setRenamingId(undefined)}
                 onRename={(title) => {
@@ -2323,7 +2336,7 @@ function ActivityThreadList(props: {
               {...(headed && group.id === FINISHED_GROUP_ID ? { underFinished: true } : {})}
               actions={commands}
               isOpen={openThreadSet?.has(thread.navigationId) === true}
-              key={thread.navigationId}
+              key={activityRowKey(thread)}
               lineageThreads={props.lineageThreads}
               onSelectThread={props.onSelectThread}
               selected={props.activeThreadId === thread.navigationId}
@@ -2360,8 +2373,9 @@ function ActivityThreadList(props: {
             <div className="activity-nav__threads" id={headed ? threadsId : undefined}>
               {threads.length > THREAD_VIRTUALIZATION_THRESHOLD ? (
                 <VirtualThreadRows
-                  activeId={props.activeThreadId}
-                  id={(thread) => thread.navigationId}
+                  activeId={activityRowKeyForId(threads, props.activeThreadId)}
+                  keptId={activityRowKeyForId(threads, renamingId)}
+                  id={activityRowKey}
                   items={threads}
                   row={row}
                 />

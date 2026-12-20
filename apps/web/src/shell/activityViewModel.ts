@@ -366,13 +366,13 @@ export function buildSidebarStatusView(input: {
     { id: "idle", label: "Idle", holds: () => true },
   ];
   const working = rows.filter(isDockedWorking);
-  const placed = new Set<string>(working.map((thread) => thread.navigationId));
+  // Navigation IDs can repeat across kinds. Bucket the actual rows so
+  // placing one never removes a different thread from the shared list.
+  const placed = new Set(working);
   const groups: SidebarActivityGroup[] = [];
   for (const bucket of buckets) {
-    const threads = rows.filter(
-      (thread) => !placed.has(thread.navigationId) && bucket.holds(thread),
-    );
-    for (const thread of threads) placed.add(thread.navigationId);
+    const threads = rows.filter((thread) => !placed.has(thread) && bucket.holds(thread));
+    for (const thread of threads) placed.add(thread);
     if (threads.length > 0) groups.push({ id: bucket.id, label: bucket.label, threads });
   }
   return { groups, working };

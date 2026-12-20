@@ -393,6 +393,18 @@ describe("activity view preference", () => {
 });
 
 describe("buildSidebarStatusView", () => {
+  it("keeps a pinned thread when a different kind has the same ID on the working shelf", () => {
+    const view = buildSidebarStatusView({
+      projects: [],
+      threads: [
+        thread({ mode: "work", threadId: "shared", title: "Running", activity: "working" }),
+        thread({ mode: "code", threadId: "shared", title: "Pinned", pinned: true }),
+      ],
+    });
+    expect(view.working.map((row) => row.mode)).toEqual(["work"]);
+    expect(view.groups.flatMap((group) => group.threads.map((row) => row.mode))).toEqual(["code"]);
+  });
+
   it("groups threads by what they need, pinned first, and lists running turns at the foot", () => {
     const view = buildSidebarStatusView({
       projects: [{ id: projectId, name: "Octant" }],

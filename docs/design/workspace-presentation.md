@@ -364,14 +364,13 @@ archived Project the list's place holds the shared empty line, "No archived
 Projects", with **Open Archive**, which opens Account › Archive where archived
 threads are listed.
 
-**Coordinators filter.** Code’s Project view filters include **Coordinators**
-in every list arrangement. It narrows only the Code sidebar rows across
-Projects to coordinators and their already visible workers, respecting each
-Project’s **Show workers** choice. The Project conversation stays outside the
-list. Clear the checkbox or choose **Reset filters**, even with no matches.
-The window remembers the preference across reloads and mode changes. The
-filter leaves the open page, Home, the board, search, Needs you, Inbox and
-all creation actions alone. See [Coordinators](workspace.md#coordinators).
+**Coordinators filter.** The filter applies to all sources in the desktop
+sidebar and its inline search. It shows coordinators and their already visible
+workers, respecting each Project’s **Show workers** choice. The Project
+conversation stays outside the list. Clear the checkbox or choose **Reset
+filters**, even with no matches. The window remembers the preference across
+reloads. The open page, Home, the board, full search, Needs you, Inbox and
+creation actions are independent. See [Coordinators](workspace.md#coordinators).
 
 **The default row** in the list gives every thread three lines,
 including in Working, Snoozed and Settled, whatever else the list holds
