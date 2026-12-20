@@ -14,6 +14,7 @@ import {
   spreadsheetRangeAddress,
   spreadsheetRangeBetween,
   spreadsheetRangeText,
+  spreadsheetSelectionChart,
   spreadsheetSheetTotals,
   spreadsheetValidationMessage,
 } from "./canvasSpreadsheetSheetTools";
@@ -241,5 +242,66 @@ describe("checks", () => {
       },
       { kind: "sheet-column-without-header", blockId: "budget", sheet: "Plan", column: "D" },
     ]);
+  });
+});
+
+describe("chart from a selection", () => {
+  it("binds the first column as categories and each column after it as a series", () => {
+    const block = budget();
+    const made = spreadsheetSelectionChart({
+      block,
+      sheet: plan(),
+      range: { top: 0, left: 0, bottom: 2, right: 0 },
+      chartBlockId: "chart-1",
+    });
+    expect(made).toEqual({
+      kind: "refused",
+      reason: "Select the labels and the numbers beside them.",
+    });
+
+    // The second column holds team names, so the range has no numbers to chart.
+    const chart = spreadsheetSelectionChart({
+      block,
+      sheet: plan(),
+      range: { top: 0, left: 0, bottom: 2, right: 2 },
+      chartBlockId: "chart-1",
+    });
+    expect(chart).toEqual({
+      kind: "refused",
+      reason: "Every column after the first must hold numbers, currency, or percentages.",
+    });
+
+    const costs = spreadsheetSelectionChart({
+      block,
+      sheet: plan(),
+      range: { top: 0, left: 1, bottom: 1, right: 2 },
+      chartBlockId: "chart-1",
+    });
+    if (costs.kind !== "chart") throw new Error(costs.reason);
+    expect(costs.chart).toMatchObject({
+      blockId: "chart-1",
+      kind: "chart",
+      chartType: "bar",
+      subtitle: "Cost by Team",
+      series: [],
+      sourceSheet: {
+        blockId: "budget",
+        sheetId: "plan",
+        categoryRange: "B1:B2",
+        series: [{ label: "Cost", valueRange: "C1:C2" }],
+      },
+    });
+    expect(costs.chart).not.toHaveProperty("title");
+  });
+
+  it("refuses rows past the sheet's last row", () => {
+    expect(
+      spreadsheetSelectionChart({
+        block: budget(),
+        sheet: plan(),
+        range: { top: 0, left: 2, bottom: 9, right: 3 },
+        chartBlockId: "chart-1",
+      }),
+    ).toEqual({ kind: "refused", reason: "Select rows that hold values." });
   });
 });

@@ -30,6 +30,7 @@ import {
   spreadsheetRangeAddress,
   spreadsheetRangeBetween,
   spreadsheetRangeText,
+  spreadsheetSelectionChart,
   spreadsheetSheetTotals,
   spreadsheetTotalLabel,
   spreadsheetTotalsLabel,
@@ -38,11 +39,19 @@ import {
   type SpreadsheetCellRange,
   type SpreadsheetDataBar,
 } from "@octant/domain";
+import {
+  applySpreadsheetFormulaCompletion,
+  spreadsheetFormulaCallAt,
+  spreadsheetFormulaCompletion,
+  spreadsheetFormulaReads,
+  spreadsheetFunctionArguments,
+} from "@octant/domain/canvas-spreadsheet-formula-help";
 import { CHART_SEQUENTIAL_STEPS, chartScaleRoleId } from "@octant/theme";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -52,6 +61,11 @@ import {
 } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
+import {
+  OctantListbox,
+  OctantListboxInput,
+  OctantListboxOption,
+} from "../../ui/base/OctantListbox";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
@@ -115,6 +129,8 @@ interface RowMarks {
   readonly filling: { readonly left: number; readonly right: number } | undefined;
   /** The column whose cell carries the fill handle, on the selection's last row. */
   readonly handleCol: number | undefined;
+  /** The spans of the row the formula in the bar reads, outlined while it shows. */
+  readonly reads: ReadonlyArray<{ readonly left: number; readonly right: number }>;
 }
 
 const NO_MARKS: RowMarks = {
@@ -122,6 +138,7 @@ const NO_MARKS: RowMarks = {
   activeCol: undefined,
   filling: undefined,
   handleCol: undefined,
+  reads: [],
 };
 
 interface RowHandlers {
@@ -175,6 +192,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
           marks.filling !== undefined &&
           colIdx >= marks.filling.left &&
           colIdx <= marks.filling.right;
+        const isRead = marks.reads.some((span) => colIdx >= span.left && colIdx <= span.right);
         const isError = cell !== undefined && isFormulaCell(cell) && cell.error !== undefined;
         const cond = evaluateSpreadsheetConditionalFormat(
           display,
@@ -200,6 +218,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
               inSelection ? "canvas-spreadsheet__cell--selected" : "",
               isActive ? "canvas-spreadsheet__cell--active" : "",
               inFill ? "canvas-spreadsheet__cell--filling" : "",
+              isRead ? "canvas-spreadsheet__cell--read" : "",
               isError ? "canvas-spreadsheet__cell--error" : "",
               invalid ? "canvas-spreadsheet__cell--invalid" : "",
               cond !== undefined ? `canvas-spreadsheet__cell--${cond.tone}` : "",
@@ -363,6 +382,15 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const [sheetNameDraft, setSheetNameDraft] = useState<string>("");
   const [drag, setDrag] = useState<DragState>({ kind: "none" });
   const [widthDraft, setWidthDraft] = useState<{ readonly col: number; readonly width: number }>();
+  const [chartRefusal, setChartRefusal] = useState<string>();
+  // Where the caret stands in the formula bar, which completion is chosen,
+  // and the text the person closed the completions on, so Escape keeps them
+  // closed until the formula changes.
+  const [formulaCaret, setFormulaCaret] = useState(0);
+  const [completionIndex, setCompletionIndex] = useState(0);
+  const [completionClosedOn, setCompletionClosedOn] = useState<string>();
+  const formulaInputRef = useRef<HTMLInputElement>(null);
+  const completionListId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -384,6 +412,23 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const activeCell = activeSheet?.rows[clampedRow]?.cells[clampedCol];
   const selectionAddress = spreadsheetRangeAddress(selection);
   const formulaBarValue = formulaDraft ?? rawCellEditorValue(activeCell);
+  // The bar outlines the cells the formula it shows reads, completes the
+  // function name being typed, and names the arguments of the call the caret
+  // is in.
+  const formulaReads = useMemo(() => spreadsheetFormulaReads(formulaBarValue), [formulaBarValue]);
+  const completion =
+    formulaDraft === undefined || formulaDraft === completionClosedOn
+      ? undefined
+      : spreadsheetFormulaCompletion(formulaDraft, formulaCaret);
+  const activeCompletion =
+    completion === undefined
+      ? undefined
+      : completion.names[Math.min(completionIndex, completion.names.length - 1)];
+  const callName =
+    formulaDraft === undefined || completion !== undefined
+      ? undefined
+      : spreadsheetFormulaCallAt(formulaDraft, formulaCaret);
+  const callArguments = callName === undefined ? undefined : spreadsheetFunctionArguments(callName);
   const frozenRows = Math.min(activeSheet?.frozenRows ?? 0, rowCount);
   const frozenColumns = Math.min(activeSheet?.frozenColumns ?? 0, colCount);
   const filling = drag.kind === "fill" ? fillTarget(selection, drag.target) : undefined;
@@ -698,12 +743,16 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const marksFor = (rowIdx: number): RowMarks => {
     const inSelection = rowIdx >= selection.top && rowIdx <= selection.bottom;
     const inFill = filling !== undefined && rowIdx >= filling.top && rowIdx <= filling.bottom;
-    if (!inSelection && !inFill && rowIdx !== clampedRow) return NO_MARKS;
+    const reads = formulaReads
+      .filter((range) => rowIdx >= range.top && rowIdx <= range.bottom)
+      .map((range) => ({ left: range.left, right: range.right }));
+    if (!inSelection && !inFill && rowIdx !== clampedRow && reads.length === 0) return NO_MARKS;
     return {
       selected: inSelection ? { left: selection.left, right: selection.right } : undefined,
       activeCol: rowIdx === clampedRow ? clampedCol : undefined,
       filling: inFill ? { left: filling.left, right: filling.right } : undefined,
       handleCol: rowIdx === selection.bottom && drag.kind === "none" ? selection.right : undefined,
+      reads,
     };
   };
 
@@ -838,6 +887,36 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     setFocus(next);
   };
 
+  const takeCompletion = (name: string) => {
+    if (completion === undefined || formulaDraft === undefined) return;
+    const taken = applySpreadsheetFormulaCompletion(formulaDraft, completion, name);
+    setFormulaDraft(taken.text);
+    setFormulaCaret(taken.caret);
+    setCompletionIndex(0);
+    requestAnimationFrame(() => {
+      formulaInputRef.current?.setSelectionRange(taken.caret, taken.caret);
+    });
+  };
+
+  // Chart this adds a chart bound to the selected range after the sheet, so
+  // it redraws as the sheet changes; a range it cannot draw says why.
+  const addBlockAfter = editRuntime?.onAddBlockAfter;
+  const handleChartSelection = () => {
+    if (addBlockAfter === undefined) return;
+    const made = spreadsheetSelectionChart({
+      block,
+      sheet: activeSheet,
+      range: selection,
+      chartBlockId: `chart-${globalThis.crypto.randomUUID()}`,
+    });
+    if (made.kind === "refused") {
+      setChartRefusal(made.reason);
+      return;
+    }
+    setChartRefusal(undefined);
+    addBlockAfter(String(block.blockId), made.chart);
+  };
+
   const handleAddColumn = () => {
     if (!editable || activeSheet.columns.length >= CANVAS_MAX_SPREADSHEET_COLUMNS) return;
     const nextIdx = activeSheet.columns.length;
@@ -954,20 +1033,69 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             <OctantButton onClick={handleAddColumn} size="sm" type="button" variant="ghost">
               + Column
             </OctantButton>
+            {addBlockAfter === undefined ? null : (
+              <OctantButton
+                disabled={selection.right === selection.left || activeSheet.rows.length === 0}
+                onClick={handleChartSelection}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Chart this
+              </OctantButton>
+            )}
           </div>
         ) : null}
       </div>
+      {chartRefusal === undefined ? null : (
+        <p className="canvas-spreadsheet__chart-refusal" role="status">
+          {chartRefusal}
+        </p>
+      )}
 
       <div className="canvas-spreadsheet__formula-bar" data-testid="canvas-spreadsheet-formula-bar">
         <span className="canvas-spreadsheet__cell-ref" aria-label="Selected cells">
           {selectionAddress}
         </span>
-        <OctantInput
+        <OctantListboxInput
+          activeDescendantId={
+            activeCompletion === undefined ? undefined : `${completionListId}-${activeCompletion}`
+          }
+          aria-autocomplete="list"
+          controlsId={completionListId}
+          expanded={completion !== undefined}
           aria-label="Formula bar"
           className="canvas-spreadsheet__formula-input"
           disabled={!editable || activeSheet.rows.length === 0}
-          onChange={(event) => setFormulaDraft(event.target.value)}
+          onChange={(event) => {
+            setFormulaDraft(event.target.value);
+            setFormulaCaret(event.target.selectionStart ?? event.target.value.length);
+            setCompletionIndex(0);
+          }}
+          onSelect={(event) => setFormulaCaret(event.currentTarget.selectionStart ?? 0)}
           onKeyDown={(event) => {
+            if (completion !== undefined) {
+              const count = completion.names.length;
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                const step = event.key === "ArrowDown" ? 1 : count - 1;
+                setCompletionIndex((index) => (Math.min(index, count - 1) + step) % count);
+                return;
+              }
+              if (
+                (event.key === "Enter" || event.key === "Tab") &&
+                activeCompletion !== undefined
+              ) {
+                event.preventDefault();
+                takeCompletion(activeCompletion);
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setCompletionClosedOn(formulaDraft);
+                return;
+              }
+            }
             if (event.key === "Enter") {
               event.preventDefault();
               commitCellValue(clampedRow, clampedCol, formulaBarValue);
@@ -981,9 +1109,43 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             }
           }}
           placeholder="Value or =SUM(B1:B4)"
+          ref={formulaInputRef}
           value={formulaBarValue}
         />
+        {completion === undefined ? null : (
+          <OctantListbox
+            aria-label="Functions"
+            as="ul"
+            className="canvas-spreadsheet__completions"
+            id={completionListId}
+          >
+            {completion.names.map((name) => (
+              <OctantListboxOption
+                as="li"
+                className="canvas-spreadsheet__completion"
+                id={`${completionListId}-${name}`}
+                key={name}
+                // The bar keeps focus, so taking a name never commits the draft.
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  takeCompletion(name);
+                }}
+                selected={name === activeCompletion}
+              >
+                <span className="canvas-spreadsheet__completion-name">{name}</span>
+                <span className="canvas-spreadsheet__completion-arguments">
+                  {spreadsheetFunctionArguments(name)}
+                </span>
+              </OctantListboxOption>
+            ))}
+          </OctantListbox>
+        )}
       </div>
+      {callArguments === undefined ? null : (
+        <p className="canvas-spreadsheet__formula-hint" data-testid="canvas-spreadsheet-arguments">
+          {callArguments}
+        </p>
+      )}
 
       <div className="canvas-spreadsheet__scroll" ref={scrollRef}>
         <table

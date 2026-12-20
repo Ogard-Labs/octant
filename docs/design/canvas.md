@@ -839,6 +839,27 @@ and the envelope, refused every sheet with a cell.
   header's edge, by dragging or with the arrow keys (8px a step, 32px with
   Shift). Frozen rows stay under the header and frozen columns after the row
   numbers.
+- **The formula bar.** While a formula is typed, the functions the name before
+  the caret may become (up to eight, in alphabetical order) hang under the bar
+  as a list box, each over its arguments; the arrows move through them,
+  Enter or Tab writes the name and its opening parenthesis, and Escape closes
+  them until the formula changes. Nothing is offered inside a quoted string or
+  for a word that reads as a cell, such as `B12`. Inside a call, a line under
+  the bar names its arguments: the host's own functions by name
+  (`ROUND(number, [digits])`), and an adopted one by the count the evaluator
+  holds it to (`TRUNC(1 to 2 arguments)`), because formula.js declares no
+  names. The cells and ranges the bar's formula reads on its own sheet are
+  outlined in a dashed muted rule, whether the formula is being typed or is
+  the active cell's.
+- **Chart this.** With a range of two or more columns selected, **Chart this**
+  adds a chart after the sheet bound to the range through `sourceSheet`, so it
+  redraws as the sheet changes: the first column names the categories and each
+  column after it is a series, named as its column is. A date column draws a
+  line and anything else bars. The chart has no title, because its title is
+  the finding a person or the agent writes; its subtitle names what is
+  measured ("Cost by Team"). A range whose later columns hold anything but
+  numbers, currency, or percentages, or that runs past the last row, says why
+  under the sheet's actions and adds nothing.
 - **Validation.** A column's `validation` is a `list` of up to 64 values, which
   a cell is then picked from, or a `range` a number keeps, open at either end.
   A value outside its rule is marked and keeps its text, and its cell names the

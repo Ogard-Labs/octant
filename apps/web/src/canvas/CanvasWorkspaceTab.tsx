@@ -1379,6 +1379,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return { ...current, blocks: next };
         });
       },
+      onAddBlockAfter: (blockId, added) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const next = [...current.blocks];
+          next.splice(index + 1, 0, added);
+          return { ...current, blocks: next };
+        });
+      },
       ...(searchReferences === undefined ? {} : { searchReferences }),
       onMoveBlock: (blockId, direction) => {
         editSession.edit((current) => {

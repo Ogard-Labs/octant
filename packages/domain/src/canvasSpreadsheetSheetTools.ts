@@ -1,3 +1,10 @@
+import {
+  CANVAS_MAX_CHART_TITLE_LENGTH,
+  CANVAS_MAX_SERIES,
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  type CanvasChartBlock,
+} from "@octant/contracts/canvas";
 import type {
   CanvasBlock,
   CanvasScalar,
@@ -511,4 +518,78 @@ export function canvasSheetChecks(
   blocks: ReadonlyArray<CanvasBlock>,
 ): ReadonlyArray<CanvasSheetCheck> {
   return blocks.flatMap((block) => (block.kind === "spreadsheet" ? sheetChecks(block) : []));
+}
+
+/** What **Chart this** makes of a selected range, or why it makes nothing. */
+export type SpreadsheetSelectionChart =
+  | { readonly kind: "chart"; readonly chart: CanvasChartBlock }
+  | { readonly kind: "refused"; readonly reason: string };
+
+const NUMERIC_COLUMN_TYPES: ReadonlySet<string> = new Set(["number", "currency", "percent"]);
+
+/**
+ * A chart bound to a selected range through `sourceSheet`, so it redraws as
+ * the sheet changes: the range's first column names the categories and each
+ * column after it is a series, labelled as its column is. Dates draw a line
+ * and anything else bars. The chart carries no title: what the chart shows
+ * is a finding the person or the agent writes, and the subtitle says what is
+ * measured.
+ */
+export function spreadsheetSelectionChart(input: {
+  readonly block: CanvasSpreadsheetBlock;
+  readonly sheet: CanvasSpreadsheetSheet;
+  readonly range: SpreadsheetCellRange;
+  readonly chartBlockId: string;
+}): SpreadsheetSelectionChart {
+  const { block, sheet, range } = input;
+  const categories = sheet.columns[range.left];
+  const measured = sheet.columns.slice(range.left + 1, range.right + 1);
+  if (categories === undefined || measured.length === 0) {
+    return { kind: "refused", reason: "Select the labels and the numbers beside them." };
+  }
+  if (range.bottom >= sheet.rows.length) {
+    return { kind: "refused", reason: "Select rows that hold values." };
+  }
+  if (!measured.every((column) => NUMERIC_COLUMN_TYPES.has(column.type))) {
+    return {
+      kind: "refused",
+      reason: "Every column after the first must hold numbers, currency, or percentages.",
+    };
+  }
+  if (measured.length > CANVAS_MAX_SERIES) {
+    return {
+      kind: "refused",
+      reason: `A chart draws at most ${String(CANVAS_MAX_SERIES)} series.`,
+    };
+  }
+  const columnRange = (col: number) =>
+    spreadsheetRangeAddress({ top: range.top, bottom: range.bottom, left: col, right: col });
+  const subtitle = `${measured.map((column) => column.label).join(", ")} by ${categories.label}`;
+  try {
+    const chart = decodeCanvasBlock({
+      blockId: input.chartBlockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: categories.type === "date" ? "line" : "bar",
+      subtitle:
+        subtitle.length <= CANVAS_MAX_CHART_TITLE_LENGTH
+          ? subtitle
+          : `${subtitle.slice(0, CANVAS_MAX_CHART_TITLE_LENGTH - 1).trimEnd()}…`,
+      series: [],
+      sourceSheet: {
+        blockId: block.blockId,
+        sheetId: sheet.sheetId,
+        categoryRange: columnRange(range.left),
+        series: measured.map((column, index) => ({
+          label: column.label,
+          valueRange: columnRange(range.left + 1 + index),
+        })),
+      },
+    });
+    return chart.kind === "chart"
+      ? { kind: "chart", chart }
+      : { kind: "refused", reason: "The range could not be drawn as a chart." };
+  } catch {
+    return { kind: "refused", reason: "The range could not be drawn as a chart." };
+  }
 }

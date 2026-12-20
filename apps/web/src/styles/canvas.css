@@ -6865,11 +6865,70 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-spreadsheet__header,
+.canvas-spreadsheet__chart-refusal {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
 .canvas-spreadsheet__formula-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
+}
+
+/* The functions a typed name completes to hang under the bar as a menu does,
+   each name over the arguments it takes in the muted ink; the call the caret
+   is in names its arguments in a line under the bar. */
+.canvas-spreadsheet__completions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: var(--oct-z-popup);
+  min-width: 16rem;
+  max-width: 100%;
+  margin: var(--oct-space-1) 0 0;
+  padding: var(--oct-space-1);
+  list-style: none;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  box-shadow: var(--oct-shadow-float);
+}
+
+.canvas-spreadsheet__completion {
+  display: flex;
+  flex-direction: column;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  cursor: default;
+}
+
+.canvas-spreadsheet__completion[aria-selected="true"] {
+  background: var(--oct-accent-soft);
+}
+
+.canvas-spreadsheet__completion-name {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-sm);
+}
+
+.canvas-spreadsheet__completion-arguments,
+.canvas-spreadsheet__formula-hint {
+  color: var(--oct-muted);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-spreadsheet__formula-hint {
+  margin: 0;
+}
+
+.canvas-spreadsheet__cell--read {
+  outline: 1px dashed var(--oct-muted);
+  outline-offset: -2px;
 }
 
 .canvas-spreadsheet__header {

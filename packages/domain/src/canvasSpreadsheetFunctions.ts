@@ -346,6 +346,13 @@ export const ADOPTED_SPREADSHEET_FUNCTION_NAMES: ReadonlyArray<string> = [
   ...ALIASES.keys(),
 ];
 
+/** How many arguments an adopted function takes, by any name it answers to. */
+export function adoptedSpreadsheetFunctionArity(
+  name: string,
+): readonly [minimum: number, maximum: number] | undefined {
+  return adoptedFunction(name)?.arity;
+}
+
 function adoptedFunction(name: string): AdoptedFunction | undefined {
   return ADOPTED.get(ALIASES.get(name) ?? name);
 }

@@ -59,6 +59,82 @@ describe("SpreadsheetBlock", () => {
     expect(getByText("Conservative case")).toBeTruthy();
   });
 
+  it("completes a function name in the formula bar, names the call's arguments, and outlines what a formula reads", () => {
+    const view = render(
+      <SpreadsheetBlock block={makeBlock()} editRuntime={{ onUpdateBlock: () => undefined }} />,
+    );
+    const cell = (address: string) => {
+      const found = view.container.querySelector<HTMLTableCellElement>(`[data-cell="${address}"]`);
+      if (found === null) throw new Error(`expected ${address}`);
+      return found;
+    };
+    // The total in B2 reads B1, so choosing it outlines B1.
+    fireEvent.click(cell("B2"));
+    expect(cell("B1").classList.contains("canvas-spreadsheet__cell--read")).toBe(true);
+    expect(cell("A1").classList.contains("canvas-spreadsheet__cell--read")).toBe(false);
+
+    fireEvent.click(cell("A1"));
+    const bar = view.getByRole("combobox", { name: "Formula bar" });
+    fireEvent.change(bar, { target: { value: "=rou" } });
+    const list = view.getByRole("listbox", { name: "Functions" });
+    expect(
+      [...list.querySelectorAll(".canvas-spreadsheet__completion-name")].map(
+        (name) => name.textContent,
+      ),
+    ).toEqual(["ROUND", "ROUNDDOWN", "ROUNDUP"]);
+    fireEvent.keyDown(bar, { key: "ArrowDown" });
+    expect(bar.getAttribute("aria-activedescendant")).toMatch(/ROUNDDOWN$/);
+    fireEvent.keyDown(bar, { key: "ArrowUp" });
+    fireEvent.keyDown(bar, { key: "Enter" });
+    expect(bar).toHaveValue("=ROUND(");
+    expect(view.queryByRole("listbox", { name: "Functions" })).toBeNull();
+    expect(view.getByTestId("canvas-spreadsheet-arguments")).toHaveTextContent(
+      "ROUND(number, [digits])",
+    );
+  });
+
+  it("charts a selected range after the sheet, bound to the range it was drawn from", () => {
+    const added: Array<{ readonly after: string; readonly block: CanvasBlock }> = [];
+    const view = render(
+      <SpreadsheetBlock
+        block={makeBlock()}
+        editRuntime={{
+          onUpdateBlock: () => undefined,
+          onAddBlockAfter: (after, block) => {
+            added.push({ after, block });
+          },
+        }}
+      />,
+    );
+    const cell = (address: string) => {
+      const found = view.container.querySelector<HTMLTableCellElement>(`[data-cell="${address}"]`);
+      if (found === null) throw new Error(`expected ${address}`);
+      return found;
+    };
+    const chartThis = view.getByRole("button", { name: "Chart this" });
+    // One column names nothing to measure, so a single cell cannot be charted.
+    expect(chartThis).toBeDisabled();
+
+    fireEvent.click(cell("A1"));
+    fireEvent.click(cell("B2"), { shiftKey: true });
+    fireEvent.click(chartThis);
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({
+      after: "s-1",
+      block: {
+        kind: "chart",
+        chartType: "bar",
+        subtitle: "Value by Item",
+        sourceSheet: {
+          blockId: "s-1",
+          sheetId: "main",
+          categoryRange: "A1:A2",
+          series: [{ label: "Value", valueRange: "B1:B2" }],
+        },
+      },
+    });
+  });
+
   it("updates cells through the formula bar and recalculates dependent formulas via editRuntime", () => {
     const updates: CanvasBlock[] = [];
     const { container, getByLabelText } = render(

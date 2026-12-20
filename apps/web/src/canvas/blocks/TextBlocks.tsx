@@ -34,6 +34,8 @@ export interface CanvasDocumentEditRuntime {
   readonly onDiscardReload?: () => void;
   /** Adds a typed block after this one: what `/` in the text editor inserts. */
   readonly onInsertBlockAfter?: (blockId: string, kind: RichTextBlockInsert) => void;
+  /** Adds a block a block made after it, such as the chart **Chart this** binds to a sheet. */
+  readonly onAddBlockAfter?: (blockId: string, block: CanvasBlock) => void;
   /** What `@` in the text editor may name, as the host lists it for this window. */
   readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
 }
