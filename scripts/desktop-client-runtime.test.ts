@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createPackageWithOptions, getRawHeader, statFile } from "@electron/asar";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import {
@@ -79,9 +79,10 @@ it("verifies sealed application bytes and refuses loose JavaScript or mismatched
     const nativePath = DESKTOP_UNPACKED_FILES[0];
     await mkdir(join(stage, nativePath, ".."), { recursive: true });
     await writeFile(join(stage, nativePath), "native fixture");
-    await createPackageWithOptions(stage, archive, {
-      unpack: `**/{${DESKTOP_UNPACKED_FILES.join(",")}}`,
-    });
+    await createPackageWithOptions(stage, archive, {});
+    expect(() => readDesktopArchive(archive, metadata())).toThrow(/must be unpacked/);
+    const unpack = basename(nativePath);
+    await createPackageWithOptions(stage, archive, { unpack });
     expect(readDesktopArchive(archive, metadata()).map((entry) => entry.path)).toContain(
       nativePath,
     );
@@ -92,6 +93,9 @@ it("verifies sealed application bytes and refuses loose JavaScript or mismatched
     expect(readDesktopArchive(archive, metadata(), "signed").map((entry) => entry.path)).toContain(
       nativePath,
     );
+    await writeFile(join(stage, unpack), "same name, wrong directory");
+    await createPackageWithOptions(stage, archive, { unpack });
+    expect(() => readDesktopArchive(archive, metadata())).toThrow(/unexpected unpacked file/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

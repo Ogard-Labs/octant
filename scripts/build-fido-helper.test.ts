@@ -71,5 +71,7 @@ describe("fidoHelperBuildArgs", () => {
         await rm(dir, { recursive: true, force: true });
       }
     },
+    // A cold Swift compile on hosted macOS runners has taken over 30s.
+    120_000,
   );
 });

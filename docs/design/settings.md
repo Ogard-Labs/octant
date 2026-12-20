@@ -609,7 +609,11 @@ add form, the code field with **Pair** beside it at the row's end, and a code
 the desktop app refuses is said in red under the field until it is edited (a
 red card under the group sat apart from the field it was about); making a code from a terminal (`octant pair`) waits
 behind the row's More, since a command in the row's sentence read as running
-text. A row's action is the Settings secondary button and a destructive one the
+text. After **Pair**, the computer name, key fingerprint and actions use the
+full width of the row below the instructions. The comparison code appears
+there while approval is pending.
+
+A row's action is the Settings secondary button and a destructive one the
 destructive button; the solid one is kept for **Approve** where a request waits
 and for **Enable listener…** while the listener is off, so the page never shows
 two. The listener's Hostname, Port and Certificate (and the two PEM fields for

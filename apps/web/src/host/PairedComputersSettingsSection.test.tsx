@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -189,7 +191,7 @@ describe("pairing this desktop app with another computer", () => {
     expect(bridge.forgetPairedComputer).not.toHaveBeenCalled();
   });
 
-  it("shows the comparison code while the other computer decides", async () => {
+  it("places the pairing details below the instructions and shows the comparison code while waiting", async () => {
     const { stack } = federationStack();
     await stack.lifecycle.sync();
     const client = approvingClient(stack.deviceKeyStore);
@@ -200,6 +202,12 @@ describe("pairing this desktop app with another computer", () => {
 
     await userEvent.type(screen.getByLabelText("Pairing code"), "octant-pair-1.abc");
     await userEvent.click(screen.getByRole("button", { name: "Pair" }));
+    const row = await screen.findByRole("group", { name: "Pairing Studio Mac setting" });
+    render(
+      <style>{readFileSync(resolve(import.meta.dirname, "../styles/settings.css"), "utf8")}</style>,
+    );
+    expect(row).toHaveStyle({ gridTemplateColumns: "minmax(0, 1fr)" });
+    expect(row.querySelector(".setrow-control")).toHaveStyle({ gridColumn: "1", gridRow: "auto" });
     await userEvent.click(await screen.findByRole("button", { name: "Ask Studio Mac to approve" }));
 
     expect(await screen.findByText("123-456")).toBeTruthy();

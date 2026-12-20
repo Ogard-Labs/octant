@@ -152,6 +152,7 @@ describe("per-user service managers", () => {
     );
     expect(unit).toContain("WantedBy=default.target");
     expect(unit).not.toContain("After=default.target");
+    expect(unit).toContain("KillMode=mixed");
     expect(unit).toContain("Restart=on-failure");
     expect(unit).toContain("StartLimitIntervalSec=60s");
     expect(unit).toContain("StartLimitBurst=5");
@@ -322,6 +323,7 @@ describe("per-user service managers", () => {
       'ExecStart=:"/home/person/Apps 100%%/$work/Octant.AppImage" --octant-host-only --octant-background-service',
     );
     expect(unit).toContain("WantedBy=graphical-session.target");
+    expect(unit).not.toContain("KillMode=mixed");
     expect(unit).not.toContain("default.target");
   });
 
