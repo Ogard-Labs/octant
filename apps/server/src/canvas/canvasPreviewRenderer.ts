@@ -8,6 +8,7 @@ import type {
   CanvasDesignFontFaceResolution,
 } from "@octant/contracts/canvas";
 import { defaultWorkspaceFrameTheme, renderWorkspaceThemeStyleTags } from "@octant/domain";
+import { canvasPageContentWidthPx } from "@octant/domain/canvas-document-policy";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import { canvasDesignPageHeaders } from "./canvasDesignPage";
 import { readPreviewDesignFrames, type CanvasPreviewDesignReading } from "./canvasPreviewFrames";
@@ -625,11 +626,14 @@ export function createPlaywrightCanvasPreviewRenderer(
         });
         if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };
         opened = { kind: "preview", html };
+        const pageSetup = subject.definition.document?.page;
         viewport = {
           width:
-            request.format === "pdf"
-              ? CANVAS_EXPORT_DOCUMENT_PDF_WIDTH
-              : CANVAS_EXPORT_DOCUMENT_PICTURE_WIDTH,
+            request.format !== "pdf"
+              ? CANVAS_EXPORT_DOCUMENT_PICTURE_WIDTH
+              : pageSetup === undefined
+                ? CANVAS_EXPORT_DOCUMENT_PDF_WIDTH
+                : canvasPageContentWidthPx(pageSetup),
           height: 600,
         };
         designPages = pages;
@@ -809,6 +813,15 @@ export function createPlaywrightCanvasPreviewRenderer(
               margin: NO_MARGIN,
             }),
           ];
+        } else if (
+          request.format === "pdf" &&
+          subject.kind === "document" &&
+          subject.definition.document?.page !== undefined
+        ) {
+          // A document with a page setup prints on the paper its page rules
+          // name, with their margins, running header and footer, and page
+          // numbers drawn in the page's own margin boxes.
+          files = [await tab.pdf({ printBackground: true, preferCSSPageSize: true })];
         } else if (request.format === "pdf") {
           files = [
             await tab.pdf({

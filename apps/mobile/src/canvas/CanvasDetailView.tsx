@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -42,6 +42,12 @@ import type {
   CanvasPublicShareRecord,
 } from "@octant/contracts/canvas-public-share";
 import { decodeCanvasTagCommand } from "@octant/contracts/canvas-tags";
+import {
+  canvasDocumentProse,
+  canvasPlainProse,
+  canvasResolveCrossReferences,
+  type CanvasDocumentProse,
+} from "@octant/domain/canvas-document-policy";
 import { CanvasLookPalette, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -122,6 +128,12 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [version, setVersion] = useState<CanvasVersion>();
+  // Figure numbers and footnotes are the document's, counted as every other
+  // surface counts them, so the phone reads "Figure 2" where the desktop does.
+  const prose = useMemo(
+    () => (version === undefined ? undefined : canvasDocumentProse(version.definition.blocks)),
+    [version],
+  );
   const [notice, setNotice] = useState<string>();
   const [boardBusy, setBoardBusy] = useState(false);
 
@@ -544,6 +556,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             {version.definition.blocks.map((block) => (
               <CanvasBlockSummary
                 block={block}
+                {...(prose === undefined ? {} : { prose })}
                 boardBusy={boardBusy}
                 canvasId={canvasId}
                 choiceAnswers={choiceState.answers}
@@ -564,6 +577,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                 versionId={String(version.versionId)}
               />
             ))}
+            <CanvasDocumentNotes prose={prose} />
           </CanvasLookPalette>
 
           {canMutate && hasRunningDesign ? (
@@ -936,8 +950,49 @@ function formatScalar(value: string | number | boolean | null): string {
   return String(value);
 }
 
-function CanvasBlockSummary(props: {
+/** A block, and under it the caption of a numbered figure or table. */
+function CanvasBlockSummary(props: CanvasBlockSummaryProps) {
+  const { colors } = useTheme();
+  const figure = props.prose?.figures.get(String(props.block.blockId));
+  const body = <CanvasBlockBody {...props} />;
+  if (figure === undefined || props.prose === undefined) return body;
+  const caption = canvasResolveCrossReferences(
+    figure.caption,
+    props.prose.figures,
+    (label) => label,
+  );
+  return (
+    <View style={styles.figure}>
+      {body}
+      <Text style={[styles.figureCaption, { color: colors.textSecondary }]}>
+        <Text style={{ color: colors.textStrong, fontWeight: "600" }}>{figure.label}.</Text>{" "}
+        {caption}
+      </Text>
+    </View>
+  );
+}
+
+/** The document's footnotes, numbered across it, after its last block. */
+function CanvasDocumentNotes(props: { readonly prose: CanvasDocumentProse | undefined }) {
+  const { colors } = useTheme();
+  const prose = props.prose;
+  if (prose === undefined || prose.footnotes.notes.length === 0) return null;
+  return (
+    <View accessibilityLabel="Notes" style={styles.notes}>
+      <Text style={[styles.rowHeading, { color: colors.textStrong }]}>Notes</Text>
+      {prose.footnotes.notes.map((note) => (
+        <Text key={note.number} style={[styles.noteText, { color: colors.textPrimary }]}>
+          {`${String(note.number)}. ${canvasPlainProse(note.blockId, note.text, prose)}`}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+interface CanvasBlockSummaryProps {
   readonly block: CanvasBlock;
+  /** The document's figure numbers and footnotes, for prose and captions. */
+  readonly prose?: CanvasDocumentProse;
   readonly canvasId: string;
   readonly versionId: string;
   readonly transport: MobileRemoteTransport;
@@ -951,8 +1006,13 @@ function CanvasBlockSummary(props: {
   readonly editable: boolean;
   readonly boardBusy: boolean;
   readonly onCommitBoard: (next: CanvasPlanBlock) => Promise<boolean>;
-}) {
+}
+
+function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   const { block, editable, boardBusy, onCommitBoard } = props;
+  // Prose reads with its footnote calls as [n] and its references as their numbers.
+  const proseText = (text: string): string =>
+    props.prose === undefined ? text : canvasPlainProse(String(block.blockId), text, props.prose);
   const { colors } = useTheme();
   const toneColor = (tone: "neutral" | "info" | "success" | "warning" | "danger" | undefined) => {
     if (tone === "success") return colors.success;
@@ -977,7 +1037,9 @@ function CanvasBlockSummary(props: {
     return <Text style={[styles.blockHeading, { color: colors.textStrong }]}>{block.text}</Text>;
   }
   if (block.kind === "rich-text") {
-    return <Text style={[styles.blockBody, { color: colors.textPrimary }]}>{block.text}</Text>;
+    return (
+      <Text style={[styles.blockBody, { color: colors.textPrimary }]}>{proseText(block.text)}</Text>
+    );
   }
   if (block.kind === "callout") {
     return (
@@ -987,7 +1049,9 @@ function CanvasBlockSummary(props: {
         {block.title === undefined ? null : (
           <Text style={[styles.rowHeading, { color: colors.textStrong }]}>{block.title}</Text>
         )}
-        <Text style={[styles.blockBody, { color: colors.textPrimary }]}>{block.text}</Text>
+        <Text style={[styles.blockBody, { color: colors.textPrimary }]}>
+          {proseText(block.text)}
+        </Text>
       </View>
     );
   }
@@ -1336,6 +1400,13 @@ const styles = StyleSheet.create({
   // A look paints its ground behind the blocks, a container's corners round.
   lookBlocks: { padding: space.sm, borderRadius: radii.md },
   blockCard: { paddingHorizontal: space.md },
+  figure: { gap: space.xs },
+  figureCaption: {
+    paddingHorizontal: space.md,
+    fontSize: typography.caption.fontSize,
+  },
+  notes: { gap: space.xs, paddingHorizontal: space.md },
+  noteText: { fontSize: typography.caption.fontSize },
   blockHeading: {
     paddingHorizontal: space.md,
     fontSize: typography.title.fontSize,

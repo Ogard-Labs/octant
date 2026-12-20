@@ -56,6 +56,7 @@ import {
   CANVAS_MAX_TABLE_ROWS,
   CANVAS_PRESENTATION_SCHEMA_VERSION,
   CANVAS_LOOKS_SCHEMA_VERSION,
+  CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -2385,7 +2386,91 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
-    expect(CANVAS_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_SCHEMA_VERSION).toBe(36);
+  });
+
+  describe("finished documents at version 36", () => {
+    const chart = {
+      blockId: "growth",
+      schemaVersion: 36,
+      kind: "chart" as const,
+      chartType: "line" as const,
+      series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+      figure: { caption: "Signups by quarter" },
+    };
+    const setup = {
+      subtitle: "What changed",
+      byline: "Finance",
+      date: "2026-10-04",
+      status: { label: "Draft", tone: "info" as const },
+      contents: true as const,
+      page: {
+        size: "a4" as const,
+        margins: "wide" as const,
+        cover: true as const,
+        footer: "Internal",
+        pageNumbers: true as const,
+      },
+    };
+
+    it("carries a document setup and a figure caption", () => {
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 36,
+        document: setup,
+        blocks: [chart],
+      });
+      expect(decoded.document).toEqual(setup);
+      expect(decoded.blocks[0]).toEqual(chart);
+    });
+
+    it("refuses a document setup or a figure under an older version", () => {
+      expect(() =>
+        decodeCanvasDefinition({ ...definition, schemaVersion: 35, document: setup, blocks: [] }),
+      ).toThrow(/36/);
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 35,
+          blocks: [{ ...chart, schemaVersion: 35 }],
+        }),
+      ).toThrow(/36/);
+    });
+
+    it("refuses a date that is not a calendar date and a figure on a block that cannot be one", () => {
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 36,
+          document: { date: "4 October" },
+          blocks: [],
+        }),
+      ).toThrow();
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 36,
+          document: { date: "2026-02-30" },
+          blocks: [],
+        }),
+      ).toThrow(/real calendar date/);
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 36,
+          blocks: [
+            {
+              blockId: "p",
+              schemaVersion: 36,
+              kind: "rich-text",
+              text: "Body",
+              figure: { caption: "Not a figure" },
+            },
+          ],
+        }),
+      ).toThrow();
+    });
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {

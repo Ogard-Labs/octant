@@ -5,9 +5,11 @@
 export { CANVAS_DESIGN_VIEWPORT, CanvasDesignAssetMediaType } from "@octant/contracts/canvas";
 export {
   CANVAS_SHARE_SCHEMA_VERSION,
+  type CanvasShareDocumentSetup,
   type CanvasShareImage,
   type CanvasStaticExportBlock,
 } from "@octant/contracts/canvas-share";
+export { canvasDocumentDateLabel } from "@octant/domain/canvas-document-policy";
 export {
   CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
   CANVAS_PUBLIC_SHARE_MAX_IMAGES_BODY_BYTES,

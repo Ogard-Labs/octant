@@ -5,7 +5,7 @@ import {
   decodeCanvasDesignSystemApplyCommand,
   type CanvasDesignSystemApplyCommand,
 } from "@octant/contracts/canvas-board";
-import type { CanvasDesignSystem } from "@octant/contracts/canvas";
+import type { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
 import type { CanvasLibraryTemplate } from "@octant/contracts/canvas-library";
 import { canvasRecipeStarterBlocks } from "@octant/domain/canvas-recipe-starter";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";
@@ -550,6 +550,8 @@ export class CanvasService {
      * switches looks through `applyDesignSystem`.
      */
     designSystem?: CanvasDesignSystem,
+    /** The header and page setup the agent tool gave the document; empty takes it away. */
+    documentSetup?: CanvasDocumentSetup,
   ): CanvasReviseResult {
     let request;
     try {
@@ -616,6 +618,7 @@ export class CanvasService {
         ...(blocks === undefined ? {} : { blocks }),
         ...(presentation === undefined ? {} : { presentation }),
         ...(designSystem === undefined ? {} : { designSystem }),
+        ...(documentSetup === undefined ? {} : { document: documentSetup }),
         ...(checkpoint === undefined ? {} : { checkpoint }),
       });
       this.#eventStore.appendVersion({
@@ -1222,6 +1225,8 @@ export class CanvasService {
     designSystem?: CanvasDesignSystem,
     /** A device the host's own person paired, which the journal names; absent, the person here. */
     deviceActor?: EventActor,
+    /** The header and page setup the agent tool gave the document. */
+    documentSetup?: CanvasDocumentSetup,
   ): CanvasCreateResult {
     return this.#open(requestInput, context, project, {
       ...(blocks === undefined ? {} : { blocks }),
@@ -1229,6 +1234,7 @@ export class CanvasService {
       ...(presentation === undefined ? {} : { presentation }),
       ...(designSystem === undefined ? {} : { designSystem }),
       ...(deviceActor === undefined ? {} : { deviceActor }),
+      ...(documentSetup === undefined ? {} : { documentSetup }),
     });
   }
 
@@ -1318,6 +1324,7 @@ export class CanvasService {
       readonly importedPage?: true;
       /** The device the journal names for the create, when one asked. */
       readonly deviceActor?: EventActor;
+      readonly documentSetup?: CanvasDocumentSetup;
     },
   ): CanvasCreateResult {
     const { blocks, authoredBy } = document;
@@ -1423,6 +1430,7 @@ export class CanvasService {
         ...(starter === undefined ? {} : { blocks: starter }),
         ...(presentation === undefined ? {} : { presentation }),
         ...(designSystem === undefined ? {} : { designSystem }),
+        ...(document.documentSetup === undefined ? {} : { document: document.documentSetup }),
       });
       this.#eventStore.appendCreate({
         canvasId,

@@ -185,7 +185,15 @@ uses:
   A face the look declares, a cached Google face or a Project file, is not
   carried: its family leaves the look's stacks, and a brand design's declared
   families leave its brand, so each stack falls back to the faces after it.
-  A design system without a scheme is not carried, as before.
+  A design system without a scheme is not carried, as before;
+- a finished document's header (its subtitle, byline, date, and status),
+  whether it begins with contents, each numbered block's label and caption,
+  and its notes, at share version 23 ([Finished documents](canvas.md#finished-documents)).
+  They leave as plain text, each checked for secret-shaped values as a block's
+  text is. A block leaves without its own `figure`, and a prose block's
+  references and footnote calls leave written out ("Figure 2", "[1]"), so the
+  service draws them without reading either. The page setup stays behind: the
+  public link is drawn for the screen.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

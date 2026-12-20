@@ -1,0 +1,791 @@
+import {
+  canvasTableRowCells,
+  type CanvasBlock,
+  type CanvasDefinition,
+  type CanvasDocumentSetup,
+  type CanvasFigure,
+  type CanvasFigureNumbering,
+  type CanvasPageSetup,
+} from "@octant/contracts/canvas";
+import {
+  canvasReadingOrder,
+  type CanvasPlacedReadingItem,
+  type CanvasReadingItem,
+} from "./canvasDashboardLayout";
+
+// What makes a Canvas read and print as a finished document: its figures and
+// tables numbered in reading order, text that refers to them by number,
+// footnotes gathered at the end, a contents list, the checks an agent fixes
+// before it hands the document over, and the page a printer draws. Every
+// surface (the window, Present, the share viewer, the public link, and every
+// export) asks these functions, so a figure is "Figure 2" everywhere at once.
+
+/** The fragment text uses to name a block: `#block-<blockId>`. */
+export const CANVAS_BLOCK_FRAGMENT_PREFIX = "#block-";
+/** The fragment a footnote reference points at: `#footnote-<n>`. */
+export const CANVAS_FOOTNOTE_FRAGMENT_PREFIX = "#footnote-";
+
+/** The id a block's drawn section carries, so `#block-<id>` scrolls to it. */
+export function canvasBlockAnchorId(blockId: string): string {
+  return `block-${blockId}`;
+}
+
+/** The id a footnote carries at the end of the document. */
+export function canvasFootnoteAnchorId(number: number): string {
+  return `footnote-${String(number)}`;
+}
+
+/**
+ * The document's blocks in the order a reader meets them: a dashboard and the
+ * blocks it places, a tabs or columns group and its panes in order, a deck's
+ * slides, a flow's screens, then the next block. Numbering and the contents
+ * follow this order, so a figure placed in a pane is numbered where it reads.
+ */
+export function canvasDocumentReadingBlocks(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasBlock> {
+  const out: CanvasBlock[] = [];
+  const visit = (
+    item: CanvasReadingItem<CanvasBlock> | CanvasPlacedReadingItem<CanvasBlock>,
+  ): void => {
+    switch (item.kind) {
+      case "block":
+        out.push(item.block);
+        return;
+      case "dashboard":
+        out.push(item.dashboard);
+        for (const cell of item.cells) out.push(cell.block);
+        return;
+      case "flow":
+        out.push(item.flow);
+        out.push(...item.screens);
+        return;
+      case "deck":
+        out.push(item.deck);
+        out.push(...item.slides);
+        return;
+      case "group":
+        out.push(item.group);
+        for (const section of item.sections) for (const child of section) visit(child);
+        return;
+    }
+  };
+  for (const item of canvasReadingOrder(blocks)) visit(item);
+  return out;
+}
+
+/** The figure a block declares, if it may declare one. */
+export function canvasBlockFigure(block: CanvasBlock): CanvasFigure | undefined {
+  return "figure" in block ? block.figure : undefined;
+}
+
+export interface CanvasFigureNumber {
+  readonly blockId: string;
+  readonly numbering: CanvasFigureNumbering;
+  readonly number: number;
+  /** "Figure 2" or "Table 1". */
+  readonly label: string;
+  readonly caption: string;
+}
+
+/**
+ * Every numbered block's number, by block id. Figures and tables are counted
+ * apart, in reading order; a table is a Table unless it says otherwise, and
+ * every other block is a Figure.
+ */
+export function canvasFigureNumbers(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyMap<string, CanvasFigureNumber> {
+  const numbers = new Map<string, CanvasFigureNumber>();
+  const counts: Record<CanvasFigureNumbering, number> = { figure: 0, table: 0 };
+  for (const block of canvasDocumentReadingBlocks(blocks)) {
+    const figure = canvasBlockFigure(block);
+    if (figure === undefined) continue;
+    const numbering: CanvasFigureNumbering =
+      figure.numbering ?? (block.kind === "table" ? "table" : "figure");
+    counts[numbering] += 1;
+    const number = counts[numbering];
+    numbers.set(String(block.blockId), {
+      blockId: String(block.blockId),
+      numbering,
+      number,
+      label: `${numbering === "table" ? "Table" : "Figure"} ${String(number)}`,
+      caption: figure.caption,
+    });
+  }
+  return numbers;
+}
+
+/** The kinds whose text is Markdown that may refer to blocks and hold footnotes. */
+export function canvasBlockProse(block: CanvasBlock): string | undefined {
+  if (block.kind === "rich-text" || block.kind === "callout") return block.text;
+  return undefined;
+}
+
+/**
+ * The text with fenced code and code spans blanked to spaces, keeping every
+ * offset, so a link or a footnote written inside code is never read as one.
+ */
+function maskCode(text: string): string {
+  const lines = text.split("\n");
+  let fence: string | undefined;
+  const masked = lines.map((line) => {
+    const opener = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === undefined && opener !== undefined) {
+      fence = opener;
+      return " ".repeat(line.length);
+    }
+    if (fence !== undefined) {
+      if (opener !== undefined && opener[0] === fence[0] && opener.length >= fence.length) {
+        fence = undefined;
+      }
+      return " ".repeat(line.length);
+    }
+    return line.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (span) => " ".repeat(span.length));
+  });
+  return masked.join("\n");
+}
+
+const CROSS_REFERENCE =
+  /\[([^\]\n]*)\]\(#block-([A-Za-z0-9][A-Za-z0-9._:-]{0,127})(?:\s+"[^"\n]*")?\)/g;
+
+export interface CanvasCrossReference {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  readonly blockId: string;
+}
+
+/** The links in Markdown text that name a block of the document, outside code. */
+export function canvasCrossReferences(text: string): ReadonlyArray<CanvasCrossReference> {
+  const masked = maskCode(text);
+  const found: CanvasCrossReference[] = [];
+  for (const match of masked.matchAll(CROSS_REFERENCE)) {
+    const start = match.index;
+    found.push({
+      start,
+      end: start + match[0].length,
+      text: match[1] ?? "",
+      blockId: match[2] ?? "",
+    });
+  }
+  return found;
+}
+
+/**
+ * The text with each reference to a numbered block written as its number
+ * ("Figure 2"), still linked to the block. A reference to an unnumbered block
+ * keeps its own words; `render` lets a surface write the link its own way.
+ */
+export function canvasResolveCrossReferences(
+  text: string,
+  figures: ReadonlyMap<string, CanvasFigureNumber>,
+  render: (label: string, blockId: string) => string = (label, blockId) =>
+    `[${label}](${CANVAS_BLOCK_FRAGMENT_PREFIX}${blockId})`,
+): string {
+  const references = canvasCrossReferences(text);
+  if (references.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const reference of references) {
+    out += text.slice(cursor, reference.start);
+    const figure = figures.get(reference.blockId);
+    const label = figure?.label ?? reference.text;
+    out += render(label, reference.blockId);
+    cursor = reference.end;
+  }
+  return out + text.slice(cursor);
+}
+
+/** The block ids text refers to that the document does not hold. */
+export function canvasUnknownCrossReferences(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<{ readonly blockId: string; readonly target: string }> {
+  const ids = new Set(blocks.map((block) => String(block.blockId)));
+  const unknown: Array<{ readonly blockId: string; readonly target: string }> = [];
+  for (const block of blocks) {
+    const prose = canvasBlockProse(block);
+    if (prose === undefined) continue;
+    for (const reference of canvasCrossReferences(prose)) {
+      if (!ids.has(reference.blockId)) {
+        unknown.push({ blockId: String(block.blockId), target: reference.blockId });
+      }
+    }
+  }
+  return unknown;
+}
+
+// ── Footnotes ──────────────────────────────────────────────────────────────
+
+const FOOTNOTE_DEFINITION = /^ {0,3}\[\^([^\]\s]{1,64})\]:[ \t]?(.*)$/;
+const FOOTNOTE_REFERENCE = /\[\^([^\]\s]{1,64})\](?!:)/g;
+
+export interface CanvasFootnote {
+  /** Numbered from 1 across the whole document, in the order text cites them. */
+  readonly number: number;
+  /** The block whose text holds it. */
+  readonly blockId: string;
+  readonly label: string;
+  /** The note's Markdown, its continuation lines joined. */
+  readonly text: string;
+}
+
+export interface CanvasDocumentFootnotes {
+  readonly notes: ReadonlyArray<CanvasFootnote>;
+  /** Each prose block's note numbers, by the label its text uses. */
+  readonly numbers: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** References whose block defines no such note, which stay as written. */
+  readonly missing: ReadonlyArray<{ readonly blockId: string; readonly label: string }>;
+}
+
+interface SplitFootnotes {
+  readonly body: string;
+  readonly definitions: ReadonlyMap<string, string>;
+}
+
+/**
+ * A prose block's text without its footnote definitions, and the definitions
+ * by label. A definition is its line and the indented lines under it, as
+ * GitHub writes them; the first definition of a label wins.
+ */
+export function canvasSplitFootnotes(text: string): SplitFootnotes {
+  const masked = maskCode(text).split("\n");
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  const definitions = new Map<string, string>();
+  let current: { label: string; parts: string[] } | undefined;
+  const close = () => {
+    if (current !== undefined && !definitions.has(current.label)) {
+      definitions.set(current.label, current.parts.join("\n").trim());
+    }
+    current = undefined;
+  };
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const definition = FOOTNOTE_DEFINITION.exec(masked[index] ?? "");
+    if (definition !== null) {
+      close();
+      current = { label: definition[1] ?? "", parts: [FOOTNOTE_DEFINITION.exec(line)?.[2] ?? ""] };
+      continue;
+    }
+    if (current !== undefined && line.trim() !== "" && /^(\t| {2,})/.test(line)) {
+      current.parts.push(line.trim());
+      continue;
+    }
+    close();
+    kept.push(line);
+  }
+  close();
+  return {
+    body: kept
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trimEnd(),
+    definitions,
+  };
+}
+
+/**
+ * The document's footnotes, numbered across every prose block in reading
+ * order by first citation. A note no text cites is still listed, after the
+ * cited ones, so nothing the author wrote disappears.
+ */
+export function canvasDocumentFootnotes(
+  blocks: ReadonlyArray<CanvasBlock>,
+): CanvasDocumentFootnotes {
+  const notes: CanvasFootnote[] = [];
+  const numbers = new Map<string, Map<string, number>>();
+  const missing: Array<{ readonly blockId: string; readonly label: string }> = [];
+  const uncited: Array<{ blockId: string; label: string; text: string }> = [];
+  for (const block of canvasDocumentReadingBlocks(blocks)) {
+    const prose = canvasBlockProse(block);
+    if (prose === undefined || !prose.includes("[^")) continue;
+    const blockId = String(block.blockId);
+    const split = canvasSplitFootnotes(prose);
+    const own = new Map<string, number>();
+    for (const match of maskCode(split.body).matchAll(FOOTNOTE_REFERENCE)) {
+      const label = match[1] ?? "";
+      if (own.has(label)) continue;
+      const text = split.definitions.get(label);
+      if (text === undefined) {
+        missing.push({ blockId, label });
+        continue;
+      }
+      const number = notes.length + 1;
+      own.set(label, number);
+      notes.push({ number, blockId, label, text });
+    }
+    for (const [label, text] of split.definitions) {
+      if (!own.has(label)) uncited.push({ blockId, label, text });
+    }
+    numbers.set(blockId, own);
+  }
+  for (const note of uncited) {
+    const number = notes.length + 1;
+    const own = numbers.get(note.blockId) ?? new Map<string, number>();
+    own.set(note.label, number);
+    numbers.set(note.blockId, own);
+    notes.push({ number, blockId: note.blockId, label: note.label, text: note.text });
+  }
+  return { notes, numbers, missing };
+}
+
+/**
+ * A prose block's text as a surface draws it: its footnote definitions taken
+ * out (they are drawn at the end of the document) and each reference written
+ * by `render`, which receives the note's number. A reference with no note
+ * stays as written.
+ */
+export function canvasRenderFootnoteReferences(
+  text: string,
+  numbers: ReadonlyMap<string, number> | undefined,
+  render: (number: number) => string,
+): string {
+  if (!text.includes("[^")) return text;
+  const split = canvasSplitFootnotes(text);
+  const masked = maskCode(split.body);
+  let out = "";
+  let cursor = 0;
+  for (const match of masked.matchAll(FOOTNOTE_REFERENCE)) {
+    const number = numbers?.get(match[1] ?? "");
+    if (number === undefined) continue;
+    out += split.body.slice(cursor, match.index) + render(number);
+    cursor = match.index + match[0].length;
+  }
+  return out + split.body.slice(cursor);
+}
+
+// ── The prose a surface draws ─────────────────────────────────────────────
+
+export interface CanvasDocumentProse {
+  readonly figures: ReadonlyMap<string, CanvasFigureNumber>;
+  readonly footnotes: CanvasDocumentFootnotes;
+}
+
+/** What every prose block of a document needs to be drawn: its numbers and notes. */
+export function canvasDocumentProse(blocks: ReadonlyArray<CanvasBlock>): CanvasDocumentProse {
+  return { figures: canvasFigureNumbers(blocks), footnotes: canvasDocumentFootnotes(blocks) };
+}
+
+/**
+ * A prose block's Markdown with its references and footnote calls resolved
+ * for a surface that draws Markdown: a reference reads "Figure 2" and links
+ * to `#block-<id>`, and a footnote call is a link `[n](#footnote-n)` the
+ * surface may raise.
+ */
+export function canvasResolvedProse(
+  blockId: string,
+  text: string,
+  prose: CanvasDocumentProse,
+): string {
+  const withNotes = canvasRenderFootnoteReferences(
+    text,
+    prose.footnotes.numbers.get(blockId),
+    (number) => `[${String(number)}](${CANVAS_FOOTNOTE_FRAGMENT_PREFIX}${String(number)})`,
+  );
+  return canvasResolveCrossReferences(withNotes, prose.figures);
+}
+
+/**
+ * A prose block's text as plain reading for a surface that does not draw
+ * Markdown links: a reference is its number or its words, and a footnote call
+ * is `[n]`.
+ */
+export function canvasPlainProse(
+  blockId: string,
+  text: string,
+  prose: CanvasDocumentProse,
+): string {
+  const withNotes = canvasRenderFootnoteReferences(
+    text,
+    prose.footnotes.numbers.get(blockId),
+    (number) => `[${String(number)}]`,
+  );
+  return canvasResolveCrossReferences(withNotes, prose.figures, (label) => label);
+}
+
+// ── Contents ───────────────────────────────────────────────────────────────
+
+export interface CanvasOutlineEntry {
+  readonly blockId: string;
+  readonly level: number;
+  readonly text: string;
+}
+
+/** The document's headings in reading order, for its contents list and outline. */
+export function canvasDocumentOutline(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasOutlineEntry> {
+  const entries: CanvasOutlineEntry[] = [];
+  for (const block of canvasDocumentReadingBlocks(blocks)) {
+    if (block.kind !== "heading") continue;
+    entries.push({ blockId: String(block.blockId), level: block.level, text: block.text });
+  }
+  return entries;
+}
+
+// ── Checks ─────────────────────────────────────────────────────────────────
+
+/** A paragraph past this many words asks to be split. */
+export const CANVAS_DOCUMENT_PARAGRAPH_WORD_BUDGET = 150;
+/**
+ * The column a printed page holds, in CSS pixels, for a document with no page
+ * setup: A4 inside the export's own narrow margins.
+ */
+export const CANVAS_DOCUMENT_PAGE_WIDTH_PX = 700;
+const TABLE_CHARACTER_PX = 7;
+const TABLE_CELL_PADDING_PX = 24;
+const TABLE_COLUMN_MAX_CHARACTERS = 40;
+
+export type CanvasDocumentCheck =
+  | {
+      readonly kind: "heading-level-skipped";
+      readonly blockId: string;
+      readonly level: number;
+      readonly previousLevel: number;
+    }
+  | {
+      readonly kind: "paragraph-too-long";
+      readonly blockId: string;
+      readonly words: number;
+      readonly budget: number;
+    }
+  | {
+      readonly kind: "table-too-wide";
+      readonly blockId: string;
+      readonly columns: number;
+      readonly widthPx: number;
+      readonly pageWidthPx: number;
+    }
+  | {
+      readonly kind: "image-without-alt";
+      readonly blockId: string;
+      readonly detail: string;
+    }
+  | {
+      readonly kind: "footnote-missing";
+      readonly blockId: string;
+      readonly label: string;
+    };
+
+const GENERIC_ALT = /^(image|picture|photo|screenshot|img|figure|graphic|chart)\.?$/i;
+const FILE_NAME_ALT = /\.(png|jpe?g|gif|webp|svg|avif|heic)$/i;
+
+function paragraphsOf(text: string): ReadonlyArray<string> {
+  const masked = maskCode(text);
+  return masked
+    .split(/\n\s*\n/)
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part.length > 0 &&
+        !/^(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\|)/.test(part) &&
+        !/^\[\^[^\]]+\]:/.test(part),
+    );
+}
+
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
+
+function tableWidth(block: Extract<CanvasBlock, { readonly kind: "table" }>): number {
+  return block.columns.reduce((sum, column, index) => {
+    let widest = column.label.length;
+    for (const row of block.rows) {
+      const value = canvasTableRowCells(row)[index];
+      if (value !== null && value !== undefined) widest = Math.max(widest, String(value).length);
+    }
+    return (
+      sum +
+      Math.min(widest, TABLE_COLUMN_MAX_CHARACTERS) * TABLE_CHARACTER_PX +
+      TABLE_CELL_PADDING_PX
+    );
+  }, 0);
+}
+
+/**
+ * What a reader of the finished document would trip over: a heading that
+ * skips a level, a paragraph past the length budget, a table wider than the
+ * printed page, an image without a description, and a footnote call with no
+ * note. They are warnings for the author to fix, never refusals.
+ */
+export function canvasDocumentChecks(
+  definition: Pick<CanvasDefinition, "blocks"> & Partial<Pick<CanvasDefinition, "document">>,
+): ReadonlyArray<CanvasDocumentCheck> {
+  const checks: CanvasDocumentCheck[] = [];
+  const page = definition.document?.page;
+  const pageWidthPx =
+    page === undefined ? CANVAS_DOCUMENT_PAGE_WIDTH_PX : canvasPageContentWidthPx(page);
+  let previousLevel: number | undefined;
+  for (const block of canvasDocumentReadingBlocks(definition.blocks)) {
+    const blockId = String(block.blockId);
+    if (block.kind === "heading") {
+      if (previousLevel !== undefined && block.level > previousLevel + 1) {
+        checks.push({ kind: "heading-level-skipped", blockId, level: block.level, previousLevel });
+      }
+      previousLevel = block.level;
+      continue;
+    }
+    const prose = canvasBlockProse(block);
+    if (prose !== undefined) {
+      for (const paragraph of paragraphsOf(prose)) {
+        const words = wordCount(paragraph);
+        if (words > CANVAS_DOCUMENT_PARAGRAPH_WORD_BUDGET) {
+          checks.push({
+            kind: "paragraph-too-long",
+            blockId,
+            words,
+            budget: CANVAS_DOCUMENT_PARAGRAPH_WORD_BUDGET,
+          });
+        }
+      }
+      for (const match of maskCode(prose).matchAll(/!\[([^\]\n]*)\]\(/g)) {
+        const alt = (match[1] ?? "").trim();
+        if (alt.length === 0 || GENERIC_ALT.test(alt) || FILE_NAME_ALT.test(alt)) {
+          checks.push({
+            kind: "image-without-alt",
+            blockId,
+            detail:
+              alt.length === 0
+                ? "A Markdown image has no description."
+                : `"${alt}" does not describe the picture.`,
+          });
+        }
+      }
+    }
+    if (block.kind === "image") {
+      const alt = block.alt.trim();
+      if (GENERIC_ALT.test(alt) || FILE_NAME_ALT.test(alt)) {
+        checks.push({
+          kind: "image-without-alt",
+          blockId,
+          detail: `"${alt}" does not describe the picture.`,
+        });
+      }
+    }
+    if (block.kind === "table") {
+      const widthPx = tableWidth(block);
+      if (widthPx > pageWidthPx) {
+        checks.push({
+          kind: "table-too-wide",
+          blockId,
+          columns: block.columns.length,
+          widthPx,
+          pageWidthPx,
+        });
+      }
+    }
+  }
+  for (const missing of canvasDocumentFootnotes(definition.blocks).missing) {
+    checks.push({ kind: "footnote-missing", blockId: missing.blockId, label: missing.label });
+  }
+  return checks;
+}
+
+// ── The printed page ───────────────────────────────────────────────────────
+
+const PAGE_MARGIN_MM: Readonly<Record<NonNullable<CanvasPageSetup["margins"]>, number>> = {
+  narrow: 12,
+  normal: 20,
+  wide: 28,
+};
+const PAGE_WIDTH_MM: Readonly<Record<CanvasPageSetup["size"], number>> = {
+  a4: 210,
+  letter: 215.9,
+};
+const PAGE_HEIGHT_MM: Readonly<Record<CanvasPageSetup["size"], number>> = {
+  a4: 297,
+  letter: 279.4,
+};
+const CSS_PX_PER_MM = 96 / 25.4;
+
+/** The paper a page setup names, in millimetres. */
+export function canvasPageSizeMm(setup: CanvasPageSetup): {
+  readonly width: number;
+  readonly height: number;
+  readonly margin: number;
+} {
+  return {
+    width: PAGE_WIDTH_MM[setup.size],
+    height: PAGE_HEIGHT_MM[setup.size],
+    margin: PAGE_MARGIN_MM[setup.margins ?? "normal"],
+  };
+}
+
+/** The width a page's text runs in, in CSS pixels: the paper less both margins. */
+export function canvasPageContentWidthPx(setup: CanvasPageSetup): number {
+  const size = canvasPageSizeMm(setup);
+  return Math.floor((size.width - 2 * size.margin) * CSS_PX_PER_MM);
+}
+
+/** The paper and margins a page setup names, as CSS. */
+export function canvasPageGeometry(setup: CanvasPageSetup): {
+  readonly size: "A4" | "Letter";
+  readonly margin: string;
+} {
+  return {
+    size: setup.size === "letter" ? "Letter" : "A4",
+    margin: `${String(PAGE_MARGIN_MM[setup.margins ?? "normal"])}mm`,
+  };
+}
+
+/**
+ * Plain text as a CSS string: quotes and backslashes escaped, line breaks as
+ * `\A`, and every character that could close a style element or a rule
+ * written as an escape, so running text can never become markup or a rule.
+ */
+export function canvasCssString(value: string): string {
+  let out = '"';
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    if (character === '"' || character === "\\") out += `\\${character}`;
+    else if (code < 0x20 || code === 0x7f || "<>{};@".includes(character)) {
+      out += `\\${code.toString(16)} `;
+    } else out += character;
+  }
+  return `${out}"`;
+}
+
+/**
+ * The page rules a document prints with: its paper and margins, a running
+ * header and footer in the page's own margin boxes, page numbers, and no
+ * running text on a cover. Without a page setup it prints as before, on the
+ * browser's default page.
+ */
+export function canvasPrintPageCss(document: CanvasDocumentSetup | undefined): string {
+  const setup = document?.page;
+  if (setup === undefined) return "";
+  const geometry = canvasPageGeometry(setup);
+  const box = (content: string) =>
+    `content: ${content}; font-family: var(--oct-font-body, system-ui, sans-serif); font-size: 9pt; color: var(--oct-muted, #555);`;
+  const boxes = [
+    setup.header === undefined ? "" : `@top-center { ${box(canvasCssString(setup.header))} }`,
+    setup.footer === undefined ? "" : `@bottom-left { ${box(canvasCssString(setup.footer))} }`,
+    setup.pageNumbers === true
+      ? `@bottom-right { ${box('counter(page) " / " counter(pages)')} }`
+      : "",
+  ]
+    .filter((rule) => rule !== "")
+    .join(" ");
+  const cover =
+    setup.cover === true
+      ? " @page :first { @top-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }"
+      : "";
+  return `@page { size: ${geometry.size}; margin: ${geometry.margin}; ${boxes} }${cover}`;
+}
+
+/** Whether a document asks to begin with a contents list and has enough headings for one. */
+export function canvasDocumentShowsContents(
+  definition: Pick<CanvasDefinition, "blocks" | "document">,
+): boolean {
+  return (
+    definition.document?.contents === true && canvasDocumentOutline(definition.blocks).length >= 2
+  );
+}
+
+/** A calendar date in a reader's locale, as the header writes it; the stored form is ISO. */
+export function canvasDocumentDateLabel(date: string, locale?: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) return date;
+  const value = new Date(Date.UTC(year, month - 1, day));
+  return new Intl.DateTimeFormat(locale ?? "en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(value);
+}
+
+// ── Code ───────────────────────────────────────────────────────────────────
+
+/**
+ * The language a diff hunk is coloured in: the extension of the file its
+ * header names (`@@ src/app.ts @@`, `--- a/main.py`), or none, which draws
+ * the hunk plain.
+ */
+export function canvasDiffLanguage(header: string): string | undefined {
+  const match = /(?:^|[\s/(:"'])[\w.-]*[\w-]\.([A-Za-z][A-Za-z0-9+]{0,9})(?=$|[\s):"',@])/.exec(
+    header,
+  );
+  return match?.[1]?.toLowerCase();
+}
+
+const PSEUDOCODE_KEYWORDS = new Set([
+  "if",
+  "then",
+  "else",
+  "elif",
+  "end",
+  "for",
+  "each",
+  "in",
+  "to",
+  "while",
+  "do",
+  "repeat",
+  "until",
+  "return",
+  "function",
+  "procedure",
+  "algorithm",
+  "input",
+  "output",
+  "let",
+  "set",
+  "and",
+  "or",
+  "not",
+  "true",
+  "false",
+  "null",
+  "break",
+  "continue",
+  "yield",
+  "call",
+]);
+
+export type CanvasPseudocodeRun =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "keyword" | "comment" | "string" | "number"; readonly text: string };
+
+/**
+ * Pseudocode in runs a reader's eye can follow: its control words, comments
+ * (`//` or `#` to the end of a line), quoted strings, and numbers. It names
+ * no language, so it is read by these few shapes rather than a grammar, and
+ * every character is kept in order.
+ */
+export function canvasPseudocodeRuns(code: string): ReadonlyArray<CanvasPseudocodeRun> {
+  const runs: CanvasPseudocodeRun[] = [];
+  const pattern =
+    /(\/\/[^\n]*|#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)/g;
+  let cursor = 0;
+  let plain = "";
+  const flush = () => {
+    if (plain.length > 0) runs.push({ kind: "text", text: plain });
+    plain = "";
+  };
+  for (const match of code.matchAll(pattern)) {
+    plain += code.slice(cursor, match.index);
+    cursor = match.index + match[0].length;
+    const [whole, comment, quoted, number, word] = match;
+    const kind =
+      comment !== undefined
+        ? "comment"
+        : quoted !== undefined
+          ? "string"
+          : number !== undefined
+            ? "number"
+            : word !== undefined && PSEUDOCODE_KEYWORDS.has(word.toLowerCase())
+              ? "keyword"
+              : undefined;
+    if (kind === undefined) {
+      plain += whole;
+      continue;
+    }
+    flush();
+    runs.push({ kind, text: whole });
+  }
+  plain += code.slice(cursor);
+  flush();
+  return runs;
+}

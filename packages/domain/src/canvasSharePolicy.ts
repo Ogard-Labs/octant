@@ -2,12 +2,19 @@ import { trimTrailingUrlPunctuation } from "./trimTrailing";
 import { designBrandTokenRefusal, withDrawnDesignAssetAddresses } from "./canvasDesignFrameKit";
 import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
 import {
+  canvasDocumentProse,
+  canvasPlainProse,
+  canvasResolveCrossReferences,
+  type CanvasDocumentProse,
+} from "./canvasDocumentPolicy";
+import {
   CANVAS_SHARE_IMAGES_MAX_BYTES,
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
   CANVAS_SHARE_MAX_IMAGES,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasShareImageRef,
   decodeCanvasStaticExportRequest,
+  type CanvasShareDocumentSetup,
   type CanvasShareImage,
   type CanvasRedactedProvenance,
   type CanvasStaticExportBlock,
@@ -18,6 +25,7 @@ import {
 import {
   canvasBrandScheme,
   canvasImageBlockAssets,
+  decodeCanvasBlockId,
   canvasTableRowCells,
   type CanvasBarListRow,
   type CanvasChartPoint,
@@ -717,6 +725,67 @@ function activeShareBlocks(
   return definition.blocks.filter((block) => !discardedBlockIds.has(String(block.blockId)));
 }
 
+/**
+ * The blocks a share draws, each as the document reads it: a figure's caption
+ * leaves the block for the share's document part, and prose has its
+ * references written as their numbers ("Figure 2") and its footnote calls as
+ * `[n]`, its notes drawn at the end. Prose that held only footnotes is left
+ * out, as it draws nothing.
+ */
+function documentShareBlocks(
+  blocks: ReadonlyArray<CanvasBlock>,
+  prose: CanvasDocumentProse,
+): ReadonlyArray<CanvasBlock> {
+  const out: CanvasBlock[] = [];
+  for (const block of blocks) {
+    let shared: CanvasBlock = block;
+    if ("figure" in shared && shared.figure !== undefined) {
+      const { figure: _figure, ...rest } = shared;
+      shared = rest as CanvasBlock;
+    }
+    if (shared.kind === "rich-text" || shared.kind === "callout") {
+      const text = canvasPlainProse(String(shared.blockId), shared.text, prose);
+      if (text.trim().length === 0) continue;
+      shared = { ...shared, text };
+    }
+    out.push(shared);
+  }
+  return out;
+}
+
+/**
+ * The document part of a share: its header, whether a contents list leads,
+ * each figure's number and caption, and its footnotes as plain text. Absent
+ * when the Canvas carries none of them, so an older share keeps its shape.
+ */
+function sharedDocumentSetup(
+  definition: Pick<CanvasDefinition, "document">,
+  prose: CanvasDocumentProse,
+): CanvasShareDocumentSetup | undefined {
+  const setup = definition.document;
+  const figures = [...prose.figures.values()].map((figure) => ({
+    blockId: decodeCanvasBlockId(figure.blockId),
+    label: figure.label,
+    caption: canvasResolveCrossReferences(figure.caption, prose.figures, (label) => label),
+  }));
+  const notes = prose.footnotes.notes.map((note) => ({
+    number: note.number,
+    text: canvasResolveCrossReferences(note.text, prose.figures, (label) => label),
+  }));
+  const shared: CanvasShareDocumentSetup = {
+    ...(setup?.subtitle === undefined ? {} : { subtitle: setup.subtitle }),
+    ...(setup?.byline === undefined ? {} : { byline: setup.byline }),
+    ...(setup?.date === undefined ? {} : { date: setup.date }),
+    ...(setup?.status === undefined ? {} : { status: setup.status }),
+    ...(setup?.contents === true ? { contents: true as const } : {}),
+    ...(figures.length === 0 ? {} : { figures }),
+    ...(notes.length === 0 ? {} : { notes }),
+  };
+  if (Object.keys(shared).length === 0) return undefined;
+  assertNoSecretShape(shared, "document");
+  return shared;
+}
+
 export function buildCanvasStaticExportDocument(input: {
   readonly request: CanvasStaticExportRequest;
   readonly current: CanvasVersion;
@@ -727,9 +796,12 @@ export function buildCanvasStaticExportDocument(input: {
   const definition = input.current.definition;
   const markupAcknowledged = input.request.consent.acknowledgedMarkupSharedAsWritten === true;
   const images = new SharedImages(input.images ?? new Map());
-  const blocks = activeShareBlocks(definition).map((block) =>
+  const active = activeShareBlocks(definition);
+  const prose = canvasDocumentProse(active);
+  const blocks = documentShareBlocks(active, prose).map((block) =>
     sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images)),
   );
+  const documentSetup = sharedDocumentSetup(definition, prose);
   assertNoSecretShape(definition.title, "title");
   const exportedAtRaw = String(input.exportedAt);
   if (
@@ -757,6 +829,7 @@ export function buildCanvasStaticExportDocument(input: {
     blocks,
     ...(images.images.length === 0 ? {} : { images: images.images }),
     ...(look === undefined ? {} : { look }),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
     threatModelId: "canvas-share-static-export-v1",
   };
 }
@@ -794,7 +867,10 @@ function sharedLook(
  * markup leaves as written; without it a design refuses the whole payload.
  */
 export function buildCanvasPublicShareDocument(input: {
-  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions" | "designSystem">;
+  readonly definition: Pick<
+    CanvasDefinition,
+    "title" | "blocks" | "directions" | "designSystem" | "document"
+  >;
   readonly publishedAt: UtcTimestamp | string;
   readonly markupAcknowledged: boolean;
   /** The generated images the host resolved for this version; absent, none leave. */
@@ -812,13 +888,22 @@ export function buildCanvasPublicShareDocument(input: {
   }
   assertNoSecretShape(definition.title, "title");
   const images = new SharedImages(input.images ?? new Map());
-  const blocks = activeBlocks.map((block) =>
+  const prose = canvasDocumentProse(activeBlocks);
+  const blocks = documentShareBlocks(activeBlocks, prose).map((block) =>
     sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
   );
   const look = sharedLook(definition.designSystem);
+  const documentSetup = sharedDocumentSetup(definition, prose);
   try {
     return decodeCanvasPublicShareDocument(
-      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images, look),
+      publicShareFields(
+        definition.title,
+        blocks,
+        String(input.publishedAt),
+        images.images,
+        look,
+        documentSetup,
+      ),
     );
   } catch {
     return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
@@ -831,6 +916,7 @@ function publicShareFields(
   publishedAt: string,
   images: readonly CanvasShareImage[],
   look?: Readonly<Record<string, string>>,
+  documentSetup?: CanvasShareDocumentSetup,
 ) {
   const summary = publicShareSummary(blocks);
   return {
@@ -843,6 +929,7 @@ function publicShareFields(
     blocks,
     ...(images.length === 0 ? {} : { images }),
     ...(look === undefined ? {} : { look }),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
   };
 }
 

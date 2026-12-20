@@ -5,6 +5,7 @@ import {
 } from "./canvasSpreadsheetFormula";
 import {
   canvasCarriesNoLaterFloor,
+  CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_BAR_LIST_ROWS,
@@ -88,6 +89,7 @@ import {
   isCanvasDeckSlideKind,
 } from "./canvasDashboardLayout";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "./workConfinementPolicy";
+import { canvasUnknownCrossReferences } from "./canvasDocumentPolicy";
 
 const encoder = new TextEncoder();
 
@@ -253,7 +255,8 @@ export type CanvasPolicyRejectionCode =
   | "duplicate-map-marker-id"
   | "duplicate-map-route-id"
   | "dangling-map-route-marker"
-  | "map-route-points-insufficient";
+  | "map-route-points-insufficient"
+  | "unknown-cross-reference";
 
 export class CanvasPolicyRejected extends Error {
   override readonly name = "CanvasPolicyRejected";
@@ -3005,8 +3008,26 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const decodedInspection = inspectCanvasPayload(normalizedDefinition);
   const usage = calculateBudgetUsage(normalizedDefinition, decodedInspection);
   validateCrossReferences(normalizedDefinition);
+  validateDocumentReferences(normalizedDefinition);
   enforceBudgets(usage);
   return normalizedDefinition;
+}
+
+/**
+ * From the finished-document version on, text that links to a block by
+ * `#block-<blockId>` must name a block of the document, so a reference never
+ * points at nothing. An earlier document's fragment links are left as they
+ * were written.
+ */
+function validateDocumentReferences(definition: CanvasDefinition): void {
+  if (definition.schemaVersion < CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
+  const unknown = canvasUnknownCrossReferences(definition.blocks)[0];
+  if (unknown !== undefined) {
+    reject(
+      "unknown-cross-reference",
+      `Canvas block ${unknown.blockId} links to #block-${unknown.target}, which this document does not hold.`,
+    );
+  }
 }
 
 export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage {

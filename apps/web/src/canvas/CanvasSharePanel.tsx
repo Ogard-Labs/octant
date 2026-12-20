@@ -38,6 +38,7 @@ import {
   canvasReadingOrder,
   type CanvasPlacedReadingItem,
 } from "@octant/domain/canvas-dashboard-layout";
+import { canvasDocumentDateLabel } from "@octant/domain/canvas-document-policy";
 import type { CanvasDeckBlock, CanvasFlowBlock } from "@octant/contracts/canvas";
 import { CanvasBlockRenderer } from "./blocks/CanvasBlock";
 import { ImageBlock } from "./blocks/ImageBlock";
@@ -486,6 +487,11 @@ function SharedSnapshotView(props: {
     [props.document.look],
   );
   const lookStyle = canvasDesignSystemStyle(look);
+  const setup = props.document.document;
+  const figures = useMemo(
+    () => new Map((setup?.figures ?? []).map((figure) => [String(figure.blockId), figure])),
+    [setup],
+  );
   // A shared tab or column draws its children in place through the same
   // reading order as the live document, so a dashboard in a pane is the same
   // grid, and a placed block is never drawn a second time.
@@ -495,6 +501,7 @@ function SharedSnapshotView(props: {
         block={item.block}
         designRun={designRun}
         designAssets={designAssets}
+        figure={figures.get(String(item.block.blockId))}
         key={item.block.blockId}
       />
     ) : item.kind === "flow" ? (
@@ -523,7 +530,12 @@ function SharedSnapshotView(props: {
           cellKey={(block) => block.blockId}
           cellKind={(block) => block.kind}
           renderCell={(block) => (
-            <SnapshotBlock block={block} designRun={designRun} designAssets={designAssets} />
+            <SnapshotBlock
+              block={block}
+              designRun={designRun}
+              designAssets={designAssets}
+              figure={figures.get(String(block.blockId))}
+            />
           )}
         />
       </section>
@@ -557,6 +569,19 @@ function SharedSnapshotView(props: {
           style={lookStyle}
         >
           <h5 className="canvas-share__snapshot-document-title">{props.document.title}</h5>
+          {setup?.subtitle === undefined ? null : (
+            <p className="canvas-view__subtitle">{setup.subtitle}</p>
+          )}
+          {setup?.byline === undefined && setup?.date === undefined ? null : (
+            <p className="canvas-view__byline">
+              {[
+                setup.byline,
+                setup.date === undefined ? undefined : canvasDocumentDateLabel(setup.date),
+              ]
+                .filter((part): part is string => part !== undefined)
+                .join(" · ")}
+            </p>
+          )}
           {canvasReadingOrder(props.document.blocks).map((item) =>
             item.kind === "group" ? (
               <CanvasLayoutGroup
@@ -567,6 +592,18 @@ function SharedSnapshotView(props: {
             ) : (
               placed(item)
             ),
+          )}
+          {(setup?.notes ?? []).length === 0 ? null : (
+            <section aria-label="Notes" className="canvas-view__notes">
+              <h6 className="canvas-view__notes-title">Notes</h6>
+              <ol>
+                {(setup?.notes ?? []).map((note) => (
+                  <li key={note.number} value={note.number}>
+                    {note.text}
+                  </li>
+                ))}
+              </ol>
+            </section>
           )}
         </article>
       </CanvasLookContext.Provider>
@@ -629,8 +666,10 @@ function SnapshotBlock(props: {
   readonly block: SharedBlock;
   readonly designRun: DesignRunRuntime | undefined;
   readonly designAssets: DesignAssetRuntime;
+  /** The caption the share carries for a numbered figure or table. */
+  readonly figure?: { readonly label: string; readonly caption: string } | undefined;
 }) {
-  const { block } = props;
+  const { block, figure } = props;
   return (
     <section className="canvas-block" data-block-kind={block.kind}>
       {block.kind === "image" && block.imageRef !== undefined ? (
@@ -642,6 +681,11 @@ function SnapshotBlock(props: {
           designAssetRuntime={props.designAssets}
           {...(props.designRun === undefined ? {} : { designRunRuntime: props.designRun })}
         />
+      )}
+      {figure === undefined ? null : (
+        <p className="canvas-figure-caption">
+          <span className="canvas-figure-caption__label">{figure.label}.</span> {figure.caption}
+        </p>
       )}
     </section>
   );

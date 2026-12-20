@@ -1,7 +1,8 @@
 # Proposal: clean, beautiful, interactive artifacts
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
-and 3, the generator and library, are built; nothing else here is.** [Canvas](canvas.md),
+3, the generator and library, and 4, finished documents, are built; nothing
+else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -22,17 +23,17 @@ exports.
 What is built, and what most limits how finished each artifact looks or how
 well it responds:
 
-| Artifact               | Built today                                                                                                                                                                                                                                          | What holds it back                                                                                                                                                                                                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Documents              | Headings, safe Markdown `rich-text` with inline editing and an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. Markdown, HTML, Word, and A4 PDF exports. | Editing means editing Markdown. Without a look, typed text draws in the app's face and theme. There is no document header, page setup, figure numbering, cross-reference, or footnote. Code excerpts have no syntax colour, although the transcript colours code fences. |
-| Sheets                 | Multi-sheet formulas (29 functions, cross-sheet references, cycle and error values), tone-based conditional formatting, charts bound to ranges, CSV, TSV, and XLSX import and export, at 1,000 rows and 10,000 cells a sheet.                        | Few functions. No range selection, fill, frozen rows, or data validation. The grid has no look of its own, and the XLSX export carries values, not styles.                                                                                                               |
-| Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and chart, table, metric, progress, and status blocks. Present with notes and fullscreen, one-click deck proposal, and a PNG or PDF page per slide.                        | Each designed slide is styled by hand. Data slides are bare blocks with no slide layout. There are no builds, transitions, or presenter view. Running frames are refused, and the PDF holds slides as pictures.                                                          |
-| Dashboards and charts  | 13 chart types plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks.                      | Cells of one dashboard cannot be filtered together, and a reading cannot be drilled into. A chart's look comes only from the workspace theme or a design system.                                                                                                         |
-| Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, and Mermaid-subset import.                                                                                                | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                                                                                        |
-| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                               | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                                                                           |
-| Whiteboards            | Diagram boards with deterministic layouts.                                                                                                                                                                                                           | No freeform board for sticky notes, shapes, and loose ideas.                                                                                                                                                                                                             |
-| Motion                 | Generated video from video models.                                                                                                                                                                                                                   | No animation an agent writes, revises, and exports to video.                                                                                                                                                                                                             |
-| Media and the rest     | Images (generated, Project, captured, kept), generated video, maps, plans with a Gantt view, code excerpts, diffs, and choice blocks.                                                                                                                | An image cannot say what must stay in frame when a layout crops it. Code is not coloured.                                                                                                                                                                                |
+| Artifact               | Built today                                                                                                                                                                                                                                                                                                                                                                                      | What holds it back                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documents              | Headings, safe Markdown `rich-text` with inline editing and an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports. | Editing means editing Markdown. Without a look, typed text draws in the app's face and theme. Text cannot mention an artifact, a file, or a thread as a chip.                                                   |
+| Sheets                 | Multi-sheet formulas (29 functions, cross-sheet references, cycle and error values), tone-based conditional formatting, charts bound to ranges, CSV, TSV, and XLSX import and export, at 1,000 rows and 10,000 cells a sheet.                                                                                                                                                                    | Few functions. No range selection, fill, frozen rows, or data validation. The grid has no look of its own, and the XLSX export carries values, not styles.                                                      |
+| Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and chart, table, metric, progress, and status blocks. Present with notes and fullscreen, one-click deck proposal, and a PNG or PDF page per slide.                                                                                                                                                                    | Each designed slide is styled by hand. Data slides are bare blocks with no slide layout. There are no builds, transitions, or presenter view. Running frames are refused, and the PDF holds slides as pictures. |
+| Dashboards and charts  | 13 chart types plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks.                                                                                                                                                                  | Cells of one dashboard cannot be filtered together, and a reading cannot be drilled into. A chart's look comes only from the workspace theme or a design system.                                                |
+| Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, and Mermaid-subset import.                                                                                                                                                                                                                                            | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
+| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                           | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
+| Whiteboards            | Diagram boards with deterministic layouts.                                                                                                                                                                                                                                                                                                                                                       | No freeform board for sticky notes, shapes, and loose ideas.                                                                                                                                                    |
+| Motion                 | Generated video from video models.                                                                                                                                                                                                                                                                                                                                                               | No animation an agent writes, revises, and exports to video.                                                                                                                                                    |
+| Media and the rest     | Images (generated, Project, captured, kept), generated video, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks.                                                                                                                                                                                                                                                | An image cannot say what must stay in frame when a layout crops it.                                                                                                                                             |
 
 ## Principles every phase keeps
 
@@ -147,6 +148,10 @@ decks by its own rule, at a new share version, once the service is deployed:
 
 ### Page, print, and PDF
 
+Phase 4 built the page setup, breaks, contents, and Word's styles for a
+document ([Finished documents](canvas.md#finished-documents)). Selectable
+slides and designs, and PDF for every other artifact, remain.
+
 - **Page setup.** A Canvas may carry a page setup: size (A4 or Letter),
   margins, a cover page drawn from its title, subtitle, byline, and date, and a
   running header and footer with page numbers, drawn with CSS page margin boxes
@@ -176,7 +181,8 @@ decks by its own rule, at a new share version, once the service is deployed:
 ### Quality checks
 
 `preview` already reports overflow, contrast, missing assets, script errors, and
-measurements. Each kind gains checks of its own. They are warnings for the agent
+measurements. Each kind gains checks of its own; the document checks are built
+(phase 4). They are warnings for the agent
 to fix and never refusals:
 
 - **Documents:** a skipped heading level, a paragraph past a length budget, a
@@ -267,6 +273,11 @@ any moment.
   clipboard as a Markdown table.
 
 ## Documents
+
+Phase 4 built the header, figures and cross-references, footnotes, coloured
+code, and reading view ([Finished documents](canvas.md#finished-documents)).
+The structured editor and inline references, which are typed with `@` in it,
+remain for phase 5.
 
 - **A structured editor in `rich-text` blocks.** ProseMirror (MIT) replaces
   editing the Markdown in place with real formatting, keyboard shortcuts,
@@ -669,9 +680,12 @@ that changes what people can do links a user guide PR.
    picker, and the authoring guides. No new dependency. Skill-contributed looks
    and templates, reference pictures, and the other ways in remain
    ([Look and template generator](#look-and-template-generator)).
-4. **Documents without a new dependency.** The document header, figures and
-   cross-references, footnotes, coloured code, reading view, page setup, PDF
-   breaks, contents, Word styles, and document checks.
+4. **Documents without a new dependency (built).** The document header,
+   figures and cross-references, footnotes, coloured code, reading view, page
+   setup, PDF breaks, contents, Word styles, and document checks, at Canvas
+   schema version 36 and share version 23. Inline references move to phase 5,
+   where `@` is typed in the editor. A person sets the page setup through the
+   agent; a page setup control in the tab remains.
 5. **The document editor.** ProseMirror in `rich-text`, with its round-trip
    acceptance.
 6. **Sheets.** formula.js, grid interaction, validation, formats, sheet look,

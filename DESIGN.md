@@ -839,7 +839,15 @@ interface size.
   `width: min(100% - 40px, measure)`. Welcome composers share a 768px maximum.
   Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
   sets its typed text on the frame kit's article ladder at 72ch instead
-  ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)).
+  ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)). A
+  Canvas tab's **Reading view** sets typed text at `--oct-text-base` on
+  `--oct-leading-reading` and widens prose to 54rem; it is view state.
+- **A finished document's header** is its title, then a subtitle in secondary
+  ink at the base size, then the byline and date in meta ink at the extra-small
+  size with the status in the badge a Canvas status block wears, in its tone:
+  document content, drawn in the look, not an interface chip. In print a cover sets
+  the header on a first page of its own, the title at `--oct-text-2xl`
+  ([Canvas](docs/design/canvas.md#finished-documents)).
 - A title is never the size and weight of the text it heads. A fact in a list
   is its name in muted ink and its value in primary ink.
 

@@ -101,3 +101,52 @@ export function canvasTemplateAuthoringGuide() {
     kinds: CANVAS_TEMPLATE_KINDS.map((kind) => ({ kind, make: TEMPLATE_KIND_GUIDES[kind] })),
   };
 }
+
+const DOCUMENT_SETUP_SHAPE = {
+  subtitle: "optional: one line under the title",
+  byline: "optional: who wrote it, as it should read",
+  date: "optional: YYYY-MM-DD, written in the reader's long form",
+  status:
+    'optional: { label, tone } with tone neutral, info, success, warning, or danger ("Draft", "Approved")',
+  contents:
+    "optional: true to begin with a contents list of the headings, once there are two or more",
+  page: 'optional: { size: "a4" | "letter", margins?: "narrow" | "normal" | "wide", cover?: true, header?, footer?, pageNumbers?: true } for paper and PDF',
+};
+
+const DOCUMENT_CRAFT = [
+  "1. Give the document its header with document on create or revise (revise with document alone keeps the blocks; an empty document takes the setup away). The Canvas title is the document's title.",
+  '2. Number a figure or table by giving its block a figure: { caption, numbering?: "figure" | "table" } (tables default to table). Images, charts, tables, display math, and the diagram kinds take one. The host numbers them in reading order and renumbers as blocks move.',
+  '3. Refer to a block from text with a link to its fragment, as in "see [the chart](#block-revenue-chart)". A numbered block reads as its number ("Figure 2") on screen and in every export; another keeps your words. A link to a block the document does not hold is refused.',
+  '4. Footnotes are GitHub footnotes inside a rich-text or callout block: "[^cost]" where it is cited and "[^cost]: The note." on its own line in the same block. The host numbers them across the document and sets them at its end, and as footnotes in Word.',
+  "5. Keep one heading ladder without skipped levels, paragraphs under 150 words, tables that fit the page, and a description on every image. preview warns about each.",
+  "6. For paper, set page: a cover puts the header alone on the first page; header and footer are short running text; pageNumbers prints page / pages. Figures, tables, callouts, and metric rows stay whole on a page, and a heading stays with what follows it.",
+].join("\n");
+
+/** The guide `describe` returns for guide "document". */
+export function canvasDocumentAuthoringGuide() {
+  return {
+    documentGuide: `A finished document reads as one: a header, numbered figures it refers to, footnotes, and a page setup when it will be printed.\n${DOCUMENT_CRAFT}`,
+    document: DOCUMENT_SETUP_SHAPE,
+    example: {
+      document: {
+        subtitle: "What changed in the third quarter and what we do next",
+        byline: "Finance team",
+        date: "2026-10-04",
+        status: { label: "Draft", tone: "info" },
+        contents: true,
+        page: { size: "a4", cover: true, footer: "Internal", pageNumbers: true },
+      },
+      blocks: [
+        {
+          kind: "rich-text",
+          text: "Revenue grew in every region ([the regional chart](#block-regions)).[^fx]\n\n[^fx]: At constant exchange rates.",
+        },
+        {
+          kind: "chart",
+          blockId: "regions",
+          figure: { caption: "Revenue by region, third quarter" },
+        },
+      ],
+    },
+  };
+}

@@ -55,6 +55,14 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2rem 0 0.75rem; }
 h1 { font-size: 2rem; margin-top: 0; }
 a { color: var(--accent); }
 .meta, .note { color: var(--muted); font-size: 0.875rem; }
+.subtitle { margin: -0.25rem 0 0.5rem; font-size: 1.125rem; color: var(--muted); }
+.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.caption { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.875rem; }
+.caption strong { color: var(--fg); }
+.contents, .notes { margin: 1.5rem 0; padding: 0.75rem 0; border-block: 1px solid var(--line); }
+.contents h2, .notes h2 { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--muted); }
+.contents ol { list-style: none; padding-left: 0; margin: 0; }
+.notes ol { margin: 0; font-size: 0.875rem; }
 .block { margin: 1rem 0; }
 .table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }

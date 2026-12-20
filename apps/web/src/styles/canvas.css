@@ -168,6 +168,167 @@
   overflow-wrap: anywhere;
 }
 
+/* A finished document's header: the title, then a subtitle, then the byline
+   and date on one line with a status badge at its end. */
+.canvas-view__header:has(> :is(.canvas-view__subtitle, .canvas-view__byline)) h1 {
+  margin-bottom: var(--oct-space-2);
+}
+
+.canvas-view__subtitle {
+  margin: 0 0 var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-base);
+  text-wrap: balance;
+}
+
+.canvas-view__byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0 0 var(--oct-space-5);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* The contents list, built from the outline: each heading a link to its
+   section, indented by level. */
+.canvas-view__contents {
+  max-width: 46rem;
+  margin: 0 0 var(--oct-space-6);
+  padding: var(--oct-space-3) 0;
+  border-block: 1px solid var(--oct-border-soft);
+}
+
+.canvas-view__contents-title,
+.canvas-view__notes-title {
+  margin: 0 0 var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-view__contents ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-view__contents li {
+  margin: var(--oct-space-1) 0;
+}
+
+.canvas-view__contents li[data-level="3"] {
+  padding-inline-start: var(--oct-space-4);
+}
+
+.canvas-view__contents li[data-level="4"] {
+  padding-inline-start: var(--oct-space-8);
+}
+
+.canvas-view__contents a {
+  color: var(--oct-fg);
+  text-decoration: none;
+}
+
+.canvas-view__contents a:hover {
+  text-decoration: underline;
+}
+
+/* A numbered figure's caption sits under it: its label in the reading ink at
+   the strong weight, then the caption in secondary ink. */
+.canvas-figure-caption {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  text-wrap: pretty;
+}
+
+.canvas-figure-caption__label {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-strong);
+}
+
+/* A cross-reference reads as a link in the text; a footnote call is a small
+   raised number. Both stay inside the document. */
+.canvas-cross-reference {
+  color: var(--oct-accent-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--oct-border);
+  text-underline-offset: 0.2em;
+}
+
+.canvas-footnote-call {
+  color: var(--oct-accent-fg);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+/* The notes, numbered across the document, after its last block. */
+.canvas-view__notes {
+  max-width: 46rem;
+  margin: var(--oct-space-6) 0 0;
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-border-soft);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-view__notes ol {
+  margin: 0;
+  padding-inline-start: var(--oct-space-6);
+}
+
+.canvas-view__notes li {
+  margin: var(--oct-space-1) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-view__notes li > * {
+  margin: 0;
+}
+
+/* Pseudocode has no language to colour by, so its words are coloured by
+   kind with the theme's own roles. */
+.canvas-pseudocode__keyword {
+  color: var(--oct-accent-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-pseudocode__comment {
+  color: var(--oct-muted);
+  font-style: italic;
+}
+
+.canvas-pseudocode__string {
+  color: var(--oct-success-fg);
+}
+
+.canvas-pseudocode__number {
+  color: var(--oct-fg-2);
+}
+
+/* Reading view: the tab's own view of a long document, at a wider measure and
+   a larger size. Nothing stored changes. */
+.canvas-workspace-tab__body[data-reading="true"] .canvas-view {
+  font-size: var(--oct-text-base);
+  line-height: var(--oct-leading-reading);
+}
+
+.canvas-workspace-tab__body[data-reading="true"]
+  .canvas-view
+  > :is(.canvas-view__header, .canvas-view__contents, .canvas-view__notes),
+.canvas-workspace-tab__body[data-reading="true"]
+  .canvas-view__body
+  > .canvas-block:is(
+    [data-block-kind="heading"],
+    [data-block-kind="rich-text"],
+    [data-block-kind="callout"],
+    [data-block-kind="link"]
+  ) {
+  max-width: 54rem;
+  margin-inline: auto;
+}
+
 .canvas-block {
   margin: 0 0 var(--oct-space-4);
   contain: style;
@@ -6512,6 +6673,42 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
     height: auto;
     overflow: visible;
     padding: 0;
+  }
+}
+
+/* On paper a figure, table, callout, or row of metrics stays whole on one
+   page, a heading stays with the block after it, and a document with a cover
+   starts its text on the second page. */
+@media print {
+  .canvas-view
+    :is(
+      .canvas-block--figure,
+      .canvas-block[data-block-kind="table"],
+      .canvas-block[data-block-kind="callout"],
+      .canvas-block[data-block-kind="math"],
+      .canvas-metrics
+    ) {
+    break-inside: avoid;
+  }
+
+  .canvas-view .canvas-block[data-block-kind="heading"] {
+    break-after: avoid;
+  }
+
+  .canvas-view[data-cover="true"] > .canvas-view__header {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 60vh;
+    break-after: page;
+  }
+
+  .canvas-view[data-cover="true"] > .canvas-view__header h1 {
+    font-size: var(--oct-text-2xl);
+  }
+
+  .canvas-view__contents a::after {
+    content: none;
   }
 }
 

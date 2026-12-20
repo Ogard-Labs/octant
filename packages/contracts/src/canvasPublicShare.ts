@@ -7,8 +7,10 @@ import {
   CanvasExportLinkPassword,
 } from "./canvasExport";
 import {
+  CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_SHARE_IMAGES_MAX_BYTES,
   CANVAS_SHARE_IMAGES_SCHEMA_VERSION,
+  CanvasShareDocumentSetup,
   CANVAS_SHARE_MAX_IMAGES,
   CanvasShareSchemaVersion,
   CanvasShareImage,
@@ -145,6 +147,8 @@ export const CanvasPublicShareDocument = Schema.Struct({
    * with the same rule and writes into a stylesheet of its own for the share.
    */
   look: Schema.optional(CanvasDesignBrand),
+  /** The document's header, figures, and notes, from share version 23. */
+  document: Schema.optional(CanvasShareDocumentSetup),
 }).check(
   Schema.makeFilter(
     (document) =>
@@ -158,6 +162,12 @@ export const CanvasPublicShareDocument = Schema.Struct({
       message:
         "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
     },
+  ),
+  Schema.makeFilter(
+    (document) =>
+      document.shareSchemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
+      document.document === undefined,
+    { message: "A shared document header, figures, or notes require Canvas share version 23." },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

@@ -278,6 +278,60 @@ describe("Canvas share policy", () => {
     ]);
   });
 
+  it("shares a finished document's header, numbered figures, and notes as plain text", () => {
+    const chart = {
+      blockId: "growth",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+      figure: { caption: "Signups by quarter" },
+    } as const;
+    const text = {
+      blockId: "intro",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "Signups grew ([the chart](#block-growth)).[^fx]\n\n[^fx]: At constant rates.",
+    } as const;
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          document: {
+            subtitle: "What changed",
+            status: { label: "Draft", tone: "info" },
+            contents: true,
+            page: { size: "a4", cover: true, header: "Private header" },
+          },
+          blocks: [text, chart],
+        },
+      }),
+      context,
+    });
+    expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    // The page setup is for paper on this host; the share carries the reading.
+    expect(receipt.document.document).toEqual({
+      subtitle: "What changed",
+      status: { label: "Draft", tone: "info" },
+      contents: true,
+      figures: [{ blockId: "growth", label: "Figure 1", caption: "Signups by quarter" }],
+      notes: [{ number: 1, text: "At constant rates." }],
+    });
+    const { figure: _figure, ...plainChart } = chart;
+    expect(receipt.document.blocks).toEqual([
+      {
+        ...text,
+        schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+        text: "Signups grew (Figure 1).[1]",
+      },
+      { ...plainChart, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION },
+    ]);
+  });
+
   it("shares a funnel, a radar, and a sankey with every stage, axis, and flow", () => {
     const blocks = [signupFunnelExample, serviceProfileRadarExample, trafficSankeyExample];
     const receipt = exportStaticDocument({
@@ -780,8 +834,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(23);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(36);
     const { assets: _assets, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {

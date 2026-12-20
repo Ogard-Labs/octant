@@ -4,6 +4,8 @@ import type { SceneMeta } from "./sceneList";
 /** The scenes that draw diagrams and maps, and plans and math, in a look. */
 export const CANVAS_LOOK_BOARDS_SCENE = "canvas-look-boards";
 export const CANVAS_LOOK_PLANS_SCENE = "canvas-look-plans";
+/** A finished document: header, contents, numbered figures, references, and notes. */
+export const CANVAS_FINISHED_DOCUMENT_SCENE = "canvas-finished-document";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -15,4 +17,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   ...CANVAS_LOOK_IDS.map((look) => ({ id: `canvas-look-${look}` })),
   { id: CANVAS_LOOK_BOARDS_SCENE },
   { id: CANVAS_LOOK_PLANS_SCENE },
+  { id: CANVAS_FINISHED_DOCUMENT_SCENE },
 ];

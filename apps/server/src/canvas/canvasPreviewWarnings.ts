@@ -17,6 +17,10 @@ import {
   type CanvasFlowScreenSourceBlock,
 } from "@octant/domain/canvas-flow-layout";
 import { contrastRatio } from "@octant/theme";
+import {
+  canvasDocumentChecks,
+  type CanvasDocumentCheck,
+} from "@octant/domain/canvas-document-policy";
 import type { CanvasPreviewDesignReading } from "./canvasPreviewFrames";
 
 /**
@@ -132,7 +136,13 @@ export type CanvasPreviewWarning =
       readonly blockId: string;
       readonly screenId: string;
       readonly label: string;
-    };
+    }
+  /**
+   * What a reader of the finished document would trip over: a skipped
+   * heading level, a paragraph past its budget, a table wider than the page,
+   * an image without a description, a footnote call with no note.
+   */
+  | CanvasDocumentCheck;
 
 /**
  * What the browser measured in the drawn design frames, as warnings, in the
@@ -182,7 +192,8 @@ export interface CanvasPreviewPalette {
 }
 
 export interface CanvasPreviewWarningInput {
-  readonly definition: Pick<CanvasDefinition, "blocks">;
+  readonly definition: Pick<CanvasDefinition, "blocks"> &
+    Partial<Pick<CanvasDefinition, "document">>;
   /** The drawn width in CSS pixels; the same number the renderer is given. */
   readonly width: number;
   readonly palette: CanvasPreviewPalette;
@@ -243,6 +254,7 @@ export function canvasPreviewWarnings(
     const width = cellWidths.get(String(block.blockId));
     warnings.push(...blockWarnings(block, width === undefined ? input : { ...input, width }));
   }
+  warnings.push(...canvasDocumentChecks(input.definition));
   return warnings;
 }
 

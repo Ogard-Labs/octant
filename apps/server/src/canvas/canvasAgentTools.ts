@@ -88,7 +88,7 @@ import {
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
-import { CanvasDesignSystem } from "@octant/contracts/canvas";
+import { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
 import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
 import {
   canvasLibraryLookFindings,
@@ -96,6 +96,7 @@ import {
 } from "@octant/domain/canvas-library-policy";
 import {
   CANVAS_SAVE_REFUSAL,
+  canvasDocumentAuthoringGuide,
   canvasLookAuthoringGuide,
   canvasTemplateAuthoringGuide,
 } from "./canvasAuthoringGuides";
@@ -178,8 +179,8 @@ export const canvasDefinitionSchema = {
     },
     guide: {
       type: "string",
-      enum: ["look", "template"],
-      description: "For describe: how to make a look or a template.",
+      enum: ["look", "template", "document"],
+      description: "For describe: how to make a look, a template, or a document.",
     },
     title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new Canvas." },
     canvasId: {
@@ -239,6 +240,10 @@ export const canvasDefinitionSchema = {
     look: {
       type: "object",
       description: "For create or revise: { look, scheme } from describe, or { name, brand }.",
+    },
+    document: {
+      type: "object",
+      description: "For create or revise: header and page setup.",
     },
     presentation: {
       type: "string",
@@ -917,8 +922,13 @@ interface CanvasAuthoringInput {
    * own look, which passed the library's checks when it was read.
    */
   readonly look?: CanvasDesignSystem;
-  /** A revise that changes the look alone and keeps the blocks as they stand. */
-  readonly lookOnly?: true;
+  /** The header and page setup the document carries from this version on. */
+  readonly document?: CanvasDocumentSetup;
+  /**
+   * A revise that changes the look or the document setup alone and keeps the
+   * blocks as they stand.
+   */
+  readonly keepsBlocks?: true;
 }
 
 function parseMockupEdits(
@@ -1225,7 +1235,7 @@ type CanvasToolInput =
   | {
       readonly operation: "describe";
       readonly blockKinds?: ReadonlyArray<string>;
-      readonly guide?: "look" | "template";
+      readonly guide?: "look" | "template" | "document";
     }
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
@@ -1370,8 +1380,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     const requested = record["blockKinds"];
     const guide = record["guide"];
     if (guide !== undefined) {
-      if (guide !== "look" && guide !== "template") {
-        return { error: "A describe guide is look or template." };
+      if (guide !== "look" && guide !== "template" && guide !== "document") {
+        return { error: "A describe guide is look, template, or document." };
       }
       if (requested !== undefined) {
         return { error: "Describe a guide or block kinds, not both in one call." };
@@ -1518,14 +1528,26 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     if ("error" in read) return read;
     look = read.designSystem;
   }
-  // A revise may change the look alone; the host keeps the blocks as they stand.
-  const lookOnly =
+  let documentSetup: CanvasDocumentSetup | undefined;
+  if (record["document"] !== undefined) {
+    try {
+      documentSetup = decodeToolDocumentSetup(record["document"]);
+    } catch {
+      return {
+        error:
+          'A document is { subtitle?, byline?, date? (YYYY-MM-DD), status? { label, tone }, contents?: true, page? { size: "a4" | "letter", margins?, cover?, header?, footer?, pageNumbers? } } (describe with guide "document").',
+      };
+    }
+  }
+  // A revise may change the look or the document setup alone; the host keeps
+  // the blocks as they stand.
+  const keepsBlocks =
     operation === "revise" &&
-    look !== undefined &&
+    (look !== undefined || documentSetup !== undefined) &&
     !hasPatchEdits &&
     record["blocks"] === undefined;
-  const blocks: unknown = hasPatchEdits || lookOnly ? [] : record["blocks"];
-  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !lookOnly)) {
+  const blocks: unknown = hasPatchEdits || keepsBlocks ? [] : record["blocks"];
+  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !keepsBlocks)) {
     return { error: "A Canvas needs at least one block." };
   }
   if (blocks.length > MAX_AUTHORED_BLOCKS) {
@@ -1581,7 +1603,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     operation,
     blocks: decoded,
     ...(look === undefined ? {} : { look }),
-    ...(lookOnly ? { lookOnly: true as const } : {}),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
+    ...(keepsBlocks ? { keepsBlocks: true as const } : {}),
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
     ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
@@ -1597,6 +1620,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
 
 const LOOK_SHAPE = `A look is { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }, or your own { name, brand, fonts? } naming every look token (describe with guide "look").`;
 const decodeToolLook = Schema.decodeUnknownSync(CanvasDesignSystem);
+const decodeToolDocumentSetup = Schema.decodeUnknownSync(CanvasDocumentSetup);
 
 /**
  * The look an agent names: one of Octant's, or its own name and brand, which
@@ -1836,7 +1860,11 @@ function canvasToolSet(options: {
       if (input.operation === "describe" && input.guide !== undefined) {
         return {
           result:
-            input.guide === "look" ? canvasLookAuthoringGuide() : canvasTemplateAuthoringGuide(),
+            input.guide === "look"
+              ? canvasLookAuthoringGuide()
+              : input.guide === "document"
+                ? canvasDocumentAuthoringGuide()
+                : canvasTemplateAuthoringGuide(),
         };
       }
       if (input.operation === "describe") {
@@ -2035,7 +2063,7 @@ function canvasToolSet(options: {
           input.blockEdits !== undefined ||
           input.spreadsheetEdits !== undefined ||
           input.mockupEdits !== undefined ||
-          input.lookOnly === true)
+          input.keepsBlocks === true)
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
@@ -2068,7 +2096,7 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
-        if (input.lookOnly === true) {
+        if (input.keepsBlocks === true) {
           input = { ...input, blocks: current.version.definition.blocks };
         } else if (input.designEdits !== undefined) {
           const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
@@ -2171,34 +2199,51 @@ function canvasToolSet(options: {
             ? input.blocks
             : input.blocks.map((block) => canvasDesignWearingLook(block, designSystem));
         const result =
-          designSystem !== undefined
+          input.document !== undefined
             ? options.port.canvas.create(
                 request,
                 target.context,
                 target.project,
-                blocks,
+                designSystem === undefined ? input.blocks : blocks,
                 options.author,
                 placed.presentation,
                 designSystem,
+                undefined,
+                input.document,
               )
-            : placed.presentation !== undefined
+            : designSystem !== undefined
               ? options.port.canvas.create(
                   request,
                   target.context,
                   target.project,
-                  input.blocks,
+                  blocks,
                   options.author,
                   placed.presentation,
+                  designSystem,
                 )
-              : options.author === undefined
-                ? options.port.canvas.create(request, target.context, target.project, input.blocks)
-                : options.port.canvas.create(
+              : placed.presentation !== undefined
+                ? options.port.canvas.create(
                     request,
                     target.context,
                     target.project,
                     input.blocks,
                     options.author,
-                  );
+                    placed.presentation,
+                  )
+                : options.author === undefined
+                  ? options.port.canvas.create(
+                      request,
+                      target.context,
+                      target.project,
+                      input.blocks,
+                    )
+                  : options.port.canvas.create(
+                      request,
+                      target.context,
+                      target.project,
+                      input.blocks,
+                      options.author,
+                    );
         if (result.kind !== "accepted") {
           return { result: { error: result.message }, isError: true };
         }
@@ -2246,7 +2291,7 @@ function canvasToolSet(options: {
         turnId: (agentTurnId ??= options.port.uuid()),
       };
       const result =
-        input.look !== undefined
+        input.look !== undefined || input.document !== undefined
           ? options.port.canvas.revise(
               revision,
               target.context,
@@ -2255,6 +2300,7 @@ function canvasToolSet(options: {
               placed.presentation,
               undefined,
               input.look,
+              input.document,
             )
           : placed.presentation === undefined
             ? options.port.canvas.revise(revision, target.context, target.project, input.blocks)

@@ -10,7 +10,11 @@ import {
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { CANVAS_LOOK_BOARDS_SCENE, CANVAS_LOOK_PLANS_SCENE } from "./canvasLookSceneList";
+import {
+  CANVAS_FINISHED_DOCUMENT_SCENE,
+  CANVAS_LOOK_BOARDS_SCENE,
+  CANVAS_LOOK_PLANS_SCENE,
+} from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -27,6 +31,7 @@ function lookDocument(
   look: CanvasLookId,
   scheme: CanvasBrandScheme,
   blocks: ReadonlyArray<unknown>,
+  document?: unknown,
 ): CanvasDefinition {
   const designSystem = canvasLookDesignSystem(look, scheme);
   return decodeCanvasDefinition({
@@ -35,6 +40,7 @@ function lookDocument(
     provenance: chatProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
+    ...(document === undefined ? {} : { document }),
     blocks,
   });
 }
@@ -182,17 +188,82 @@ const PLAN_BLOCKS: ReadonlyArray<unknown> = [
 function CanvasLookPair(props: {
   readonly pair: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]>;
   readonly blocks: ReadonlyArray<unknown>;
+  readonly document?: unknown;
 }) {
   return (
     <div aria-label="Canvas look" className="visual-check__looks" role="group">
       {props.pair.map(([look, scheme]) => (
         <div className="visual-check__look" key={`${look}-${scheme}`}>
-          <CanvasDocument definition={lookDocument(look, scheme, props.blocks)} />
+          <CanvasDocument definition={lookDocument(look, scheme, props.blocks, props.document)} />
         </div>
       ))}
     </div>
   );
 }
+
+/**
+ * A finished document: its header with a status, a contents list, a
+ * paragraph that refers to a numbered chart and a numbered table and calls a
+ * footnote, coloured code and pseudocode, and the notes at its end.
+ */
+const FINISHED_SETUP = {
+  subtitle: "What changed in the third quarter, and what we do next",
+  byline: "Operations",
+  date: "2026-10-04",
+  status: { label: "Draft", tone: "info" },
+  contents: true,
+};
+
+const FINISHED_BLOCKS: ReadonlyArray<unknown> = [
+  { ...base, blockId: "summary", kind: "heading", level: 2, text: "Summary" },
+  {
+    ...base,
+    blockId: "intro",
+    kind: "rich-text",
+    text: "Volumes grew in every region ([the regional chart](#block-trend)), and costs fell where the new carriers took over ([the cost table](#block-costs)).[^fx]\n\n[^fx]: At constant exchange rates.",
+  },
+  {
+    ...base,
+    blockId: "trend",
+    kind: "chart",
+    chartType: "line",
+    title: "Every region grew",
+    series: ["North", "South"].map((label, index) => ({
+      seriesId: label.toLowerCase(),
+      label,
+      points: [1, 2, 3, 4].map((x) => ({ x, y: 4 + ((x * (index + 2)) % 5) })),
+    })),
+    figure: { caption: "Volume by region, by month" },
+  },
+  { ...base, blockId: "detail", kind: "heading", level: 3, text: "Costs" },
+  {
+    ...base,
+    blockId: "costs",
+    kind: "table",
+    columns: [
+      { id: "region", label: "Region", type: "text" },
+      { id: "cost", label: "Cost per parcel", type: "number" },
+    ],
+    rows: [
+      ["North", 2.4],
+      ["South", 2.1],
+    ],
+    figure: { caption: "Cost per parcel after the change" },
+  },
+  {
+    ...base,
+    blockId: "rule",
+    kind: "code-excerpt",
+    language: "typescript",
+    code: "const cost = parcels > 0 ? total / parcels : 0;",
+  },
+  {
+    ...base,
+    blockId: "steps",
+    kind: "pseudocode",
+    code: 'for each region in regions\n  if cost > target then flag(region, "review") // weekly',
+  },
+];
 
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
@@ -225,6 +296,17 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="diagram"] svg')();
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="map"] svg')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_FINISHED_DOCUMENT_SCENE,
+    render: () => (
+      <CanvasLookPair blocks={FINISHED_BLOCKS} document={FINISHED_SETUP} pair={FIGURE_PAIR} />
+    ),
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] [data-block-kind="chart"] svg')();
+      await drawn('.canvas-view[data-look="dark"] .canvas-view__notes')();
       await facesLoaded();
     },
   },

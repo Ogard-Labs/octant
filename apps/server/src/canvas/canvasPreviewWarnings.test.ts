@@ -432,4 +432,33 @@ describe("canvasPreviewWarnings", () => {
       },
     ]);
   });
+
+  it("reports what a reader of the finished document would trip over", () => {
+    const blocks = [
+      block({
+        blockId: "h2",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 2,
+        text: "Summary",
+      }),
+      block({
+        blockId: "h4",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 4,
+        text: "Deep",
+      }),
+      block({
+        blockId: "claim",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "A claim.[^source]",
+      }),
+    ];
+    expect(warningsFor(blocks)).toEqual([
+      { kind: "heading-level-skipped", blockId: "h4", level: 4, previousLevel: 2 },
+      { kind: "footnote-missing", blockId: "claim", label: "source" },
+    ]);
+  });
 });

@@ -332,8 +332,10 @@ a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 `title`, and `badge`, and at version 34 (share version 21) the `map` block
 (see [Map block](#map-block)), and at version 35 (share version 22) a brand
 that names its `color-scheme` or one of Octant's bundled faces (see
-[Looks](#looks)), so a document that declares an earlier version and
-carries one is refused as a declared future version. A share keeps share
+[Looks](#looks)), and at version 36 (share version 23) a document's
+`document` setup and a block's `figure` (see
+[Finished documents](#finished-documents)), so a document that declares an
+earlier version and carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
 deterministic vector projection with stops and routes tables and no remote tile
@@ -628,6 +630,94 @@ and sends the request as its first turn. It adds no tool and no authority.
   **Look** panel or the More menu. The Canvas tool refuses any operation that
   would save, keep, or store a look or template, and says that the person
   does.
+
+## Finished documents
+
+From Canvas schema version 36 (share version 23) a Canvas can be finished as a
+report is: a header, numbered figures its text refers to, footnotes, coloured
+code, a contents list, and a page setup for print. None of it adds a
+dependency. Every rule here is computed by one pure policy
+(`packages/domain/src/canvasDocumentPolicy.ts`), so the app, the phone, the
+exports, and the public link number and resolve the same way.
+
+- **Header.** A definition may carry `document`: a `subtitle` (up to 240
+  characters), a `byline` (160), a `date` (`YYYY-MM-DD`, a real calendar
+  date, written as "4 October 2026"), a `status` (`{ label, tone }`, a label
+  of up to 32 characters in a status tone), `contents: true`, and a `page`
+  setup. The title, the subtitle, and then the byline and date with the
+  status badge draw as the document's header in the app, on the phone, in the
+  HTML, Markdown, Word, and PDF exports, and on the public link. A document
+  without `document` draws its title alone, as before.
+- **Figures.** An image, chart, table, diagram, sequence, state,
+  entity-relationship, swimlane, or mind map block, or a display math block,
+  may carry `figure: { caption, numbering? }` with a caption of up to 240
+  characters. Figures and tables are counted apart in reading order, where a
+  dashboard's cells, a group's panes, a deck's slides, and a flow's screens
+  read, so moving a block renumbers every one. A table is a Table and every
+  other block a Figure unless `numbering` says otherwise. The caption reads
+  "**Figure 2.** caption" under the block and describes it for assistive
+  technology; Word, by its own convention, sets a table's caption above the
+  table, with its number as a sequence field.
+- **Cross-references.** Text in a `rich-text` or `callout` block refers to a
+  block with `[words](#block-<blockId>)`. From version 36 the host refuses a
+  document whose reference names a block it does not hold
+  (`unknown-cross-reference`). A reference to a numbered block reads as its
+  label ("Figure 2") wherever it is drawn, and one to an unnumbered block
+  keeps its words. The app and the HTML export link it to the block; the
+  phone, the public link, and Word write the label or the words as plain
+  text. Text inside code is never read as a reference.
+- **Footnotes.** GitHub-style footnotes, a `[^label]` call and a
+  `[^label]: note` definition in the same block, are numbered across the
+  document in reading order by first call. The call draws as a raised number
+  linked to its note, and the notes draw under **Notes** after the last
+  block, as a numbered list in HTML and Markdown and as Word footnotes in
+  `.docx`. A note no text calls is still listed after the called ones, and in
+  Word under a Notes heading, so nothing the author wrote disappears. A call
+  with no note stays as written and `preview` warns (`footnote-missing`).
+- **Coloured code.** A code excerpt is coloured in its language, and a diff in
+  the language of the file its hunk header names, by the same colouring the
+  transcript uses for code fences, in the look's mono face. Pseudocode has no
+  language, so its keywords, comments, strings, and numbers are coloured by
+  kind. The HTML export names an excerpt's language above it and the Markdown
+  export writes it as the fence's info string; both keep the code as plain
+  text.
+- **Contents.** With `contents: true` and at least two headings, the document
+  begins with a list of its headings, indented by level and linked to each.
+  It has no page numbers, because the browser cannot yet write a target's
+  page. Word writes it as a contents field whose result is the headings, so
+  Word fills in page numbers when it updates the field.
+- **Reading view.** A Canvas with a `rich-text` block has **Reading view** in
+  its tab's toolbar, which sets typed text larger and on a wider measure. It
+  is view state and changes nothing stored.
+- **Page setup.** `page` takes a `size` (`a4` or `letter`), `margins`
+  (`narrow` 12 mm, `normal` 20 mm, the default, or `wide` 28 mm),
+  `cover: true`, a running `header` and `footer` of up to 120 characters
+  each, and `pageNumbers: true`. The PDF export lays the document out at the
+  page's content width and prints it with CSS page margin boxes in the host's
+  Chrome: the header centred at the top, the footer at the bottom left, and
+  "page / pages" at the bottom right. A cover sets the header on a first page
+  of its own, with no running header or footer. Word writes the same size,
+  margins, header, footer, and page fields in its section. A document without
+  a page setup prints on A4 with 12 mm margins, as before. On paper every
+  document keeps a figure, table, callout, math block, or row of metrics on
+  one page, and a heading with the block after it. The page setup stays on
+  the host; a public link is drawn for the screen. A person sets it through
+  the agent: the tab has no page setup control yet.
+- **Word styles.** The `.docx` export writes the header as Title, Subtitle,
+  and Byline paragraphs, captions as Caption paragraphs, footnotes in the
+  FootnoteText style, and tables in a `CanvasTable` style drawn in the look's
+  rule, heading, and band colours, with the header row repeated on every page.
+- **Checks.** `preview` adds what a reader of the finished document would trip
+  over: `heading-level-skipped`, `paragraph-too-long` (past 150 words),
+  `table-too-wide` (each column's longest cell, estimated, against the page's
+  content width, or 700 px without a page setup), `image-without-alt` (none,
+  a generic word, or a file name), and `footnote-missing`. They are warnings
+  for the agent to fix, never refusals.
+- **The agent.** `create` and `revise` take `document`. A revise that carries
+  only `document`, a look, or both keeps the blocks as they stand, and
+  `document: {}` clears the setup. `describe` with `guide: "document"`
+  returns the craft, the shape, and a worked example, so the first prompt
+  grows only by the field and the guide's name (114 bytes).
 
 ## Preview and placement in the thread
 
@@ -1298,7 +1388,8 @@ and a decision form's sections with share version 17 (Canvas version 29),
 and the images a document displays with share version 18 (Canvas version 30),
 and the `map` block with share version 21 (Canvas version 34),
 and a [look](#looks) and a brand's look fields with share version 22
-(Canvas version 35), so a share
+(Canvas version 35), and a finished document's header, figure numbers, and
+notes with share version 23 (Canvas version 36), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -3113,6 +3204,20 @@ keeps an import from adding an unmarked channel to an agent's context.
   scenes.
 - Preview: `apps/server/src/canvas/canvasPreviewService.test.ts`,
   `canvasPreviewWarnings.test.ts`, and `canvasPreviewBrowser.smoke.ts`.
+- Finished documents: numbering, references, footnotes, the contents, the
+  checks, and the page in `packages/domain/src/canvasDocumentPolicy.test.ts`;
+  the version-36 gate in `packages/contracts/src/canvas.test.ts` and the
+  share's in `canvasShare.test.ts`; the unknown reference in
+  `canvasPolicy.test.ts`; what a share carries in `canvasSharePolicy.test.ts`
+  and how the share service draws it in `apps/share/src/shareService.test.ts`;
+  Word's header, captions, footnotes, contents, table style, and section in
+  `canvasDocxExport.test.ts`; HTML and Markdown in
+  `apps/server/src/canvas/artifactDocumentRender.test.ts`; the warnings in
+  `canvasPreviewWarnings.test.ts`; the agent's setup and guide in
+  `canvasAgentTools.test.ts`; the drawn header, contents, captions, notes,
+  pseudocode, and print style in
+  `apps/web/src/canvas/CanvasDocumentFinished.test.tsx`; and the visual
+  check's `canvas-finished-document` scene.
 - HTML import: the tier, what is taken out, and each refusal in
   `packages/domain/src/canvasHtmlImport.test.ts`; the route, its refusals,
   the create scope check, and a script-bearing page served only under the

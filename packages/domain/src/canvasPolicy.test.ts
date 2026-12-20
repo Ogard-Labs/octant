@@ -3152,6 +3152,47 @@ describe("dashboard policy", () => {
   });
 });
 
+describe("cross-references in a finished document", () => {
+  const chart = {
+    blockId: "growth",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "line",
+    series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+    figure: { caption: "Signups by quarter" },
+  };
+
+  it("admits text that refers to a block the document holds, and ignores one inside code", () => {
+    const definition = validateCanvasDefinition(
+      withBlocks([
+        richText("intro", "See [the chart](#block-growth); `[x](#block-gone)` is code."),
+        chart,
+      ]),
+    );
+    expect(definition.blocks).toHaveLength(2);
+  });
+
+  it("refuses text that refers to a block the document does not hold", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([richText("intro", "See [the chart](#block-missing)."), chart]),
+        ),
+      "unknown-cross-reference",
+    );
+  });
+
+  it("leaves an earlier document's fragment links as they were written", () => {
+    const older = (block: Record<string, unknown>) => ({ ...block, schemaVersion: 35 });
+    const definition = validateCanvasDefinition({
+      ...baseDefinition,
+      schemaVersion: 35,
+      blocks: [older(richText("intro", "See [above](#block-missing)."))],
+    });
+    expect(definition.blocks).toHaveLength(1);
+  });
+});
+
 describe("tabs and columns layout groups", () => {
   const text = (blockId: string) => ({
     blockId,

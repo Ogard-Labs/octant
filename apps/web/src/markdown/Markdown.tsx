@@ -81,6 +81,12 @@ export interface MarkdownProps {
    * controlled checkboxes and report their 0-based task index on toggle.
    */
   readonly onToggleTaskCheckbox?: (taskIndex: number) => void;
+  /**
+   * A Canvas document's prose: links to `#block-<id>` and `#footnote-<n>` are
+   * kept as links within the document (a footnote call raised as a
+   * superscript) instead of being dropped as non-web addresses.
+   */
+  readonly documentFragments?: boolean;
 }
 
 /*
@@ -141,7 +147,13 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
           {blocks.map((block, index) => (
             // Index keys are right here: blocks only ever grow at the end while a
             // reply streams, so an earlier index always names the same block.
-            <MarkdownBlock body={block} index={index} key={index} skipHtml={props.skipHtml} />
+            <MarkdownBlock
+              body={block}
+              documentFragments={props.documentFragments === true}
+              index={index}
+              key={index}
+              skipHtml={props.skipHtml}
+            />
           ))}
         </TaskCheckboxToggle>
       </TextTransform>
@@ -158,6 +170,7 @@ const MarkdownBlock = memo(function MarkdownBlock(props: {
   readonly body: string;
   readonly index: number;
   readonly skipHtml: boolean | undefined;
+  readonly documentFragments: boolean;
 }) {
   return (
     <>
@@ -168,7 +181,7 @@ const MarkdownBlock = memo(function MarkdownBlock(props: {
         components={components}
         skipHtml={props.skipHtml}
         remarkPlugins={remarkPlugins}
-        urlTransform={onlyHttpUrls}
+        urlTransform={props.documentFragments ? documentFragmentOrHttpUrls : onlyHttpUrls}
       >
         {props.body}
       </ReactMarkdown>
@@ -269,6 +282,8 @@ const components: Components = {
     <TextTransform value={undefined}>
       {href === undefined || href === "" ? (
         children
+      ) : isDocumentFragment(href) ? (
+        <DocumentFragmentLink href={href}>{children}</DocumentFragmentLink>
       ) : isHttpUrl(href) ? (
         <MarkdownLink href={href}>{children}</MarkdownLink>
       ) : (
@@ -409,6 +424,44 @@ function onlyHttpUrls(url: string): string {
   } catch {
     return "";
   }
+}
+
+const DOCUMENT_FRAGMENT = /^#(block-[A-Za-z0-9][A-Za-z0-9._:-]{0,127}|footnote-\d{1,3})$/u;
+
+function isDocumentFragment(href: string): boolean {
+  return DOCUMENT_FRAGMENT.test(href);
+}
+
+/** A Canvas document keeps its own fragments, and every other link as the transcript does. */
+function documentFragmentOrHttpUrls(url: string): string {
+  return isDocumentFragment(url) ? url : onlyHttpUrls(url);
+}
+
+/**
+ * A link to a block or a footnote of the same Canvas document. It scrolls the
+ * target into view inside the document rather than changing the window's
+ * address, which belongs to the app. A footnote call is raised.
+ */
+function DocumentFragmentLink(props: { readonly href: string; readonly children: ReactNode }) {
+  const footnote = props.href.startsWith("#footnote-");
+  const link = (
+    <a
+      className={footnote ? "canvas-footnote-call" : "canvas-cross-reference"}
+      href={props.href}
+      onClick={(event: ReactMouseEvent<HTMLAnchorElement>) => {
+        const root = event.currentTarget.closest(".canvas-view") ?? document;
+        const target = root.querySelector(`[id="${CSS.escape(props.href.slice(1))}"]`);
+        if (!(target instanceof HTMLElement)) return;
+        event.preventDefault();
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (target.tabIndex < 0) target.setAttribute("tabindex", "-1");
+        target.focus({ preventScroll: true });
+      }}
+    >
+      {props.children}
+    </a>
+  );
+  return footnote ? <sup>{link}</sup> : link;
 }
 
 function isHttpUrl(href: string): boolean {

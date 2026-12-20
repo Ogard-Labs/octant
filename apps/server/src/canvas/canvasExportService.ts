@@ -1002,10 +1002,15 @@ type Rendered =
  * so a Canvas wearing a look leaves in it.
  */
 function exportedDefinition(
-  document: CanvasExportDocument,
-): CanvasExportDocument & Pick<CanvasDefinition, "designSystem"> {
-  const designSystem = document.definition?.designSystem;
-  return designSystem === undefined ? document : { ...document, designSystem };
+  exported: CanvasExportDocument,
+): CanvasExportDocument & Pick<CanvasDefinition, "designSystem" | "document"> {
+  const designSystem = exported.definition?.designSystem;
+  const setup = exported.definition?.document;
+  return {
+    ...exported,
+    ...(designSystem === undefined ? {} : { designSystem }),
+    ...(setup === undefined ? {} : { document: setup }),
+  };
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   CANVAS_SHARE_DESIGN_FIELDS_SCHEMA_VERSION,
   CANVAS_SHARE_FLOW_SCHEMA_VERSION,
   CANVAS_SHARE_FRAMES_SCHEMA_VERSION,
+  CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
@@ -758,6 +759,9 @@ describe("Canvas share contracts", () => {
         /^(?:orientation|scale|unit|referenceLines|valueLabels)(?:$|\[|\.)/.test(path)) ||
       (kind === "metric" && path === "target") ||
       (kind === "video" && path === "generatedVideoJobId") ||
+      // A figure's caption leaves resolved, with its number, in the share's
+      // document setup, so a shared block carries none of its own.
+      /^figure(?:$|\.)/.test(path) ||
       // Spreadsheet-bound charts resolve to inline static series before sharing.
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
       // Interactive flow state-machine metadata degrades to static links in shares.
@@ -1166,7 +1170,8 @@ describe("Canvas share contracts", () => {
       "font-body": "Geist, sans-serif",
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(22);
+    expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(23);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(23);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
@@ -1190,6 +1195,41 @@ describe("Canvas share contracts", () => {
         look: { "color-primary": "#7dd3fc" },
       }),
     ).toThrow(/scheme/);
+  });
+
+  it("carries a document's header, figures, and notes from share version 23 and refuses them earlier", () => {
+    const setup = {
+      subtitle: "What changed",
+      byline: "Finance",
+      date: "2026-10-04",
+      status: { label: "Draft", tone: "info" },
+      contents: true,
+      figures: [{ blockId: "growth", label: "Figure 1", caption: "Signups by quarter" }],
+      notes: [{ number: 1, text: "At constant exchange rates." }],
+    };
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
+      blocks: [],
+      document: setup,
+    });
+    expect(shared.document).toEqual(setup);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+        blocks: [],
+        document: setup,
+      }),
+    ).toThrow(/23/);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
+        blocks: [],
+        document: { notes: [{ number: 1, text: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" }] },
+      }),
+    ).toThrow();
   });
 });
 

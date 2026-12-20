@@ -186,6 +186,50 @@ describe("canvasRevisionPolicy", () => {
     expect(result.next.definition.blocks[0]).toMatchObject({ brand: look.brand });
   });
 
+  it("sets a document's header and page setup, carries it through later revisions, and clears it", () => {
+    const setup = {
+      subtitle: "What changed",
+      date: "2026-10-04",
+      page: { size: "a4" as const, pageNumbers: true as const },
+    };
+    const set = admitCanvasRevise({
+      request: reviseRequest(),
+      current: version(),
+      receiptId: ids.receipt,
+      nextVersionId: ids.version2,
+      now: later as never,
+      document: setup,
+    });
+    expect(set.next.definition.document).toEqual(setup);
+    expect(set.next.definition.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+
+    const revision = {
+      canvasId,
+      prompt: "Tighten the summary.",
+      actor: set.next.createdBy,
+      providerInstanceId: set.next.definition.provenance.providerInstanceId,
+      modelId: "octant-revise-model" as never,
+      createdAt: later as never,
+      blocks: set.next.definition.blocks,
+    };
+    // A later revision that rewrites the blocks keeps the setup.
+    const rewritten = buildRevisionVersion({
+      ...revision,
+      current: set.next,
+      nextVersionId: "33333333-3333-4333-8333-333333333334" as never,
+    });
+    expect(rewritten.definition.document).toEqual(setup);
+
+    // An empty setup takes it away.
+    const cleared = buildRevisionVersion({
+      ...revision,
+      current: rewritten,
+      nextVersionId: "33333333-3333-4333-8333-333333333335" as never,
+      document: {},
+    });
+    expect(cleared.definition).not.toHaveProperty("document");
+  });
+
   it("rejects stale expected sequence during admission", () => {
     const current = version();
     try {
@@ -410,6 +454,7 @@ describe("canvasRevisionPolicy", () => {
       definition: {
         ...definition,
         title: "Updated with design system",
+        document: { subtitle: "Later" },
         designSystem: {
           name: "Acme",
           brand: { "color-accent": "#2563eb" },
@@ -454,6 +499,7 @@ describe("canvasRevisionPolicy", () => {
       expect(restored.next.definition.title).toBe(v1.definition.title);
       expect(restored.next.definition.designSystem).toBeUndefined();
       expect(restored.next.definition.directions).toBeUndefined();
+      expect(restored.next.definition.document).toBeUndefined();
     }
   });
 });

@@ -339,6 +339,12 @@ export const CANVAS_MAP_SCHEMA_VERSION = 34;
 // system's) may name its `color-scheme` (`light` or `dark`) and name the faces
 // Octant bundles in its `font-*` tokens.
 export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
+// Version 36 adds what makes a Canvas read and print as a finished document:
+// its document setup (a header under the title, a contents list, and a page
+// setup) and a figure caption on the blocks that may be numbered. Text that
+// links to a block by `#block-<blockId>` must name a block of the document
+// from this version on.
+export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 36;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -650,6 +656,38 @@ const CanvasBlockFields = {
   schemaVersion: CanvasSchemaVersion,
 } as const;
 
+/**
+ * A block numbered as a figure or a table, with its caption. The host counts
+ * figures and tables apart, in reading order, so the number is never stored:
+ * it follows the block wherever it moves. Text refers to it by a fragment that
+ * names the block (`#block-<blockId>`), which every surface writes as the
+ * number ("Figure 2"). A table is a Table by default; everything else a Figure.
+ * From Canvas schema version 36.
+ */
+export const CanvasFigureNumbering = Schema.Literals(["figure", "table"]);
+export type CanvasFigureNumbering = typeof CanvasFigureNumbering.Type;
+export const CANVAS_MAX_FIGURE_CAPTION_LENGTH = 240;
+export const CanvasFigure = Schema.Struct({
+  caption: boundedNonEmptyText(CANVAS_MAX_FIGURE_CAPTION_LENGTH),
+  numbering: Schema.optional(CanvasFigureNumbering),
+});
+export type CanvasFigure = typeof CanvasFigure.Type;
+/** The block kinds that may be numbered as a figure or a table. */
+export const CANVAS_FIGURE_BLOCK_KINDS = [
+  "image",
+  "chart",
+  "table",
+  "math",
+  "diagram",
+  "sequence",
+  "state",
+  "er",
+  "swimlane",
+  "mindmap",
+] as const;
+export type CanvasFigureBlockKind = (typeof CANVAS_FIGURE_BLOCK_KINDS)[number];
+const figureField = { figure: Schema.optional(CanvasFigure) } as const;
+
 export const CanvasBlockKind = Schema.Literals([
   "heading",
   "rich-text",
@@ -941,6 +979,7 @@ export function canvasTableUsesRowIds(block: {
 export const CanvasTableBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("table"),
+  ...figureField,
   columns: Schema.NonEmptyArray(CanvasTableColumn).check(
     Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
   ),
@@ -1358,6 +1397,7 @@ export type CanvasChartSourceSheet = typeof CanvasChartSourceSheet.Type;
 export const CanvasChartBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("chart"),
+  ...figureField,
   chartType: CanvasChartType,
   /** The finding the chart shows, as a sentence; the Canvas names the subject. */
   title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
@@ -1730,6 +1770,7 @@ export const CanvasMathDisplayBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("math"),
   layout: Schema.Literal("display"),
+  ...figureField,
   source: CanvasMathSource,
   /** What the formula is, e.g. "Bayes' theorem"; drawn under it and read first. */
   caption: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MATH_CAPTION_LENGTH)),
@@ -1941,6 +1982,7 @@ export type CanvasDiagramFlow = typeof CanvasDiagramFlow.Type;
 export const CanvasDiagramBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("diagram"),
+  ...figureField,
   nodes: Schema.Array(CanvasDiagramNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   edges: Schema.Array(CanvasDiagramEdge).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES)),
   groups: Schema.optional(
@@ -1993,6 +2035,7 @@ export type CanvasSequenceNote = typeof CanvasSequenceNote.Type;
 export const CanvasSequenceBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("sequence"),
+  ...figureField,
   participants: Schema.Array(CanvasSequenceParticipant).check(
     Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES),
   ),
@@ -2036,6 +2079,7 @@ export type CanvasStateTransition = typeof CanvasStateTransition.Type;
 export const CanvasStateBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("state"),
+  ...figureField,
   states: Schema.Array(CanvasStateNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   transitions: Schema.Array(CanvasStateTransition).check(
     Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
@@ -2094,6 +2138,7 @@ export type CanvasErRelationship = typeof CanvasErRelationship.Type;
 export const CanvasErBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("er"),
+  ...figureField,
   entities: Schema.Array(CanvasErEntity).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   relationships: Schema.Array(CanvasErRelationship).check(
     Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
@@ -2136,6 +2181,7 @@ export type CanvasSwimlaneConnection = typeof CanvasSwimlaneConnection.Type;
 export const CanvasSwimlaneBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("swimlane"),
+  ...figureField,
   lanes: Schema.NonEmptyArray(CanvasSwimlaneLane).check(
     Schema.isMaxLength(CANVAS_MAX_SWIMLANE_LANES),
   ),
@@ -2166,6 +2212,7 @@ export type CanvasMindmapNode = typeof CanvasMindmapNode.Type;
 export const CanvasMindmapBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("mindmap"),
+  ...figureField,
   nodes: Schema.Array(CanvasMindmapNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
 });
 export type CanvasMindmapBlock = typeof CanvasMindmapBlock.Type;
@@ -3623,6 +3670,7 @@ export type CanvasImageBadge = typeof CanvasImageBadge.Type;
 export const CanvasImageBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("image"),
+  ...figureField,
   sourceId: Schema.optional(CanvasSourceId),
   generatedImageId: Schema.optional(ImageArtifactId),
   keptImage: Schema.optional(CanvasKeptImage),
@@ -4122,6 +4170,7 @@ interface CanvasVersionGateInput {
   readonly schemaVersion: number;
   readonly presentation?: unknown;
   readonly designSystem?: unknown;
+  readonly document?: unknown;
   readonly directions?: unknown;
   readonly provenance: unknown;
   readonly blocks: ReadonlyArray<Record<string, unknown>>;
@@ -4340,7 +4389,18 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: canvasUsesLookFields,
     requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
+    carries: canvasUsesFinishedDocumentFields,
+    requirement: `A document setup (subtitle, byline, date, status, contents, or page setup) or a figure caption requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a document carries a document setup or a numbered figure, from schema version 36. */
+export function canvasUsesFinishedDocumentFields(definition: CanvasVersionGateInput): boolean {
+  if (definition.document !== undefined) return true;
+  return definition.blocks.some((block) => block.figure !== undefined);
+}
 
 /** Whether a document's design system or any design's brand uses the look fields of schema version 35. */
 export function canvasUsesLookFields(definition: CanvasVersionGateInput): boolean {
@@ -4483,6 +4543,71 @@ export const CanvasDesignSystem = Schema.Struct({
 });
 export type CanvasDesignSystem = typeof CanvasDesignSystem.Type;
 
+export const CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH = 240;
+export const CANVAS_MAX_DOCUMENT_BYLINE_LENGTH = 160;
+export const CANVAS_MAX_DOCUMENT_STATUS_LENGTH = 32;
+export const CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH = 120;
+
+/** A badge in the document header: a word or two and a theme tone, never a colour. */
+export const CanvasDocumentStatus = Schema.Struct({
+  label: boundedNonEmptyText(CANVAS_MAX_DOCUMENT_STATUS_LENGTH),
+  tone: CanvasStatusTone,
+});
+export type CanvasDocumentStatus = typeof CanvasDocumentStatus.Type;
+
+export const CanvasPageSize = Schema.Literals(["a4", "letter"]);
+export type CanvasPageSize = typeof CanvasPageSize.Type;
+export const CanvasPageMargins = Schema.Literals(["narrow", "normal", "wide"]);
+export type CanvasPageMargins = typeof CanvasPageMargins.Type;
+
+/**
+ * How a Canvas prints: the paper, its margins, a cover drawn from the
+ * document header, and a running header and footer with page numbers. The
+ * running text is plain text written into the page's own margin, never
+ * markup.
+ */
+export const CanvasPageSetup = Schema.Struct({
+  size: CanvasPageSize,
+  margins: Schema.optional(CanvasPageMargins),
+  cover: Schema.optional(Schema.Literal(true)),
+  header: Schema.optional(boundedNonEmptyText(CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH)),
+  footer: Schema.optional(boundedNonEmptyText(CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH)),
+  pageNumbers: Schema.optional(Schema.Literal(true)),
+});
+export type CanvasPageSetup = typeof CanvasPageSetup.Type;
+
+/**
+ * What makes a Canvas read and print as a finished document: the header under
+ * its title (a subtitle, a byline, a date, and a status badge), a contents
+ * list built from its headings, and its page setup. From Canvas schema
+ * version 36.
+ */
+export const CanvasDocumentSetup = Schema.Struct({
+  subtitle: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH)),
+  byline: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DOCUMENT_BYLINE_LENGTH)),
+  /**
+   * A calendar date, `YYYY-MM-DD`, drawn as day, month name, and year; a
+   * rolled-over value such as 2026-02-30 fails.
+   */
+  date: Schema.optional(
+    Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
+      Schema.makeFilter(
+        (value) => {
+          const parsed = new Date(`${value}T00:00:00.000Z`);
+          return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+        },
+        { message: "A document date must be a real calendar date." },
+      ),
+    ),
+  ),
+  status: Schema.optional(CanvasDocumentStatus),
+  /** Begin the document with a contents list of its headings. */
+  contents: Schema.optional(Schema.Literal(true)),
+  page: Schema.optional(CanvasPageSetup),
+});
+export type CanvasDocumentSetup = typeof CanvasDocumentSetup.Type;
+
 export const CanvasDefinition = Schema.Struct({
   schemaVersion: CanvasSchemaVersion,
   title: boundedNonEmptyText(256),
@@ -4490,6 +4615,7 @@ export const CanvasDefinition = Schema.Struct({
   sourceManifest: CanvasSourceManifest,
   presentation: Schema.optional(CanvasPresentation),
   designSystem: Schema.optional(CanvasDesignSystem),
+  document: Schema.optional(CanvasDocumentSetup),
   directions: Schema.optional(
     Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
   ),

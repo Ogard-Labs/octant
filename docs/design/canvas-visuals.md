@@ -426,6 +426,17 @@ rather than collapsing, so a document does not jump as data arrives. A block tha
 cannot be drawn fails closed to its plain reading and its disclosed data table;
 it never shows a broken mark.
 
+**Figures in a finished document.** A numbered block's caption sits under it at
+the extra-small size: its label ("Figure 2.") in the reading ink at the strong
+weight, then the caption in secondary ink, and the block is described by it. A
+reference to the block reads in the link ink with a soft underline, and a
+footnote call is a raised number in the link ink. The contents list and the
+notes sit between soft rules in meta ink. Pseudocode, which has no language to
+colour by, draws keywords in the accent ink at medium weight, comments in muted
+italic, strings in the success ink, and numbers in secondary ink; a code
+excerpt and a diff take the transcript's colouring
+([Canvas](canvas.md#finished-documents)).
+
 ## Mockups and designs
 
 A mockup is a

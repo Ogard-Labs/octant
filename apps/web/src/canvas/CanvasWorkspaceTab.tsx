@@ -285,6 +285,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  // Reading view sets a long document at a wider measure and larger type. It
+  // is this tab's view and changes nothing the Canvas stores.
+  const [readingView, setReadingView] = useState(false);
   const [previewStress, setPreviewStress] = useState<CanvasPreviewStressState>(
     DEFAULT_CANVAS_PREVIEW_STRESS,
   );
@@ -2624,6 +2627,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Outline
         </OctantButton>
       ) : null}
+      {!isStudioDocument &&
+      displayedDefinition.blocks.some((block) => block.kind === "rich-text") ? (
+        <OctantButton
+          aria-pressed={readingView}
+          onClick={() => setReadingView((on) => !on)}
+          size="sm"
+          type="button"
+          variant={readingView ? "secondary" : "ghost"}
+        >
+          Reading view
+        </OctantButton>
+      ) : null}
       {isHeadSelected && (editSession.canUndo || editSession.canRedo || editSession.dirty) ? (
         <div className="canvas-workspace-tab__edit-controls">
           <OctantButton
@@ -2832,6 +2847,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
+        data-reading={readingView && !isStudioDocument ? "true" : undefined}
         data-column={
           displayedDefinition.blocks.every((block) => PROSE_COLUMN_KINDS.has(block.kind))
             ? "prose"

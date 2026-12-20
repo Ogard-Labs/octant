@@ -1,6 +1,8 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
-import { createElement, useEffect, useRef, useState } from "react";
+import { canvasResolvedProse } from "@octant/domain/canvas-document-policy";
+import { createElement, useContext, useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
+import { CanvasDocumentProseContext } from "../canvasDocumentProseContext";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { isSafeLinkHref } from "../canvasRuntime";
@@ -87,6 +89,14 @@ export function TextBlocks({
       : "";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(blockText);
+  const prose = useContext(CanvasDocumentProseContext);
+  // What the reader sees: references written as their numbers and footnote
+  // calls raised, the notes themselves drawn at the end of the document. The
+  // stored text, which editing shows, is unchanged.
+  const shownText =
+    prose === undefined || (block.kind !== "rich-text" && block.kind !== "callout")
+      ? blockText
+      : canvasResolvedProse(String(block.blockId), blockText, prose);
   const lastCommittedTextRef = useRef(blockText);
   const prevBlockIdRef = useRef(String(block.blockId));
 
@@ -217,8 +227,9 @@ export function TextBlocks({
           {/* The transcript's prose recipe, so a Canvas made from a
               conversation keeps its lists, tables and heading scale. */}
           <Markdown
-            body={block.text}
+            body={shownText}
             className="chat-rich-text"
+            documentFragments={prose !== undefined}
             {...(editRuntime === undefined
               ? {}
               : {
@@ -281,7 +292,12 @@ export function TextBlocks({
           {block.title !== undefined ? (
             <strong className="canvas-block__callout-title">{block.title}</strong>
           ) : null}
-          <Markdown body={block.text} className="chat-rich-text" skipHtml />
+          <Markdown
+            body={shownText}
+            className="chat-rich-text"
+            documentFragments={prose !== undefined}
+            skipHtml
+          />
         </aside>
       );
     }
