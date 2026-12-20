@@ -980,8 +980,9 @@
 
 /* Inside a tile such a button rests on the tile's own colour behind a border
    one shade from it in dark, so "Open" and "Push" read as bare text. There it
-   takes the hairline the tile is edged with. */
-:root[data-octant-theme-mode="dark"]
+   takes the hairline the tile is edged with. Increased contrast already gives
+   the button a stronger border than the hairline, and keeps it. */
+:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
   .home-page
   .octant-card
   [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {

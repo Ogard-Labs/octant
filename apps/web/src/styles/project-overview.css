@@ -46,8 +46,9 @@
    behind a border one shade from it (#28282d on #282827), so Repository's
    Add folder read as bare text. There it takes the hairline every card on
    the page is edged with, and so does the danger button, which shares the
-   outline's ground and edge. */
-:root[data-octant-theme-mode="dark"]
+   outline's ground and edge. Increased contrast already gives the button a
+   stronger border than the hairline, and keeps it. */
+:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
   .project-overview[data-project-type]
   :is(.project-overview__context, .octant-card)
   [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {

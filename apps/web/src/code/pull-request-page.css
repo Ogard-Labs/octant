@@ -28,8 +28,9 @@
 
 /* Inside a card here such a button rests on the card's own colour behind a
    border one shade from it, so Confirm merge read as bare red text. There it
-   takes the hairline the card is edged with. */
-:root[data-octant-theme-mode="dark"]
+   takes the hairline the card is edged with. Increased contrast already gives
+   the button a stronger border than the hairline, and keeps it. */
+:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
   .pr-page
   .octant-card
   [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
