@@ -573,7 +573,7 @@ describe("createCanvasAgentTools", () => {
     expect(overview.looks?.map((look) => look.look)).toEqual([
       "quiet",
       "editorial",
-      "keynote",
+      "stage",
       "technical",
       "studio",
       "high-contrast",
@@ -585,7 +585,7 @@ describe("createCanvasAgentTools", () => {
       inputJson: JSON.stringify({
         operation: "create",
         title: "Launch",
-        look: { look: "keynote", scheme: "dark" },
+        look: { look: "stage", scheme: "dark" },
         blocks: [
           {
             blockId: "deck",
@@ -604,7 +604,7 @@ describe("createCanvasAgentTools", () => {
     const designSystem = create.mock.calls[0]?.[6] as
       | { name: string; source: string; brand: Record<string, string> }
       | undefined;
-    expect(designSystem).toMatchObject({ name: "Keynote", source: "octant-look:keynote" });
+    expect(designSystem).toMatchObject({ name: "Stage", source: "octant-look:stage" });
     expect(designSystem?.brand["color-scheme"]).toBe("dark");
     const blocks = create.mock.calls[0]?.[3] as ReadonlyArray<{ brand?: unknown }>;
     expect(blocks[0]?.brand).toEqual(designSystem?.brand);

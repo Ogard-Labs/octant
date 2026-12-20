@@ -1479,7 +1479,7 @@ describe("a public link's payload", () => {
     };
     const definition = atVersion([]).definition;
     const withLook = buildCanvasPublicShareDocument({
-      definition: { ...definition, designSystem: { name: "Keynote", brand: look } },
+      definition: { ...definition, designSystem: { name: "Stage", brand: look } },
       publishedAt,
       markupAcknowledged: false,
     });
@@ -1498,7 +1498,7 @@ describe("a public link's payload", () => {
       definition: {
         ...definition,
         designSystem: {
-          name: "Keynote",
+          name: "Stage",
           brand: { ...look, "font-body": "'Source Serif 4', Georgia, serif" },
           fonts: [{ family: "Source Serif 4", source: { kind: "google-font" } }],
         },
@@ -1512,7 +1512,7 @@ describe("a public link's payload", () => {
         definition: {
           ...definition,
           designSystem: {
-            name: "Keynote",
+            name: "Stage",
             brand: { ...look, "color-primary": "url(https://example.test/x)" },
           },
         },

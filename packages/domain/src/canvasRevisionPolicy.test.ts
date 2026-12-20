@@ -161,7 +161,7 @@ describe("canvasRevisionPolicy", () => {
   });
 
   it("dresses a revision in the look its author chose, brand designs too, as one version", () => {
-    const look = canvasLookDesignSystem("keynote", "dark")!;
+    const look = canvasLookDesignSystem("stage", "dark")!;
     const slide = {
       blockId: "slide",
       schemaVersion: CANVAS_SCHEMA_VERSION,

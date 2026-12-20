@@ -3209,7 +3209,7 @@ describe("looks at version 35", () => {
   it("decodes a look on a design and on the design system at version 35", () => {
     const decoded = decodeCanvasDefinition({
       ...document,
-      designSystem: { name: "Keynote", brand: look },
+      designSystem: { name: "Stage", brand: look },
       blocks: [deck],
     });
     expect(decoded.designSystem?.brand).toEqual(look);

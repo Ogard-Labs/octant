@@ -330,11 +330,11 @@ describe("the person's looks", () => {
 
 describe("look files", () => {
   it("round-trips a look through its file", () => {
-    const look = canvasLookDesignSystem("keynote", "dark")!;
+    const look = canvasLookDesignSystem("stage", "dark")!;
     const text = canvasLookFileText(look);
-    expect(JSON.parse(text)).toMatchObject({ kind: "octant-look", version: 1, name: "Keynote" });
+    expect(JSON.parse(text)).toMatchObject({ kind: "octant-look", version: 1, name: "Stage" });
     const read = readCanvasLookFile(text);
-    expect(read).toEqual({ kind: "look", designSystem: { name: "Keynote", brand: look.brand } });
+    expect(read).toEqual({ kind: "look", designSystem: { name: "Stage", brand: look.brand } });
     expect(canvasLookFileName("Fintech launch, dark")).toBe("fintech-launch-dark.octant-look.json");
     expect(canvasLookFileName("!!!")).toBe("look.octant-look.json");
     // A long run of punctuation reads in one pass, and a cut name never ends in a dash.

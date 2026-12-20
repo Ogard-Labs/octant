@@ -482,7 +482,7 @@ exactly as brands did before looks.
   did. `designBrandRoleValues` gives every kit role a brand draws with, so the
   typed blocks and the frames of one Canvas agree on every colour and face.
 - **Octant's looks.** `@octant/domain/canvas-looks` holds six looks, each in
-  a light and a dark scheme: Quiet, Editorial, Keynote, Technical, Studio, and
+  a light and a dark scheme: Quiet, Editorial, Stage, Technical, Studio, and
   High contrast, built only from the bundled faces (table below).
   `checkCanvasLook` holds all twelve to the brand rule, the 32-token budget,
   and a named scheme; 4.5:1 for text, muted text, and status tones on the background and the
@@ -551,14 +551,14 @@ exactly as brands did before looks.
 
 Octant's looks, each with Geist Mono for code:
 
-| Look          | Headings          | Body              | Character                                              | Made for                                          |
-| ------------- | ----------------- | ----------------- | ------------------------------------------------------ | ------------------------------------------------- |
-| Quiet         | Geist             | Geist             | Neutral greys and one blue accent, close to the app    | Specs, reviews, plans, and everyday documents     |
-| Editorial     | Fraunces          | Plus Jakarta Sans | Warm paper and ink, serif headings, a generous measure | Articles, briefs, reports, and proposals          |
-| Keynote       | Plus Jakarta Sans | Plus Jakarta Sans | A deep stage, one vivid accent, and large, heavy type  | Presentations, launches, and all-hands            |
-| Technical     | Geist             | Geist             | Cool slate and a teal accent, dense and exact          | Architecture, engineering reviews, and dashboards |
-| Studio        | Fraunces          | Geist             | Soft sand and terracotta, serif display, rounded       | Product pitches, design briefs, and landing pages |
-| High contrast | Geist             | Geist             | Black and white, 7:1 text, and heavy marks             | Projectors, print, and accessibility              |
+| Look          | Headings          | Body              | Character                                                | Made for                                          |
+| ------------- | ----------------- | ----------------- | -------------------------------------------------------- | ------------------------------------------------- |
+| Quiet         | Geist             | Geist             | Neutral greys and one blue accent, close to the app      | Specs, reviews, plans, and everyday documents     |
+| Editorial     | Fraunces          | Plus Jakarta Sans | Warm paper and ink, serif headings, a generous measure   | Articles, briefs, reports, and proposals          |
+| Stage         | Plus Jakarta Sans | Plus Jakarta Sans | A deep backdrop, one vivid accent, and large, heavy type | Presentations, launches, and all-hands            |
+| Technical     | Geist             | Geist             | Cool slate and a teal accent, dense and exact            | Architecture, engineering reviews, and dashboards |
+| Studio        | Fraunces          | Geist             | Soft sand and terracotta, serif display, rounded         | Product pitches, design briefs, and landing pages |
+| High contrast | Geist             | Geist             | Black and white, 7:1 text, and heavy marks               | Projectors, print, and accessibility              |
 
 _Why one mechanism:_ `brand` is the one theme that draws the same wherever an
 artifact is shown. A second theme mechanism for decks or documents would give

@@ -1763,10 +1763,10 @@ describe("a Canvas that follows a design system", () => {
       .slice(0, 1);
     const worn = renderArtifactHtml({
       ...definition(blocks),
-      designSystem: canvasLookDesignSystem("keynote", "dark"),
+      designSystem: canvasLookDesignSystem("stage", "dark"),
     });
     if (worn.kind !== "rendered") throw new Error("not rendered");
-    const brand = canvasLookDesignSystem("keynote", "dark")?.brand ?? {};
+    const brand = canvasLookDesignSystem("stage", "dark")?.brand ?? {};
     expect(worn.body).toContain(":root{color-scheme:dark}");
     expect(worn.body).toContain(`body{background:${brand["color-background"]}`);
     expect(worn.body).toContain(`font-family:${brand["font-heading"]}`);

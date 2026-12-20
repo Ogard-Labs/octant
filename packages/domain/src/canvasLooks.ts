@@ -178,9 +178,9 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
     },
   ),
   look(
-    "keynote",
-    "Keynote",
-    "A deep stage, one vivid accent, and large, heavy type.",
+    "stage",
+    "Stage",
+    "A deep backdrop, one vivid accent, and large, heavy type.",
     "Presentations, launches, and all-hands.",
     { heading: JAKARTA, body: JAKARTA, mono: GEIST_MONO, radiusSm: "8px", radiusMd: "14px" },
     {

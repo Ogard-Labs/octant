@@ -519,7 +519,7 @@ describe("Start a Canvas from a recipe", () => {
     title: "Board update",
     savedAt: "2026-12-01T10:00:00.000Z",
     blockCount: 7,
-    lookName: "Keynote",
+    lookName: "Stage",
     omitted: [{ blockId: "photo", what: "project-file", label: "Team photo" }],
   };
 
@@ -548,7 +548,7 @@ describe("Start a Canvas from a recipe", () => {
     await user.click(await screen.findByRole("tab", { name: "Your templates" }));
     const board = screen.getByRole("radio", { name: "Board update" });
     expect(board).toHaveAttribute("aria-checked", "true");
-    expect(board).toHaveAccessibleDescription("7 blocks, in Keynote");
+    expect(board).toHaveAccessibleDescription("7 blocks, in Stage");
     expect(screen.getByText(/A note marks each picture/)).toBeInTheDocument();
     // A template brings its own content; nobody is asked to fill it.
     expect(screen.queryByRole("checkbox", { name: /fill it in/i })).toBeNull();

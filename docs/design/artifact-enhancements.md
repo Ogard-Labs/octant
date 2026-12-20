@@ -715,11 +715,19 @@ Maintainer decisions, 2026-12-19:
    visualizations as an office suite does, and work in Design Studio with
    agents from mockup to prototype.
 
+Maintainer decisions, 2026-12-20:
+
+1. The six preset names are final: Quiet, Editorial, Stage, Technical,
+   Studio, and High contrast.
+2. Public links serve the bundled faces from the share service: the viewer's
+   policy allows fonts from its own origin, and the service ships the four
+   font packages the app already bundles.
+
 ## Open questions
 
-1. The presets' final names and token values. Phase 1 ships the working names
-   with values that pass the checks, drawn in every look's visual check
-   scene, for the maintainer to settle from those pictures.
+1. The presets' final token values. Phase 1 ships values that pass the
+   checks, drawn in every look's visual check scene, for the maintainer to
+   settle from those pictures.
 2. Should templates and saved looks travel to other computers through artifact
    replica sync? Phase 3 keeps them on the host.
 3. Should reviewers on a public link be able to comment, with their comments

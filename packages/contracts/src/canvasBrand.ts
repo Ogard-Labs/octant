@@ -53,7 +53,7 @@ export type CanvasBrandScheme = (typeof CANVAS_BRAND_SCHEMES)[number];
 export const CANVAS_LOOK_IDS = [
   "quiet",
   "editorial",
-  "keynote",
+  "stage",
   "technical",
   "studio",
   "high-contrast",
