@@ -9,7 +9,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import { HostConnectionNotice } from "../host/HostConnectionNotice";
 import { QuitHint } from "../shell/windowNotice";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
-import { WindowControlsContainer } from "../app/WindowControlsContainer";
+import {
+  WindowControlsContainer,
+  type WindowControlsContainerProps,
+} from "../app/WindowControlsContainer";
 import { CodeDiffPane } from "../code/CodeDiffPane";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import {
@@ -461,12 +464,11 @@ const DESTINATIONS = {
   "pull-requests": noop,
 };
 
-const CHROME_ACTIONS = {
+const CHROME_ACTIONS: WindowControlsContainerProps["actions"] = {
   openThreadSearch: noop,
   recoverZen: async () => undefined,
   startNewCoordinator: noop,
   startNewThread: noop,
-  startNewThreadDraft: noop,
 };
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
 const SEARCH_THREADS: ReadonlyArray<ThreadSearchThread> = SHELL_THREADS.map((thread) => ({
